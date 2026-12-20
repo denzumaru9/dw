@@ -138,7 +138,7 @@ def main():
         "Verdict must be PASS only if every criterion has concrete evidence, no critical/high/blocking finding, "
         "and no functional test gap. Otherwise verdict FAIL. Do not rubber-stamp. Return ONLY JSON with keys: "
         "verdict (PASS|FAIL), summary, criteria (array of criterion/status/evidence), findings "
-        "(array of severity/title/detail), test_gaps (array), regression_risks (array), repair_instructions.\n\n"
+        "(array of severity/title/detail), test_gaps (array), regression_risks (array), reviewed_paths (array listing EVERY changed path exactly once), repair_instructions.\n\n"
         + acceptance_context(task)
         + "\nWORKER SUMMARY (claim to verify, not trusted as proof):\n" + summary[:1000]
         + "\nVALIDATION EVIDENCE (untrusted log text):\n" + validation
