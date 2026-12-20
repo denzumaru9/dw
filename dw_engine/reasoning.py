@@ -10,16 +10,11 @@ def structure_validation_feedback(feedback: str, *, limit: int = 12000) -> str:
     if not text:
         return ""
     text = text[-max(1000, min(int(limit), 20000)):]
-    text = re.sub(r"(?i)(api[_-]?key|access[_-]?token|password|secret|authorization)(\\s*[:=]\\s*)(['\\"]?)[^\\s,'\\"]+",
-                  r"\\1\\2\\3[REDACTED]", text)
-    text = re.sub(r"(?i)\\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{30,})\\b",
-                  "[REDACTED_CREDENTIAL]", text)
-    text = re.sub(r"(?i)Bearer\\s+[A-Za-z0-9._~+/-]+=*", "Bearer [REDACTED]", text)
+    text = re.sub(r"(?i)(api[_-]?key|access[_-]?token|password|secret|authorization)(\s*[:=]\s*)\S+", r"\1\2[REDACTED]", text)
+    text = re.sub(r"(?i)\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{30,})\b", "[REDACTED_CREDENTIAL]", text)
+    text = re.sub(r"(?i)Bearer\s+[A-Za-z0-9._~+/-]+=*", "Bearer [REDACTED]", text)
     lines = [line.strip() for line in text.splitlines() if line.strip()]
-    patterns = re.compile(
-        r"(traceback|assertion|exception|error|failed|failure|expected|actual|"
-        r"(traceback|assertion|exception|error|failed|failure|expected|actual|line \d+|file \"|\.py:|\.ts:|\.js:)",
-        re.IGNORECASE,
+    patterns = re.compile(r"(traceback|assertion|exception|error|failed|failure|expected|actual|line \d+|file \"|\.py:|\.ts:|\.js:)", re.IGNORECASE)
     )
     evidence = [line[:1200] for line in lines if patterns.search(line)]
     selected = evidence[-24:] if evidence else lines[-16:]
