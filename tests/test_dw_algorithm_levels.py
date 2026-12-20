@@ -137,6 +137,10 @@ class AlgorithmLevelAssessment(unittest.TestCase):
                     subprocess.run(["git","add","."],cwd=root,check=True)
                     subprocess.run(["git","commit","-m","protected test fixture"],cwd=root,check=True,capture_output=True)
                     env=os.environ.copy()
+                    env["DW_CAPABILITY_ASSESSMENT"] = "1"
+                    env["DW_LOCAL_CONTEXT_CHARS"] = "6000"
+                    env["DW_LOCAL_MEMORY_CHARS"] = "1000"
+                    env["DW_MAX_OUTPUT_TOKENS"] = "4000"
                     env["USER_TASK"] = "[DW_TASK_ID=capability-" + level["name"] + "] " + level["task"] + " Only edit src/solution.py."
                     env["PYTHONPATH"] = str(ROOT) + os.pathsep + env.get("PYTHONPATH","")
                     try:
