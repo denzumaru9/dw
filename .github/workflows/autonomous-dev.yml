@@ -95,6 +95,18 @@ jobs:
           # Never persist the write-capable GitHub token in the workspace used by generated code/builds.
           persist-credentials: false
 
+      # Hard boundary: this workflow may only operate on the isolated DW repository.
+      - name: Enforce repository isolation
+        env:
+          EXPECTED_REPOSITORY: denzumaru9/dw
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REPOSITORY}" != "${EXPECTED_REPOSITORY}" ]; then
+            echo "Repository isolation violation: expected ${EXPECTED_REPOSITORY}, got ${GITHUB_REPOSITORY}."
+            exit 1
+          fi
+          echo "Repository isolation verified: ${GITHUB_REPOSITORY}"
+
       - name: Avoid duplicate proposals while an autonomous PR is open
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
