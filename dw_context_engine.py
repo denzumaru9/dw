@@ -105,7 +105,7 @@ def infer_domains(task: str) -> list[str]:
 def _safe_source_path(name: str) -> bool:
     path = PurePosixPath(name)
     return (not path.is_absolute() and ".." not in path.parts
-            and name.startswith(("apps/", "packages/"))
+            and name.startswith(("src/", "app/", "lib/", "tests/", "docs/", "scripts/"))
             and path.suffix.lower() in ALLOWED_EXTENSIONS
             and not any(part.lower() in BLOCKED_PATH_PARTS for part in path.parts)
             and path.name.lower() not in {"package.json", "pnpm-lock.yaml", "yarn.lock", "package-lock.json"})
