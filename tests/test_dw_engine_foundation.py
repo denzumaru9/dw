@@ -13,6 +13,8 @@ from dw_engine.autonomy import GateEvidence,next_state
 from dw_engine.validation import ValidationCommand,run_validation
 from dw_engine.github import build_pull_request_plan
 from dw_engine.toolchains import detect_toolchains
+from dw_engine.quality import run_quality_gate
+
 class FoundationTests(unittest.TestCase):
  def setUp(self): self.tmp=tempfile.TemporaryDirectory(); self.root=Path(self.tmp.name); (self.root/"src").mkdir(); (self.root/"src/a.py").write_text("old\\n")
  def tearDown(self): self.tmp.cleanup()
@@ -41,4 +43,13 @@ class FoundationTests(unittest.TestCase):
  def test_github_plan_does_not_merge(self): self.assertIn("does not merge",build_pull_request_plan(title="T",summary="S",head="b",changed_paths=["x"],checks=["CI"]).body)
  def test_toolchain_detection(self):
   (self.root/"pyproject.toml").write_text("[project]\\n"); self.assertEqual(detect_toolchains(self.root)[0].ecosystem,"python")
-if __name__=="__main__": unittest.main()
+
+ def test_quality_gate_detects_shell_true(self):
+  (self.root/"src/b.py").write_text("import subprocess\\nsubprocess.run(['echo'], shell=True)\\n")
+  result=run_quality_gate(self.root,["src/b.py","tests/test_x.py"],require_tests_for_source=False)
+  self.assertFalse(result["passed"]); self.assertIn("subprocess-shell",[x["rule"] for x in result["findings"]])
+ def test_quality_gate_passes_safe_source_with_test(self):
+  (self.root/"src/b.py").write_text("print('safe')\\n"); (self.root/"tests").mkdir()
+  (self.root/"tests/test_b.py").write_text("def test_b(): assert True\\n")
+  self.assertTrue(run_quality_gate(self.root,["src/b.py","tests/test_b.py"])["passed"])
+\nif __name__=="__main__": unittest.main()
