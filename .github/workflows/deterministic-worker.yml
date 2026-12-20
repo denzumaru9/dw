@@ -71,12 +71,4 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "fix(dw): apply deterministic engineering task"
           git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$branch"
-          {
-            echo "DW_PR_HEAD=$branch"
-            echo "DW_PR_BASE=main"
-            echo "DW_PR_TITLE=DW: deterministic engineering task"
-            echo "DW_PR_BODY<<DW_PR_EOF"
-            echo "Applied one pre-registered exact patch in DW. Validation passed; merge requires exact-head checks and independent review."
-            echo "DW_PR_EOF"
-          } >> "$GITHUB_ENV"
-          python -m dw_engine.github_cli
+          python -m dw_engine.github_cli --repository "$GITHUB_REPOSITORY" --head "$branch" --base main --title "DW: deterministic engineering task" --body "Applied one pre-registered exact patch in DW. Validation passed; merge requires exact-head checks and independent review."

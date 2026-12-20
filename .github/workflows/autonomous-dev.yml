@@ -206,16 +206,4 @@ jobs:
           fi
           git commit -m "feat(dw): implement bounded standalone engineering task"
           git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$branch"
-          {
-            echo "DW_PR_HEAD=$branch"
-            echo "DW_PR_BASE=main"
-            echo "DW_PR_TITLE=DW: standalone engineering task"
-            echo "DW_PR_BODY<<DW_PR_EOF"
-            echo "## DW autonomous proposal"
-            echo
-            echo "Task: $TASK_ID"
-            echo
-            echo "Generated and validated within DW only. Merge requires exact-head checks and review."
-            echo "DW_PR_EOF"
-          } >> "$GITHUB_ENV"
-          python -m dw_engine.github_cli
+          python -m dw_engine.github_cli --repository "$GITHUB_REPOSITORY" --head "$branch" --base main --title "DW: standalone engineering task" --body "## DW autonomous proposal. Task: $TASK_ID. Generated and validated within DW only; merge requires exact-head checks and independent review."
