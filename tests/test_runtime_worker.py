@@ -5,7 +5,11 @@ from dw_engine.worker import run_registered_task,WorkerTaskError
 class RuntimeWorkerTests(unittest.TestCase):
     def test_registered_task_runs_through_transaction_engine(self):
         with tempfile.TemporaryDirectory() as d:
-            root=Path(d); target=root/"module.py"; target.write_text("VALUE = 1\n")
+            root=Path(d); target=root/"module.py"; target.write_text("VALUE = 1\\n")
+            subprocess.run(["git","init","-q",str(root)],check=True)
+            subprocess.run(["git","-C",str(root),"config","user.email","worker@example.invalid"],check=True)
+            subprocess.run(["git","-C",str(root),"config","user.name","Worker Test"],check=True)
+            subprocess.run(["git","-C",str(root),"add","module.py"],check=True)
             manifest=root/"tasks.json"
             manifest.write_text('{"tasks":[{"id":"change-value","path":"module.py","before":"VALUE = 1","after":"VALUE = 2","expected_occurrences":1}]}')
             result=run_registered_task(root,manifest)
