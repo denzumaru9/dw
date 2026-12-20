@@ -163,7 +163,7 @@ def normalize_unified_diff(data, tracked, root=ROOT):
 def android_context_bundle(root, target, max_chars=18000):
     """Collect the real Android contracts surrounding a candidate source file."""
     relative = PurePosixPath(str(target)).as_posix()
-    if not relative.startswith("android/"):
+    if not relative.startswith("src/android/"):
         return ""
     android = root / "src/android"
     app = android / "app"
