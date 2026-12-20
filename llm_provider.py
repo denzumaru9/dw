@@ -1,4 +1,4 @@
-"""Bounded multi-provider text generation for ENCEP coding and review agents."""
+"""Bounded multi-provider text generation for DW coding and review agents."""
 import ipaddress
 import json
 import os
@@ -18,7 +18,7 @@ KEY_NAMES = {"inferway": "INFERWAY_API_KEY", "gemini": "GEMINI_API_KEY", "groq":
 def external_ai_enabled(env=None):
     """Return whether cloud inference is explicitly authorized; default is fail-closed."""
     env = os.environ if env is None else env
-    return env.get("ENCEP_EXTERNAL_AI_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
+    return env.get("DW_EXTERNAL_AI_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _require_external_ai(provider, env):
@@ -36,17 +36,17 @@ class ProviderError(RuntimeError):
 
 def configured_providers(env=None, review=False, exclude_provider=None):
     env = os.environ if env is None else env
-    setting = "ENCEP_REVIEW_PROVIDER_ORDER" if review else "ENCEP_PROVIDER_ORDER"
+    setting = "DW_REVIEW_PROVIDER_ORDER" if review else "DW_PROVIDER_ORDER"
     default = REVIEW_ORDER if review else DEFAULT_ORDER
     requested = [x.strip().lower() for x in env.get(setting, ",".join(default)).split(",")]
     external_enabled = external_ai_enabled(env)
     order = list(dict.fromkeys(x for x in requested if (x == "local" or (external_enabled and x in KEY_NAMES)) and x != (exclude_provider or "").strip().lower()))
-    local_url = env.get("ENCEP_LOCAL_MODEL_URL", "").strip()
+    local_url = env.get("DW_LOCAL_MODEL_URL", "").strip()
     if not local_url:
         order = [name for name in order if name != "local"]
     elif "local" not in order:
         order.insert(0, "local")
-    cf_model_keys = ("ENCEP_REVIEW_CLOUDFLARE_MODEL", "CLOUDFLARE_MODEL") if review else ("ENCEP_CLOUDFLARE_MODEL", "CLOUDFLARE_MODEL")
+    cf_model_keys = ("DW_REVIEW_CLOUDFLARE_MODEL", "CLOUDFLARE_MODEL") if review else ("DW_CLOUDFLARE_MODEL", "CLOUDFLARE_MODEL")
     return [name for name in order if (
         (name == "local" and bool(local_url)) or
         (name in KEY_NAMES and env.get(KEY_NAMES[name], "").strip() and
@@ -55,19 +55,19 @@ def configured_providers(env=None, review=False, exclude_provider=None):
 
 def model_for(provider, env=None, review=False):
     env = os.environ if env is None else env
-    prefix = "ENCEP_REVIEW_" if review else "ENCEP_"
+    prefix = "DW_REVIEW_" if review else "DW_"
     specific = env.get(prefix + provider.upper() + "_MODEL", "").strip()
     if specific: return specific
     if provider == "local":
-        return env.get("ENCEP_LOCAL_MODEL", DEFAULT_MODELS[provider]).strip()
+        return env.get("DW_LOCAL_MODEL", DEFAULT_MODELS[provider]).strip()
     if provider == "gemini":
         return env.get("GEMINI_REVIEW_MODEL" if review else "GEMINI_MODEL", DEFAULT_MODELS[provider]).strip()
     return env.get(provider.upper() + "_MODEL", DEFAULT_MODELS[provider]).strip()
 
 def provider_timeout_seconds(provider, env=None):
     env = os.environ if env is None else env
-    key = f"ENCEP_{provider.upper()}_TIMEOUT_SECONDS"
-    default = env.get("ENCEP_LOCAL_TIMEOUT_SECONDS", env.get("ENCEP_PROVIDER_TIMEOUT_SECONDS", "90")) if provider == "local" else env.get("ENCEP_PROVIDER_TIMEOUT_SECONDS", "90")
+    key = f"DW_{provider.upper()}_TIMEOUT_SECONDS"
+    default = env.get("DW_LOCAL_TIMEOUT_SECONDS", env.get("DW_PROVIDER_TIMEOUT_SECONDS", "90")) if provider == "local" else env.get("DW_PROVIDER_TIMEOUT_SECONDS", "90")
     timeout = max(1, int(env.get(key, default)))
     # Local CPU inference must have a hard upper bound; environment overrides
     # may lower this limit but cannot turn a slow model into an unbounded job.
@@ -94,7 +94,7 @@ def _openai_request(provider, prompt, model, env, json_mode):
     if provider != "local":
         _require_external_ai(provider, env)
     if provider == "local":
-        endpoint = env.get("ENCEP_LOCAL_MODEL_URL", "").strip()
+        endpoint = env.get("DW_LOCAL_MODEL_URL", "").strip()
         parsed = urlparse(endpoint)
         try:
             loopback = ipaddress.ip_address(parsed.hostname or "").is_loopback
@@ -120,14 +120,14 @@ def _openai_request(provider, prompt, model, env, json_mode):
     else:
         raise ProviderError(provider, "unknown provider")
     body = {"model": model, "messages": [{"role": "user", "content": prompt}], "temperature": 0.1,
-            "max_tokens": int(env.get("ENCEP_MAX_OUTPUT_TOKENS", "12000"))}
+            "max_tokens": int(env.get("DW_MAX_OUTPUT_TOKENS", "12000"))}
     if json_mode: body["response_format"] = {"type": "json_object"}
     headers = {"Content-Type": "application/json"}
     if key:
         headers["Authorization"] = f"Bearer {key}"
     if provider == "openrouter":
-        headers["HTTP-Referer"] = env.get("OPENROUTER_SITE_URL", "https://github.com/denzumaru9/encep")
-        headers["X-Title"] = "ENCEP Autonomous Engineering"
+        headers["HTTP-Referer"] = env.get("OPENROUTER_SITE_URL", "https://github.com/denzumaru9/dw")
+        headers["X-Title"] = "DW Autonomous Engineering"
     req = Request(url, data=json.dumps(body).encode(), headers=headers, method="POST")
     try:
         timeout = provider_timeout_seconds(provider, env)
@@ -155,7 +155,7 @@ def _gemini_request(prompt, model, env, json_mode):
             api_key=env["GEMINI_API_KEY"],
             http_options=types.HttpOptions(timeout=timeout_ms),
         )
-        config = {"max_output_tokens": int(env.get("ENCEP_MAX_OUTPUT_TOKENS", "12000"))}
+        config = {"max_output_tokens": int(env.get("DW_MAX_OUTPUT_TOKENS", "12000"))}
         if json_mode: config["response_mime_type"] = "application/json"
         response = client.models.generate_content(model=model, contents=prompt, config=config)
     except Exception as exc:
