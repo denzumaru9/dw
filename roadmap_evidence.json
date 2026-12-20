@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "verified_existing_tasks": [
+    {
+      "task_id": "phase-03-task-01",
+      "pr_number": 20,
+      "merge_commit_sha": "0de43601c2fab15755ece95fdc32a0a324e30edb",
+      "summary": "Creator identity, owner lifecycle, and persisted ownership foundation were already implemented and merged in PR #20.",
+      "files": {
+        "apps/orchestrator/src/auth/owner-identity-store.ts": "04020e4562b41c1343de3f5c49ecc32c55e1aa56",
+        "apps/orchestrator/src/auth/owner-lifecycle-authorizer.ts": "51c2c8ae2082df7a4a086206c223fa354d101a40",
+        "apps/orchestrator/src/auth/owner-identity-store.integration.test.ts": "c7a4cacf06a0a413064e69435c8c89090d09ae28"
+      },
+      "required_markers": [
+        {
+          "path": "apps/orchestrator/src/auth/owner-identity-store.ts",
+          "contains": "export class OwnerIdentityStore"
+        },
+        {
+          "path": "apps/orchestrator/src/auth/owner-identity-store.ts",
+          "contains": "async bootstrapGithubOwner"
+        },
+        {
+          "path": "apps/orchestrator/src/auth/owner-identity-store.ts",
+          "contains": "async revokeSession"
+        },
+        {
+          "path": "apps/orchestrator/src/auth/owner-lifecycle-authorizer.ts",
+          "contains": "export class OwnerLifecycleAuthorizer"
+        },
+        {
+          "path": "apps/orchestrator/src/auth/owner-identity-store.integration.test.ts",
+          "contains": "allows only the configured GitHub owner to bootstrap once and persists revocable sessions"
+        }
+      ],
+      "validation_runs": [
+        {
+          "run_id": 49238541519,
+          "head_sha": "095ad7345f7b8bcc37dc19e42b33587488e4c2aa",
+          "conclusion": "success"
+        },
+        {
+          "run_id": 49239288297,
+          "head_sha": "498b217497bd3ce801d4d0904c43ee3abec17d50",
+          "conclusion": "success"
+        },
+        {
+          "run_id": 49239288387,
+          "head_sha": "498b217497bd3ce801d4d0904c43ee3abec17d50",
+          "conclusion": "success"
+        },
+        {
+          "run_id": 50634679583,
+          "head_sha": "2fb40abea70fda458e62a52c9113413650c6c6f1",
+          "conclusion": "success"
+        }
+      ]
+    }
+  ]
+}
