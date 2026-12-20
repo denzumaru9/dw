@@ -38,22 +38,6 @@ class LocalRuntimeWorkflowContractTests(unittest.TestCase):
         self.assertIn("DW_PROVIDER_ORDER=local", workflow)
         self.assertIn("DW_REVIEW_PROVIDER_ORDER=local", workflow)
 
-    def test_rejects_symlinked_parent_inside_repository(self):
-        private = self.root / "private"
-        private.mkdir()
-        (private / "secret.py").write_text("return 'old'\\n", encoding="utf-8")
-        linked = self.root / "src" / "linked_internal"
-        try:
-            linked.symlink_to(private, target_is_directory=True)
-        except (OSError, NotImplementedError):
-            self.skipTest("symlinks are unavailable on this platform")
-        result = gemini_runner.apply_edit_operations(
-            [{"path": "src/linked_internal/secret.py", "old": "old", "new": "new"}],
-            self.tracked + ["src/linked_internal/secret.py"], root=self.root,
-        )
-        self.assertIsNone(result)
-
-
 class StructuredPatchTests(unittest.TestCase):
     def test_rejects_symlinked_parent_inside_repository(self):
         private = self.root / "private"
