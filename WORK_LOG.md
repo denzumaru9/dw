@@ -91,3 +91,9 @@
 - The exercise covers normal totals, percentage discounts, an empty cart, negative-price rejection, and discount-range validation.
 - The test executes the newly created unit-test module with Python unittest and requires all five tests to pass. No application source or repository task data is modified by the exercise.
 - GitHub Actions result will be recorded against the exact commit after this test is added.
+
+
+## Medium algorithm coding exercise (2026-12-20)
+- Added a disposable-repository Runtime exercise requiring DW to create a Dijkstra shortest-path module and a separate nine-case unit-test suite through registered tasks.
+- Cases cover optimal route selection, unreachable destinations, zero-weight edges, start-equals-goal, implicit neighbor nodes, missing endpoints, negative weights, and non-finite weights.
+- The harness executes the generated tests with Python unittest and requires all nine to pass. It leaves the actual project tree unchanged apart from the test harness and this work-log entry.
