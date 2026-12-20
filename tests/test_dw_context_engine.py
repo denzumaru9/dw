@@ -44,9 +44,9 @@ ATURAN DEPENDENCY DAN ANTI-DEVIASI
 
     def test_task_intent_reports_action_domain_and_missing_acceptance(self):
         brief = analyze_task_intent(
-            "[DW_TASK_ID=phase-03-task-01] [ROADMAP_PHASE=3] Improve repository context indexing"
+            "[DW_TASK_ID=phase-03-task-01] [ROADMAP_PHASE=3] Implement repository context indexing"
         )
-        self.assertIn("improve", brief["actions"])
+        self.assertIn("implement", brief["actions"])
         self.assertIn("repository_context", brief["domains"])
         self.assertIn("task description does not state an observable expected behavior", brief["ambiguity"])
 
