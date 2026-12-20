@@ -16,7 +16,7 @@ from dw_engine.toolchains import detect_toolchains
 from dw_engine.quality import run_quality_gate
 
 class FoundationTests(unittest.TestCase):
- def setUp(self): self.tmp=tempfile.TemporaryDirectory(); self.root=Path(self.tmp.name); (self.root/"src").mkdir(); (self.root/"src/a.py").write_text("old\\n")
+ def setUp(self): self.tmp=tempfile.TemporaryDirectory(); self.root=Path(self.tmp.name); (self.root/"src").mkdir(); (self.root/"src/a.py").write_text("old\n")
  def tearDown(self): self.tmp.cleanup()
  def test_planner_orders_dependencies(self): self.assertEqual([x.id for x in plan_tasks([Task("b","B",depends_on=("a",)),Task("a","A")])],["a","b"])
  def test_planner_rejects_cycle(self):
@@ -25,13 +25,13 @@ class FoundationTests(unittest.TestCase):
   with self.assertRaises(UnsafePath): confined_path(self.root,"../x")
  def test_inventory_detects_language(self): self.assertEqual(inspect_repository(self.root).languages["python"],1)
  def test_patch_applies_with_precondition(self):
-  p=self.root/"src/a.py"; apply_patches(self.root,[FilePatch("src/a.py",sha256_text("old\\n"),"new\\n")]); self.assertEqual(p.read_text(),"new\\n")
+  p=self.root/"src/a.py"; apply_patches(self.root,[FilePatch("src/a.py",sha256_text("old\n"),"new\n")]); self.assertEqual(p.read_text(),"new\n")
  def test_patch_rejects_stale_precondition(self):
   with self.assertRaises(PatchError): apply_patches(self.root,[FilePatch("src/a.py","0"*64,"new")])
  def test_task_execution_requires_allowed_path(self):
-  task=Task("t","task",allowed_paths=("src/*.py",)); self.assertEqual(execute_task_patches(self.root,task,[FilePatch("src/a.py",sha256_text("old\\n"),"done")]),["src/a.py"])
+  task=Task("t","task",allowed_paths=("src/*.py",)); self.assertEqual(execute_task_patches(self.root,task,[FilePatch("src/a.py",sha256_text("old\n"),"done")]),["src/a.py"])
  def test_task_execution_denies_unlisted_path(self):
-  with self.assertRaises(ExecutionDenied): execute_task_patches(self.root,Task("t","task",allowed_paths=("docs/*",)),[FilePatch("src/a.py",sha256_text("old\\n"),"done")])
+  with self.assertRaises(ExecutionDenied): execute_task_patches(self.root,Task("t","task",allowed_paths=("docs/*",)),[FilePatch("src/a.py",sha256_text("old\n"),"done")])
  def test_review_fails_closed_for_missing_file(self): self.assertFalse(verify_review_coverage(["a","b"],["a"]).complete)
  def test_review_approves_full_coverage(self): self.assertTrue(verify_review_coverage(["a"],["a"]).approved)
  def test_memory_hash_chain(self):
@@ -42,14 +42,14 @@ class FoundationTests(unittest.TestCase):
  def test_validation_argv(self): self.assertTrue(run_validation(self.root,[ValidationCommand("python",("python","-c","print(1)"))])["passed"])
  def test_github_plan_does_not_merge(self): self.assertIn("does not merge",build_pull_request_plan(title="T",summary="S",head="b",changed_paths=["x"],checks=["CI"]).body)
  def test_toolchain_detection(self):
-  (self.root/"pyproject.toml").write_text("[project]\\n"); self.assertEqual(detect_toolchains(self.root)[0].ecosystem,"python")
+  (self.root/"pyproject.toml").write_text("[project]\n"); self.assertEqual(detect_toolchains(self.root)[0].ecosystem,"python")
 
  def test_quality_gate_detects_shell_true(self):
-  (self.root/"src/b.py").write_text("import subprocess\\nsubprocess.run(['echo'], shell=True)\\n")
+  (self.root/"src/b.py").write_text("import subprocess\nsubprocess.run(['echo'], shell=True)\n")
   result=run_quality_gate(self.root,["src/b.py","tests/test_x.py"],require_tests_for_source=False)
   self.assertFalse(result["passed"]); self.assertIn("subprocess-shell",[x["rule"] for x in result["findings"]])
  def test_quality_gate_passes_safe_source_with_test(self):
-  (self.root/"src/b.py").write_text("print('safe')\\n"); (self.root/"tests").mkdir()
-  (self.root/"tests/test_b.py").write_text("def test_b(): assert True\\n")
+  (self.root/"src/b.py").write_text("print('safe')\n"); (self.root/"tests").mkdir()
+  (self.root/"tests/test_b.py").write_text("def test_b(): assert True\n")
   self.assertTrue(run_quality_gate(self.root,["src/b.py","tests/test_b.py"])["passed"])
 \nif __name__=="__main__": unittest.main()
