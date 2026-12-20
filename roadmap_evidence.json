@@ -1,4 +1,6 @@
 {
-  "schema": 1,
-  "verified_existing_tasks": []
+  "schema": 2,
+  "roadmap_status": "reset_empty",
+  "verified_existing_tasks": [],
+  "phase_acceptance": []
 }
