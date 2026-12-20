@@ -1,4 +1,4 @@
-name: ENCEP Deterministic Engineering Worker
+name: DW Deterministic Worker
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       task_id:
-        description: "Optional registered deterministic task ID; blank selects the first pending task"
+        description: "Optional registered deterministic task ID"
         required: false
         type: string
 
@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: encep-deterministic-worker-${{ github.ref }}
+  group: dw-deterministic-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -24,33 +24,22 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-      checks: read
-      statuses: read
     steps:
-      - name: Checkout trusted main branch
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
           persist-credentials: false
-
-      # Hard boundary: this workflow may only operate on the isolated DW repository.
-      - name: Enforce repository isolation
+      - name: Enforce DW repository boundary
         env:
           EXPECTED_REPOSITORY: denzumaru9/dw
         run: |
           set -euo pipefail
-          if [ "${GITHUB_REPOSITORY}" != "${EXPECTED_REPOSITORY}" ]; then
-            echo "Repository isolation violation: expected ${EXPECTED_REPOSITORY}, got ${GITHUB_REPOSITORY}."
-            exit 1
-          fi
-          echo "Repository isolation verified: ${GITHUB_REPOSITORY}"
-
+          test "$GITHUB_REPOSITORY" = "$EXPECTED_REPOSITORY"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
-      - name: Run deterministic worker (no AI credentials)
+      - name: Apply one exact deterministic task
         id: worker
         env:
           TASK_ID: ${{ inputs.task_id }}
@@ -60,71 +49,26 @@ jobs:
           if [ -n "$TASK_ID" ]; then args+=(--task-id "$TASK_ID"); fi
           python deterministic_worker.py "${args[@]}" | tee worker-result.json
           if git diff --quiet; then echo "changed=false" >> "$GITHUB_OUTPUT"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
-
-      - name: Validate changed source and regression suite
+      - name: Validate worker and tests
+        if: steps.worker.outputs.changed == 'true'
         run: |
           set -euo pipefail
           git diff --check
-          python -m py_compile deterministic_worker.py engineering_memory.py
+          python -m py_compile *.py
           python -m unittest discover -s tests -v
-
-      - name: Create reviewable pull request
+      - name: Open a reviewable DW pull request
         if: steps.worker.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RUN_ID: ${{ github.run_id }}
         run: |
           set -euo pipefail
-          branch="encep/deterministic-worker-$RUN_ID"
+          branch="dw/deterministic-$GITHUB_RUN_ID"
           git switch --create "$branch"
-          git add engineering_memory.py deterministic_worker.py deterministic_tasks.json tests/
+          git add -A
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Add deterministic engineering worker and apply safe memory fix"
-          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push origin "$branch"
+          git commit -m "fix(dw): apply deterministic engineering task"
+          git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$branch"
           gh pr create --draft --base main --head "$branch" \
-            --title "Run deterministic no-AI engineering task" \
-            --body "Applied one pre-registered exact source patch without AI. Python compilation and unit tests passed. DW may merge only after all required PR checks pass."
-
-      - name: Auto-merge deterministic task after all required checks pass
-        if: steps.worker.outputs.changed == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RUN_ID: ${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          branch="encep/deterministic-worker-$RUN_ID"
-          pr_number="$(gh pr list --state open --base main --head "$branch" --json number --jq '.[0].number')"
-          test -n "$pr_number" && test "$pr_number" != "null"
-          gh pr ready "$pr_number"
-          gh pr checks "$pr_number" --watch
-          expected_sha="$(gh pr view "$pr_number" --json headRefOid --jq '.headRefOid')"
-          checks="$(gh pr checks "$pr_number" --json name,state)"
-          check_count="$(printf '%s' "$checks" | jq 'length')"
-          test "$check_count" -gt 0
-          failed_count="$(printf '%s' "$checks" | jq '[.[] | select(.state != "SUCCESS")] | length')"
-          if [ "$failed_count" -ne 0 ]; then
-            echo "DW merge blocked: $failed_count PR check(s) are not successful."
-            exit 1
-          fi
-          for required in \
-            "Validate coding worker syntax" \
-            "Dependencies, TypeScript, backend tests, web build" \
-            "Android unit tests and debug APK" \
-            "Dependency refresh, frozen install, audit, typecheck, tests, build" \
-            "Full-history secret scan" \
-            "Verify isolated container boundary"; do
-            state="$(printf '%s' "$checks" | jq -r --arg name "$required" '[.[] | select(.name == $name) | .state][0] // empty')"
-            if [ "$state" != "SUCCESS" ]; then
-              echo "DW merge blocked: required check '$required' is missing or not successful."
-              exit 1
-            fi
-          done
-          pr_state="$(gh pr view "$pr_number" --json headRefOid,mergeable,isDraft)"
-          current_sha="$(printf '%s' "$pr_state" | jq -r '.headRefOid')"
-          mergeable="$(printf '%s' "$pr_state" | jq -r '.mergeable')"
-          is_draft="$(printf '%s' "$pr_state" | jq -r '.isDraft')"
-          test "$current_sha" = "$expected_sha"
-          test "$mergeable" = "MERGEABLE"
-          test "$is_draft" = "false"
-          gh pr merge "$pr_number" --squash --delete-branch
+            --title "DW: deterministic engineering task" \
+            --body "Applied one pre-registered exact patch in the DW repository. Python compilation and unit tests passed. Merge requires required checks and independent review."
