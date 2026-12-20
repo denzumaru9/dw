@@ -79,7 +79,7 @@ def repair(root:Path,memory_path:Path,feedback_file:Path)->dict:
     quality=runtime.quality(changed)
     runtime.memory.append("workflow_validation_repair",{
         "changed_paths":changed,"quality_passed":quality["passed"],
-        "feedback_excerpt":feedback[-3000:],
+        "feedback_sha256":__import__("hashlib").sha256(feedback.encode("utf-8")).hexdigest(),\n        "feedback_chars":len(feedback),
     })
     if not quality["passed"]:
         raise RuntimeError("Repair patch failed deterministic quality gate.")

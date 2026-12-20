@@ -23,7 +23,7 @@ def allowed(name, root=None):
     root = ROOT if root is None else root
     p = PurePosixPath(name)
     return (not p.is_absolute() and ".." not in p.parts and
-            (p.as_posix() in {"engineering_memory.py", "deterministic_worker.py", "gemini_runner.py", "llm_provider.py", "local_coding_engine.py", "roadmap_dispatcher.py", "dw_context_engine.py", "independent_reviewer.py", "recovery_agent.py"} or p.as_posix().startswith(("src/", "app/", "lib/", "tests/", "docs/", "scripts/")) ) and
+            (p.as_posix() in {"engineering_memory.py", "deterministic_worker.py", "gemini_runner.py", "llm_provider.py", "local_coding_engine.py", "roadmap_dispatcher.py", "dw_context_engine.py", "independent_reviewer.py", "recovery_agent.py"} or p.as_posix().startswith(("src/", "app/", "lib/", "tests/", "docs/", "scripts/", "dw_engine/")) ) and
             p.suffix.lower() in ALLOWED_EXT and
             not any(x.lower() in BLOCKED for x in p.parts) and
             p.name.lower() not in {"package.json", "pnpm-lock.yaml", "yarn.lock", "package-lock.json"} and
