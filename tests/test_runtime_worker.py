@@ -1,0 +1,24 @@
+import tempfile,unittest
+from pathlib import Path
+from dw_engine.worker import run_registered_task,WorkerTaskError
+
+class RuntimeWorkerTests(unittest.TestCase):
+    def test_registered_task_runs_through_transaction_engine(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); target=root/"module.py"; target.write_text("VALUE = 1\n")
+            manifest=root/"tasks.json"
+            manifest.write_text('{"tasks":[{"id":"change-value","path":"module.py","before":"VALUE = 1","after":"VALUE = 2","expected_occurrences":1}]}')
+            result=run_registered_task(root,manifest)
+            self.assertEqual(result["status"],"applied")
+            self.assertEqual(target.read_text(),"VALUE = 2\n")
+            from dw_engine.memory import EngineeringMemory
+            self.assertGreaterEqual(EngineeringMemory(root/".dw"/"engineering-memory.sqlite").verify(),2)
+    def test_registered_task_rejects_path_escape(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); outside=root.parent/"outside-dw-task.py"; outside.write_text("x")
+            manifest=root/"tasks.json"
+            manifest.write_text('{"tasks":[{"id":"bad","path":"../outside-dw-task.py","before":"x","after":"y"}]}')
+            with self.assertRaises((WorkerTaskError,ValueError,OSError)):
+                run_registered_task(root,manifest)
+            outside.unlink()
+if __name__=="__main__": unittest.main()

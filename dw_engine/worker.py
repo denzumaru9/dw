@@ -1,0 +1,53 @@
+"""Execute one registered deterministic task through the new DW Runtime."""
+from __future__ import annotations
+import argparse,json
+from pathlib import Path
+from .contracts import Task
+from .patches import FilePatch,sha256_text
+from .runtime import Runtime,RuntimeConfig
+
+class WorkerTaskError(RuntimeError): pass
+
+def run_registered_task(root:Path,manifest_path:Path,task_id:str|None=None)->dict:
+    root=Path(root).resolve(strict=True)
+    manifest=json.loads(Path(manifest_path).read_text(encoding="utf-8"))
+    tasks=manifest.get("tasks") if isinstance(manifest,dict) else None
+    if not isinstance(tasks,list): raise WorkerTaskError("Task manifest must contain a tasks array.")
+    for item in tasks:
+        if not isinstance(item,dict): raise WorkerTaskError("Task manifest entries must be objects.")
+        if task_id and item.get("id")!=task_id: continue
+        required=("id","path","before","after")
+        if any(not isinstance(item.get(k),str) or not item[k] for k in required):
+            raise WorkerTaskError("Task is missing a valid id/path/before/after field.")
+        path=item["path"]; target=(root/path).resolve(strict=True)
+        if root not in target.parents or target.is_symlink() or not target.is_file():
+            raise WorkerTaskError("Task target must be a confined regular file.")
+        current=target.read_text(encoding="utf-8")
+        expected=item.get("expected_occurrences",1)
+        if not isinstance(expected,int) or expected<1: raise WorkerTaskError("Invalid expected_occurrences.")
+        count=current.count(item["before"])
+        if count==0:
+            if task_id: return {"status":"stale","task_id":item["id"],"path":path}
+            continue
+        if count!=expected: raise WorkerTaskError(f"Task {item['id']} expected {expected} matches, found {count}.")
+        updated=current.replace(item["before"],item["after"])
+        task=Task(id=item["id"],title=item.get("summary",item["id"]),description=item.get("summary",""),
+                  allowed_paths=(path,),risk=item.get("risk","normal"))
+        runtime=Runtime(RuntimeConfig(root,root/".dw"/"engineering-memory.sqlite"))
+        changed=runtime.execute(task,[FilePatch(path,sha256_text(current),updated)])
+        runtime.memory.append("deterministic_task_applied",{"task_id":task.id,"changed_paths":changed})
+        return {"status":"applied","task_id":task.id,"path":path,"summary":item.get("summary",task.title)}
+    return {"status":"no_pending_task" if not task_id else "not_found"}
+
+def main(argv=None):
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root",type=Path,default=Path.cwd())
+    parser.add_argument("--task-file",type=Path,default=Path("deterministic_tasks.json"))
+    parser.add_argument("--task-id")
+    args=parser.parse_args(argv)
+    task_file=args.task_file if args.task_file.is_absolute() else args.root/args.task_file
+    result=run_registered_task(args.root,task_file,args.task_id)
+    print(json.dumps(result,ensure_ascii=False))
+    if result["status"] not in {"applied","no_pending_task"}: raise SystemExit(2)
+    return 0
+if __name__=="__main__": raise SystemExit(main())
