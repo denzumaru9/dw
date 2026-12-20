@@ -29,18 +29,20 @@
 - GitHub integration: deterministic PR plan generation and stable idempotency keys without credentials or network writes in the core module.
 - Autonomous operation: explicit state machine gates task authorization, path authorization, validation, review, required checks, merge authorization, and separate deployment authorization.
 - CLI: read-only repository/toolchain discovery and engineering-memory integrity verification.
-- Focused regression tests added for each deterministic subsystem.
+- Integrated pipeline now runs an explicitly authorized task through bounded patch execution, real validation commands, deterministic quality checks, exact review coverage, and a PR proposal; it stops at `ready_for_pr` and does not claim external CI completion or merge readiness.
+- Legacy `gemini_runner.py` now routes accepted file changes through the new SHA-256-preconditioned patch transaction rather than direct per-file writes.
+- Focused regression tests added for each deterministic subsystem, including a disposable-fixture task-to-PR-proposal lifecycle and a real regression test executed by the pipeline.
 
 ## Verification
-- First foundation commit `a1d04514f99679aea3011bb2e61e4506032e4254`: GitHub Actions PR validation passed (compile, complete unittest suite, legacy deterministic repository validator).
-- Expanded commit `58f1b45055bbd97c48a1d25439c37f6569a407b7`: CI run queued/in progress at time of this note; final result to be appended after completion.
-- New package is a foundation integrated through `Runtime`; legacy top-level worker/workflow entrypoints are not yet fully migrated. No end-to-end task-to-PR lifecycle has been claimed.
+- Latest code head `12fc03558b8348aff8173b45c76fd2c0fe4bed85`: GitHub Actions run `50648791045` passed. The suite reported 131 tests passing; Python compile and the legacy deterministic validator also passed (38 source files indexed, zero findings, no external network use).
+- The autonomous scheduled job was skipped as expected because the roadmap intentionally remains empty and no task was authorized.
+- A disposable-fixture task-to-PR-proposal pipeline is now tested locally in CI; this is not yet proof of a real GitHub PR creation/update cycle or full scheduled autonomous operation.
 
 ## Remaining rebuild work
-- Migrate legacy runner and dispatcher to the new runtime contracts while preserving compatibility. The dispatcher phase-count assumption is now data-driven; remaining legacy execution integration is still pending.
-- Improve repository intelligence with dependency and symbol graphs, package-manager lockfile analysis, and per-project validation policy.
+- Migrate remaining legacy context gathering, provider orchestration, dispatcher and scheduled workflow entrypoints to the new runtime contracts. The dispatcher phase-count assumption is now data-driven and the legacy patch writer uses the transaction engine; broader orchestration migration remains.
+- Improve repository intelligence with full dependency and symbol graphs, package-manager lockfile analysis, and per-project validation policy.
 - Add isolated worktree execution and crash-safe transaction recovery.
-- Replace reviewer truncation with complete-diff chunking, deterministic security policy checks, and provenance.
-- Migrate existing JSON engineering memory and recovery agent to the hash-chained journal.
-- Split GitHub workflow permissions by responsibility, pin and verify model-runtime provisioning, and add idempotent PR/update handling.
-- Run a disposable-fixture end-to-end task-to-PR lifecycle without auto-merge or deployment.
+- Extend reviewer beyond the current 30 KB fail-closed diff budget using complete per-file/chunk review, deterministic security policy checks, and reviewer provenance.
+- Integrate SQLite memory migration and recovery journaling into scheduled workflow persistence so evidence survives ephemeral runners.
+- Split GitHub workflow permissions by responsibility, pin and verify model-runtime provisioning, and connect idempotent PR/update operations to the GitHub host adapter.
+- Run a real GitHub sandbox PR lifecycle with required checks and recovery; keep auto-merge and deployment disabled.
