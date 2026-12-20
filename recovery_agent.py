@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic recovery diagnosis for ENCEP; local-model diagnosis requires explicit opt-in."""
+"""Deterministic recovery diagnosis for DW; local-model diagnosis requires explicit opt-in."""
 import argparse
 import json
 import os
