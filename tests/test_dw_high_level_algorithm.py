@@ -181,16 +181,18 @@ class HighLevelAlgorithmDesignTests(unittest.TestCase):
             for repair_round in range(2):
                 if suite.returncode == 0:
                     break
-                failure_report = (suite.stdout + "\\n" + suite.stderr)[-12000:]
+                failure_report = (suite.stdout + "\\n" + suite.stderr)[-900:]
                 repair_env = os.environ.copy()
-                repair_env["USER_TASK"] = (
-                    "[DW_TASK_ID=high-level-min-cost-max-flow-repair] Repair only "
-                    "src/min_cost_flow.py to pass the protected minimum-cost max-flow "
-                    "tests. Preserve the API, residual reverse edges, shortest-path "
-                    "correctness for negative costs, validation and input immutability. "
-                    "Do not edit tests. Round " + str(repair_round + 1) +
-                    ". Failure details:\\n" + failure_report[:1800]
+                repair_task = (
+                    "[DW_TASK_ID=high-level-min-cost-max-flow-repair] Fix only "
+                    "src/min_cost_flow.py using the failing tests below. Keep API, "
+                    "residual reverse edges, negative-cost correctness, validation, "
+                    "input immutability; do not edit tests. Round " +
+                    str(repair_round + 1) + ". Failures:\\n" + failure_report
                 )
+                # USER_TASK is capped at 3,000 chars by DW; leave ample headroom
+                # for task metadata added by the model-driven workflow.
+                repair_env["USER_TASK"] = repair_task[:1100]
                 repair_env["PYTHONPATH"] = str(ROOT) + os.pathsep + repair_env.get("PYTHONPATH", "")
                 repair = subprocess.run(
                     [sys.executable, str(GENERATOR)],
