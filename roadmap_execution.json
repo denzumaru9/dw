@@ -1,11 +1,10 @@
 {
   "schema": 1,
-  "accepted_phases": [
+  "accepted_phases": [],
+  "authorized_phases": [
     0,
     1,
-    2
-  ],
-  "authorized_phases": [
+    2,
     3,
     4,
     5,
@@ -38,13 +37,10 @@
   "authorization": {
     "granted": true,
     "granted_on": "2026-12-20",
-    "scope": "Continue every unfinished official roadmap phase sequentially through phase 30. DW independently evaluates phase acceptance and continues without owner prompts; owner performs final review after the full roadmap.",
-    "merge_permission": "DW may squash-merge its own roadmap PRs only after independent review, exact-head required checks, security gates, and mergeability checks pass.",
-    "acceptance_policy": "DW owns internal phase acceptance. After all registered work items merge, DW assigns a phase-level acceptance audit. Only a passing independent reviewer plus all required exact-head CI/security checks and a successful merge records that phase as accepted. No owner confirmation is requested between phases. Owner review is deferred until all 31 phases are complete.",
-    "security_scope_authorized_phases": [
-      3,
-      26
-    ],
-    "security_scope": "Explicit authorization for roadmap-scoped authentication, authorization, and security behavior in phases 3 and 26. Preserve or strengthen fail-closed protections. Do not expose secret values, rotate credentials, change cryptographic primitives, dependency manifests/lockfiles, environment files, CI policy, production infrastructure/deployment, signing identity, or paid services without the separate required authorization. DW must continue safe independent work and report hard blockers rather than bypassing controls."
+    "scope": "Develop and operate the standalone DW engineering engine within this repository only. DW owns task selection, internal acceptance evaluation, and safe continuation through its own roadmap.",
+    "merge_permission": "DW may propose changes through pull requests. Merge requires independent review, all mandatory exact-head checks, security gates, and mergeability checks. No force push.",
+    "acceptance_policy": "No phase is accepted by inheritance. After all registered work items merge, DW performs an independent phase acceptance audit against repository-local code, tests, security, and exact-head CI evidence. Missing or failed checks block acceptance.",
+    "security_scope_authorized_phases": [],
+    "security_scope": "No blanket authorization for critical security changes, secret access/rotation, credential changes, dependency lockfile changes, CI privilege expansion, production deployment, paid services, or external repository access. Preserve fail-closed behavior; request separate explicit authorization for such changes."
   }
 }
