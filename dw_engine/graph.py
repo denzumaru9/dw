@@ -67,28 +67,30 @@ def build_repository_graph(root:Path,*,max_files:int=5000,max_file_bytes:int=500
                 exported.setdefault(module,[]).append((item.name,sid))
         imports=[]
         for item in ast.walk(tree):
-            target_module=None; aliases=[]
             if isinstance(item,ast.Import):
-                for alias in item.names: aliases.append((alias.asname or alias.name.split(".")[0],alias.name))
-                target_module=item.names[0].name if item.names else None
+                for alias in item.names:
+                    target_path=_resolve_import(alias.name,modules)
+                    if target_path:
+                        edges.add(GraphEdge(file_id,"file:"+target_path,"imports"))
+                    imports.append((alias.asname or alias.name.split(".")[0],alias.name,None))
             elif isinstance(item,ast.ImportFrom):
-                base=item.module or ""
+                target_module=item.module or ""
                 if item.level:
                     package=module.split(".")[:-1]
                     if item.level>1: package=package[:max(0,len(package)-item.level+1)]
-                    base=".".join(package+([base] if base else []))
-                target_module=base
-                aliases=[(a.asname or a.name,a.name) for a in item.names if a.name!="*"]
-            if target_module:
+                    target_module=".".join(package+([target_module] if target_module else []))
                 target_path=_resolve_import(target_module,modules)
-                if target_path: edges.add(GraphEdge(file_id,"file:"+target_path,"imports"))
-                imports.extend(aliases)
+                if target_path:
+                    edges.add(GraphEdge(file_id,"file:"+target_path,"imports"))
+                imports.extend((alias.asname or alias.name,alias.name,target_module)
+                               for alias in item.names if alias.name!="*")
         imports_by_path[path]=imports
     for path,_,tree in files:
         used={n.id for n in ast.walk(tree) if isinstance(n,ast.Name) and isinstance(n.ctx,ast.Load)}
-        for local_name,imported_name in imports_by_path.get(path,[]):
-            if local_name not in used: continue
-            for symbols in exported.values():
-                for name,sid in symbols:
-                    if name==imported_name: edges.add(GraphEdge("file:"+path,sid,"uses_symbol"))
+        for local_name,imported_name,target_module in imports_by_path.get(path,[]):
+            if local_name not in used or not target_module:
+                continue
+            for name,sid in exported.get(target_module,[]):
+                if name==imported_name:
+                    edges.add(GraphEdge("file:"+path,sid,"uses_symbol"))
     return RepositoryGraph(tuple(sorted(nodes.values(),key=lambda x:x.id)),tuple(sorted(edges,key=lambda x:(x.source,x.kind,x.target))),truncated)
