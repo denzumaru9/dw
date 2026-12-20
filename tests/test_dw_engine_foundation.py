@@ -78,13 +78,13 @@ class FoundationTests(unittest.TestCase):
   from dw_engine.patches import FilePatch,sha256_text
   from dw_engine.contracts import Task,ReviewResult
   (self.root/"tests").mkdir()
-  (self.root/"src/a.py").write_text('VALUE = "old"\\n')
-  test_source='from pathlib import Path\\ndef test_a():\\n assert (Path(__file__).resolve().parents[1] / "src" / "a.py").read_text() == \'VALUE = "new"\\n\'\\n'
+  (self.root/"src/a.py").write_text('VALUE = "old"\n')
+  test_source='from pathlib import Path\ndef test_a():\n assert (Path(__file__).resolve().parents[1] / "src" / "a.py").read_text() == \'VALUE = "new"\n\'\n'
   (self.root/"tests/test_a.py").write_text(test_source)
   task=Task("pipe-1","pipeline task","Implement one bounded behavior.",allowed_paths=("src/*.py","tests/*.py"))
   memory=EngineeringMemory(self.root/"pipeline.sqlite")
   pipeline=EngineeringPipeline(self.root,memory)
-  patches=[FilePatch("src/a.py",sha256_text('VALUE = "old"\\n'),'VALUE = "new"\\n'),FilePatch("tests/test_a.py",sha256_text(test_source),test_source)]
+  patches=[FilePatch("src/a.py",sha256_text('VALUE = "old"\n'),'VALUE = "new"\n'),FilePatch("tests/test_a.py",sha256_text(test_source),test_source)]
   result=pipeline.run(task=task,patches=patches,validation_commands=[ValidationCommand("tests",("python","-m","unittest","discover","-s","tests"))],reviewer=lambda paths:ReviewResult(True,True,tuple(paths),(),"approved"),head_branch="dw/proposal",base_sha="a"*40,required_checks=["validate"])
   self.assertEqual(result.state,"ready_for_pr")
   self.assertIsNotNone(result.pull_request)
