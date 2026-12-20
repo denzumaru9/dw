@@ -18,7 +18,7 @@ class DurableMemoryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             db=Path(d)/".dw"/"memory.sqlite"
             source=Path(d)/"source.sqlite"; memory=EngineeringMemory(source); memory.append("saved",{"ok":True})
-            packed=gzip.compress(source.read_bytes())
+            packed=_checkpoint(source)
             request.return_value=(200,{"content":base64.b64encode(packed).decode(),"sha":"blob"})
             result=restore(db)
             self.assertTrue(result["restored"])

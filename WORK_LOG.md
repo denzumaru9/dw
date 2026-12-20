@@ -82,3 +82,5 @@
 - Tightened the single-active-PR guard: the coordinator now refuses to open a DW PR whenever any other open PR targets main (not only branches named dw/*), and autonomous dispatch skips when any main-targeted PR is already open. Existing same-branch PRs can still be updated idempotently.
 
 - Tightened the worker contract: empty before-values are valid only for explicit new-file creation; existing-file edits must provide a non-empty exact-text precondition.
+
+- Fixed a CI fixture that read the SQLite main database before checkpointing its WAL; the durable restore test now creates its snapshot through the same verified checkpoint path used by production persistence.
