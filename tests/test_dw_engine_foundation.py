@@ -79,7 +79,12 @@ class FoundationTests(unittest.TestCase):
   from dw_engine.contracts import Task,ReviewResult
   (self.root/"tests").mkdir()
   (self.root/"src/a.py").write_text('VALUE = "old"')
-  test_source='from pathlib import Path\ndef test_a():\n assert (Path(__file__).resolve().parents[1] / "src" / "a.py").read_text() == \'VALUE = "new"\'\n'
+  test_source="""import unittest
+from pathlib import Path
+class PipelineFixture(unittest.TestCase):
+ def test_a(self):
+  self.assertEqual((Path(__file__).resolve().parents[1] / "src" / "a.py").read_text(), 'VALUE = "new"')
+"""
   (self.root/"tests/test_a.py").write_text(test_source)
   task=Task("pipe-1","pipeline task","Implement one bounded behavior.",allowed_paths=("src/*.py","tests/*.py"))
   memory=EngineeringMemory(self.root/"pipeline.sqlite")
@@ -87,6 +92,7 @@ class FoundationTests(unittest.TestCase):
   patches=[FilePatch("src/a.py",sha256_text('VALUE = "old"'),'VALUE = "new"'),FilePatch("tests/test_a.py",sha256_text(test_source),test_source)]
   result=pipeline.run(task=task,patches=patches,validation_commands=[ValidationCommand("tests",("python","-m","unittest","discover","-s","tests"))],reviewer=lambda paths:ReviewResult(True,True,tuple(paths),(),"approved"),head_branch="dw/proposal",base_sha="a"*40,required_checks=["validate"],task_authorized=True)
   self.assertEqual(result.state,"ready_for_pr")
+  self.assertIn("Ran 1 test",result.validation["checks"][0]["stderr"])
   self.assertIsNotNone(result.pull_request)
   self.assertIn("does not merge",result.pull_request.body)
   self.assertEqual(memory.verify(),2)
