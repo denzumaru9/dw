@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Select and advance ENCEP roadmap work using deterministic DW rules."""
+"""Select and advance the standalone DW roadmap using deterministic DW rules."""
 import argparse
 import json
 import re
@@ -134,7 +134,7 @@ def verified_existing_task_ids(evidence_registry, repo_root=None):
             rel = PurePosixPath(relative)
             normalized = rel.as_posix()
             if (rel.is_absolute() or ".." in rel.parts
-                    or not normalized.startswith(("apps/", "packages/"))):
+                    or not normalized.startswith(("src/", "app/", "lib/", "tests/", "docs/", "scripts/"))):
                 valid = False
                 break
             target = root / normalized
@@ -226,7 +226,7 @@ def select_next_task(roadmap_text, execution_state, memory, existing_evidence=No
 
     next_phase = next((number for number in range(31) if number not in accepted_set), None)
     if next_phase is None:
-        return {"status": "roadmap_complete", "task": "", "reason": "DW has evaluated and recorded all 31 roadmap phases as accepted."}
+        return {"status": "roadmap_complete", "task": "", "reason": "DW has evaluated and recorded all 31 standalone roadmap phases as accepted."}
     if next_phase not in authorized_set:
         return {"status": "waiting_authorization", "phase": next_phase, "task": "", "reason": f"Phase {next_phase} is outside the authorized roadmap scope."}
     if any(number not in accepted_set for number in range(next_phase)):
@@ -259,7 +259,7 @@ def select_next_task(roadmap_text, execution_state, memory, existing_evidence=No
         display_item = item[len("[independent]"):].strip() if item.lower().startswith("[independent]") else item
         task = (
             f"[DW_TASK_ID={task_id}] [ROADMAP_PHASE={next_phase}]\n"
-            f"ENCEP roadmap phase {next_phase} — {phase_name}.\n"
+            f"DW roadmap phase {next_phase} — {phase_name}.\n"
             f"Assigned work item: {display_item}\n\n"
             "Implement this one bounded work item only. Inspect the current repository and relevant phase specifications first. "
             "Preserve accepted behavior, add meaningful regression tests, and report exact changed paths and validation evidence. "
