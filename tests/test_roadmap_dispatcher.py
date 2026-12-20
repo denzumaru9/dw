@@ -54,7 +54,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
                 "required_markers": [
                     {"path": "src/owner-identity-store.py", "contains": "class OwnerIdentityStore"},
                     {"path": "src/owner-lifecycle-authorizer.py", "contains": "class OwnerLifecycleAuthorizer"},
-                    {"path": "tests/test_owner_identity_store.py", "contains": "owner bootstrap and revocation contract"},
+                    {"path": "tests/test_owner_identity_store.py", "contains": "test_owner_bootstrap_and_revocation_contract"},
                 ],
                 "validation_runs": [{"run_id": 1, "head_sha": "a" * 40, "conclusion": "success"}],
             }],
@@ -130,7 +130,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_official_phases("A. GRAFIK ROADMAP RESMI\nFase 0 — Only one\nSTATUS ROADMAP")
 
-    def test_real_repository_recognizes_verified_merged_owner_identity_task(self):
+    def test_real_repository_does_not_inherit_external_completion_evidence(self):
         root = Path(__file__).resolve().parents[1]
         roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
         execution = json.loads((root / "roadmap_execution.json").read_text(encoding="utf-8"))
@@ -140,13 +140,13 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual("phase-03-task-02", result["task_id"])
         self.assertEqual(["phase-03-task-01"], result["verified_existing_task_ids"])
 
-    def test_real_repository_roadmap_dispatches_phase_three(self):
+    def test_real_repository_roadmap_dispatches_its_first_unaccepted_phase(self):
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
         roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
         execution = json.loads((root / "roadmap_execution.json").read_text(encoding="utf-8"))
         result = select_next_task(roadmap, execution, {"records": []})
-        self.assertEqual(3, result["phase"])
+        self.assertEqual(0, result["phase"])
         self.assertEqual("task_assigned", result["status"])
 
     def test_does_not_skip_blocker_without_explicit_independence(self):
