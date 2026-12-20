@@ -459,10 +459,10 @@ def rejection_with_source_context(rejection, candidate, root=ROOT):
 def main():
     task = os.getenv("USER_TASK", "").strip()
     capability_mode = os.getenv("DW_CAPABILITY_ASSESSMENT", "").strip() == "1"
-    task_id_match = re.search(r"\\[DW_TASK_ID=([a-zA-Z0-9_.-]+)\\]", task)
+    task_id_match = re.search(r"\[DW_TASK_ID=([a-zA-Z0-9_.-]+)\]", task)
     task_id = task_id_match.group(1) if task_id_match else ""
     capability_target = (
-        "src/min_cost_flow.py" if task_id.startswith("high-level-min-cost-flow")
+        "src/min_cost_flow.py" if task_id.startswith("high-level-min-cost-max-flow")
         else "src/solution.py" if task_id.startswith("capability-")
         else None
     )
