@@ -27,9 +27,9 @@ class RoadmapDispatcherTests(unittest.TestCase):
 
     def _make_commit_bound_evidence(self, root):
         paths = {
-            "apps/orchestrator/src/auth/owner-identity-store.ts": "export class OwnerIdentityStore { async bootstrapGithubOwner() {} async revokeSession() {} }\n",
-            "apps/orchestrator/src/auth/owner-lifecycle-authorizer.ts": "export class OwnerLifecycleAuthorizer { async isProjectOwner() { return true; } }\n",
-            "apps/orchestrator/src/auth/owner-identity-store.integration.test.ts": "it('allows only the configured GitHub owner to bootstrap once and persists revocable sessions', () => {});\n",
+            "src/owner-identity-store.py": "class OwnerIdentityStore:\n    async def bootstrap_owner(self): pass\n    async def revoke_session(self): pass\n\n",
+            "src/owner-lifecycle-authorizer.py": "class OwnerLifecycleAuthorizer:\n    async def is_project_owner(self): return True\n\n",
+            "tests/test_owner_identity_store.py": "def test_owner_bootstrap_and_revocation_contract():\n    assert True\n\n",
         }
         for relative, content in paths.items():
             target = root / relative
@@ -40,7 +40,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
         git("init", "-q")
         git("config", "user.email", "dw-test@example.invalid")
         git("config", "user.name", "DW Test")
-        git("add", "apps")
+        git("add", "src", "tests")
         git("commit", "-m", "test fixture: merged owner identity implementation")
         merge_sha = git("rev-parse", "HEAD")
         blobs = {relative: git("hash-object", "--", relative) for relative in paths}
@@ -52,9 +52,9 @@ class RoadmapDispatcherTests(unittest.TestCase):
                 "merge_commit_sha": merge_sha,
                 "files": blobs,
                 "required_markers": [
-                    {"path": "apps/orchestrator/src/auth/owner-identity-store.ts", "contains": "export class OwnerIdentityStore"},
-                    {"path": "apps/orchestrator/src/auth/owner-lifecycle-authorizer.ts", "contains": "export class OwnerLifecycleAuthorizer"},
-                    {"path": "apps/orchestrator/src/auth/owner-identity-store.integration.test.ts", "contains": "allows only the configured GitHub owner to bootstrap once"},
+                    {"path": "src/owner-identity-store.py", "contains": "class OwnerIdentityStore"},
+                    {"path": "src/owner-lifecycle-authorizer.py", "contains": "class OwnerLifecycleAuthorizer"},
+                    {"path": "tests/test_owner_identity_store.py", "contains": "owner bootstrap and revocation contract"},
                 ],
                 "validation_runs": [{"run_id": 1, "head_sha": "a" * 40, "conclusion": "success"}],
             }],
@@ -73,7 +73,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             evidence = self._make_commit_bound_evidence(root)
-            source = root / "apps/orchestrator/src/auth/owner-identity-store.ts"
+            source = root / "src/owner-identity-store.py"
             source.write_text(source.read_text(encoding="utf-8") + "// changed after evidence\n", encoding="utf-8")
             self.assertEqual(set(), verified_existing_task_ids(evidence, root))
             result = select_next_task(sample_roadmap(), state(), {"records": []}, evidence, root)
