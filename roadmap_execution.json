@@ -1,50 +1,15 @@
 {
-  "schema": 1,
-  "accepted_phases": [
-    0,
-    1,
-    2
-  ],
-  "authorized_phases": [
-    3,
-    4,
-    5,
-    6,
-    7,
-    8,
-    9,
-    10,
-    11,
-    12,
-    13,
-    14,
-    15,
-    16,
-    17,
-    18,
-    19,
-    20,
-    21,
-    22,
-    23,
-    24,
-    25,
-    26,
-    27,
-    28,
-    29,
-    30
-  ],
+  "schema": 2,
+  "roadmap_status": "reset_empty",
+  "accepted_phases": [],
+  "active_phase": null,
+  "authorized_phases": [],
   "authorization": {
     "granted": true,
-    "granted_on": "2026-12-20",
-    "scope": "Continue every unfinished official roadmap phase sequentially through phase 30. DW independently evaluates phase acceptance and continues without owner prompts; owner performs final review after the full roadmap.",
-    "merge_permission": "DW may squash-merge its own roadmap PRs only after independent review, exact-head required checks, security gates, and mergeability checks pass.",
-    "acceptance_policy": "DW owns internal phase acceptance. After all registered work items merge, DW assigns a phase-level acceptance audit. Only a passing independent reviewer plus all required exact-head CI/security checks and a successful merge records that phase as accepted. No owner confirmation is requested between phases. Owner review is deferred until all 31 phases are complete.",
-    "security_scope_authorized_phases": [
-      3,
-      26
-    ],
-    "security_scope": "Explicit authorization for roadmap-scoped authentication, authorization, and security behavior in phases 3 and 26. Preserve or strengthen fail-closed protections. Do not expose secret values, rotate credentials, change cryptographic primitives, dependency manifests/lockfiles, environment files, CI policy, production infrastructure/deployment, signing identity, or paid services without the separate required authorization. DW must continue safe independent work and report hard blockers rather than bypassing controls."
+    "scope": "Continue repository-local discovery and audit to design a new standalone DW roadmap from zero.",
+    "merge_permission": "No automatic merge. Merge only after independent review, mandatory exact-head checks, security gates, and mergeability checks.",
+    "acceptance_policy": "No phase exists or is accepted until explicitly defined with measurable acceptance criteria and verified evidence.",
+    "security_scope_authorized_phases": [],
+    "security_scope": "No blanket authorization for critical security changes, secret access or rotation, credential changes, dependency lockfile changes, CI privilege expansion, production deployment, paid services, or external repository access."
   }
 }

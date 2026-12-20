@@ -1,4 +1,4 @@
-"""Evidence-grounded task and repository context retrieval for the ENCEP DW coding worker.
+"""Evidence-grounded task and repository context retrieval for the standalone DW coding worker.
 
 This module is deterministic: it does not call an AI provider, access secrets, or
 write repository files. It ranks existing tracked source/tests from task intent,
@@ -17,44 +17,40 @@ PHASE_RE = re.compile(r"\[ROADMAP_PHASE=(\d+)\]")
 # implementation terms without allowing a generic word such as "account" to
 # dominate unrelated modules.
 DOMAIN_RULES = {
-    "creator_identity_auth": {
-        "terms": {"creator", "owner", "identity", "principal", "account", "lifecycle",
-                 "authorization", "authorizer", "authentication", "session", "registration",
-                 "bootstrap", "credential", "passkey", "provideruserid"},
-        "paths": {"auth", "identity", "owner", "creator", "session"},
-        "aliases": {"creator": {"owner", "principal"}, "identity": {"principal", "owner"},
-                    "lifecycle": {"session", "bootstrap", "revocation", "status"},
-                    "authorization": {"authorizer", "permission", "access"}},
-    },
-    "android_ui": {
-        "terms": {"android", "activity", "screen", "interface", "ui", "button", "view",
-                 "compose", "layout", "navigation"},
-        "paths": {"android", "activity", "ui", "screen", "view"},
-        "aliases": {"screen": {"activity", "layout", "view"}, "interface": {"ui", "screen"}},
-    },
-    "memory": {
-        "terms": {"memory", "history", "conversation", "persist", "storage", "record",
-                 "retention", "recall"},
-        "paths": {"memory", "history", "conversation", "storage"},
-        "aliases": {"history": {"conversation", "record"}, "persist": {"storage", "save"}},
-    },
-    "worker_execution": {
-        "terms": {"worker", "dispatch", "execute", "execution", "job", "queue", "retry",
-                 "timeout", "recovery", "scheduler", "automation"},
+    "execution_engine": {
+        "terms": {"worker", "dispatch", "execute", "execution", "job", "queue", "retry", "timeout", "recovery", "scheduler", "automation"},
         "paths": {"worker", "dispatch", "execution", "queue", "job", "scheduler"},
         "aliases": {"execute": {"execution", "run", "worker"}, "dispatch": {"queue", "job"}},
     },
-    "intelligence_provider": {
-        "terms": {"model", "provider", "inference", "prompt", "generation", "llm", "qwen",
-                 "smartmock", "intelligence"},
-        "paths": {"provider", "model", "llm", "intelligence", "smartmock"},
+    "repository_context": {
+        "terms": {"repository", "source", "index", "context", "symbol", "file", "path", "search", "rank", "evidence"},
+        "paths": {"context", "index", "repository", "search", "source"},
+        "aliases": {"repository": {"repo", "codebase", "workspace"}, "context": {"index", "evidence", "source"}},
+    },
+    "provider_runtime": {
+        "terms": {"model", "provider", "inference", "prompt", "generation", "llm", "local", "endpoint", "runtime"},
+        "paths": {"provider", "model", "llm", "runtime", "inference"},
         "aliases": {"model": {"provider", "inference"}, "generation": {"coding", "prompt"}},
     },
-    "business_automation": {
-        "terms": {"business", "automation", "customer", "marketing", "finance", "invoice",
-                 "service", "product", "sales", "workflow"},
-        "paths": {"business", "automation", "customer", "marketing", "finance", "product"},
-        "aliases": {"customer": {"client", "sales"}, "automation": {"workflow", "worker"}},
+    "validation_testing": {
+        "terms": {"test", "testing", "validation", "validate", "acceptance", "review", "assertion", "regression", "compiler", "lint"},
+        "paths": {"test", "tests", "validation", "review", "acceptance"},
+        "aliases": {"test": {"testing", "regression", "assertion"}, "validation": {"acceptance", "review", "check"}},
+    },
+    "security_safety": {
+        "terms": {"security", "permission", "authorization", "authentication", "secret", "credential", "boundary", "sandbox", "isolation"},
+        "paths": {"security", "auth", "permission", "sandbox", "isolation"},
+        "aliases": {"security": {"safety", "boundary", "isolation"}, "permission": {"authorization", "access"}},
+    },
+    "state_memory": {
+        "terms": {"memory", "state", "history", "persist", "storage", "record", "retention", "recall", "checkpoint"},
+        "paths": {"memory", "state", "history", "storage", "checkpoint"},
+        "aliases": {"history": {"record", "memory"}, "persist": {"storage", "save", "checkpoint"}},
+    },
+    "workflow_automation": {
+        "terms": {"workflow", "automation", "github", "action", "branch", "commit", "pull", "request", "merge", "schedule"},
+        "paths": {"workflow", "github", "actions", "git", "branch"},
+        "aliases": {"workflow": {"automation", "action", "schedule"}, "commit": {"branch", "merge"}},
     },
 }
 
@@ -109,7 +105,7 @@ def infer_domains(task: str) -> list[str]:
 def _safe_source_path(name: str) -> bool:
     path = PurePosixPath(name)
     return (not path.is_absolute() and ".." not in path.parts
-            and name.startswith(("apps/", "packages/"))
+            and name.startswith(("src/", "app/", "lib/", "tests/", "docs/", "scripts/"))
             and path.suffix.lower() in ALLOWED_EXTENSIONS
             and not any(part.lower() in BLOCKED_PATH_PARTS for part in path.parts)
             and path.name.lower() not in {"package.json", "pnpm-lock.yaml", "yarn.lock", "package-lock.json"})

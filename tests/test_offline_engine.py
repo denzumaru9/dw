@@ -35,29 +35,29 @@ class OfflineEngineTests(unittest.TestCase):
 
     def test_offline_mode_excludes_every_external_provider(self):
         env = {
-            "ENCEP_EXTERNAL_AI_ENABLED": "false",
-            "ENCEP_LOCAL_MODEL_URL": "http://127.0.0.1:8080/v1/chat/completions",
+            "DW_EXTERNAL_AI_ENABLED": "false",
+            "DW_LOCAL_MODEL_URL": "http://127.0.0.1:8080/v1/chat/completions",
             "GEMINI_API_KEY": "must-not-be-used",
             "GROQ_API_KEY": "must-not-be-used",
             "OPENROUTER_API_KEY": "must-not-be-used",
             "INFERWAY_API_KEY": "must-not-be-used",
         }
         self.assertEqual(llm_provider.configured_providers(env), ["local"])
-        self.assertEqual(llm_provider.configured_providers({**env, "ENCEP_LOCAL_MODEL_URL": ""}), [])
+        self.assertEqual(llm_provider.configured_providers({**env, "DW_LOCAL_MODEL_URL": ""}), [])
 
 
 
     def test_android_context_bundle_includes_manifest_dependencies_and_sibling_sources(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            app = root / "apps/android/app"
-            source_dir = app / "src/main/java/com/encep/app"
+            app = root / "src/android/app"
+            source_dir = app / "src/main/java/com/dw/app"
             source_dir.mkdir(parents=True)
             (app / "src/main/AndroidManifest.xml").write_text("<manifest />", encoding="utf-8")
             (app / "build.gradle").write_text("implementation 'androidx.room:room-runtime:2.6.1'", encoding="utf-8")
-            (source_dir / "MainActivity.java").write_text("package com.encep.app; class MainActivity {}", encoding="utf-8")
-            (source_dir / "GitHubTokenStore.java").write_text("package com.encep.app; class GitHubTokenStore {}", encoding="utf-8")
-            context = gemini_runner.android_context_bundle(root, "apps/android/app/src/main/java/com/encep/app/MainActivity.java")
+            (source_dir / "MainActivity.java").write_text("package com.dw.app; class MainActivity {}", encoding="utf-8")
+            (source_dir / "GitHubTokenStore.java").write_text("package com.dw.app; class GitHubTokenStore {}", encoding="utf-8")
+            context = gemini_runner.android_context_bundle(root, "src/android/app/src/main/java/com/dw/app/MainActivity.java")
             self.assertIn("AndroidManifest.xml", context)
             self.assertIn("androidx.room:room-runtime", context)
             self.assertIn("GitHubTokenStore.java", context)
@@ -65,24 +65,24 @@ class OfflineEngineTests(unittest.TestCase):
     def test_patch_locality_rejects_destructive_whole_file_replacement(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            path = root / "apps/android/app/src/main/java/com/encep/app/DwControlActivity.java"
+            path = root / "src/android/app/src/main/java/com/dw/app/DwControlActivity.java"
             path.parent.mkdir(parents=True)
             original = "\n".join(f"    existingMethod{i}();" for i in range(180)) + "\n"
             path.write_text(original, encoding="utf-8")
-            candidate = [{"path": "apps/android/app/src/main/java/com/encep/app/DwControlActivity.java",
-                          "content": "package com.encep.app;\nclass DwControlActivity {}\n"}]
+            candidate = [{"path": "src/android/app/src/main/java/com/dw/app/DwControlActivity.java",
+                          "content": "package com.dw.app;\nclass DwControlActivity {}\n"}]
             error = gemini_runner.validate_patch_locality(candidate, root=root)
             self.assertIn("whole-file rewrite rejected", error)
 
     def test_android_contracts_reject_missing_task_service_appcompat_and_layout(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            app = root / "apps/android/app"
-            source_dir = app / "src/main/java/com/encep/app"
+            app = root / "src/android/app"
+            source_dir = app / "src/main/java/com/dw/app"
             source_dir.mkdir(parents=True)
             (app / "build.gradle").write_text("dependencies { implementation 'androidx.room:room-runtime:2.6.1' }", encoding="utf-8")
-            candidate = [{"path": "apps/android/app/src/main/java/com/encep/app/DwControlActivity.java",
-                          "content": "package com.encep.app;\nimport androidx.appcompat.app.AppCompatActivity;\nimport com.encep.app.services.TaskService;\nclass DwControlActivity extends AppCompatActivity { int x = R.layout.activity_dw_control; }\n"}]
+            candidate = [{"path": "src/android/app/src/main/java/com/dw/app/DwControlActivity.java",
+                          "content": "package com.dw.app;\nimport androidx.appcompat.app.AppCompatActivity;\nimport com.dw.app.services.TaskService;\nclass DwControlActivity extends AppCompatActivity { int x = R.layout.activity_dw_control; }\n"}]
             error = gemini_runner.validate_android_contracts(candidate, root=root)
             self.assertTrue(
                 "unresolved project import" in error
@@ -96,12 +96,12 @@ class OfflineEngineTests(unittest.TestCase):
         self.assertEqual(llm_provider.configured_providers(env), [])
 
     def test_local_reviewer_uses_distinct_model_setting(self):
-        env = {"ENCEP_REVIEW_LOCAL_MODEL": "local-reviewer"}
+        env = {"DW_REVIEW_LOCAL_MODEL": "local-reviewer"}
         self.assertEqual(llm_provider.model_for("local", env, review=True), "local-reviewer")
 
     def test_local_runtime_rejects_malformed_port(self):
         with self.assertRaises(llm_provider.ProviderError):
-            llm_provider._openai_request("local", "hello", "model", {"ENCEP_LOCAL_MODEL_URL": "http://localhost:notaport/v1/chat/completions"}, False)
+            llm_provider._openai_request("local", "hello", "model", {"DW_LOCAL_MODEL_URL": "http://localhost:notaport/v1/chat/completions"}, False)
 
     def test_local_runtime_rejects_redirects(self):
         handler = llm_provider._RejectRedirects()
@@ -111,7 +111,7 @@ class OfflineEngineTests(unittest.TestCase):
         with self.assertRaises(llm_provider.ProviderError):
             llm_provider._openai_request(
                 "local", "hello", "model",
-                {"ENCEP_LOCAL_MODEL_URL": "https://example.com/v1/chat/completions"},
+                {"DW_LOCAL_MODEL_URL": "https://example.com/v1/chat/completions"},
                 False,
             )
 
@@ -124,7 +124,7 @@ class OfflineEngineTests(unittest.TestCase):
         mocked_build_opener.return_value.open.return_value = Response()
         result = llm_provider._openai_request(
             "local", "hello", "local-coder",
-            {"ENCEP_LOCAL_MODEL_URL": "http://localhost:8080/v1/chat/completions"},
+            {"DW_LOCAL_MODEL_URL": "http://localhost:8080/v1/chat/completions"},
             False,
         )
         self.assertEqual(result, "local result")
@@ -141,7 +141,7 @@ class DeterministicRecoveryTests(unittest.TestCase):
     def test_patch_generation_exhaustion_is_non_retryable_and_keeps_local_policy(self):
         report = recovery_agent.classify_failure(
             {"worker": "PATCH_GENERATION_FAILED: bounded local attempts exhausted"},
-            env={"ENCEP_EXTERNAL_AI_ENABLED": "false"},
+            env={"DW_EXTERNAL_AI_ENABLED": "false"},
             coder_provider="local",
         )
         self.assertEqual(report["failure_category"], "local_patch_generation_exhausted")
@@ -152,7 +152,7 @@ class DeterministicRecoveryTests(unittest.TestCase):
     def test_local_transport_timeout_is_not_misclassified_as_patch_quality(self):
         report = recovery_agent.classify_failure(
             {"worker": "LLM provider=local failed: local: network error: timed out\\nPATCH_GENERATION_FAILED: attempts exhausted"},
-            env={"ENCEP_EXTERNAL_AI_ENABLED": "false"},
+            env={"DW_EXTERNAL_AI_ENABLED": "false"},
             coder_provider="local",
         )
         self.assertEqual("local_runtime_unavailable", report["failure_category"])
@@ -170,7 +170,7 @@ class DeterministicRecoveryTests(unittest.TestCase):
                 patch.object(recovery_agent, "read_tail", side_effect=lambda name: "Coder provider=local\nPATCH_GENERATION_FAILED: candidate rejected" if name == "worker-output.log" else ""),
                 patch.object(recovery_agent.subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)),
                 patch.object(recovery_agent, "generate_text") as generate,
-                patch.dict(os.environ, {"ENCEP_EXTERNAL_AI_ENABLED": "false"}, clear=False),
+                patch.dict(os.environ, {"DW_EXTERNAL_AI_ENABLED": "false"}, clear=False),
             ):
                 result = recovery_agent.main([])
             generate.assert_not_called()

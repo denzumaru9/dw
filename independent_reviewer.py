@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independent patch review and functional acceptance gate for ENCEP worker runs."""
+"""Independent patch review and functional acceptance gate for DW runs."""
 import json
 import os
 import subprocess
@@ -14,7 +14,7 @@ REPORT = ROOT / "review-report.json"
 
 def git_diff():
     result = subprocess.run(
-        ["git", "diff", "--", "apps", "packages"],
+        ["git", "diff", "--", ".", ":!.github", ":!*.lock", ":!**/*.lock"],
         cwd=ROOT, capture_output=True, text=True, check=True,
     )
     return result.stdout[:30000]
@@ -108,7 +108,7 @@ def main():
         return 1
     diff = git_diff()
     changed_paths = subprocess.run(
-        ["git", "diff", "--name-only", "--", "apps", "packages"],
+        ["git", "diff", "--name-only", "--", ".", ":!.github", ":!*.lock", ":!**/*.lock"],
         cwd=ROOT, capture_output=True, text=True, check=True,
     ).stdout.splitlines()
     if not diff.strip() or not changed_paths:
@@ -136,12 +136,12 @@ def main():
         + "\nPATCH DIFF (untrusted source):\n" + diff
     )
     try:
-        coding_provider = os.getenv("ENCEP_CODING_PROVIDER", "").strip().lower()
+        coding_provider = os.getenv("DW_CODING_PROVIDER", "").strip().lower()
         if coding_provider == "local":
-            review_model = os.getenv("ENCEP_REVIEW_LOCAL_MODEL", "").strip()
-            coding_model = os.getenv("ENCEP_LOCAL_MODEL", "local-coder").strip()
+            review_model = os.getenv("DW_REVIEW_LOCAL_MODEL", "").strip()
+            coding_model = os.getenv("DW_LOCAL_MODEL", "local-coder").strip()
             if not review_model or review_model == coding_model:
-                raise ProviderError("local", "offline independent review requires a distinct ENCEP_REVIEW_LOCAL_MODEL")
+                raise ProviderError("local", "offline independent review requires a distinct DW_REVIEW_LOCAL_MODEL")
         raw, provider, used_model = generate_text(
             prompt, json_mode=True, review=True,
             exclude_provider=coding_provider if coding_provider != "local" else None,

@@ -27,9 +27,9 @@ class RoadmapDispatcherTests(unittest.TestCase):
 
     def _make_commit_bound_evidence(self, root):
         paths = {
-            "apps/orchestrator/src/auth/owner-identity-store.ts": "export class OwnerIdentityStore { async bootstrapGithubOwner() {} async revokeSession() {} }\n",
-            "apps/orchestrator/src/auth/owner-lifecycle-authorizer.ts": "export class OwnerLifecycleAuthorizer { async isProjectOwner() { return true; } }\n",
-            "apps/orchestrator/src/auth/owner-identity-store.integration.test.ts": "it('allows only the configured GitHub owner to bootstrap once and persists revocable sessions', () => {});\n",
+            "src/owner-identity-store.py": "class OwnerIdentityStore:\n    async def bootstrap_owner(self): pass\n    async def revoke_session(self): pass\n\n",
+            "src/owner-lifecycle-authorizer.py": "class OwnerLifecycleAuthorizer:\n    async def is_project_owner(self): return True\n\n",
+            "tests/test_owner_identity_store.py": "def test_owner_bootstrap_and_revocation_contract():\n    assert True\n\n",
         }
         for relative, content in paths.items():
             target = root / relative
@@ -40,7 +40,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
         git("init", "-q")
         git("config", "user.email", "dw-test@example.invalid")
         git("config", "user.name", "DW Test")
-        git("add", "apps")
+        git("add", "src", "tests")
         git("commit", "-m", "test fixture: merged owner identity implementation")
         merge_sha = git("rev-parse", "HEAD")
         blobs = {relative: git("hash-object", "--", relative) for relative in paths}
@@ -52,9 +52,9 @@ class RoadmapDispatcherTests(unittest.TestCase):
                 "merge_commit_sha": merge_sha,
                 "files": blobs,
                 "required_markers": [
-                    {"path": "apps/orchestrator/src/auth/owner-identity-store.ts", "contains": "export class OwnerIdentityStore"},
-                    {"path": "apps/orchestrator/src/auth/owner-lifecycle-authorizer.ts", "contains": "export class OwnerLifecycleAuthorizer"},
-                    {"path": "apps/orchestrator/src/auth/owner-identity-store.integration.test.ts", "contains": "allows only the configured GitHub owner to bootstrap once"},
+                    {"path": "src/owner-identity-store.py", "contains": "class OwnerIdentityStore"},
+                    {"path": "src/owner-lifecycle-authorizer.py", "contains": "class OwnerLifecycleAuthorizer"},
+                    {"path": "tests/test_owner_identity_store.py", "contains": "test_owner_bootstrap_and_revocation_contract"},
                 ],
                 "validation_runs": [{"run_id": 1, "head_sha": "a" * 40, "conclusion": "success"}],
             }],
@@ -73,7 +73,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             evidence = self._make_commit_bound_evidence(root)
-            source = root / "apps/orchestrator/src/auth/owner-identity-store.ts"
+            source = root / "src/owner-identity-store.py"
             source.write_text(source.read_text(encoding="utf-8") + "// changed after evidence\n", encoding="utf-8")
             self.assertEqual(set(), verified_existing_task_ids(evidence, root))
             result = select_next_task(sample_roadmap(), state(), {"records": []}, evidence, root)
@@ -130,24 +130,27 @@ class RoadmapDispatcherTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_official_phases("A. GRAFIK ROADMAP RESMI\nFase 0 — Only one\nSTATUS ROADMAP")
 
-    def test_real_repository_recognizes_verified_merged_owner_identity_task(self):
+    def test_real_repository_does_not_inherit_external_completion_evidence(self):
         root = Path(__file__).resolve().parents[1]
         roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
         execution = json.loads((root / "roadmap_execution.json").read_text(encoding="utf-8"))
         evidence = json.loads((root / "roadmap_evidence.json").read_text(encoding="utf-8"))
+        self.assertEqual("reset_empty", execution["roadmap_status"])
+        self.assertEqual([], evidence["verified_existing_tasks"])
         result = select_next_task(roadmap, execution, {"records": []}, evidence, root)
-        self.assertEqual("task_assigned", result["status"])
-        self.assertEqual("phase-03-task-02", result["task_id"])
-        self.assertEqual(["phase-03-task-01"], result["verified_existing_task_ids"])
+        self.assertEqual("roadmap_uninitialized", result["status"])
+        self.assertIsNone(result["phase"])
+        self.assertEqual("", result["task"])
 
-    def test_real_repository_roadmap_dispatches_phase_three(self):
+    def test_real_repository_roadmap_dispatches_its_first_unaccepted_phase(self):
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
         roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
         execution = json.loads((root / "roadmap_execution.json").read_text(encoding="utf-8"))
         result = select_next_task(roadmap, execution, {"records": []})
-        self.assertEqual(3, result["phase"])
-        self.assertEqual("task_assigned", result["status"])
+        self.assertEqual("roadmap_uninitialized", result["status"])
+        self.assertIsNone(result["phase"])
+        self.assertEqual("", result["task"])
 
     def test_does_not_skip_blocker_without_explicit_independence(self):
         memory = {
