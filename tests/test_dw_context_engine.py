@@ -73,7 +73,7 @@ ATURAN DEPENDENCY DAN ANTI-DEVIASI
                 "provider model inference endpoint runtime",
                 encoding="utf-8",
             )
-            paths = ["src/context/repository_index.py", "src/runtime/provider_runtime.py"]
+            paths = ["src/context/index.py", "src/runtime/provider_runtime.py"]
             result = rank_repository_targets(
                 "[DW_TASK_ID=phase-03-task-01] [ROADMAP_PHASE=3] Improve repository context indexing",
                 paths, root,
