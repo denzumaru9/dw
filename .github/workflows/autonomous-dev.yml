@@ -23,7 +23,7 @@ jobs:
   validate:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     permissions:
       contents: read
     steps:
@@ -70,8 +70,8 @@ jobs:
             echo "DW_RUN_HIGH_LEVEL_ALGORITHM_TEST=1"
             echo "DW_RUN_SIX_TIER_ALGORITHM_TEST=1"
           } >> "$GITHUB_ENV"
-      - name: Run six-tier algorithm capability assessment (120 seconds per tier)
-        timeout-minutes: 15
+      - name: Run six-tier algorithm assessment with bounded feedback repair
+        timeout-minutes: 35
         run: |
           python tests/test_dw_algorithm_levels.py
           python tests/test_dw_high_level_algorithm.py
