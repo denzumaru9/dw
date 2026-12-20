@@ -63,11 +63,11 @@ jobs:
             echo "DW_LOCAL_MODEL=qwen2.5-coder:3b"
             echo "DW_LOCAL_TIMEOUT_SECONDS=120"
             echo "DW_MAX_OUTPUT_TOKENS=12000"
-            echo "DW_HIGH_LEVEL_TEST_TIMEOUT=240"
+            echo "DW_HIGH_LEVEL_TEST_TIMEOUT=120"
             echo "DW_RUN_HIGH_LEVEL_ALGORITHM_TEST=1"
           } >> "$GITHUB_ENV"
       - name: Run high-level model-driven algorithm design test
-        timeout-minutes: 15
+        timeout-minutes: 2
         run: python tests/test_dw_high_level_algorithm.py
 
   autonomous:
