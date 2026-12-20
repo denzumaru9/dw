@@ -67,7 +67,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          count="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --base main --json number --jq 'length')"$GITHUB_REPOSITORY" --state open --base main --json headRefName --jq '[.[] | select(.headRefName | startswith("dw/worker-"))] | length')"
+          count="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --base main --json number --jq 'length')"
           if [ "$count" -gt 0 ]; then
             echo "SKIP_WORKER=true" >> "$GITHUB_ENV"
             echo "An existing DW worker PR is awaiting validation/review."
