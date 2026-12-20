@@ -1,4 +1,4 @@
-"""Evidence-grounded task and repository context retrieval for the ENCEP DW coding worker.
+"""Evidence-grounded task and repository context retrieval for the standalone DW coding worker.
 
 This module is deterministic: it does not call an AI provider, access secrets, or
 write repository files. It ranks existing tracked source/tests from task intent,
