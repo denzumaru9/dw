@@ -27,9 +27,9 @@ class EngineeringPipeline:
     """Runs a bounded local task and prepares a PR proposal; never merges or deploys."""
     def __init__(self,repository:Path,memory:EngineeringMemory):
         self.repository=repository.resolve(strict=True); self.memory=memory
-    def run(self,*,task:Task,patches:list[FilePatch],validation_commands:list[ValidationCommand],reviewer:Callable[[list[str]],ReviewResult],head_branch:str,base_sha:str,required_checks:list[str],high_risk_authorized:bool=False)->PipelineResult:
+    def run(self,*,task:Task,patches:list[FilePatch],validation_commands:list[ValidationCommand],reviewer:Callable[[list[str]],ReviewResult],head_branch:str,base_sha:str,required_checks:list[str],task_authorized:bool=False,high_risk_authorized:bool=False)->PipelineResult:
         paths=tuple(sorted(p.path for p in patches))
-        state=next_state("queued",GateEvidence(task_authorized=True))
+        state=next_state("queued",GateEvidence(task_authorized=task_authorized))
         state=next_state(state,GateEvidence(paths_authorized=bool(task.allowed_paths)))
         self.memory.append("pipeline_started",{"task_id":task.id,"paths":paths,"risk":task.risk})
         if state=="blocked": return PipelineResult(state,paths,{}, {},None,None,None,"Task paths are not explicitly authorized.")

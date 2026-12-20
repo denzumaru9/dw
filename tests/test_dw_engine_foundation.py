@@ -85,7 +85,7 @@ class FoundationTests(unittest.TestCase):
   memory=EngineeringMemory(self.root/"pipeline.sqlite")
   pipeline=EngineeringPipeline(self.root,memory)
   patches=[FilePatch("src/a.py",sha256_text('VALUE = "old"\n'),'VALUE = "new"\n'),FilePatch("tests/test_a.py",sha256_text(test_source),test_source)]
-  result=pipeline.run(task=task,patches=patches,validation_commands=[ValidationCommand("tests",("python","-m","unittest","discover","-s","tests"))],reviewer=lambda paths:ReviewResult(True,True,tuple(paths),(),"approved"),head_branch="dw/proposal",base_sha="a"*40,required_checks=["validate"])
+  result=pipeline.run(task=task,patches=patches,validation_commands=[ValidationCommand("tests",("python","-m","unittest","discover","-s","tests"))],reviewer=lambda paths:ReviewResult(True,True,tuple(paths),(),"approved"),head_branch="dw/proposal",base_sha="a"*40,required_checks=["validate"],task_authorized=True)
   self.assertEqual(result.state,"ready_for_pr")
   self.assertIsNotNone(result.pull_request)
   self.assertIn("does not merge",result.pull_request.body)
@@ -99,6 +99,16 @@ class FoundationTests(unittest.TestCase):
   (self.root/"tests/test_a.py").write_text("def test_a(): assert True\n")
   pipeline=EngineeringPipeline(self.root,EngineeringMemory(self.root/"pipeline.sqlite"))
   result=pipeline.run(task=Task("pipe-2","pipeline task",allowed_paths=("src/*.py",)),patches=[FilePatch("src/a.py",sha256_text("old\n"),"new\n")],validation_commands=[ValidationCommand("fail",("python","-c","raise SystemExit(1)"))],reviewer=lambda paths:ReviewResult(True,True,tuple(paths)),head_branch="dw/proposal",base_sha="b"*40,required_checks=["validate"])
+  self.assertEqual(result.state,"blocked")
+  self.assertIsNone(result.pull_request)
+
+ def test_pipeline_requires_explicit_task_authorization(self):
+  from dw_engine.memory import EngineeringMemory
+  from dw_engine.validation import ValidationCommand
+  from dw_engine.patches import FilePatch,sha256_text
+  from dw_engine.contracts import Task,ReviewResult
+  pipeline=EngineeringPipeline(self.root,EngineeringMemory(self.root/"pipeline.sqlite"))
+  result=pipeline.run(task=Task("pipe-3","unauthorized task",allowed_paths=("src/*.py",)),patches=[FilePatch("src/a.py",sha256_text("old\n"),"new\n")],validation_commands=[ValidationCommand("syntax",("python","-c","print(1)"))],reviewer=lambda paths:ReviewResult(True,True,tuple(paths)),head_branch="dw/proposal",base_sha="c"*40,required_checks=["validate"])
   self.assertEqual(result.state,"blocked")
   self.assertIsNone(result.pull_request)
 
