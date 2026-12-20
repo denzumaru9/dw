@@ -61,3 +61,17 @@ def create_or_update_pull_request(*,repository:str,head:str,base:str,title:str,b
     if view.get("headRefName")!=head or view.get("baseRefName")!=base or view.get("headRefOid")!=local_sha:
         raise GitHubAdapterError("PR head/base does not match the exact local commit.")
     return PullRequestResult(number,str(view["url"]),local_sha,action)
+
+def main(argv=None):
+    import argparse
+    parser=argparse.ArgumentParser(prog="dw-github-pr")
+    parser.add_argument("--repository",default=os.getenv("GITHUB_REPOSITORY",""))
+    parser.add_argument("--head",default=os.getenv("DW_PR_HEAD",""))
+    parser.add_argument("--base",default=os.getenv("DW_PR_BASE","main"))
+    parser.add_argument("--title",default=os.getenv("DW_PR_TITLE",""))
+    parser.add_argument("--body",default=os.getenv("DW_PR_BODY",""))
+    args=parser.parse_args(argv)
+    result=create_or_update_pull_request(repository=args.repository,head=args.head,base=args.base,title=args.title,body=args.body)
+    print(json.dumps({"number":result.number,"url":result.url,"head_sha":result.head_sha,"action":result.action},sort_keys=True))
+    return 0
+if __name__=="__main__": raise SystemExit(main())

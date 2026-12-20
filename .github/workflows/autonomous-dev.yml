@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: dw-autonomous-${{ github.ref }}
+  group: dw-project-pr-${{ github.repository }}
   cancel-in-progress: false
 
 jobs:
@@ -94,6 +94,7 @@ jobs:
             printf '{"schema":1,"records":[],"accepted_phases":[],"blocked_task_ids":[]}\n' > engineering-memory.json
           fi
           python -c 'import json; d=json.load(open("engineering-memory.json", encoding="utf-8")); assert isinstance(d, dict) and isinstance(d.get("records", []), list)'
+          python -m dw_engine.workflow_memory restore --db .dw/engineering-memory.sqlite --legacy-json engineering-memory.json --run-id "$GITHUB_RUN_ID" --commit-sha "$GITHUB_SHA"
       - name: Run DW baseline tests
         if: env.SKIP_WORKER != 'true'
         run: |
@@ -169,12 +170,17 @@ jobs:
           VALIDATION_EVIDENCE: "Python compilation, unittest suite, and deterministic repository validation passed."
           DW_CODING_PROVIDER: local
         run: python independent_reviewer.py
-      - name: Persist DW engineering memory
+      - name: Checkpoint SQLite engineering memory
+        if: always() && env.SKIP_WORKER != 'true'
+        run: python -m dw_engine.workflow_memory checkpoint --db .dw/engineering-memory.sqlite
+      - name: Persist DW engineering memory across ephemeral runners
         if: always() && env.SKIP_WORKER != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: dw-engineering-memory
-          path: engineering-memory.json
+          path: |
+            engineering-memory.json
+            .dw/engineering-memory.sqlite
           if-no-files-found: warn
           retention-days: 90
       - name: Create one reviewable DW pull request
@@ -195,6 +201,16 @@ jobs:
           fi
           git commit -m "feat(dw): implement bounded standalone engineering task"
           git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$branch"
-          gh pr create --repo "$GITHUB_REPOSITORY" --draft --base main --head "$branch" \
-            --title "DW: standalone engineering task" \
-            --body "## DW autonomous proposal\n\nTask: $TASK_ID\n\nGenerated and validated within the DW repository only. Python compilation, unit tests, deterministic validation, and independent review were required before opening this PR. No external repository was accessed. Merge remains blocked until required exact-head checks and review pass."
+          {
+            echo "DW_PR_HEAD=$branch"
+            echo "DW_PR_BASE=main"
+            echo "DW_PR_TITLE=DW: standalone engineering task"
+            echo "DW_PR_BODY<<DW_PR_EOF"
+            echo "## DW autonomous proposal"
+            echo
+            echo "Task: $TASK_ID"
+            echo
+            echo "Generated and validated within DW only. Merge requires exact-head checks and review."
+            echo "DW_PR_EOF"
+          } >> "$GITHUB_ENV"
+          python -m dw_engine.github_cli

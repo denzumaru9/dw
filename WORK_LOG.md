@@ -55,3 +55,9 @@
 - Added an idempotent GitHub CLI adapter that creates/updates PRs for the same branch, rejects overlapping active DW PRs, enforces the standalone repository boundary, and verifies the exact local HEAD SHA and base before reporting success. It never merges or deploys.
 - Added regression tests for graph edges, deterministic bounded graph output, diff reconstruction/hashes, adapter PR creation/verification, duplicate-PR refusal, and runtime graph journaling.
 - Still in progress: connect lossless chunks to the independent reviewer, migrate both workflow entrypoints to the new runtime/adapter, and persist SQLite memory artifacts across ephemeral runners. CI evidence will be recorded after the integrated changes are complete.
+
+- Wired independent review to lossless, line-bounded diff chunks (20 KB each; hard maximum 50 chunks / 1 MB). Every chunk is reviewed; aggregate verdict fails if any chunk fails, and complete changed-path coverage is retained. Per-chunk SHA-256 and line ranges are written into the review report.
+- Added workflow-memory restore/checkpoint utility: imports legacy JSON once into the hash-chained SQLite journal, verifies on restore, records run identity, and checkpoints WAL before artifact upload.
+- Updated autonomous workflow to restore and persist SQLite alongside compatibility JSON for up to 90 days, preserving memory across ephemeral runners.
+- Migrated both workflow PR creation paths to the shared idempotent GitHub adapter. Both workflows share one repository-level concurrency group; the adapter refuses overlapping DW PRs and verifies exact local HEAD and main base after create/update. It never merges.
+- Remaining: move task selection, coding, validation and acceptance orchestration fully onto Runtime rather than legacy entrypoints; execute workflow integration end-to-end in GitHub CI and address findings.
