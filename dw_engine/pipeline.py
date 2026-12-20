@@ -11,6 +11,7 @@ from .memory import EngineeringMemory
 from .patches import FilePatch
 from .quality import run_quality_gate
 from .validation import ValidationCommand,run_validation
+from .review import verify_review_coverage
 
 @dataclass(frozen=True)
 class PipelineResult:
@@ -46,11 +47,12 @@ class EngineeringPipeline:
             return PipelineResult("blocked",paths,validation,quality,None,None,None,"Validation or deterministic quality gate failed.")
         state=next_state(state,GateEvidence(validation_passed=True))
         review=reviewer(list(paths))
-        if not isinstance(review,ReviewResult) or not review.complete or not review.approved or set(review.reviewed_paths)!=set(paths):
+        coverage = verify_review_coverage(list(paths), list(review.reviewed_paths), list(review.findings)) if isinstance(review, ReviewResult) else None
+        if not isinstance(review,ReviewResult) or not review.complete or not review.approved or coverage is None or not coverage.complete or not coverage.approved:
             self.memory.append("pipeline_blocked",{"task_id":task.id,"stage":"review","reason":getattr(review,"reason","Invalid reviewer result")})
             return PipelineResult("blocked",paths,validation,quality,review if isinstance(review,ReviewResult) else None,None,None,"Independent review was incomplete or not approved.")
         state="ready_for_pr"
         plan=build_pull_request_plan(title=f"DW: {task.title}",summary=task.description or task.title,head=head_branch,changed_paths=list(paths),checks=required_checks)
         key=idempotency_key(task.id,base_sha,list(paths))
-        self.memory.append("pull_request_proposed",{"task_id":task.id,"head":head_branch,"base_sha":base_sha,"paths":paths,"idempotency_key":key,"state":state})
+        self.memory.append("pull_request_proposed",{"task_id":task.id,"head":head_branch,"base_sha":base_sha,"paths":paths,"idempotency_key":key,"state":state,"validation_passed":validation["passed"],"quality_passed":quality["passed"],"reviewed_paths":list(review.reviewed_paths),"review_findings":list(review.findings)})
         return PipelineResult(state,paths,validation,quality,review,plan,key,"Validated, quality-checked and reviewed; PR proposal prepared. Merge/deployment not performed.")
