@@ -328,7 +328,7 @@ def inspect_candidate(data, tracked, root=ROOT, task="", allowed_targets=None):
             if not isinstance(edit, dict):
                 return None, f"edit {index} is not an object"
             name, old, new = edit.get("path"), edit.get("old"), edit.get("new")
-            if not isinstance(name, str) or not allowed(name) or name not in tracked:
+            if not isinstance(name, str) or not allowed(name, root=root) or name not in tracked:
                 return None, f"edit {index} path is not an existing tracked in-scope source file"
             if not isinstance(old, str) or not old or not isinstance(new, str) or old == new:
                 return None, f"edit {index} must contain non-empty old/new text that differs"
