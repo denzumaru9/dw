@@ -5,6 +5,9 @@ from engineering_memory import load_memory, record_run
 from llm_provider import generate_text, ProviderError
 from dw_context_engine import build_roadmap_context, rank_repository_targets, render_context_report
 from dw_engine.paths import confined_path, UnsafePath
+from dw_engine.contracts import Task as DWTask
+from dw_engine.execution import execute_task_patches
+from dw_engine.patches import FilePatch, sha256_text
 
 ROOT = Path.cwd().resolve()
 ALLOWED_EXT = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".kt", ".java", ".xml", ".css", ".scss"}
@@ -638,8 +641,22 @@ def main():
     summary = str(data.get("summary", "")).strip()
     if not 20 <= len(summary) <= 300:
         stop("Summary harus menyebut fitur/deliverable dan perilaku implementasi (20–300 karakter).")
-    for item in changes:
-        (ROOT / item["path"]).write_text(item["content"], encoding="utf-8", newline="\n")
+    task_match = re.search(r"\\[DW_TASK_ID=([a-zA-Z0-9_.-]+)\\]", task)
+    execution_task = DWTask(
+        id=task_match.group(1) if task_match else "generated-task",
+        title=summary,
+        allowed_paths=tuple(sorted(seen)),
+        risk="normal",
+    )
+    patches = [
+        FilePatch(
+            path=item["path"],
+            expected_sha256=sha256_text((ROOT / item["path"]).read_text(encoding="utf-8")),
+            content=item["content"],
+        )
+        for item in changes
+    ]
+    execute_task_patches(ROOT, execution_task, patches)
     output_path = os.getenv("GITHUB_OUTPUT", "").strip()
     if output_path:
         with open(output_path, "a", encoding="utf-8") as output:
