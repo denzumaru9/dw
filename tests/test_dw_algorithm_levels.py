@@ -108,6 +108,10 @@ else: raise AssertionError('invalid board must be rejected')
 ]
 
 
+@unittest.skipUnless(
+    os.getenv("DW_RUN_SIX_TIER_ALGORITHM_TEST") == "1",
+    "opt-in real-model test; run after local model provisioning",
+)
 class AlgorithmLevelAssessment(unittest.TestCase):
     def test_all_six_algorithm_levels(self):
         self.assertTrue(GENERATOR.is_file(), "DW generator is missing")
