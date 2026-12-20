@@ -43,7 +43,7 @@ class StructuredPatchTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
-        self.source = self.root / "apps" / "sample.py"
+        self.source = self.root / "src" / "sample.py"
         self.source.parent.mkdir(parents=True)
         self.source.write_text("def status():\n    return 'old'\n", encoding="utf-8")
         self.tracked = ["src/sample.py"]
@@ -119,7 +119,7 @@ class StructuredPatchTests(unittest.TestCase):
         self.assertEqual(result, candidate["changes"])
 
     def test_test_only_changes_do_not_satisfy_production_change_gate(self):
-        test_path = self.root / "apps" / "sample_test.py"
+        test_path = self.root / "src" / "sample_test.py"
         test_path.write_text("assert True\n", encoding="utf-8")
         changes = [{"path": "src/sample_test.py", "content": "assert False\n"}]
         self.assertFalse(gemini_runner.has_real_changes(changes, self.tracked + ["src/sample_test.py"], root=self.root))
@@ -128,7 +128,7 @@ class StructuredPatchTests(unittest.TestCase):
     def test_rejects_symlink_target(self):
         outside = self.root / "outside.py"
         outside.write_text("return 'old'\n", encoding="utf-8")
-        link = self.root / "apps" / "linked.py"
+        link = self.root / "src" / "linked.py"
         try:
             link.symlink_to(outside)
         except (OSError, NotImplementedError):
@@ -147,7 +147,7 @@ class StructuredPatchTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, outside)
         external_file = outside / "sample.py"
         external_file.write_text("return 'old'\n", encoding="utf-8")
-        linked_dir = self.root / "apps" / "linked_dir"
+        linked_dir = self.root / "src" / "linked_dir"
         linked_dir.symlink_to(outside, target_is_directory=True)
 
         result = gemini_runner.apply_edit_operations(
