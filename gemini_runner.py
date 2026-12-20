@@ -17,34 +17,13 @@ def git(*args):
 def allowed(name):
     p = PurePosixPath(name)
     return (not p.is_absolute() and ".." not in p.parts and
-            p.as_posix().startswith(("src/", "app/", "lib/", "tests/", "docs/", "scripts/")) and
+            (p.as_posix() in {"engineering_memory.py", "deterministic_worker.py", "gemini_runner.py", "llm_provider.py", "local_coding_engine.py", "roadmap_dispatcher.py", "dw_context_engine.py", "independent_reviewer.py", "recovery_agent.py"} or p.as_posix().startswith(("src/", "app/", "lib/", "tests/", "docs/", "scripts/")) ) and
             p.suffix.lower() in ALLOWED_EXT and
             not any(x.lower() in BLOCKED for x in p.parts) and
             p.name.lower() not in {"package.json", "pnpm-lock.yaml", "yarn.lock", "package-lock.json"})
 
 def task_target_blocker(task, tracked):
-    """Fail fast when an assigned OAuth task has no real handler and regression-test targets."""
-    if "[DW_TASK_ID=phase-03-task-02]" not in str(task):
-        return None
-    auth_paths = [
-        name for name in tracked
-        if name.startswith("src/auth/")
-        and allowed(name)
-        and ("github" in name.lower() or "oauth" in name.lower() or "owner-auth-http" in name.lower())
-    ]
-    production = [name for name in auth_paths if not re.search(r"(^|[._-])(test|spec)([._-]|$)", name.lower())]
-    tests = [name for name in auth_paths if name not in production]
-    if not production or not tests:
-        missing = []
-        if not production:
-            missing.append("GitHub OAuth/PKCE production handler")
-        if not tests:
-            missing.append("OAuth callback/state regression test")
-        return (
-            "TASK_TARGET_BLOCKED: phase-03-task-02 has no verified repository targets: "
-            + " and ".join(missing)
-            + ". Do not generate a substitute patch; add/identify the real implementation and test files first."
-        )
+    """No application-specific target assumptions exist in standalone DW."""
     return None
 
 
@@ -195,7 +174,7 @@ def android_context_bundle(root, target, max_chars=18000):
         android / "settings.gradle",
     ]
     target_path = root / relative
-    package_dir = target_path.parent if target_path.suffix.lower() in {".java", ".kt"} else app / "src/main/java/com/encep/app"
+    package_dir = target_path.parent if target_path.suffix.lower() in {".java", ".kt"} else app / "src/main/java"
     related = []
     if package_dir.is_dir():
         related = sorted(
@@ -300,7 +279,7 @@ def validate_android_contracts(changes, root=ROOT):
         if not name.startswith("android/") or not name.lower().endswith((".java", ".kt")):
             continue
         for imported in re.findall(r"(?m)^\s*import\s+(?:static\s+)?([\w.]+)\s*;?", content):
-            if imported.startswith("com.encep.app.") and not imported.endswith(".*"):
+            if imported.startswith("com.dw.") and not imported.endswith(".*"):
                 if imported not in source_index:
                     return f"unresolved project import {imported} in {name}; inspect the existing package structure before adding references"
             if imported.startswith("androidx.appcompat.") and "androidx.appcompat:appcompat" not in gradle_text:
@@ -573,7 +552,7 @@ def main():
         + "\nDo not invent classes, packages, dependencies, layouts, or view IDs. Use only symbols/resources confirmed by this context. If the requested behavior has no existing implementation point, report that limitation instead of fabricating a new API.\n"
     )
     prompt += (
-        '\nTASK TARGET CONSTRAINT: Only these focused existing tracked source files may be edited for this task: '
+        '\nTASK TARGET CONSTRAINT: Only these focused existing tracked repository files may be edited for this task: '
         + target_constraint
         + '. Do not edit generic config/bootstrap files unless directly required.\n'
         + 'STRICT OUTPUT CONTRACT: Return ONLY one JSON object. Preferred: {"summary":"20-300 character behavior summary","edits":[{"path":"existing tracked path","old":"exact unique existing snippet","new":"replacement snippet"}]}. '
