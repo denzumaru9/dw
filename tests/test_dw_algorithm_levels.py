@@ -136,41 +136,69 @@ class AlgorithmLevelAssessment(unittest.TestCase):
                     subprocess.run(["git","config","user.name","DW Test"],cwd=root,check=True)
                     subprocess.run(["git","add","."],cwd=root,check=True)
                     subprocess.run(["git","commit","-m","protected test fixture"],cwd=root,check=True,capture_output=True)
-                    env=os.environ.copy()
-                    env["DW_CAPABILITY_ASSESSMENT"] = "1"
-                    env["DW_LOCAL_CONTEXT_CHARS"] = "6000"
-                    env["DW_LOCAL_MEMORY_CHARS"] = "1000"
-                    env["DW_MAX_OUTPUT_TOKENS"] = "4000"
-                    env["USER_TASK"] = "[DW_TASK_ID=capability-" + level["name"] + "] " + level["task"] + " Only edit src/solution.py."
-                    env["PYTHONPATH"] = str(ROOT) + os.pathsep + env.get("PYTHONPATH","")
-                    try:
-                        generated=subprocess.run(
-                            [sys.executable,str(GENERATOR)],cwd=root,env=env,
-                            capture_output=True,text=True,timeout=LIMIT,check=False
-                        )
-                    except subprocess.TimeoutExpired:
-                        failures.append(level["name"] + ": generation exceeded 120 seconds")
-                        continue
-                    if generated.returncode != 0:
-                        failures.append(level["name"] + ": generator failed: " + (generated.stderr or generated.stdout)[-1200:])
-                        continue
-                    changed=subprocess.run(
-                        ["git","diff","--name-only","HEAD"],cwd=root,
-                        capture_output=True,text=True,check=True
-                    ).stdout.splitlines()
-                    if changed != ["src/solution.py"]:
-                        failures.append(level["name"] + ": modified paths " + repr(changed))
-                        continue
+                    base_env=os.environ.copy()
+                    base_env["DW_CAPABILITY_ASSESSMENT"] = "1"
+                    base_env["DW_LOCAL_CONTEXT_CHARS"] = "6000"
+                    base_env["DW_LOCAL_MEMORY_CHARS"] = "1000"
+                    base_env["DW_MAX_OUTPUT_TOKENS"] = "4000"
+                    base_env["PYTHONPATH"] = str(ROOT) + os.pathsep + base_env.get("PYTHONPATH","")
                     test_env=os.environ.copy()
                     test_env["PYTHONPATH"]=str(root/"src")
-                    tested=subprocess.run(
-                        [sys.executable,str(test_path)],cwd=root,env=test_env,
-                        capture_output=True,text=True,timeout=15,check=False
-                    )
-                    if tested.returncode != 0:
-                        failures.append(level["name"] + ": acceptance failed: " + (tested.stderr or tested.stdout)[-1200:])
-                    else:
-                        results.append(level["name"])
+                    failure_detail = ""
+                    completed = False
+
+                    # A model-generated patch is not considered complete until its
+                    # protected acceptance suite passes. Feed the real failure back
+                    # for one bounded autonomous repair instead of failing one-shot.
+                    for attempt in range(2):
+                        env = base_env.copy()
+                        if attempt == 0:
+                            env["USER_TASK"] = "[DW_TASK_ID=capability-" + level["name"] + "] " + level["task"] + " Only edit src/solution.py."
+                        else:
+                            env["USER_TASK"] = (
+                                "[DW_TASK_ID=capability-" + level["name"] + "-repair] Repair the existing "
+                                "implementation in src/solution.py for this exact acceptance failure. "
+                                "Preserve the required API and input immutability. Do not edit tests. "
+                                "Make the smallest correct algorithmic fix. Only edit src/solution.py."
+                            )
+                            env["VALIDATION_FEEDBACK"] = failure_detail[-3000:]
+                            env["DW_LOCAL_FEEDBACK_CHARS"] = "3000"
+                        try:
+                            generated=subprocess.run(
+                                [sys.executable,str(GENERATOR)],cwd=root,env=env,
+                                capture_output=True,text=True,timeout=LIMIT,check=False
+                            )
+                        except subprocess.TimeoutExpired:
+                            failure_detail = "Generation exceeded " + str(LIMIT) + " seconds."
+                            if attempt == 1:
+                                failures.append(level["name"] + ": " + failure_detail)
+                            continue
+                        if generated.returncode != 0:
+                            failure_detail = "Generator failed: " + (generated.stderr or generated.stdout)[-1800:]
+                            if attempt == 1:
+                                failures.append(level["name"] + ": " + failure_detail)
+                            continue
+                        changed=subprocess.run(
+                            ["git","diff","--name-only","HEAD"],cwd=root,
+                            capture_output=True,text=True,check=True
+                        ).stdout.splitlines()
+                        if changed != ["src/solution.py"]:
+                            failure_detail = "Unexpected modified paths: " + repr(changed)
+                            failures.append(level["name"] + ": " + failure_detail)
+                            break
+                        tested=subprocess.run(
+                            [sys.executable,str(test_path)],cwd=root,env=test_env,
+                            capture_output=True,text=True,timeout=15,check=False
+                        )
+                        if tested.returncode == 0:
+                            results.append(level["name"])
+                            completed = True
+                            break
+                        failure_detail = (tested.stderr or tested.stdout or "Acceptance suite failed.")[-3000:]
+                        if attempt == 1:
+                            failures.append(level["name"] + ": acceptance failed after autonomous repair: " + failure_detail[-1200:])
+                    if not completed and not any(item.startswith(level["name"] + ":") for item in failures):
+                        failures.append(level["name"] + ": no valid implementation after bounded repair")
         self.assertEqual(
             failures, [],
             "DW algorithm capability results: passed=" + repr(results) +
