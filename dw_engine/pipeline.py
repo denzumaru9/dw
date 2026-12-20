@@ -29,7 +29,7 @@ class EngineeringPipeline:
         self.repository=repository.resolve(strict=True); self.memory=memory
     def run(self,*,task:Task,patches:list[FilePatch],validation_commands:list[ValidationCommand],reviewer:Callable[[list[str]],ReviewResult],head_branch:str,base_sha:str,required_checks:list[str],high_risk_authorized:bool=False)->PipelineResult:
         paths=tuple(sorted(p.path for p in patches))
-        state=next_state("queued",__import__("dw_engine.autonomy",fromlist=["GateEvidence"]).GateEvidence(task_authorized=True))
+        state=next_state("queued",GateEvidence(task_authorized=True))
         state=next_state(state,__import__("dw_engine.autonomy",fromlist=["GateEvidence"]).GateEvidence(paths_authorized=bool(task.allowed_paths)))
         self.memory.append("pipeline_started",{"task_id":task.id,"paths":paths,"risk":task.risk})
         if state=="blocked": return PipelineResult(state,paths,{}, {},None,None,None,"Task paths are not explicitly authorized.")

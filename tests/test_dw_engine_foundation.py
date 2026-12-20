@@ -34,7 +34,7 @@ class FoundationTests(unittest.TestCase):
   task=Task("t","task",allowed_paths=("src/*.py",)); self.assertEqual(execute_task_patches(self.root,task,[FilePatch("src/a.py",sha256_text("old\n"),"done")]),["src/a.py"])
  def test_task_execution_denies_high_risk_without_explicit_approval(self):
   task=Task("critical","critical task",allowed_paths=("src/*.py",),risk="critical")
-  with self.assertRaises(ExecutionDenied): execute_task_patches(self.root,task,[FilePatch("src/a.py",sha256_text("old\\n"),"done")])
+  with self.assertRaises(ExecutionDenied): execute_task_patches(self.root,task,[FilePatch("src/a.py",sha256_text("old\n"),"done")])
  def test_task_execution_denies_unlisted_path(self):
   with self.assertRaises(ExecutionDenied): execute_task_patches(self.root,Task("t","task",allowed_paths=("docs/*",)),[FilePatch("src/a.py",sha256_text("old\n"),"done")])
  def test_review_fails_closed_for_missing_file(self): self.assertFalse(verify_review_coverage(["a","b"],["a"]).complete)
@@ -78,14 +78,15 @@ class FoundationTests(unittest.TestCase):
   from dw_engine.patches import FilePatch,sha256_text
   from dw_engine.contracts import Task,ReviewResult
   (self.root/"tests").mkdir()
-  (self.root/"tests/test_a.py").write_text("def test_a(): assert True\\n")
-  task=Task("pipe-1","pipeline task","Implement one bounded behavior.",allowed_paths=("src/*.py",))
+  (self.root/"tests/test_a.py").write_text("from pathlib import Path\ndef test_a():\n assert (Path(__file__).resolve().parents[1] / 'src' / 'a.py').read_text() == 'new\\n'\n")
+  task=Task("pipe-1","pipeline task","Implement one bounded behavior.",allowed_paths=("src/*.py","tests/*.py"))
   memory=EngineeringMemory(self.root/"pipeline.sqlite")
   pipeline=EngineeringPipeline(self.root,memory)
-  result=pipeline.run(task=task,patches=[FilePatch("src/a.py",sha256_text("old\\n"),"new\\n")],validation_commands=[ValidationCommand("syntax",("python","-c","print(1)"))],reviewer=lambda paths:ReviewResult(True,True,tuple(paths),(),"approved"),head_branch="dw/proposal",base_sha="a"*40,required_checks=["validate"])
-  self.assertEqual(result.state,"ready_to_merge")
+  patches=[FilePatch("src/a.py",sha256_text("old\n"),"new\n"),FilePatch("tests/test_a.py",sha256_text("from pathlib import Path\ndef test_a():\n assert (Path(__file__).resolve().parents[1] / 'src' / 'a.py').read_text() == 'new\\n'\n"),"from pathlib import Path\ndef test_a():\n assert (Path(__file__).resolve().parents[1] / 'src' / 'a.py').read_text() == 'new\\n'\n")]
+  result=pipeline.run(task=task,patches=patches,validation_commands=[ValidationCommand("tests",("python","-m","unittest","discover","-s","tests"))],reviewer=lambda paths:ReviewResult(True,True,tuple(paths),(),"approved"),head_branch="dw/proposal",base_sha="a"*40,required_checks=["validate"])
+  self.assertEqual(result.state,"ready_for_pr")
   self.assertIsNotNone(result.pull_request)
-  self.assertFalse(result.pull_request.body.endswith("merge"))
+  self.assertIn("does not merge",result.pull_request.body)
   self.assertEqual(memory.verify(),2)
  def test_pipeline_blocks_when_validation_fails(self):
   from dw_engine.memory import EngineeringMemory
@@ -93,9 +94,9 @@ class FoundationTests(unittest.TestCase):
   from dw_engine.patches import FilePatch,sha256_text
   from dw_engine.contracts import Task,ReviewResult
   (self.root/"tests").mkdir()
-  (self.root/"tests/test_a.py").write_text("def test_a(): assert True\\n")
+  (self.root/"tests/test_a.py").write_text("def test_a(): assert True\n")
   pipeline=EngineeringPipeline(self.root,EngineeringMemory(self.root/"pipeline.sqlite"))
-  result=pipeline.run(task=Task("pipe-2","pipeline task",allowed_paths=("src/*.py",)),patches=[FilePatch("src/a.py",sha256_text("old\\n"),"new\\n")],validation_commands=[ValidationCommand("fail",("python","-c","raise SystemExit(1)"))],reviewer=lambda paths:ReviewResult(True,True,tuple(paths)),head_branch="dw/proposal",base_sha="b"*40,required_checks=["validate"])
+  result=pipeline.run(task=Task("pipe-2","pipeline task",allowed_paths=("src/*.py",)),patches=[FilePatch("src/a.py",sha256_text("old\n"),"new\n")],validation_commands=[ValidationCommand("fail",("python","-c","raise SystemExit(1)"))],reviewer=lambda paths:ReviewResult(True,True,tuple(paths)),head_branch="dw/proposal",base_sha="b"*40,required_checks=["validate"])
   self.assertEqual(result.state,"blocked")
   self.assertIsNone(result.pull_request)
 
