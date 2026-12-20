@@ -25,12 +25,12 @@ class RuntimeWorkerTests(unittest.TestCase):
             subprocess.run(["git","-C",str(root),"config","user.name","Worker Test"],check=True)
             subprocess.run(["git","-C",str(root),"add","module.py"],check=True)
             manifest=root/"tasks.json"
-            manifest.write_text("{\"tasks\":[{\"id\":\"create-helloworld\",\"path\":\"helloworld.txt\",\"before\":\"\",\"after\":\"Hello World!\\\\n\",\"expected_occurrences\":1,\"summary\":\"Create hello world file\"}]}")
+            manifest.write_text("{\"tasks\":[{\"id\":\"create-helloworld\",\"path\":\"helloworld.txt\",\"before\":\"\",\"after\":\"Hello World!\",\"expected_occurrences\":1,\"summary\":\"Create hello world file\"}]}")
             result=run_registered_task(root,manifest)
             created=root/"helloworld.txt"
             self.assertEqual(result["status"],"applied")
             self.assertTrue(created.is_file())
-            self.assertEqual(created.read_text(encoding="utf-8"),"Hello World!\\n")
+            self.assertEqual(created.read_text(encoding="utf-8"),"Hello World!")
             status=subprocess.run(["git","-C",str(root),"status","--porcelain"],capture_output=True,text=True,check=True).stdout
             self.assertIn("?? helloworld.txt",status)
     def test_registered_task_rejects_path_escape(self):

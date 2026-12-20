@@ -30,6 +30,8 @@ def run_registered_task(root:Path,manifest_path:Path,task_id:str|None=None)->dic
             raise WorkerTaskError("Task target must be a confined regular file.")
         if creating and item["before"]!="":
             raise WorkerTaskError("A new-file task must use an empty before value.")
+        if not creating and not item["before"]:
+            raise WorkerTaskError("An existing-file task must provide a non-empty before value.")
         tracked=subprocess.run(["git","-C",str(root),"ls-files","--error-unmatch",relative.as_posix()],
             capture_output=True,text=True,check=False)
         if (not creating and tracked.returncode!=0) or (creating and tracked.returncode==0):
