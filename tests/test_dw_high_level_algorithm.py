@@ -184,11 +184,12 @@ class HighLevelAlgorithmDesignTests(unittest.TestCase):
                 failure_report = (suite.stdout + "\\n" + suite.stderr)[-12000:]
                 repair_env = os.environ.copy()
                 repair_env["USER_TASK"] = (
-                    TASK + "\\n\\nAUTONOMOUS REPAIR ROUND " + str(repair_round + 1) +
-                    ": The current implementation failed the protected tests. "
-                    "Inspect the exact failure output below, fix only src/min_cost_flow.py, "
-                    "and do not change the tests or weaken the required behavior.\\n\\n" +
-                    failure_report
+                    "[DW_TASK_ID=high-level-min-cost-max-flow-repair] Repair only "
+                    "src/min_cost_flow.py to pass the protected minimum-cost max-flow "
+                    "tests. Preserve the API, residual reverse edges, shortest-path "
+                    "correctness for negative costs, validation and input immutability. "
+                    "Do not edit tests. Round " + str(repair_round + 1) +
+                    ". Failure details:\\n" + failure_report[:1800]
                 )
                 repair_env["PYTHONPATH"] = str(ROOT) + os.pathsep + repair_env.get("PYTHONPATH", "")
                 repair = subprocess.run(
