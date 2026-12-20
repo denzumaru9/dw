@@ -17,7 +17,7 @@
 - Core runtime package with typed task/run/result contracts and composition root.
 - Repository intelligence: bounded inventory, language counts, symlink-safe traversal, ignored build/vendor directories, and manifest-based Python/Node/Rust/Go/Gradle/Maven toolchain detection. Suggested commands are reported, never auto-executed.
 - Task planning: deterministic topological ordering, unknown dependency rejection, duplicate-ID rejection, and cycle detection.
-- Task execution: task-level allowed path patterns; no execution when paths are not explicitly authorized.
+- Task execution: task-level allowed path patterns; no execution when paths are not explicitly authorized; high/critical risk also requires a separate explicit authorization.
 - Patch engine: existing-file-only writes, SHA-256 preconditions, bounded file/byte counts, atomic replacement, and rollback attempt.
 - Validation: argv-only subprocess execution with `shell=False`, confined working directories, timeouts, and bounded returned output.
 - Review QA: exact changed-file coverage; missing/extra/duplicate path evidence fails closed; findings prevent approval.

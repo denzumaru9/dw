@@ -24,8 +24,8 @@ class Runtime:
         return {"inventory":inv,"toolchains":toolchains}
     def plan(self,tasks:list[Task],completed:set[str]|None=None):
         ordered=plan_tasks(tasks,completed); self.memory.append("task_plan",{"task_ids":[t.id for t in ordered]}); return ordered
-    def execute(self,task:Task,patches:list[FilePatch]):
-        paths=execute_task_patches(self.config.repository,task,patches)
+    def execute(self,task:Task,patches:list[FilePatch],*,high_risk_authorized:bool=False):
+        paths=execute_task_patches(self.config.repository,task,patches,high_risk_authorized=high_risk_authorized)
         self.memory.append("task_execution",{"task_id":task.id,"changed_paths":paths,"risk":task.risk})
         return paths
     def quality(self,changed_paths:list[str]):

@@ -30,6 +30,9 @@ class FoundationTests(unittest.TestCase):
   with self.assertRaises(PatchError): apply_patches(self.root,[FilePatch("src/a.py","0"*64,"new")])
  def test_task_execution_requires_allowed_path(self):
   task=Task("t","task",allowed_paths=("src/*.py",)); self.assertEqual(execute_task_patches(self.root,task,[FilePatch("src/a.py",sha256_text("old\n"),"done")]),["src/a.py"])
+ def test_task_execution_denies_high_risk_without_explicit_approval(self):
+  task=Task("critical","critical task",allowed_paths=("src/*.py",),risk="critical")
+  with self.assertRaises(ExecutionDenied): execute_task_patches(self.root,task,[FilePatch("src/a.py",sha256_text("old\\n"),"done")])
  def test_task_execution_denies_unlisted_path(self):
   with self.assertRaises(ExecutionDenied): execute_task_patches(self.root,Task("t","task",allowed_paths=("docs/*",)),[FilePatch("src/a.py",sha256_text("old\n"),"done")])
  def test_review_fails_closed_for_missing_file(self): self.assertFalse(verify_review_coverage(["a","b"],["a"]).complete)
