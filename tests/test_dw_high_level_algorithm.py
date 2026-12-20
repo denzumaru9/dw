@@ -146,7 +146,7 @@ class HighLevelAlgorithmDesignTests(unittest.TestCase):
             result = subprocess.run(
                 [sys.executable, str(GENERATOR)],
                 cwd=root, env=env, capture_output=True, text=True,
-                timeout=int(env.get("DW_HIGH_LEVEL_TEST_TIMEOUT", "1200")),
+                timeout=int(env.get("DW_HIGH_LEVEL_TEST_TIMEOUT", "240")),
                 check=False,
             )
             self.assertEqual(
@@ -197,7 +197,7 @@ class HighLevelAlgorithmDesignTests(unittest.TestCase):
                 repair = subprocess.run(
                     [sys.executable, str(GENERATOR)],
                     cwd=root, env=repair_env, capture_output=True, text=True,
-                    timeout=int(repair_env.get("DW_HIGH_LEVEL_TEST_TIMEOUT", "1200")),
+                    timeout=int(repair_env.get("DW_HIGH_LEVEL_TEST_TIMEOUT", "240")),
                     check=False,
                 )
                 self.assertEqual(
