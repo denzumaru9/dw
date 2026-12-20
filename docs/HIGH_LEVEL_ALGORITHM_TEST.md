@@ -19,10 +19,10 @@ unreachable sinks, invalid input, immutability, and 40 independent augmenting pa
 
 ## Run
 
-Configure one eligible provider first. For local Ollama, set the usual
-\`DW_LOCAL_MODEL_URL\`, \`DW_LOCAL_MODEL\`, and \`DW_PROVIDER_ORDER=local\`.
-For Gemini, set \`GEMINI_API_KEY\`, \`DW_EXTERNAL_AI_ENABLED=true\`, and
-\`DW_PROVIDER_ORDER=gemini\` (plus the installed \`google-genai\` SDK).
+Configure a local Ollama endpoint only. Set `DW_LOCAL_MODEL_URL` to an
+HTTP loopback endpoint, `DW_LOCAL_MODEL` to the installed local model,
+`DW_PROVIDER_ORDER=local`, and `DW_EXTERNAL_AI_ENABLED=false`.
+The provider layer rejects cloud providers while external AI is disabled.
 
 Then run:
 

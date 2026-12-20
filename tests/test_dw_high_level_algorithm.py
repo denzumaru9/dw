@@ -1,8 +1,7 @@
-"""Opt-in, real-model high-level algorithm design test for DW.
+"""Opt-in, local-model-only high-level algorithm design test for DW.
 
-Run with DW_RUN_HIGH_LEVEL_ALGORITHM_TEST=1 after configuring an eligible
-local or explicitly authorized cloud model provider. The model must design
-and implement the algorithm from a natural-language task in a disposable repo.
+Run with DW_RUN_HIGH_LEVEL_ALGORITHM_TEST=1 and an explicitly configured
+loopback model endpoint. Cloud providers are disabled by the CI environment.
 """
 import hashlib
 import os
@@ -166,10 +165,15 @@ class HighLevelAlgorithmDesignTests(unittest.TestCase):
             ).stdout.splitlines()
             self.assertEqual(changed, [SOURCE_PATH])
 
+            # unittest discovery adds tests/ to sys.path, not src/.  The
+            # implementation is intentionally a standalone module under src/;
+            # expose that directory explicitly for the acceptance subprocess.
+            suite_env = os.environ.copy()
+            suite_env["PYTHONPATH"] = str(root / "src") + os.pathsep + suite_env.get("PYTHONPATH", "")
             suite = subprocess.run(
                 [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p",
                  "test_min_cost_flow.py", "-v"],
-                cwd=root, capture_output=True, text=True, check=False,
+                cwd=root, env=suite_env, capture_output=True, text=True, check=False,
             )
             self.assertEqual(suite.returncode, 0, suite.stdout + suite.stderr)
             self.assertIn("Ran 10 tests", suite.stderr)
