@@ -76,3 +76,5 @@
 
 - Strengthened cross-run memory durability beyond the 90-day artifact fallback: added a dedicated same-repository dw-memory branch snapshot adapter. It checkpoints and verifies SQLite, gzip-compresses bounded snapshots, restores by GitHub Contents API, and updates the snapshot with normal fast-forward commits; no force-push/history rewrite is used.
 - Added tests for snapshot integrity, restore from durable branch data, and artifact/local fallback when the durable branch is not initialized. Workflow wiring and a real subsequent-run restore verification remain to be completed.
+
+- Wired the durable dw-memory branch restore/save into both autonomous and deterministic GitHub workflows. The 90-day Actions artifact remains a compatibility/fallback copy; the dedicated branch is now the long-lived source across ephemeral runners, using normal non-force commits and the existing contents-write scope.

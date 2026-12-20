@@ -39,6 +39,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Restore durable DW memory
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python -m dw_engine.github_memory restore --db .dw/engineering-memory.sqlite
       - name: Runtime repository preflight
         run: python -m dw_engine.workflow preflight --root . --memory .dw/engineering-memory.sqlite
       - name: Apply one exact deterministic task
@@ -58,6 +62,11 @@ jobs:
           git diff --check
           python -m py_compile *.py
           python -m unittest discover -s tests -v
+      - name: Persist durable DW memory branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python -m dw_engine.github_memory save --db .dw/engineering-memory.sqlite
       - name: Open a reviewable DW pull request
         if: steps.worker.outputs.changed == 'true'
         env:

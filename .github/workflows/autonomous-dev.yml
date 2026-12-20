@@ -96,6 +96,7 @@ jobs:
             printf '{"schema":1,"records":[],"accepted_phases":[],"blocked_task_ids":[]}\n' > engineering-memory.json
           fi
           python -c 'import json; d=json.load(open("engineering-memory.json", encoding="utf-8")); assert isinstance(d, dict) and isinstance(d.get("records", []), list)'
+          python -m dw_engine.github_memory restore --db .dw/engineering-memory.sqlite
           python -m dw_engine.workflow_memory restore --db .dw/engineering-memory.sqlite --legacy-json engineering-memory.json --run-id "$GITHUB_RUN_ID" --commit-sha "$GITHUB_SHA"
       - name: Runtime repository preflight
         if: env.SKIP_WORKER != 'true'
@@ -178,6 +179,11 @@ jobs:
       - name: Checkpoint SQLite engineering memory
         if: always() && env.SKIP_WORKER != 'true'
         run: python -m dw_engine.workflow_memory checkpoint --db .dw/engineering-memory.sqlite
+      - name: Persist durable DW memory branch
+        if: always() && env.SKIP_WORKER != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python -m dw_engine.github_memory save --db .dw/engineering-memory.sqlite
       - name: Persist DW engineering memory across ephemeral runners
         if: always() && env.SKIP_WORKER != 'true'
         uses: actions/upload-artifact@v4
