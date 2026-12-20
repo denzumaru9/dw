@@ -66,9 +66,11 @@ jobs:
             echo "DW_HIGH_LEVEL_TEST_TIMEOUT=120"
             echo "DW_RUN_HIGH_LEVEL_ALGORITHM_TEST=1"
           } >> "$GITHUB_ENV"
-      - name: Run high-level model-driven algorithm design test
-        timeout-minutes: 2
-        run: python tests/test_dw_high_level_algorithm.py
+      - name: Run six-tier algorithm capability assessment (120 seconds per tier)
+        timeout-minutes: 15
+        run: |
+          python tests/test_dw_algorithm_levels.py
+          python tests/test_dw_high_level_algorithm.py
 
   autonomous:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.event_name == 'push'
