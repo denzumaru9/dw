@@ -29,8 +29,10 @@ def generate(root:Path,memory_path:Path)->dict:
     runtime=_runtime(root,memory_path)
     runtime.memory.append("workflow_generation_started",{"task":os.getenv("USER_TASK","")[:500]})
     gemini_runner.main()
-    changed=subprocess.run(["git","diff","--name-only"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
-    if not changed: raise RuntimeError("Coder completed without a changed-path diff.")
+    changed=subprocess.run(["git","ls-files","--modified","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
+    if not changed: raise RuntimeError("Coder completed without tracked or untracked file changes.")
+    untracked=subprocess.run(["git","ls-files","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
+    if untracked: subprocess.run(["git","add","-N","--",*untracked],cwd=root,check=True)
     quality=runtime.quality(changed)
     if not quality["passed"]:
         runtime.memory.append("workflow_generation_blocked",{"quality":quality})
