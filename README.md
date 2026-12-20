@@ -1,16 +1,46 @@
-# DW — ENCEP Development Worker
+# DW — Standalone Engineering Engine
 
-This repository contains a focused, traceable copy of the Development Worker (DW) engine, its roadmap/state files, workflows, architecture notes, and automated tests from ENCEP.
+DW (Deterministic Worker) is an independent, repository-agnostic engineering engine. It can inspect a codebase, select bounded work, coordinate implementation providers, validate changes, request independent review, recover from failures, and preserve durable execution evidence.
 
-## Source of truth
-- Source repository: `denzumaru9/encep`
-- Source branch: `main`
-- Source commit: `aba2d2d539027e494d504cabf0ea8a4590fc83d8`
+## Independence contract
 
-This repository is a working mirror for isolating and testing DW. Changes made here do not modify ENCEP. Files are copied without intentional behavior changes; validate dependencies and workflows before running them independently.
+- This repository is the sole source of truth for DW's engine, roadmap, runtime configuration, tests, and workflows.
+- DW does not fetch, clone, import, or read files, roadmap state, credentials, or workflow artifacts from ENCEP or any other application repository.
+- DW has no runtime dependency on an ENCEP checkout, monorepo layout, package manager, database, or deployment.
+- All task state and engineering memory are stored within this repository or its own GitHub Actions artifacts.
+- External model providers remain disabled by default. Local inference is restricted to an explicitly configured loopback endpoint. No automatic cloud fallback is allowed.
 
-## Scope
-- Core execution, context, provider, dispatch, validation, review, recovery, and memory modules.
-- Roadmap and execution/evidence state files.
-- DW-specific tests and GitHub Actions workflows.
-- Local coding architecture documentation.
+## Core capabilities
+
+- Deterministic task dispatch and bounded patch application.
+- Repository indexing and language/tool discovery.
+- Optional local-model code generation with strict path and patch validation.
+- Independent review and deterministic acceptance gates.
+- Failure classification, blocked-task persistence, and recovery.
+- Durable engineering memory and auditable Git/CI evidence.
+
+## Quick start
+
+Requires Python 3.11+ and Git.
+
+```bash
+python -m py_compile *.py
+python -m unittest discover -s tests -v
+python local_coding_engine.py --validate --output dw-validation.json
+```
+
+## Runtime configuration
+
+See [Standalone Architecture](docs/LOCAL_CODING_ARCHITECTURE.md) and [DW Roadmap](ROADMAP.txt). All configuration keys use the `DW_*` namespace. Provider credentials are never required for deterministic analysis or tests.
+
+## Repository structure
+
+- Engine modules: repository context, dispatcher, execution, provider adapter, reviewer, recovery, memory.
+- `tests/`: isolated unit and regression tests.
+- `docs/`: architecture, security, operations, and acceptance contracts.
+- `.github/workflows/`: DW-owned validation and execution workflows.
+- `ROADMAP.txt`, `roadmap_execution.json`, `roadmap_evidence.json`: DW-owned roadmap and state.
+
+## Scope boundary
+
+DW is an engineering engine, not an application-specific roadmap. To operate on another repository in the future, that target must be explicitly configured and independently authorized. DW never assumes ENCEP or another repository is its target.
