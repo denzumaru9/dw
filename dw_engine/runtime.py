@@ -9,6 +9,7 @@ from .patches import FilePatch
 from .planning import plan_tasks
 from .repository import inspect_repository
 from .toolchains import toolchains_as_dict
+from .quality import run_quality_gate
 @dataclass(frozen=True)
 class RuntimeConfig:
     repository:Path; memory_path:Path; max_inventory_files:int=20000
@@ -25,5 +26,9 @@ class Runtime:
         paths=execute_task_patches(self.config.repository,task,patches)
         self.memory.append("task_execution",{"task_id":task.id,"changed_paths":paths,"risk":task.risk})
         return paths
+    def quality(self,changed_paths:list[str]):
+        result=run_quality_gate(self.config.repository,changed_paths)
+        self.memory.append("quality_gate",result)
+        return result
     def transition(self,state:str,evidence:GateEvidence,*,risk:str="normal"):
         result=next_state(state,evidence,risk=risk); self.memory.append("state_transition",{"from":state,"to":result,"risk":risk}); return result

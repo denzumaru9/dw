@@ -21,6 +21,7 @@
 - Patch engine: existing-file-only writes, SHA-256 preconditions, bounded file/byte counts, atomic replacement, and rollback attempt.
 - Validation: argv-only subprocess execution with `shell=False`, confined working directories, timeouts, and bounded returned output.
 - Review QA: exact changed-file coverage; missing/extra/duplicate path evidence fails closed; findings prevent approval.
+- Deterministic quality gate: checks high-confidence credential patterns, conflict markers, Python AST syntax, subprocess shell=True, and test-path evidence for source changes.
 - Engineering memory: append-only SQLite WAL journal with FULL synchronous mode and hash-chain verification.
 - Recovery: finite retry policy; high/critical risk escalates; exhausted attempts block.
 - GitHub integration: deterministic PR plan generation without credentials or network writes in the core module.
