@@ -52,4 +52,5 @@ class FoundationTests(unittest.TestCase):
   (self.root/"src/b.py").write_text("print('safe')\n"); (self.root/"tests").mkdir()
   (self.root/"tests/test_b.py").write_text("def test_b(): assert True\n")
   self.assertTrue(run_quality_gate(self.root,["src/b.py","tests/test_b.py"])["passed"])
-\nif __name__=="__main__": unittest.main()
+
+if __name__=="__main__": unittest.main()
