@@ -40,6 +40,52 @@ def generate(root:Path,memory_path:Path)->dict:
     runtime.memory.append("workflow_generation_accepted",{"changed_paths":sorted(changed)})
     return {"status":"generated","changed_paths":sorted(changed),"quality":quality}
 
+def repair(root:Path,memory_path:Path,feedback_file:Path)->dict:
+    """Run one explicitly requested local-model repair using captured validator evidence."""
+    root=root.resolve(strict=True)
+    feedback_path=feedback_file if feedback_file.is_absolute() else root/feedback_file
+    if feedback_path.is_symlink() or not feedback_path.is_file():
+        raise RuntimeError("Validation feedback file is missing or unsafe.")
+    resolved=feedback_path.resolve(strict=True)
+    if root not in resolved.parents:
+        raise RuntimeError("Validation feedback must remain inside the repository.")
+    feedback=resolved.read_text(encoding="utf-8",errors="replace")[-16000:].strip()
+    if not feedback:
+        raise RuntimeError("Validation feedback is empty; refusing an unguided repair.")
+    runtime=_runtime(root,memory_path)
+    previous=os.environ.get("VALIDATION_FEEDBACK")
+    os.environ["VALIDATION_FEEDBACK"]=feedback
+    try:
+        import gemini_runner
+        gemini_runner.main()
+    finally:
+        if previous is None:
+            os.environ.pop("VALIDATION_FEEDBACK",None)
+        else:
+            os.environ["VALIDATION_FEEDBACK"]=previous
+    changed=subprocess.run(
+        ["git","ls-files","--modified","--others","--exclude-standard"],
+        cwd=root,capture_output=True,text=True,check=True,
+    ).stdout.splitlines()
+    changed=sorted(set(changed))
+    if not changed:
+        raise RuntimeError("Local repair produced no changed files.")
+    untracked=subprocess.run(
+        ["git","ls-files","--others","--exclude-standard"],
+        cwd=root,capture_output=True,text=True,check=True,
+    ).stdout.splitlines()
+    if untracked:
+        subprocess.run(["git","add","-N","--",*untracked],cwd=root,check=True)
+    quality=runtime.quality(changed)
+    runtime.memory.append("workflow_validation_repair",{
+        "changed_paths":changed,"quality_passed":quality["passed"],
+        "feedback_excerpt":feedback[-3000:],
+    })
+    if not quality["passed"]:
+        raise RuntimeError("Repair patch failed deterministic quality gate.")
+    return {"status":"repaired","changed_paths":changed,"quality":quality}
+
+
 def review(root:Path,memory_path:Path)->dict:
     import independent_reviewer
     runtime=_runtime(root,memory_path)
@@ -53,14 +99,16 @@ def review(root:Path,memory_path:Path)->dict:
 
 def main(argv=None):
     parser=argparse.ArgumentParser(prog="dw-workflow")
-    parser.add_argument("command",choices=["preflight","dispatch","generate","review"])
+    parser.add_argument("command",choices=["preflight","dispatch","generate","repair","review"])
     parser.add_argument("--root",type=Path,default=Path.cwd())
     parser.add_argument("--memory",type=Path,default=Path(".dw/engineering-memory.sqlite"))
     parser.add_argument("--github-output",default="")
+    parser.add_argument("--feedback-file",type=Path,default=Path("validation.log"))
     args=parser.parse_args(argv)
     if args.command=="preflight": result=preflight(args.root,args.memory)
     elif args.command=="dispatch": result=dispatch(args.root,args.memory,args.github_output)
     elif args.command=="generate": result=generate(args.root,args.memory)
+    elif args.command=="repair": result=repair(args.root,args.memory,args.feedback_file)
     else: result=review(args.root,args.memory)
     print(json.dumps(result,sort_keys=True,ensure_ascii=False))
     return 0

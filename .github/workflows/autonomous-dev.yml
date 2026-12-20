@@ -195,14 +195,30 @@ jobs:
         env:
           USER_TASK: ${{ steps.task.outputs.task }}
         run: python -m dw_engine.workflow generate
-      - name: Validate generated patch
+      - name: Validate generated patch with bounded local repair
         if: env.SKIP_WORKER != 'true' && steps.task.outputs.task != ''
+        env:
+          USER_TASK: ${{ steps.task.outputs.task }}
         run: |
           set -euo pipefail
-          git diff --check
-          python -m py_compile *.py
-          python -m unittest discover -s tests -v
-          python local_coding_engine.py --validate --output dw-validation.json
+          for attempt in 0 1 2; do
+            if {
+              git diff --check
+              python -m py_compile *.py
+              python -m unittest discover -s tests -v
+              python local_coding_engine.py --validate --output dw-validation.json
+            } > validation.log 2>&1; then
+              cat validation.log
+              exit 0
+            fi
+            cat validation.log
+            if [ "$attempt" -ge 2 ]; then
+              echo "Validation remains blocked after two local repair attempts."
+              exit 1
+            fi
+            echo "Validation failed; requesting bounded local repair attempt $((attempt + 1))/2."
+            python -m dw_engine.workflow repair --root . --memory .dw/engineering-memory.sqlite --feedback-file validation.log
+          done
       - name: Independent review
         if: env.SKIP_WORKER != 'true' && steps.task.outputs.task != ''
         env:
