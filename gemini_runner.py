@@ -4,6 +4,7 @@ from pathlib import Path, PurePosixPath
 from engineering_memory import load_memory, record_run
 from llm_provider import generate_text, ProviderError
 from dw_context_engine import build_roadmap_context, rank_repository_targets, render_context_report
+from dw_engine.paths import confined_path, UnsafePath
 
 ROOT = Path.cwd().resolve()
 ALLOWED_EXT = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".kt", ".java", ".xml", ".css", ".scss"}
@@ -14,13 +15,22 @@ TASK_TARGET_HINTS = {}
 def git(*args):
     return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True).stdout
 
-def allowed(name):
+def allowed(name, root=ROOT):
     p = PurePosixPath(name)
     return (not p.is_absolute() and ".." not in p.parts and
             (p.as_posix() in {"engineering_memory.py", "deterministic_worker.py", "gemini_runner.py", "llm_provider.py", "local_coding_engine.py", "roadmap_dispatcher.py", "dw_context_engine.py", "independent_reviewer.py", "recovery_agent.py"} or p.as_posix().startswith(("src/", "app/", "lib/", "tests/", "docs/", "scripts/")) ) and
             p.suffix.lower() in ALLOWED_EXT and
             not any(x.lower() in BLOCKED for x in p.parts) and
-            p.name.lower() not in {"package.json", "pnpm-lock.yaml", "yarn.lock", "package-lock.json"})
+            p.name.lower() not in {"package.json", "pnpm-lock.yaml", "yarn.lock", "package-lock.json"} and
+            _safe_existing_source(root, name))
+
+def _safe_existing_source(root, name):
+    try:
+        confined_path(root, name, must_exist=True)
+        return True
+    except (UnsafePath, OSError, RuntimeError):
+        return False
+
 
 def task_target_blocker(task, tracked):
     """No application-specific target assumptions exist in standalone DW."""
@@ -57,7 +67,7 @@ def apply_edit_operations(edits, tracked, root=ROOT):
         if not isinstance(edit, dict):
             return None
         name, old, new = edit.get("path"), edit.get("old"), edit.get("new")
-        if (not isinstance(name, str) or not allowed(name) or name not in tracked or
+        if (not isinstance(name, str) or not allowed(name, root=root) or name not in tracked or
                 not isinstance(old, str) or not old or len(old) > 20000 or
                 not isinstance(new, str) or len(new) > 20000 or old == new):
             return None
@@ -109,7 +119,7 @@ def normalize_unified_diff(data, tracked, root=ROOT):
         return None, "diff --git, --- and +++ headers must identify the same existing file"
     names = []
     for old_name, new_name in headers:
-        if old_name != new_name or not allowed(old_name) or old_name not in tracked:
+        if old_name != new_name or not allowed(old_name, root=root) or old_name not in tracked:
             return None, "patch target must be an existing tracked in-scope file without rename"
         if old_name not in names:
             names.append(old_name)
@@ -147,7 +157,7 @@ def normalize_unified_diff(data, tracked, root=ROOT):
             return None, "isolated patch index contains an unexpected target"
         results = []
         for name in changed_names:
-            if not allowed(name) or name not in tracked:
+            if not allowed(name, root=root) or name not in tracked:
                 return None, "patch escaped tracked source allowlist: " + name
             content = subprocess.run(["git", "show", ":" + name], cwd=root, env=env, capture_output=True)
             if content.returncode:
@@ -422,7 +432,7 @@ def rejection_with_source_context(rejection, candidate, root=ROOT):
     unique_names = list(dict.fromkeys(names))[:2]
     blocks = []
     for name in unique_names:
-        if not allowed(name):
+        if not allowed(name, root=root):
             continue
         path = root / name
         resolved = path.resolve()
