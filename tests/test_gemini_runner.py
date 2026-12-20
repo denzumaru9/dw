@@ -265,7 +265,7 @@ class StructuredPatchTests(unittest.TestCase):
 
         root = Path(self.temp.name) / "git-repo"
         root.mkdir()
-        source = root / "apps" / "sample.py"
+        source = root / "src" / "sample.py"
         source.parent.mkdir()
         source.write_text("def status():\n    return 'old'\n", encoding="utf-8")
         subprocess.run(["git", "init", "-q"], cwd=root, check=True)
