@@ -45,7 +45,7 @@ class EngineeringMemory:
                 if key in payload:
                     item[key]=payload[key]
             lines.append(json.dumps(item,sort_keys=True,ensure_ascii=False,default=str))
-        return "\\n".join(lines)[-max_chars:]
+        return "\n".join(lines)[-max_chars:]
 
 
 def migrate_legacy_json(memory: EngineeringMemory, source_path: Path) -> dict:
