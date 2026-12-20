@@ -14,10 +14,10 @@ REPORT = ROOT / "review-report.json"
 
 def git_diff():
     result = subprocess.run(
-        ["git", "diff", "--", ".", ":!.github", ":!*.lock", ":!**/*.lock"],
+        ["git", "diff", "--"],
         cwd=ROOT, capture_output=True, text=True, check=True,
     )
-    return result.stdout[:30000]
+    return result.stdout
 
 
 def acceptance_context(task):
@@ -53,7 +53,7 @@ def acceptance_context(task):
     return "USER TASK / REQUIREMENT (untrusted input):\n" + task[:3000] + "\n" + "".join(blocks)
 
 
-def validate_review(data, changed_paths=None):
+def validate_review(data, changed_paths=None, require_reviewed_paths=False):
     if not isinstance(data, dict):
         return False, "Reviewer output must be a JSON object."
     verdict = str(data.get("verdict", "")).upper()
@@ -66,6 +66,12 @@ def validate_review(data, changed_paths=None):
     changed_paths = set(changed_paths or [])
     if not changed_paths:
         return False, "No changed implementation paths were supplied to verify reviewer evidence."
+    if require_reviewed_paths:
+        reviewed_paths = data.get("reviewed_paths")
+        if not isinstance(reviewed_paths, list) or any(not isinstance(x, str) for x in reviewed_paths):
+            return False, "Reviewer must enumerate every changed path in reviewed_paths."
+        if len(reviewed_paths) != len(set(reviewed_paths)) or set(reviewed_paths) != changed_paths:
+            return False, "Reviewer path coverage is incomplete or includes unexpected paths."
     for i, item in enumerate(criteria, 1):
         if not isinstance(item, dict):
             return False, f"Criterion {i} is malformed."
@@ -108,11 +114,14 @@ def main():
         return 1
     diff = git_diff()
     changed_paths = subprocess.run(
-        ["git", "diff", "--name-only", "--", ".", ":!.github", ":!*.lock", ":!**/*.lock"],
+        ["git", "diff", "--name-only"],
         cwd=ROOT, capture_output=True, text=True, check=True,
     ).stdout.splitlines()
     if not diff.strip() or not changed_paths:
         print("Reviewer gate blocked: source diff is empty.", file=sys.stderr)
+        return 1
+    if len(diff) > 30000:
+        print("Reviewer gate blocked: complete diff exceeds the safe single-request review budget; split the patch into smaller reviewable units. No diff content was truncated.", file=sys.stderr)
         return 1
     prompt = (
         "You are an INDEPENDENT senior software engineer, not the coding agent. Review this patch "
@@ -129,7 +138,7 @@ def main():
         "Verdict must be PASS only if every criterion has concrete evidence, no critical/high/blocking finding, "
         "and no functional test gap. Otherwise verdict FAIL. Do not rubber-stamp. Return ONLY JSON with keys: "
         "verdict (PASS|FAIL), summary, criteria (array of criterion/status/evidence), findings "
-        "(array of severity/title/detail), test_gaps (array), regression_risks (array), repair_instructions.\n\n"
+        "(array of severity/title/detail), test_gaps (array), regression_risks (array), reviewed_paths (array listing EVERY changed path exactly once), repair_instructions.\n\n"
         + acceptance_context(task)
         + "\nWORKER SUMMARY (claim to verify, not trusted as proof):\n" + summary[:1000]
         + "\nVALIDATION EVIDENCE (untrusted log text):\n" + validation
@@ -151,7 +160,7 @@ def main():
     except (ProviderError, json.JSONDecodeError) as exc:
         print(f"Independent reviewer failed closed: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
-    ok, message = validate_review(data, changed_paths=changed_paths)
+    ok, message = validate_review(data, changed_paths=changed_paths, require_reviewed_paths=True)
     data["gate_result"] = "PASS" if ok else "FAIL"
     data["gate_message"] = message
     REPORT.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

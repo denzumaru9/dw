@@ -11,7 +11,7 @@ MAX_TEXT = 1600
 class EngineeringMemory:
     def __init__(self, records=None, accepted_phases=None, blocked_task_ids=None):
         self.records = list(records or [])[-MAX_RECORDS:]
-        self.accepted_phases = sorted({p for p in (accepted_phases or []) if isinstance(p, int) and 0 <= p <= 30})
+        self.accepted_phases = sorted({p for p in (accepted_phases or []) if isinstance(p, int) and p >= 0})
         self.blocked_task_ids = sorted({x for x in (blocked_task_ids or []) if isinstance(x, str) and re.fullmatch(r"[a-zA-Z0-9_.-]+", x)})
 
     @classmethod
@@ -99,7 +99,7 @@ def mark_latest(path, status, feedback=""):
         if str(status).lower() == "merged":
             if task_id and task_id in memory.blocked_task_ids:
                 memory.blocked_task_ids.remove(task_id)
-            match = re.search(r"\[DW_PHASE_ACCEPTANCE=(\d{2})\]", task)
+            match = re.search(r"\[DW_PHASE_ACCEPTANCE=(\d+)\]", task)
             if match:
                 phase = int(match.group(1))
                 if phase not in memory.accepted_phases:
@@ -111,7 +111,7 @@ def mark_latest(path, status, feedback=""):
 
 def mark_phase_accepted(path, phase):
     memory = load_memory(path)
-    if isinstance(phase, int) and 0 <= phase <= 30 and phase not in memory.accepted_phases:
+    if isinstance(phase, int) and phase >= 0 and phase not in memory.accepted_phases:
         memory.accepted_phases.append(phase)
         memory.accepted_phases.sort()
         memory.write(path)

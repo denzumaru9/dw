@@ -1,46 +1,39 @@
 # DW — Standalone Engineering Engine
 
-DW (Deterministic Worker) is an independent, repository-agnostic engineering engine. It can inspect a codebase, select bounded work, coordinate implementation providers, validate changes, request independent review, recover from failures, and preserve durable execution evidence.
+DW (Deterministic Worker) is an independent, repository-agnostic engineering engine. Its deterministic foundation is implemented in the `dw_engine/` package and is designed to keep discovery, planning, execution, validation, review, memory, recovery, GitHub coordination, and autonomous state transitions behind explicit contracts.
 
-## Independence contract
+## Independence and safety contract
 
 - This repository is the sole source of truth for DW's engine, roadmap, runtime configuration, tests, and workflows.
-- DW does not fetch, clone, import, or read files, roadmap state, credentials, or workflow artifacts from any external application repository.
-- DW has no runtime dependency on an external application checkout, monorepo layout, package manager, database, or deployment.
-- All task state and engineering memory are stored within this repository or its own GitHub Actions artifacts.
-- External model providers remain disabled by default. Local inference is restricted to an explicitly configured loopback endpoint. No automatic cloud fallback is allowed.
-
-## Core capabilities
-
-- Deterministic task dispatch and bounded patch application.
-- Repository indexing and language/tool discovery.
-- Optional local-model code generation with strict path and patch validation.
-- Independent review and deterministic acceptance gates.
-- Failure classification, blocked-task persistence, and recovery.
-- Durable engineering memory and auditable Git/CI evidence.
+- No external application repository is fetched, cloned, or read unless a future target is explicitly configured and separately authorized.
+- External AI providers remain disabled by default. No automatic cloud fallback is permitted.
+- Patch execution requires explicit task path authorization, existing regular files, SHA-256 preconditions, bounded patch size, and rollback on a failed write sequence.
+- Validation uses argument arrays with `shell=False`, confined working directories, and timeouts.
+- Review coverage is fail-closed: every changed path must be represented before approval is possible.
+- The deterministic quality gate checks credential patterns, conflict markers, Python syntax, subprocess shell use, and regression-test presence.
+- Merge and deployment are separate gated transitions requiring explicit authorization; core GitHub integration only prepares auditable PR plans.
 
 ## Quick start
 
-Requires Python 3.11+ and Git.
+Requires Python 3.11+.
 
 ```bash
-python -m py_compile *.py
 python -m unittest discover -s tests -v
+python -m dw_engine discover --root .
+python -m dw_engine verify-memory --db .dw/memory.sqlite
 python local_coding_engine.py --validate --output dw-validation.json
 ```
 
-## Runtime configuration
+The discovery command is read-only and only reports detected project manifests and suggested checks; it never executes those checks. Validation commands are supplied explicitly by the operator or a trusted workflow.
 
-See [Standalone Architecture](docs/LOCAL_CODING_ARCHITECTURE.md) and [DW Roadmap](ROADMAP.txt). All configuration keys use the `DW_*` namespace. Provider credentials are never required for deterministic analysis or tests.
+## Architecture
 
-## Repository structure
+- `dw_engine/runtime.py`: composition root and event journaling.
+- `repository.py` and `toolchains.py`: bounded repository inventory and manifest-based ecosystem detection.
+- `planning.py` and `execution.py`: deterministic dependency planning and task-scoped patch execution.
+- `patches.py` and `paths.py`: preconditioned writes and filesystem confinement.
+- `validation.py` and `review.py`: deterministic checks and fail-closed review coverage.
+- `memory.py` and `recovery.py`: hash-chained SQLite evidence and bounded recovery decisions.
+- `github.py` and `autonomy.py`: PR planning and explicit operational gates.
 
-- Engine modules: repository context, dispatcher, execution, provider adapter, reviewer, recovery, memory.
-- `tests/`: isolated unit and regression tests.
-- `docs/`: architecture, security, operations, and acceptance contracts.
-- `.github/workflows/`: DW-owned validation and execution workflows.
-- `ROADMAP.txt`, `roadmap_execution.json`, `roadmap_evidence.json`: DW-owned roadmap and state.
-
-## Scope boundary
-
-DW is an engineering engine, not an application-specific roadmap. To operate on another repository in the future, that target must be explicitly configured and independently authorized. DW never assumes an external repository is its target.
+See [Standalone Architecture](docs/LOCAL_CODING_ARCHITECTURE.md), [DW Roadmap](ROADMAP.txt), and [WORK_LOG.md](WORK_LOG.md). The roadmap intentionally remains empty pending owner acceptance of a new plan.

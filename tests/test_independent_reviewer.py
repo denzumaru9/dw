@@ -59,5 +59,19 @@ class IndependentReviewerGateTests(unittest.TestCase):
         self.assertFalse(validate_review(data, changed_paths=["src/core.ts"])[0])
 
 
+
+    def test_requires_complete_changed_path_coverage_when_requested(self):
+        data = self.valid()
+        data["reviewed_paths"] = ["src/core.ts"]
+        ok, message = validate_review(data, changed_paths=self.paths(), require_reviewed_paths=True)
+        self.assertFalse(ok)
+        self.assertIn("coverage", message)
+
+    def test_accepts_exact_changed_path_coverage_when_requested(self):
+        data = self.valid()
+        data["reviewed_paths"] = self.paths()
+        ok, _ = validate_review(data, changed_paths=self.paths(), require_reviewed_paths=True)
+        self.assertTrue(ok)
+
 if __name__ == "__main__":
     unittest.main()
