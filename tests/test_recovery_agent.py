@@ -16,7 +16,7 @@ class RecoveryAgentClassificationTests(unittest.TestCase):
         }
         result = classify_failure(
             evidence,
-            {"ENCEP_EXTERNAL_AI_ENABLED": "false"},
+            {"DW_EXTERNAL_AI_ENABLED": "false"},
             coder_provider="local",
         )
         self.assertEqual("local_patch_rejected", result["failure_category"])
@@ -29,7 +29,7 @@ class RecoveryAgentClassificationTests(unittest.TestCase):
     def test_local_runtime_failure_is_not_misclassified_as_patch_failure(self):
         result = classify_failure(
             {"worker": "Connection refused at http://127.0.0.1:11434", "validation": "", "reviewer": ""},
-            {"ENCEP_EXTERNAL_AI_ENABLED": "false"},
+            {"DW_EXTERNAL_AI_ENABLED": "false"},
             coder_provider="local",
         )
         self.assertEqual("local_runtime_unavailable", result["failure_category"])
@@ -39,7 +39,7 @@ class RecoveryAgentClassificationTests(unittest.TestCase):
     def test_validation_failure_uses_actual_error_lines(self):
         result = classify_failure(
             {"worker": "", "validation": "FAILED tests/test_api.py::test_owner\nAssertionError: expected 200", "reviewer": ""},
-            {"ENCEP_EXTERNAL_AI_ENABLED": "false"},
+            {"DW_EXTERNAL_AI_ENABLED": "false"},
             coder_provider="local",
         )
         self.assertEqual("workspace_validation_failed", result["failure_category"])
@@ -47,15 +47,15 @@ class RecoveryAgentClassificationTests(unittest.TestCase):
 
     def test_external_fallback_permission_requires_explicit_enablement(self):
         evidence = {"worker": "Patch ditolak validator", "validation": "", "reviewer": ""}
-        disabled = classify_failure(evidence, {"ENCEP_EXTERNAL_AI_ENABLED": "false"}, "local")
-        enabled = classify_failure(evidence, {"ENCEP_EXTERNAL_AI_ENABLED": "true"}, "local")
+        disabled = classify_failure(evidence, {"DW_EXTERNAL_AI_ENABLED": "false"}, "local")
+        enabled = classify_failure(evidence, {"DW_EXTERNAL_AI_ENABLED": "true"}, "local")
         self.assertFalse(disabled["provider_fallback_allowed"])
         self.assertTrue(enabled["provider_fallback_allowed"])
 
     def test_unknown_failure_does_not_invent_provider_outage(self):
         result = classify_failure(
             {"worker": "Worker stopped unexpectedly", "validation": "", "reviewer": ""},
-            {"ENCEP_EXTERNAL_AI_ENABLED": "false"},
+            {"DW_EXTERNAL_AI_ENABLED": "false"},
             coder_provider="local",
         )
         self.assertEqual("unclassified", result["failure_category"])
