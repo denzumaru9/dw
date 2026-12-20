@@ -97,3 +97,10 @@
 - Added a disposable-repository Runtime exercise requiring DW to create a Dijkstra shortest-path module and a separate nine-case unit-test suite through registered tasks.
 - Cases cover optimal route selection, unreachable destinations, zero-weight edges, start-equals-goal, implicit neighbor nodes, missing endpoints, negative weights, and non-finite weights.
 - The harness executes the generated tests with Python unittest and requires all nine to pass. It leaves the actual project tree unchanged apart from the test harness and this work-log entry.
+
+
+## High-level DW algorithm design exercise (2026-12-21)
+- Added an opt-in model-driven integration test that gives DW a natural-language specification for minimum-cost maximum-flow, starting from a tracked incomplete implementation in a disposable Git repository.
+- DW must independently produce the implementation using a residual network and an efficient shortest-augmenting-path strategy that supports negative edge costs; a protected 10-case suite checks residual rerouting, negative costs, capacities, unreachable sinks, validation, immutability, and scaling.
+- The harness verifies the acceptance tests remain unchanged and that only the implementation file is modified. This specifically exercises the LLM-backed generation path, unlike the earlier registered-task tests that supplied the implementation text.
+- The integration test is opt-in because ordinary PR CI intentionally has no model runtime/provider configured; it must be run with an explicitly configured local model or authorized Gemini provider. A passing ordinary CI run alone does not count as passing this model-driven challenge.

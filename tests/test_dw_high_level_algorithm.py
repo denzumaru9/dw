@@ -1,0 +1,179 @@
+"""Opt-in, real-model high-level algorithm design test for DW.
+
+Run with DW_RUN_HIGH_LEVEL_ALGORITHM_TEST=1 after configuring an eligible
+local or explicitly authorized cloud model provider. The model must design
+and implement the algorithm from a natural-language task in a disposable repo.
+"""
+import hashlib
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+GENERATOR = ROOT / "gemini_runner.py"
+SOURCE_PATH = "src/min_cost_flow.py"
+TEST_PATH = "tests/test_min_cost_flow.py"
+
+ACCEPTANCE_TESTS = r'''import unittest
+
+from min_cost_flow import min_cost_max_flow
+
+
+class MinCostMaxFlowTests(unittest.TestCase):
+    def test_finds_minimum_cost_flow(self):
+        edges = [(0, 1, 2, 1), (0, 2, 1, 0), (2, 1, 1, 0),
+                 (1, 3, 2, 1), (2, 3, 1, 5)]
+        self.assertEqual(min_cost_max_flow(4, edges, 0, 3, 2), (2, 3))
+
+    def test_residual_edges_reroute_an_earlier_greedy_choice(self):
+        edges = [
+            (0, 1, 1, 0), (0, 2, 1, 0),
+            (1, 3, 1, 0), (1, 4, 1, 1),
+            (2, 3, 1, 1), (2, 4, 1, 100),
+            (3, 5, 1, 0), (4, 5, 1, 0),
+        ]
+        self.assertEqual(min_cost_max_flow(6, edges, 0, 5, 2), (2, 2))
+
+    def test_supports_negative_edge_costs_without_negative_cycles(self):
+        edges = [(0, 1, 2, -2), (1, 2, 2, 3), (0, 2, 1, 4)]
+        self.assertEqual(min_cost_max_flow(3, edges, 0, 2, 2), (2, 2))
+
+    def test_respects_capacity_and_requested_flow_limit(self):
+        edges = [(0, 1, 5, 3)]
+        self.assertEqual(min_cost_max_flow(2, edges, 0, 1, 2), (2, 6))
+
+    def test_returns_maximum_available_flow_when_limit_is_omitted(self):
+        edges = [(0, 1, 2, 4), (1, 2, 1, 2), (0, 2, 1, 9)]
+        self.assertEqual(min_cost_max_flow(3, edges, 0, 2), (2, 15))
+
+    def test_returns_zero_when_sink_is_unreachable(self):
+        self.assertEqual(min_cost_max_flow(3, [(0, 1, 1, 2)], 0, 2), (0, 0))
+
+    def test_ignores_zero_capacity_edges(self):
+        self.assertEqual(min_cost_max_flow(2, [(0, 1, 0, 1)], 0, 1), (0, 0))
+
+    def test_does_not_mutate_input_edges(self):
+        edges = [(0, 1, 2, 3), (1, 2, 2, 4)]
+        original = list(edges)
+        min_cost_max_flow(3, edges, 0, 2, 1)
+        self.assertEqual(edges, original)
+
+    def test_rejects_invalid_vertices_and_negative_capacity(self):
+        with self.assertRaises((ValueError, TypeError)):
+            min_cost_max_flow(2, [(0, 1, -1, 0)], 0, 1)
+        with self.assertRaises((ValueError, TypeError)):
+            min_cost_max_flow(2, [], 0, 2)
+
+    def test_scales_to_many_independent_augmenting_paths(self):
+        count = 40
+        edges = []
+        for node in range(1, count + 1):
+            edges.extend([(0, node, 1, 1), (node, count + 1, 1, 1)])
+        self.assertEqual(
+            min_cost_max_flow(count + 2, edges, 0, count + 1, count),
+            (count, count * 2),
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
+'''
+
+
+TASK = (
+    "[DW_TASK_ID=high-level-min-cost-max-flow] Design and implement an efficient "
+    "minimum-cost maximum-flow algorithm in the existing file src/min_cost_flow.py. "
+    "The public API must be min_cost_max_flow(node_count, edges, source, sink, "
+    "max_flow=None), where edges is an iterable of (u, v, capacity, cost), and "
+    "the result is (flow_sent, total_cost). Build a residual network with reverse "
+    "edges so later augmentations can undo earlier choices. Support non-negative "
+    "integer capacities and integer edge costs, including negative edge costs "
+    "when there is no reachable negative-cost cycle. Use a sound shortest "
+    "augmenting path strategy suitable for negative costs (for example initial "
+    "Bellman-Ford potentials followed by Dijkstra on reduced costs), not brute "
+    "force or enumeration of all paths. Validate arguments, preserve input data, "
+    "stop at max_flow when supplied, otherwise send as much flow as possible, "
+    "and return partial maximum flow when the sink is unreachable. Do not modify "
+    "tests/test_min_cost_flow.py. Only implement src/min_cost_flow.py. The "
+    "acceptance suite includes residual rerouting, negative costs, capacity "
+    "limits, unreachable sinks, validation, input immutability and scale."
+)
+
+
+@unittest.skipUnless(
+    os.getenv("DW_RUN_HIGH_LEVEL_ALGORITHM_TEST") == "1",
+    "opt-in real-model test; set DW_RUN_HIGH_LEVEL_ALGORITHM_TEST=1",
+)
+class HighLevelAlgorithmDesignTests(unittest.TestCase):
+    def test_dw_designs_min_cost_max_flow_from_natural_language(self):
+        self.assertTrue(GENERATOR.is_file(), "DW model-driven generator is missing")
+        with tempfile.TemporaryDirectory(prefix="dw-high-level-algorithm-") as directory:
+            root = Path(directory)
+            (root / "src").mkdir()
+            (root / "tests").mkdir()
+            (root / "README.md").write_text(
+                "Algorithm design exercise: implement minimum-cost maximum-flow "
+                "with a residual network, shortest augmenting paths, and support "
+                "for negative edge costs using potentials.\n",
+                encoding="utf-8",
+            )
+            (root / SOURCE_PATH).write_text(
+                '"""Minimum-cost maximum-flow algorithm; implementation pending."""\n\n'
+                "def min_cost_max_flow(node_count, edges, source, sink, max_flow=None):\n"
+                '    """Return (flow_sent, total_cost) for a capacitated directed graph."""\n'
+                "    raise NotImplementedError\n",
+                encoding="utf-8",
+            )
+            test_file = root / TEST_PATH
+            test_file.write_text(ACCEPTANCE_TESTS, encoding="utf-8")
+            protected_test_hash = hashlib.sha256(test_file.read_bytes()).hexdigest()
+
+            def git(*args):
+                subprocess.run(["git", *args], cwd=root, check=True,
+                               capture_output=True, text=True)
+
+            git("init", "-q")
+            git("config", "user.email", "dw-high-level-test@example.invalid")
+            git("config", "user.name", "DW High-Level Test")
+            git("add", "README.md", SOURCE_PATH, TEST_PATH)
+            git("commit", "-m", "test fixture: high-level algorithm design")
+
+            env = os.environ.copy()
+            env["USER_TASK"] = TASK
+            env["PYTHONPATH"] = str(ROOT) + os.pathsep + env.get("PYTHONPATH", "")
+            result = subprocess.run(
+                [sys.executable, str(GENERATOR)],
+                cwd=root, env=env, capture_output=True, text=True,
+                timeout=int(env.get("DW_HIGH_LEVEL_TEST_TIMEOUT", "1200")),
+                check=False,
+            )
+            self.assertEqual(
+                result.returncode, 0,
+                "DW could not design/apply the algorithm from the natural-language task.\n"
+                + result.stdout[-10000:] + "\n" + result.stderr[-10000:],
+            )
+            self.assertEqual(
+                hashlib.sha256(test_file.read_bytes()).hexdigest(),
+                protected_test_hash,
+                "DW changed the protected acceptance tests instead of implementing the algorithm.",
+            )
+            changed = subprocess.run(
+                ["git", "diff", "--name-only", "HEAD"],
+                cwd=root, capture_output=True, text=True, check=True,
+            ).stdout.splitlines()
+            self.assertEqual(changed, [SOURCE_PATH])
+
+            suite = subprocess.run(
+                [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p",
+                 "test_min_cost_flow.py", "-v"],
+                cwd=root, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(suite.returncode, 0, suite.stdout + suite.stderr)
+            self.assertIn("Ran 10 tests", suite.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
