@@ -11,7 +11,7 @@ def run_quality_gate(root:Path,changed_paths:list[str],*,require_tests_for_sourc
     findings=[]; python_sources=[]; source_changed=False; tests_changed=False
     for relative in sorted(changed_paths):
         try: path=confined_path(root,relative,must_exist=True)
-        except UnsafePath as exc: findings.append({"path":relative,"rule":"path-confinement","severity":"blocker","detail":str(exc)}); continue
+        except (UnsafePath, OSError) as exc: findings.append({"path":relative,"rule":"path-confinement","severity":"blocker","detail":str(exc)}); continue
         try: content=path.read_text(encoding="utf-8")
         except (OSError,UnicodeError): findings.append({"path":relative,"rule":"utf8-source","severity":"high","detail":"Changed file is not readable UTF-8 text."}); continue
         if path.suffix.lower()==".py": python_sources.append((relative,content))

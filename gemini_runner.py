@@ -15,7 +15,8 @@ TASK_TARGET_HINTS = {}
 def git(*args):
     return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True).stdout
 
-def allowed(name, root=ROOT):
+def allowed(name, root=None):
+    root = ROOT if root is None else root
     p = PurePosixPath(name)
     return (not p.is_absolute() and ".." not in p.parts and
             (p.as_posix() in {"engineering_memory.py", "deterministic_worker.py", "gemini_runner.py", "llm_provider.py", "local_coding_engine.py", "roadmap_dispatcher.py", "dw_context_engine.py", "independent_reviewer.py", "recovery_agent.py"} or p.as_posix().startswith(("src/", "app/", "lib/", "tests/", "docs/", "scripts/")) ) and
