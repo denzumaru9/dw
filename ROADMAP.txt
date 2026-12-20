@@ -10,7 +10,7 @@ ATURAN RESET
 - Tidak ada fase, milestone, task, atau klaim penyelesaian yang diwariskan.
 - Tidak ada fase yang dianggap selesai atau sedang berjalan.
 - Jangan membuat daftar fase baru secara otomatis sebelum fondasi dan tujuan inti DW dianalisis.
-- Roadmap baru harus disusun dari kebutuhan mesin DW itu sendiri, bukan menyalin roadmap ENCEP atau proyek lain.
+- Roadmap baru harus disusun dari kebutuhan mesin DW itu sendiri, bukan menyalin roadmap dari proyek lain.
 - Setiap fase baru harus memiliki tujuan, ruang lingkup, dependensi, deliverable, pengujian, risiko, dan acceptance criteria yang terukur.
 - Penerimaan fase memerlukan bukti lokal, pengujian yang lulus, pemeriksaan keamanan yang relevan, dan audit independen.
 - Kegagalan atau bukti yang tidak tersedia berstatus BLOCKED / NOT RUN, bukan PASS.
