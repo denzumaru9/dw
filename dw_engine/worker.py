@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse,json,subprocess
 from pathlib import Path,PurePosixPath
 from .contracts import Task
-from .patches import FilePatch,sha256_text
+from .patches import FilePatch,sha256_text,NEW_FILE_PRECONDITION
 from .runtime import Runtime,RuntimeConfig
 
 class WorkerTaskError(RuntimeError): pass
@@ -17,32 +17,38 @@ def run_registered_task(root:Path,manifest_path:Path,task_id:str|None=None)->dic
         if not isinstance(item,dict): raise WorkerTaskError("Task manifest entries must be objects.")
         if task_id and item.get("id")!=task_id: continue
         required=("id","path","before","after")
-        if any(not isinstance(item.get(k),str) or not item[k] for k in required):
-            raise WorkerTaskError("Task is missing a valid id/path/before/after field.")
+        if any(not isinstance(item.get(k),str) for k in required) or not item["id"] or not item["path"] or not item["after"]:
+            raise WorkerTaskError("Task is missing a valid id/path/after field.")
         path=item["path"]; relative=PurePosixPath(path)
         if relative.is_absolute() or ".." in relative.parts or not path:
             raise WorkerTaskError("Task path is not repository-relative.")
         unresolved=root/path
         if unresolved.is_symlink(): raise WorkerTaskError("Task target cannot be a symlink.")
-        target=unresolved.resolve(strict=True)
-        if root not in target.parents or not target.is_file():
+        creating=not unresolved.exists()
+        target=unresolved.resolve(strict=not creating)
+        if root not in target.parents or (not creating and not target.is_file()):
             raise WorkerTaskError("Task target must be a confined regular file.")
+        if creating and item["before"]!="":
+            raise WorkerTaskError("A new-file task must use an empty before value.")
         tracked=subprocess.run(["git","-C",str(root),"ls-files","--error-unmatch",relative.as_posix()],
             capture_output=True,text=True,check=False)
-        if tracked.returncode!=0: raise WorkerTaskError("Task target must already be tracked by Git.")
-        current=target.read_text(encoding="utf-8")
+        if (not creating and tracked.returncode!=0) or (creating and tracked.returncode==0):
+            raise WorkerTaskError("Existing targets must be tracked; new targets must not already be tracked.")
+        current="" if creating else target.read_text(encoding="utf-8")
         expected=item.get("expected_occurrences",1)
         if not isinstance(expected,int) or expected<1: raise WorkerTaskError("Invalid expected_occurrences.")
-        count=current.count(item["before"])
-        if count==0:
+        count=current.count(item["before"]) if item["before"] else (0 if creating else 1)
+        if not creating and count==0:
             if task_id: return {"status":"stale","task_id":item["id"],"path":path}
             continue
-        if count!=expected: raise WorkerTaskError(f"Task {item['id']} expected {expected} matches, found {count}.")
-        updated=current.replace(item["before"],item["after"])
+        if not creating and count!=expected:
+            raise WorkerTaskError(f"Task {item['id']} expected {expected} matches, found {count}.")
+        updated=item["after"] if creating else current.replace(item["before"],item["after"])
         task=Task(id=item["id"],title=item.get("summary",item["id"]),description=item.get("summary",""),
                   allowed_paths=(path,),risk=item.get("risk","normal"))
         runtime=Runtime(RuntimeConfig(root,root/".dw"/"engineering-memory.sqlite"))
-        changed=runtime.execute(task,[FilePatch(path,sha256_text(current),updated)])
+        precondition=NEW_FILE_PRECONDITION if creating else sha256_text(current)
+        changed=runtime.execute(task,[FilePatch(path,precondition,updated)])
         runtime.memory.append("deterministic_task_applied",{"task_id":task.id,"changed_paths":changed})
         return {"status":"applied","task_id":task.id,"path":path,"summary":item.get("summary",task.title)}
     return {"status":"no_pending_task" if not task_id else "not_found"}
