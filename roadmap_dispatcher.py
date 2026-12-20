@@ -28,8 +28,8 @@ def parse_official_phases(roadmap_text):
         match = PHASE_RE.match(line.strip())
         if match:
             phases[int(match.group(1))] = match.group(2).strip()
-    if list(sorted(phases)) != list(range(31)):
-        raise RoadmapError("Official roadmap must contain exactly phases 0 through 30.")
+    if not phases or list(sorted(phases)) != list(range(max(phases) + 1)):
+        raise RoadmapError("Official roadmap must contain a contiguous phase list starting at phase 0.")
     return phases
 
 
@@ -88,7 +88,7 @@ def verified_existing_task_ids(evidence_registry, repo_root=None):
     root = Path(repo_root or Path.cwd()).resolve()
     verified = set()
     sha_pattern = re.compile(r"^[a-f0-9]{40}$", re.IGNORECASE)
-    task_pattern = re.compile(r"^phase-\d{2}-task-\d{2}$")
+    task_pattern = re.compile(r"^phase-\d+-task-\d+$")
 
     for entry in entries:
         if not isinstance(entry, dict):
@@ -201,7 +201,7 @@ def dw_accepted_phases(memory):
     phases = memory.get("accepted_phases", [])
     if not isinstance(phases, list):
         return set()
-    return {p for p in phases if isinstance(p, int) and 0 <= p <= 30}
+    return {p for p in phases if isinstance(p, int) and p >= 0}
 
 
 def select_next_task(roadmap_text, execution_state, memory, existing_evidence=None, repo_root=None):
@@ -235,9 +235,9 @@ def select_next_task(roadmap_text, execution_state, memory, existing_evidence=No
     completed = merged_task_ids(memory) | preverified
     blocked = blocked_task_ids(memory) - completed
 
-    next_phase = next((number for number in range(31) if number not in accepted_set), None)
+    next_phase = next((number for number in sorted(phases) if number not in accepted_set), None)
     if next_phase is None:
-        return {"status": "roadmap_complete", "task": "", "reason": "DW has evaluated and recorded all 31 standalone roadmap phases as accepted."}
+        return {"status": "roadmap_complete", "task": "", "reason": "DW has evaluated and recorded all configured roadmap phases as accepted."}
     if next_phase not in authorized_set:
         return {"status": "waiting_authorization", "phase": next_phase, "task": "", "reason": f"Phase {next_phase} is outside the authorized roadmap scope."}
     if any(number not in accepted_set for number in range(next_phase)):

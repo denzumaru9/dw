@@ -4,6 +4,7 @@
 - Target: standalone repository `denzumaru9/dw`; no legacy roadmap or application assumptions are imported.
 - Owner's rebuild order: DW Core Runtime; Repository Intelligence; Task Planning & Execution Engine; Validation Engine; Review & Quality Assurance; Engineering Memory & Recovery; GitHub Integration; Autonomous Operation.
 - Roadmap remains empty until the owner accepts a new roadmap. This file is an implementation record, not roadmap authorization.
+- Removed inherited 31-phase assumptions from dispatcher and phase-acceptance memory; future roadmap phase counts are data-driven and must be contiguous from phase 0.
 - No paid services, external AI fallback, secret access, deployment, or automatic merge are introduced.
 
 ## Baseline audit (2026-12-20)
@@ -36,7 +37,7 @@
 - New package is a foundation integrated through `Runtime`; legacy top-level worker/workflow entrypoints are not yet fully migrated. No end-to-end task-to-PR lifecycle has been claimed.
 
 ## Remaining rebuild work
-- Migrate legacy runner and dispatcher to the new runtime contracts while preserving compatibility.
+- Migrate legacy runner and dispatcher to the new runtime contracts while preserving compatibility. The dispatcher phase-count assumption is now data-driven; remaining legacy execution integration is still pending.
 - Improve repository intelligence with dependency and symbol graphs, package-manager lockfile analysis, and per-project validation policy.
 - Add isolated worktree execution and crash-safe transaction recovery.
 - Replace reviewer truncation with complete-diff chunking, deterministic security policy checks, and provenance.

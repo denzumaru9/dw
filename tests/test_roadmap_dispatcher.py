@@ -9,7 +9,7 @@ from roadmap_dispatcher import parse_official_phases, parse_phase_work_items, se
 
 def sample_roadmap():
     lines = ["A. GRAFIK ROADMAP RESMI"]
-    lines.extend(f"Fase {i} — Phase {i}" for i in range(31))
+    lines.extend(f"Fase {i} — Phase {i}" for i in range(4))
     lines.extend(["STATUS ROADMAP", "WORK BREAKDOWN PER FASE"])
     for i in range(31):
         lines.extend([f"FASE {i} — Phase {i}", f"Tujuan: Phase {i} goal",
@@ -19,7 +19,7 @@ def sample_roadmap():
 
 
 def state():
-    return {"schema": 1, "accepted_phases": [0, 1, 2], "authorized_phases": list(range(3, 31)),
+    return {"schema": 1, "accepted_phases": [0, 1, 2], "authorized_phases": list(range(3, 4)),
             "authorization": {"granted": True}}
 
 
@@ -86,8 +86,8 @@ class RoadmapDispatcherTests(unittest.TestCase):
             evidence["verified_existing_tasks"][0]["merge_commit_sha"] = "b" * 40
             self.assertEqual(set(), verified_existing_task_ids(evidence, root))
 
-    def test_reads_all_31_official_phases(self):
-        self.assertEqual(31, len(parse_official_phases(sample_roadmap())))
+    def test_reads_dynamic_official_phase_count(self):
+        self.assertEqual(4, len(parse_official_phases(sample_roadmap())))
 
     def test_selects_first_task_of_first_unaccepted_phase(self):
         result = select_next_task(sample_roadmap(), state(), {"records": []})
