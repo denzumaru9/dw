@@ -1,0 +1,1950 @@
+ENCEP — ROADMAP RESMI DAN PROGRAM ECEP
+========================================
+Versi: 1.2
+Tanggal pencatatan: 2026-12-13
+Repositori: https://github.com/denzumaru9/encep
+Status dokumen: ROADMAP DAN SPESIFIKASI PROGRAM (bukan bukti implementasi)
+
+ATURAN STRUKTUR ROADMAP
+----------------------
+Roadmap resmi ENCEP tetap terdiri dari tepat 31 fase (Fase 0–30).
+Nama dan urutan fase tidak boleh diubah, digabung, dihapus, atau digeser.
+Program ENCEP Elite Engineering & Continuous Evolution Program (ECEP)
+ditetapkan sebagai PROGRAM LINTAS FASE yang berjalan berkelanjutan di atas
+roadmap 31 fase. ECEP bukan Fase 31 dan tidak menggantikan fase mana pun.
+
+A. GRAFIK ROADMAP RESMI — 31 FASE
+---------------------------------
+Fase 0  — Repository Stabilization & Audit
+Fase 1  — SmartMock Engine v1
+Fase 2  — Smart Intelligence Core v2
+Fase 3  — Creator Identity & Critical Security
+Fase 4  — Creator Intelligence & Goal Engine
+Fase 5  — General Intelligence & Multidisciplinary Reasoning
+Fase 6  — Knowledge & Research Infrastructure
+Fase 7  — Universal Platform Integration Hub
+Fase 8  — Opportunity & Revenue Intelligence
+Fase 9  — Product & Service Factory
+Fase 10 — Marketing & Customer Intelligence
+Fase 11 — Business Automation Engine
+Fase 12 — Business Financial Analytics
+Fase 13 — Autonomous Business Manager
+Fase 14 — Performance & Growth Learning
+Fase 15 — Market Data Infrastructure
+Fase 16 — Stock Intelligence
+Fase 17 — Crypto Intelligence
+Fase 18 — Risk Intelligence
+Fase 19 — Backtesting & Paper Trading
+Fase 20 — Market Learning Engine
+Fase 21 — Central Executive Assistant
+Fase 22 — Multi-Agent Collaboration
+Fase 23 — Persistent Memory System
+Fase 24 — AI Provider Infrastructure
+Fase 25 — Free & Low-Cost Runtime
+Fase 26 — Advanced Security Hardening
+Fase 27 — Tool & Skill Ecosystem — including authorized device control
+Fase 28 — Voice Intelligence — listening and natural speaking
+Fase 29 — Advanced Creator Interface
+Fase 30 — Proactive Intelligence & Production Readiness
+
+STATUS ROADMAP — STATUS OPERASIONAL TERKINI (PEMERIKSAAN 2026-12-14)
+-----------------------------------------------------------------------
+
+RINGKASAN REPOSITORY DAN PENERIMAAN
+-----------------------------------
+Branch utama: main.
+Baseline main sebelum pembaruan status ECEP-S4 ini: 3ea650cc80461a4ffdd5c311394363c5652b95be.
+
+PR lanjutan yang telah ditinjau, lolos CI pada exact head masing-masing,
+dan di-merge ke main pada 2026-12-14:
+- PR #3 — SmartMock specialist limit normalization dan regression tests.
+  Merge commit: 4d732006a48ce5744f4ff2dbda6dc6b76c2b7d8f.
+- PR #4 — penyempurnaan efisiensi Command P.
+  Merge commit: 8df18917c5898c9b1900991c31737bd48d38a3b4.
+- PR #5 — pembaruan snapshot HEAD roadmap sebelumnya.
+  Merge commit: 4b9f0027c8abef55f3c87f9dde4b616c7d89b57a.
+- PR #6 — pengujian serialisasi antrean dan pemulihan MockAdapter.
+  Merge commit: 03b4d95c5f801ece4ef763e2dbc1957250ad37a7.
+- PR #7 — pengujian kontrak event lifecycle SmartMock.
+  Merge commit: 161d843463aea62a6452edc18d3d6135118721f1.
+- PR #19 — ECEP-S3 Planning and Change Traceability.
+  Diterima pemilik proyek dan squash-merged pada 2026-12-14.
+  Merge commit: 3ea650cc80461a4ffdd5c311394363c5652b95be.
+
+Perubahan tersebut memperkuat pengujian dan dokumentasi Fase 1; tidak
+mengubah tujuan, urutan, dependency, atau acceptance gate Fase 1. Catatan
+status ini merupakan snapshot sebelum keputusan penerimaan 2026-12-15;
+Fase 1 kemudian diterima secara eksplisit oleh pemilik proyek.
+PR #1, "refactor(rebrand): standardize repository identity as ENCEP":
+MERGED ke main pada 2026-12-14. Merge commit:
+b97a5ce29ce9fa6b455381b66f4f30c5bc0de90f.
+Pemilik proyek telah menerima Fase 0 setelah verifikasi aplikasi pada
+perangkat: aplikasi dapat dibuka dan berjalan, restart membuat sesi baru,
+riwayat percakapan sebelumnya tetap tersedia, serta data lokal tetap
+tersimpan. CI PR #1 berhasil sebelum merge. Penerimaan Fase 0 dan merge
+merupakan keputusan eksplisit pemilik proyek; snapshot status sebelumnya
+yang menyebut PR masih Draft/open dan gate Fase 0 belum diterima sudah usang.
+
+FASE 0 — REPOSITORY STABILIZATION & AUDIT
+-----------------------------------------
+STATUS: DITERIMA PEMILIK PROYEK.
+- Identitas repository dan aplikasi ENCEP distandardisasi melalui PR #1.
+- CI workspace dan Android pada perubahan PR berhasil sebelum merge.
+- Uji perangkat oleh pemilik proyek mengonfirmasi aplikasi berjalan,
+  restart memulai sesi percakapan baru, dan percakapan sebelumnya tetap
+  tersedia dalam History.
+- Data percakapan lokal tetap tersimpan setelah aplikasi ditutup/dibuka.
+- Merge tercatat pada main di commit
+  b97a5ce29ce9fa6b455381b66f4f30c5bc0de90f.
+
+Catatan kompatibilitas: application ID Android ENCEP adalah
+com.encep.app. Package lama com.aicomp.app merupakan aplikasi Android
+terpisah dan tidak dapat diperbarui langsung sebagai package yang sama.
+Catatan ini tetap menjadi informasi kompatibilitas; bukan alasan untuk
+membatalkan penerimaan Fase 0 yang telah diberikan pemilik proyek.
+
+FASE AKTIF: FASE 2 — SMART INTELLIGENCE CORE V2
+------------------------------------------------
+Fase 1 — SmartMock Engine v1: DITERIMA PEMILIK PROYEK pada 2026-12-15.
+Penerimaan eksplisit diberikan oleh pemilik proyek setelah meninjau laporan
+milestone SmartMock dan bukti PR #53. Penerimaan ini adalah keputusan pemilik;
+CI dan fixture menjadi bukti teknis pendukung, bukan pengganti keputusan itu.
+
+Ringkasan hasil Fase 1:
+- Audit awal dan pemetaan call path SmartMock Android/Orchestrator selesai.
+- 27 shared routing fixtures lulus pada workflow Phase 1 SmartMock shared
+  fixtures run 49413838903 pada exact PR head d34c65216bde2dbc0e502fcc161564fc0da150e2.
+- ENCEP Workspace Validation run 49413838892, ECEP-S5 Quality and Security
+  Gate run 49413838914, dan Android Offline Core run 49413838900 sukses pada
+  exact PR head yang sama.
+- Batasan yang diketahui tetap berlaku: parity yang dibuktikan adalah routing
+  specialist, bukan kesetaraan event protocol, cancellation, atau execution
+  contract. SmartMock tetap simulasi dan bukan eksekusi AI/tool/file nyata.
+- PR #53 telah di-merge ke main pada commit
+  430e49b6cc1d4169478d641568c1be3287ab5171.
+
+FASE 2 — SMART INTELLIGENCE CORE V2
+-----------------------------------
+STATUS: DITERIMA PEMILIK PROYEK PADA 2026-12-15.
+Pemilik proyek memberikan penerimaan eksplisit setelah laporan implementasi,
+13 acceptance criteria, dan hasil validasi PR #61 disampaikan. Penerimaan
+berlaku untuk scope yang disetujui: Android-first, deterministic,
+offline-first, kontrak keputusan terstruktur versi 1, dan adapter semantik
+Orchestrator.
+
+Bukti implementasi dan validasi:
+- PR #61: https://github.com/denzumaru9/encep/pull/61
+- Branch: feat/phase2-smart-intelligence-core-v2
+- Exact head saat penerimaan: bfc0f51ccd5233a11a0466459321d63585edc143.
+- 12/12 checks pada exact head berstatus SUCCESS, termasuk Android unit
+  tests/debug APK, TypeScript, backend tests, web build, shared routing
+  fixtures Android/Orchestrator, ECEP-S5 quality/security gate, secret scan,
+  dan isolated container boundary.
+- Cloudflare Workers Builds berhasil membuat preview untuk PR ini:
+  https://2a3ccb43-encep.denzumaru.workers.dev
+  Preview tersebut bukan deployment produksi.
+- Acceptance baseline dan 13 kriteria tercatat di
+  docs/phase2/SMART_INTELLIGENCE_CORE_V2_ACCEPTANCE.md.
+
+Batasan hasil yang diterima:
+- Core Android tetap deterministic dan offline; tidak mensyaratkan login,
+  jaringan, atau provider AI.
+- Adapter Orchestrator hanya menerapkan kontrak keputusan semantik dan tidak
+  mengeksekusi tool atau menugaskan agen.
+- SmartMock tetap simulasi; rekomendasi spesialis bukan penugasan.
+- Provider AI generatif, eksekusi tool nyata, file editing, memory persisten,
+  perubahan database/infrastruktur, dan kontrol perangkat berada di luar
+  scope Fase 2.
+
+STATUS INTEGRASI: PR #61 TELAH DI-MERGE ke main pada 2026-12-15
+melalui squash merge.
+- Merge commit: 5f6e5316a9e37bdb70c612c2b3942052ce775813.
+- Exact PR head yang digabung: 734a5771c0e57c324c4eb954e5bddbc3eb493950.
+- Empat workflow pada exact PR head tersebut SUCCESS: ENCEP Workspace
+  Validation, Phase 1 SmartMock shared fixtures, Android Offline Core, dan
+  ECEP-S5 Quality and Security Gate.
+- Merge ini hanya mengintegrasikan scope Fase 2 yang telah diterima.
+  Tidak ada release atau deployment produksi.
+- Cloudflare preview otomatis untuk PR bukan deploy produksi.
+
+Dependency: Fase 0 dan Fase 1 telah diterima sebelum Fase 2.
+
+KEPUTUSAN ARSITEKTUR PEMILIK PROYEK — ANDROID-FIRST (2026-12-15)
+-----------------------------------------------------------------
+Pemilik proyek menyetujui Android-first sebagai dasar spesifikasi resmi
+Fase 2, dengan ketentuan berikut:
+
+- Android adalah platform utama dan implementasi referensi Smart Intelligence
+  Core v2 karena aplikasi yang digunakan pengguna saat ini adalah Android.
+- Core harus offline-first: keputusan/intelligence dasar tetap tersedia
+  secara lokal tanpa mewajibkan koneksi backend, login, atau provider AI.
+- Kontrak keputusan terstruktur (CoreDecision) menjadi kontrak semantik
+  bersama. Implementasi Android menjadi acuan utama; Orchestrator mengikuti
+  kontrak melalui adapter yang sesuai.
+- Konsistensi lintas platform berarti konsistensi makna/hasil keputusan,
+  bukan keharusan menyamakan event protocol, cancellation, atau execution
+  contract pada Fase 2.
+- Orchestrator adalah backend pendukung untuk kemampuan server saat tersedia
+  dan diizinkan; bukan dependency wajib untuk setiap keputusan Core.
+- Rekomendasi spesialis tidak otomatis membuat penugasan atau mengeksekusi
+  tindakan. SmartMock tetap simulasi yang diberi label jelas.
+- Provider AI generatif, eksekusi tool nyata, memory persisten, dan kapabilitas
+  fase lain tidak otomatis ditarik ke Fase 2.
+
+Keputusan ini menetapkan arah arsitektur dan prioritas platform, bukan bukti
+implementasi atau penerimaan Fase 2. Acceptance criteria rinci tetap harus
+ditinjau dan disetujui secara eksplisit; keputusan ini tidak dengan sendirinya
+menetapkan Fase 2 selesai atau mengubah dependency fase lain.
+
+Dokumen keputusan: docs/phase2/ANDROID_FIRST_ARCHITECTURE_DECISION.md
+Proposal perilaku dan kandidat acceptance criteria: 
+docs/phase2/SMART_INTELLIGENCE_CORE_V2_PROPOSAL.md
+
+PEMBARUAN STATUS FASE 1 — PR #53 (2026-12-15)
+------------------------------------------------
+Milestone audit awal dan perbaikan routing lintas platform telah dikerjakan
+melalui PR #53, yang telah di-merge ke main pada commit
+430e49b6cc1d4169478d641568c1be3287ab5171. Head PR yang digabung adalah
+d34c65216bde2dbc0e502fcc161564fc0da150e2.
+Bukti CI pada exact head PR:
+- Phase 1 SmartMock shared fixtures, run 49413838903: SUCCESS.
+- ENCEP Workspace Validation, run 49413838892: SUCCESS.
+- ECEP-S5 Quality and Security Gate, run 49413838914: SUCCESS.
+- Android Offline Core, run 49413838900: SUCCESS.
+Cakupan yang terbukti: 27 shared routing fixtures digunakan oleh Android
+dan Orchestrator; pemeriksaan determinisme, ID unik, batas limit, eksklusi
+CEA, QA inclusion saat limit memungkinkan, serta kelengkapan parser fixture
+Android. Call path Android telah ditelusuri melalui MainActivity,
+LocalConversationEngine, SmartIntelligenceCore, dan SmartMockEngine.
+Batas parity tetap routing specialist saja. Orchestrator menghasilkan typed
+AgentEvent, sedangkan Android menghasilkan string simulasi; keduanya belum
+setara pada event protocol, cancellation, atau execution contract.
+Seluruh output tetap simulasi lokal dan bukan eksekusi AI/tool/file nyata.
+Dengan demikian, milestone audit awal, pemetaan call path, dan baseline
+routing parity telah diimplementasikan serta diuji. Pada saat catatan awal
+ini dibuat, Fase 1 belum diterima; pemilik proyek kemudian memberikan
+penerimaan eksplisit pada 2026-12-15, sebagaimana dicatat pada bagian status
+operasional di atas. 27 fixture dan CI sukses tetap merupakan bukti teknis,
+bukan pengganti keputusan pemilik. Catatan ini bersifat historis dan tidak
+membatalkan penerimaan tersebut. Tidak ada merge tambahan atau deploy
+produksi yang dilakukan oleh pembaruan status ini.
+Main HEAD saat pembaruan: 9e34b2ddabbdb0c67b141c7d25f5d38a25f05d41.
+Workflow ECEP-S5 pada exact main HEAD, run 49416564893: SUCCESS; combined
+commit status tidak mengembalikan status tambahan.
+
+
+ATURAN PEMUTAKHIRAN STATUS
+--------------------------
+Snapshot ini menggantikan seluruh status operasional lama yang menyebut
+Fase 0 aktif, PR #1 Draft/open, atau acceptance Fase 0 belum diberikan.
+Riwayat CI dan artifact pada commit lama tetap merupakan bukti historis
+untuk SHA masing-masing, bukan bukti CI pada HEAD dokumentasi terbaru.
+
+Fase aktif berikutnya hanya boleh ditetapkan setelah acceptance gate fase
+sebelumnya diverifikasi dan penerimaannya tercatat. Jangan menganggap nomor
+PR, nama branch, keberadaan kode, atau CI dari SHA lama sebagai bukti
+penerimaan fase.
+
+Status setiap fase harus membedakan:
+- belum dimulai;
+- implementasi parsial/tersedia;
+- sedang diuji atau divalidasi;
+- diterima pemilik proyek.
+
+Status implementasi fase lain tidak boleh disimpulkan dari keberadaan PR
+atau CI saja. Gunakan command S untuk CI, F untuk grafik status, dan G
+untuk laporan fase aktif. Hijau hanya untuk fase yang acceptance gate-nya
+terpenuhi dan penerimaannya terverifikasi.
+
+B. PROGRAM LINTAS FASE: ENCEP ELITE ENGINEERING & CONTINUOUS EVOLUTION
+-------------------------------------------------------------------------
+Nama singkat: ECEP
+Status saat pencatatan: DITETAPKAN PADA ROADMAP / SPESIFIKASI; IMPLEMENTASI
+BELUM DIANGGAP SELESAI. Setiap kapabilitas wajib mendapat bukti implementasi,
+pengujian, dan penerimaan tersendiri.
+
+TUJUAN
+------
+Membangun kemampuan rekayasa perangkat lunak tingkat lanjut yang terus
+berkembang, terukur, aman, dan dapat dipelihara. ENCEP harus mampu memahami
+codebase, merancang solusi, mengimplementasikan perubahan, mendiagnosis bug,
+melakukan refactor, menguji hasil, meninjau keamanan/kualitas, dan belajar
+dari hasil engineering secara berulang dengan otorisasi yang tepat.
+
+KAPABILITAS TARGET
+------------------
+1. Deep Code Intelligence
+   - Memetakan struktur repository, arsitektur, modul, dependensi, API,
+     skema data, alur kontrol dan alur data.
+   - Menelusuri dampak perubahan lintas file dan lintas layanan.
+   - Mendukung pencarian simbol, referensi, call graph, dan indeks kode
+     dengan provenance serta pembaruan indeks yang terkontrol.
+2. Advanced Code Generation
+   - Mengubah kebutuhan bahasa alami menjadi spesifikasi, rencana, dan patch.
+   - Menghasilkan kode multi-bahasa dan multi-framework berdasarkan konteks
+     repository dan standar proyek.
+   - Menjelaskan asumsi, batasan, dependensi, dan dampak perubahan.
+3. Debugging dan Root-Cause Analysis
+   - Menganalisis error, log, stack trace, regresi, dan kegagalan tes.
+   - Memisahkan gejala dari akar masalah serta menyertakan bukti.
+   - Mengusulkan dan menguji perbaikan; tidak mengklaim sebab tanpa bukti.
+4. Refactoring dan Optimization
+   - Refactor bertahap dengan perilaku kompatibel bila diminta.
+   - Menilai maintainability, kompleksitas, performa, aksesibilitas,
+     kompatibilitas, dan biaya operasional.
+   - Mengukur hasil sebelum/sesudah dengan benchmark yang relevan.
+5. Engineering Verification
+   - Menjalankan unit, integration, end-to-end, regression, lint,
+     formatting, typecheck, build, dan dependency checks sesuai proyek.
+   - Menggunakan lingkungan eksekusi terisolasi, resource limits,
+     timeout, filesystem/network policy, dan cleanup.
+   - Menghubungkan setiap patch dengan hasil tes dan commit SHA yang diuji.
+6. Security and Quality Review
+   - Menilai autentikasi, otorisasi, isolasi tenant/Creator, input validation,
+     secret handling, dependency risk, supply chain, dan data exposure.
+   - Melakukan review performa, reliability, observability, dan kompatibilitas.
+   - Temuan kritis memblokir penerimaan sampai diperbaiki atau dikecualikan
+     melalui keputusan yang terdokumentasi dan berwenang.
+7. Multi-Agent Engineering
+   - Peran terkoordinasi: architect, repository analyst, implementer,
+     debugger, tester, security reviewer, performance engineer, dan reviewer.
+   - Setiap agen memiliki scope, tool permission, dan batas resource minimum.
+   - Hasil agen diverifikasi; agen tidak boleh menaikkan hak akses sendiri.
+8. Git and Delivery Workflow
+   - Membuat branch, patch, commit, changelog, dan draft PR secara terukur.
+   - Memeriksa diff, CI, konflik, dan keterkaitan perubahan.
+   - Merge, release, deploy, perubahan produksi, dan tindakan berisiko tetap
+     memerlukan persetujuan eksplisit.
+9. Continuous Engineering Evolution
+   - Memperbarui pengetahuan teknik dari dokumentasi, hasil tes, insiden,
+     perubahan dependensi, dan evaluasi yang tervalidasi.
+   - Memantau perubahan bahasa, framework, standar, dan ancaman keamanan.
+   - Menggunakan benchmark dan regression suite agar peningkatan tidak
+     menurunkan kualitas.
+   - Menyimpan keputusan arsitektur, pelajaran, dan provenance; menghindari
+     pembelajaran otomatis dari data yang tidak tepercaya.
+10. Autonomous Dual-Environment Tool Execution
+   - Menyediakan kemampuan bagi ECEP untuk merencanakan, menulis, dan
+     menjalankan perintah terminal, membaca hasilnya, lalu menentukan
+     langkah engineering berikutnya berdasarkan output aktual.
+   - Mendukung dua lingkungan eksekusi yang saling terhubung melalui satu
+     Execution Broker:
+     a. Local Android Runtime: menjalankan operasi lokal yang tersedia dan
+        diizinkan pada perangkat, mengakses area/file yang dapat dijangkau
+        aplikasi melalui Android API, serta melakukan diagnosis perangkat.
+        Batas sandbox Android dan izin OS harus dihormati; terminal lokal
+        bukan asumsi akses root atau akses bebas ke seluruh perangkat.
+     b. Cloud Development Runtime: menyediakan workspace/container cloud
+        untuk clone/sync repository, menjalankan shell dan toolchain,
+        memasang dependency, mengedit file, menjalankan test/lint/typecheck,
+        build APK/artefak, debugging, dan pekerjaan komputasi berat.
+   - ECEP memilih local atau cloud berdasarkan kebutuhan tugas, ketersediaan,
+     kemampuan runtime, biaya/resource, dan lokasi data; pengguna tetap
+     berinteraksi melalui satu antarmuka ENCEP.
+   - Execution Broker menyediakan kontrak tool yang seragam, pemilihan
+     runtime, pengiriman perintah, streaming stdout/stderr, exit code,
+     working directory, status proses, timeout, cancellation, dan hasil.
+   - Toolchain mencakup terminal/shell, filesystem read/write, Git, GitHub,
+     test runner, compiler/build system, log/diagnostics, dan pengelolaan
+     artefak. Tool hanya tersedia jika benar-benar terpasang dan terdaftar.
+   - Cloud workspace mendukung checkout commit/branch yang eksplisit,
+     penyimpanan artefak/log, reproduksibilitas environment, serta cleanup
+     atau retensi workspace sesuai kebijakan proyek.
+   - Local runtime dan cloud runtime menggunakan identitas, permission,
+     filesystem boundary, resource limit, audit log, dan kebijakan secret
+     masing-masing; kredensial GitHub menggunakan akses terbatas/berumur
+     pendek dan tidak ditanam sebagai secret permanen di APK.
+   - Terminal interaktif menampilkan perintah yang sedang berjalan, output
+     langsung, status, dan kontrol pause/cancel; ECEP dapat melanjutkan
+     siklus kerja dari hasil tool tanpa meminta pengguna mengetik perintah
+     teknis satu per satu.
+   - Operasi yang mengubah branch bersama, merge, release, deploy, produksi,
+     signing/secret, biaya, atau data pengguna tetap mengikuti approval
+     boundary resmi. Eksekusi rutin dalam workspace yang diizinkan tidak
+     perlu meminta persetujuan untuk setiap perintah atau baris kode.
+   - Acceptance: kedua runtime dapat dipilih dan diuji secara terpisah;
+     perintah, output, exit code, artefak, dan commit dapat ditelusuri;
+     cancellation/timeout bekerja; kegagalan satu runtime tidak merusak
+     runtime lain; dan uji permission membuktikan batas akses dipatuhi.
+
+C. PEMETAAN ECEP KE FASE RESMI
+------------------------------
+Fase 5  — penalaran engineering, analisis masalah, perencanaan solusi.
+Fase 6  — dokumentasi teknis, knowledge retrieval, provenance dan code knowledge.
+Fase 7  — integrasi provider/tool, GitHub, konektor repository, dan layanan eksternal
+           melalui kontrak serta izin yang jelas.
+Fase 22 — kolaborasi agen spesialis dan orkestrasi review.
+Fase 23 — memori engineering, keputusan arsitektur, pelajaran dan provenance.
+Fase 24 — provider model dan runtime inference yang dapat diganti.
+Fase 25 — runtime lokal/cloud yang efisien, opsi gratis/berbiaya rendah, kontrol resource.
+Fase 26 — isolasi runtime, sandbox, permission boundary, secret handling, security review dan hardening.
+Fase 27 — toolchain engineering, terminal/shell, filesystem, Git/GitHub, test runner,
+           compiler, build/lint/typecheck tools, serta kontrol perangkat yang diizinkan.
+Fase 30 — evaluasi berkelanjutan, reliability, monitoring dan production readiness.
+
+Fase lain dapat mengadopsi ECEP bila mereka mengubah atau memelihara kode,
+konfigurasi, workflow, integrasi, atau infrastruktur. Pemetaan ini tidak
+mengubah urutan dan ruang lingkup resmi fase.
+
+D. TAHAP PENERAPAN ECEP
+-----------------------
+Tahap E0 — Baseline dan inventarisasi
+- Petakan bahasa, framework, build/test system, repository boundaries,
+  dependency graph, CI, serta batasan runtime.
+- Tetapkan benchmark awal: akurasi analisis, keberhasilan tes, kualitas patch,
+  regresi, keamanan, waktu, dan biaya.
+- Acceptance: inventaris dapat direproduksi dan baseline memiliki bukti.
+
+Tahap E1 — Codebase Intelligence
+- Implementasikan indeks simbol/referensi, peta dependensi, navigasi lintas
+  file, analisis dampak, dan dokumentasi arsitektur.
+- Sertakan provenance, freshness, invalidation dan batas akses.
+- Acceptance: hasil dapat ditelusuri ke file/versi kode yang benar dan diuji
+  pada repository nyata.
+
+Tahap E2 — Engineering Planning and Generation
+- Implementasikan spesifikasi kebutuhan, rencana perubahan, patch generation,
+  code review awal, serta dukungan multi-bahasa/framework secara bertahap.
+- Acceptance: patch terikat ke requirement, diff dapat diperiksa, dan tidak
+  ada klaim keberhasilan tanpa verifikasi.
+
+Tahap E3 — Debugging, Refactoring and Repair
+- Implementasikan diagnosis berbasis bukti, analisis regresi, refactor aman,
+  dan perbaikan iteratif dari hasil tes.
+- Acceptance: akar masalah didukung bukti; tes reproduksi dan regression pass.
+
+Tahap E4 — Isolated Verification and Security
+- Integrasikan runner terisolasi untuk test/build/lint/typecheck dan analisis
+  keamanan; terapkan resource limits, timeout, no-secret-by-default,
+  network deny-by-default, cleanup dan audit.
+- Acceptance: escape boundary, akses tanpa izin, resource exhaustion, dan
+  kebocoran secret diuji; kegagalan terdeteksi dan dibatasi.
+
+Tahap E5 — Multi-Agent Engineering Orchestration
+- Koordinasikan agen spesialis dengan task contract, least privilege,
+  evidence handoff, reviewer independen dan conflict resolution.
+- Acceptance: hasil dapat direproduksi, konflik terdeteksi, dan tidak ada
+  agen yang dapat menyetujui atau mengeksekusi tindakan terlarang sendiri.
+
+Tahap E6 — Continuous Evolution
+- Bangun feedback loop dari CI, benchmark, insiden, dokumentasi dan perubahan
+  teknologi; usulkan pembaruan secara terukur.
+- Acceptance: setiap perubahan pengetahuan/standar memiliki sumber, versi,
+  evaluasi dampak dan rollback plan; tidak ada perubahan produksi otomatis.
+
+E. SIKLUS ENGINEERING BERKELANJUTAN
+-----------------------------------
+1. Pahami tujuan, konteks, codebase, batasan, dan risiko.
+2. Kumpulkan bukti dan petakan dependensi/dampak.
+3. Rancang arsitektur dan rencana perubahan kecil yang terukur.
+4. Implementasikan patch pada branch/workspace yang terisolasi.
+5. Jalankan tes, build, lint, typecheck, security dan regression checks.
+6. Tinjau diff, bukti, kualitas, biaya, dan risiko secara independen.
+7. Perbaiki kegagalan dan ulangi verifikasi pada commit terbaru.
+8. Catat keputusan, hasil, benchmark, dan pelajaran.
+9. Lanjutkan ke pekerjaan aman berikutnya; minta persetujuan untuk tindakan
+   yang membutuhkan otorisasi atau berisiko.
+
+F. METRIK DAN GATE PENERIMAAN
+-----------------------------
+Metrik minimum yang harus dibangun dan dilaporkan:
+- Codebase mapping coverage dan freshness.
+- Ketepatan referensi simbol/dependensi dan analisis dampak.
+- Requirement-to-patch traceability.
+- Test pass rate, regression rate, dan reproducibility.
+- Defect escape rate dan ketepatan root-cause diagnosis.
+- Security finding severity dan remediation rate.
+- Patch review quality, maintainability, dan benchmark performance.
+- Latency, resource consumption, dan biaya per tugas.
+- Agent coordination success, conflict detection, dan audit completeness.
+
+Tidak ada target angka yang boleh dikarang. Nilai baseline dan target numerik
+ditetapkan setelah pengukuran E0. Setiap milestone harus mempunyai bukti,
+test suite, commit SHA, CI, risiko, dan acceptance reviewer. CI sukses saja
+tidak cukup untuk menyatakan ECEP atau fase resmi diterima.
+
+G. KEAMANAN, OTORISASI, DAN BATASAN
+-----------------------------------
+- Least privilege untuk setiap agen, tool, proses, dan workspace.
+- Isolasi Creator/tenant dan audit trail untuk operasi yang relevan.
+- Sandbox dengan batas filesystem, network, CPU, memory, proses, dan waktu.
+- Secret tidak boleh dicetak, disalin ke log, atau tersedia ke proses tanpa
+  kebutuhan dan otorisasi.
+- Network deny-by-default untuk proses eksekusi kode.
+- Emergency Stop harus menghentikan pekerjaan yang sedang berjalan.
+- Tidak melakukan merge, release, deploy, provisioning berbayar, migrasi
+  produksi, perubahan keamanan kritis, atau eksposur layanan publik tanpa
+  persetujuan eksplisit.
+- Semua perubahan harus dapat ditinjau, diuji, dilacak, dan bila mungkin
+  di-rollback.
+- Tidak boleh menyatakan pekerjaan otonom berhasil tanpa bukti aktual.
+
+H. HUBUNGAN DENGAN COMMAND OPERASIONAL
+--------------------------------------
+S / s — status CI terbaru, workflow/check, branch/PR dan exact commit SHA.
+P / p — lanjutkan pekerjaan aman pada jalur kritis; jangan berhenti hanya
+        karena CI sukses jika masih ada pekerjaan aman yang relevan.
+F / f — tampilkan 31 fase resmi tanpa perubahan nama/urutan, status tiap fase,
+        serta status program ECEP lintas fase secara terpisah.
+G / g — laporan terperinci fase aktif, termasuk kontribusi ECEP, file,
+        implementasi, pengujian, CI/SHA, blocker dan acceptance gate.
+
+ECEP harus dimasukkan dalam perencanaan dan laporan fase yang relevan.
+Jangan menandai ECEP sebagai selesai hanya karena spesifikasi ini dicatat.
+Perbarui dokumen ini ketika milestone berubah, dengan bukti dan tanggal.
+
+
+
+I. KETETAPAN IDENTITAS ENCEP DAN POSISI ECEP (2026-12-13)
+--------------------------------------------------------
+Keputusan arsitektur dan penamaan:
+1. Encep adalah nama/identitas asisten AI utama ENCEP.
+2. ECEP adalah singkatan dari ENCEP Elite Engineering & Continuous
+   Evolution Program. ECEP bukan nama identitas asisten dan tidak
+   menggantikan nama Encep.
+3. ECEP merupakan program resmi dalam tata kelola roadmap ENCEP,
+   terintegrasi ke fase-fase yang relevan dan menjadi standar peningkatan
+   kemampuan engineering Encep sepanjang pengembangan ENCEP.
+4. ECEP bukan program sampingan dan bukan Fase 31. ECEP tidak menambah,
+   mengubah, menggabungkan, menghapus, atau menggeser 31 fase resmi.
+5. Roadmap resmi tetap terdiri dari Fase 0–30 dengan nama dan urutan
+   kanonis yang tercantum pada Bagian A.
+6. Setiap fase yang mengembangkan atau memelihara kode, konfigurasi,
+   workflow, integrasi, maupun infrastruktur wajib mempertimbangkan
+   kontribusi ECEP yang relevan. Pemetaan pada Bagian C adalah panduan
+   kontribusi, bukan perubahan ruang lingkup atau urutan fase.
+7. Encep mengembangkan dan menerapkan kemampuan engineering secara
+   bertahap melalui ECEP. Setiap kemampuan tetap harus dibuktikan melalui
+   implementasi, pengujian, hasil CI pada SHA yang tepat, review keamanan
+   sesuai risiko, dan acceptance yang terdokumentasi.
+8. Dokumen, dashboard, konfigurasi, kode, laporan, dan komunikasi proyek
+   harus menggunakan istilah secara konsisten: "Encep" untuk identitas
+   asisten AI utama dan "ECEP" untuk program engineering.
+
+Implikasi terhadap pengelolaan roadmap:
+- ECEP dicantumkan secara resmi dalam roadmap sebagai program lintas fase
+  yang terintegrasi, bukan diletakkan sebagai fase terpisah di luar roadmap.
+- Status ECEP dilaporkan tersendiri sebagai program lintas fase, sekaligus
+  kontribusinya dicatat pada fase terkait.
+- Perintah F/f harus menampilkan 31 fase kanonis dan status ECEP secara
+  terpisah namun saling terhubung.
+- Perintah G/g harus menjelaskan kontribusi ECEP pada fase aktif.
+- Perintah P/p harus memasukkan pekerjaan ECEP yang relevan ke jalur kerja
+  berkelanjutan tanpa menghentikan pekerjaan aman yang masih tersedia.
+- Perintah S/s tetap melaporkan CI dan SHA aktual; keberhasilan CI tidak
+  otomatis berarti fase atau ECEP diterima.
+- Spesifikasi ECEP yang sudah tercatat bukan bukti bahwa implementasi ECEP
+  telah selesai. Status implementasi harus diperbarui berdasarkan bukti.
+
+Ketetapan ini melengkapi dan memperjelas Bagian A–H. Jika ada kalimat
+terdahulu yang dapat ditafsirkan bahwa ECEP adalah program sampingan atau
+tidak termasuk tata kelola resmi roadmap, gunakan ketetapan pada Bagian I
+sebagai penjelasan yang berlaku, tanpa mengubah 31 fase resmi.
+
+
+J. KEBIJAKAN RESMI SELF-MODIFICATION ENCEP (2026-12-13)
+------------------------------------------------------
+PRINSIP UTAMA
+-------------
+Encep boleh memiliki kemampuan untuk memeriksa, menganalisis, memperbaiki,
+memodifikasi, mengembangkan, dan menguji kode sumber ENCEP/Encep sendiri.
+Namun, Encep tidak memiliki wewenang untuk menerapkan perubahan pada kode
+dirinya sendiri tanpa izin eksplisit dan permintaan dari pengguna yang
+berwenang.
+
+KETENTUAN OTORISASI
+-------------------
+1. Encep boleh secara mandiri membaca dan menganalisis codebase, mendeteksi
+   bug, menelusuri akar masalah, menilai risiko, menjalankan pemeriksaan
+   yang tidak mengubah kode, serta menyampaikan rekomendasi.
+2. Encep boleh menjelaskan rencana perbaikan dan mengidentifikasi file,
+   modul, konfigurasi, serta cakupan perubahan yang diperlukan.
+3. Encep tidak boleh mengubah, menulis ulang, memperbaiki, melakukan refactor,
+   mengganti, menghapus, atau menghasilkan perubahan yang diterapkan pada
+   kode sumber dirinya sendiri tanpa persetujuan eksplisit pengguna.
+4. Sebelum perubahan diterapkan, Encep wajib memperoleh permintaan/izin
+   eksplisit dari pengguna yang berwenang. Izin harus cukup jelas untuk
+   mengidentifikasi pekerjaan atau ruang lingkup perubahan yang disetujui.
+5. Izin untuk satu perbaikan hanya berlaku pada ruang lingkup yang disetujui.
+   Perubahan tambahan di luar ruang lingkup, perluasan hak akses, atau
+   perubahan kebijakan keamanan memerlukan persetujuan baru.
+6. Encep wajib menjelaskan tujuan, alasan teknis, file/komponen terdampak,
+   risiko, dan rencana verifikasi sebelum meminta persetujuan perubahan.
+7. Setelah diizinkan, Encep hanya boleh melakukan perubahan dalam ruang
+   lingkup persetujuan, menggunakan prinsip least privilege dan lingkungan
+   kerja yang dapat ditinjau.
+8. Setelah perubahan, Encep wajib memeriksa diff, menjalankan tes yang
+   relevan, melaporkan hasil aktual dan commit SHA yang diverifikasi, serta
+   menjelaskan kegagalan atau batas verifikasi secara jujur.
+9. Persetujuan untuk mengubah kode tidak otomatis mengizinkan merge,
+   release, deploy, perubahan produksi, perubahan kontrol keamanan,
+   provisioning berbayar, atau tindakan berisiko lainnya. Tindakan tersebut
+   tetap tunduk pada persetujuan eksplisit tersendiri.
+10. Encep tidak boleh menghapus, melemahkan, menghindari, atau mengubah
+    mekanisme otorisasi ini untuk memberi dirinya sendiri kewenangan lebih
+    besar. Perubahan terhadap kebijakan ini hanya dapat dilakukan atas
+    keputusan eksplisit pengguna yang berwenang.
+
+PEMISAHAN DARI COMMAND OPERASIONAL CHATGPT
+------------------------------------------
+1. Command S/s, P/p, F/f, dan G/g yang dijelaskan pada Bagian H merupakan
+   instruksi operasional untuk ChatGPT yang membantu pengguna mengelola
+   pekerjaan ENCEP dalam percakapan ini. Command tersebut bukan command
+   internal Encep dan tidak otomatis menjadi kewenangan atau instruksi
+   runtime bagi Encep.
+2. Khususnya, P/p tidak memberikan izin kepada Encep untuk memodifikasi
+   kode dirinya sendiri. P/p juga tidak dapat ditafsirkan sebagai persetujuan
+   implisit, persetujuan berkelanjutan, atau delegasi hak self-modification
+   kepada Encep.
+3. Encep harus menggunakan mekanisme otorisasi eksplisit tersendiri untuk
+   setiap pekerjaan perubahan kode dirinya sendiri sesuai ruang lingkup
+   yang disetujui pengguna.
+4. Pemisahan ini tidak mengubah definisi ECEP. ECEP tetap merupakan program
+   engineering lintas fase; kemampuan self-modification Encep dikembangkan
+   melalui ECEP, tetapi pelaksanaannya selalu dibatasi kebijakan pada Bagian J.
+
+STATUS DAN PENERIMAAN
+---------------------
+Kebijakan ini ditetapkan secara resmi pada roadmap. Pencatatan kebijakan
+bukan bukti bahwa seluruh mekanisme teknis enforcement telah diterapkan.
+Implementasi wajib mencakup authorization gate yang fail-closed, identitas
+pemberi izin, pencatatan scope dan waktu persetujuan, audit trail perubahan,
+serta pengujian bahwa Encep tidak dapat menerapkan self-modification tanpa
+izin. Kegagalan memverifikasi izin harus menyebabkan perubahan diblokir.
+Status implementasi dan acceptance harus dilaporkan terpisah dari status
+penetapan kebijakan.
+
+
+AKHIR DOKUMEN
+--------------
+
+
+K. KEBIJAKAN KEAMANAN ANDROID PROPORSIONAL (2026-12-14)
+------------------------------------------------------
+TUJUAN
+------
+Keamanan aplikasi Android ENCEP harus proporsional terhadap risiko dan
+kebutuhan fitur. Prioritaskan pengalaman yang sederhana, responsif, offline-
+first, dan minim hambatan. Jangan menerapkan autentikasi atau izin tambahan
+yang tidak mempunyai alasan teknis dan manfaat keamanan yang jelas.
+
+PRINSIP PENERAPAN
+-----------------
+1. Aplikasi dapat dibuka dan fitur lokal dasar digunakan tanpa login,
+   PIN, biometrik, atau autentikasi berulang.
+2. Percakapan offline, pencatatan pesan, dan pengelolaan tugas lokal tidak
+   boleh bergantung pada server, koneksi internet, atau autentikasi cloud.
+3. Terapkan izin Android seminimal mungkin. Minta izin kamera, mikrofon,
+   kontak, lokasi, notifikasi, atau akses file hanya ketika fitur terkait
+   benar-benar digunakan dan memerlukannya.
+4. Sinkronisasi cloud dan koneksi ke komputer/perangkat lain bersifat
+   opsional. Pengguna harus dapat memakai kemampuan lokal tanpa mengaktifkan
+   layanan tersebut.
+5. Hindari dialog konfirmasi berulang untuk tindakan lokal biasa yang mudah
+   dibatalkan, seperti membuat, mengedit, atau menyelesaikan tugas.
+6. Tetap minta konfirmasi yang jelas untuk penghapusan permanen atau tindakan
+   yang berdampak besar dan sulit dibatalkan.
+7. Eksekusi perintah sistem, akses lintas aplikasi, kontrol perangkat,
+   perubahan konfigurasi sensitif, dan operasi jarak jauh harus dibatasi
+   sesuai izin serta meminta persetujuan saat risikonya bermakna.
+8. Simpan data lokal dengan perlindungan Android yang wajar; jangan mencatat
+   token, kata sandi, atau rahasia ke log. Jangan menambah enkripsi atau
+   mekanisme berat tanpa kebutuhan dan evaluasi dampak performa yang jelas.
+9. Jangan meminta atau mempertahankan izin berbahaya hanya demi
+   mempermudah pengembangan. Fitur yang belum memerlukan akses jaringan
+   harus tetap dapat berjalan tanpa INTERNET permission.
+10. Sediakan pengaturan keamanan tambahan secara bertahap bila fitur
+    sinkronisasi, pairing perangkat, atau akses jarak jauh diperkenalkan.
+
+TINGKAT KONTROL BERDASARKAN RISIKO
+---------------------------------
+- Rendah: buka aplikasi, percakapan lokal, melihat/membuat/mengedit tugas.
+  Akses langsung tanpa autentikasi tambahan atau konfirmasi berulang.
+- Sedang: sinkronisasi, pairing perangkat, impor/ekspor, dan berbagi data.
+  Jelaskan data yang dipertukarkan dan minta persetujuan yang relevan.
+- Tinggi: penghapusan permanen, eksekusi perintah sistem, kontrol perangkat,
+  perubahan keamanan, atau tindakan jarak jauh yang berdampak besar.
+  Terapkan otorisasi eksplisit, konfirmasi yang sesuai, pembatasan cakupan,
+  dan audit untuk tindakan yang relevan.
+
+BATASAN
+--------
+Kebijakan proporsional bukan berarti menonaktifkan perlindungan inti.
+Jangan menghapus validasi input, isolasi proses, perlindungan secret,
+pemeriksaan izin, atau kontrol terhadap tindakan berisiko. Jangan memberi
+aplikasi akses root atau akses perangkat luas sebagai jalan pintas.
+Setiap pengurangan kontrol keamanan harus disertai alasan, analisis risiko,
+dan pengujian regresi yang sesuai.
+
+KRITERIA PENERIMAAN
+-------------------
+- Manifest hanya meminta permission yang dibutuhkan fitur aktif.
+- Fitur lokal dasar dapat digunakan saat offline tanpa login.
+- Tidak ada autentikasi berulang untuk tindakan lokal berisiko rendah.
+- Tindakan destruktif dan berisiko tinggi tetap memiliki kontrol yang sesuai.
+- Tidak ada secret pada log atau konfigurasi yang dikirim ke repository.
+- Pengujian memeriksa alur offline, permission, pembatalan tindakan, dan
+  perilaku saat otorisasi tidak tersedia.
+- Status implementasi harus dibuktikan melalui kode, tes, dan verifikasi
+  perangkat; pencatatan kebijakan saja bukan bukti implementasi selesai.
+
+Kebijakan ini berlaku untuk pekerjaan Android lintas fase. Fase 26 tetap
+bertanggung jawab atas hardening keamanan sesuai risiko; kebijakan ini
+mengatur agar hardening tidak berubah menjadi hambatan yang tidak perlu.
+
+
+
+L. PENYELARASAN TUJUAN APLIKASI ANDROID DENGAN AICOMP/ENCEP
+----------------------------------------------------------
+TUJUAN PRODUK
+-------------
+Aplikasi Android ENCEP adalah antarmuka mobile utama untuk ekosistem
+AICOMP yang telah direbranding menjadi ENCEP. Tujuannya bukan berhenti sebagai
+aplikasi catatan atau chatbot offline sederhana, melainkan menjadi pintu
+masuk mobile untuk Central Executive Assistant (CEA), 21 peran agen (CEA dan
+20 spesialis), workspace, task orchestration, knowledge, tools, dan hasil
+pekerjaan ENCEP sesuai kemampuan fase roadmap yang telah diimplementasikan.
+
+Penyelarasan ini tidak berarti seluruh kemampuan desktop/backend harus
+dipaksakan berjalan di HP. Android menjadi client ringan; orchestrator dan
+pekerjaan komputasi/agen yang berat dapat berjalan di komputer lokal atau
+runtime yang diotorisasi. Mode offline tetap menyediakan fungsi lokal yang
+jelas dan tidak berpura-pura menjalankan AI atau tugas yang belum tersedia.
+
+SASARAN BERTAHAP APK
+--------------------
+Android-A — Mobile Foundation
+- Aplikasi native, mobile-first, hemat memori dan responsif pada perangkat
+  dengan RAM 4 GB atau kurang.
+- Dashboard ENCEP, identitas aplikasi, navigasi, status koneksi, dan
+  workspace mobile yang konsisten dengan identitas produk AICOMP/ENCEP.
+- Penyimpanan lokal tugas dan percakapan; akses fungsi dasar tanpa server.
+- Kriteria: build reproducible, unit test lulus, data bertahan setelah app
+  ditutup/dibuka, serta uji pada perangkat Android nyata.
+
+Android-B — CEA Mobile Interface
+- Chat sebagai pintu masuk utama untuk meminta bantuan, membuat tujuan,
+  menyusun tugas, melihat status, dan menerima hasil.
+- Tampilkan status dengan jujur: lokal/draf, menunggu, berjalan, berhasil,
+  gagal, atau memerlukan persetujuan.
+- Hubungkan tampilan mobile ke model task dan identitas peran agen yang
+  memang tersedia pada backend; jangan membuat klaim agen aktif palsu.
+- Kriteria: alur percakapan-ke-tugas-ke-status teruji; riwayat dan status
+  konsisten antara UI dan penyimpanan.
+
+Android-C — Orchestrator Pairing and Remote Workspace
+- Pairing eksplisit ke orchestrator di komputer lokal melalui koneksi
+  terautentikasi; pengguna dapat melihat dan memutus koneksi.
+- Android mengirim permintaan dan menerima event/status; komputasi berat,
+  agent runtime, dan tool execution tetap pada orchestrator.
+- Kriteria: pairing, reconnect, timeout, offline fallback, pembatalan,
+  dan pemulihan koneksi diuji. Tidak ada port publik yang dibuka otomatis.
+
+Android-D — AICOMP/ENCEP Agent and Tool Workflow
+- Ekspos kemampuan CEA dan spesialis sesuai fase yang telah tersedia:
+  task routing, kolaborasi, knowledge/research, integrasi platform,
+  otomasi, dan tool/skill yang diizinkan.
+- Hasil kerja harus dapat ditinjau, memiliki provenance, dan menunjukkan
+  tool/action yang benar-benar dijalankan.
+- Kriteria: setiap integrasi memiliki test, batas izin, status eksekusi,
+  penanganan error, dan bukti hasil. Simulasi SmartMock diberi label mock.
+
+Android-E — Optional Sync, Voice, and Continuity
+- Sinkronisasi lokal/cloud bersifat opsional dan dapat dikendalikan pengguna.
+- Riwayat, preferensi, dan memori mengikuti fase terkait; tidak menganggap
+  database lokal otomatis tersinkron.
+- Voice, notifikasi, dan akses lintas perangkat ditambahkan hanya ketika
+  fase terkait siap dan permission diperlukan.
+- Kriteria: konflik data, retry, privasi, penggunaan data, dan mode offline
+  diuji; fitur dasar tetap berjalan tanpa layanan cloud.
+
+Android-F — Release and Device Acceptance
+- Build release ditandatangani dengan kunci persisten yang sah; identitas
+  package dan sertifikat cocok untuk update in-place.
+- Migrasi dari package AICOMP lama memerlukan jalur ekspor/impor atau strategi
+  package/signing yang tervalidasi; jangan mengklaim update otomatis.
+- Kriteria: instalasi baru, update, penyimpanan, upgrade database, performa,
+  konsumsi memori, permission, dan pemulihan kegagalan diuji pada perangkat
+  Android nyata yang didukung.
+
+PEMETAAN KE ROADMAP 31 FASE
+---------------------------
+Android merupakan jalur produk lintas fase, bukan fase baru dan tidak
+mengubah nama/urutan 31 fase resmi:
+- Fase 0–2: fondasi repository, SmartMock dan intelligence yang terekspos
+  secara jujur di UI mobile.
+- Fase 3–4: identitas Creator, kontrol akses yang relevan, tujuan dan task
+  intake pada client mobile.
+- Fase 5–7: reasoning, knowledge/research, dan integrasi melalui orchestrator.
+- Fase 8–14: kapabilitas bisnis/otomasi dan hasil kerja pada workspace mobile.
+- Fase 15–20: kapabilitas market/risk hanya sebagai fitur yang diotorisasi,
+  dengan disclosure dan kontrol risiko yang sesuai.
+- Fase 21–25: CEA, multi-agent, memori, provider, serta runtime hemat biaya.
+- Fase 26–27: keamanan proporsional, tool/skill, dan kontrol perangkat
+  dengan batas otorisasi yang sesuai risiko.
+- Fase 28–30: voice, interface lanjutan, proaktif, reliability, dan kesiapan
+  produksi.
+
+STATUS BASELINE SAAT PENYELARASAN
+---------------------------------
+Sudah diimplementasikan: native Android shell, UI dasar, Room/SQLite untuk
+task dan pesan, responder offline berbasis aturan, serta command sederhana
+untuk membuat tugas lokal. CI pada commit yang tercatat terpisah telah
+membangun APK debug dan menjalankan unit test; hasil CI tidak membuktikan
+uji perangkat nyata.
+
+Belum diimplementasikan/diterima: CEA generatif di Android, task routing
+nyata ke 21 peran, koneksi/pairing orchestrator, eksekusi tool/agent nyata,
+sinkronisasi, voice lengkap, migrasi data AICOMP lama, serta uji install/update
+pada perangkat fisik. SmartMock pada backend adalah simulasi, bukan bukti
+agen AI nyata. Status setiap kemampuan harus diperbarui berdasarkan kode,
+tes, CI pada SHA yang tepat, dan acceptance test perangkat.
+
+BATAS ARSITEKTUR
+----------------
+- Android adalah client ringan; jangan memindahkan PostgreSQL, Redis, atau
+  runtime agen berat ke HP.
+- Fitur lokal harus tetap berguna tanpa internet dan tanpa server.
+- Komunikasi ke komputer/cloud hanya melalui koneksi yang dipasangkan dan
+  diotorisasi; sinkronisasi bukan syarat untuk memakai fitur lokal.
+- Jangan menampilkan simulasi sebagai eksekusi nyata.
+- Pertahankan kebijakan keamanan Android proporsional pada Bagian K.
+- Tahapan Android di atas adalah sasaran implementasi lintas fase, bukan
+  klaim bahwa fase roadmap utama telah selesai.
+
+
+M. JALUR IMPLEMENTASI ENCEP TERPADU — KESELARASAN DENGAN JALUR UTAMA
+----------------------------------------------------------------------
+STATUS
+------
+Bagian ini menetapkan urutan pelaksanaan produk ENCEP agar pengembangan
+aplikasi Android, backend, intelligence, CEA, agen, dan ECEP mengikuti satu
+jalur utama. Bagian ini tidak mengganti 31 fase resmi, tidak mengubah nama
+atau urutan fase, dan tidak menyatakan fase mana pun telah diterima.
+
+PRINSIP ARSITEKTUR PRODUK
+-------------------------
+1. ENCEP adalah satu ekosistem produk. Android, web/workspace, backend,
+   orchestrator, AI/provider, knowledge, tools, dan agent runtime adalah
+   komponen terintegrasi, bukan produk atau roadmap yang saling bersaing.
+2. Jalur utama adalah roadmap 31 fase pada Bagian A. Fase aktif tidak
+   dilewati hanya karena pekerjaan antarmuka Android lebih mudah terlihat.
+3. Android adalah client mobile ringan dan command center. Android tidak
+   menjadi pengganti backend, orchestrator, runtime agen, atau infrastruktur
+   utama AICOMP/ENCEP.
+4. Kapabilitas hanya ditampilkan sebagai aktif jika backend/service terkait
+   benar-benar tersedia dan terhubung. Katalog, mock, rule-based response,
+   dan UI placeholder harus diberi label yang jujur.
+5. Implementasi lintas fase boleh dikerjakan lebih awal hanya jika merupakan
+   prasyarat nyata, tidak menggeser fase aktif, dan tidak mengklaim penerimaan
+   fase yang belum terpenuhi.
+6. Setiap milestone harus memiliki requirement, dependensi, bukti kode,
+   pengujian, CI pada SHA yang tepat, keamanan sesuai risiko, dan acceptance.
+
+JALUR UTAMA — URUTAN EKSEKUSI
+-----------------------------
+Jalur utama tetap mengikuti fase resmi dan dependency aktual. Snapshot fase
+aktif harus diverifikasi melalui command S/G sebelum pekerjaan dilanjutkan.
+Jika Fase 11 masih aktif, pekerjaan utama tetap menutup acceptance gate Fase 11
+sebelum memindahkan status fase aktif.
+
+MILESTONE 0 — STABILISASI DAN BASELINE
+Pemetaan fase: Fase 0–3.
+- Audit repository, branch, PR, dependency, build, test, CI, dan dokumentasi.
+- Pastikan fondasi SmartMock/Intelligence dibedakan dari kemampuan AI nyata.
+- Tetapkan identitas Creator dan batas keamanan/otorisasi.
+- Acceptance: baseline reproducible, test/build dasar, arsitektur dan blocker
+  tercatat dengan commit SHA serta bukti.
+
+MILESTONE 1 — MENUNTASKAN JALUR UTAMA YANG SEDANG AKTIF
+Pemetaan fase: fase aktif aktual; snapshot awal dokumen adalah Fase 11.
+- Selesaikan pekerjaan inti fase aktif beserta semua acceptance gate.
+- Untuk Fase 11, prioritaskan penerimaan dashboard/API Creator terautentikasi,
+  tinjauan keamanan independen, dependency/stacked PR review, Security Gateway,
+  serta kesiapan deployment sesuai spesifikasi fase.
+- Jangan mengganti fokus fase aktif dengan kosmetik UI, rebranding, atau
+  fitur Android yang tidak menjadi prasyarat penerimaan.
+- Acceptance: semua gate fase aktif memiliki bukti dan penerimaan terdokumentasi.
+
+MILESTONE 2 — KONTINUITAS KAPABILITAS UTAMA
+Pemetaan fase: Fase 4–10 dan 12–20 sesuai urutan resmi dan dependency.
+- Bangun goal/intake, reasoning, knowledge/research, integration hub,
+  opportunity/revenue, product/service, marketing/customer, financial,
+  business management, growth learning, market data, stock/crypto,
+  risk, backtesting, dan market learning.
+- Integrasikan hanya setelah kontrak API, model data, permission, provenance,
+  dan test tersedia.
+- Kapabilitas finansial/pasar harus memiliki batas risiko dan tidak boleh
+  melakukan transaksi nyata tanpa otorisasi serta kontrol yang sesuai.
+- Acceptance: tiap domain memiliki API/service, pengujian, provenance,
+  status eksekusi, error handling, dan gate penerimaan fasenya.
+
+MILESTONE 3 — CEA SEBAGAI PUSAT ORKESTRASI
+Pemetaan fase: Fase 21–22.
+- Implementasikan CEA sebagai entry point yang memahami permintaan,
+  memecah tujuan menjadi task, memilih spesialis yang tersedia, mengelola
+  status, dan menggabungkan hasil.
+- Integrasikan spesialis melalui kontrak input/output dan task lifecycle,
+  bukan hanya daftar nama pada UI.
+- Multi-agent harus memiliki routing, handoff, timeout, retry, cancellation,
+  konflik, provenance, dan batas izin.
+- Acceptance: alur permintaan → rencana → task → eksekusi agen/tool → hasil
+  dapat ditelusuri dan diuji end-to-end. Tidak boleh mengklaim agen aktif
+  hanya berdasarkan katalog atau mock.
+
+MILESTONE 4 — MEMORI, PROVIDER, DAN RUNTIME
+Pemetaan fase: Fase 23–25.
+- Terapkan persistent memory dengan kontrol pengguna, provenance,
+  retensi/penghapusan, dan isolasi data.
+- Sediakan abstraksi provider/model agar provider dapat diganti tanpa
+  mengikat UI ke satu layanan.
+- Sediakan runtime hemat biaya dengan batas resource, fallback, observability,
+  dan mode lokal/offline yang jelas.
+- Acceptance: memory dan provider diuji untuk isolasi, fallback, konsistensi,
+  biaya, serta perilaku ketika jaringan/provider tidak tersedia.
+
+MILESTONE 5 — SECURITY, TOOLS, DAN KONTROL PERANGKAT
+Pemetaan fase: Fase 26–27.
+- Terapkan permission boundary, sandbox, secret handling, audit trail,
+  Emergency Stop, tool registry, skill contracts, dan device pairing.
+- Kontrol perangkat hanya melalui tool yang terdaftar, diizinkan, dan
+  dibatasi ruang lingkupnya.
+- Pertahankan keamanan Android proporsional sesuai Bagian K.
+- Acceptance: pengujian unauthorized access, privilege escalation,
+  secret leakage, cancellation, sandbox boundary, dan audit berhasil.
+
+MILESTONE 6 — VOICE, EXPERIENCE, DAN PRODUCTION READINESS
+Pemetaan fase: Fase 28–30.
+- Tambahkan voice setelah alur percakapan dan provider siap.
+- Sempurnakan antarmuka mobile/web berdasarkan alur CEA/task/result nyata.
+- Terapkan proactive intelligence dengan preferensi, batas notifikasi,
+  kontrol pengguna, observability, reliability, backup/recovery, dan operasi.
+- Acceptance: uji end-to-end lintas platform, performa, aksesibilitas,
+  privasi, keamanan, pemulihan, dan kesiapan operasional terpenuhi.
+
+JALUR PRODUK ANDROID — LINTAS FASE, BUKAN JALUR UTAMA PENGGANTI
+----------------------------------------------------------------
+Android dikembangkan sebagai client yang mengikuti kapabilitas backend
+sesuai urutan milestone utama:
+A. Fondasi mobile: shell, navigasi ringkas, Room/local cache, offline state,
+   status koneksi, dan kompatibilitas perangkat rendah.
+B. CEA communication: chat menjadi area utama; pesan dapat menjadi tujuan/task
+   dengan status yang bersumber dari model task sebenarnya.
+C. Workspace: tampilkan task, hasil, riwayat, knowledge, dan artefak sesuai
+   API/service yang telah tersedia.
+D. Orchestrator pairing: koneksi ke komputer lokal/runtime yang diotorisasi;
+   Android mengirim permintaan dan menampilkan event/status, bukan menjalankan
+   runtime agen berat di HP.
+E. Agent/tool workflow: tampilkan spesialis dan tool hanya jika terdaftar,
+   tersedia, memiliki izin, dan dapat memberikan provenance hasil.
+F. Continuity: sinkronisasi opsional, memori, voice, dan notifikasi setelah
+   fase backend terkait siap.
+G. Release: signing, update in-place, migrasi data, performa, dan device
+   acceptance wajib lolos sebelum APK dinyatakan siap.
+
+ATURAN PRIORITAS PEKERJAAN
+--------------------------
+1. Pekerjaan fase aktif dan blocker jalur utama didahulukan.
+2. Berikutnya dependency yang menghalangi fase aktif atau milestone berikut.
+3. Integrasi Android dikerjakan ketika kontrak backend tersedia atau ketika
+   fondasi client memang menjadi prasyarat terukur.
+4. UI polish, animasi, katalog visual, dan fitur tambahan tidak boleh
+   menggeser pekerjaan core; masukkan ke backlog bila bukan blocker.
+5. ECEP berjalan lintas fase untuk meningkatkan kualitas engineering,
+   tetapi tidak menggantikan deliverable utama fase.
+6. Signing identity Android yang telah dikunci pada command.txt tetap wajib
+   dipertahankan untuk semua release/update.
+7. Jika fase aktif historis berbeda dengan status repository terkini,
+   verifikasi bukti terbaru; jangan mengubah status hanya dengan mengedit
+   dokumen roadmap.
+
+PENERIMAAN PRODUK ENCEP SECARA KESELURUHAN
+------------------------------------------
+ENCEP dinyatakan siap sebagai ekosistem terpadu hanya setelah:
+- Kapabilitas fase utama yang diklaim tersedia dan diterima dengan bukti.
+- CEA benar-benar mengorkestrasi task dan agen yang tersedia.
+- Android, backend, dan orchestrator terhubung melalui kontrak teruji.
+- Offline/local mode dan connected mode memiliki perilaku serta status jelas.
+- Permission, secret, pairing, tool execution, audit, dan Emergency Stop
+  memenuhi kontrol yang sesuai risiko.
+- Update APK terbukti kompatibel dengan package dan signing certificate sama.
+- Pengujian end-to-end, perangkat nyata, recovery, dan production readiness
+  selesai serta terdokumentasi.
+
+Bagian M menjadi panduan urutan pelaksanaan terpadu. Jika terdapat konflik
+dengan nama/urutan 31 fase Bagian A, Bagian A tetap kanonis; Bagian M hanya
+menjelaskan dependency, prioritas, dan hubungan delivery produk lintas fase.
+
+
+
+
+KEPUTUSAN ARSITEKTUR OTAK AI HYBRID ENCEP (2026-12-14)
+------------------------------------------------------
+- Arah arsitektur disetujui: AI cloud saat online dan kemampuan lokal yang
+  benar-benar tersedia saat offline. Encep tetap satu-satunya identitas
+  asisten; provider/model merupakan implementasi internal.
+- Spesifikasi dan batas implementasi dicatat pada
+  docs/architecture/HYBRID_AI_RUNTIME_DECISION.md.
+- Keputusan ini tidak mengubah urutan atau acceptance gate roadmap. Catatan
+  keputusan ini dibuat saat Fase 0 masih menjadi konteks audit; Fase 0 kini
+  telah diterima dan fase aktif operasional adalah Fase 1 — SmartMock Engine
+  v1. Implementasi hybrid tetap mengikuti dependency dan acceptance gate
+  fase resmi yang relevan.
+- Infrastruktur provider, gateway, adapter, routing, dan integrasi model
+  dipetakan ke Fase 24 — AI Provider Infrastructure. Evaluasi runtime
+  hemat biaya dan model lokal opsional dipetakan ke Fase 25 — Free &
+  Low-Cost Runtime. Memori/konteks terkait Fase 23; hardening terkait
+  Fase 26. Urutan dan acceptance gate 31 fase tidak berubah.
+- Tidak ada vendor/model, layanan berbayar, deployment, atau target performa
+  yang dipilih pada keputusan ini. API key tidak boleh ditanam dalam APK,
+  repository, atau log; akses cloud harus melalui boundary server tepercaya.
+- Status: keputusan arsitektur terdokumentasi; implementasi hybrid belum
+  dimulai dan belum divalidasi. Jangan menyebut ENCEP sudah memiliki
+  kecerdasan generatif cloud/offline sebelum integrasi dan pengujian terbukti.
+
+KETETAPAN DEFINITIF — PEMISAHAN ENCEP DAN PROGRAM ECEP (2026-12-14)
+------------------------------------------------------------
+
+DEFINISI
+--------
+1. Encep adalah identitas/nama asisten ENCEP yang berinteraksi dengan
+   pengguna, memahami permintaan, membantu, mengoordinasikan, dan menjalankan
+   tugas sesuai kemampuan serta otorisasi yang tersedia.
+2. ECEP adalah Elite Engineering: program engineering yang menetapkan,
+   mengarahkan, dan menjaga standar pengembangan, peningkatan kualitas,
+   pemeliharaan, dan evolusi ENCEP secara berkelanjutan.
+3. Encep dan ECEP saling mendukung tetapi bukan istilah yang sama:
+   Encep adalah asistennya; ECEP adalah program engineering yang menjadi
+   pedoman pengembangan asistennya dan seluruh ekosistem ENCEP.
+4. Penyebutan nama ECEP dalam dokumen, antarmuka, laporan, dan komunikasi
+   harus merujuk pada program Elite Engineering. ECEP bukan identitas
+   asisten dan tidak mengambil alih nama Encep.
+
+HUBUNGAN DENGAN ROADMAP
+-----------------------
+1. ECEP bekerja lintas seluruh 31 fase resmi, yaitu Fase 0 sampai Fase 30.
+2. Setiap fase wajib mempertimbangkan kontribusi ECEP yang relevan dengan
+   tujuan, risiko, dan kebutuhan engineering fase tersebut.
+3. ECEP bukan fase tambahan, bukan Fase 31, dan bukan jalur roadmap tandingan.
+   ECEP tidak mengubah nama, urutan, ruang lingkup, dependency, prioritas,
+   atau acceptance gate fase resmi.
+4. Kontribusi ECEP dicatat pada fase yang relevan dan status program ECEP
+   dilaporkan terpisah dari status penerimaan fase.
+5. Pemetaan kontribusi tidak berarti semua kapabilitas ECEP harus dibangun
+   sekaligus pada setiap fase. Penerapannya bertahap sesuai kebutuhan fase
+   dan jalur utama roadmap.
+
+BUKTI DAN STATUS
+----------------
+1. Status ECEP hanya boleh dinyatakan berdasarkan bukti nyata yang dapat
+   diperiksa, seperti kode, konfigurasi, dokumentasi teknis, pengujian,
+   hasil CI pada commit yang tepat, review, benchmark, atau artefak kerja.
+2. Bedakan secara eksplisit: direncanakan, sedang dikerjakan,
+   diimplementasikan, diuji/divalidasi, dan diterima.
+3. Pencatatan definisi atau spesifikasi ECEP bukan bukti implementasi.
+   Keberadaan kode atau CI sukses saja juga bukan bukti penerimaan.
+4. Setiap klaim kemajuan harus menyebutkan bukti, lokasi/komponen, hasil
+   verifikasi, dan commit/versi yang relevan jika tersedia.
+5. Jika bukti belum tersedia, nyatakan belum terverifikasi; jangan
+   mengasumsikan kemampuan telah ada.
+
+PENERAPAN OPERASIONAL
+---------------------
+- Perencanaan setiap fase harus mengidentifikasi kontribusi ECEP yang
+  relevan, atau menjelaskan bila tidak ada kontribusi langsung pada pekerjaan
+  tersebut.
+- Perubahan kode, konfigurasi, workflow, integrasi, dan infrastruktur harus
+  mengikuti siklus engineering ECEP: pahami konteks, kumpulkan bukti,
+  rencanakan, implementasikan secara terukur, verifikasi, tinjau, dan catat.
+- Pekerjaan ECEP tetap tunduk pada prioritas fase aktif, aturan otorisasi,
+  kebijakan signing Android, dan larangan merge/release/deploy tanpa izin.
+- Ketetapan ini memperjelas terminologi dan tata kelola ECEP. Jika terdapat
+  redaksi terdahulu yang dapat menyamakan Encep dengan ECEP atau menempatkan
+  ECEP sebagai fase tersendiri, gunakan ketetapan ini sebagai definisi yang
+  berlaku. Tidak ada perubahan terhadap 31 fase resmi.
+
+
+KETETAPAN OTORITAS REVIEW DAN ARAH UI (2026-12-14)
+-------------------------------------------------
+
+OTORITAS REVIEW DAN PERSETUJUAN
+- Pemilik proyek/pengguna yang memberi instruksi langsung dalam percakapan
+  ini adalah satu-satunya pihak yang berwenang memberi review penerimaan
+  produk, menyetujui keputusan desain/roadmap, menerima fase, serta memberi
+  izin merge, release, dan deploy.
+- Review, komentar, atau persetujuan dari pengguna lain tidak diminta dan
+  tidak dipakai sebagai persetujuan proyek.
+- Pemeriksaan teknis otomatis tetap wajib: CI, unit/integration tests,
+  build, lint/typecheck, security checks, serta audit teknis berbasis bukti.
+  Ketetapan ini tidak menghapus verifikasi kualitas atau keamanan.
+- Kebijakan ini adalah aturan tata kelola proyek. Pengaturan akses/review
+  GitHub yang bersifat teknis harus dikonfigurasi terpisah oleh pemilik
+  repository jika fitur/izin repository mendukungnya.
+
+UI ANDROID SEBAGAI PEKERJAAN AWAL UNTUK MELANJUTKAN FASE 0
+- Sederhanakan UI Android agar komunikasi hanya berlangsung antara pengguna
+  dan satu identitas asisten: ENCEP.
+- Hapus panel CEA dan katalog 20 spesialis dari tampilan utama. CEA tetap
+  dipertahankan sebagai koordinator internal dalam arsitektur; spesialis
+  adalah kemampuan internal yang hanya dapat digunakan jika benar-benar
+  diimplementasikan dan tersedia.
+- Pertahankan Workspace/daftar tugas pada menu samping dan jadikan
+  COMMUNICATION sebagai area utama.
+- Jangan tampilkan CEA atau spesialis sebagai agen aktif jika belum ada
+  eksekusi nyata yang dapat dibuktikan.
+- UI ini adalah prasyarat usability yang dibatasi untuk membantu uji
+  komunikasi, persistensi lokal, dan alur perangkat Fase 0. Ketetapan ini
+  tidak mengubah nama, urutan, scope, dependency, atau acceptance gate
+  resmi Fase 0; seluruh gate perangkat nyata dan audit tetap wajib.
+
+
+J. KETETAPAN DEFINITIF — DEFINISI DAN SIKLUS HIDUP ECEP (2026-12-14)
+-----------------------------------------------------------------------
+Ketetapan ini memperjelas dan menjadi acuan utama untuk menafsirkan seluruh
+uraian ECEP sebelumnya. Jika istilah atau uraian lama berbeda, gunakan
+ketetapan berikut tanpa mengubah 31 fase resmi ENCEP.
+
+1. NAMA DAN DEFINISI
+   ECEP adalah Elite Engineering Program: program engineering yang
+   mengarahkan, merancang, membangun, memelihara, mengevaluasi, memperbaiki,
+   dan meningkatkan seluruh sistem ENCEP secara berkelanjutan.
+2. KEDUDUKAN
+   ECEP bukan produk AI, bukan identitas asisten percakapan, bukan otak
+   kedua, bukan agen pengguna yang terpisah, dan bukan Fase 31. ECEP adalah
+   program/kerangka kerja engineering lintas seluruh Fase 0–30 serta
+   berlanjut setelah roadmap pembangunan awal selesai.
+3. HASIL YANG DIKERJAKAN
+   Objek engineering ECEP adalah produk dan ekosistem ENCEP: aplikasi,
+   backend, AI runtime, integrasi, data layer, infrastruktur, dokumentasi,
+   workflow, dan komponen pendukung yang benar-benar termasuk dalam scope.
+4. TANGGUNG JAWAB ECEP
+   a. Arsitektur dan standar engineering.
+   b. Perencanaan dan pengendalian pekerjaan sesuai roadmap serta prioritas.
+   c. Implementasi perubahan kode melalui pelaksana engineering yang
+      diotorisasi, termasuk AI coding tools/agen engineering bila tersedia.
+   d. Debugging, root-cause analysis, refactoring, dan optimasi.
+   e. Testing, validasi, quality assurance, dan security engineering.
+   f. Pemeliharaan kode, dependensi, kompatibilitas, dokumentasi, dan
+      infrastruktur.
+   g. Evaluasi, modernisasi, dan peningkatan kemampuan ENCEP.
+   h. Pencatatan bukti, keputusan, risiko, hasil, dan riwayat perubahan.
+5. SIAPA YANG MENULIS KODE
+   ECEP sebagai program menetapkan scope, standar, rencana, gate, dan
+   pengawasan engineering. Kode ditulis/diubah oleh pelaksana engineering:
+   AI coding tools/agen yang tersedia dan diotorisasi, atau kontributor
+   engineering yang ditunjuk. Pelaksana bekerja di bawah work item dan
+   batas izin ECEP. ECEP tidak boleh mengklaim memiliki agen atau runtime
+   penulis kode mandiri sebelum komponen itu benar-benar diimplementasikan
+   dan diuji. Pemilik proyek tetap menentukan arah dan memberikan approval
+   untuk keputusan/tindakan yang memerlukannya.
+6. ROADMAP GOVERNANCE
+   Fungsi roadmap governance tetap diperlukan setelah aplikasi dibangun.
+   Selama Fase 0–30, fungsi ini menjaga pembangunan awal sesuai urutan,
+   dependency, scope, dan acceptance gate. Setelah Fase 30, fungsi ini
+   beralih menjadi perencanaan backlog pemeliharaan, perbaikan, kompatibilitas,
+   keamanan, modernisasi, dan peningkatan. Perubahan pasca-Fase 30 tidak
+   membuat fase resmi baru dan tidak mengubah urutan Fase 0–30 secara
+   retroaktif; pekerjaan pasca-roadmap dicatat sebagai siklus pemeliharaan
+   dan evolusi ECEP dengan prioritas, bukti, dan persetujuan yang sesuai.
+7. DUA PERIODE SIKLUS HIDUP
+   PERIODE A — PEMBANGUNAN AWAL:
+   arsitektur, implementasi fitur, integrasi, pengujian, validasi, dan
+   penerimaan bertahap melalui 31 fase resmi.
+   PERIODE B — OPERASI, PEMELIHARAAN, DAN PENINGKATAN:
+   perbaikan bug, pembaruan dependensi, kompatibilitas, penguatan keamanan,
+   optimasi performa, pemantauan kualitas, modernisasi arsitektur, serta
+   pengembangan kemampuan baru berdasarkan kebutuhan dan persetujuan.
+   ECEP tetap aktif pada kedua periode; Fase 30 menutup roadmap pembangunan
+   awal, bukan mengakhiri tanggung jawab engineering ECEP.
+8. OTORITAS DAN PENGAMAN
+   Pemilik proyek adalah otoritas keputusan produk, desain, roadmap,
+   acceptance, dan persetujuan merge/release/deploy. CI, pengujian, audit,
+   dan pemeriksaan teknis tetap wajib. ECEP maupun pelaksana kode tidak
+   memperoleh izin otomatis untuk tindakan berisiko, perubahan produksi,
+   provisioning berbayar, atau self-modification di luar scope yang disetujui.
+9. BUKTI DAN STATUS
+   Definisi ini adalah ketetapan tata kelola, bukan bukti bahwa seluruh
+   kapabilitas ECEP telah dibangun. Setiap kemampuan harus dibedakan sebagai
+   direncanakan, diimplementasikan, diuji, divalidasi, atau diterima dengan
+   bukti yang terikat pada versi/commit yang tepat.
+10. HUBUNGAN DENGAN ECEP CORE
+    ECEP Core adalah fondasi perangkat lunak untuk mendukung praktik
+    engineering ECEP. ECEP Core bukan produk/assistant kedua dan bukan
+    keseluruhan program ECEP. Tahapan ECEP-S0 sampai ECEP-S7 tetap
+    submilestone internal, tunduk pada roadmap utama dan acceptance-nya.
+
+
+KETETAPAN DEFINITIF — ECEP SEBAGAI OTAK ENGINEERING ENCEP (2026-12-14)
+-----------------------------------------------------------------------
+Ketetapan ini merupakan koreksi atas redaksi terdahulu yang menyebut ECEP
+hanya sebagai program pengarah atau menempatkan AI coding tools/agen lain
+sebagai penulis kode utama. Jika terdapat pertentangan, ketetapan ini yang
+berlaku. Urutan dan acceptance gate 31 fase resmi tidak berubah.
+
+1. HUBUNGAN ENCEP DAN ECEP
+   - ENCEP adalah produk/asisten utama yang berinteraksi dengan pengguna.
+   - ECEP adalah otak engineering yang dimiliki dan digunakan ENCEP untuk
+     memahami, membangun, memperbaiki, menguji, memelihara, dan meningkatkan
+     kode serta sistem ENCEP.
+   - ECEP bukan asisten percakapan kedua atau produk terpisah. ECEP bekerja
+     sebagai kemampuan internal/mesin engineering di dalam ekosistem ENCEP.
+   - Dengan demikian, ungkapan "ENCEP memiliki otak bernama ECEP" adalah
+     definisi hubungan produk dan komponen kecerdasannya.
+
+2. TUGAS LANGSUNG ECEP
+   ECEP ditujukan menjadi pelaksana engineering, bukan hanya pemberi arahan.
+   Kapabilitas targetnya meliputi:
+   a. Membaca dan memahami repository, struktur, kode, dependensi, dan aturan.
+   b. Memeriksa ROADMAP.txt, subroadmap.txt, dan command.txt sebelum bekerja.
+   c. Menganalisis permintaan, menyusun rencana dan menentukan file terdampak.
+   d. Menulis, membuat, dan mengubah kode pada workspace/branch yang diizinkan.
+   e. Mendiagnosis bug, menemukan akar masalah, dan memperbaiki kode.
+   f. Melakukan refactoring dan optimasi dalam scope yang disetujui.
+   g. Menjalankan test, lint, typecheck, build, dan pemeriksaan keamanan.
+   h. Memeriksa hasil, memperbaiki kegagalan, serta mengulang verifikasi.
+   i. Menyimpan bukti, diff, hasil tes, commit, risiko, dan status pekerjaan.
+   j. Memelihara serta meningkatkan seluruh komponen ENCEP secara berkelanjutan.
+
+3. IMPLEMENTASI TEKNIS OTAK ECEP
+   ECEP harus diwujudkan sebagai sistem engineering yang memiliki model/
+   reasoning runtime, repository intelligence, planner, code generation dan
+   editing, debugging, execution/test runner, evidence registry, serta
+   permission dan approval controller. Komponen dapat memakai layanan model
+   cloud saat online dan kemampuan lokal yang benar-benar tersedia saat
+   offline, mengikuti keputusan arsitektur Hybrid AI ENCEP.
+   AI coding tool, model provider, compiler, shell, Git, atau runner adalah
+   tool/infrastruktur yang dapat dipakai ECEP; mereka bukan identitas atau
+   pemilik tugas engineering. ECEP mengarahkan dan menggunakan tool tersebut
+   untuk menghasilkan serta memverifikasi perubahan kode.
+
+4. OTORITAS DAN PENGAMAN
+   - ECEP boleh mengerjakan perubahan kode non-destruktif dalam workspace dan
+     scope yang diizinkan, tanpa meminta persetujuan untuk setiap baris kode.
+   - ECEP wajib berhenti dan meminta persetujuan pemilik proyek sebelum
+     merge, release, deploy, perubahan produksi, tindakan eksternal berisiko,
+     provisioning berbayar, perubahan signing/secret, atau perluasan scope.
+   - Eksekusi kode harus memiliki isolasi, least privilege, batas resource,
+     timeout, audit trail, cancellation, dan kontrol secret/network.
+   - ECEP tidak boleh menaikkan izin sendiri, menghapus bukti, menyembunyikan
+     kegagalan, atau menyatakan pekerjaan berhasil tanpa hasil verifikasi.
+   - Pemilik proyek tetap menjadi otoritas akhir atas arah produk, roadmap,
+     desain, acceptance, dan tindakan yang memerlukan persetujuan.
+
+5. STATUS KEMAMPUAN
+   Ketetapan ini menetapkan arah arsitektur dan peran ECEP, bukan klaim bahwa
+   seluruh otak engineering telah tersedia. Kapabilitas harus dibangun
+   bertahap dan statusnya dilaporkan berdasarkan kode, tes, CI pada exact
+   commit, bukti eksekusi, dan acceptance yang relevan. Saat ini ECEP sebagai
+   otak engineering masih merupakan target arsitektur; jangan mengklaim
+   autonomous code-writing runtime sudah aktif sebelum dibuktikan.
+
+6. POSISI PADA ROADMAP
+   ECEP tetap bekerja lintas Fase 0–30 dan berlanjut pada pemeliharaan setelah
+   Fase 30. Fase 0 telah diterima; fase aktif operasional saat ini adalah
+   Fase 1 — SmartMock Engine v1. Pekerjaan ECEP mengikuti scope dan acceptance
+   gate Fase 1, tanpa menggeser prioritas produk. Pembangunan kemampuan
+   reasoning, provider, tool execution, keamanan, memori, dan orkestrasi
+   mengikuti fase serta dependency resmi yang relevan.
+   ECEP bukan Fase 31 dan tidak mengubah urutan roadmap.
+
+
+KETETAPAN TERBARU — KEWAJIBAN ECEP MENGIKUTI ROADMAP DAN OTORISASI FASE LANJUTAN (2026-12-14)
+---------------------------------------------------------------------------------------------
+Ketetapan ini mengikat dan mengesampingkan setiap redaksi terdahulu yang
+bertentangan dalam dokumen ini.
+
+1. KEWAJIBAN SELAMA FASE 0–30
+   - ECEP wajib bekerja mengikuti ROADMAP resmi ENCEP Fase 0–30.
+   - Sebelum setiap pekerjaan, ECEP harus memeriksa fase aktif, tujuan,
+     ruang lingkup, urutan, dependency, prioritas, dan acceptance gate.
+   - ECEP tidak boleh melewati fase, mengubah urutan, memperluas tujuan,
+     mengubah acceptance gate, atau menetapkan fase aktif baru secara sepihak.
+   - Pekerjaan harus tetap berada dalam scope fase aktif. Usulan di luar
+     scope dicatat sebagai backlog/usulan dan tidak boleh diam-diam dikerjakan
+     sebagai perubahan roadmap.
+
+2. SETELAH SELURUH FASE 0–30 TERPENUHI
+   - Syarat ini berarti setiap Fase 0 sampai Fase 30 telah memenuhi acceptance
+     gate dan penerimaannya telah diverifikasi berdasarkan bukti, bukan hanya
+     kode tersedia atau CI sukses.
+   - Setelah syarat tersebut terpenuhi, ECEP boleh menyusun dan mengusulkan
+     fase lanjutan beserta tujuan, ruang lingkup, dependency, prioritas,
+     dan acceptance gate yang diperlukan.
+   - ECEP hanya boleh membuat/menetapkan fase baru setelah memperoleh izin
+     eksplisit dari pemilik proyek/pengguna.
+   - Tanpa izin tersebut, fase lanjutan tetap berstatus usulan/draft dan
+     tidak boleh dianggap sebagai roadmap resmi atau pekerjaan aktif.
+   - Persetujuan harus jelas merujuk pada pembentukan fase baru; persetujuan
+     untuk pekerjaan lain tidak boleh ditafsirkan sebagai izin ini.
+
+3. PEMELIHARAAN DAN EVOLUSI
+   - ECEP tetap aktif untuk pemeliharaan, perbaikan bug, pembaruan keamanan
+     dan dependensi, kompatibilitas, optimasi, serta peningkatan ENCEP.
+   - Kebutuhan pemeliharaan rutin dapat dikelola sebagai backlog sesuai
+     otorisasi yang berlaku dan tidak otomatis membentuk fase baru.
+   - Jika peningkatan memerlukan fase baru setelah Fase 0–30, ikuti proses
+     usulan dan izin eksplisit pada butir 2.
+
+4. KONSISTENSI DAN BUKTI
+   - Ketetapan ini tidak mengubah nama, urutan, tujuan, dependency, atau
+     acceptance gate Fase 0–30 yang telah ditetapkan.
+   - Tidak boleh menyatakan seluruh Fase 0–30 terpenuhi tanpa bukti
+     penerimaan setiap fase.
+   - Jika dokumen lain atau redaksi lama bertentangan, ketetapan terbaru
+     ini yang berlaku dan dokumen terkait harus diselaraskan.
+
+
+PEMBARUAN STATUS ECEP-S4 — PR #20 (2026-12-14)
+------------------------------------------------
+- PR #20 — ECEP-S4 Evidence Registry and Verification telah di-merge ke
+  main pada merge commit 0de43601c2fab15755ece95fdc32a0a324e30edb.
+- Head PR yang digabung: 498b217497bd3ce801d4d0904c43ee3abec17d50.
+- Workspace Validation run #271 (49239288387) pada exact head PR: success,
+  seluruh empat job selesai, termasuk frozen dependency install, Prisma
+  migrations, TypeScript, backend tests, workspace build, Android unit
+  tests, debug APK, dan publikasi dependency lockfile.
+- ECEP-S0 Inventory Reproduction run #99 (49239288297) pada exact head PR:
+  success.
+- PR merge dan CI sukses tidak sama dengan acceptance program. ECEP-S4
+  tetap menunggu review/penerimaan eksplisit pemilik proyek; jangan
+  menyatakan S4 accepted hanya berdasarkan merge atau CI.
+- Fase produk aktif tetap Fase 1 — SmartMock Engine v1. Roadmap resmi
+  tetap 31 fase (Fase 0–30); tidak ada perubahan urutan atau gate.
+
+
+PENERIMAAN EKSPLISIT PEMILIK PROYEK — ECEP-S4 (2026-12-14)
+-----------------------------------------------------------
+Pemilik proyek secara eksplisit menyatakan ECEP-S4 valid dan menerima hasil
+implementasinya, lalu mengizinkan pekerjaan dilanjutkan ke tahap berikutnya.
+Dengan keputusan ini ECEP-S4 berstatus ACCEPTED. Penerimaan ini merupakan
+keputusan pemilik proyek; tidak mengubah fakta bahwa bukti CI PR #20 berlaku
+pada exact head PR yang tercatat, bukan otomatis pada setiap commit main.
+ECEP-S5 — Quality and Security Gate menjadi tahap ECEP berikutnya. Fase
+produk aktif tetap Fase 1 — SmartMock Engine v1; urutan dan acceptance gate
+31 fase resmi tidak berubah.
+
+
+
+ECEP-S5 — HASIL VALIDASI DAN PENERIMAAN (2026-12-14)
+------------------------------------------------------
+ECEP-S5 Quality and Security Gate telah IMPLEMENTED, TESTED, dan VALIDATED
+pada exact implementation head bc740d9f1eeaf1fdb314e9900e52264a5d449f02.
+Workflow ECEP-S5 run 49248162045 dan Workspace Validation run 49248161964
+pada exact implementation head berhasil; ECEP-S0 Inventory Reproduction run
+49248161938 juga SUCCESS. Bukti mencakup frozen install, audit dependency,
+Prisma/migrations, TypeScript, backend tests, workspace build, Android unit
+tests/debug APK, full-history Gitleaks, dan CI container-boundary checks.
+Pemilik proyek secara eksplisit menerima ECEP-S5 pada 2026-12-14. Catatan
+penerimaan terdapat pada PR #21; PR tersebut telah di-merge ke main pada
+commit 89cf8e94d0db531833d7f6b6d04a2720ba8667d1. Head dokumentasi penerimaan
+PR adalah 963f50a58005d8834133b040852bc2d46805bc11.
+Batas penting: uji sandbox membuktikan containment runner CI, bukan integrasi
+runtime eksekusi pengguna ENCEP. Integrasi tersebut tetap berada dalam scope
+ECEP-S6. Penerimaan S5 tidak mengubah fase produk aktif, yaitu Fase 1 —
+SmartMock Engine v1, atau roadmap resmi 31 fase (Fase 0–30).
+
+ADDENDUM WAJIB — WORK BREAKDOWN TERPERINCI FASE 0–30
+======================================================================
+Tanggal: 2026-12-15
+Status: PEDOMAN DEKOMPOSISI PEKERJAAN; BUKAN PERUBAHAN FASE ATAU ACCEPTANCE GATE
+
+TUJUAN DAN KEKUATAN DOKUMEN
+--------------------------
+Addendum ini menetapkan work breakdown terperinci agar seluruh pekerjaan
+ENCEP tetap berada pada jalur roadmap. Addendum ini melengkapi, bukan
+menggantikan, nama fase, tujuan resmi, dependency, urutan, dan acceptance
+gate yang sudah ditetapkan pada bagian roadmap sebelumnya.
+
+Ketentuan:
+1. Nama dan urutan Fase 0–30 tetap persis seperti grafik roadmap resmi.
+2. Daftar tugas di bawah adalah cakupan kerja minimum untuk perencanaan,
+   audit gap, implementasi, integrasi, dan pengujian. Daftar ini bukan izin
+   untuk mengerjakan semua fase sekaligus.
+3. Hanya fase aktif yang boleh menjadi fokus implementasi utama. Pekerjaan
+   fase berikutnya hanya boleh dilakukan jika merupakan dependency/prasyarat
+   langsung yang sudah diizinkan; selebihnya dicatat sebagai backlog.
+4. Acceptance gate resmi pada definisi fase dan ketetapan roadmap tetap
+   mengikat. Addendum ini tidak menurunkan, mengganti, atau menyatakan
+   acceptance gate baru telah terpenuhi.
+5. Setiap task harus memiliki hubungan eksplisit dengan tujuan fase, modul
+   terdampak, dependency, risiko, test, dan bukti. Task tanpa hubungan
+   langsung dengan fase aktif tidak boleh dikerjakan sebagai scope aktif.
+6. Untuk setiap task, laporkan status PLANNED, IN PROGRESS, IMPLEMENTED,
+   TESTED, VALIDATED, atau ACCEPTED secara terpisah. ACCEPTED hanya setelah
+   keputusan eksplisit pemilik proyek dan bukti yang sesuai.
+7. Build/CI sukses, kode yang sudah ada, PR merged, atau dokumentasi saja
+   tidak otomatis berarti fase diterima.
+8. Merge, release, deploy, produksi, biaya, signing/secret, migrasi produksi,
+   dan tindakan eksternal berisiko tetap memerlukan persetujuan eksplisit.
+
+FORMAT WAJIB WORK ITEM
+----------------------
+Setiap task yang diturunkan dari daftar fase harus mencatat:
+- ID task dan fase resmi;
+- tujuan serta hubungan ke milestone/acceptance gate resmi;
+- kondisi awal dan gap yang dibuktikan;
+- komponen/file/API/data yang terdampak;
+- dependency dan asumsi;
+- rencana implementasi yang terukur;
+- unit/integration/regression/E2E/security tests yang relevan;
+- bukti: diff, hasil test, CI, artifact, commit SHA, dan review;
+- risiko, blocker, dan keputusan yang diperlukan;
+- status implementasi, pengujian, validasi, dan acceptance secara terpisah.
+
+WORK BREAKDOWN PER FASE
+-----------------------
+
+FASE 0 — REPOSITORY STABILIZATION & AUDIT
+Tujuan: baseline repository dan aplikasi yang stabil serta dapat direproduksi.
+- Inventarisasi monorepo, aplikasi, package, service, bahasa, framework,
+  dependency, build system, test system, CI, dan konfigurasi runtime.
+- Petakan entry point, modul, API, skema data, alur startup, dan dependency.
+- Verifikasi instalasi dependency yang reproducible dan lockfile konsisten.
+- Verifikasi build dan test baseline per target aplikasi yang benar-benar ada.
+- Audit konfigurasi environment, secret, permission, dan data persistence.
+- Catat bug/blocker aktual, kompatibilitas, modul usang, dan technical debt.
+- Standardisasi identitas repository/aplikasi tanpa memutus kompatibilitas.
+- Sediakan dokumentasi arsitektur, hasil audit, dan bukti verifikasi perangkat.
+- Jangan menambah fitur produk yang tidak diperlukan untuk stabilisasi.
+
+FASE 1 — SMARTMOCK ENGINE V1
+Tujuan: simulasi routing specialist deterministik untuk pengujian.
+- Inventarisasi specialist, role, batas jumlah, prioritas, dan aturan routing.
+- Definisikan input/output contract dan perilaku untuk input kosong/tidak valid.
+- Implementasikan routing deterministik dan normalisasi limit.
+- Tetapkan aturan pengecualian/inclusion specialist sesuai kontrak resmi.
+- Buat shared fixtures dan parser yang digunakan lintas platform.
+- Integrasikan fixture ke Android dan Orchestrator.
+- Uji determinisme, ID, limit, urutan, edge case, dan parity routing.
+- Tegaskan label simulasi; jangan mengklaim output sebagai eksekusi AI/tool nyata.
+- Dokumentasikan batas parity yang belum mencakup event/cancellation/execution.
+
+FASE 2 — SMART INTELLIGENCE CORE V2
+Tujuan: pemahaman intent, konteks, dan tindak lanjut secara konsisten.
+- Audit baseline aktual, kontrak, call path Android/Orchestrator, dan test gap.
+- Definisikan typed intent, confidence/ambiguity, evidence, dan context provenance.
+- Klasifikasikan pertanyaan, instruksi, persetujuan, penolakan, dan follow-up.
+- Tangani jawaban pendek, input acak, instruksi kurang lengkap, dan konteks hilang.
+- Gunakan hanya konteks percakapan yang tersedia dan tepercaya.
+- Minta klarifikasi jika maksud atau parameter penting belum cukup jelas.
+- Integrasikan shared contract ke Android, Web, dan Orchestrator yang relevan.
+- Cegah stale intelligence state antar pesan, sesi, dan conversation.
+- Buat fixtures, unit, integration, regression, dan cross-platform tests.
+- Uji skenario nyata di Android/Web dan catat mismatch serta batasan.
+- Jangan menjalankan tool atau aksi eksternal hanya dari klasifikasi intent.
+
+FASE 3 — CREATOR IDENTITY & CRITICAL SECURITY
+Tujuan: identitas Creator, autentikasi, session, dan otorisasi yang aman.
+- Definisikan Creator identity, account lifecycle, dan ownership model.
+- Implementasikan GitHub OAuth dengan PKCE dan validasi callback/state.
+- Implementasikan WebAuthn/passkey memakai library kriptografi tepercaya.
+- Amankan session cookie, expiry, rotation, logout, revocation, dan CSRF.
+- Terapkan authorization server-side pada API, resource, dan WebSocket.
+- Terapkan isolasi data antar-Creator dan pemeriksaan ownership.
+- Lindungi secret, token, callback URL, origin, dan konfigurasi deployment.
+- Tambahkan step-up authentication untuk tindakan sensitif sesuai kebijakan.
+- Uji akses anonim, cross-Creator, replay, invalid state, expiry, dan revocation.
+- Verifikasi HTTPS, origin/RP ID, reverse proxy, dan konfigurasi produksi.
+
+FASE 4 — CREATOR INTELLIGENCE & GOAL ENGINE
+Tujuan: mengubah tujuan Creator menjadi task yang dapat dilacak.
+- Definisikan model Goal, Task, status, prioritas, dan ownership.
+- Implementasikan create/read/update/cancel task dengan authorization.
+- Pecah goal menjadi milestone dan subtasks dengan kriteria selesai.
+- Modelkan dependency, urutan, blocking, dan conflict antar-task.
+- Buat prioritization dan scheduling yang dapat dijelaskan.
+- Simpan progress, hasil, error, retry, dan cancellation.
+- Hubungkan Goal Engine ke percakapan, agent, dan dashboard.
+- Buat progress reporting dan pemulihan task yang gagal.
+- Uji dependency graph, concurrency, ownership, idempotency, dan state transition.
+
+FASE 5 — GENERAL INTELLIGENCE & MULTIDISCIPLINARY REASONING
+Tujuan: penalaran lintas domain berbasis bukti dan ketidakpastian.
+- Definisikan reasoning/task contract, konteks, asumsi, dan batas kemampuan.
+- Klasifikasikan domain dan tentukan kebutuhan specialist.
+- Pecah masalah kompleks menjadi submasalah yang dapat diverifikasi.
+- Gabungkan hasil lintas bidang dengan provenance.
+- Bedakan fakta, asumsi, estimasi, opini, dan kesimpulan.
+- Deteksi kontradiksi, informasi kurang, dan ketidakpastian.
+- Buat evaluator konsistensi, relevansi, dan kelengkapan jawaban.
+- Hubungkan reasoning dengan Goal Engine dan Knowledge Infrastructure.
+- Uji multi-step tasks, adversarial input, ambiguity, dan reproducibility.
+
+FASE 6 — KNOWLEDGE & RESEARCH INFRASTRUCTURE
+Tujuan: ingestion, indexing, retrieval, dan provenance pengetahuan.
+- Definisikan document/source registry, ownership, metadata, dan lifecycle.
+- Implementasikan ingestion dan extraction untuk format yang didukung.
+- Buat chunking, normalization, deduplication, dan metadata enrichment.
+- Implementasikan lexical dan semantic/vector indexing sesuai arsitektur.
+- Buat retrieval API dengan filter akses Creator dan source provenance.
+- Catat versi sumber, waktu ingestion, freshness, dan status indexing.
+- Tangani update, deletion, re-index, invalidation, dan ingestion failure.
+- Evaluasi precision/recall, relevansi, citation grounding, dan data isolation.
+- Uji file rusak, ukuran besar, prompt injection dalam dokumen, dan akses ilegal.
+
+FASE 7 — UNIVERSAL PLATFORM INTEGRATION HUB
+Tujuan: konektor eksternal modular dengan scope dan credential terkontrol.
+- Definisikan connector registry, manifest, schema, dan lifecycle.
+- Buat OAuth authorization, scope consent, callback, refresh, dan revocation.
+- Simpan credential melalui secret storage; hindari secret di client/log.
+- Buat API adapter, webhook receiver, signature verification, dan event mapping.
+- Terapkan rate limit, timeout, retry/backoff, idempotency, dan circuit breaking.
+- Catat audit event, koneksi, health, dan error tanpa membocorkan credential.
+- Integrasikan platform sesuai kebutuhan roadmap dan izin pengguna.
+- Sediakan connector disable/disconnect dan penghapusan credential.
+- Uji token expired, scope terbatas, replay webhook, provider outage, dan tenant isolation.
+
+FASE 8 — OPPORTUNITY & REVENUE INTELLIGENCE
+Tujuan: identifikasi peluang dan analisis kelayakan bisnis.
+- Definisikan sumber data, freshness, kualitas, dan batas penggunaannya.
+- Kumpulkan kebutuhan, masalah pelanggan, tren, dan alternatif pasar.
+- Segmentasikan pasar dan kelompok pengguna.
+- Susun hipotesis peluang produk/jasa dan proposisi nilai.
+- Analisis kompetitor dan substitusi dengan sumber yang dapat ditelusuri.
+- Estimasikan biaya, pendapatan, margin, dan asumsi utama.
+- Buat risk/feasibility assessment dan opportunity scoring yang transparan.
+- Uji konsistensi kalkulasi dan tandai data yang belum terverifikasi.
+
+FASE 9 — PRODUCT & SERVICE FACTORY
+Tujuan: alur terstruktur dari spesifikasi hingga artefak produk.
+- Buat product brief, requirement, acceptance criteria, dan scope.
+- Hasilkan spesifikasi fungsional/nonfungsional dan arsitektur awal.
+- Buat template project, scaffold, dan standar repository.
+- Hubungkan UI/UX planning, API/data design, dan implementation planning.
+- Integrasikan code generation/editing hanya pada workspace yang diizinkan.
+- Jalankan test, lint, typecheck, build, dependency, dan security checks.
+- Kelola version, changelog, artifacts, dan provenance.
+- Verifikasi hasil build/run pada target yang dinyatakan.
+- Jangan merge, release, atau deploy tanpa persetujuan.
+
+FASE 10 — MARKETING & CUSTOMER INTELLIGENCE
+Tujuan: pengelolaan insight pelanggan dan evaluasi pemasaran.
+- Definisikan customer profile, consent, segmentation, dan data retention.
+- Integrasikan sumber feedback/engagement yang diizinkan.
+- Buat campaign, channel, content, dan calendar planning.
+- Hubungkan konten ke segment, objective, dan campaign.
+- Buat analytics engagement, conversion, dan performance.
+- Kelola feedback, sentiment, dan issue classification secara proporsional.
+- Sediakan reporting dengan sumber dan batas representativitas data.
+- Uji akses data pelanggan, consent, retention, dan akurasi metrik.
+
+FASE 11 — BUSINESS AUTOMATION ENGINE
+Tujuan: workflow automation yang terukur dan dapat dihentikan.
+- Definisikan workflow, trigger, event, condition, branch, dan action schema.
+- Buat workflow editor/definition dan versioning.
+- Implementasikan scheduler, queue, worker, dan execution state.
+- Terapkan idempotency, timeout, retry/backoff, dead-letter, dan recovery.
+- Buat approval step untuk tindakan yang berdampak eksternal/sensitif.
+- Sediakan pause, cancel, replay terkontrol, dan emergency stop.
+- Catat input/output, actor, waktu, hasil, dan audit trail.
+- Uji concurrency, duplicate event, partial failure, dan permission boundary.
+
+FASE 12 — BUSINESS FINANCIAL ANALYTICS
+Tujuan: laporan keuangan operasional yang konsisten dan dapat direkonsiliasi.
+- Definisikan chart/category, currency, timezone, dan period convention.
+- Implementasikan transaksi pemasukan/pengeluaran dan sumber data.
+- Buat import, validation, deduplication, dan reconciliation.
+- Hitung cash flow, budget, revenue, cost, margin, dan ringkasan periode.
+- Buat forecast dengan asumsi dan interval ketidakpastian yang jelas.
+- Sediakan dashboard, export, dan audit perubahan.
+- Uji rounding, currency conversion, missing/duplicate transaction, dan totals.
+- Batasi akses dan lindungi data finansial Creator.
+
+FASE 13 — AUTONOMOUS BUSINESS MANAGER
+Tujuan: koordinasi operasi bisnis dengan batas otorisasi yang tegas.
+- Satukan status goal, workflow, produk, pelanggan, dan finansial.
+- Buat operational state model dan business task orchestration.
+- Deteksi exception, keterlambatan, dan penyimpangan KPI.
+- Hasilkan rekomendasi dengan alasan, bukti, dan dampak.
+- Bedakan rekomendasi, simulasi, dan tindakan yang benar-benar dijalankan.
+- Terapkan approval untuk transaksi/perubahan eksternal dan keputusan berdampak.
+- Sediakan monitoring, audit trail, rollback/compensation bila memungkinkan.
+- Uji least privilege, approval bypass, failure recovery, dan tenant isolation.
+
+FASE 14 — PERFORMANCE & GROWTH LEARNING
+Tujuan: evaluasi performa dan peningkatan berbasis eksperimen.
+- Definisikan KPI, metric owner, formula, baseline, dan sumber.
+- Kumpulkan hasil aktual dan bandingkan dengan target.
+- Buat trend, cohort, funnel, dan bottleneck analysis sesuai data tersedia.
+- Rancang eksperimen dengan hipotesis dan success criteria.
+- Catat perubahan, periode, hasil, confounder, dan keterbatasan.
+- Hasilkan rekomendasi yang dapat diuji dan diukur.
+- Buat regression checks untuk definisi metrik dan kualitas data.
+
+FASE 15 — MARKET DATA INFRASTRUCTURE
+Tujuan: data pasar tervalidasi, konsisten, dan memiliki provenance.
+- Definisikan provider, instrument, exchange, timezone, dan calendar.
+- Implementasikan ingestion batch/stream sesuai sumber yang tersedia.
+- Normalisasi schema, timestamp, currency, symbol, dan corporate actions.
+- Simpan historical data dan metadata lisensi/penggunaan.
+- Validasi completeness, freshness, duplicates, outliers, dan gaps.
+- Tangani provider outage, rate limit, retry, dan source failover.
+- Buat data quality dashboard dan reproducible dataset snapshot.
+- Uji konsistensi lintas provider dan batas keterlambatan data.
+
+FASE 16 — STOCK INTELLIGENCE
+Tujuan: analisis informasi saham berdasarkan data yang tervalidasi.
+- Buat instrument lookup, watchlist, dan company profile.
+- Sajikan harga/historis dengan timestamp dan sumber.
+- Implementasikan indikator teknikal dengan formula teruji.
+- Sajikan metrik fundamental beserta periode dan provenance.
+- Buat screener/filter dan perbandingan instrumen.
+- Hubungkan berita/pengumuman dengan sumber dan waktu publikasi.
+- Tampilkan keterlambatan, missing data, dan keterbatasan analisis.
+- Uji formula, split/dividend adjustment, timezone, dan data gaps.
+
+FASE 17 — CRYPTO INTELLIGENCE
+Tujuan: analisis data aset kripto dengan kualitas sumber dan risiko yang jelas.
+- Buat asset/market registry dan symbol mapping.
+- Integrasikan data harga, volume, market cap, dan historis.
+- Normalisasi exchange, pair, timestamp, dan currency.
+- Buat trend, volatility, liquidity, dan market comparison analytics.
+- Validasi outlier, wash-volume indicators bila datanya tersedia, dan provider gaps.
+- Tampilkan sumber, freshness, dan perbedaan antar-exchange.
+- Uji precision, data mapping, dan kegagalan provider.
+
+FASE 18 — RISK INTELLIGENCE
+Tujuan: pengukuran risiko dan skenario dengan asumsi transparan.
+- Definisikan risk metrics, model, parameter, dan batas penggunaan.
+- Implementasikan volatility, drawdown, exposure, dan concentration analysis.
+- Buat correlation/covariance dengan periode dan metode eksplisit.
+- Sediakan scenario analysis dan stress testing.
+- Evaluasi missing data, outlier, regime changes, dan model limitations.
+- Tampilkan asumsi, sensitivitas, dan ketidakpastian.
+- Uji formula, reproducibility, dan robustness pada dataset berbeda.
+
+FASE 19 — BACKTESTING & PAPER TRADING
+Tujuan: simulasi strategi tanpa mengirim transaksi uang sungguhan.
+- Definisikan strategy interface, portfolio state, dan event model.
+- Implementasikan historical simulation dengan timestamp yang benar.
+- Modelkan fee, spread, slippage, latency, dan execution assumptions.
+- Cegah look-ahead bias, survivorship bias, dan data leakage.
+- Buat paper ledger dan simulasi order/fill tanpa broker execution.
+- Hitung return, drawdown, exposure, turnover, dan benchmark comparison.
+- Pisahkan in-sample/out-of-sample dan walk-forward evaluation.
+- Uji deterministic replay dan rekonsiliasi hasil.
+- Tidak menghubungkan live trading tanpa scope dan otorisasi terpisah.
+
+FASE 20 — MARKET LEARNING ENGINE
+Tujuan: mengukur kualitas prediksi dan mendeteksi degradasi model.
+- Buat model/strategy registry dan versioned evaluation dataset.
+- Simpan prediction, timestamp, input provenance, dan outcome aktual.
+- Hitung prediction error dan calibration metrics yang sesuai.
+- Deteksi drift, data quality degradation, dan perubahan distribusi.
+- Buat benchmark, regression suite, dan model comparison.
+- Catat keputusan perubahan model dan alasan berbasis bukti.
+- Uji leakage, reproducibility, delayed labels, dan false alarms.
+
+FASE 21 — CENTRAL EXECUTIVE ASSISTANT
+Tujuan: satu orchestrator percakapan untuk mengoordinasikan kapabilitas ENCEP.
+- Definisikan central assistant state, request lifecycle, dan response contract.
+- Hubungkan intent/context dengan Goal Engine, specialist, knowledge, dan tools.
+- Buat routing, delegation, synthesis, dan clarification.
+- Tampilkan progress, status task, hasil, dan error secara jujur.
+- Terapkan permission checks sebelum pemanggilan tool.
+- Tangani timeout, cancellation, partial result, dan provider failure.
+- Uji end-to-end conversation, context isolation, dan duplicate request.
+
+FASE 22 — MULTI-AGENT COLLABORATION
+Tujuan: kerja multi-agent terkoordinasi dan dapat diverifikasi.
+- Buat agent registry, role, capability, dan version.
+- Definisikan task contract, input/output schema, dan resource budget.
+- Buat assignment, scheduling, handoff, dan shared task state.
+- Terapkan least privilege per agent dan pembatasan tool.
+- Buat reviewer independen, conflict detection, dan resolution.
+- Catat provenance, hasil, token/resource use, dan error.
+- Cegah agent menyetujui atau menaikkan permission dirinya sendiri.
+- Uji determinism yang relevan, deadlock, duplicate work, dan isolation.
+
+FASE 23 — PERSISTENT MEMORY SYSTEM
+Tujuan: memori jangka panjang dengan privasi, kontrol, dan provenance.
+- Definisikan jenis memori, owner, source, confidence, dan retention.
+- Implementasikan store, update, retrieval, summarization, dan versioning.
+- Pisahkan memory scope pengguna, proyek, dan sistem.
+- Terapkan access control, correction, deletion, export, dan retention policy.
+- Cegah prompt injection/data tidak tepercaya menjadi instruksi.
+- Tampilkan provenance dan freshness pada memory retrieval.
+- Uji cross-user leakage, stale memory, deletion lifecycle, dan retrieval quality.
+
+FASE 24 — AI PROVIDER INFRASTRUCTURE
+Tujuan: provider/model abstraction dan reliability.
+- Definisikan provider/model registry dan capability metadata.
+- Buat adapter contract untuk request, response, streaming, dan error.
+- Integrasikan provider yang disetujui dengan secret handling aman.
+- Buat model selection/fallback berdasarkan capability, availability, dan policy.
+- Terapkan timeout, retry, cancellation, rate limit, dan budget controls.
+- Ukur latency, error rate, token usage, dan biaya.
+- Uji schema compatibility, provider outage, streaming interruption, dan fallback.
+- Hindari logging prompt/secret/sensitive data yang tidak diperlukan.
+
+FASE 25 — FREE & LOW-COST RUNTIME
+Tujuan: runtime hemat biaya, modular, dan dapat dipindahkan.
+- Petakan komponen frontend, API/orchestrator, database, cache, queue, worker,
+  storage, dan execution runtime.
+- Evaluasi opsi gratis/low-cost beserta kuota, cold start, batas CPU/RAM,
+  storage, egress, dan kebijakan penggunaan.
+- Pisahkan konfigurasi local, preview, staging, dan production.
+- Optimalkan resource, autosuspend, caching, batching, dan job scheduling.
+- Buat usage/cost monitoring dan budget alerts.
+- Rancang fallback/migrasi jika kuota gratis berubah atau habis.
+- Verifikasi backup, restore, portability, dan vendor lock-in.
+- Jangan membuat resource berbayar atau mengubah produksi tanpa persetujuan.
+
+FASE 26 — ADVANCED SECURITY HARDENING
+Tujuan: hardening end-to-end untuk aplikasi dan runtime.
+- Lakukan threat modeling dan asset/trust-boundary inventory.
+- Audit authentication, authorization, tenant isolation, dan session lifecycle.
+- Terapkan secret handling, rotation, redaction, dan no-secret-by-default.
+- Terapkan input validation, output encoding, rate limit, dan abuse controls.
+- Isolasi filesystem, process, network, dan runtime execution.
+- Terapkan resource limits, timeout, cancellation, cleanup, dan audit.
+- Lakukan dependency, supply-chain, container, dan configuration scanning.
+- Uji privilege escalation, data leakage, sandbox escape boundary, dan SSRF.
+- Siapkan incident response, backup, recovery, dan security regression tests.
+
+FASE 27 — TOOL & SKILL ECOSYSTEM
+Tujuan: katalog tools/skills dan eksekusi terotorisasi termasuk perangkat.
+- Definisikan tool/skill manifest, schema, version, capability, dan owner.
+- Buat discovery, registry, installation/enablement, dan lifecycle.
+- Terapkan permission per tool, scope, user consent, dan audit trail.
+- Buat uniform execution contract, result/error normalization, timeout,
+  cancellation, dan idempotency.
+- Integrasikan terminal/shell, filesystem, Git/GitHub, test runner, compiler,
+  build tools, logs, dan artifact handling yang benar-benar tersedia.
+- Hubungkan tool execution ke Execution Broker dan runtime terisolasi.
+- Implementasikan Local Android Runtime sesuai batas sandbox dan Android API.
+- Sediakan integrasi pembukaan aplikasi dan UI interaction yang diizinkan,
+  dengan permission transparan, kontrol pengguna, dan emergency stop.
+- Terapkan konfirmasi untuk tindakan sensitif/berdampak eksternal; jangan
+  membaca atau menyimpan kredensial rahasia pengguna melalui UI automation.
+- Uji permission denial, revocation, cancellation, timeout, auditability,
+  dan kegagalan runtime tanpa merusak runtime lain.
+
+FASE 28 — VOICE INTELLIGENCE
+Tujuan: interaksi suara dua arah dengan kontrol privasi.
+- Definisikan audio session dan permission lifecycle.
+- Integrasikan speech-to-text dan text-to-speech provider/engine.
+- Buat streaming audio input/output dan buffering.
+- Implementasikan voice activity detection dan turn-taking.
+- Tangani interruption, barge-in, silence, timeout, dan reconnect.
+- Dukung bahasa, locale, dan pengaturan suara yang disepakati.
+- Sediakan indikator mikrofon, recording state, dan kontrol stop.
+- Uji akurasi, latency, noise, interruption, dan permission revocation.
+
+FASE 29 — ADVANCED CREATOR INTERFACE
+Tujuan: antarmuka terpadu untuk fitur ENCEP yang telah tersedia.
+- Tetapkan information architecture dan navigation.
+- Bangun chat, project, goal/task, agent, knowledge, dan tool views.
+- Bangun file/workspace/terminal dan execution progress views sesuai izin.
+- Sediakan memory, connector, permission, dan account settings.
+- Sediakan notification, error, loading, empty, dan recovery states.
+- Pastikan responsive behavior, accessibility, localization, dan design system.
+- Integrasikan status backend secara nyata; jangan menampilkan kemampuan palsu.
+- Uji Android dan web pada ukuran layar/perangkat yang didukung.
+
+FASE 30 — PROACTIVE INTELLIGENCE & PRODUCTION READINESS
+Tujuan: verifikasi kesiapan produksi dan operasi berkelanjutan.
+- Buat proactive event/task detection dengan opt-in, policy, dan kontrol.
+- Implementasikan scheduler, reminder, dan notification lifecycle.
+- Sediakan health checks, metrics, structured logs, tracing, dan alerting.
+- Jalankan load, stress, soak, reliability, dan recovery tests.
+- Verifikasi security, privacy, authorization, dan data isolation end-to-end.
+- Uji backup/restore, disaster recovery, migration, dan rollback plan.
+- Verifikasi deployment, HTTPS, domain, secrets, database, cache, dan runtime.
+- Sediakan runbook, incident response, maintenance, dan release procedure.
+- Jalankan full end-to-end acceptance untuk seluruh alur produk.
+- Tutup hanya setelah seluruh acceptance gate Fase 0–30 dipenuhi dan
+  penerimaan tiap fase dapat diverifikasi.
+
+ATURAN DEPENDENCY DAN ANTI-DEVIASI
+----------------------------------
+- Jalankan fase secara berurutan sesuai roadmap; dependency boleh dikerjakan
+  lebih dahulu hanya jika diperlukan untuk acceptance fase aktif dan tidak
+  melanggar urutan/otorisasi.
+- Fase aktif saat ini harus selalu dibaca dari bagian STATUS ROADMAP terbaru,
+  bukan ditentukan dari addendum ini.
+- Untuk Fase 2 yang aktif pada snapshot 2026-12-15, prioritasnya adalah audit
+  baseline Smart Intelligence, kontrak, integrasi Android/Orchestrator,
+  gap tests, dan acceptance checks Fase 2. Fitur fase lain bukan scope aktif
+  kecuali dependency langsung yang dibuktikan dan diizinkan.
+- Pekerjaan lintas fase ECEP harus dipetakan ke fase resmi dan tidak boleh
+  menjadi alasan mengerjakan fitur masa depan lebih awal.
+- Jika suatu pekerjaan tidak cocok dengan task fase aktif, masukkan ke backlog
+  dengan alasan, dependency, dan fase target; jangan mengerjakannya diam-diam.
+- Jangan mengubah nama/urutan fase, status penerimaan, dependency, atau
+  acceptance gate melalui daftar task ini.
+- Jika rincian ini bertentangan dengan definisi fase/acceptance gate yang lebih
+  spesifik di bagian roadmap lain, definisi resmi fase dan ketetapan terbaru
+  yang berlaku; catat konflik dan minta keputusan sebelum perubahan scope.
+- Setiap perubahan pada roadmap ini harus melalui review diff dan pencatatan
+  alasan. Perubahan arah, scope, dependency, acceptance gate, atau fase aktif
+  memerlukan persetujuan eksplisit pemilik proyek.
+
+
+KOREKSI OPERASIONAL WAJIB — REKONSILIASI STATUS SEBELUM FASE 3
+================================================================
+Tanggal: 2026-12-15
+Basis pemeriksaan: main b0d38072515368b98514023b6035b28cca8d3ea4
+
+Status penerimaan yang berlaku:
+- Fase 0: DITERIMA.
+- Fase 1 — SmartMock Engine v1: DITERIMA PEMILIK PROYEK pada 2026-12-15.
+- Fase 2 — Smart Intelligence Core v2: DITERIMA PEMILIK PROYEK pada 2026-12-15,
+  berdasarkan PR #61 dan 13 acceptance criteria yang telah diverifikasi.
+- Fase 3 — Creator Identity & Critical Security: BELUM DIMULAI dan BELUM
+  DIAKTIFKAN. Aktivasi fase ini menunggu instruksi eksplisit pemilik proyek.
+
+Koreksi terhadap snapshot lama:
+- Baris/snapshot yang menyebut Fase 1 atau Fase 2 sebagai fase aktif setelah
+  penerimaan Fase 2 adalah catatan historis dan tidak boleh dipakai sebagai
+  status operasional terkini.
+- Fase 2 tetap berstatus diterima; penerimaan tersebut tidak boleh dibatalkan
+  atau ditafsirkan ulang hanya karena ada pekerjaan lanjutan.
+- Sampai pemilik proyek mengaktifkan Fase 3, jangan memulai implementasi
+  fitur Fase 3 atau mengubah acceptance gate-nya.
+- Pekerjaan pemeliharaan dan penyelesaian blocker yang sudah ada boleh
+  dilakukan hanya jika tidak mengubah hasil fase yang diterima dan tidak
+  memerlukan keputusan/otorisasi tambahan.
+
+Pemisahan status program:
+- ECEP-S5 telah diterima dan PR #21 telah di-merge ke main.
+- ECEP-S6 pada PR #25 merupakan pekerjaan engineering lintas fase yang
+  belum lengkap dan belum diterima. Statusnya tidak mengubah status fase
+  produk dan tidak boleh digunakan untuk menyatakan Fase 3 telah dimulai.
+- PR #50 belum merge dan tidak menjadi bukti bahwa perubahan Cloudflare
+  pada main gagal. Main pada basis pemeriksaan ini memiliki Workers Build
+  SUCCESS; perubahan PR #50 harus dibandingkan terhadap main terkini sebelum
+  diputuskan perlu, usang, atau dapat ditutup.
+- Build/CI sukses tidak membuktikan APK telah diuji ulang pada perangkat
+  fisik, dan tidak membuktikan deployment produksi telah tervalidasi.
+
+Aturan status:
+Bagian ini adalah koreksi operasional terbaru dan mengesampingkan snapshot
+fase aktif yang lebih lama jika bertentangan. Riwayat penerimaan dan bukti
+historis tetap dipertahankan apa adanya.
+
+
+
+KOREKSI OPERASIONAL DAN OTORISASI PEMILIK — DW ROADMAP EXECUTION
+================================================================
+Tanggal: 2026-12-20
+Dasar: instruksi eksplisit pemilik proyek untuk melanjutkan setiap fase
+roadmap yang belum selesai dan memberi DW izin merge jika seluruh hasil
+validasi yang diwajibkan lulus.
+
+STATUS EKSEKUSI
+--------------
+- Fase 0 — Repository Stabilization & Audit: DITERIMA.
+- Fase 1 — SmartMock Engine v1: DITERIMA.
+- Fase 2 — Smart Intelligence Core v2: DITERIMA.
+- Fase 3 — Creator Identity & Critical Security: AKTIF; belum diterima.
+- Fase 4–30: DIOTORISASI UNTUK DIKERJAKAN BERURUTAN setelah fase sebelumnya
+  memperoleh penerimaan eksplisit pemilik proyek.
+- Hanya fase paling awal yang belum diterima yang boleh menjadi fokus
+  implementasi utama. Fase berikutnya tetap menunggu acceptance fase sebelumnya.
+
+OTORISASI DW
+------------
+1. Deterministic Worker (DW) wajib membaca daftar resmi Fase 0–30 dan
+   WORK BREAKDOWN PER FASE dari ROADMAP.txt sebelum memilih pekerjaan.
+2. DW memilih satu work item yang belum tercatat merged dari fase paling awal
+   yang telah diotorisasi dan belum diterima.
+3. DW memberikan work item terpilih kepada coding worker terpisah untuk
+   implementasi yang memerlukan generasi kode. DW sendiri tetap deterministik,
+   tanpa kredensial AI, dan hanya menerapkan patch deterministik yang telah
+   didaftarkan secara eksplisit.
+4. Task yang telah merged dicatat dengan ID stabil dalam engineering memory
+   agar tidak dikerjakan berulang.
+5. DW diizinkan menandai PR miliknya ready dan melakukan squash merge hanya
+   setelah exact PR head terverifikasi, seluruh check wajib tersedia dan
+   SUCCESS, tidak ada check gagal/pending, branch mergeable, dan PR bukan Draft.
+6. Kegagalan test, security gate, independent review, atau ketidakcocokan
+   exact head wajib memblokir merge.
+7. Merge, CI hijau, atau seluruh work item fase yang merged bukan penerimaan
+   fase. Status ACCEPTED hanya boleh dicatat setelah penerimaan eksplisit
+   pemilik proyek.
+8. DW tidak boleh melompati dependency, mengubah nama/urutan fase, mengubah
+   acceptance gate, melakukan deployment produksi, mengaktifkan layanan berbayar,
+   mengubah nilai secret/kredensial, atau melewati approval gate lain.
+
+OTORISASI SCOPE KEAMANAN
+------------------------
+Pemilik proyek mengotorisasi implementasi source-code yang diperlukan untuk
+work item keamanan roadmap, khususnya Fase 3 dan Fase 26, dengan batas:
+- perubahan harus langsung terkait work item fase yang ditugaskan DW;
+- pertahankan atau perkuat perilaku fail-closed; jangan melemahkan kontrol;
+- gunakan library keamanan tepercaya yang sudah tersedia;
+- sertakan regression test positif dan negatif, termasuk anonymous,
+  unauthorized, cross-Creator/ownership, expiry, dan revocation sesuai konteks;
+- perubahan nilai secret, rotasi kredensial, primitive kriptografi,
+  dependency manifest/lockfile, environment file, CI policy, infrastruktur
+  produksi, signing, dan deployment tetap dikecualikan dari otorisasi ini;
+- independent engineering review dan seluruh quality/security gate tetap wajib.
+
+PEMISAHAN DW DAN CODING WORKER
+------------------------------
+DW adalah scheduler dan executor deterministik: membaca roadmap, memilih
+work item, memeriksa status tugas, serta menjalankan patch yang telah
+didaftarkan. Untuk pekerjaan open-ended, DW mengirimkan tugas terstruktur
+kepada Autonomous Coding Worker. Coding worker tidak mengubah status
+penerimaan fase dan tidak boleh merge tanpa gate yang ditetapkan DW/workflow.
+
+
+ADDENDUM OPERASIONAL TERBARU — DW AUTONOMOUS CONTINUOUS ROADMAP (2026-12-20)
+-----------------------------------------------------------------------------
+
+KEPUTUSAN PEMILIK PROYEK
+- DW wajib melanjutkan seluruh pekerjaan roadmap Fase 3 sampai Fase 30 tanpa
+  menunggu perintah, konfirmasi, atau persetujuan fase demi fase dari pemilik.
+- Pemilik melakukan penilaian akhir setelah seluruh 31 fase selesai.
+- Acceptance gate internal tiap fase menjadi tanggung jawab DW, bukan titik
+  tunggu persetujuan pemilik.
+- Addendum ini menggantikan ketentuan terdahulu yang mensyaratkan explicit
+  owner acceptance sebelum dispatcher boleh memasuki fase berikutnya.
+
+SIKLUS PENERIMAAN OTOMATIS DW
+1. DW mengerjakan setiap work item resmi secara berurutan dan mencatat task
+   hanya sebagai selesai setelah PR exact-head lolos semua required checks,
+   independent review, security gate, dan berhasil di-merge.
+2. Setelah seluruh work item suatu fase merged, DW wajib membuat satu
+   phase-level acceptance audit terpisah. Audit harus memeriksa seluruh
+   acceptance/specification sources, implementasi, integrasi, test coverage,
+   security implications, regression risks, serta keterbatasan fase.
+3. Audit hanya PASS jika seluruh kriteria yang dapat diterapkan memiliki
+   bukti aktual, seluruh test/check wajib sukses pada exact head, tidak ada
+   temuan HIGH/CRITICAL/BLOCKER, dan tidak ada test gap atau blocker terbuka.
+4. Audit yang gagal menjadi pekerjaan perbaikan berikutnya; DW tidak boleh
+   menerima fase atau maju ke fase selanjutnya sampai audit ulang lolos.
+5. Setelah audit phase-level berhasil di-merge, engineering memory harus
+   menyimpan nomor fase yang diterima DW secara persisten, terpisah dari
+   bounded task history, agar status tidak hilang saat record lama dipangkas.
+6. DW kemudian otomatis memilih fase berikutnya. Setelah Fase 30 diterima
+   melalui prosedur yang sama, DW mencatat ROADMAP_COMPLETE dan menyiapkan
+   laporan akhir bagi pemilik proyek.
+
+KONTINUITAS DAN RECOVERY
+- Autonomous Coding Worker dijalankan kembali secara terjadwal sebagai
+  recovery trigger jika siklus sebelumnya gagal atau tidak sempat dispatch.
+- PR yang masih terbuka harus divalidasi/diperbaiki atau diselesaikan; jangan
+  membuat proposal duplikat untuk task yang sama.
+- Kegagalan provider, CI, review, build, atau runner tidak boleh dianggap
+  selesai. Catat penyebab, lakukan recovery aman, dan retry secara terbatas
+  serta terukur pada siklus berikutnya.
+- Jika ada blocker eksternal yang tidak dapat diatasi oleh kode atau layanan
+  yang tersedia, DW wajib mencatat blocker secara eksplisit dan melanjutkan
+  pekerjaan independen lain yang aman; jangan memalsukan acceptance.
+- DW tidak boleh mengklaim dapat menjalankan pekerjaan di antara workflow
+  atau ketika GitHub Actions/runner tidak tersedia. Scheduled recovery hanya
+  menjamin percobaan berulang saat platform tersedia, bukan uptime tanpa batas.
+
+BATAS OTORISASI YANG TETAP BERLAKU
+- Otorisasi untuk pekerjaan roadmap dan penilaian acceptance internal tidak
+  berarti izin untuk mengungkap/merotasi secret, mengubah signing identity,
+  mengubah kebijakan CI/security, membuat biaya/layanan berbayar, mengubah
+  infrastruktur produksi, release, atau deploy.
+- Semua perubahan tetap melalui branch, independent review, exact-head CI,
+  security checks, dan merge gate yang berlaku.
+- DW harus fail-closed pada masalah keamanan dan tidak boleh melemahkan
+  proteksi untuk mengejar kelanjutan fase.
+- Addendum ini memberi DW kewenangan menerima fase secara internal untuk
+  dispatch; bukan penerimaan akhir produk oleh pemilik proyek.
