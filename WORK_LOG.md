@@ -46,3 +46,12 @@
 - Integrate SQLite memory migration and recovery journaling into scheduled workflow persistence so evidence survives ephemeral runners.
 - Split GitHub workflow permissions by responsibility, pin and verify model-runtime provisioning, and connect idempotent PR/update operations to the GitHub host adapter.
 - Run a real GitHub sandbox PR lifecycle with required checks and recovery; keep auto-merge and deployment disabled.
+
+
+## Integration continuation (2026-12-20)
+- Started the next consolidated integration stream from merged main (15c27733ccc0d794808e6593664a22bce482c7b0) on branch integration/dw-runtime-workflows; no other open project PR existed at branch creation.
+- Added deterministic Python module dependency and top-level symbol-use graph indexing, bounded traversal, symlink avoidance, stable ordering, and truncation evidence; connected graph output and counts to Runtime.discover and its hash-chained journal.
+- Added lossless unified-diff chunking with line boundaries, per-chunk SHA-256 evidence, and reconstruction invariant; oversized individual lines remain intact rather than being truncated.
+- Added an idempotent GitHub CLI adapter that creates/updates PRs for the same branch, rejects overlapping active DW PRs, enforces the standalone repository boundary, and verifies the exact local HEAD SHA and base before reporting success. It never merges or deploys.
+- Added regression tests for graph edges, deterministic bounded graph output, diff reconstruction/hashes, adapter PR creation/verification, duplicate-PR refusal, and runtime graph journaling.
+- Still in progress: connect lossless chunks to the independent reviewer, migrate both workflow entrypoints to the new runtime/adapter, and persist SQLite memory artifacts across ephemeral runners. CI evidence will be recorded after the integrated changes are complete.
