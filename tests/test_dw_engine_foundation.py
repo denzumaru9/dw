@@ -14,6 +14,8 @@ from dw_engine.validation import ValidationCommand,run_validation
 from dw_engine.github import build_pull_request_plan,idempotency_key
 from dw_engine.toolchains import detect_toolchains
 from dw_engine.quality import run_quality_gate
+from dw_engine.pipeline import EngineeringPipeline
+from dw_engine.contracts import ReviewResult
 
 class FoundationTests(unittest.TestCase):
  def setUp(self): self.tmp=tempfile.TemporaryDirectory(); self.root=Path(self.tmp.name); (self.root/"src").mkdir(); (self.root/"src/a.py").write_text("old\n")
@@ -69,5 +71,32 @@ class FoundationTests(unittest.TestCase):
   self.assertEqual(runtime.memory.verify(),1)
  def test_github_idempotency_key_is_stable(self):
   self.assertEqual(idempotency_key("task","abc",["b","a"]),idempotency_key("task","abc",["a","b"]))
+
+ def test_pipeline_completes_reviewable_pr_proposal(self):
+  from dw_engine.memory import EngineeringMemory
+  from dw_engine.validation import ValidationCommand
+  from dw_engine.patches import FilePatch,sha256_text
+  from dw_engine.contracts import Task,ReviewResult
+  (self.root/"tests").mkdir()
+  (self.root/"tests/test_a.py").write_text("def test_a(): assert True\\n")
+  task=Task("pipe-1","pipeline task","Implement one bounded behavior.",allowed_paths=("src/*.py",))
+  memory=EngineeringMemory(self.root/"pipeline.sqlite")
+  pipeline=EngineeringPipeline(self.root,memory)
+  result=pipeline.run(task=task,patches=[FilePatch("src/a.py",sha256_text("old\\n"),"new\\n")],validation_commands=[ValidationCommand("syntax",("python","-c","print(1)"))],reviewer=lambda paths:ReviewResult(True,True,tuple(paths),(),"approved"),head_branch="dw/proposal",base_sha="a"*40,required_checks=["validate"])
+  self.assertEqual(result.state,"ready_to_merge")
+  self.assertIsNotNone(result.pull_request)
+  self.assertFalse(result.pull_request.body.endswith("merge"))
+  self.assertEqual(memory.verify(),2)
+ def test_pipeline_blocks_when_validation_fails(self):
+  from dw_engine.memory import EngineeringMemory
+  from dw_engine.validation import ValidationCommand
+  from dw_engine.patches import FilePatch,sha256_text
+  from dw_engine.contracts import Task,ReviewResult
+  (self.root/"tests").mkdir()
+  (self.root/"tests/test_a.py").write_text("def test_a(): assert True\\n")
+  pipeline=EngineeringPipeline(self.root,EngineeringMemory(self.root/"pipeline.sqlite"))
+  result=pipeline.run(task=Task("pipe-2","pipeline task",allowed_paths=("src/*.py",)),patches=[FilePatch("src/a.py",sha256_text("old\\n"),"new\\n")],validation_commands=[ValidationCommand("fail",("python","-c","raise SystemExit(1)"))],reviewer=lambda paths:ReviewResult(True,True,tuple(paths)),head_branch="dw/proposal",base_sha="b"*40,required_checks=["validate"])
+  self.assertEqual(result.state,"blocked")
+  self.assertIsNone(result.pull_request)
 
 if __name__=="__main__": unittest.main()
