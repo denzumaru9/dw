@@ -67,6 +67,8 @@ def repair(root:Path,memory_path:Path,feedback_file:Path)->dict:
     if not feedback:
         raise RuntimeError("Validation feedback is empty; refusing an unguided repair.")
     runtime=_runtime(root,memory_path)
+    before=subprocess.run(["git","diff","--binary","HEAD"],cwd=root,capture_output=True,check=True).stdout
+    before_hash=__import__("hashlib").sha256(before).hexdigest()
     previous=os.environ.get("VALIDATION_FEEDBACK")
     os.environ["VALIDATION_FEEDBACK"]=feedback
     try:
@@ -76,6 +78,10 @@ def repair(root:Path,memory_path:Path,feedback_file:Path)->dict:
             os.environ.pop("VALIDATION_FEEDBACK",None)
         else:
             os.environ["VALIDATION_FEEDBACK"]=previous
+    after=subprocess.run(["git","diff","--binary","HEAD"],cwd=root,capture_output=True,check=True).stdout
+    after_hash=__import__("hashlib").sha256(after).hexdigest()
+    if after_hash==before_hash:
+        raise RuntimeError("Local repair made no progress; refusing to repeat an unchanged patch.")
     changed=subprocess.run(
         ["git","ls-files","--modified","--others","--exclude-standard"],
         cwd=root,capture_output=True,text=True,check=True,

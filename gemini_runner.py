@@ -482,6 +482,12 @@ def main():
         security_authorized_phases = set()
     authorized_security_task = task_phase in security_authorized_phases
     validation_feedback = os.getenv("VALIDATION_FEEDBACK", "").strip()
+    if validation_feedback:
+        from dw_engine.reasoning import structure_validation_feedback
+        validation_feedback = structure_validation_feedback(
+            validation_feedback,
+            limit=bounded_env_int("DW_LOCAL_FEEDBACK_CHARS", 4000, 1000, 12000),
+        )
     memory_path = ROOT / "engineering-memory.json"
     memory = load_memory(memory_path)
     memory_context = "" if capability_mode else memory.to_prompt(max_chars=bounded_env_int("DW_LOCAL_MEMORY_CHARS", 6000, 1000, 12000))
