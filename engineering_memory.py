@@ -99,7 +99,7 @@ def mark_latest(path, status, feedback=""):
         if str(status).lower() == "merged":
             if task_id and task_id in memory.blocked_task_ids:
                 memory.blocked_task_ids.remove(task_id)
-            match = re.search(r"\[DW_PHASE_ACCEPTANCE=(\d{2})\]", task)
+            match = re.search(r"\[DW_PHASE_ACCEPTANCE=(\d+)\]", task)
             if match:
                 phase = int(match.group(1))
                 if phase not in memory.accepted_phases:

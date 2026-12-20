@@ -4,7 +4,7 @@
 - Target: standalone repository `denzumaru9/dw`; no legacy roadmap or application assumptions are imported.
 - Owner's rebuild order: DW Core Runtime; Repository Intelligence; Task Planning & Execution Engine; Validation Engine; Review & Quality Assurance; Engineering Memory & Recovery; GitHub Integration; Autonomous Operation.
 - Roadmap remains empty until the owner accepts a new roadmap. This file is an implementation record, not roadmap authorization.
-- Removed inherited 31-phase assumptions from dispatcher and phase-acceptance memory; future roadmap phase counts are data-driven and must be contiguous from phase 0.
+- Removed inherited 31-phase assumptions from dispatcher and phase-acceptance memory; future roadmap phase counts are data-driven and must be contiguous from phase 0; phase acceptance metadata accepts any non-negative phase number.
 - No paid services, external AI fallback, secret access, deployment, or automatic merge are introduced.
 
 ## Baseline audit (2026-12-20)

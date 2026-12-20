@@ -311,7 +311,7 @@ def select_next_task(roadmap_text, execution_state, memory, existing_evidence=No
             f"Phase work-breakdown criteria:\n{checklist}\n"
             "Only a merged audit task that passes the independent reviewer and every required exact-head CI/security check "
             "will cause DW to record this phase as accepted and dispatch the next phase. Owner review is deferred until the "
-            "entire 31-phase roadmap reaches its final review."
+            "entire configured roadmap reaches its final review."
         )
         return {"status": "phase_acceptance_audit", "phase": next_phase, "phase_name": phase_name,
                 "task_id": review_id, "task": task,
