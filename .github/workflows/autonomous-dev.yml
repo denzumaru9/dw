@@ -120,7 +120,7 @@ jobs:
               echo "DW_TASK_EOF"
             } >> "$GITHUB_OUTPUT"
           else
-            python roadmap_dispatcher.py --github-output "$GITHUB_OUTPUT" | tee dw-dispatch.json
+            python -m dw_engine.workflow dispatch --github-output "$GITHUB_OUTPUT" | tee dw-dispatch.json
             status="$(python -c 'import json; print(json.load(open("dw-dispatch.json"))["status"])')"
             if [ "$status" != "task_assigned" ] && [ "$status" != "phase_acceptance_audit" ]; then
               echo "DW has no runnable task: $status"
@@ -158,7 +158,7 @@ jobs:
         if: env.SKIP_WORKER != 'true' && steps.task.outputs.task != ''
         env:
           USER_TASK: ${{ steps.task.outputs.task }}
-        run: python gemini_runner.py
+        run: python -m dw_engine.workflow generate
       - name: Validate generated patch
         if: env.SKIP_WORKER != 'true' && steps.task.outputs.task != ''
         run: |
@@ -174,7 +174,7 @@ jobs:
           WORKER_SUMMARY: "DW generated a bounded implementation patch."
           VALIDATION_EVIDENCE: "Python compilation, unittest suite, and deterministic repository validation passed."
           DW_CODING_PROVIDER: local
-        run: python independent_reviewer.py
+        run: python -m dw_engine.workflow review
       - name: Checkpoint SQLite engineering memory
         if: always() && env.SKIP_WORKER != 'true'
         run: python -m dw_engine.workflow_memory checkpoint --db .dw/engineering-memory.sqlite

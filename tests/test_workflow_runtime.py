@@ -1,6 +1,6 @@
 import tempfile,unittest
 from pathlib import Path
-from dw_engine.workflow import preflight
+from dw_engine.workflow import preflight,dispatch
 class WorkflowRuntimeTests(unittest.TestCase):
     def test_preflight_reports_graph_and_memory(self):
         with tempfile.TemporaryDirectory() as d:
@@ -9,4 +9,15 @@ class WorkflowRuntimeTests(unittest.TestCase):
             self.assertEqual(result["status"],"ready")
             self.assertGreaterEqual(result["graph_nodes"],2)
             self.assertEqual(result["memory_events"],1)
+    def test_dispatch_records_intentionally_empty_roadmap(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            (root/"ROADMAP.txt").write_text("")
+            (root/"roadmap_execution.json").write_text('{"schema":1,"roadmap_status":"reset_empty"}')
+            (root/"engineering-memory.json").write_text('{"schema":1,"records":[],"accepted_phases":[],"blocked_task_ids":[]}')
+            (root/"roadmap_evidence.json").write_text('{"schema":1,"verified_existing_tasks":[]}')
+            result=dispatch(root,root/".dw"/"memory.sqlite")
+            self.assertEqual(result["status"],"roadmap_uninitialized")
+            from dw_engine.memory import EngineeringMemory
+            self.assertEqual(EngineeringMemory(root/".dw"/"memory.sqlite").events(1)[0]["kind"],"workflow_task_dispatch")
 if __name__=="__main__": unittest.main()
