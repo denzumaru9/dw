@@ -80,7 +80,8 @@ ATURAN DEPENDENCY DAN ANTI-DEVIASI
             )
             ranked = [item["path"] for item in result["ranked_targets"]]
             self.assertEqual(paths[0], ranked[0])
-            self.assertEqual("high", result["confidence"])
+            # The evidence is relevant but not strong enough to claim high confidence.
+            self.assertEqual("medium", result["confidence"])
             self.assertFalse(result["requires_context_review"])
 
     def test_low_evidence_is_flagged_instead_of_silent_guess(self):
