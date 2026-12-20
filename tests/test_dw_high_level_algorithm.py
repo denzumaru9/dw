@@ -185,7 +185,7 @@ class HighLevelAlgorithmDesignTests(unittest.TestCase):
             for repair_round in range(2):
                 if suite.returncode == 0:
                     break
-                failure_report = (suite.stdout + "\\n" + suite.stderr)[-900:]
+                failure_report = (suite.stdout + "\\n" + suite.stderr)[-1800:]
                 repair_env = os.environ.copy()
                 repair_task = (
                     "[DW_TASK_ID=high-level-min-cost-max-flow-repair] Fix only "
@@ -196,7 +196,7 @@ class HighLevelAlgorithmDesignTests(unittest.TestCase):
                 )
                 # USER_TASK is capped at 3,000 chars by DW; leave ample headroom
                 # for task metadata added by the model-driven workflow.
-                repair_env["USER_TASK"] = repair_task[:1100]
+                repair_env["USER_TASK"] = repair_task[:2800]
                 repair_env["PYTHONPATH"] = str(ROOT) + os.pathsep + repair_env.get("PYTHONPATH", "")
                 repair = subprocess.run(
                     [sys.executable, str(GENERATOR)],
