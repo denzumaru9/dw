@@ -1,216 +1,31 @@
-DW — STANDALONE ENGINEERING ROADMAP
-===================================
-Version: 1.0
+DW — ROADMAP KOSONG / BASELINE AWAL
+======================================
 Repository: https://github.com/denzumaru9/dw
-Ownership: DW repository only
+Owner: DW (Deterministic Worker)
+Status: RESET — BELUM ADA FASE YANG DITETAPKAN
 
-PURPOSE
+ATURAN RESET
+------------
+- Seluruh roadmap lama dinyatakan tidak berlaku.
+- Tidak ada fase, milestone, task, atau klaim penyelesaian yang diwariskan.
+- Tidak ada fase yang dianggap selesai atau sedang berjalan.
+- Jangan membuat daftar fase baru secara otomatis sebelum fondasi dan tujuan inti DW dianalisis.
+- Roadmap baru harus disusun dari kebutuhan mesin DW itu sendiri, bukan menyalin roadmap ENCEP atau proyek lain.
+- Setiap fase baru harus memiliki tujuan, ruang lingkup, dependensi, deliverable, pengujian, risiko, dan acceptance criteria yang terukur.
+- Penerimaan fase memerlukan bukti lokal, pengujian yang lulus, pemeriksaan keamanan yang relevan, dan audit independen.
+- Kegagalan atau bukti yang tidak tersedia berstatus BLOCKED / NOT RUN, bukan PASS.
+
+TITIK MULAI
+-----------
+Fase belum ditentukan.
+
+Langkah pertama setelah reset:
+1. Audit kondisi aktual repository DW.
+2. Petakan kemampuan yang sudah ada tanpa menganggapnya benar atau selesai.
+3. Identifikasi tujuan inti, batas operasi, dan arsitektur minimum mesin mandiri.
+4. Susun rancangan roadmap baru dari hasil audit.
+5. Tetapkan Fase 0 hanya setelah rancangan disetujui dan kriteria penerimaannya jelas.
+
+CATATAN
 -------
-This roadmap governs the independent development of DW itself. It is not an application roadmap and contains no inherited project phases, task evidence, or runtime dependencies.
-
-A. GRAFIK ROADMAP RESMI — 31 FASE
----------------------------------
-Fase 0 — Repository Bootstrap & Identity
-Fase 1 — Deterministic Execution Core
-Fase 2 — Repository Context & Indexing
-Fase 3 — Task Planning & Dispatch
-Fase 4 — Bounded Patch Engine
-Fase 5 — Language Toolchain Adapters
-Fase 6 — Test & Validation Engine
-Fase 7 — Independent Review Engine
-Fase 8 — Failure Classification & Recovery
-Fase 9 — Durable Engineering Memory
-Fase 10 — Roadmap & Evidence Ledger
-Fase 11 — Local Model Runtime
-Fase 12 — Provider Isolation & Policy
-Fase 13 — Security Boundary Enforcement
-Fase 14 — Git Branch & Change Management
-Fase 15 — Pull Request Lifecycle
-Fase 16 — CI Evidence Reconciliation
-Fase 17 — Acceptance Gate Engine
-Fase 18 — Dependency & Environment Management
-Fase 19 — Cross-Language Engineering
-Fase 20 — Documentation & Operator UX
-Fase 21 — Observability & Run Telemetry
-Fase 22 — Performance & Resource Control
-Fase 23 — Parallel Task Scheduling
-Fase 24 — Plugin & Tool Adapter Interface
-Fase 25 — Target Repository Isolation
-Fase 26 — Resilience & Disaster Recovery
-Fase 27 — Release & Versioning
-Fase 28 — Compatibility & Migration
-Fase 29 — Autonomous Operations Hardening
-Fase 30 — Production Readiness & Audit
-
-STATUS ROADMAP
---------------
-Initial standalone baseline. No phase is accepted by inheritance. A phase can be marked accepted only after its work items merge and a separate acceptance audit verifies source, tests, security, and exact-head CI evidence.
-
-WORK BREAKDOWN PER FASE
------------------------
-
-FASE 0 — Repository Bootstrap & Identity
-Tujuan: Build and verify the repository bootstrap & identity capability as part of the standalone DW engine.
-- Define DW identity, repository contract, and clean bootstrap.
-- Add baseline smoke tests and repository health checks.
-
-FASE 1 — Deterministic Execution Core
-Tujuan: Build and verify the deterministic execution core capability as part of the standalone DW engine.
-- Implement deterministic task state machine.
-- Add bounded execution, timeout, and retry invariants.
-
-FASE 2 — Repository Context & Indexing
-Tujuan: Build and verify the repository context & indexing capability as part of the standalone DW engine.
-- Build repository inventory and language detection.
-- Add evidence-grounded context ranking and path safety tests.
-
-FASE 3 — Task Planning & Dispatch
-Tujuan: Build and verify the task planning & dispatch capability as part of the standalone DW engine.
-- Implement task manifest schema and deterministic selection.
-- Add dependency ordering and blocked-task behavior.
-
-FASE 4 — Bounded Patch Engine
-Tujuan: Build and verify the bounded patch engine capability as part of the standalone DW engine.
-- Implement exact patch application and diff validation.
-- Add traversal, symlink, ambiguity, and untracked-file tests.
-
-FASE 5 — Language Toolchain Adapters
-Tujuan: Build and verify the language toolchain adapters capability as part of the standalone DW engine.
-- Add Python validation adapter.
-- Add generic compiler and package-tool discovery without hard-coded workspace assumptions.
-
-FASE 6 — Test & Validation Engine
-Tujuan: Build and verify the test & validation engine capability as part of the standalone DW engine.
-- Implement configurable deterministic validators.
-- Record exact commands, exit codes, and output evidence.
-
-FASE 7 — Independent Review Engine
-Tujuan: Build and verify the independent review engine capability as part of the standalone DW engine.
-- Implement independent review contract.
-- Add reviewer separation and rejection regression tests.
-
-FASE 8 — Failure Classification & Recovery
-Tujuan: Build and verify the failure classification & recovery capability as part of the standalone DW engine.
-- Implement deterministic failure classification.
-- Persist blockers and prevent unsafe retry loops.
-
-FASE 9 — Durable Engineering Memory
-Tujuan: Build and verify the durable engineering memory capability as part of the standalone DW engine.
-- Implement bounded persistent engineering memory.
-- Add schema validation, corruption recovery, and retention tests.
-
-FASE 10 — Roadmap & Evidence Ledger
-Tujuan: Build and verify the roadmap & evidence ledger capability as part of the standalone DW engine.
-- Define DW-owned 31-phase roadmap.
-- Reconcile task completion only from verified repository-local evidence.
-
-FASE 11 — Local Model Runtime
-Tujuan: Build and verify the local model runtime capability as part of the standalone DW engine.
-- Implement explicit loopback local-model adapter.
-- Add endpoint, timeout, redirect, and unavailable-provider tests.
-
-FASE 12 — Provider Isolation & Policy
-Tujuan: Build and verify the provider isolation & policy capability as part of the standalone DW engine.
-- Enforce provider opt-in and fail-closed defaults.
-- Add tests proving disabled providers make no network calls.
-
-FASE 13 — Security Boundary Enforcement
-Tujuan: Build and verify the security boundary enforcement capability as part of the standalone DW engine.
-- Centralize path, permission, and secret boundaries.
-- Add security regression suite and threat-model documentation.
-
-FASE 14 — Git Branch & Change Management
-Tujuan: Build and verify the git branch & change management capability as part of the standalone DW engine.
-- Implement isolated work branches and clean diffs.
-- Add safe commit identity and branch lifecycle tests.
-
-FASE 15 — Pull Request Lifecycle
-Tujuan: Build and verify the pull request lifecycle capability as part of the standalone DW engine.
-- Implement reviewable pull-request creation.
-- Require exact-head checks and review before merge eligibility.
-
-FASE 16 — CI Evidence Reconciliation
-Tujuan: Build and verify the ci evidence reconciliation capability as part of the standalone DW engine.
-- Reconcile workflow runs with exact commit identities.
-- Reject stale, missing, or mismatched validation evidence.
-
-FASE 17 — Acceptance Gate Engine
-Tujuan: Build and verify the acceptance gate engine capability as part of the standalone DW engine.
-- Implement PASS, BLOCKED, and NOT RUN states.
-- Require all mandatory checks and independent review for acceptance.
-
-FASE 18 — Dependency & Environment Management
-Tujuan: Build and verify the dependency & environment management capability as part of the standalone DW engine.
-- Detect runtime dependencies without assuming a specific monorepo.
-- Add reproducible setup and dependency health checks.
-
-FASE 19 — Cross-Language Engineering
-Tujuan: Build and verify the cross-language engineering capability as part of the standalone DW engine.
-- Add language-specific syntax and test adapters incrementally.
-- Verify adapter isolation and unsupported-language behavior.
-
-FASE 20 — Documentation & Operator UX
-Tujuan: Build and verify the documentation & operator ux capability as part of the standalone DW engine.
-- Write operator quick start and configuration reference.
-- Document recovery, permissions, and troubleshooting.
-
-FASE 21 — Observability & Run Telemetry
-Tujuan: Build and verify the observability & run telemetry capability as part of the standalone DW engine.
-- Emit structured execution events and summaries.
-- Add bounded logs with secret redaction tests.
-
-FASE 22 — Performance & Resource Control
-Tujuan: Build and verify the performance & resource control capability as part of the standalone DW engine.
-- Measure execution duration and resource use.
-- Add hard limits and graceful timeout handling.
-
-FASE 23 — Parallel Task Scheduling
-Tujuan: Build and verify the parallel task scheduling capability as part of the standalone DW engine.
-- Add safe independent-task scheduling.
-- Prove concurrency cannot corrupt shared state or duplicate tasks.
-
-FASE 24 — Plugin & Tool Adapter Interface
-Tujuan: Build and verify the plugin & tool adapter interface capability as part of the standalone DW engine.
-- Define stable tool adapter contracts.
-- Add capability discovery and deny-by-default adapter permissions.
-
-FASE 25 — Target Repository Isolation
-Tujuan: Build and verify the target repository isolation capability as part of the standalone DW engine.
-- Define explicit target-repository configuration.
-- Enforce repository identity and scoped credential boundaries.
-
-FASE 26 — Resilience & Disaster Recovery
-Tujuan: Build and verify the resilience & disaster recovery capability as part of the standalone DW engine.
-- Add checkpointing and interrupted-run recovery.
-- Test corrupted state and repeated runner interruption.
-
-FASE 27 — Release & Versioning
-Tujuan: Build and verify the release & versioning capability as part of the standalone DW engine.
-- Define semantic versioning and release checks.
-- Generate release notes from verified changes only.
-
-FASE 28 — Compatibility & Migration
-Tujuan: Build and verify the compatibility & migration capability as part of the standalone DW engine.
-- Define state/schema migration contracts.
-- Test upgrades from prior DW-owned schema versions.
-
-FASE 29 — Autonomous Operations Hardening
-Tujuan: Build and verify the autonomous operations hardening capability as part of the standalone DW engine.
-- Audit all autonomous transitions and privilege boundaries.
-- Run end-to-end adversarial and failure-injection tests.
-
-FASE 30 — Production Readiness & Audit
-Tujuan: Build and verify the production readiness & audit capability as part of the standalone DW engine.
-- Complete full repository acceptance audit.
-- Publish a reproducible release and operator handoff.
-
-ATURAN DEPENDENCY DAN ANTI-DEVIASI
-----------------------------------
-- Phases execute sequentially unless a work item is explicitly marked [independent].
-- DW is the only source of truth for this roadmap and its acceptance state.
-- Never import completion claims, roadmap entries, memory, or evidence from another repository.
-- A task merge does not equal phase acceptance.
-- Phase acceptance requires an independent audit, passing required tests/security checks, exact-head CI evidence, and verified merge state.
-- Missing tools, unavailable infrastructure, timeouts, or failed checks are BLOCKED, never PASS.
-- Hosted AI, paid services, production deployment, secret rotation, and changes to critical security policy require separate explicit authorization.
-- Keep changes bounded, auditable, and covered by regression tests.
+File ini sengaja dikosongkan dari daftar fase. Jangan menambahkan fase placeholder atau menghidupkan kembali roadmap 31 fase sebelumnya.
