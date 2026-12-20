@@ -1,0 +1,38 @@
+import tempfile,unittest
+from pathlib import Path
+from dw_engine.contracts import Task
+from dw_engine.planning import plan_tasks,PlanningError
+from dw_engine.paths import confined_path,UnsafePath
+from dw_engine.repository import inspect_repository
+from dw_engine.patches import FilePatch,apply_patches,sha256_text,PatchError
+from dw_engine.review import verify_review_coverage
+from dw_engine.memory import EngineeringMemory
+from dw_engine.recovery import classify_recovery
+from dw_engine.autonomy import GateEvidence,next_state
+from dw_engine.validation import ValidationCommand,run_validation
+from dw_engine.github import build_pull_request_plan
+class FoundationTests(unittest.TestCase):
+ def setUp(self): self.tmp=tempfile.TemporaryDirectory(); self.root=Path(self.tmp.name); (self.root/"src").mkdir(); (self.root/"src/a.py").write_text("old\n")
+ def tearDown(self): self.tmp.cleanup()
+ def test_planner_orders_dependencies(self):
+  plan=plan_tasks([Task("b","B",depends_on=("a",)),Task("a","A")]); self.assertEqual([x.id for x in plan],["a","b"])
+ def test_planner_rejects_cycle(self):
+  with self.assertRaises(PlanningError): plan_tasks([Task("a","A",depends_on=("b",)),Task("b","B",depends_on=("a",))])
+ def test_path_rejects_traversal(self):
+  with self.assertRaises(UnsafePath): confined_path(self.root,"../x")
+ def test_inventory_detects_language(self):
+  inv=inspect_repository(self.root); self.assertEqual(inv.languages["python"],1)
+ def test_patch_applies_with_precondition(self):
+  p=self.root/"src/a.py"; apply_patches(self.root,[FilePatch("src/a.py",sha256_text("old\n"),"new\n")]); self.assertEqual(p.read_text(),"new\n")
+ def test_patch_rejects_stale_precondition(self):
+  with self.assertRaises(PatchError): apply_patches(self.root,[FilePatch("src/a.py","0"*64,"new")])
+ def test_review_fails_closed_for_missing_file(self): self.assertFalse(verify_review_coverage(["a","b"],["a"]).complete)
+ def test_review_approves_full_coverage(self): self.assertTrue(verify_review_coverage(["a"],["a"]).approved)
+ def test_memory_hash_chain(self):
+  mem=EngineeringMemory(self.root/"memory.sqlite"); mem.append("task",{"id":"a"}); self.assertEqual(mem.verify(),1)
+ def test_recovery_limits_retry(self): self.assertFalse(classify_recovery(failure_kind="timeout",attempts=1,risk="low").retry_allowed)
+ def test_high_risk_escalates(self): self.assertEqual(classify_recovery(failure_kind="timeout",attempts=0,risk="high").action,"escalate")
+ def test_autonomy_requires_gates(self): self.assertEqual(next_state("reviewing",GateEvidence()),"blocked")
+ def test_validation_argv(self): self.assertTrue(run_validation(self.root,[ValidationCommand("python",("python","-c","print(1)"))])["passed"])
+ def test_github_plan_does_not_merge(self): self.assertIn("does not merge",build_pull_request_plan(title="T",summary="S",head="b",changed_paths=["x"],checks=["CI"]).body)
+if __name__=="__main__": unittest.main()
