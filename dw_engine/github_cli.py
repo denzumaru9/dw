@@ -39,7 +39,7 @@ def create_or_update_pull_request(*,repository:str,head:str,base:str,title:str,b
     try: opened=json.loads(raw or "[]")
     except json.JSONDecodeError as exc: raise GitHubAdapterError("GitHub returned invalid PR metadata.") from exc
     same=[item for item in opened if item.get("headRefName")==head]
-    other=[item for item in opened if str(item.get("headRefName","")).startswith("dw/") and item.get("headRefName")!=head]
+    other=[item for item in opened if item.get("headRefName")!=head]
     if len(same)>1 or other:
         raise GitHubAdapterError("Another active DW PR exists; refusing to create overlapping work.")
     if same:

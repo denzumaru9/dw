@@ -78,3 +78,5 @@
 - Added tests for snapshot integrity, restore from durable branch data, and artifact/local fallback when the durable branch is not initialized. Workflow wiring and a real subsequent-run restore verification remain to be completed.
 
 - Wired the durable dw-memory branch restore/save into both autonomous and deterministic GitHub workflows. The 90-day Actions artifact remains a compatibility/fallback copy; the dedicated branch is now the long-lived source across ephemeral runners, using normal non-force commits and the existing contents-write scope.
+
+- Tightened the single-active-PR guard: the coordinator now refuses to open a DW PR whenever any other open PR targets main (not only branches named dw/*), and autonomous dispatch skips when any main-targeted PR is already open. Existing same-branch PRs can still be updated idempotently.
