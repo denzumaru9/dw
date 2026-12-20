@@ -11,7 +11,7 @@ def sample_roadmap():
     lines = ["A. GRAFIK ROADMAP RESMI"]
     lines.extend(f"Fase {i} — Phase {i}" for i in range(5))
     lines.extend(["STATUS ROADMAP", "WORK BREAKDOWN PER FASE"])
-    for i in range(31):
+    for i in range(5):
         lines.extend([f"FASE {i} — Phase {i}", f"Tujuan: Phase {i} goal",
                       f"- Implement behavior {i}.1", f"- Add regression test {i}.2"])
     lines.append("ATURAN DEPENDENCY DAN ANTI-DEVIASI")
@@ -116,7 +116,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual("phase-04-task-01", result["task_id"])
 
     def test_all_phases_accepted_returns_complete(self):
-        memory = {"accepted_phases": list(range(3, 31)), "records": []}
+        memory = {"accepted_phases": list(range(3, 5)), "records": []}
         result = select_next_task(sample_roadmap(), state(), memory)
         self.assertEqual("roadmap_complete", result["status"])
 
