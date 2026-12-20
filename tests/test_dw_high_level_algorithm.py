@@ -141,6 +141,10 @@ class HighLevelAlgorithmDesignTests(unittest.TestCase):
             git("commit", "-m", "test fixture: high-level algorithm design")
 
             env = os.environ.copy()
+            env["DW_CAPABILITY_ASSESSMENT"] = "1"
+            env["DW_LOCAL_CONTEXT_CHARS"] = "6000"
+            env["DW_LOCAL_MEMORY_CHARS"] = "1000"
+            env["DW_MAX_OUTPUT_TOKENS"] = "4000"
             env["USER_TASK"] = TASK
             env["PYTHONPATH"] = str(ROOT) + os.pathsep + env.get("PYTHONPATH", "")
             result = subprocess.run(
