@@ -7,8 +7,8 @@ import subprocess
 import tempfile
 from pathlib import Path, PurePosixPath
 
-ALLOWED_ROOT_FILES = {"engineering_memory.py"}
-ALLOWED_PREFIXES = ("apps/", "packages/")
+ALLOWED_ROOT_FILES = {"engineering_memory.py", "deterministic_worker.py", "gemini_runner.py", "llm_provider.py", "local_coding_engine.py", "roadmap_dispatcher.py", "dw_context_engine.py", "independent_reviewer.py", "recovery_agent.py"}
+ALLOWED_PREFIXES = ("src/", "app/", "lib/", "tests/", "docs/", "scripts/")
 ALLOWED_SUFFIXES = {".py", ".ts", ".tsx", ".js", ".jsx", ".kt", ".java"}
 
 
@@ -56,7 +56,7 @@ def apply_next_task(root: Path, task_file: Path, task_id: str | None = None):
     manifest = json.loads(task_file.read_text(encoding="utf-8"))
     tasks = manifest.get("tasks") if isinstance(manifest, dict) else None
     if not isinstance(tasks, list):
-        raise TaskError("Task manifest must contain a tasks array.")
+        raise TaskError("DW task manifest must contain a tasks array.")
     for task in tasks:
         if not isinstance(task, dict):
             raise TaskError("Every task must be an object.")
