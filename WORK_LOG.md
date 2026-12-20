@@ -73,3 +73,6 @@
 - CI regression discovered and corrected: retained the legacy deterministic_worker import surface (TaskError/apply_next_task) as a compatibility shim while delegating actual writes to Runtime. The Runtime worker now also preserves the legacy tracked-file requirement and rejects traversal before resolving the target.
 
 - Corrected the GitHub workflow adapter invocation to pass branch/title/body directly as command arguments; GitHub Actions GITHUB_ENV values are only visible to later steps and were not available to the same shell step. This closes the same-step environment propagation gap before end-to-end PR creation.
+
+- Strengthened cross-run memory durability beyond the 90-day artifact fallback: added a dedicated same-repository dw-memory branch snapshot adapter. It checkpoints and verifies SQLite, gzip-compresses bounded snapshots, restores by GitHub Contents API, and updates the snapshot with normal fast-forward commits; no force-push/history rewrite is used.
+- Added tests for snapshot integrity, restore from durable branch data, and artifact/local fallback when the durable branch is not initialized. Workflow wiring and a real subsequent-run restore verification remain to be completed.
