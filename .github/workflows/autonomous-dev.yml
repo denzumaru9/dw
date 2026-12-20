@@ -82,13 +82,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          previous="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow autonomous-dev.yml --status completed --limit 30 --json databaseId --jq '.[].databaseId' | head -n 1)"
-          if [ -n "$previous" ]; then
-            artifact="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$previous/artifacts" --jq '.artifacts[]? | select(.name == "dw-engineering-memory" and .expired == false) | .name' | head -n 1)"
+          while IFS= read -r candidate; do
+            [ -n "$candidate" ] || continue
+            artifact="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$candidate/artifacts" --jq '.artifacts[]? | select(.name == "dw-engineering-memory" and .expired == false) | .name' | head -n 1)"
             if [ "$artifact" = "dw-engineering-memory" ]; then
-              gh run download "$previous" --repo "$GITHUB_REPOSITORY" --name dw-engineering-memory --dir .
+              gh run download "$candidate" --repo "$GITHUB_REPOSITORY" --name dw-engineering-memory --dir .
+              break
             fi
-          fi
+          done < <(gh run list --repo "$GITHUB_REPOSITORY" --workflow autonomous-dev.yml --status completed --limit 50 --json databaseId --jq '.[].databaseId')
           if [ ! -s engineering-memory.json ]; then
             printf '{"schema":1,"records":[],"accepted_phases":[],"blocked_task_ids":[]}\n' > engineering-memory.json
           fi
