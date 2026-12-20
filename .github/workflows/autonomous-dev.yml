@@ -100,8 +100,29 @@ jobs:
           set -euo pipefail
           python -m py_compile *.py
           python -m unittest discover -s tests -v
-      - name: Provision isolated local model runtime
+      - name: Select next DW roadmap task
         if: env.SKIP_WORKER != 'true'
+        id: task
+        env:
+          REQUESTED_TASK: ${{ inputs.task }}
+        run: |
+          set -euo pipefail
+          if [ -n "$REQUESTED_TASK" ]; then
+            {
+              echo "task<<DW_TASK_EOF"
+              echo "$REQUESTED_TASK"
+              echo "DW_TASK_EOF"
+            } >> "$GITHUB_OUTPUT"
+          else
+            python roadmap_dispatcher.py --github-output "$GITHUB_OUTPUT" | tee dw-dispatch.json
+            status="$(python -c 'import json; print(json.load(open("dw-dispatch.json"))["status"])')"
+            if [ "$status" != "task_assigned" ] && [ "$status" != "phase_acceptance_audit" ]; then
+              echo "DW has no runnable task: $status"
+              exit 0
+            fi
+          fi
+      - name: Provision isolated local model runtime
+        if: env.SKIP_WORKER != 'true' && steps.task.outputs.task != ''
         timeout-minutes: 25
         run: |
           set -euo pipefail
@@ -127,27 +148,6 @@ jobs:
             echo "DW_LOCAL_TIMEOUT_SECONDS=300"
             echo "DW_MAX_OUTPUT_TOKENS=1000"
           } >> "$GITHUB_ENV"
-      - name: Select next DW roadmap task
-        if: env.SKIP_WORKER != 'true'
-        id: task
-        env:
-          REQUESTED_TASK: ${{ inputs.task }}
-        run: |
-          set -euo pipefail
-          if [ -n "$REQUESTED_TASK" ]; then
-            {
-              echo "task<<DW_TASK_EOF"
-              echo "$REQUESTED_TASK"
-              echo "DW_TASK_EOF"
-            } >> "$GITHUB_OUTPUT"
-          else
-            python roadmap_dispatcher.py --github-output "$GITHUB_OUTPUT" | tee dw-dispatch.json
-            status="$(python -c 'import json; print(json.load(open("dw-dispatch.json"))["status"])')"
-            if [ "$status" != "task_assigned" ] && [ "$status" != "phase_acceptance_audit" ]; then
-              echo "DW has no runnable task: $status"
-              exit 0
-            fi
-          fi
       - name: Generate bounded DW patch
         if: env.SKIP_WORKER != 'true' && steps.task.outputs.task != ''
         env:
