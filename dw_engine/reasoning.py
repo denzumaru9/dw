@@ -15,7 +15,6 @@ def structure_validation_feedback(feedback: str, *, limit: int = 12000) -> str:
     text = re.sub(r"(?i)Bearer\s+[A-Za-z0-9._~+/-]+=*", "Bearer [REDACTED]", text)
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     patterns = re.compile(r"(traceback|assertion|exception|error|failed|failure|expected|actual|line \d+|file \"|\.py:|\.ts:|\.js:)", re.IGNORECASE)
-    )
     evidence = [line[:1200] for line in lines if patterns.search(line)]
     selected = evidence[-24:] if evidence else lines[-16:]
     return "\n".join(selected)[-max(1000, min(int(limit), 20000)):]
