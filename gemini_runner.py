@@ -241,9 +241,9 @@ def validate_android_contracts(changes, root=ROOT):
         if isinstance(item, dict) and isinstance(item.get("path"), str)
         and isinstance(item.get("content"), str)
     }
-    if not any(name.startswith("android/") for name in candidates):
+    if not any(name.startswith("src/android/") for name in candidates):
         return None
-    android_sources = root / "android/app/src/main/java"
+    android_sources = root / "src/android/app/src/main/java"
     source_index = {}
     if android_sources.is_dir():
         for path in android_sources.rglob("*"):
@@ -260,7 +260,7 @@ def validate_android_contracts(changes, root=ROOT):
             for declaration in declarations:
                 source_index[f"{package_name}.{declaration}".strip(".")] = rel
 
-    resource_root = root / "android/app/src/main/res"
+    resource_root = root / "src/android/app/src/main/res"
     resource_xml = []
     if resource_root.is_dir():
         for path in resource_root.rglob("*.xml"):
@@ -271,12 +271,12 @@ def validate_android_contracts(changes, root=ROOT):
                     pass
     resource_text = "\n".join(resource_xml)
     try:
-        gradle_text = (root / "android/app/build.gradle").read_text(encoding="utf-8")
+        gradle_text = (root / "src/android/app/build.gradle").read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         gradle_text = ""
 
     for name, content in candidates.items():
-        if not name.startswith("android/") or not name.lower().endswith((".java", ".kt")):
+        if not name.startswith("src/android/") or not name.lower().endswith((".java", ".kt")):
             continue
         for imported in re.findall(r"(?m)^\s*import\s+(?:static\s+)?([\w.]+)\s*;?", content):
             if imported.startswith("com.dw.") and not imported.endswith(".*"):
@@ -548,7 +548,7 @@ def main():
         + "FAILURE-RECOVERY POLICY: Never give up after the first failed implementation. Diagnose the exact error/failed test, then retry with a materially different method: (1) smallest targeted fix, (2) alternative implementation/API or control flow, (3) isolate and simplify the failing change, (4) add/update a regression test and fix its root cause, (5) split the task into smaller safe steps or choose another safe subtask if the original is blocked. Do not repeat the same broken patch. On each validation-feedback round, explain internally what failed and change strategy; preserve successful parts, avoid unrelated rewrites, and return a complete valid patch. Keep trying within the workflow retry budget; only report blocked after multiple distinct approaches or a real external blocker (credentials, unavailable dependency/service, protected critical area).\n"
         "REPOSITORY CONTEXT:\n" + context_report + "\n" + "".join(chunks)
         + "\nANDROID PROJECT CONTRACTS (actual manifest, Gradle dependencies, sibling source files, and resources for the candidate target):\n"
-        + "".join(android_context_bundle(ROOT, name) for name in sorted(relevant_targets) if name.startswith("android/"))
+        + "".join(android_context_bundle(ROOT, name) for name in sorted(relevant_targets) if name.startswith("src/android/"))
         + "\nDo not invent classes, packages, dependencies, layouts, or view IDs. Use only symbols/resources confirmed by this context. If the requested behavior has no existing implementation point, report that limitation instead of fabricating a new API.\n"
     )
     prompt += (
