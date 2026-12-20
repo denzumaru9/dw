@@ -6,7 +6,7 @@ DW (Deterministic Worker) is an independent, repository-agnostic engineering eng
 
 - This repository is the sole source of truth for DW's engine, roadmap, runtime configuration, tests, and workflows.
 - DW does not fetch, clone, import, or read files, roadmap state, credentials, or workflow artifacts from any external application repository.
-- DW has no runtime dependency on an ENCEP checkout, monorepo layout, package manager, database, or deployment.
+- DW has no runtime dependency on an external application checkout, monorepo layout, package manager, database, or deployment.
 - All task state and engineering memory are stored within this repository or its own GitHub Actions artifacts.
 - External model providers remain disabled by default. Local inference is restricted to an explicitly configured loopback endpoint. No automatic cloud fallback is allowed.
 
