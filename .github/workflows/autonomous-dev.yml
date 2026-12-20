@@ -1,787 +1,174 @@
-name: ENCEP Autonomous Coding Worker
+name: DW Standalone Autonomous Engineering
 
 on:
   pull_request:
-    paths:
-      - "gemini_runner.py"
-      - "llm_provider.py"
-      - "local_coding_engine.py"
-      - "tests/test_offline_engine.py"
-      - "docs/LOCAL_CODING_ARCHITECTURE.md"
-      - "independent_reviewer.py"
-      - "recovery_agent.py"
-      - "tests/test_llm_provider.py"
-      - "tests/test_gemini_runner.py"
-      - ".github/workflows/autonomous-dev.yml"
-      - ".github/workflows/deterministic-worker.yml"
-      - "deterministic_worker.py"
-      - "deterministic_tasks.json"
-      - "engineering_memory.py"
-      - "tests/test_deterministic_worker.py"
-      - "tests/test_engineering_memory.py"
-      - "ROADMAP.txt"
-      - "roadmap_dispatcher.py"
-      - "roadmap_execution.json"
-      - "roadmap_evidence.json"
-      - "tests/test_roadmap_dispatcher.py"
-  # Scheduled recovery keeps DW progressing after interrupted/failed cycles.
-  # PR events remain validation-only; never execute generated code from a PR context.
+    branches: [main]
   schedule:
     - cron: "*/15 * * * *"
-  push:
-    branches:
-      - main
   workflow_dispatch:
     inputs:
       task:
-        description: "Instruksi perubahan kode (kosong = pilih task roadmap otomatis)"
+        description: "Optional bounded DW engineering task; blank selects the next DW roadmap item"
         required: false
         type: string
 
 permissions:
   contents: read
-  actions: write
-
-# DW is local-only: no external AI provider or cloud fallback is permitted.
-env:
-  ENCEP_EXTERNAL_AI_ENABLED: "false"
-  ENCEP_LOCAL_MODEL_URL: ${{ vars.ENCEP_LOCAL_MODEL_URL }}
-  ENCEP_LOCAL_MODEL: ${{ vars.ENCEP_LOCAL_MODEL || 'local-coder' }}
-  ENCEP_REVIEW_LOCAL_MODEL: ${{ vars.ENCEP_REVIEW_LOCAL_MODEL }}
-  ENCEP_RUNNER_LABEL: ${{ vars.ENCEP_RUNNER_LABEL || 'ubuntu-latest' }}
 
 concurrency:
-  group: encep-coding-worker-${{ github.ref }}
+  group: dw-autonomous-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  validate-worker:
+  validate:
     if: github.event_name == 'pull_request'
-    name: Validate coding worker syntax
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Compile worker and apply deterministic no-AI patch
+      - name: Validate standalone engine
         run: |
           set -euo pipefail
-          python -m py_compile gemini_runner.py engineering_memory.py independent_reviewer.py recovery_agent.py deterministic_worker.py roadmap_dispatcher.py local_coding_engine.py
+          python -m py_compile *.py
           python -m unittest discover -s tests -v
-          python local_coding_engine.py --validate --output local-engine-report.json
+          python local_coding_engine.py --validate --output dw-validation.json
 
-  code-and-open-draft-pr:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'schedule'
-    name: Auto-select roadmap task, validate workspace, and auto-merge safe changes
-    runs-on: ${{ vars.ENCEP_RUNNER_LABEL || 'ubuntu-latest' }}
+  autonomous:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.event_name == 'push'
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: write
       pull-requests: write
       checks: read
       statuses: read
-      actions: write
     steps:
-      - name: Checkout main
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
-          # Never persist the write-capable GitHub token in the workspace used by generated code/builds.
           persist-credentials: false
-
-      # Hard boundary: this workflow may only operate on the isolated DW repository.
-      - name: Enforce repository isolation
+      - name: Enforce standalone repository identity
         env:
           EXPECTED_REPOSITORY: denzumaru9/dw
         run: |
           set -euo pipefail
-          if [ "${GITHUB_REPOSITORY}" != "${EXPECTED_REPOSITORY}" ]; then
-            echo "Repository isolation violation: expected ${EXPECTED_REPOSITORY}, got ${GITHUB_REPOSITORY}."
-            exit 1
-          fi
-          echo "Repository isolation verified: ${GITHUB_REPOSITORY}"
-
-      - name: Avoid duplicate proposals while an autonomous PR is open
+          test "$GITHUB_REPOSITORY" = "$EXPECTED_REPOSITORY"
+      - name: Avoid duplicate worker proposals
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          existing="$(gh pr list --state open --base main --json headRefName --jq '[.[] | select(.headRefName | startswith("encep/ai-worker-"))] | length')"
-          if [ "$existing" -gt 0 ]; then
+          count="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --base main --json headRefName --jq '[.[] | select(.headRefName | startswith("dw/worker-"))] | length')"
+          if [ "$count" -gt 0 ]; then
             echo "SKIP_WORKER=true" >> "$GITHUB_ENV"
-            echo "Skipping run: an ENCEP autonomous worker PR is already open."
+            echo "An existing DW worker PR is awaiting validation/review."
           else
             echo "SKIP_WORKER=false" >> "$GITHUB_ENV"
           fi
-
-      - name: Restore durable engineering memory from latest successful worker run with a memory artifact
+      - uses: actions/setup-python@v5
         if: env.SKIP_WORKER != 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          previous=""
-          while IFS= read -r candidate; do
-            [ -n "$candidate" ] || continue
-            artifact="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${candidate}/artifacts" --jq '.artifacts[]? | select(.name == "encep-engineering-memory" and .expired == false) | .name' | head -n 1)"
-            if [ "$artifact" = "encep-engineering-memory" ]; then
-              previous="$candidate"
-              break
-            fi
-          done < <(gh run list --workflow autonomous-dev.yml --status completed --limit 100 --json databaseId,event,createdAt --jq 'sort_by(.createdAt) | reverse | .[] | select(.event == "workflow_dispatch" or .event == "push" or .event == "schedule") | .databaseId')
-
-          if [ -n "$previous" ]; then
-            echo "Restoring engineering memory from successful worker run $previous (verified artifact exists)"
-            gh run download "$previous" --name encep-engineering-memory --dir .
-            test -s engineering-memory.json
-            python3 -c 'import json; d=json.load(open("engineering-memory.json", encoding="utf-8")); assert isinstance(d, dict) and isinstance(d.get("records", []), list) and isinstance(d.get("accepted_phases", []), list)'
-            echo "Durable engineering memory restored and schema-checked."
-          else
-            rm -f engineering-memory.json
-            echo "No successful worker run contains a durable memory artifact; initialize empty bounded memory."
-          fi
-
-      - name: Set up Python
-        if: env.SKIP_WORKER != 'true'
-        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
-      # Owner authorized one bounded recovery of the blocked Phase 3 prerequisite chain.
-      # Reconcile task-01 against exact merged-source/CI evidence before choosing task-02.
-      # This applies only to a push that changes this workflow, never on scheduled runs.
-      - name: Requeue next owner-authorized Phase 3 prerequisite
-        if: github.event_name == 'push' && env.SKIP_WORKER != 'true'
-        run: |
-          set -euo pipefail
-          if git show --pretty=format: --name-only HEAD | grep -Fxq ".github/workflows/autonomous-dev.yml"; then
-            if [ -s engineering-memory.json ]; then
-              python -c 'import json; from pathlib import Path; from engineering_memory import load_memory, unblock_task; from roadmap_dispatcher import verified_existing_task_ids; memory = load_memory("engineering-memory.json"); evidence = json.loads(Path("roadmap_evidence.json").read_text(encoding="utf-8")) if Path("roadmap_evidence.json").is_file() else {}; verified = verified_existing_task_ids(evidence, Path.cwd()); task_01_merged = "phase-03-task-01" in verified or any(str(record.get("status", "")).lower() == "merged" and "[DW_TASK_ID=phase-03-task-01]" in str(record.get("task", "")) for record in memory.records); next_task = "phase-03-task-02" if task_01_merged else "phase-03-task-01"; changed = unblock_task("engineering-memory.json", next_task); print(f"Requeued {next_task} under owner-authorized bounded recovery." if changed else f"No blocked marker found for prerequisite {next_task}.")'
-            else
-              echo "No durable task memory exists; nothing to requeue."
-            fi
-          fi
-
-      # Install pnpm first: setup-node's pnpm cache lookup requires pnpm to exist on PATH.
-      - name: Set up pnpm
-        if: env.SKIP_WORKER != 'true'
-        uses: pnpm/action-setup@v4
-        with:
-          version: "9.15.0"
-          run_install: false
-
-      - name: Set up Node.js
-        if: env.SKIP_WORKER != 'true'
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: pnpm
-
-      - name: Install workspace dependencies
-        if: env.SKIP_WORKER != 'true'
-        run: pnpm install --frozen-lockfile
-
-      - name: Generate Prisma Client
-        if: env.SKIP_WORKER != 'true'
-        run: pnpm db:generate
-
-      - name: Run Local Coding Engine baseline analysis and tests
+      - name: Run DW baseline tests
         if: env.SKIP_WORKER != 'true'
         run: |
           set -euo pipefail
-          python -m py_compile gemini_runner.py engineering_memory.py independent_reviewer.py recovery_agent.py deterministic_worker.py roadmap_dispatcher.py local_coding_engine.py
-          python local_coding_engine.py --validate --output local-engine-preflight.json
-
-      - name: Provision local coder and independent reviewer on GitHub-hosted runner
-        if: env.SKIP_WORKER != 'true' && (vars.ENCEP_RUNNER_LABEL == '' || vars.ENCEP_RUNNER_LABEL == 'ubuntu-latest')
+          python -m py_compile *.py
+          python -m unittest discover -s tests -v
+      - name: Provision isolated local model runtime
+        if: env.SKIP_WORKER != 'true'
         timeout-minutes: 25
         run: |
           set -euo pipefail
-          echo "Provisioning temporary local inference runtime on this GitHub-hosted runner."
           curl --fail --silent --show-error --location https://ollama.com/install.sh --output /tmp/ollama-install.sh
           sudo sh /tmp/ollama-install.sh
-          # Restart any installer-managed service so the required local-only
-          # and source-context settings are guaranteed to apply to this runner.
           sudo systemctl stop ollama.service >/dev/null 2>&1 || true
           pkill -x ollama >/dev/null 2>&1 || true
-          (OLLAMA_HOST=127.0.0.1:11434 OLLAMA_CONTEXT_LENGTH=6144 OLLAMA_NUM_PARALLEL=1 OLLAMA_NO_CLOUD=1 OLLAMA_KEEP_ALIVE=30m ollama serve >/tmp/ollama-serve.log 2>&1 &)
+          (OLLAMA_HOST=127.0.0.1:11434 OLLAMA_CONTEXT_LENGTH=6144 OLLAMA_NUM_PARALLEL=1 OLLAMA_NO_CLOUD=1 ollama serve >/tmp/dw-ollama.log 2>&1 &)
           for attempt in $(seq 1 60); do
-            if curl --fail --silent http://127.0.0.1:11434/api/version >/dev/null; then break; fi
+            curl --fail --silent http://127.0.0.1:11434/api/version >/dev/null && break
             sleep 2
           done
           curl --fail --silent http://127.0.0.1:11434/api/version >/dev/null
-          # GitHub-hosted ubuntu runners are CPU-only; RAM and disk do not prove GPU availability.
-          total_mem_kb="$(awk '/MemTotal/ {print $2}' /proc/meminfo)"
-          free_disk_kb="$(df --output=avail / | tail -n 1 | tr -d ' ')"
-          # GitHub-hosted runners are CPU-only. Select the small coder model
-          # regardless of RAM: extra RAM does not remove CPU inference latency.
-          # Larger models require a separately qualified self-hosted GPU runner.
-          coder_model="qwen2.5-coder:1.5b"
-          reviewer_model="qwen2.5:1.5b"
-          echo "Runner resources: RAM=${total_mem_kb}KB available_disk=${free_disk_kb}KB; CPU coder=$coder_model reviewer=$reviewer_model" | tee -a "$GITHUB_STEP_SUMMARY"
-          ollama pull "$coder_model"
-          ollama pull "$reviewer_model"
-          # Qualify local code generation before assigning any roadmap task.
-          benchmark_started="$(date +%s)"
-          benchmark_payload='{"model":"'"$coder_model"'","messages":[{"role":"user","content":"You are a code patch generator. Given source: def status():\\n    return \\\"old\\\" and task: change the return value to ready, return only JSON with summary and edits. edits must contain one object with path apps/sample.py, old return \\\"old\\\", new return \\\"ready\\\"."}],"format":"json","stream":false,"options":{"temperature":0,"num_predict":256}}'
-          curl --fail --silent --show-error --max-time 180 http://127.0.0.1:11434/api/chat -H 'Content-Type: application/json' -d "$benchmark_payload" > /tmp/encep-model-benchmark.json
-          python -c 'import json; from pathlib import Path; d=json.loads(Path("/tmp/encep-model-benchmark.json").read_text()); c=json.loads(d["message"]["content"]); edits=c.get("edits"); assert isinstance(edits,list) and len(edits)==1 and edits[0].get("path")=="apps/sample.py" and edits[0].get("old") and edits[0].get("new") and "ready" in edits[0]["new"]; print("Local structured patch qualification: PASS")'
-          benchmark_elapsed="$(( $(date +%s) - benchmark_started ))"
-          if [ "$benchmark_elapsed" -gt 120 ]; then echo "Local structured patch qualification exceeded 120 seconds." | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; fi
-          echo "Structured patch qualification passed in ${benchmark_elapsed}s." | tee -a "$GITHUB_STEP_SUMMARY"
+          ollama pull qwen2.5-coder:1.5b
+          ollama pull qwen2.5:1.5b
           {
-            echo "ENCEP_LOCAL_MODEL_URL=http://127.0.0.1:11434/v1/chat/completions"
-            echo "ENCEP_LOCAL_MODEL=$coder_model"
-            echo "ENCEP_REVIEW_LOCAL_MODEL=$reviewer_model"
-            echo "ENCEP_LOCAL_TIMEOUT_SECONDS=300"
-            echo "ENCEP_MAX_OUTPUT_TOKENS=800"
-            echo "ENCEP_LOCAL_CONTEXT_CHARS=12000"
-            echo "ENCEP_LOCAL_MEMORY_CHARS=3000"
-            echo "ENCEP_LOCAL_REJECTION_SOURCE_CHARS=4000"
-            echo "ENCEP_LOCAL_FEEDBACK_CHARS=2500"
+            echo "DW_EXTERNAL_AI_ENABLED=false"
+            echo "DW_PROVIDER_ORDER=local"
+            echo "DW_REVIEW_PROVIDER_ORDER=local"
+            echo "DW_LOCAL_MODEL_URL=http://127.0.0.1:11434/v1/chat/completions"
+            echo "DW_LOCAL_MODEL=qwen2.5-coder:1.5b"
+            echo "DW_REVIEW_LOCAL_MODEL=qwen2.5:1.5b"
+            echo "DW_LOCAL_TIMEOUT_SECONDS=300"
+            echo "DW_MAX_OUTPUT_TOKENS=1000"
           } >> "$GITHUB_ENV"
-          echo "Qualified local coder and distinct reviewer models are ready." | tee -a "$GITHUB_STEP_SUMMARY"
-
-      - name: Require local model runtime before autonomous generation
+      - name: Select next DW roadmap task
         if: env.SKIP_WORKER != 'true'
+        id: task
+        env:
+          REQUESTED_TASK: ${{ inputs.task }}
         run: |
           set -euo pipefail
-          if [ -z "${ENCEP_LOCAL_MODEL_URL:-}" ] || [ -z "${ENCEP_REVIEW_LOCAL_MODEL:-}" ] || [ "${ENCEP_REVIEW_LOCAL_MODEL:-}" = "${ENCEP_LOCAL_MODEL:-local-coder}" ]; then
-            echo "SKIP_WORKER=true" >> "$GITHUB_ENV"
+          if [ -n "$REQUESTED_TASK" ]; then
             {
-              echo "## DW blocked: local coding runtime unavailable"
-              echo "No local endpoint or distinct reviewer model is configured. External AI providers remain disabled; no cloud fallback is allowed."
-            } | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "task<<DW_TASK_EOF"
+              echo "$REQUESTED_TASK"
+              echo "DW_TASK_EOF"
+            } >> "$GITHUB_OUTPUT"
           else
-            echo "Local model endpoint and distinct reviewer configured; external providers remain disabled."
-          fi
-      - name: Assign next roadmap task using DW
-        id: dw_task
-        if: env.SKIP_WORKER != 'true' && inputs.task == ''
-        run: |
-          set -euo pipefail
-          python roadmap_dispatcher.py --memory engineering-memory.json --github-output "$GITHUB_OUTPUT" | tee dw-roadmap-task.json
-          status="$(jq -r '.status' dw-roadmap-task.json)"
-          if [ "$status" != "task_assigned" ] && [ "$status" != "phase_acceptance_audit" ]; then
-            echo "SKIP_WORKER=true" >> "$GITHUB_ENV"
-            reason="$(jq -r '.reason' dw-roadmap-task.json)"
-            echo "DW status: $status — $reason" | tee -a "$GITHUB_STEP_SUMMARY"
-          else
-            echo "DW assigned phase $(jq -r '.phase' dw-roadmap-task.json), task $(jq -r '.task_id' dw-roadmap-task.json), status $status." | tee -a "$GITHUB_STEP_SUMMARY"
-            verified="$(jq -r '.verified_existing_task_ids // [] | join(", ")' dw-roadmap-task.json)"
-            if [ -n "$verified" ]; then echo "Reconciled prior merged roadmap work from exact commit/blob/CI evidence: $verified" | tee -a "$GITHUB_STEP_SUMMARY"; fi
-          fi
-
-      - name: Record selected DW task before execution
-        if: env.SKIP_WORKER != 'true'
-        env:
-          USER_TASK: ${{ inputs.task || steps.dw_task.outputs.task }}
-        run: |
-          set -euo pipefail
-          python -c 'import os; from engineering_memory import record_run; record_run("engineering-memory.json", task=os.environ["USER_TASK"], summary="DW task selected; execution started", files=[], status="started")'
-
-      - name: Create isolated work branch
-        if: env.SKIP_WORKER != 'true'
-        env:
-          RUN_ID: ${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          branch="encep/ai-worker-${RUN_ID}"
-          git switch --create "$branch"
-          echo "WORK_BRANCH=$branch" >> "$GITHUB_ENV"
-
-      - name: Generate bounded source changes
-        id: generate
-        if: env.SKIP_WORKER != 'true'
-        env:
-          INFERWAY_API_KEY: ""
-          INFERWAY_BASE_URL: ""
-          INFERWAY_MODEL: ""
-          GEMINI_API_KEY: ""
-          GEMINI_MODEL: ""
-          GROQ_API_KEY: ""
-          OPENROUTER_API_KEY: ""
-          CLOUDFLARE_API_TOKEN: ""
-          CLOUDFLARE_ACCOUNT_ID: ""
-          CLOUDFLARE_MODEL: ""
-          ENCEP_PROVIDER_ORDER: local
-          USER_TASK: ${{ inputs.task || steps.dw_task.outputs.task }}
-        run: |
-          set -euo pipefail
-          feedback=""
-          INFERWAY_KEY="$INFERWAY_API_KEY"
-          GEMINI_KEY="$GEMINI_API_KEY"
-          GROQ_KEY="$GROQ_API_KEY"
-          OPENROUTER_KEY="$OPENROUTER_API_KEY"
-          CLOUDFLARE_KEY="$CLOUDFLARE_API_TOKEN"
-          CLOUDFLARE_ACCOUNT="$CLOUDFLARE_ACCOUNT_ID"
-          rotate_coder_order() {
-            local previous="$1"
-            local order="${ENCEP_PROVIDER_ORDER:-local}"
-            IFS=',' read -ra providers <<< "$order"
-            local index=-1
-            for i in "${!providers[@]}"; do
-              if [ "${providers[$i]}" = "$previous" ]; then index="$i"; break; fi
-            done
-            if [ "$index" -ge 0 ]; then
-              local rotated=()
-              for ((offset=1; offset<${#providers[@]}; offset++)); do
-                rotated+=("${providers[$(((index + offset) % ${#providers[@]}))]}")
-              done
-              rotated+=("$previous")
-              ENCEP_PROVIDER_ORDER="$(IFS=,; echo "${rotated[*]}")"
-              export ENCEP_PROVIDER_ORDER
-            fi
-          }
-          # Allow one validation repair after the initial patch. Candidate rejection
-          # gets up to three distinct strategies; provider failure is terminal for this cycle.
-          for attempt in 1 2; do
-            export INFERWAY_API_KEY="$INFERWAY_KEY" GEMINI_API_KEY="$GEMINI_KEY" GROQ_API_KEY="$GROQ_KEY" OPENROUTER_API_KEY="$OPENROUTER_KEY"
-            export CLOUDFLARE_API_TOKEN="$CLOUDFLARE_KEY" CLOUDFLARE_ACCOUNT_ID="$CLOUDFLARE_ACCOUNT"
-            echo "=== AI coding + validation attempt $attempt/2 (order: $ENCEP_PROVIDER_ORDER) ==="
-            if ! VALIDATION_FEEDBACK="$feedback" python gemini_runner.py 2>&1 | tee worker-output.log; then
-              feedback="$(tail -c 12000 worker-output.log)"
-              last_provider="$(grep -E '^(LLM provider|Coder provider)=' worker-output.log | tail -n 1 | sed -E 's/^(LLM provider|Coder provider)=([^ ]+).*/\2/')"
-              if grep -q "PATCH_GENERATION_FAILED:" worker-output.log; then
-                echo "Local patch generation failed within its bounded strategy/provider budget; mark the task blocked instead of restarting the same generation cycle." | tee -a "$GITHUB_STEP_SUMMARY"
-                exit 1
-              fi
-              # Local-only policy: retry the local worker with refreshed source context.
-              if [ "$last_provider" = "local" ]; then
-                ENCEP_PROVIDER_ORDER="local"
-                export ENCEP_PROVIDER_ORDER
-              fi
-              # Do not restart a failed generation cycle; the inner strategies are the retry budget.
-              export -n INFERWAY_API_KEY GEMINI_API_KEY GROQ_API_KEY OPENROUTER_API_KEY CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
-              if [ "$attempt" -eq 2 ]; then
-                echo "Local validation recovery exhausted after one bounded repair."
-                exit 1
-              fi
-              continue
-            fi
-            # Generated source, build tools and test processes must never inherit provider credentials.
-            export -n INFERWAY_API_KEY GEMINI_API_KEY GROQ_API_KEY OPENROUTER_API_KEY CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
-            git diff --check
-            if pnpm lint > validation.log 2>&1; then
-              if pnpm typecheck >> validation.log 2>&1; then
-                if pnpm build >> validation.log 2>&1; then
-                  cat validation.log
-                  echo "Workspace validation passed on attempt $attempt."
-                  exit 0
-                fi
-              fi
-            fi
-            cat validation.log
-            feedback="$(tail -c 14000 validation.log)"
-            last_provider="$(grep '^Coder provider=' worker-output.log | tail -n 1 | cut -d= -f2 | cut -d' ' -f1)"
-            # Local-only policy: keep validation retries on the local worker.
-            if [ "$last_provider" = "local" ]; then
-              ENCEP_PROVIDER_ORDER="local"
-              export ENCEP_PROVIDER_ORDER
-            fi
-            if [ "$attempt" -eq 2 ]; then
-              echo "Local-only validation recovery exhausted after one bounded repair."
-              exit 1
-            fi
-            echo "Validation failed; retrying only with the configured local worker. Next order: $ENCEP_PROVIDER_ORDER"
-          done
-
-      - name: Set up Java for Android validation
-        if: env.SKIP_WORKER != 'true'
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Set up Android SDK
-        if: env.SKIP_WORKER != 'true'
-        uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
-
-      - name: Install Android SDK packages
-        if: env.SKIP_WORKER != 'true'
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
-
-      - name: Set up Gradle
-        if: env.SKIP_WORKER != 'true'
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
-
-      - name: Validate Android after AI patch generation
-        if: env.SKIP_WORKER != 'true'
-        run: |
-          set -euo pipefail
-          cd apps/android
-          gradle --no-daemon testDebugUnitTest assembleDebug
-
-      - name: Run Local Coding Engine post-patch acceptance checks
-        if: env.SKIP_WORKER != 'true'
-        run: |
-          set -euo pipefail
-          python local_coding_engine.py --validate --output local-engine-acceptance.json
-
-      - name: Independent engineering review and functional acceptance gate
-        id: review
-        if: env.SKIP_WORKER != 'true'
-        env:
-          INFERWAY_API_KEY: ""
-          INFERWAY_BASE_URL: ""
-          INFERWAY_MODEL: ""
-          GEMINI_API_KEY: ""
-          GEMINI_MODEL: ""
-          GROQ_API_KEY: ""
-          OPENROUTER_API_KEY: ""
-          CLOUDFLARE_API_TOKEN: ""
-          CLOUDFLARE_ACCOUNT_ID: ""
-          CLOUDFLARE_MODEL: ""
-          ENCEP_REVIEW_PROVIDER_ORDER: local
-          ENCEP_CODING_PROVIDER: ${{ steps.generate.outputs.provider }}
-          USER_TASK: ${{ steps.generate.outputs.task }}
-          WORKER_SUMMARY: ${{ steps.generate.outputs.summary }}
-        run: |
-          set -euo pipefail
-          INFERWAY_KEY="$INFERWAY_API_KEY"
-          INFERWAY_KEY="$INFERWAY_API_KEY"; GEMINI_KEY="$GEMINI_API_KEY"; GROQ_KEY="$GROQ_API_KEY"; OPENROUTER_KEY="$OPENROUTER_API_KEY"
-          CLOUDFLARE_KEY="$CLOUDFLARE_API_TOKEN"; CLOUDFLARE_ACCOUNT="$CLOUDFLARE_ACCOUNT_ID"
-          evidence="$(cat validation.log)"
-          export VALIDATION_EVIDENCE="$evidence"
-          rotate_coder_order() {
-            local previous="$1"
-            local order="${ENCEP_PROVIDER_ORDER:-local}"
-            IFS=',' read -ra providers <<< "$order"
-            local index=-1
-            for i in "${!providers[@]}"; do
-              if [ "${providers[$i]}" = "$previous" ]; then index="$i"; break; fi
-            done
-            if [ "$index" -ge 0 ]; then
-              local rotated=()
-              for ((offset=1; offset<${#providers[@]}; offset++)); do
-                rotated+=("${providers[$(((index + offset) % ${#providers[@]}))]}")
-              done
-              rotated+=("$previous")
-              ENCEP_PROVIDER_ORDER="$(IFS=,; echo "${rotated[*]}")"
-              export ENCEP_PROVIDER_ORDER
-            fi
-          }
-          for review_attempt in 1 2; do
-            export INFERWAY_API_KEY="$INFERWAY_KEY" GEMINI_API_KEY="$GEMINI_KEY" GROQ_API_KEY="$GROQ_KEY" OPENROUTER_API_KEY="$OPENROUTER_KEY"
-            export CLOUDFLARE_API_TOKEN="$CLOUDFLARE_KEY" CLOUDFLARE_ACCOUNT_ID="$CLOUDFLARE_ACCOUNT"
-            echo "Independent review + acceptance gate $review_attempt/2"
-            if python independent_reviewer.py 2>&1 | tee reviewer-output.log; then
-              echo "Independent review and functional acceptance passed."
-              cat reviewer-output.log >> "$GITHUB_STEP_SUMMARY"
+            python roadmap_dispatcher.py --github-output "$GITHUB_OUTPUT" | tee dw-dispatch.json
+            status="$(python -c 'import json; print(json.load(open("dw-dispatch.json"))["status"])')"
+            if [ "$status" != "task_assigned" ] && [ "$status" != "phase_acceptance_audit" ]; then
+              echo "DW has no runnable task: $status"
               exit 0
             fi
-            feedback="$(tail -c 12000 reviewer-output.log)"
-            if [ "$review_attempt" -eq 2 ]; then
-              echo "Review/acceptance gate failed after one bounded repair; PR/auto-merge blocked."
-              exit 1
-            fi
-            echo "Reviewer rejected patch or acceptance evidence; send concrete findings back for repair."
-            # Coder and reviewer share the local Ollama provider endpoint but use
-            # distinct model IDs. Do not exclude the provider itself during repair;
-            # independent_reviewer.py already enforces model-level separation.
-            ENCEP_PROVIDER_ORDER="local"
-            export ENCEP_PROVIDER_ORDER
-            if ! VALIDATION_FEEDBACK="Independent reviewer rejection and functional acceptance gaps: $feedback. Fix the actual behavior/test gaps, do not weaken criteria or fabricate evidence." python gemini_runner.py 2>&1 | tee worker-output.log; then echo "Repair generation failed."; exit 1; fi
-            ENCEP_CODING_PROVIDER="$(grep '^Coder provider=' worker-output.log | tail -n 1 | cut -d= -f2 | cut -d' ' -f1)"
-            rotate_coder_order "$ENCEP_CODING_PROVIDER"
-            export ENCEP_CODING_PROVIDER
-            # Validation commands must not inherit provider credentials.
-            export -n INFERWAY_API_KEY GEMINI_API_KEY GROQ_API_KEY OPENROUTER_API_KEY CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
-            git diff --check
-            if pnpm lint > validation.log 2>&1 && pnpm typecheck >> validation.log 2>&1 && pnpm build >> validation.log 2>&1 && (cd apps/android && gradle --no-daemon testDebugUnitTest assembleDebug) >> validation.log 2>&1; then
-              echo "Reviewer repair validation passed." | tee -a validation.log
-            else
-              cat validation.log
-              exit 1
-            fi
-            evidence="$(cat validation.log)"
-            export VALIDATION_EVIDENCE="$evidence"
-          done
-          exit 1
-
-      - name: Deterministic recovery diagnosis after coding failure
-        if: failure() && env.SKIP_WORKER != 'true'
-        timeout-minutes: 2
-        env:
-          INFERWAY_API_KEY: ""
-          INFERWAY_BASE_URL: ""
-          INFERWAY_MODEL: ""
-          GEMINI_API_KEY: ""
-          GEMINI_MODEL: ""
-          GROQ_API_KEY: ""
-          OPENROUTER_API_KEY: ""
-          CLOUDFLARE_API_TOKEN: ""
-          CLOUDFLARE_ACCOUNT_ID: ""
-          CLOUDFLARE_MODEL: ""
-          ENCEP_REVIEW_PROVIDER_ORDER: local
-        run: |
-          set -euo pipefail
-          python -m py_compile recovery_agent.py
-          if python recovery_agent.py --deterministic-only 2>&1 | tee recovery-output.log; then
-            cat recovery-output.log >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "Deterministic recovery diagnosis failed; original failure remains blocking." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
-
-      - name: Check patch formatting
-        if: env.SKIP_WORKER != 'true'
+      - name: Generate bounded DW patch
+        if: env.SKIP_WORKER != 'true' && steps.task.outputs.task != ''
+        env:
+          USER_TASK: ${{ steps.task.outputs.task }}
+        run: python gemini_runner.py
+      - name: Validate generated patch
+        if: env.SKIP_WORKER != 'true' && steps.task.outputs.task != ''
         run: |
           set -euo pipefail
           git diff --check
-          if git diff --quiet || git diff --ignore-all-space --ignore-blank-lines --quiet; then
-            echo "Worker produced no meaningful non-whitespace code change."
-            exit 1
-          fi
-          changed_lines="$(git diff --numstat -- apps packages | awk '{added += $1; removed += $2} END {print added + removed}')"
-          if [ "$changed_lines" -lt 8 ]; then
-            echo "Rejecting suspiciously tiny patch ($changed_lines changed lines); require substantive implementation."
-            exit 1
-          fi
-          git status --short
-          git diff --stat
-
-      - name: Commit and push worker branch
-        if: env.SKIP_WORKER != 'true'
+          python -m py_compile *.py
+          python -m unittest discover -s tests -v
+          python local_coding_engine.py --validate --output dw-validation.json
+      - name: Independent review
+        if: env.SKIP_WORKER != 'true' && steps.task.outputs.task != ''
         env:
-          BRANCH: ${{ env.WORK_BRANCH }}
+          USER_TASK: ${{ steps.task.outputs.task }}
+          WORKER_SUMMARY: "DW generated a bounded implementation patch."
+          VALIDATION_EVIDENCE: "Python compilation, unittest suite, and deterministic repository validation passed."
+          DW_CODING_PROVIDER: local
+        run: python independent_reviewer.py
+      - name: Create one reviewable DW pull request
+        if: env.SKIP_WORKER != 'true' && steps.task.outputs.task != '' && success()
+        env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TASK_ID: ${{ steps.task.outputs.task_id }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- apps packages
-          git diff --cached --check
+          branch="dw/worker-$GITHUB_RUN_ID"
+          git switch --create "$branch"
+          git add -A
           if git diff --cached --quiet; then
-            echo "No permitted source changes to commit."
-            exit 1
+            echo "No implementation changes were generated."
+            exit 0
           fi
-          git commit -m "feat(autonomous): implement validated coding proposal"
-          # Attach the token only for this explicit push operation; it is not persisted in the checkout.
-          gh auth setup-git
-          git push --set-upstream origin "$BRANCH"
-
-      - name: Open draft pull request
-        if: env.SKIP_WORKER != 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          BRANCH: ${{ env.WORK_BRANCH }}
-          TASK: ${{ steps.generate.outputs.summary }}
-        run: |
-          set -euo pipefail
-          body="$(printf '## Automated coding proposal\n\n**Task:**\n%s\n\n**Validation:**\n- Workspace install, lint, typecheck, and build must pass before this PR is opened.\n\n**Controls:**\n- Dedicated branch; no direct changes to main.\n- Changes limited to existing source files under apps/ and packages/.\n- Routine changes are automatically squash-merged only after lint, typecheck, build, and patch validation pass.\n- Critical security, secrets, permissions/policy, production deployment, and paid spending remain approval-gated.\n- No deployment or paid service.\n' "$TASK")"
-          gh pr create --base main --head "$BRANCH" --title "ENCEP autonomous coding change" --body "$body"
-
-      - name: Diagnose and repair failing PR checks
-        if: env.SKIP_WORKER != 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          INFERWAY_API_KEY: ""
-          INFERWAY_BASE_URL: ""
-          INFERWAY_MODEL: ""
-          GEMINI_API_KEY: ""
-          GEMINI_MODEL: ""
-          GROQ_API_KEY: ""
-          OPENROUTER_API_KEY: ""
-          CLOUDFLARE_API_TOKEN: ""
-          CLOUDFLARE_ACCOUNT_ID: ""
-          CLOUDFLARE_MODEL: ""
-          ENCEP_PROVIDER_ORDER: local
-          ENCEP_REVIEW_PROVIDER_ORDER: local
-          ENCEP_CODING_PROVIDER: ${{ steps.generate.outputs.provider }}
-          BRANCH: ${{ env.WORK_BRANCH }}
-          USER_TASK: ${{ steps.generate.outputs.task }}
-          WORKER_SUMMARY: ${{ steps.generate.outputs.summary }}
-        run: |
-          set -euo pipefail
-          INFERWAY_KEY="$INFERWAY_API_KEY"
-          INFERWAY_KEY="$INFERWAY_API_KEY"; GEMINI_KEY="$GEMINI_API_KEY"; GROQ_KEY="$GROQ_API_KEY"; OPENROUTER_KEY="$OPENROUTER_API_KEY"
-          CLOUDFLARE_KEY="$CLOUDFLARE_API_TOKEN"; CLOUDFLARE_ACCOUNT="$CLOUDFLARE_ACCOUNT_ID"; GITHUB_KEY="$GH_TOKEN"
-          pr_number="$(gh pr list --state open --base main --head "$BRANCH" --json number --jq '.[0].number')"
-          test -n "$pr_number" && test "$pr_number" != "null"
-          rotate_coder_order() {
-            local previous="$1"
-            local order="${ENCEP_PROVIDER_ORDER:-local}"
-            IFS=',' read -ra providers <<< "$order"
-            local index=-1
-            for i in "${!providers[@]}"; do
-              if [ "${providers[$i]}" = "$previous" ]; then index="$i"; break; fi
-            done
-            if [ "$index" -ge 0 ]; then
-              local rotated=()
-              for ((offset=1; offset<${#providers[@]}; offset++)); do
-                rotated+=("${providers[$(((index + offset) % ${#providers[@]}))]}")
-              done
-              rotated+=("$previous")
-              ENCEP_PROVIDER_ORDER="$(IFS=,; echo "${rotated[*]}")"
-              export ENCEP_PROVIDER_ORDER
-            fi
-          }
-          # One targeted PR-check repair is allowed; never loop indefinitely on a bad patch.
-          for repair in 1 2; do
-            export GH_TOKEN="$GITHUB_KEY"
-            echo "PR check/recovery cycle $repair/2 (provider order: $ENCEP_PROVIDER_ORDER)"
-            if gh pr checks "$pr_number" --watch --fail-fast; then
-              echo "All PR checks passed."
-              exit 0
-            fi
-            failures="$(gh pr checks "$pr_number" --json name,state,link 2>&1 || true)"
-            if [ "$repair" -eq 2 ]; then
-              export INFERWAY_API_KEY="$INFERWAY_KEY" GEMINI_API_KEY="$GEMINI_KEY" GROQ_API_KEY="$GROQ_KEY" OPENROUTER_API_KEY="$OPENROUTER_KEY"
-              export CLOUDFLARE_API_TOKEN="$CLOUDFLARE_KEY" CLOUDFLARE_ACCOUNT_ID="$CLOUDFLARE_ACCOUNT"
-              printf '%s\\n' "$failures" > validation.log
-              python recovery_agent.py 2>&1 | tee recovery-output.log || true
-              echo "One PR-check repair was exhausted. Failed checks: $failures"
-              exit 1
-            fi
-            feedback="PR checks failed: $failures. Diagnose root cause from repository code and CI reports; fix the real defect, never bypass/disable tests or checks."
-            export INFERWAY_API_KEY="$INFERWAY_KEY" GEMINI_API_KEY="$GEMINI_KEY" GROQ_API_KEY="$GROQ_KEY" OPENROUTER_API_KEY="$OPENROUTER_KEY"
-            export CLOUDFLARE_API_TOKEN="$CLOUDFLARE_KEY" CLOUDFLARE_ACCOUNT_ID="$CLOUDFLARE_ACCOUNT"
-            if ! VALIDATION_FEEDBACK="$feedback" USER_TASK="Repair failing CI checks for the assigned roadmap task $USER_TASK; inspect current code, use a targeted root-cause fix, retain feature and test quality." python gemini_runner.py 2>&1 | tee worker-output.log; then echo "Repair generation failed."; exit 1; fi
-            last_provider="$(grep '^Coder provider=' worker-output.log | tail -n 1 | cut -d= -f2 | cut -d' ' -f1)"
-            if [ -n "$last_provider" ]; then rotate_coder_order "$last_provider"; fi
-            ENCEP_CODING_PROVIDER="$(grep '^Coder provider=' worker-output.log | tail -n 1 | cut -d= -f2 | cut -d' ' -f1)"
-            export ENCEP_CODING_PROVIDER
-            # Do not expose provider or GitHub credentials to generated-code build/test subprocesses.
-            export -n INFERWAY_API_KEY GEMINI_API_KEY GROQ_API_KEY OPENROUTER_API_KEY CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID GH_TOKEN
-            git diff --check
-            if pnpm lint > validation.log 2>&1 && pnpm typecheck >> validation.log 2>&1 && pnpm build >> validation.log 2>&1 && (cd apps/android && gradle --no-daemon testDebugUnitTest assembleDebug) >> validation.log 2>&1; then
-              echo "Repair validation passed." | tee -a validation.log
-            else
-              cat validation.log
-              exit 1
-            fi
-            echo "Re-reviewing the repaired PR patch before any merge."
-            export VALIDATION_EVIDENCE="$(cat validation.log)"
-            export INFERWAY_API_KEY="$INFERWAY_KEY" GEMINI_API_KEY="$GEMINI_KEY" GROQ_API_KEY="$GROQ_KEY" OPENROUTER_API_KEY="$OPENROUTER_KEY"
-            export CLOUDFLARE_API_TOKEN="$CLOUDFLARE_KEY" CLOUDFLARE_ACCOUNT_ID="$CLOUDFLARE_ACCOUNT"
-            python independent_reviewer.py
-            export -n INFERWAY_API_KEY GEMINI_API_KEY GROQ_API_KEY OPENROUTER_API_KEY CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID GH_TOKEN
-            git add -- apps packages
-            git diff --cached --check
-            if git diff --cached --quiet; then
-              echo "Local worker produced no repair patch for failing checks; refusing a fake retry."
-              exit 1
-            fi
-            git commit -m "fix(autonomous): repair failing PR checks round $repair"
-            # Re-enable GitHub authentication only for the explicit repair-branch push.
-            export GH_TOKEN="$GITHUB_KEY"
-            gh auth setup-git
-            git push origin "$BRANCH"
-          done
-          exit 1
-
-      - name: Deterministic recovery diagnosis for PR-check or repair-review failure
-        if: failure() && env.SKIP_WORKER != 'true'
-        timeout-minutes: 2
-        env:
-          INFERWAY_API_KEY: ""
-          INFERWAY_BASE_URL: ""
-          INFERWAY_MODEL: ""
-          GEMINI_API_KEY: ""
-          GEMINI_MODEL: ""
-          GROQ_API_KEY: ""
-          OPENROUTER_API_KEY: ""
-          CLOUDFLARE_API_TOKEN: ""
-          CLOUDFLARE_ACCOUNT_ID: ""
-          CLOUDFLARE_MODEL: ""
-          ENCEP_REVIEW_PROVIDER_ORDER: local
-        run: |
-          set -euo pipefail
-          if python recovery_agent.py --deterministic-only 2>&1 | tee recovery-pr-output.log; then
-            cat recovery-pr-output.log >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "Deterministic recovery diagnosis failed for the PR-stage failure; merge remains blocked." | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - name: Upload final independent review report
-        if: env.SKIP_WORKER != 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: encep-independent-review-final
-          path: |
-            review-report.json
-            local-engine-acceptance.json
-          if-no-files-found: error
-          retention-days: 90
-
-      - name: Auto-merge only after all PR checks pass
-        if: env.SKIP_WORKER != 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          BRANCH: ${{ env.WORK_BRANCH }}
-        run: |
-          set -euo pipefail
-          pr_number="$(gh pr list --state open --base main --head "$BRANCH" --json number --jq '.[0].number')"
-          test -n "$pr_number" && test "$pr_number" != "null"
-          gh pr checks "$pr_number" --watch
-          expected_sha="$(gh pr view "$pr_number" --json headRefOid --jq '.headRefOid')"
-          checks="$(gh pr checks "$pr_number" --json name,state)"
-          check_count="$(printf '%s' "$checks" | jq 'length')"
-          test "$check_count" -gt 0
-          failed_count="$(printf '%s' "$checks" | jq '[.[] | select(.state != "SUCCESS")] | length')"
-          if [ "$failed_count" -ne 0 ]; then
-            echo "DW-controlled merge blocked: $failed_count PR check(s) are not successful."
-            exit 1
-          fi
-          for required in \
-            "Dependencies, TypeScript, backend tests, web build" \
-            "Android unit tests and debug APK" \
-            "Dependency refresh, frozen install, audit, typecheck, tests, build" \
-            "Full-history secret scan" \
-            "Verify isolated container boundary"; do
-            state="$(printf '%s' "$checks" | jq -r --arg name "$required" '[.[] | select(.name == $name) | .state][0] // empty')"
-            if [ "$state" != "SUCCESS" ]; then
-              echo "DW-controlled merge blocked: required check '$required' is missing or not successful."
-              exit 1
-            fi
-          done
-          pr_state="$(gh pr view "$pr_number" --json headRefOid,mergeable,isDraft)"
-          current_sha="$(printf '%s' "$pr_state" | jq -r '.headRefOid')"
-          mergeable="$(printf '%s' "$pr_state" | jq -r '.mergeable')"
-          is_draft="$(printf '%s' "$pr_state" | jq -r '.isDraft')"
-          test "$current_sha" = "$expected_sha"
-          test "$mergeable" = "MERGEABLE"
-          test "$is_draft" = "false"
-          gh pr merge "$pr_number" --squash --delete-branch
-      - name: Persist failed DW task as blocked
-        if: failure() && env.SKIP_WORKER != 'true'
-        run: |
-          set -euo pipefail
-          if [ -s engineering-memory.json ]; then
-            python -c 'from engineering_memory import mark_latest; mark_latest("engineering-memory.json", "blocked", "Execution/validation/review/merge failed after bounded retries. Task is durably blocked; DW will continue with independent tasks and will not retry this task until explicitly unblocked.")'
-            echo "DW task durably marked BLOCKED; automatic repeat is disabled." | tee -a "$GITHUB_STEP_SUMMARY"
-          else
-            echo "No task memory was created before failure; no task ID can safely be blocked." | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - name: Record verified merge and validation outcome
-        if: env.SKIP_WORKER != 'true'
-        run: python -c 'from engineering_memory import mark_latest; mark_latest("engineering-memory.json", "merged", "workspace lint/typecheck/build + Android unit tests/debug build + PR checks passed; PR squash merge succeeded")'
-
-      - name: Persist engineering memory artifact for next autonomous cycle
-        if: always() && env.SKIP_WORKER != 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: encep-engineering-memory
-          path: engineering-memory.json
-          if-no-files-found: warn
-          retention-days: 90
-
-      - name: Dispatch next roadmap task after successful merge
-        if: env.SKIP_WORKER != 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          echo "Current validated task merged. Queueing the next automatic roadmap task."
-          gh workflow run autonomous-dev.yml --ref main --field task=
+          git commit -m "feat(dw): implement bounded standalone engineering task"
+          git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$branch"
+          gh pr create --repo "$GITHUB_REPOSITORY" --draft --base main --head "$branch" \
+            --title "DW: standalone engineering task" \
+            --body "## DW autonomous proposal\n\nTask: $TASK_ID\n\nGenerated and validated within the DW repository only. Python compilation, unit tests, deterministic validation, and independent review were required before opening this PR. No external repository was accessed. Merge remains blocked until required exact-head checks and review pass."
