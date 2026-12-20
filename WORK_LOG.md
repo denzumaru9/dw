@@ -61,3 +61,7 @@
 - Updated autonomous workflow to restore and persist SQLite alongside compatibility JSON for up to 90 days, preserving memory across ephemeral runners.
 - Migrated both workflow PR creation paths to the shared idempotent GitHub adapter. Both workflows share one repository-level concurrency group; the adapter refuses overlapping DW PRs and verifies exact local HEAD and main base after create/update. It never merges.
 - Remaining: move task selection, coding, validation and acceptance orchestration fully onto Runtime rather than legacy entrypoints; execute workflow integration end-to-end in GitHub CI and address findings.
+
+- Replaced deterministic-worker implementation with a compatibility entrypoint that delegates registered exact-text tasks to Runtime task authorization, SHA-256-preconditioned transaction application, and SQLite journaling. Added traversal and transaction regression coverage.
+- Added a shared Runtime-backed workflow preflight that performs repository inventory, dependency/symbol graph construction, toolchain discovery, and memory-integrity verification; both GitHub workflows now invoke it before task execution/validation.
+- Remaining migration boundary: roadmap selection and model-driven patch generation still use their legacy specialist modules; they remain compatibility adapters until their task contracts and acceptance behavior can be moved without changing authorization or roadmap semantics. Full end-to-end CI and a subsequent artifact restore are still required.

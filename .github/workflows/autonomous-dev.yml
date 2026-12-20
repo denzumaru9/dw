@@ -32,6 +32,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Runtime repository preflight
+        run: python -m dw_engine.workflow preflight --root . --memory .dw/engineering-memory.sqlite
       - name: Validate standalone engine
         run: |
           set -euo pipefail
@@ -95,6 +97,9 @@ jobs:
           fi
           python -c 'import json; d=json.load(open("engineering-memory.json", encoding="utf-8")); assert isinstance(d, dict) and isinstance(d.get("records", []), list)'
           python -m dw_engine.workflow_memory restore --db .dw/engineering-memory.sqlite --legacy-json engineering-memory.json --run-id "$GITHUB_RUN_ID" --commit-sha "$GITHUB_SHA"
+      - name: Runtime repository preflight
+        if: env.SKIP_WORKER != 'true'
+        run: python -m dw_engine.workflow preflight --root . --memory .dw/engineering-memory.sqlite
       - name: Run DW baseline tests
         if: env.SKIP_WORKER != 'true'
         run: |
