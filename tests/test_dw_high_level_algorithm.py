@@ -175,6 +175,48 @@ class HighLevelAlgorithmDesignTests(unittest.TestCase):
                  "test_min_cost_flow.py", "-v"],
                 cwd=root, env=suite_env, capture_output=True, text=True, check=False,
             )
+            # Autonomous coding includes bounded test-feedback repair, not only a
+            # one-shot generation. Keep the task and protected suite unchanged;
+            # feed real failing assertions back to DW for up to two repair rounds.
+            for repair_round in range(2):
+                if suite.returncode == 0:
+                    break
+                failure_report = (suite.stdout + "\\n" + suite.stderr)[-12000:]
+                repair_env = os.environ.copy()
+                repair_env["USER_TASK"] = (
+                    TASK + "\\n\\nAUTONOMOUS REPAIR ROUND " + str(repair_round + 1) +
+                    ": The current implementation failed the protected tests. "
+                    "Inspect the exact failure output below, fix only src/min_cost_flow.py, "
+                    "and do not change the tests or weaken the required behavior.\\n\\n" +
+                    failure_report
+                )
+                repair_env["PYTHONPATH"] = str(ROOT) + os.pathsep + repair_env.get("PYTHONPATH", "")
+                repair = subprocess.run(
+                    [sys.executable, str(GENERATOR)],
+                    cwd=root, env=repair_env, capture_output=True, text=True,
+                    timeout=int(repair_env.get("DW_HIGH_LEVEL_TEST_TIMEOUT", "1200")),
+                    check=False,
+                )
+                self.assertEqual(
+                    repair.returncode, 0,
+                    "DW autonomous repair round could not apply a focused fix.\\n" +
+                    repair.stdout[-8000:] + "\\n" + repair.stderr[-8000:],
+                )
+                self.assertEqual(
+                    hashlib.sha256(test_file.read_bytes()).hexdigest(),
+                    protected_test_hash,
+                    "DW changed the protected acceptance tests during repair.",
+                )
+                changed = subprocess.run(
+                    ["git", "diff", "--name-only", "HEAD"],
+                    cwd=root, capture_output=True, text=True, check=True,
+                ).stdout.splitlines()
+                self.assertEqual(changed, [SOURCE_PATH])
+                suite = subprocess.run(
+                    [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p",
+                     "test_min_cost_flow.py", "-v"],
+                    cwd=root, env=suite_env, capture_output=True, text=True, check=False,
+                )
             self.assertEqual(suite.returncode, 0, suite.stdout + suite.stderr)
             self.assertIn("Ran 10 tests", suite.stderr)
 
