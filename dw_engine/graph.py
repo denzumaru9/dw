@@ -1,0 +1,94 @@
+"""Deterministic Python dependency and symbol graph for repository intelligence."""
+from __future__ import annotations
+import ast
+import os
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from .repository import IGNORED
+
+@dataclass(frozen=True)
+class GraphNode:
+    id: str
+    kind: str
+    path: str
+    name: str
+
+@dataclass(frozen=True)
+class GraphEdge:
+    source: str
+    target: str
+    kind: str
+
+@dataclass(frozen=True)
+class RepositoryGraph:
+    nodes: tuple[GraphNode, ...]
+    edges: tuple[GraphEdge, ...]
+    truncated: bool = False
+    def to_dict(self):
+        return {"nodes":[asdict(x) for x in self.nodes],"edges":[asdict(x) for x in self.edges],"truncated":self.truncated}
+
+def _module_name(relative):
+    parts=list(Path(relative).with_suffix("").parts)
+    if parts and parts[-1]=="__init__": parts.pop()
+    return ".".join(parts)
+
+def _resolve_import(module, modules):
+    while module:
+        if module in modules: return modules[module]
+        module=module.rpartition(".")[0]
+    return None
+
+def build_repository_graph(root:Path,*,max_files:int=5000,max_file_bytes:int=500_000)->RepositoryGraph:
+    """Index Python module imports and top-level symbol use without executing code."""
+    root=Path(root).resolve(strict=True)
+    if max_files<1 or max_file_bytes<1: raise ValueError("Graph limits must be positive.")
+    files=[]; truncated=False
+    for current,dirs,names in os.walk(root,topdown=True,followlinks=False):
+        base=Path(current); dirs[:]=sorted(d for d in dirs if d not in IGNORED and not (base/d).is_symlink())
+        for name in sorted(names):
+            path=base/name
+            if path.is_symlink() or path.suffix!=".py" or not path.is_file(): continue
+            if len(files)>=max_files: truncated=True; break
+            try:
+                if path.stat().st_size>max_file_bytes: continue
+                relative=path.relative_to(root).as_posix()
+                tree=ast.parse(path.read_text(encoding="utf-8"),filename=relative)
+            except (OSError,UnicodeError,SyntaxError,ValueError): continue
+            files.append((relative,_module_name(relative),tree))
+        if truncated: break
+    modules={module:path for path,module,_ in files if module}
+    nodes={}; edges=set(); exported={}; imports_by_path={}
+    for path,module,tree in files:
+        file_id="file:"+path; nodes[file_id]=GraphNode(file_id,"file",path,path)
+        for item in tree.body:
+            if isinstance(item,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)):
+                sid=f"symbol:{path}:{item.name}"
+                nodes[sid]=GraphNode(sid,"symbol",path,item.name)
+                exported.setdefault(module,[]).append((item.name,sid))
+        imports=[]
+        for item in ast.walk(tree):
+            target_module=None; aliases=[]
+            if isinstance(item,ast.Import):
+                for alias in item.names: aliases.append((alias.asname or alias.name.split(".")[0],alias.name))
+                target_module=item.names[0].name if item.names else None
+            elif isinstance(item,ast.ImportFrom):
+                base=item.module or ""
+                if item.level:
+                    package=module.split(".")[:-1]
+                    if item.level>1: package=package[:max(0,len(package)-item.level+1)]
+                    base=".".join(package+([base] if base else []))
+                target_module=base
+                aliases=[(a.asname or a.name,a.name) for a in item.names if a.name!="*"]
+            if target_module:
+                target_path=_resolve_import(target_module,modules)
+                if target_path: edges.add(GraphEdge(file_id,"file:"+target_path,"imports"))
+                imports.extend(aliases)
+        imports_by_path[path]=imports
+    for path,_,tree in files:
+        used={n.id for n in ast.walk(tree) if isinstance(n,ast.Name) and isinstance(n.ctx,ast.Load)}
+        for local_name,imported_name in imports_by_path.get(path,[]):
+            if local_name not in used: continue
+            for symbols in exported.values():
+                for name,sid in symbols:
+                    if name==imported_name: edges.add(GraphEdge("file:"+path,sid,"uses_symbol"))
+    return RepositoryGraph(tuple(sorted(nodes.values(),key=lambda x:x.id)),tuple(sorted(edges,key=lambda x:(x.source,x.kind,x.target))),truncated)
