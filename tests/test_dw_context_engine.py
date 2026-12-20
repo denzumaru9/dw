@@ -65,7 +65,7 @@ ATURAN DEPENDENCY DAN ANTI-DEVIASI
             runtime = root / "src/runtime"
             context.mkdir(parents=True)
             runtime.mkdir(parents=True)
-            (context / "repository_index.py").write_text(
+            (context / "index.py").write_text(
                 "class RepositoryIndex: evidence context index source ranking",
                 encoding="utf-8",
             )
