@@ -128,7 +128,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
 
     def test_rejects_incomplete_official_roadmap(self):
         with self.assertRaises(ValueError):
-            parse_official_phases("A. GRAFIK ROADMAP RESMI\nFase 0 — Only one\nSTATUS ROADMAP")
+            parse_official_phases("A. GRAFIK ROADMAP RESMI\nFase 0 — Zero\nFase 2 — Gap\nSTATUS ROADMAP")
 
     def test_real_repository_does_not_inherit_external_completion_evidence(self):
         root = Path(__file__).resolve().parents[1]
