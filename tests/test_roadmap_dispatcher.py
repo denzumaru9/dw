@@ -135,10 +135,12 @@ class RoadmapDispatcherTests(unittest.TestCase):
         roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
         execution = json.loads((root / "roadmap_execution.json").read_text(encoding="utf-8"))
         evidence = json.loads((root / "roadmap_evidence.json").read_text(encoding="utf-8"))
+        self.assertEqual("reset_empty", execution["roadmap_status"])
+        self.assertEqual([], evidence["verified_existing_tasks"])
         result = select_next_task(roadmap, execution, {"records": []}, evidence, root)
-        self.assertEqual("task_assigned", result["status"])
-        self.assertEqual("phase-03-task-02", result["task_id"])
-        self.assertEqual(["phase-03-task-01"], result["verified_existing_task_ids"])
+        self.assertEqual("roadmap_uninitialized", result["status"])
+        self.assertIsNone(result["phase"])
+        self.assertEqual("", result["task"])
 
     def test_real_repository_roadmap_dispatches_its_first_unaccepted_phase(self):
         from pathlib import Path
@@ -146,8 +148,9 @@ class RoadmapDispatcherTests(unittest.TestCase):
         roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
         execution = json.loads((root / "roadmap_execution.json").read_text(encoding="utf-8"))
         result = select_next_task(roadmap, execution, {"records": []})
-        self.assertEqual(0, result["phase"])
-        self.assertEqual("task_assigned", result["status"])
+        self.assertEqual("roadmap_uninitialized", result["status"])
+        self.assertIsNone(result["phase"])
+        self.assertEqual("", result["task"])
 
     def test_does_not_skip_blocker_without_explicit_independence(self):
         memory = {
