@@ -58,8 +58,8 @@ ATURAN DEPENDENCY DAN ANTI-DEVIASI
     def test_auth_task_ranks_auth_files_above_unrelated_android_file(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            auth = root / "apps/orchestrator/src/auth"
-            android = root / "apps/android/app/src/main/java/com/encep/app"
+            auth = root / "src/orchestrator/src/auth"
+            android = root / "src/android/app/src/main/java/com/dw/app"
             auth.mkdir(parents=True)
             android.mkdir(parents=True)
             (auth / "owner-identity-store.ts").write_text(
@@ -75,9 +75,9 @@ ATURAN DEPENDENCY DAN ANTI-DEVIASI
                 encoding="utf-8",
             )
             paths = [
-                "apps/orchestrator/src/auth/owner-identity-store.ts",
-                "apps/orchestrator/src/auth/owner-lifecycle-authorizer.ts",
-                "apps/android/app/src/main/java/com/encep/app/CoreIntelligenceAnalyzer.java",
+                "src/orchestrator/src/auth/owner-identity-store.ts",
+                "src/orchestrator/src/auth/owner-lifecycle-authorizer.ts",
+                "src/android/app/src/main/java/com/dw/app/CoreIntelligenceAnalyzer.java",
             ]
             result = rank_repository_targets(
                 "[DW_TASK_ID=phase-03-task-01] [ROADMAP_PHASE=3] Define Creator identity and account lifecycle",
@@ -93,7 +93,7 @@ ATURAN DEPENDENCY DAN ANTI-DEVIASI
     def test_low_evidence_is_flagged_instead_of_silent_guess(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            path = root / "apps/orchestrator/src/random.ts"
+            path = root / "src/orchestrator/src/random.ts"
             path.parent.mkdir(parents=True)
             path.write_text("export const unrelated = true", encoding="utf-8")
             result = rank_repository_targets("Build the missing capability", [path.relative_to(root).as_posix()], root)
