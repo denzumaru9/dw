@@ -21,7 +21,7 @@
 - Task execution: task-level allowed path patterns; no execution when paths are not explicitly authorized; high/critical risk also requires a separate explicit authorization.
 - Patch engine: existing-file-only writes, SHA-256 preconditions, bounded file/byte counts, atomic replacement, and rollback attempt.
 - Validation: argv-only subprocess execution with `shell=False`, confined working directories, timeouts, and bounded returned output.
-- Review QA: exact changed-file coverage; missing/extra/duplicate path evidence fails closed; findings prevent approval.
+- Review QA: exact changed-file coverage; missing/extra/duplicate path evidence fails closed; findings prevent approval. The legacy independent reviewer now includes workflow/lockfile changes and refuses oversized diffs rather than silently truncating them; exact path enumeration is required for approval.
 - Deterministic quality gate: checks high-confidence credential patterns, conflict markers, Python AST syntax, subprocess shell=True, and test-path evidence for source changes.
 - Legacy patcher path safety: all source targets now reject symlinked parent components, including symlinks that point back inside the repository.
 - Engineering memory: append-only SQLite WAL journal with FULL synchronous mode and hash-chain verification; bounded idempotent migration preserves legacy JSON records and metadata.
