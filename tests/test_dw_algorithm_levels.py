@@ -158,6 +158,7 @@ class AlgorithmLevelAssessment(unittest.TestCase):
                             env["USER_TASK"] = (
                                 "[DW_TASK_ID=capability-" + level["name"] + "-repair] Repair the existing "
                                 "implementation in src/solution.py for this exact acceptance failure. "
+                                "Original requirements: " + level["task"] + " "
                                 "Preserve the required API and input immutability. Do not edit tests. "
                                 "Make the smallest correct algorithmic fix. Only edit src/solution.py."
                             )
