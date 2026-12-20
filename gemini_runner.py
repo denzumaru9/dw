@@ -9,20 +9,7 @@ ROOT = Path.cwd().resolve()
 ALLOWED_EXT = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".kt", ".java", ".xml", ".css", ".scss"}
 BLOCKED = {".github", "crypto", "secrets", "billing", "payment"}
 
-# High-confidence source anchors for roadmap items whose domain vocabulary is
-# otherwise ambiguous (for example, "account lifecycle" matching ECEP's own
-# engineering lifecycle implementation).
-TASK_TARGET_HINTS = {
-    "phase-03-task-01": (
-        "apps/orchestrator/src/auth/owner-identity-store.ts",
-        "apps/orchestrator/src/auth/owner-lifecycle-authorizer.ts",
-        "apps/orchestrator/src/auth/owner-identity-store.integration.test.ts",
-    ),
-    "phase-03-task-02": (
-        "apps/orchestrator/src/auth/owner-auth-http.ts",
-        "apps/orchestrator/src/auth/owner-auth-http.test.ts",
-    ),
-}
+TASK_TARGET_HINTS = {}
 
 def git(*args):
     return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True).stdout
@@ -30,7 +17,7 @@ def git(*args):
 def allowed(name):
     p = PurePosixPath(name)
     return (not p.is_absolute() and ".." not in p.parts and
-            p.as_posix().startswith(("apps/", "packages/")) and
+            p.as_posix().startswith(("src/", "app/", "lib/", "tests/", "docs/", "scripts/")) and
             p.suffix.lower() in ALLOWED_EXT and
             not any(x.lower() in BLOCKED for x in p.parts) and
             p.name.lower() not in {"package.json", "pnpm-lock.yaml", "yarn.lock", "package-lock.json"})
@@ -156,7 +143,7 @@ def normalize_unified_diff(data, tracked, root=ROOT):
         resolved = path.resolve()
         if root.resolve() not in resolved.parents or path.is_symlink() or not resolved.is_file():
             return None, "patch target is missing, linked, or outside repository: " + name
-    with tempfile.TemporaryDirectory(prefix="encep-patch-") as temp_dir:
+    with tempfile.TemporaryDirectory(prefix="dw-patch-") as temp_dir:
         env = os.environ.copy()
         env["GIT_INDEX_FILE"] = str(Path(temp_dir) / "index")
         patch_path = Path(temp_dir) / "candidate.patch"
