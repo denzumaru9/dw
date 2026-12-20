@@ -9,14 +9,14 @@ class IndependentReviewerGateTests(unittest.TestCase):
             "criteria": [{
                 "criterion": "Feature handles the requested workflow end to end",
                 "status": "PASS",
-                "evidence": "Implementation path in apps/core.ts and regression test asserts returned result.",
+                "evidence": "Implementation path in src/core.ts and regression test asserts returned result.",
             }],
             "findings": [],
             "test_gaps": [],
         }
 
     def paths(self):
-        return ["apps/core.ts", "tests/test_core.py"]
+        return ["src/core.ts", "tests/test_core.py"]
 
     def test_accepts_evidenced_pass(self):
         ok, _ = validate_review(self.valid(), changed_paths=self.paths())
@@ -48,15 +48,15 @@ class IndependentReviewerGateTests(unittest.TestCase):
     def test_rejects_evidence_not_tied_to_changed_path(self):
         data = self.valid()
         data["criteria"][0]["evidence"] = "Tests in tests/other.py passed and feature works."
-        self.assertFalse(validate_review(data, changed_paths=["apps/core.ts"])[0])
+        self.assertFalse(validate_review(data, changed_paths=["src/core.ts"])[0])
 
     def test_rejects_malformed_finding_and_test_gaps(self):
         data = self.valid()
         data["findings"] = [{"severity": "UNKNOWN", "title": "Issue", "detail": "Unclear"}]
-        self.assertFalse(validate_review(data, changed_paths=["apps/core.ts"])[0])
+        self.assertFalse(validate_review(data, changed_paths=["src/core.ts"])[0])
         data = self.valid()
         data["test_gaps"] = "none"
-        self.assertFalse(validate_review(data, changed_paths=["apps/core.ts"])[0])
+        self.assertFalse(validate_review(data, changed_paths=["src/core.ts"])[0])
 
 
 if __name__ == "__main__":
