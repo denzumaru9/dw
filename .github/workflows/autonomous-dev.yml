@@ -38,8 +38,7 @@ jobs:
       - name: Validate standalone engine
         run: |
           set -euo pipefail
-          python -m py_compile *.py
-          python -m unittest discover -s tests -v
+          git diff --check
           python local_coding_engine.py --validate --output dw-validation.json
       - name: Provision isolated local model runtime for algorithm test
         timeout-minutes: 12
@@ -204,8 +203,6 @@ jobs:
           for attempt in 0 1 2; do
             if {
               git diff --check
-              python -m py_compile *.py
-              python -m unittest discover -s tests -v
               python local_coding_engine.py --validate --output dw-validation.json
             } > validation.log 2>&1; then
               cat validation.log

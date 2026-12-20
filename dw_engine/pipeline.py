@@ -79,6 +79,8 @@ class EngineeringPipeline:
                 self.memory.append("pipeline_repair_result",{
                     "task_id":task.id,"attempt":repair_attempt,"changed_paths":repaired_paths,
                     "validation_passed":validation["passed"],"quality_passed":quality["passed"],
+                    "failed_checks":[item.get("name") for item in validation.get("checks",[]) if not item.get("passed")],
+                    "quality_rules":[item.get("rule") for item in quality.get("findings",[])],
                 })
             except Exception as exc:
                 self.memory.append("pipeline_repair_failed",{

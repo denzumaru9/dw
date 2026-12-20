@@ -41,7 +41,7 @@ class EngineeringMemory:
             payload=event["payload"]
             item={"kind":event["kind"]}
             for key in ("task_id","attempt","changed_paths","validation_passed","quality_passed",
-                        "feedback_sha256","feedback_chars","failure_fingerprint","error"):
+                        "feedback_sha256","feedback_chars","failure_fingerprint","failed_checks","quality_rules"):
                 if key in payload:
                     item[key]=payload[key]
             lines.append(json.dumps(item,sort_keys=True,ensure_ascii=False,default=str))
