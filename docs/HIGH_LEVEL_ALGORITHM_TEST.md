@@ -13,7 +13,9 @@ The test creates a disposable Git repository containing only:
 - a protected acceptance suite with 10 behavioral/scalability cases.
 
 DW must infer the implementation, modify only the implementation file, and pass
-the protected tests. The cases include global residual rerouting (which defeats
+the protected tests. If the first generated version fails, the harness feeds the actual
+failure output back into DW for up to two bounded autonomous repair rounds; the tests
+remain protected and only the implementation file may change. The cases include global residual rerouting (which defeats
 greedy one-shot path selection), negative costs, flow limits, partial flow,
 unreachable sinks, invalid input, immutability, and 40 independent augmenting paths.
 
