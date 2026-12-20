@@ -383,7 +383,7 @@ def has_real_changes(changes, tracked, root=ROOT):
         if not isinstance(item, dict):
             return False
         name, content = item.get("path"), item.get("content")
-        if not isinstance(name, str) or not allowed(name) or name not in tracked:
+        if not isinstance(name, str) or not allowed(name, root=root) or name not in tracked:
             return False
         if not isinstance(content, str):
             return False
