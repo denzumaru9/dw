@@ -13,7 +13,7 @@ def structure_validation_feedback(feedback: str, *, limit: int = 12000) -> str:
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     patterns = re.compile(
         r"(traceback|assertion|exception|error|failed|failure|expected|actual|"
-        r"line \\d+|file \"|\\.py:|\\.ts:|\\.js:)",
+        r"(traceback|assertion|exception|error|failed|failure|expected|actual|line \d+|file \"|\.py:|\.ts:|\.js:)",
         re.IGNORECASE,
     )
     evidence = [line[:1200] for line in lines if patterns.search(line)]

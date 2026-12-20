@@ -7,6 +7,21 @@ from .runtime import Runtime,RuntimeConfig
 def _runtime(root:Path,memory:Path)->Runtime:
     return Runtime(RuntimeConfig(root.resolve(),memory))
 
+def _run_local_generation(runtime:Runtime)->None:
+    """Invoke the configured loopback model only and provide compact repair history."""
+    import gemini_runner
+    names=("DW_EXTERNAL_AI_ENABLED","DW_PROVIDER_ORDER","DW_RUNTIME_MEMORY_CONTEXT")
+    previous={name:os.environ.get(name) for name in names}
+    os.environ["DW_EXTERNAL_AI_ENABLED"]="false"
+    os.environ["DW_PROVIDER_ORDER"]="local"
+    os.environ["DW_RUNTIME_MEMORY_CONTEXT"]=runtime.memory.learning_context()
+    try:
+        gemini_runner.main()
+    finally:
+        for name,value in previous.items():
+            if value is None: os.environ.pop(name,None)
+            else: os.environ[name]=value
+
 def preflight(root:Path,memory_path:Path)->dict:
     runtime=_runtime(root,memory_path); discovered=runtime.discover(); verified=runtime.memory.verify()
     return {"status":"ready","inventory_files":len(discovered["inventory"].files),
@@ -25,10 +40,9 @@ def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
     return result
 
 def generate(root:Path,memory_path:Path)->dict:
-    import gemini_runner
     runtime=_runtime(root,memory_path)
     runtime.memory.append("workflow_generation_started",{"task":os.getenv("USER_TASK","")[:500]})
-    gemini_runner.main()
+    _run_local_generation(runtime)
     changed=subprocess.run(["git","ls-files","--modified","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
     if not changed: raise RuntimeError("Coder completed without tracked or untracked file changes.")
     untracked=subprocess.run(["git","ls-files","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
@@ -56,8 +70,7 @@ def repair(root:Path,memory_path:Path,feedback_file:Path)->dict:
     previous=os.environ.get("VALIDATION_FEEDBACK")
     os.environ["VALIDATION_FEEDBACK"]=feedback
     try:
-        import gemini_runner
-        gemini_runner.main()
+        _run_local_generation(runtime)
     finally:
         if previous is None:
             os.environ.pop("VALIDATION_FEEDBACK",None)

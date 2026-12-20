@@ -29,6 +29,24 @@ class EngineeringMemory:
         with self._connect() as db: rows=db.execute("SELECT seq,ts,kind,payload,event_hash FROM events ORDER BY seq DESC LIMIT ?",(limit,)).fetchall()
         return [{"seq":r[0],"timestamp":r[1],"kind":r[2],"payload":json.loads(r[3]),"hash":r[4]} for r in reversed(rows)]
 
+    def learning_context(self, *, limit:int=12, max_chars:int=3000)->str:
+        """Expose compact, verified repair outcomes to the next local generation."""
+        if not 1<=limit<=50 or not 500<=max_chars<=12000:
+            raise ValueError("Learning context bounds are invalid.")
+        useful={"pipeline_repair_result","pipeline_repair_failed","workflow_validation_repair",
+                "workflow_generation_blocked","quality_gate"}
+        rows=[event for event in self.events(1000) if event["kind"] in useful][-limit:]
+        lines=[]
+        for event in rows:
+            payload=event["payload"]
+            item={"kind":event["kind"]}
+            for key in ("task_id","attempt","changed_paths","validation_passed","quality_passed",
+                        "feedback_sha256","feedback_chars","failure_fingerprint","error"):
+                if key in payload:
+                    item[key]=payload[key]
+            lines.append(json.dumps(item,sort_keys=True,ensure_ascii=False,default=str))
+        return "\\n".join(lines)[-max_chars:]
+
 
 def migrate_legacy_json(memory: EngineeringMemory, source_path: Path) -> dict:
     """Import legacy JSON memory once, preserving its source digest and phase/task metadata."""

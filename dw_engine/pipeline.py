@@ -61,7 +61,8 @@ class EngineeringPipeline:
                 break
             self.memory.append("pipeline_repair_requested",{
                 "task_id":task.id,"attempt":repair_attempt,"failure_fingerprint":fingerprint,
-                "validation":validation,"quality":quality,
+                "failed_checks":[{"name":item["name"],"returncode":item.get("returncode")} for item in validation.get("checks",[]) if not item.get("passed")],
+                "quality_findings":[{"path":item.get("path"),"rule":item.get("rule"),"severity":item.get("severity")} for item in quality.get("findings",[])],
             })
             try:
                 repair_patches=repairer(list(paths),validation,quality,repair_attempt)
@@ -86,7 +87,9 @@ class EngineeringPipeline:
                 break
         if not validation["passed"] or not quality["passed"]:
             self.memory.append("pipeline_blocked",{"task_id":task.id,"stage":"validation",
-                "validation":validation,"quality":quality,"repair_history":repair_history})
+                "failed_checks":[item.get("name") for item in validation.get("checks",[]) if not item.get("passed")],
+                "quality_findings":[{"path":item.get("path"),"rule":item.get("rule")} for item in quality.get("findings",[])],
+                "repair_history":repair_history})
             return PipelineResult("blocked",paths,validation,quality,None,None,None,
                 "Validation or deterministic quality gate failed after bounded repair.")
         state=next_state(state,GateEvidence(validation_passed=True))

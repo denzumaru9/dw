@@ -485,6 +485,7 @@ def main():
     memory_path = ROOT / "engineering-memory.json"
     memory = load_memory(memory_path)
     memory_context = "" if capability_mode else memory.to_prompt(max_chars=bounded_env_int("DW_LOCAL_MEMORY_CHARS", 6000, 1000, 12000))
+    runtime_memory_context = "" if capability_mode else os.getenv("DW_RUNTIME_MEMORY_CONTEXT", "").strip()[:4000]
     if not task or len(task) > 3000: stop("Task wajib diisi dan maksimal 3.000 karakter.")
     tracked = [x for x in git("ls-files", "-z").split("\x00") if x]
     target_blocker = task_target_blocker(task, tracked)
