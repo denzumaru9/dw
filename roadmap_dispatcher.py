@@ -205,6 +205,17 @@ def dw_accepted_phases(memory):
 
 
 def select_next_task(roadmap_text, execution_state, memory, existing_evidence=None, repo_root=None):
+    # An intentionally empty roadmap is a valid bootstrap state, not corruption.
+    # Discovery/audit work must finish before any phase task can be dispatched.
+    if (isinstance(execution_state, dict)
+            and execution_state.get("roadmap_status") == "reset_empty"):
+        return {
+            "status": "roadmap_uninitialized",
+            "phase": None,
+            "task": "",
+            "reason": "The DW roadmap was intentionally reset. Complete repository discovery and define a new roadmap before dispatching implementation tasks.",
+        }
+
     phases = parse_official_phases(roadmap_text)
     work_items = parse_phase_work_items(roadmap_text)
     if not isinstance(execution_state, dict) or execution_state.get("schema") != 1:
