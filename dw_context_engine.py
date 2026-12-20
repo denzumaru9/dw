@@ -17,44 +17,40 @@ PHASE_RE = re.compile(r"\[ROADMAP_PHASE=(\d+)\]")
 # implementation terms without allowing a generic word such as "account" to
 # dominate unrelated modules.
 DOMAIN_RULES = {
-    "creator_identity_auth": {
-        "terms": {"creator", "owner", "identity", "principal", "account", "lifecycle",
-                 "authorization", "authorizer", "authentication", "session", "registration",
-                 "bootstrap", "credential", "passkey", "provideruserid"},
-        "paths": {"auth", "identity", "owner", "creator", "session"},
-        "aliases": {"creator": {"owner", "principal"}, "identity": {"principal", "owner"},
-                    "lifecycle": {"session", "bootstrap", "revocation", "status"},
-                    "authorization": {"authorizer", "permission", "access"}},
-    },
-    "android_ui": {
-        "terms": {"android", "activity", "screen", "interface", "ui", "button", "view",
-                 "compose", "layout", "navigation"},
-        "paths": {"android", "activity", "ui", "screen", "view"},
-        "aliases": {"screen": {"activity", "layout", "view"}, "interface": {"ui", "screen"}},
-    },
-    "memory": {
-        "terms": {"memory", "history", "conversation", "persist", "storage", "record",
-                 "retention", "recall"},
-        "paths": {"memory", "history", "conversation", "storage"},
-        "aliases": {"history": {"conversation", "record"}, "persist": {"storage", "save"}},
-    },
-    "worker_execution": {
-        "terms": {"worker", "dispatch", "execute", "execution", "job", "queue", "retry",
-                 "timeout", "recovery", "scheduler", "automation"},
+    "execution_engine": {
+        "terms": {"worker", "dispatch", "execute", "execution", "job", "queue", "retry", "timeout", "recovery", "scheduler", "automation"},
         "paths": {"worker", "dispatch", "execution", "queue", "job", "scheduler"},
         "aliases": {"execute": {"execution", "run", "worker"}, "dispatch": {"queue", "job"}},
     },
-    "intelligence_provider": {
-        "terms": {"model", "provider", "inference", "prompt", "generation", "llm", "qwen",
-                 "smartmock", "intelligence"},
-        "paths": {"provider", "model", "llm", "intelligence", "smartmock"},
+    "repository_context": {
+        "terms": {"repository", "source", "index", "context", "symbol", "file", "path", "search", "rank", "evidence"},
+        "paths": {"context", "index", "repository", "search", "source"},
+        "aliases": {"repository": {"repo", "codebase", "workspace"}, "context": {"index", "evidence", "source"}},
+    },
+    "provider_runtime": {
+        "terms": {"model", "provider", "inference", "prompt", "generation", "llm", "local", "endpoint", "runtime"},
+        "paths": {"provider", "model", "llm", "runtime", "inference"},
         "aliases": {"model": {"provider", "inference"}, "generation": {"coding", "prompt"}},
     },
-    "business_automation": {
-        "terms": {"business", "automation", "customer", "marketing", "finance", "invoice",
-                 "service", "product", "sales", "workflow"},
-        "paths": {"business", "automation", "customer", "marketing", "finance", "product"},
-        "aliases": {"customer": {"client", "sales"}, "automation": {"workflow", "worker"}},
+    "validation_testing": {
+        "terms": {"test", "testing", "validation", "validate", "acceptance", "review", "assertion", "regression", "compiler", "lint"},
+        "paths": {"test", "tests", "validation", "review", "acceptance"},
+        "aliases": {"test": {"testing", "regression", "assertion"}, "validation": {"acceptance", "review", "check"}},
+    },
+    "security_safety": {
+        "terms": {"security", "permission", "authorization", "authentication", "secret", "credential", "boundary", "sandbox", "isolation"},
+        "paths": {"security", "auth", "permission", "sandbox", "isolation"},
+        "aliases": {"security": {"safety", "boundary", "isolation"}, "permission": {"authorization", "access"}},
+    },
+    "state_memory": {
+        "terms": {"memory", "state", "history", "persist", "storage", "record", "retention", "recall", "checkpoint"},
+        "paths": {"memory", "state", "history", "storage", "checkpoint"},
+        "aliases": {"history": {"record", "memory"}, "persist": {"storage", "save", "checkpoint"}},
+    },
+    "workflow_automation": {
+        "terms": {"workflow", "automation", "github", "action", "branch", "commit", "pull", "request", "merge", "schedule"},
+        "paths": {"workflow", "github", "actions", "git", "branch"},
+        "aliases": {"workflow": {"automation", "action", "schedule"}, "commit": {"branch", "merge"}},
     },
 }
 
