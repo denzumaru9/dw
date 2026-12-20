@@ -17,7 +17,7 @@ This repository owns the complete DW engine and its operational state. No other 
 
 ## Independence guarantees
 
-- No hard-coded dependency on an ENCEP directory, package, workspace, database, API, repository, or workflow.
+- No hard-coded dependency on an external directory, package, workspace, database, API, repository, or workflow.
 - No cross-repository checkout, clone, fetch, dispatch, or artifact restore.
 - No inherited roadmap or completion claims. DW starts from its own roadmap and state.
 - No ENCEP-specific environment variable, artifact name, branch prefix, PR prefix, or task identifier.
