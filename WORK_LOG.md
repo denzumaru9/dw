@@ -84,3 +84,10 @@
 - Tightened the worker contract: empty before-values are valid only for explicit new-file creation; existing-file edits must provide a non-empty exact-text precondition.
 
 - Fixed a CI fixture that read the SQLite main database before checkpointing its WAL; the durable restore test now creates its snapshot through the same verified checkpoint path used by production persistence.
+
+
+## Basic DW coding exercise (2026-12-20)
+- Added an isolated end-to-end Runtime worker exercise: DW must create a Decimal-based shopping-cart total calculator and a separate unit-test module as two registered tasks in a disposable Git repository.
+- The exercise covers normal totals, percentage discounts, an empty cart, negative-price rejection, and discount-range validation.
+- The test executes the newly created unit-test module with Python unittest and requires all five tests to pass. No application source or repository task data is modified by the exercise.
+- GitHub Actions result will be recorded against the exact commit after this test is added.
