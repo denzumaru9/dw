@@ -8,3 +8,12 @@ def build_pull_request_plan(*,title:str,summary:str,head:str,changed_paths:list[
     if len(set(changed_paths))!=len(changed_paths): raise ValueError("Duplicate changed paths.")
     body="\n".join(["## Summary",summary,"","## Changed paths",*[f"- {p}" for p in sorted(changed_paths)],"","## Required checks",*[f"- [ ] {c}" for c in checks],"","## Safety","- This plan does not merge or deploy."])
     return PullRequestPlan(title.strip(),body,head,"main",tuple(sorted(changed_paths)),tuple(checks))
+
+
+def idempotency_key(task_id: str, base_sha: str, changed_paths: list[str]) -> str:
+    """Stable proposal key for safe retry/deduplication of the same task and source state."""
+    import hashlib
+    if not task_id.strip() or not base_sha.strip() or not changed_paths or len(set(changed_paths)) != len(changed_paths):
+        raise ValueError("Idempotency key requires task, base SHA and unique changed paths.")
+    payload = "\\n".join([task_id, base_sha, *sorted(changed_paths)])
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()

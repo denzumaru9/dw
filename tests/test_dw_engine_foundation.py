@@ -7,11 +7,11 @@ from dw_engine.repository import inspect_repository
 from dw_engine.patches import FilePatch,apply_patches,sha256_text,PatchError
 from dw_engine.execution import execute_task_patches,ExecutionDenied
 from dw_engine.review import verify_review_coverage
-from dw_engine.memory import EngineeringMemory
+from dw_engine.memory import EngineeringMemory,migrate_legacy_json
 from dw_engine.recovery import classify_recovery
 from dw_engine.autonomy import GateEvidence,next_state
 from dw_engine.validation import ValidationCommand,run_validation
-from dw_engine.github import build_pull_request_plan
+from dw_engine.github import build_pull_request_plan,idempotency_key
 from dw_engine.toolchains import detect_toolchains
 from dw_engine.quality import run_quality_gate
 
@@ -52,5 +52,19 @@ class FoundationTests(unittest.TestCase):
   (self.root/"src/b.py").write_text("print('safe')\n"); (self.root/"tests").mkdir()
   (self.root/"tests/test_b.py").write_text("def test_b(): assert True\n")
   self.assertTrue(run_quality_gate(self.root,["src/b.py","tests/test_b.py"])["passed"])
+
+ def test_legacy_memory_migration_is_idempotent(self):
+  legacy=self.root/"legacy.json"; legacy.write_text('{"schema":1,"records":[{"task":"x","status":"merged"}],"accepted_phases":[],"blocked_task_ids":[]}')
+  mem=EngineeringMemory(self.root/"memory.sqlite")
+  self.assertTrue(migrate_legacy_json(mem,legacy)["migrated"])
+  self.assertFalse(migrate_legacy_json(mem,legacy)["migrated"])
+  self.assertEqual(mem.verify(),1)
+ def test_recovery_decision_is_journaled_by_runtime(self):
+  from dw_engine.runtime import Runtime,RuntimeConfig
+  runtime=Runtime(RuntimeConfig(self.root,self.root/"runtime.sqlite"))
+  self.assertEqual(runtime.recover(failure_kind="timeout",attempts=0,risk="low")["action"],"retry_once")
+  self.assertEqual(runtime.memory.verify(),1)
+ def test_github_idempotency_key_is_stable(self):
+  self.assertEqual(idempotency_key("task","abc",["b","a"]),idempotency_key("task","abc",["a","b"]))
 
 if __name__=="__main__": unittest.main()

@@ -28,3 +28,25 @@ class EngineeringMemory:
         if not 1<=limit<=1000: raise ValueError("Limit must be 1..1000.")
         with self._connect() as db: rows=db.execute("SELECT seq,ts,kind,payload,event_hash FROM events ORDER BY seq DESC LIMIT ?",(limit,)).fetchall()
         return [{"seq":r[0],"timestamp":r[1],"kind":r[2],"payload":json.loads(r[3]),"hash":r[4]} for r in reversed(rows)]
+
+
+def migrate_legacy_json(memory: EngineeringMemory, source_path: Path) -> dict:
+    """Import legacy JSON memory once, preserving its source digest and phase/task metadata."""
+    raw = Path(source_path).read_bytes()
+    if len(raw) > 2_000_000:
+        raise ValueError("Legacy memory exceeds the 2 MB migration limit.")
+    digest = hashlib.sha256(raw).hexdigest()
+    existing = [event for event in memory.events(1000) if event["kind"] == "legacy_json_migration" and event["payload"].get("source_sha256") == digest]
+    if existing:
+        return {"migrated": False, "reason": "already_migrated", "source_sha256": digest}
+    data = json.loads(raw.decode("utf-8"))
+    if not isinstance(data, dict) or data.get("schema") != 1:
+        raise ValueError("Legacy memory must be a schema-1 JSON object.")
+    records = data.get("records", [])
+    accepted = data.get("accepted_phases", [])
+    blocked = data.get("blocked_task_ids", [])
+    if not isinstance(records, list) or not isinstance(accepted, list) or not isinstance(blocked, list):
+        raise ValueError("Legacy memory collections have invalid types.")
+    payload = {"source_sha256": digest, "records": [x for x in records if isinstance(x, dict)][-100:], "accepted_phases": [x for x in accepted if isinstance(x, int) and 0 <= x <= 30], "blocked_task_ids": [x for x in blocked if isinstance(x, str)][:500]}
+    memory.append("legacy_json_migration", payload)
+    return {"migrated": True, "source_sha256": digest, "records_imported": len(payload["records"])}

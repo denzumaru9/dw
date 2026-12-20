@@ -22,9 +22,10 @@
 - Validation: argv-only subprocess execution with `shell=False`, confined working directories, timeouts, and bounded returned output.
 - Review QA: exact changed-file coverage; missing/extra/duplicate path evidence fails closed; findings prevent approval.
 - Deterministic quality gate: checks high-confidence credential patterns, conflict markers, Python AST syntax, subprocess shell=True, and test-path evidence for source changes.
-- Engineering memory: append-only SQLite WAL journal with FULL synchronous mode and hash-chain verification.
-- Recovery: finite retry policy; high/critical risk escalates; exhausted attempts block.
-- GitHub integration: deterministic PR plan generation without credentials or network writes in the core module.
+- Legacy patcher path safety: all source targets now reject symlinked parent components, including symlinks that point back inside the repository.
+- Engineering memory: append-only SQLite WAL journal with FULL synchronous mode and hash-chain verification; bounded idempotent migration preserves legacy JSON records and metadata.
+- Recovery: finite retry policy; high/critical risk escalates; exhausted attempts block; decisions are journaled by the runtime.
+- GitHub integration: deterministic PR plan generation and stable idempotency keys without credentials or network writes in the core module.
 - Autonomous operation: explicit state machine gates task authorization, path authorization, validation, review, required checks, merge authorization, and separate deployment authorization.
 - CLI: read-only repository/toolchain discovery and engineering-memory integrity verification.
 - Focused regression tests added for each deterministic subsystem.
