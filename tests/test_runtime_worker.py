@@ -1,4 +1,4 @@
-import tempfile,unittest
+import tempfile,unittest,subprocess
 from pathlib import Path
 from dw_engine.worker import run_registered_task,WorkerTaskError
 
@@ -15,7 +15,8 @@ class RuntimeWorkerTests(unittest.TestCase):
             self.assertGreaterEqual(EngineeringMemory(root/".dw"/"engineering-memory.sqlite").verify(),2)
     def test_registered_task_rejects_path_escape(self):
         with tempfile.TemporaryDirectory() as d:
-            root=Path(d); outside=root.parent/"outside-dw-task.py"; outside.write_text("x")
+            root=Path(d); subprocess.run(["git","init","-q",str(root)],check=True)
+            outside=root.parent/"outside-dw-task.py"; outside.write_text("x")
             manifest=root/"tasks.json"
             manifest.write_text('{"tasks":[{"id":"bad","path":"../outside-dw-task.py","before":"x","after":"y"}]}')
             with self.assertRaises((WorkerTaskError,ValueError,OSError)):

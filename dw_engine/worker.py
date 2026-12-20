@@ -1,7 +1,7 @@
 """Execute one registered deterministic task through the new DW Runtime."""
 from __future__ import annotations
-import argparse,json
-from pathlib import Path
+import argparse,json,subprocess
+from pathlib import Path,PurePosixPath
 from .contracts import Task
 from .patches import FilePatch,sha256_text
 from .runtime import Runtime,RuntimeConfig
@@ -19,9 +19,17 @@ def run_registered_task(root:Path,manifest_path:Path,task_id:str|None=None)->dic
         required=("id","path","before","after")
         if any(not isinstance(item.get(k),str) or not item[k] for k in required):
             raise WorkerTaskError("Task is missing a valid id/path/before/after field.")
-        path=item["path"]; target=(root/path).resolve(strict=True)
-        if root not in target.parents or target.is_symlink() or not target.is_file():
+        path=item["path"]; relative=PurePosixPath(path)
+        if relative.is_absolute() or ".." in relative.parts or not path:
+            raise WorkerTaskError("Task path is not repository-relative.")
+        unresolved=root/path
+        if unresolved.is_symlink(): raise WorkerTaskError("Task target cannot be a symlink.")
+        target=unresolved.resolve(strict=True)
+        if root not in target.parents or not target.is_file():
             raise WorkerTaskError("Task target must be a confined regular file.")
+        tracked=subprocess.run(["git","-C",str(root),"ls-files","--error-unmatch",relative.as_posix()],
+            capture_output=True,text=True,check=False)
+        if tracked.returncode!=0: raise WorkerTaskError("Task target must already be tracked by Git.")
         current=target.read_text(encoding="utf-8")
         expected=item.get("expected_occurrences",1)
         if not isinstance(expected,int) or expected<1: raise WorkerTaskError("Invalid expected_occurrences.")

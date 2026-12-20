@@ -69,3 +69,5 @@
 - Completed the Runtime workflow coordinator: dispatch, model-driven generation, independent review, and preflight now enter through dw_engine.workflow. The existing roadmap parser, provider/coder, and reviewer remain narrow specialist adapters invoked by the coordinator; Runtime records dispatch, generation, quality-gate, and review evidence in the SQLite journal.
 - Both workflow YAML entrypoints now call the coordinator for their applicable stages; deterministic task application is fully routed through Runtime worker.
 - Note: the coordinator intentionally preserves existing roadmap reset semantics and independent-review fail-closed behavior. This is a staged migration of orchestration, not removal of specialist adapters.
+
+- CI regression discovered and corrected: retained the legacy deterministic_worker import surface (TaskError/apply_next_task) as a compatibility shim while delegating actual writes to Runtime. The Runtime worker now also preserves the legacy tracked-file requirement and rejects traversal before resolving the target.
