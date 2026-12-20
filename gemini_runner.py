@@ -641,7 +641,7 @@ def main():
     summary = str(data.get("summary", "")).strip()
     if not 20 <= len(summary) <= 300:
         stop("Summary harus menyebut fitur/deliverable dan perilaku implementasi (20–300 karakter).")
-    task_match = re.search(r"\\[DW_TASK_ID=([a-zA-Z0-9_.-]+)\\]", task)
+    task_match = re.search(r"\[DW_TASK_ID=([a-zA-Z0-9_.-]+)\]", task)
     execution_task = DWTask(
         id=task_match.group(1) if task_match else "generated-task",
         title=summary,
