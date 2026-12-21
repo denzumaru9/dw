@@ -134,7 +134,7 @@ def _bounded_validator_output(stdout: str, stderr: str, limit: int = 24000) -> s
     important = set()
     for index, line in enumerate(lines):
         if marker.search(line):
-            important.update(range(max(0, index - 1), min(len(lines), index + 4)))
+            important.update(range(index, min(len(lines), index + 6)))
 
     excerpts = []
     last_end = -1
