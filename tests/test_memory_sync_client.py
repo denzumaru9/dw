@@ -74,7 +74,7 @@ class MemorySyncClientTests(unittest.TestCase):
         path_and_query = parsed.path + (("?" + parsed.query) if parsed.query else "")
         body_digest = hashlib.sha256(body or b"").hexdigest()
         key_id = "installation-v1"
-        canonical = "\\n".join((
+        canonical = "\n".join((
             method.upper(),
             path_and_query,
             headers["X-DW-Gateway-Timestamp"],
