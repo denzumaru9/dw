@@ -222,21 +222,18 @@ async function authenticate(request: Request, body: Uint8Array, env: Env, reques
     throw new ApiError(403, "installation_not_active");
   }
   const issuedAtValue = issuedAt;
-  const reserved = await env.DB.prepare(
-    "INSERT INTO dw_gateway_nonces (installation_id, nonce, gateway_key_id, issued_at, expires_at) " +
-    "SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM dw_installations WHERE installation_id = ? AND owner_id = ? AND status = 'active' AND token_sha256 = ?) " +
-    "ON CONFLICT(installation_id, nonce) DO NOTHING RETURNING nonce"
-  ).bind(installationId, nonce, keyId, issuedAtValue, issuedAtValue + 600, installationId, installation.owner_id, tokenHash)
-    .first<{ nonce: string }>();
-  if (!reserved) throw new ApiError(409, "gateway_nonce_replayed");
-  await env.DB.batch([
+  const reservation = await env.DB.batch([
     env.DB.prepare(
-      "UPDATE dw_installations SET last_seen_at = unixepoch() WHERE installation_id = ? AND owner_id = ? AND status = 'active'"
-    ).bind(installationId, installation.owner_id),
+      "INSERT INTO dw_gateway_nonces (installation_id, nonce, gateway_key_id, issued_at, expires_at) " +
+      "SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM dw_installations WHERE installation_id = ? AND owner_id = ? AND status = 'active' AND token_sha256 = ?) " +
+      "ON CONFLICT(installation_id, nonce) DO NOTHING RETURNING nonce"
+    ).bind(installationId, nonce, keyId, issuedAtValue, issuedAtValue + 600, installationId, installation.owner_id, tokenHash),
     env.DB.prepare(
-      "INSERT INTO dw_security_audit (installation_id, action, outcome, http_status, request_id, gateway_key_id) VALUES (?, 'gateway_auth', 'accepted', 200, ?, ?)"
-    ).bind(installationId, requestId, keyId),
+      "DELETE FROM dw_gateway_nonces WHERE rowid IN " +
+      "(SELECT rowid FROM dw_gateway_nonces WHERE expires_at < ? ORDER BY expires_at ASC LIMIT 100)"
+    ).bind(now),
   ]);
+  if (reservation[0]?.results?.length !== 1) throw new ApiError(409, "gateway_nonce_replayed");
   return { installationId, ownerId: installation.owner_id, keyId };
 }
 function route(url: URL, method: string): "upload" | "download" | "state" | "health" | "ready" | null {
@@ -367,9 +364,12 @@ async function upload(request: Request, body: Uint8Array, identity: Identity, en
     }
     statements.push(env.DB.prepare(
       "INSERT INTO dw_security_audit (installation_id, action, outcome, http_status, request_id, gateway_key_id) " +
-      "SELECT ?, 'memory_event_batch', 'accepted', 200, ?, ? WHERE EXISTS " +
+      "SELECT ?, 'memory_event_batch', 'accepted', 200, ?, ? WHERE changes() = 1 AND EXISTS " +
       "(SELECT 1 FROM dw_sync_cursors WHERE installation_id = ? AND owner_id = ? AND last_accepted_local_sequence = ?)"
     ).bind(identity.installationId, requestId, identity.keyId, identity.installationId, identity.ownerId, nextSequence));
+    statements.push(env.DB.prepare(
+      "UPDATE dw_installations SET last_seen_at = unixepoch() WHERE installation_id = ? AND owner_id = ? AND status = 'active' AND changes() = 1"
+    ).bind(identity.installationId, identity.ownerId));
     try {
       const results = await env.DB.batch(statements);
       if (!results[1]?.results?.length) return error(409, "local_sequence_conflict", requestId);
