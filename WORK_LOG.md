@@ -132,3 +132,13 @@
 - Updated the opt-in High-Level assessment to report `NEEDS_INPUT` (skip with the actual question) rather than count it as a pass or a generic failed implementation.
 - Added regression coverage for question validation, persistence, answer matching, and stale-answer rejection. CI now runs the clarification contract checks and uploads any pending question artifact.
 - Capability assessments were not run during implementation; routine CI validation is permitted. 
+
+
+## Evidence-led recovery hardening (2026-12-21)
+- Added deterministic failure classification for malformed JSON, summary metadata, stale/mismatched patches, scope violations, destructive rewrites, source-contract errors, assertion failures, runtime exceptions, timeouts, unavailable tooling, and authorization boundaries.
+- Expanded the engineering reasoning protocol to require root-cause tracing, impact mapping, evidence/hypothesis separation, invariant repair, regression-case derivation, and explicit escalation criteria.
+- Increased generation recovery from three to five materially different strategies. The retry context now emphasizes source re-anchoring, minimal invariant repair, and reconciliation of task/acceptance/source/validator evidence.
+- Short/overlong summaries are normalized as deterministic metadata instead of wasting a full generation round.
+- Exhausted attempts now create a task-specific question requesting expected production behavior and a verifiable example, with the failure class and concrete evidence attached. This replaces the previous generic "what should I confirm?" question.
+- Added regression tests for failure classification, secret redaction, mechanical-vs-owner escalation, and authorization-safe behavior.
+- Capability assessments remain disabled unless the owner explicitly issues `uji`; only routine CI validation is permitted.
