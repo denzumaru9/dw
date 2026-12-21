@@ -178,6 +178,22 @@ class MemorySyncClientTests(unittest.TestCase):
         self.assertEqual(self.event, result["events"][0]["envelope"])
         self.assertIn("after=7", self.calls[0][1])
 
+    def test_download_accepts_service_event_chain_metadata(self):
+        self.responses.append(self.response({
+            "events": [{
+                "server_sequence": 8,
+                "envelope": self.event,
+                "previous_event_digest": "0" * 64,
+                "event_digest": "1" * 64,
+            }],
+            "next_cursor": 8,
+            "has_more": False,
+            "tombstone_through_server_sequence": 0,
+        }))
+        result = self.client.fetch_events(after=7, limit=50)
+        self.assertEqual(8, result["events"][0]["server_sequence"])
+        self.assertEqual(self.event, result["events"][0]["envelope"])
+
     def test_empty_download_page_exposes_tombstone_cursor_without_hiding_it(self):
         self.responses.append(self.response({
             "events": [],
