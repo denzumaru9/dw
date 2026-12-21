@@ -18,7 +18,14 @@ from dw_engine.pipeline import EngineeringPipeline
 from dw_engine.contracts import ReviewResult
 
 class FoundationTests(unittest.TestCase):
- def setUp(self): self.tmp=tempfile.TemporaryDirectory(); self.root=Path(self.tmp.name); (self.root/"src").mkdir(); (self.root/"src/a.py").write_text("old\n")
+ def setUp(self):
+  import subprocess
+  self.tmp=tempfile.TemporaryDirectory(); self.root=Path(self.tmp.name); (self.root/"src").mkdir(); (self.root/"src/a.py").write_text("old\n")
+  subprocess.run(["git","init","-q",str(self.root)],check=True)
+  subprocess.run(["git","-C",str(self.root),"config","user.email","test@example.invalid"],check=True)
+  subprocess.run(["git","-C",str(self.root),"config","user.name","Test"],check=True)
+  subprocess.run(["git","-C",str(self.root),"add","."],check=True)
+  subprocess.run(["git","-C",str(self.root),"commit","-qm","fixture"],check=True)
  def tearDown(self): self.tmp.cleanup()
  def test_planner_orders_dependencies(self): self.assertEqual([x.id for x in plan_tasks([Task("b","B",depends_on=("a",)),Task("a","A")])],["a","b"])
  def test_planner_rejects_cycle(self):
