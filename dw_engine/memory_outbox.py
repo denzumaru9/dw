@@ -79,12 +79,13 @@ class MemorySyncOutbox:
         previous = "0" * 64
         for timestamp, kind, payload, stored_previous, stored_digest in rows:
             expected = hashlib.sha256(
-                f"{previous}\\n{timestamp:.6f}\\n{kind}\\n{payload}".encode("utf-8")
+                f"{previous}\n{timestamp:.6f}\n{kind}\n{payload}".encode("utf-8")
             ).hexdigest()
             if stored_previous != previous or stored_digest != expected:
                 raise MemoryIntegrityError("Memory hash-chain integrity check failed.")
             previous = stored_digest
         return len(rows)
+
     def enqueue(self, envelope: dict[str, Any]) -> bool:
         """Atomically append a local journal event and enqueue its sync envelope."""
         validate_event_envelope(envelope)
