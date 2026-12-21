@@ -74,6 +74,8 @@ class BrainGovernanceTests(unittest.TestCase):
         self.assertEqual(state, "planned")
         blocked = self.brain.transition("planned", GateEvidence(), risk="normal")
         self.assertEqual(blocked, "blocked")
+        high_risk = self.brain.transition("queued", GateEvidence(task_authorized=True), risk="critical")
+        self.assertEqual(high_risk, "blocked")
         self.assertEqual(self.brain.status, BrainStatus.BLOCKED)
 
     def test_policy_blocks_self_target_high_risk_paid_merge_and_secrets(self):
