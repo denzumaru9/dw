@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import re
 import sqlite3
 import time
@@ -16,10 +15,6 @@ from .memory_sync_contracts import (
     canonical_json,
     validate_event_envelope,
 )
-
-
-class MemoryMergeError(RuntimeError):
-    """Raised when merge input or local integrity cannot be processed safely."""
 
 
 class MemoryEventMerger:
@@ -105,6 +100,9 @@ class MemoryEventMerger:
         entity_id: str,
         value_key: str,
     ) -> tuple[dict[str, Any], dict[str, Any] | None]:
+        # Local sequence orders events within one installation. Without causal
+        # parent references, differing latest values across installations are
+        # concurrent and must remain explicit conflicts.
         latest = cls._latest_per_installation(events)
         values = sorted({item["payload"][value_key] for item in latest.values()}, key=str)
         conflict = len(values) > 1
@@ -135,7 +133,7 @@ class MemoryEventMerger:
         valid: list[dict[str, Any]] = []
         quarantined: list[dict[str, Any]] = []
         duplicates = 0
-        seen_ids: dict[str, str] = {}
+        seen_ids: dict[str, tuple[str, int]] = {}
         seen_sequences: dict[tuple[str, int], str] = {}
         seen_server_sequences: dict[int, str] = {}
 
@@ -168,10 +166,13 @@ class MemoryEventMerger:
 
             event_id = envelope["event_id"]
             digest = envelope["digest"]
-            previous_digest = seen_ids.get(event_id)
-            if previous_digest is not None:
-                if previous_digest == digest:
+            previous_identity = seen_ids.get(event_id)
+            if previous_identity is not None:
+                previous_digest, previous_server_sequence = previous_identity
+                if previous_digest == digest and previous_server_sequence == server_sequence:
                     duplicates += 1
+                elif previous_digest == digest:
+                    quarantined.append(self._quarantine_metadata(envelope, "event_id_sequence_conflict", server_sequence))
                 else:
                     quarantined.append(self._quarantine_metadata(envelope, "event_id_conflict", server_sequence))
                 continue
@@ -183,7 +184,7 @@ class MemoryEventMerger:
             if previous_event is not None:
                 quarantined.append(self._quarantine_metadata(envelope, "server_sequence_conflict", server_sequence))
                 continue
-            seen_ids[event_id] = digest
+            seen_ids[event_id] = (digest, server_sequence)
             seen_sequences[sequence_key] = event_id
             seen_server_sequences[server_sequence] = event_id
             valid.append({
