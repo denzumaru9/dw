@@ -20,6 +20,17 @@ These rules govern day-to-day engineering work in this repository.
 - Hosted workflows must not execute model-generated patches against the DW engine repository. Model installation/download steps must not run without a pinned and verified supply-chain design.
 - DW self-maintenance remains an external owner-authorized engineering operation; the worker task command does not grant that authority.
 
+## External runner and memory continuity
+
+- Run only against an existing external Git repository root explicitly selected with `--root`; never clone or infer a target from model output.
+- The standard `run` command requires a non-empty task and a clean target checkout, then uses a disposable detached Git worktree.
+- Export a patch and evidence report only. Never automatically apply, commit, push, create a PR, or deploy from the local runner.
+- Keep runner state and SQLite memory outside the target checkout, under a private per-target state directory by default.
+- Generator and reviewer subprocesses receive only an explicit environment allowlist; do not pass GitHub/cloud credentials or unrelated secrets.
+- Reviewer evidence must bind to the exact base commit, changed-path set, diff SHA-256, and deterministic validation/quality results. Missing or mismatched evidence is BLOCKED.
+- Local SQLite memory is persistent and hash-chain verified. Hosted-runner memory is ephemeral; do not claim cross-run hosted continuity without a configured private persistence backend.
+- Never upload local memory, artifacts, or reviewer reports as public workflow artifacts.
+
 ## Pull request policy
 
 1. **Keep one active PR for the same body of work.** Do not create multiple parallel or overlapping PRs for a single project objective or rebuild stream.

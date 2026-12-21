@@ -1,14 +1,24 @@
 """Append-only hash-chained SQLite engineering journal."""
 from __future__ import annotations
-import hashlib,json,sqlite3,time
+import hashlib,json,sqlite3,time,os
 from pathlib import Path
 class MemoryIntegrityError(RuntimeError): pass
 class EngineeringMemory:
     def __init__(self,path:Path):
-        self.path=Path(path); self.path.parent.mkdir(parents=True,exist_ok=True)
+        self.path=Path(path).expanduser(); self.path.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+        if self.path.is_symlink(): raise MemoryIntegrityError("Memory database cannot be a symbolic link.")
         with self._connect() as db: db.execute("CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT,ts REAL NOT NULL,kind TEXT NOT NULL,payload TEXT NOT NULL,previous_hash TEXT NOT NULL,event_hash TEXT NOT NULL UNIQUE)")
     def _connect(self):
-        db=sqlite3.connect(self.path,timeout=10); db.execute("PRAGMA journal_mode=WAL"); db.execute("PRAGMA synchronous=FULL"); return db
+        db=sqlite3.connect(self.path,timeout=30); db.execute("PRAGMA journal_mode=WAL"); db.execute("PRAGMA synchronous=FULL")
+        try:
+            os.chmod(self.path,0o600)
+            for suffix in ("-wal","-shm"):
+                sidecar=Path(str(self.path)+suffix)
+                if sidecar.exists() and not sidecar.is_symlink(): os.chmod(sidecar,0o600)
+        except OSError:
+            db.close()
+            raise
+        return db
     def append(self,kind:str,payload:dict)->str:
         if not kind or not isinstance(payload,dict): raise ValueError("Event requires kind and object payload.")
         with self._connect() as db:
@@ -62,7 +72,7 @@ def migrate_legacy_json(memory: EngineeringMemory, source_path: Path) -> dict:
     if len(raw) > 2_000_000:
         raise ValueError("Legacy memory exceeds the 2 MB migration limit.")
     digest = hashlib.sha256(raw).hexdigest()
-    existing = [event for event in memory.events(1000) if event["kind"] == "legacy_json_migration" and event["payload"].get("source_sha256") == digest]
+    existing = memory.contains_event_marker("legacy_json_migration", digest)
     if existing:
         return {"migrated": False, "reason": "already_migrated", "source_sha256": digest}
     data = json.loads(raw.decode("utf-8"))

@@ -67,7 +67,13 @@ class EngineeringPipeline:
         if not quality.get("passed"):
             return {"state":"blocked", "changed_paths":paths, "diff_sha256":digest,
                     "validation":validation, "quality":quality, "reason":"Deterministic quality gate rejected the actual diff."}
-        result = reviewer(paths)
+        import inspect
+        try:
+            parameters = inspect.signature(reviewer).parameters.values()
+            contextual = any(item.kind == inspect.Parameter.VAR_POSITIONAL for item in parameters) or len(inspect.signature(reviewer).parameters) >= 4
+        except (TypeError, ValueError):
+            contextual = False
+        result = reviewer(paths, validation, quality, digest) if contextual else reviewer(paths)
         coverage = verify_review_coverage(paths, list(result.reviewed_paths), list(result.findings)) if isinstance(result, ReviewResult) else None
         if (not isinstance(result, ReviewResult) or not result.complete or not result.approved
                 or coverage is None or not coverage.complete or not coverage.approved):
