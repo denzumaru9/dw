@@ -39,7 +39,7 @@ class MemorySyncContractTests(unittest.TestCase):
             installation_id="install-01",
             local_sequence=7,
             event_type="validation_result",
-            payload={"task_id": "task-01", "passed": True},
+            payload={"task_id": "task-01", "passed": True, "check_id": "check-unit"},
         )
         self.assertEqual(create_event_envelope(**args), create_event_envelope(**args))
 
@@ -85,7 +85,7 @@ class MemorySyncContractTests(unittest.TestCase):
                 )
 
     def test_rejects_oversized_and_non_object_payloads(self):
-        for payload in ("not-an-object", {"task_id": "x", "summary": "x" * 20000}):
+        for payload in ("not-an-object", {"task_id": "task-" + "x" * 20000, "status": "completed"}):
             with self.subTest(payload_type=type(payload).__name__), self.assertRaises(SyncContractError):
                 create_event_envelope(
                     event_id=str(uuid.uuid4()),
