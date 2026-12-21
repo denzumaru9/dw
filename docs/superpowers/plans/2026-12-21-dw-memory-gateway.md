@@ -42,7 +42,7 @@
 - Test: `services/dw-memory-gateway/test/contracts.test.ts`
 
 **Interfaces:**
-- `Env`: `DW_API_ORIGIN`, `DW_GATEWAY_HMAC_KEY`, installation credential verifier/registry binding.
+- `Env`: `DW_API_ORIGIN`, `DW_GATEWAY_HMAC_KEY`, `DW_GATEWAY_KEY_ID`, `INSTALLATION_REGISTRY`, and `RATE_LIMITER`.
 - Handler: `fetch(request, env)` with strict method/path allowlist.
 - Canonical signature input: method, path+query, timestamp, nonce, body SHA-256, key ID.
 
@@ -85,7 +85,7 @@
 
 - [x] Document local-only development, secret names, rotation, and emergency revocation.
 - [x] Add configuration validation that refuses missing or placeholder production secrets.
-- [ ] Verify repository scans do not expose secrets.
+- [x] Verify repository scans do not expose secrets (18 changed files scanned; no credential/private-key patterns found).
 - [x] Stop before creating Worker resources, setting production secrets, deploying, or activating routes; those actions require separate explicit owner approval.
 
 ## Implementation decisions
