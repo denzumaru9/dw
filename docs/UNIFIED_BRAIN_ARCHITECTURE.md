@@ -90,3 +90,10 @@ Important limits:
 - The adapter registry invokes only explicitly bound in-process handlers; it does not yet integrate every existing specialist module automatically.
 - There is no unattended autonomous loop, no external target worker execution in this change, and no merge/deployment authority.
 - Unattended operation must remain disabled until an isolated end-to-end lifecycle, interruption recovery, independent review, and policy bypass tests are proven.
+
+
+## Single-step control cycle
+
+`UnifiedBrain.run_cycle()` performs one bounded tick: observe repository facts, reconcile the verified journal, choose the next eligible objective, and write a local checkpoint. It deliberately returns `execution_started: false`; it does not start a task, invoke a model, modify a repository, merge, or deploy. A trusted capability must be explicitly bound and invoked through the orchestrator as a separate policy-checked action.
+
+This makes the decision/checkpoint portion executable and auditable without silently enabling unattended operation.
