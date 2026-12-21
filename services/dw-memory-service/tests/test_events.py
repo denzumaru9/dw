@@ -122,6 +122,26 @@ class MemoryEventApiTests(unittest.TestCase):
             )
         self.assertEqual(denied.exception.status_code, 403)
 
+
+    def test_pagination_reports_more_only_when_an_extra_event_exists(self):
+        events = [self.make_event(1), self.make_event(2)]
+        ingest_event_batch(
+            self.connection, owner_id="owner-01", installation_id="install-01",
+            events=events, keyring=self.keyring,
+        )
+        first = download_events(
+            self.connection, owner_id="owner-01", installation_id="install-01",
+            after=0, limit=1, keyring=self.keyring,
+        )
+        self.assertTrue(first["has_more"])
+        self.assertEqual(first["next_cursor"], 1)
+        second = download_events(
+            self.connection, owner_id="owner-01", installation_id="install-01",
+            after=first["next_cursor"], limit=1, keyring=self.keyring,
+        )
+        self.assertFalse(second["has_more"])
+        self.assertEqual(second["next_cursor"], 2)
+
     def test_rejects_invalid_batch_limits_and_page_bounds(self):
         with self.assertRaises(MemoryEventError):
             ingest_event_batch(

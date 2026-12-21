@@ -72,13 +72,40 @@ async def request_limits(request: Request, call_next):
     request.state.request_id = request_id
     if request.method not in {"GET", "POST"}:
         return _json({"error": "method_not_allowed"}, 405, request_id)
-    if request.url.path not in {
-        "/v1/memory/events:batch",
-        "/v1/memory/events",
-        "/v1/memory/sync-state",
-        "/v1/health",
-    }:
+    route_methods = {
+        "/v1/memory/events:batch": "POST",
+        "/v1/memory/events": "GET",
+        "/v1/memory/sync-state": "GET",
+        "/v1/health": "GET",
+    }
+    expected_method = route_methods.get(request.url.path)
+    if expected_method is None:
         return _json({"error": "not_found"}, 404, request_id)
+    if request.method != expected_method:
+        return _json({"error": "method_not_allowed"}, 405, request_id)
+    query_items = list(request.query_params.multi_items())
+    if request.url.path == "/v1/memory/events":
+        if (
+            len(query_items) != 2
+            or {key for key, _ in query_items} != {"after", "limit"}
+            or len({key for key, _ in query_items}) != 2
+        ):
+            return _json({"error": "invalid_query"}, 400, request_id)
+        query = dict(query_items)
+        if (
+            not query["after"].isascii() or not query["after"].isdecimal()
+            or not query["limit"].isascii() or not query["limit"].isdecimal()
+            or int(query["after"]) > 9_223_372_036_854_775_807
+            or not 1 <= int(query["limit"]) <= 500
+        ):
+            return _json({"error": "invalid_query"}, 400, request_id)
+    elif query_items:
+        return _json({"error": "unexpected_query"}, 400, request_id)
+    if request.method == "GET" and (
+        request.headers.get("content-length") not in (None, "0")
+        or request.headers.get("transfer-encoding") is not None
+    ):
+        return _json({"error": "unexpected_request_body"}, 400, request_id)
     raw_length = request.headers.get("content-length")
     if raw_length is not None:
         if not raw_length.isascii() or not raw_length.isdecimal():
@@ -86,6 +113,8 @@ async def request_limits(request: Request, call_next):
         if int(raw_length) > MAX_REQUEST_BYTES:
             return _json({"error": "request_too_large"}, 413, request_id)
     if request.method == "POST":
+        if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+            return _json({"error": "invalid_content_type"}, 415, request_id)
         body = await request.body()
         if len(body) > MAX_REQUEST_BYTES:
             return _json({"error": "request_too_large"}, 413, request_id)
