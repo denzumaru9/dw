@@ -5,7 +5,7 @@ export default defineConfig({
   worker: {
     name: "dw-memory-gateway",
     entrypoint,
-    compatibilityDate: "2026-12-21",
+    compatibilityDate: "2026-11-30",
     env: {
       DW_API_ORIGIN: bindings.secret(),
       DW_GATEWAY_HMAC_KEY: bindings.secret(),
