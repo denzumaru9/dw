@@ -16,6 +16,11 @@ class EngineeringMemory:
             ts=time.time(); body=json.dumps(payload,sort_keys=True,separators=(",",":"),ensure_ascii=False)
             digest=hashlib.sha256(f"{previous}\n{ts:.6f}\n{kind}\n{body}".encode()).hexdigest()
             db.execute("INSERT INTO events(ts,kind,payload,previous_hash,event_hash) VALUES(?,?,?,?,?)",(ts,kind,body,previous,digest)); return digest
+    def contains_event_marker(self,kind:str,marker:str)->bool:
+        """Check the full append-only journal for a stable event marker."""
+        if not kind or not marker: raise ValueError("Event kind and marker are required.")
+        with self._connect() as db:
+            return db.execute("SELECT 1 FROM events WHERE kind=? AND instr(payload,?)>0 LIMIT 1",(kind,marker)).fetchone() is not None
     def verify(self)->int:
         with self._connect() as db: rows=db.execute("SELECT ts,kind,payload,previous_hash,event_hash FROM events ORDER BY seq").fetchall()
         previous="0"*64
