@@ -11,6 +11,7 @@ npm install --ignore-scripts --no-audit --no-fund --no-package-lock
 npm run typecheck
 npm test
 npm run build
+npm run db:migrate:local
 ```
 
 Local test secrets belong only in an untracked .dev.vars file. The committed example uses a public test-only key and is not suitable for production.
@@ -21,6 +22,22 @@ Local test secrets belong only in an untracked .dev.vars file. The committed exa
 - DW_MEMORY_ENCRYPTION_KEYS: JSON object mapping key IDs to Base64-encoded 32-byte AES-256 keys. Keep old keys during a controlled decryption overlap.
 - DW_MEMORY_ENCRYPTION_ACTIVE_KEY_ID: key ID used for new ciphertext.
 - RATE_LIMITER: installation-scoped edge rate limit, currently 60 requests per minute. The API still enforces transactional correctness in D1.
+
+## Owner-controlled installation enrollment
+
+The Worker intentionally has no public enrollment or revocation route. After a DW-only D1 database is provisioned and its cost gate is verified, an owner can create a local one-time installation credential bundle:
+
+```bash
+python scripts/create_installation.py --owner-id <stable-owner-id>
+```
+
+The script stores the raw token and environment file under the ignored .dw/ directory with mode 0600, and writes a separate SQL seed containing only the SHA-256 token digest. It never prints the token. Source the generated environment file for the local DW runtime, and apply the SQL seed only to the verified DW D1 database:
+
+```bash
+cf d1 raw <DW_D1_DATABASE_ID> --sql "$(cat .dw/enrollments/<installation-id>.sql)"
+```
+
+Do not use an ENCEP database ID. Do not commit any generated .dw/ files.
 
 ## API routes
 
