@@ -25,6 +25,10 @@ class CapabilityRegistry:
         except KeyError as exc:
             raise KeyError(f"Unknown capability: {name}") from exc
 
+    def all(self) -> tuple[CapabilityDescriptor, ...]:
+        return tuple(sorted((deepcopy(item) for item in self._capabilities.values()),
+                            key=lambda item: item.name))
+
     def available(self, *, domain: str | None = None) -> tuple[CapabilityDescriptor, ...]:
         items = (deepcopy(capability) for capability in self._capabilities.values()
                  if capability.available and (domain is None or capability.domain == domain))
