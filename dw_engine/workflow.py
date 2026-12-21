@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse,json,subprocess,os,sys
 from pathlib import Path
 from .runtime import Runtime,RuntimeConfig
-from .runner import resolve_memory_path
+from .runner import resolve_memory_path,state_directory
 
 _SAFE_WORKER_ENV = {
     "PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "WINDIR", "TMP", "TEMP",
@@ -16,6 +16,13 @@ _SAFE_WORKER_ENV = {
 def _worker_environment() -> dict:
     """Pass only runtime/model configuration; never inherit GitHub or cloud credentials."""
     return {key: value for key, value in os.environ.items() if key in _SAFE_WORKER_ENV}
+
+def _review_report_path(root:Path,run_id:str|None=None)->Path:
+    reports=state_directory(root)/"reports"
+    reports.mkdir(parents=True,exist_ok=True,mode=0o700)
+    os.chmod(reports,0o700)
+    token="".join(ch for ch in (run_id or "manual") if ch.isalnum())[:64] or "manual"
+    return reports/f"{token}.json"
 
 def _runtime(root:Path,memory:Path|None)->Runtime:
     repository=root.resolve(strict=True)
@@ -57,7 +64,7 @@ def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
     if github_output: write_github_output(github_output,result)
     return result
 
-def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None)->dict:
+def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:str|None=None)->dict:
     from .execution import is_dw_repository,is_repository_root
     root=root.resolve(strict=True)
     if not is_repository_root(root):
@@ -78,8 +85,8 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None)->dict:
     pipeline=EngineeringPipeline(root,runtime.memory)
 
     def independent_review(paths,validation=None,quality=None,diff_sha256=None):
-        review_result=review(root,memory_path,task=active_task,validation_evidence={"validation":validation or {},"quality":quality or {},"diff_sha256":diff_sha256})
-        report_path=runtime.config.memory_path.parent/"review-report.json"
+        review_result=review(root,memory_path,task=active_task,run_id=run_id,validation_evidence={"validation":validation or {},"quality":quality or {},"diff_sha256":diff_sha256})
+        report_path=_review_report_path(root,run_id)
         report=json.loads(report_path.read_text(encoding="utf-8")) if report_path.is_file() and not report_path.is_symlink() else {}
         findings=tuple(
             str(item.get("title","finding"))+": "+str(item.get("detail",""))
@@ -132,7 +139,7 @@ def repair(root:Path,memory_path:Path,feedback_file:Path)->dict:
     return {**result,"recovery":"unified_engineering_pipeline"}
 
 
-def review(root:Path,memory_path:Path|None=None,*,task:str="",validation_evidence:dict|None=None)->dict:
+def review(root:Path,memory_path:Path|None=None,*,task:str="",run_id:str|None=None,validation_evidence:dict|None=None)->dict:
     """Review the actual working-tree diff with evidence derived from repository artifacts."""
     import hashlib
     root=root.resolve(strict=True)
@@ -157,7 +164,7 @@ def review(root:Path,memory_path:Path|None=None,*,task:str="",validation_evidenc
     review_env["USER_TASK"]=task[:4000] if task else os.getenv("USER_TASK","")[:4000]
     review_env["WORKER_SUMMARY"]="DW review of actual changed paths: "+", ".join(sorted(set(changed)))
     review_env["VALIDATION_EVIDENCE"]=json.dumps(evidence,sort_keys=True,ensure_ascii=False)
-    review_env["DW_REVIEW_REPORT_PATH"]=str(runtime.config.memory_path.parent/"review-report.json")
+    review_env["DW_REVIEW_REPORT_PATH"]=str(_review_report_path(root,run_id))
     engine_root=Path(__file__).resolve().parents[1]
     reviewer_script=engine_root/"independent_reviewer.py"
     if not reviewer_script.is_file() or reviewer_script.is_symlink():
