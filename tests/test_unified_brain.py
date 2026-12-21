@@ -35,6 +35,12 @@ class BrainGovernanceTests(unittest.TestCase):
         self.assertIn("repository_intelligence", names)
         self.assertIn("quality_assurance", names)
         self.assertIn("autonomy_governance", names)
+        self.assertIn("state_reconciliation", names)
+        self.assertIn("checkpoint_management", names)
+        self.assertIn("objective_management", names)
+        self.assertIn("control_cycle", names)
+        self.assertIn("review_coverage", names)
+        self.assertTrue(all(item["healthy"] for item in self.brain.orchestrator.health_report()))
 
     def test_registry_rejects_duplicate_capability(self):
         registry = CapabilityRegistry()
