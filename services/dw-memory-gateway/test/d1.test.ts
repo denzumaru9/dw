@@ -1,4 +1,4 @@
-import { env } from "cloudflare:test";
+import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { handleMemoryRequest, type D1Database, type Env } from "../src/worker";
 
