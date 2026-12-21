@@ -192,7 +192,8 @@ class MemorySyncClient:
                 raise SyncClientError("Upload rejection is malformed.")
             event_id, code = item["event_id"], item["code"]
             if (
-                event_id not in event_ids
+                not isinstance(event_id, str)
+                or event_id not in event_ids
                 or event_id in accepted_ids
                 or event_id in rejected_ids
                 or not isinstance(code, str)
