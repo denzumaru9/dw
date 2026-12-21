@@ -35,21 +35,20 @@ def state_directory(repository: Path) -> Path:
 
 
 def resolve_memory_path(repository: Path, memory_path: Path | None = None) -> Path:
-    state = state_directory(repository)
+    root = Path(repository).resolve(strict=True)
+    state = state_directory(root)
     candidate = Path(memory_path).expanduser() if memory_path is not None else Path("memory.sqlite3")
     if not candidate.is_absolute():
         candidate = state / candidate
-    candidate.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     if candidate.exists() and candidate.is_symlink():
         raise RuntimeError("DW memory database cannot be a symbolic link.")
     resolved = candidate.resolve()
-    root = Path(repository).resolve(strict=True)
     if root == resolved or root in resolved.parents:
         raise RuntimeError("DW memory must be stored outside the target checkout.")
+    resolved.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     if memory_path is None or not Path(memory_path).expanduser().is_absolute():
         os.chmod(resolved.parent, 0o700)
     return resolved
-
 
 def run_external(repository: Path, task: str, memory_path: Path | None = None) -> dict:
     """Generate and review in a disposable worktree; return a patch artifact, never apply it."""
