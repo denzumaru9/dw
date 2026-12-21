@@ -129,3 +129,8 @@ The native Android client and local mailbox provide an owner-authenticated two-w
 The Android app requires HTTPS, stores the owner token encrypted with Android Keystore, and polls while active. The local WSGI service binds to loopback by default and must sit behind an owner-controlled HTTPS reverse proxy before a remote phone can connect. No remote service, domain, Cloudflare resource, production secret, or deployment is created by this implementation.
 
 The communication transport is not a remote shell, a general-purpose AI chat model, a push-notification service, or proof of autonomous operation. Background notifications, complete operational deployment, and signed release packaging remain unimplemented. The debug APK is built as a CI artifact only.
+
+
+## Startup recovery behavior
+
+UnifiedBrain initialization now attempts to restore the newest valid local checkpoint after the runtime, registry, policy, and objective engine are initialized. It verifies the complete hash-chained journal and validates the checkpoint/objective snapshot before exposing restored state. Missing checkpoints leave a clean idle Brain; malformed or unverifiable checkpoints fail closed instead of silently resetting state. This covers process restarts that reuse the same local SQLite file only. It does not provide cross-host recovery or persistence for ephemeral hosted runners.
