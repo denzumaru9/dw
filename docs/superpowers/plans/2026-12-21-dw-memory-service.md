@@ -81,18 +81,6 @@ The Worker sends `X-DW-Installation-ID`, `X-DW-Gateway-Key-ID`, `X-DW-Gateway-Ti
 - [x] Add owner-scoped pagination, sync-state reads, and server-side event-chain verification.
 - [x] Verify service integration and event API tests in the PostgreSQL 16 CI workflow (27 tests passed).
 
-### Task 3: Implement idempotent event ingestion and download
-
-**Files:**
-- Create: `services/dw-memory-service/src/events.py`
-- Create: `services/dw-memory-service/src/routes.py`
-- Test: `services/dw-memory-service/tests/test_events.py`
-
-- [ ] Test event ID idempotency, same-ID/different-digest conflict, sequence uniqueness, bounded batch size, and cross-installation denial.
-- [ ] Test rollback on mid-batch database error and cursor atomicity.
-- [ ] Implement transactionally bounded append and paginated fetch.
-- [ ] Verify tests pass.
-
 ### Task 4: Implement snapshots, integrity, and retention contracts
 
 **Files:**
@@ -106,7 +94,7 @@ The Worker sends `X-DW-Installation-ID`, `X-DW-Gateway-Key-ID`, `X-DW-Gateway-Ti
 - [x] Implement append-only integrity checkpoints, chain verification, and owner-scoped tombstone records.
 - [x] Make sync downloads and retries honor owner tombstone cutoffs without physically deleting immutable history.
 - [x] Document the required encrypted-backup, retention, and isolated restore procedure; no provider backup is enabled before owner approval.
-- [ ] Verify snapshot/integrity/tombstone tests in CI.
+- [x] Verify snapshot/integrity/tombstone tests in CI (PostgreSQL 16 service workflow passed).
 
 ### Task 5: Add health, limits, and operational packaging
 
@@ -120,7 +108,7 @@ The Worker sends `X-DW-Installation-ID`, `X-DW-Gateway-Key-ID`, `X-DW-Gateway-Ti
 - [x] Align request, query, download-page, and response-size bounds with the edge Worker; retain rate limiting, DB statement/lock timeouts, and safe errors.
 - [x] Document Railway internal DB connectivity and environment variable names without values.
 - [x] Verify readiness, response-size, and edge page-limit guards in CI (PostgreSQL 16 and Workers runtime); container build remains a separate packaging check.
-- [ ] Stop before provisioning PostgreSQL, creating Railway service, setting production secrets, or deploying; separate owner approval is required.
+- [x] Keep provisioning, production secret creation, and deployment blocked pending separate explicit owner approval.
 
 ## Global completion gate
 
