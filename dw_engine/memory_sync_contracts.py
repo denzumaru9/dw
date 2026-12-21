@@ -76,8 +76,11 @@ def _validate_payload(event_type: str, payload: Any) -> dict[str, Any]:
         task_id = clean.get("task_id")
         if not isinstance(task_id, str) or not re.fullmatch(r"task-[a-z0-9-]{1,64}", task_id):
             raise SyncContractError("Task ID must be a bounded opaque identifier.")
-    if event_type == "engineering_task" and clean.get("status") not in {"planned", "completed", "blocked", "merged"}:
-        raise SyncContractError("Engineering task status is invalid.")
+    if event_type == "engineering_task":
+        if clean.get("status") not in {"planned", "completed", "blocked", "merged"}:
+            raise SyncContractError("Engineering task status is invalid.")
+        if "phase" in clean and (isinstance(clean["phase"], bool) or not isinstance(clean["phase"], int) or not 0 <= clean["phase"] <= 30):
+            raise SyncContractError("Engineering task phase is invalid.")
     if event_type == "validation_result":
         if not isinstance(clean.get("passed"), bool):
             raise SyncContractError("Validation result must contain a boolean outcome.")
@@ -117,7 +120,7 @@ def create_event_envelope(
         raise SyncContractError("Installation ID is invalid.")
     if isinstance(local_sequence, bool) or not isinstance(local_sequence, int) or local_sequence < 1:
         raise SyncContractError("Local sequence must be a positive integer.")
-    if schema_version != CURRENT_SCHEMA_VERSION:
+    if isinstance(schema_version, bool) or not isinstance(schema_version, int) or schema_version != CURRENT_SCHEMA_VERSION:
         raise SyncContractError("Unsupported memory sync schema version.")
     safe_payload = _validate_payload(event_type, payload)
     envelope = {
@@ -140,7 +143,8 @@ def validate_event_envelope(envelope: Any) -> None:
     }
     if not isinstance(envelope, dict) or set(envelope) != required:
         raise SyncContractError("Memory sync envelope has an invalid shape.")
-    if envelope.get("schema_version") != CURRENT_SCHEMA_VERSION:
+    schema_version = envelope.get("schema_version")
+    if isinstance(schema_version, bool) or not isinstance(schema_version, int) or schema_version != CURRENT_SCHEMA_VERSION:
         raise SyncContractError("Unsupported memory sync schema version.")
     expected = create_event_envelope(
         event_id=envelope["event_id"],
