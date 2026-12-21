@@ -560,15 +560,19 @@ export async function handleMemoryRequest(request: Request, env: Env): Promise<R
   catch (e) { return error(e instanceof ApiError ? e.status : 400, e instanceof ApiError ? e.code : "invalid_request", requestId); }
   if (!routeName) return error(404, "not_found", requestId);
   if (routeName === "health") return response({ status: "ok", service: "dw-memory-worker" }, 200, requestId);
-  const clientIp = request.headers.get("cf-connecting-ip") || "local";
+  const submittedInstallationId = request.headers.get("x-dw-installation-id") || "";
+  const validSubmittedInstallationId = /^[A-Za-z0-9_-]{1,96}$/.test(submittedInstallationId);
   if (routeName === "ready" || routeName === "upload" || routeName === "download" || routeName === "state") {
     if (!env.RATE_LIMITER || typeof env.RATE_LIMITER.limit !== "function") {
       return error(503, "rate_limiter_unavailable", requestId);
     }
     try {
-      const allowed = await env.RATE_LIMITER.limit({
-        key: routeName === "ready" ? "ready:" + clientIp : "ip:" + clientIp,
-      });
+      const rateLimitKey = routeName === "ready"
+        ? "ready:public"
+        : validSubmittedInstallationId
+          ? await sha256Hex(encoder.encode("preauth:" + submittedInstallationId))
+          : "invalid-installation";
+      const allowed = await env.RATE_LIMITER.limit({ key: rateLimitKey });
       if (!allowed.success) return error(429, "rate_limited", requestId);
     } catch { return error(503, "rate_limiter_unavailable", requestId); }
   }
@@ -618,7 +622,7 @@ export async function handleMemoryRequest(request: Request, env: Env): Promise<R
   catch (e) { return error(e instanceof ApiError ? e.status : 503, e instanceof ApiError ? e.code : "memory_service_unavailable", requestId); }
   if (!env.RATE_LIMITER || typeof env.RATE_LIMITER.limit !== "function") return error(503, "rate_limiter_unavailable", requestId);
   try {
-    const allowed = await env.RATE_LIMITER.limit({ key: "installation:" + identity.installationId });
+    const allowed = await env.RATE_LIMITER.limit({ key: await sha256Hex(encoder.encode("installation:" + identity.installationId)) });
     if (!allowed.success) return error(429, "rate_limited", requestId);
   } catch { return error(503, "rate_limiter_unavailable", requestId); }
   try {
