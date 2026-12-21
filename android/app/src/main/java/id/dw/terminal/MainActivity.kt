@@ -53,7 +53,7 @@ private fun TerminalScreen() {
     var ownerToken by remember { mutableStateOf(TokenVault.load(context).orEmpty()) }
     var draft by rememberSaveable { mutableStateOf("") }
     var status by rememberSaveable { mutableStateOf("Belum terhubung") }
-    var cursor by rememberSaveable { mutableStateOf(0L) }
+    var cursor by remember { mutableStateOf(0L) }
     val messages = remember { mutableStateListOf<TerminalMessage>() }
 
     LaunchedEffect(serverUrl, ownerToken) {
@@ -66,6 +66,7 @@ private fun TerminalScreen() {
                 fresh.forEach { item ->
                     if (item.id > cursor) {
                         messages.add(item)
+                        if (messages.size > 500) messages.removeAt(0)
                         cursor = item.id
                     }
                 }
@@ -152,10 +153,9 @@ private fun TerminalScreen() {
                 status = "Mengirim pesan…"
                 scope.launch {
                     try {
-                        val sent = withContext(Dispatchers.IO) {
+                        withContext(Dispatchers.IO) {
                             TerminalApi(serverUrl, ownerToken).send(textToSend)
                         }
-                        messages.add(sent)
                         status = "Pesan terkirim ke DW"
                     } catch (error: Exception) {
                         draft = textToSend
