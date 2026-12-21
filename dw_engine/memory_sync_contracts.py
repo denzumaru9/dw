@@ -1,0 +1,136 @@
+"""Versioned, privacy-filtered envelopes for optional hosted DW memory sync.
+
+This module is deliberately a data contract only: it performs no networking,
+credential access, repository writes, or self-modification.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import uuid
+from typing import Any
+
+CURRENT_SCHEMA_VERSION = 1
+MAX_PAYLOAD_BYTES = 16_384
+MAX_FIELD_LENGTH = 4_096
+
+_EVENT_FIELDS = {
+    "engineering_task": {"task_id", "status", "summary", "phase"},
+    "validation_result": {"task_id", "passed", "check_name", "summary"},
+    "phase_acceptance": {"phase", "status", "summary"},
+    "decision": {"decision_id", "summary"},
+}
+_FORBIDDEN_KEY = re.compile(
+    r"(secret|token|password|credential|private.?key|api.?key|authorization|"
+    r"cookie|environment|env_vars?|file.?content|source.?code|sqlite|database|"
+    r"memory.?dump|raw.?file|path|prompt|transcript)",
+    re.IGNORECASE,
+)
+_SENSITIVE_VALUE = re.compile(
+    r"(-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|"
+    r"\bBearer\s+[A-Za-z0-9._~+/=-]{12,}|"
+    r"\b(?:sk|gh[pousr]_[A-Za-z0-9]{12,})\b)",
+    re.IGNORECASE,
+)
+
+
+class SyncContractError(ValueError):
+    """Raised when a record is incompatible or unsafe to synchronize."""
+
+
+def canonical_json(value: Any) -> str:
+    """Serialize JSON deterministically, rejecting non-JSON values."""
+    try:
+        return json.dumps(
+            value, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+            allow_nan=False,
+        )
+    except (TypeError, ValueError) as exc:
+        raise SyncContractError("Value is not valid canonical JSON.") from exc
+
+
+def _validate_payload(event_type: str, payload: Any) -> dict[str, Any]:
+    allowed = _EVENT_FIELDS.get(event_type)
+    if allowed is None:
+        raise SyncContractError("Event type is not approved for hosted synchronization.")
+    if not isinstance(payload, dict) or not payload:
+        raise SyncContractError("Payload must be a non-empty object.")
+    if set(payload) - allowed:
+        raise SyncContractError("Payload contains fields outside the approved metadata allowlist.")
+    clean: dict[str, Any] = {}
+    for key, value in payload.items():
+        if not isinstance(key, str) or _FORBIDDEN_KEY.search(key):
+            raise SyncContractError("Payload contains a prohibited field.")
+        if value is None or isinstance(value, bool) or isinstance(value, int):
+            clean[key] = value
+            continue
+        if isinstance(value, str):
+            if len(value) > MAX_FIELD_LENGTH or _SENSITIVE_VALUE.search(value):
+                raise SyncContractError("Payload contains oversized or sensitive text.")
+            clean[key] = value
+            continue
+        raise SyncContractError("Payload values must be scalar metadata.")
+    encoded = canonical_json(clean).encode("utf-8")
+    if len(encoded) > MAX_PAYLOAD_BYTES:
+        raise SyncContractError("Payload exceeds the hosted synchronization size limit.")
+    return clean
+
+
+def create_event_envelope(
+    *,
+    event_id: str,
+    installation_id: str,
+    local_sequence: int,
+    event_type: str,
+    payload: dict[str, Any],
+    schema_version: int = CURRENT_SCHEMA_VERSION,
+) -> dict[str, Any]:
+    """Create a deterministic envelope; callers must reuse its ID on retries."""
+    try:
+        normalized_id = str(uuid.UUID(event_id))
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise SyncContractError("Event ID must be a UUID.") from exc
+    if normalized_id != event_id.lower():
+        raise SyncContractError("Event ID must use canonical UUID form.")
+    if not isinstance(installation_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", installation_id):
+        raise SyncContractError("Installation ID is invalid.")
+    if isinstance(local_sequence, bool) or not isinstance(local_sequence, int) or local_sequence < 1:
+        raise SyncContractError("Local sequence must be a positive integer.")
+    if schema_version != CURRENT_SCHEMA_VERSION:
+        raise SyncContractError("Unsupported memory sync schema version.")
+    safe_payload = _validate_payload(event_type, payload)
+    envelope = {
+        "schema_version": schema_version,
+        "event_id": normalized_id,
+        "installation_id": installation_id,
+        "local_sequence": local_sequence,
+        "event_type": event_type,
+        "payload": safe_payload,
+    }
+    envelope["digest"] = hashlib.sha256(canonical_json(envelope).encode("utf-8")).hexdigest()
+    return envelope
+
+
+def validate_event_envelope(envelope: Any) -> None:
+    """Validate an untrusted envelope and its content digest."""
+    required = {
+        "schema_version", "event_id", "installation_id", "local_sequence",
+        "event_type", "payload", "digest",
+    }
+    if not isinstance(envelope, dict) or set(envelope) != required:
+        raise SyncContractError("Memory sync envelope has an invalid shape.")
+    if envelope.get("schema_version") != CURRENT_SCHEMA_VERSION:
+        raise SyncContractError("Unsupported memory sync schema version.")
+    expected = create_event_envelope(
+        event_id=envelope["event_id"],
+        installation_id=envelope["installation_id"],
+        local_sequence=envelope["local_sequence"],
+        event_type=envelope["event_type"],
+        payload=envelope["payload"],
+        schema_version=envelope["schema_version"],
+    )
+    if not isinstance(envelope["digest"], str) or not hashlib.compare_digest(
+        envelope["digest"], expected["digest"]
+    ):
+        raise SyncContractError("Memory sync envelope digest mismatch.")
