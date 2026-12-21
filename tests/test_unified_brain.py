@@ -7,7 +7,7 @@ from pathlib import Path
 
 from dw_engine.brain import (
     BrainStatus, CapabilityDescriptor, CapabilityRegistry, DecisionAction,
-    Objective, UnifiedBrain,
+    Objective, UnifiedBrain, EvidenceRecord,
 )
 from dw_engine.brain.governance import AuthorityPolicy
 from dw_engine.brain.objectives import ObjectiveEngine, ObjectiveState
@@ -47,11 +47,11 @@ class BrainGovernanceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             engine.activate("b")
         with self.assertRaises(ValueError):
-            engine.accept("a", ["test-pass"])
+            engine.accept("a", [EvidenceRecord("test-pass", "ci://run/1", "a" * 64, "ci")])
         engine.activate("a")
         with self.assertRaises(ValueError):
             engine.accept("a", [])
-        engine.accept("a", ["test-pass"])
+        engine.accept("a", [EvidenceRecord("test-pass", "ci://run/1", "a" * 64, "ci")])
         self.assertEqual(engine.ready()[0].objective.id, "b")
 
     def test_orchestrator_requires_binding_and_policy(self):
@@ -86,7 +86,7 @@ class BrainGovernanceTests(unittest.TestCase):
             decision = brain.decide_next_objective()
             self.assertEqual(decision.action, DecisionAction.CONTINUE)
             brain.activate_objective("first")
-            brain.accept_objective("first", ["evidence-recorded"])
+            brain.accept_objective("first", [EvidenceRecord("evidence-recorded", "ci://run/2", "b" * 64, "ci")])
             self.assertEqual(brain.objectives.snapshot()[0]["state"], ObjectiveState.ACCEPTED.value)
             self.assertEqual(brain.status, BrainStatus.READY)
             self.assertGreater(runtime.memory.verify(), 0)
