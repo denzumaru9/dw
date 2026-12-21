@@ -134,7 +134,7 @@ class MemorySyncOrchestrationTests(unittest.TestCase):
         pages = []
         for i in range(10):
             remote = create_event_envelope(
-                event_id=f"00000000-0000-4000-8000-00000000005{i:02d}",
+                event_id=f"00000000-0000-4000-8000-{i + 1:012d}",
                 installation_id="install-remote",
                 local_sequence=i + 3,
                 event_type="engineering_task",
