@@ -7,6 +7,8 @@ from pathlib import Path
 from dw_engine.brain.governance import AuthorityPolicy
 from dw_engine.brain.state import GlobalStateReconciler, create_checkpoint, restore_checkpoint
 from dw_engine.memory import EngineeringMemory
+from dw_engine.runtime import Runtime, RuntimeConfig
+from dw_engine.brain import Objective, UnifiedBrain
 
 
 class BrainHardeningTests(unittest.TestCase):
@@ -50,6 +52,21 @@ class BrainHardeningTests(unittest.TestCase):
         for index in range(1005):
             self.memory.append("noise", {"index": index})
         self.assertEqual(restore_checkpoint(self.memory), expected)
+
+    def test_brain_restores_local_checkpoint_during_initialization(self):
+        root = Path(self.temp.name) / "target"
+        root.mkdir()
+        (root / "README.md").write_text("# fixture\\n", encoding="utf-8")
+        runtime = Runtime(RuntimeConfig(root, Path(self.temp.name) / "brain.sqlite3"))
+        first = UnifiedBrain(runtime)
+        first.add_objectives([Objective("persisted", "Persisted objective")])
+        first.activate_objective("persisted")
+        first.checkpoint()
+
+        restarted = UnifiedBrain(runtime)
+        snapshot = restarted.objectives.snapshot()
+        self.assertEqual(snapshot[0]["id"], "persisted")
+        self.assertEqual(snapshot[0]["state"], "active")
 
     def test_learning_context_finds_repair_evidence_older_than_recent_window(self):
         self.memory.append("quality_gate", {"task_id": "old-repair", "quality_passed": True})
