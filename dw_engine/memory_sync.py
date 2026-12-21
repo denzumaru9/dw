@@ -95,6 +95,28 @@ class MemorySync:
         for page_number in range(self.max_download_pages):
             previous_cursor = cursor
             page = self.client.fetch_events(after=cursor, limit=self.page_size)
+            page_tombstone_cutoff = page["tombstone_through_server_sequence"]
+            if (
+                isinstance(page_tombstone_cutoff, bool)
+                or not isinstance(page_tombstone_cutoff, int)
+                or page_tombstone_cutoff < 0
+            ):
+                raise SyncClientError("Download page has an invalid tombstone cutoff.")
+            if page_tombstone_cutoff < reconciled_cutoff:
+                raise SyncClientError("Download page tombstone cutoff regressed.")
+            if page_tombstone_cutoff > reconciled_cutoff:
+                return {
+                    "schema_version": state["schema_version"],
+                    "uploaded": uploaded,
+                    "rejected": rejected,
+                    "downloaded": downloaded,
+                    "download_cursor": self.outbox.download_cursor(self.installation_id),
+                    "more_downloads_available": False,
+                    "quarantined": quarantined,
+                    "conflicts": conflicts,
+                    "tombstone_through_server_sequence": page_tombstone_cutoff,
+                    "tombstone_reconciliation_required": True,
+                }
             events = page["events"]
             next_cursor = page["next_cursor"]
             has_more = page["has_more"]
