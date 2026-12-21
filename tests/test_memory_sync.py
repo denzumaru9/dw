@@ -76,13 +76,26 @@ class MemorySyncOrchestrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             MemorySync(self.outbox, client, installation_id="install-01", page_size=51)
 
-    def test_tombstone_cutoff_blocks_upload_and_download_until_reconciled(self):
+    def test_tombstone_cutoff_blocks_sync_even_when_local_cursor_is_ahead(self):
+        remote = create_event_envelope(
+            event_id="00000000-0000-4000-8000-000000000058",
+            installation_id="install-remote",
+            local_sequence=1,
+            event_type="engineering_task",
+            payload={"task_id": "task-58", "status": "completed"},
+        )
+        self.outbox.apply_download_batch(
+            "install-01",
+            [{"server_sequence": 20, "envelope": remote}],
+            expected_cursor=0,
+            new_cursor=20,
+        )
         client = FakeSyncClient(tombstone_cutoff=12)
         sync = MemorySync(self.outbox, client, installation_id="install-01")
         result = sync.run_once()
         self.assertTrue(result["tombstone_reconciliation_required"])
         self.assertEqual(12, result["tombstone_through_server_sequence"])
-        self.assertEqual(0, result["download_cursor"])
+        self.assertEqual(20, result["download_cursor"])
         self.assertEqual([], client.uploaded_batches)
         self.assertEqual(0, client.fetch_calls)
         self.assertEqual({"pending": 2, "uploaded": 0}, self.outbox.status())
