@@ -39,6 +39,10 @@ python -m dw_engine.clarification_cli answer --text "The required decision or mi
 
 The answer is bound to the exact request ID. On the next DW generation run, a matching answer is injected as owner-provided task context and the consumed request/answer files are cleared. In GitHub Actions, a pending request is uploaded as the `dw-clarification-request` artifact. Clarification does not grant new permissions; authorization-sensitive work remains blocked until separately authorized.
 
+## Evidence-Led Recovery
+
+DW classifies validator evidence into concrete failure families (output contract, patch/source mismatch, scope, locality, source contracts, tests, runtime, timeout, environment, and authorization). The engineering protocol then directs repair at the failed invariant rather than repeating prompts or changing unrelated code. Mechanical metadata issues are normalized deterministically, and generation uses five distinct recovery strategies with exact-source re-anchoring. If the task remains blocked after those strategies, DW asks a task-specific question requesting the missing expected behavior and a verifiable example; it does not treat exhausted retries alone as proof that owner input is needed.
+
 ## Low-Level Coding Assessment
 
 The focused pull-request assessment runs `python tests/test_dw_basic_coding.py`, which exercises DW's registered-task Runtime path by creating a Decimal-based calculator and five protected unit cases. It does not require a local model download. The opt-in High-Level algorithm design assessment remains a separate, manually enabled test and is not invoked by this workflow.
@@ -58,3 +62,4 @@ DW has a canonical, versioned identity and operating charter distinct from ENCEP
 - `github.py` and `autonomy.py`: PR planning and explicit operational gates.
 
 See [Standalone Architecture](docs/LOCAL_CODING_ARCHITECTURE.md), [DW Roadmap](ROADMAP.txt), and [WORK_LOG.md](WORK_LOG.md). The roadmap intentionally remains empty pending owner acceptance of a new plan.
+
