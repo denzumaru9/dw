@@ -55,9 +55,9 @@ describe("DW memory gateway", () => {
     });
     const response = await handleRequest(request, env, fetcher);
     expect(response.status).toBe(200);
-    expect(env.RATE_LIMITER.limit).toHaveBeenCalledWith({ key: "install-01" });
+    expect(env.RATE_LIMITER!.limit).toHaveBeenCalledWith({ key: "install-01" });
     expect(fetcher).toHaveBeenCalledTimes(1);
-    const [url, init] = fetcher.mock.calls[0];
+    const [url, init] = fetcher.mock.calls[0] as [RequestInfo | URL, RequestInit];
     expect(String(url)).toBe("https://memory-service.example/v1/memory/events:batch");
     expect(init.redirect).toBe("manual");
     const headers = new Headers(init.headers);
@@ -85,7 +85,7 @@ describe("DW memory gateway", () => {
     });
     const response = await handleRequest(request, env, fetcher);
     expect(response.status).toBe(401);
-    expect(env.RATE_LIMITER.limit).not.toHaveBeenCalled();
+    expect(env.RATE_LIMITER!.limit).not.toHaveBeenCalled();
     expect(fetcher).not.toHaveBeenCalled();
   });
 
