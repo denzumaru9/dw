@@ -226,6 +226,7 @@ class MemorySyncClient:
         events = result.get("events")
         next_cursor = result.get("next_cursor")
         has_more = result.get("has_more")
+        tombstone_cutoff = result.get("tombstone_through_server_sequence")
         if (
             not isinstance(events, list)
             or len(events) > limit
@@ -233,6 +234,9 @@ class MemorySyncClient:
             or not isinstance(next_cursor, int)
             or next_cursor < after
             or not isinstance(has_more, bool)
+            or isinstance(tombstone_cutoff, bool)
+            or not isinstance(tombstone_cutoff, int)
+            or tombstone_cutoff < 0
         ):
             raise SyncClientError("Download response has an invalid page shape.")
         previous_sequence = after
@@ -245,18 +249,30 @@ class MemorySyncClient:
                 raise SyncClientError("Downloaded server sequences are not strictly increasing.")
             normalized.append({"server_sequence": sequence, "envelope": item["envelope"]})
             previous_sequence = sequence
-        expected_cursor = previous_sequence if normalized else after
+        expected_cursor = previous_sequence if normalized else max(after, tombstone_cutoff)
         if next_cursor != expected_cursor or (has_more and not normalized):
             raise SyncClientError("Download cursor does not match the returned page.")
-        return {"events": normalized, "next_cursor": next_cursor, "has_more": has_more}
+        return {
+            "events": normalized,
+            "next_cursor": next_cursor,
+            "has_more": has_more,
+            "tombstone_through_server_sequence": tombstone_cutoff,
+        }
 
     def sync_state(self) -> dict[str, Any]:
         result = self._request_json("GET", "/v1/memory/sync-state")
         schema_version = result.get("schema_version")
+        tombstone_cutoff = result.get("tombstone_through_server_sequence")
         if (
             isinstance(schema_version, bool)
             or not isinstance(schema_version, int)
             or schema_version != CURRENT_SCHEMA_VERSION
         ):
             raise SyncClientError("Sync state has an unsupported schema version.")
+        if (
+            isinstance(tombstone_cutoff, bool)
+            or not isinstance(tombstone_cutoff, int)
+            or tombstone_cutoff < 0
+        ):
+            raise SyncClientError("Sync state has an invalid tombstone cutoff.")
         return result
