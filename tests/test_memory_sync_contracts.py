@@ -64,9 +64,23 @@ class MemorySyncContractTests(unittest.TestCase):
         incompatible = dict(event, schema_version=CURRENT_SCHEMA_VERSION + 1)
         with self.assertRaises(SyncContractError):
             validate_event_envelope(incompatible)
+        boolean_version = dict(event, schema_version=True)
+        with self.assertRaises(SyncContractError):
+            validate_event_envelope(boolean_version)
         tampered = dict(event, payload={"task_id": "task-02", "status": "completed"})
         with self.assertRaises(SyncContractError):
             validate_event_envelope(tampered)
+
+    def test_rejects_boolean_or_out_of_range_task_phase(self):
+        for phase in (True, 31, -1):
+            with self.subTest(phase=phase), self.assertRaises(SyncContractError):
+                create_event_envelope(
+                    event_id=str(uuid.uuid4()),
+                    installation_id="install-01",
+                    local_sequence=1,
+                    event_type="engineering_task",
+                    payload={"task_id": "task-01", "status": "completed", "phase": phase},
+                )
 
     def test_rejects_secrets_and_arbitrary_file_content(self):
         forbidden = [
