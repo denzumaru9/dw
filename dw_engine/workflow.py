@@ -1,24 +1,24 @@
 """Runtime-backed workflow coordinator; legacy specialists remain narrow adapters."""
 from __future__ import annotations
-import argparse,json,subprocess,os
+import argparse,json,subprocess,os,sys
 from pathlib import Path
 from .runtime import Runtime,RuntimeConfig
 
 def _runtime(root:Path,memory:Path)->Runtime:
-    return Runtime(RuntimeConfig(root.resolve(),memory))
+    repository=root.resolve(strict=True)
+    memory_path=memory if memory.is_absolute() else repository/memory
+    return Runtime(RuntimeConfig(repository,memory_path.resolve()))
 
 def _run_local_generator_adapter(runtime:Runtime)->None:
-    """Compatibility adapter for patch proposal; all acceptance is owned by EngineeringPipeline."""
-    import gemini_runner
-    names=("DW_RUNTIME_MEMORY_CONTEXT",)
-    previous={name:os.environ.get(name) for name in names}
-    os.environ["DW_RUNTIME_MEMORY_CONTEXT"]=runtime.memory.learning_context()
-    try:
-        gemini_runner.main()
-    finally:
-        for name,value in previous.items():
-            if value is None: os.environ.pop(name,None)
-            else: os.environ[name]=value
+    """Run trusted DW generator code against the explicitly selected target checkout."""
+    engine_root=Path(__file__).resolve().parents[1]
+    script=engine_root/"gemini_runner.py"
+    if not script.is_file() or script.is_symlink():
+        raise RuntimeError("Trusted DW generator entry point is missing or unsafe.")
+    env=os.environ.copy()
+    env["DW_RUNTIME_MEMORY_CONTEXT"]=runtime.memory.learning_context()
+    env["DW_LEGACY_MEMORY_PATH"]=str(runtime.config.memory_path.parent/"engineering-memory.json")
+    subprocess.run([sys.executable,str(script)],cwd=runtime.config.repository,env=env,check=True)
 
 def preflight(root:Path,memory_path:Path)->dict:
     runtime=_runtime(root,memory_path); discovered=runtime.discover(); verified=runtime.memory.verify()
@@ -41,6 +41,10 @@ def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
     return result
 
 def generate(root:Path,memory_path:Path)->dict:
+    from .execution import is_dw_repository
+    root=root.resolve(strict=True)
+    if is_dw_repository(root):
+        raise RuntimeError("Refusing to generate patches inside DW own repository. Select an external target with --root; self-modification is disabled.")
     runtime=_runtime(root,memory_path)
     runtime.memory.append("workflow_generation_started",{"task":os.getenv("USER_TASK","")[:500]})
     _run_local_generator_adapter(runtime)
@@ -110,7 +114,6 @@ def repair(root:Path,memory_path:Path,feedback_file:Path)->dict:
 def review(root:Path,memory_path:Path)->dict:
     """Review the actual working-tree diff with evidence derived from repository artifacts."""
     import hashlib
-    import independent_reviewer
     root=root.resolve(strict=True)
     runtime=_runtime(root,memory_path)
     diff=subprocess.run(["git","diff","--binary","HEAD"],cwd=root,capture_output=True,check=True).stdout
@@ -129,7 +132,14 @@ def review(root:Path,memory_path:Path)->dict:
     }
     os.environ["WORKER_SUMMARY"]="DW review of actual changed paths: "+", ".join(sorted(set(changed)))
     os.environ["VALIDATION_EVIDENCE"]=json.dumps(evidence,sort_keys=True,ensure_ascii=False)
-    status=independent_reviewer.main()
+    engine_root=Path(__file__).resolve().parents[1]
+    reviewer_script=engine_root/"independent_reviewer.py"
+    if not reviewer_script.is_file() or reviewer_script.is_symlink():
+        raise RuntimeError("Trusted independent reviewer entry point is missing or unsafe.")
+    completed=subprocess.run([sys.executable,str(reviewer_script)],cwd=root,env=os.environ.copy(),capture_output=True,text=True,timeout=900)
+    status=completed.returncode
+    if status and completed.stderr:
+        print("Independent reviewer failed: "+completed.stderr[-2000:],file=sys.stderr)
     report_path=root/"review-report.json"
     report=json.loads(report_path.read_text(encoding="utf-8")) if report_path.is_file() else {}
     runtime.memory.append("workflow_independent_review",{"exit_code":status,"gate_result":report.get("gate_result"),
