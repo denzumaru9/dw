@@ -10,7 +10,9 @@ from typing import FrozenSet
 # be explicitly recognized here and still pass its target/risk/approval gates.
 _KNOWN_OPERATIONS = frozenset({
     "read", "inspect", "discover", "plan", "validate", "review",
-    "verify_history", "append_evidence", "discover_repository", "order_tasks",\n    "assess_changes", "classify_failure", "evaluate_transition",\n    "sum", "execute_objective", "transition",
+    "verify_history", "append_evidence", "discover_repository", "order_tasks",
+    "assess_changes", "classify_failure", "evaluate_transition",
+    "sum", "execute_objective", "transition",
     "write", "apply_patch", "run_task", "execute", "execute_task",
     "write_repository", "merge", "deploy", "paid_resource",
     "read_secret", "export_secret", "modify_worker",
