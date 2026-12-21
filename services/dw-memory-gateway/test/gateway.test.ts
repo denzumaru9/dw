@@ -39,6 +39,7 @@ describe("DW memory gateway", () => {
     env = {
       DW_API_ORIGIN: "https://memory-service.example",
       DW_GATEWAY_HMAC_KEY: gatewayKey,
+      DW_GATEWAY_KEY_ID: "dw-gateway-v1",
       INSTALLATION_REGISTRY: JSON.stringify({
         installations: [{
           installation_id: "install-01",
@@ -75,6 +76,7 @@ describe("DW memory gateway", () => {
     const headers = new Headers(init.headers);
     expect(headers.get("authorization")).toBeNull();
     expect(headers.get("x-dw-installation-id")).toBe("install-01");
+    expect(headers.get("x-dw-gateway-key-id")).toBe("dw-gateway-v1");
     expect(headers.get("x-dw-gateway-signature")).toBeTruthy();
     expect(headers.get("x-dw-gateway-nonce")).toMatch(/^[0-9a-f-]{36}$/i);
     const body = new Uint8Array(init.body as ArrayBuffer);
@@ -86,6 +88,7 @@ describe("DW memory gateway", () => {
       nonce: headers.get("x-dw-gateway-nonce")!,
       bodyDigest: headers.get("x-dw-body-sha256")!,
       installationId: "install-01",
+      keyId: "dw-gateway-v1",
       signature: headers.get("x-dw-gateway-signature")!,
       secret: gatewayKey,
     })).toBe(true);
