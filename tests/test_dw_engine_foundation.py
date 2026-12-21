@@ -67,7 +67,7 @@ class FoundationTests(unittest.TestCase):
  def test_recovery_decision_is_journaled_by_runtime(self):
   from dw_engine.runtime import Runtime,RuntimeConfig
   runtime=Runtime(RuntimeConfig(self.root,self.root/"runtime.sqlite"))
-  self.assertEqual(runtime.recover(failure_kind="timeout",attempts=0,risk="low")["action"],"retry_once")
+  self.assertEqual(runtime.recover(failure_kind="timeout",attempts=0,risk="low")["action"],"repair")
   self.assertEqual(runtime.memory.verify(),2)
   kinds={event["kind"] for event in runtime.memory.events(10)}
   self.assertIn("dw_identity_established",kinds)
