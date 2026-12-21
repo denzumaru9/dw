@@ -107,3 +107,8 @@ Objective acceptance now requires structured `EvidenceRecord` entries with a cri
 ## Runtime integration
 
 `Runtime.brain` lazily exposes the Unified Brain from the existing composition root. Workflow preflight now observes and reconciles through Brain, and the explicit-target generation entrypoint consults its external-target policy before starting. Trusted deterministic Runtime adapters are bound through the capability orchestrator for repository discovery, planning, quality, recovery, memory verification/evidence journaling, and lifecycle transitions. Model generation, patch writing, GitHub writes, merge, and deployment are not registered as Brain handlers.
+
+
+## Mission/task linkage and capability health
+
+Objectives may declare explicit task IDs. The Brain refuses to plan those tasks until the objective is active, verifies every linked task is supplied, then delegates ordering to Runtime's deterministic planner. The observation includes the configured zero-budget/authority summary and a capability health report. Capability health currently means every declared operation has a bound in-process handler; it does not probe remote services, external process liveness, or model-provider readiness.
