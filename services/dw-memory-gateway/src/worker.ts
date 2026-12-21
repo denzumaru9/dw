@@ -384,6 +384,43 @@ async function upload(request: Request, body: Uint8Array, identity: Identity, en
         accepted.push({ event_id: prepared[i].event.event_id, server_sequence: sequence, duplicate: false });
       }
     } catch {
+      try {
+        const raced = await env.DB.prepare(
+          "SELECT server_sequence, event_id, owner_id, installation_id, local_sequence, client_event_digest " +
+          "FROM dw_memory_events WHERE event_id IN (" + prepared.map(() => "?").join(",") + ")"
+        ).bind(...prepared.map((item) => item.event.event_id)).all<{
+          server_sequence: number; event_id: string; owner_id: string; installation_id: string;
+          local_sequence: number; client_event_digest: string;
+        }>();
+        const racedRows = raced.results || [];
+        const allCommitted = racedRows.length === prepared.length && prepared.every((item) => {
+          const row = racedRows.find((candidate) => candidate.event_id === item.event.event_id);
+          return !!row && row.owner_id === identity.ownerId
+            && row.installation_id === identity.installationId
+            && Number(row.local_sequence) === Number(item.event.local_sequence)
+            && Number(row.server_sequence) > cutoff
+            && constantTimeEqual(row.client_event_digest, String(item.event.digest));
+        });
+        if (allCommitted) {
+          const currentCursor = await env.DB.prepare(
+            "SELECT last_accepted_local_sequence FROM dw_sync_cursors WHERE installation_id = ? AND owner_id = ?"
+          ).bind(identity.installationId, identity.ownerId).first<{ last_accepted_local_sequence: number }>();
+          for (const item of prepared) {
+            const row = racedRows.find((candidate) => candidate.event_id === item.event.event_id);
+            if (row) accepted.push({
+              event_id: item.event.event_id,
+              server_sequence: Number(row.server_sequence),
+              duplicate: true,
+            });
+          }
+          return response({
+            accepted,
+            last_accepted_local_sequence: Number(currentCursor?.last_accepted_local_sequence || 0),
+          }, 200, requestId);
+        }
+      } catch {
+        return error(503, "memory_service_unavailable", requestId);
+      }
       return error(409, "event_conflict", requestId);
     }
   }
