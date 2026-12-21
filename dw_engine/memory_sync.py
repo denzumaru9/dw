@@ -33,8 +33,8 @@ class MemorySync:
             raise ValueError("Installation ID is invalid.")
         if isinstance(batch_size, bool) or not isinstance(batch_size, int) or not 1 <= batch_size <= 100:
             raise ValueError("Upload batch size must be between 1 and 100.")
-        if isinstance(page_size, bool) or not isinstance(page_size, int) or not 1 <= page_size <= 500:
-            raise ValueError("Download page size must be between 1 and 500.")
+        if isinstance(page_size, bool) or not isinstance(page_size, int) or not 1 <= page_size <= self.MAX_DOWNLOAD_PAGE_SIZE:
+            raise ValueError("Download page size must be between 1 and 50.")
         if (
             isinstance(max_download_pages, bool)
             or not isinstance(max_download_pages, int)
