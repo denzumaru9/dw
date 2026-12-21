@@ -144,9 +144,15 @@ class EngineeringMemory:
             page = self.events_before(before_seq=cursor, limit=1000)
             if not page:
                 break
+            reached_limit = False
             for event in page:
                 if event["kind"] in useful:
                     selected.append(event)
+                    if len(selected) >= limit:
+                        reached_limit = True
+                        break
+            if reached_limit:
+                break
             cursor = page[-1]["seq"]
             if len(page) < 1000:
                 break
