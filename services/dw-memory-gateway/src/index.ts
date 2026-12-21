@@ -66,7 +66,7 @@ function resolveRoute(url: URL, method: string): Route | Response {
     if (
       after === null || !/^\d+$/.test(after) || !Number.isSafeInteger(Number(after))
       || limit === null || !/^\d+$/.test(limit)
-      || !Number.isSafeInteger(Number(limit)) || Number(limit) < 1 || Number(limit) > 500
+      || !Number.isSafeInteger(Number(limit)) || Number(limit) < 1 || Number(limit) > 50
     ) return jsonResponse({ error: "invalid_query" }, 400);
     return { method: "GET", pathAndQuery: url.pathname + url.search, kind: "download" };
   }

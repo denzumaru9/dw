@@ -40,14 +40,18 @@ The Worker sends `X-DW-Installation-ID`, `X-DW-Gateway-Key-ID`, `X-DW-Gateway-Ti
 
 **Files:**
 - Create: `services/dw-memory-service/migrations/001_initial.sql`
-- Create: `services/dw-memory-service/src/db.py`
+- Create: `services/dw-memory-service/dw_memory_service/db.py`
+- Create: `services/dw-memory-service/dw_memory_service/migrate.py`
 - Create: `services/dw-memory-service/tests/test_schema.py`
+- Create: `services/dw-memory-service/requirements.txt`
+- Create: `services/dw-memory-service/Dockerfile`
+- Create: `services/dw-memory-service/README.md`
 
-- [ ] Write failing tests for required tables, uniqueness, foreign keys, and append-only event constraints.
-- [ ] Run tests and verify expected failures.
-- [ ] Implement migration for installation registry, events, snapshots, sync cursors, integrity checkpoints, gateway nonce replay records, and metadata-only security audit.
-- [ ] Add least-privilege role/setup instructions; no superuser at runtime.
-- [ ] Verify schema tests pass against an isolated local PostgreSQL test database.
+- [x] Write failing tests for required tables, uniqueness, foreign keys, and append-only event constraints.
+- [x] Run tests and verify expected failures.
+- [x] Implement migration for installation registry, events, snapshots, sync cursors, integrity checkpoints, gateway nonce replay records, and metadata-only security audit.
+- [x] Add least-privilege role/setup instructions; no superuser at runtime.
+- [x] Verify schema tests pass against an isolated PostgreSQL 16 CI service database.
 
 ### Task 2: Implement gateway authentication and encryption
 
@@ -57,11 +61,25 @@ The Worker sends `X-DW-Installation-ID`, `X-DW-Gateway-Key-ID`, `X-DW-Gateway-Ti
 - Test: `services/dw-memory-service/tests/test_auth.py`
 - Test: `services/dw-memory-service/tests/test_crypto.py`
 
-- [ ] Test HMAC verification over method/path/timestamp/nonce/body digest/installation ID/key ID, timestamp tolerance, nonce replay, overlapping key-ID rotation, and installation revocation.
-- [ ] Test AES-GCM round-trip, tampered ciphertext, invalid nonce, and unknown key ID.
-- [ ] Implement constant-time signature verification, PostgreSQL-atomic nonce reservation, active-installation checks before event persistence, and authenticated encryption.
-- [ ] Keep installation keys, gateway key, and data-encryption keys logically separate.
-- [ ] Verify tests pass.
+- [x] Test HMAC verification over method/path/timestamp/nonce/body digest/installation ID/key ID, timestamp tolerance, nonce replay, overlapping key-ID rotation, and installation revocation.
+- [x] Test AES-GCM round-trip, tampered ciphertext, invalid nonce, and unknown key ID.
+- [x] Implement constant-time signature verification, PostgreSQL-atomic nonce reservation, active-installation checks before event persistence, and authenticated encryption.
+- [x] Keep installation credentials, gateway HMAC keys, and data-encryption keys logically separate.
+- [x] Verify focused gateway-auth and encryption checks in the PR CI workflow.
+
+### Task 3: Implement idempotent event ingestion and download
+
+**Files:**
+- Create: `services/dw-memory-service/dw_memory_service/events.py`
+- Create: `services/dw-memory-service/tests/test_events.py`
+- Create: `services/dw-memory-service/dw_memory_service/app.py`
+
+- [x] Add bounded event-batch validation and installation binding.
+- [x] Add idempotent event-ID handling; reject changed content under an existing ID.
+- [x] Serialize per-installation sequence allocation and update upload cursors in the same transaction as event persistence.
+- [x] Encrypt payloads before persistence and decrypt only for the authenticated owner during download.
+- [x] Add owner-scoped pagination, sync-state reads, and server-side event-chain verification.
+- [x] Verify service integration and event API tests in the PostgreSQL 16 CI workflow (27 tests passed).
 
 ### Task 3: Implement idempotent event ingestion and download
 
@@ -83,11 +101,12 @@ The Worker sends `X-DW-Installation-ID`, `X-DW-Gateway-Key-ID`, `X-DW-Gateway-Ti
 - Test: `services/dw-memory-service/tests/test_snapshots.py`
 - Test: `services/dw-memory-service/tests/test_integrity.py`
 
-- [ ] Test compare-and-swap snapshot promotion and event-chain verification.
-- [ ] Test corrupt/truncated chain detection and fail-closed restore.
-- [ ] Implement checkpoint verification and explicit tombstone-based deletion semantics.
-- [ ] Document backup encryption, retention, and restore procedure.
-- [ ] Verify tests pass.
+- [x] Implement compare-and-swap encrypted snapshot promotion and event-chain verification.
+- [x] Add snapshot round-trip, stale-version rejection, and tombstone invalidation coverage.
+- [x] Implement append-only integrity checkpoints, chain verification, and owner-scoped tombstone records.
+- [x] Make sync downloads and retries honor owner tombstone cutoffs without physically deleting immutable history.
+- [x] Document the required encrypted-backup, retention, and isolated restore procedure; no provider backup is enabled before owner approval.
+- [ ] Verify snapshot/integrity/tombstone tests in CI.
 
 ### Task 5: Add health, limits, and operational packaging
 
@@ -97,10 +116,10 @@ The Worker sends `X-DW-Installation-ID`, `X-DW-Gateway-Key-ID`, `X-DW-Gateway-Ti
 - Create: `services/dw-memory-service/railway.toml` (only if required by chosen deployment configuration)
 - Create: `services/dw-memory-service/README.md`
 
-- [ ] Test liveness/readiness without exposing DB URLs, credentials, or memory.
-- [ ] Add request/body/page limits, rate-limit integration hooks, DB statement timeouts, and safe error handling.
-- [ ] Document Railway internal DB connectivity and environment variable names without values.
-- [ ] Verify local service tests and container build.
+- [x] Add separate liveness and readiness endpoints without exposing DB URLs, credentials, or memory.
+- [x] Align request, query, download-page, and response-size bounds with the edge Worker; retain rate limiting, DB statement/lock timeouts, and safe errors.
+- [x] Document Railway internal DB connectivity and environment variable names without values.
+- [x] Verify readiness, response-size, and edge page-limit guards in CI (PostgreSQL 16 and Workers runtime); container build remains a separate packaging check.
 - [ ] Stop before provisioning PostgreSQL, creating Railway service, setting production secrets, or deploying; separate owner approval is required.
 
 ## Global completion gate

@@ -167,6 +167,16 @@ describe("DW memory gateway", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it("rejects download pages above the service response budget", async () => {
+    const request = new Request("https://gateway.example/v1/memory/events?after=0&limit=51", {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    const response = await invoke(request);
+    expect(response.status).toBe(400);
+    expect(env.RATE_LIMITER!.limit).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it("passes unknown downloaded schemas to the local quarantine layer", async () => {
     fetcher.mockResolvedValueOnce(new Response(JSON.stringify({
       events: [{
