@@ -20,36 +20,36 @@ Replace the Railway/PostgreSQL hosted-memory service with a dedicated Cloudflare
 - [x] Read the current FastAPI route allowlist and request/response limits.
 - [x] Read gateway authentication, event contract, encryption, and event-ingestion logic.
 - [x] Read the initial PostgreSQL schema and local SQLite client contract.
-- [ ] Inventory every additive PostgreSQL migration and snapshot/tombstone field before final D1 schema freeze.
+- [x] Inventory every additive PostgreSQL migration and snapshot/tombstone field before final D1 schema freeze.
 - [ ] Record exact request/response examples and error mappings in contract fixtures.
 
 ### WP2 — D1 schema and atomic design
-- [ ] Convert all tables, indexes, constraints, and append-only triggers to SQLite/D1-compatible SQL.
-- [ ] Replace PostgreSQL sequence/row locks with AUTOINCREMENT plus per-installation cursor compare-and-swap.
-- [ ] Use D1 batch for atomic cursor + event writes; verify CAS results explicitly because zero-row updates do not fail a batch.
-- [ ] Make nonce reservation unique and idempotent; reject replays fail-closed.
-- [ ] Add migration checksum tracking and schema-version readiness checks.
+- [x] Convert all tables, indexes, constraints, and append-only triggers to SQLite/D1-compatible SQL.
+- [x] Replace PostgreSQL sequence/row locks with AUTOINCREMENT plus per-installation cursor compare-and-swap.
+- [x] Use D1 batch for atomic cursor + event writes; verify CAS results explicitly because zero-row updates do not fail a batch.
+- [x] Make nonce reservation unique and idempotent; reject replays fail-closed.
+- [x] Add a D1 schema-version fingerprint and readiness checks for all required tables and immutability triggers.
 - [ ] Validate foreign keys, trigger immutability, and D1-supported SQL syntax in Miniflare/Wrangler local runtime.
 
 ### WP3 — Worker API migration
-- [ ] Implement strict route/method/query/content-type allowlists and 1 MiB request/response limits.
-- [ ] Implement installation-token hash validation and per-installation HMAC request signing with timestamp/nonce replay protection.
-- [ ] Port AES-256-GCM using Web Crypto, including canonical authenticated metadata and key IDs.
-- [ ] Port event validation, idempotent ingestion, sequence CAS, hash-chain verification, owner-scoped download, and sync state.
-- [ ] Port health/readiness with no configuration, secret, or memory disclosure.
-- [ ] Keep enrollment, revocation, tombstone admin, snapshot, and restore routes disabled.
+- [x] Implement strict route/method/query/content-type allowlists and 1 MiB request/response limits.
+- [x] Implement installation-token hash validation and per-installation HMAC request signing with timestamp/nonce replay protection.
+- [x] Port AES-256-GCM using Web Crypto, including canonical authenticated metadata and key IDs.
+- [x] Port event validation, idempotent ingestion, sequence CAS, hash-chain verification, owner-scoped download, and sync state.
+- [x] Port health/readiness with no configuration, secret, or memory disclosure.
+- [x] Keep enrollment, revocation, tombstone admin, snapshot, and restore routes disabled; internal snapshot, tombstone, and integrity maintenance functions are implemented without HTTP routes.
 
 ### WP4 — Local SQLite client integration
-- [ ] Add request timestamp, UUID nonce, body digest, and HMAC signature headers.
-- [ ] Preserve installation-token handling and never persist credentials in SQLite or logs.
-- [ ] Preserve 100-event upload, 50-event download, 1 MiB request/response, bounded retries, no redirects, and exact response validation.
-- [ ] Preserve lost-ack retry cursor semantics and owner-confirmed tombstone reconciliation.
+- [x] Add request timestamp, UUID nonce, body digest, and HMAC signature headers.
+- [x] Preserve installation-token handling and never persist credentials in SQLite or logs.
+- [x] Preserve 100-event upload, 50-event download, 1 MiB request/response, bounded retries, no redirects, and exact response validation.
+- [x] Preserve lost-ack retry cursor semantics and owner-confirmed tombstone reconciliation.
 - [ ] Add cross-contract fixtures shared by Worker and Python client.
 
 ### WP5 — Routine CI
-- [ ] Add TypeScript strict type-check and lint.
-- [ ] Add Worker route/auth/crypto/event tests in local Workers runtime.
-- [ ] Add D1 migration, atomic batch, CAS race, idempotency, replay, tombstone, and hash-chain tests.
+- [ ] Add strict TypeScript type-check, Worker build, and D1 schema checks to CI.
+- [x] Add Worker route/auth/crypto/event tests in local Workers runtime.
+- [x] Add D1 migration, atomic batch/CAS, idempotency, replay, tombstone, snapshot, and hash-chain tests.
 - [ ] Run existing DW standard validation CI.
 - [ ] Do not run optional capability, algorithm, or benchmark assessments until owner says uji.
 
@@ -58,7 +58,7 @@ Replace the Railway/PostgreSQL hosted-memory service with a dedicated Cloudflare
 - [ ] Verify the provisioned D1 database uses the production storage backend and rehearse a restore only after separate owner approval.
 - [ ] Obtain owner acceptance of the 7-day recovery window. Independent long-term encrypted backup remains unavailable at Rp0 without an approved private destination; block production readiness if longer retention is required.
 - [ ] Review key rotation, revocation, rate limiting, request bounds, error redaction, and append-only behavior.
-- [ ] Verify there are no ENCEP dependencies or shared resources.
+- [x] Verify there are no ENCEP dependencies or shared resources in the DW Worker configuration and code; Cloudflare ENCEP resources remain unchanged.
 - [ ] Record the account Free-plan and billing evidence before provisioning.
 
 ### WP7 — Provisioning and isolation
