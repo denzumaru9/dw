@@ -44,6 +44,7 @@ class Objective:
     acceptance: tuple[str, ...] = ()
     depends_on: tuple[str, ...] = ()
     risk: str = "normal"
+    task_ids: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not self.id or any(
@@ -60,6 +61,11 @@ class Objective:
             raise ValueError("Objective dependencies must be valid identifiers.")
         if self.id in self.depends_on or len(set(self.depends_on)) != len(self.depends_on):
             raise ValueError("Invalid objective dependencies.")
+        if not isinstance(self.task_ids, tuple) or any(
+            not isinstance(x, str) or not x or any(char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-" for char in x)
+            for x in self.task_ids
+        ) or len(set(self.task_ids)) != len(self.task_ids):
+            raise ValueError("Objective task links must be unique valid task identifiers.")
 
 
 @dataclass(frozen=True)
