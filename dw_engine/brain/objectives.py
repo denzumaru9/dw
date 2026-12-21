@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Iterable
 
-from .contracts import Objective
+from .contracts import EvidenceRecord, Objective
 
 
 class ObjectiveState(str, Enum):
@@ -20,7 +20,7 @@ class ObjectiveState(str, Enum):
 class ObjectiveRecord:
     objective: Objective
     state: ObjectiveState = ObjectiveState.PENDING
-    evidence: tuple[str, ...] = ()
+    evidence: tuple[EvidenceRecord, ...] = ()
 
 
 class ObjectiveEngine:
@@ -88,14 +88,17 @@ class ObjectiveEngine:
         self._records[objective_id] = updated
         return updated
 
-    def accept(self, objective_id: str, evidence: Iterable[str]) -> ObjectiveRecord:
+    def accept(self, objective_id: str, evidence: Iterable[EvidenceRecord]) -> ObjectiveRecord:
         record = self._records[objective_id]
         if record.state is not ObjectiveState.ACTIVE:
             raise ValueError("Only an active objective can be accepted.")
-        facts = tuple(item.strip() for item in evidence if isinstance(item, str) and item.strip())
-        required = record.objective.acceptance
-        if not facts or (required and not set(required).issubset(set(facts))):
-            raise ValueError("Acceptance evidence is missing or incomplete.")
+        facts = tuple(evidence)
+        if not facts or any(not isinstance(item, EvidenceRecord) for item in facts):
+            raise ValueError("Structured acceptance evidence is required.")
+        criteria = {item.criterion for item in facts if item.passed}
+        required = set(record.objective.acceptance)
+        if not all(item.passed for item in facts) or (required and not required.issubset(criteria)):
+            raise ValueError("Acceptance evidence is missing, failed, or incomplete.")
         if not all(self._records[item].state is ObjectiveState.ACCEPTED
                    for item in record.objective.depends_on):
             raise ValueError("Objective dependencies are not accepted.")
@@ -110,7 +113,7 @@ class ObjectiveEngine:
             "acceptance": list(item.objective.acceptance),
             "depends_on": list(item.objective.depends_on),
             "risk": item.objective.risk, "state": item.state.value,
-            "evidence": list(item.evidence),
+            "evidence": [item.__dict__ for item in item.evidence],
         } for item in (self._records[key] for key in sorted(self._records)))
 
     def restore_snapshot(self, snapshot: Iterable[dict[str, object]]) -> None:
@@ -132,10 +135,14 @@ class ObjectiveEngine:
                 state = ObjectiveState(item.get("state", ObjectiveState.PENDING.value))
             except ValueError as exc:
                 raise ValueError("Unknown objective checkpoint state.") from exc
-            evidence = item.get("evidence", [])
-            if not isinstance(evidence, (list, tuple)) or any(not isinstance(x, str) for x in evidence):
+            evidence_data = item.get("evidence", [])
+            if not isinstance(evidence_data, (list, tuple)):
                 raise ValueError("Objective checkpoint evidence is invalid.")
-            restored[objective.id] = ObjectiveRecord(objective, state, tuple(evidence))
+            try:
+                evidence = tuple(EvidenceRecord(**entry) for entry in evidence_data)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Objective checkpoint evidence is invalid.") from exc
+            restored[objective.id] = ObjectiveRecord(objective, state, evidence)
         previous = self._records
         self._records = restored
         try:
