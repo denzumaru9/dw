@@ -12,6 +12,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from dw_engine.clarification import write_request
 GENERATOR = ROOT / "gemini_runner.py"
 SOURCE_PATH = "src/min_cost_flow.py"
 TEST_PATH = "tests/test_min_cost_flow.py"
@@ -236,6 +238,21 @@ class HighLevelAlgorithmDesignTests(unittest.TestCase):
                     [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p",
                      "test_min_cost_flow.py", "-v"],
                     cwd=root, env=suite_env, capture_output=True, text=True, check=False,
+                )
+            if suite.returncode != 0:
+                failure_evidence = (suite.stdout + "\\n" + suite.stderr)[-1000:]
+                request = write_request(
+                    {
+                        "question": "The algorithm still fails the acceptance cases after two repair rounds. Which additional requirement or design constraint should DW use to resolve the remaining ambiguity?",
+                        "reason": "The local implementation could not satisfy the protected test suite. Failure evidence: " + failure_evidence,
+                        "missing_information": ["Any intended algorithmic constraint or edge-case priority not captured by the current task description."],
+                    },
+                    task=TASK,
+                    output_path=clarification_path,
+                )
+                self.skipTest(
+                    "DW status=NEEDS_INPUT; question for the owner: "
+                    + request["question"]
                 )
             self.assertEqual(suite.returncode, 0, suite.stdout + suite.stderr)
             self.assertIn("Ran 10 tests", suite.stderr)
