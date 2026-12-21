@@ -1,6 +1,6 @@
 """Durable SQLite engineering-memory storage on a dedicated same-repository Git branch."""
 from __future__ import annotations
-import argparse,base64,gzip,json,os,sqlite3
+import argparse,base64,gzip,json,os,sqlite3,tempfile,io
 from pathlib import Path
 from urllib.error import HTTPError,URLError
 from urllib.request import Request,urlopen
@@ -53,11 +53,37 @@ def restore(path:Path)->dict:
     status,data=_request("GET",url,token)
     if status==404: return {"restored":False,"reason":"durable_branch_or_file_missing"}
     try:
-        compressed=base64.b64decode(data["content"],validate=False)
-        raw=gzip.decompress(compressed)
-    except (KeyError,ValueError,OSError) as exc: raise DurableMemoryError("Durable SQLite snapshot is malformed.") from exc
-    path.parent.mkdir(parents=True,exist_ok=True); path.write_bytes(raw)
-    count=EngineeringMemory(path).verify()
+        compressed=base64.b64decode(data["content"],validate=True)
+        if len(compressed)>MAX_COMPRESSED_BYTES:
+            raise DurableMemoryError("Compressed SQLite snapshot exceeds the configured limit.")
+        chunks=[]; total=0
+        with gzip.GzipFile(fileobj=io.BytesIO(compressed),mode="rb") as stream:
+            while True:
+                chunk=stream.read(min(1024*1024,MAX_DATABASE_BYTES-total+1))
+                if not chunk: break
+                total+=len(chunk)
+                if total>MAX_DATABASE_BYTES:
+                    raise DurableMemoryError("Restored SQLite snapshot exceeds the 20 MB uncompressed limit.")
+                chunks.append(chunk)
+        raw=b"".join(chunks)
+    except DurableMemoryError:
+        raise
+    except (KeyError,ValueError,OSError,EOFError) as exc:
+        raise DurableMemoryError("Durable SQLite snapshot is malformed.") from exc
+    path.parent.mkdir(parents=True,exist_ok=True)
+    fd,temp_name=tempfile.mkstemp(prefix=".dw-memory-restore-",suffix=".sqlite",dir=str(path.parent))
+    os.close(fd); temp_path=Path(temp_name)
+    try:
+        temp_path.write_bytes(raw)
+        with sqlite3.connect(temp_path,timeout=10) as check:
+            result=check.execute("PRAGMA integrity_check").fetchone()
+            if not result or result[0]!="ok":
+                raise DurableMemoryError("Restored SQLite database failed PRAGMA integrity_check.")
+        count=EngineeringMemory(temp_path).verify()
+        os.replace(temp_path,path)
+    finally:
+        try: temp_path.unlink(missing_ok=True)
+        except OSError: pass
     return {"restored":True,"events":count,"blob_sha":data.get("sha")}
 
 def save(path:Path)->dict:
