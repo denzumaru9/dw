@@ -59,6 +59,7 @@ def apply_migrations(
             "SELECT checksum FROM dw_schema_migrations WHERE version=%s",
             (version,),
         ).fetchone()
+        connection.commit()
         if existing:
             if existing[0].strip() != checksum:
                 raise MigrationError(f"Applied migration {version} has changed.")
