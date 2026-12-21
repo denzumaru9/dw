@@ -35,7 +35,7 @@ class CapabilityOrchestrator:
                 "name": descriptor.name, "version": descriptor.version,
                 "available": descriptor.available, "bound_operations": bound,
                 "unbound_operations": unbound,
-                "healthy": bool(descriptor.available and bound),
+                "healthy": bool(descriptor.available and not unbound),
             })
         return tuple(report)
 
