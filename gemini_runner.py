@@ -6,7 +6,7 @@ from llm_provider import generate_text, ProviderError
 from dw_context_engine import build_roadmap_context, rank_repository_targets, render_context_report
 from dw_engine.paths import confined_path, UnsafePath
 from dw_engine.contracts import Task as DWTask
-from dw_engine.execution import execute_task_patches, is_dw_self_managed_path
+from dw_engine.execution import execute_task_patches, is_dw_self_managed_path, is_dw_repository
 from dw_engine.patches import FilePatch, sha256_text
 from dw_engine.reasoning import engineering_reasoning_protocol, diagnose_validation_failure
 from dw_engine.identity import get_identity
@@ -468,6 +468,8 @@ def rejection_with_source_context(rejection, candidate, root=ROOT):
 
 
 def main():
+    if is_dw_repository(ROOT):
+        stop("DW cannot generate patches inside its own repository. Select an external target checkout; self-modification is disabled.")
     task = os.getenv("USER_TASK", "").strip()
     capability_mode = os.getenv("DW_CAPABILITY_ASSESSMENT", "").strip() == "1"
     task_id_match = re.search(r"\[DW_TASK_ID=([a-zA-Z0-9_.-]+)\]", task)
@@ -505,7 +507,7 @@ def main():
             validation_feedback,
             limit=bounded_env_int("DW_LOCAL_FEEDBACK_CHARS", 4000, 1000, 12000),
         )
-    memory_path = ROOT / "engineering-memory.json"
+    memory_path = Path(os.getenv("DW_LEGACY_MEMORY_PATH", str(ROOT / ".dw" / "engineering-memory.json"))).expanduser().resolve()
     memory = load_memory(memory_path)
     memory_context = "" if capability_mode else memory.to_prompt(max_chars=bounded_env_int("DW_LOCAL_MEMORY_CHARS", 6000, 1000, 12000))
     runtime_memory_context = "" if capability_mode else os.getenv("DW_RUNTIME_MEMORY_CONTEXT", "").strip()[:4000]
