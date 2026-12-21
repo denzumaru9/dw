@@ -1,0 +1,158 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from dw_engine.memory import EngineeringMemory
+from dw_engine.memory_outbox import MemorySyncOutbox
+from dw_engine.memory_sync_client import SyncClientError
+from dw_engine.memory_sync_contracts import CURRENT_SCHEMA_VERSION, create_event_envelope
+from dw_engine.memory_sync import MemorySync
+
+
+class FakeSyncClient:
+    def __init__(self, pages=None, *, upload_error=None, schema_version=CURRENT_SCHEMA_VERSION):
+        self.pages = list(pages or [])
+        self.upload_error = upload_error
+        self.schema_version = schema_version
+        self.uploaded_batches = []
+        self.fetch_calls = 0
+        self.state_calls = 0
+
+    def sync_state(self):
+        self.state_calls += 1
+        if self.schema_version != CURRENT_SCHEMA_VERSION:
+            raise SyncClientError("Unsupported schema.")
+        return {"schema_version": self.schema_version}
+
+    def upload_batch(self, events):
+        self.uploaded_batches.append(events)
+        if self.upload_error:
+            raise self.upload_error
+        return {
+            "accepted": [{
+                "event_id": events[0]["event_id"],
+                "server_sequence": 101,
+            }],
+            "rejected": [
+                {"event_id": event["event_id"], "code": "policy_rejected"}
+                for event in events[1:]
+            ],
+        }
+
+    def fetch_events(self, *, after, limit):
+        self.fetch_calls += 1
+        if not self.pages:
+            return {"events": [], "next_cursor": after, "has_more": False}
+        return self.pages.pop(0)
+
+
+class MemorySyncOrchestrationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.path = Path(self.temp.name) / "memory.sqlite"
+        self.memory = EngineeringMemory(self.path)
+        self.outbox = MemorySyncOutbox(self.memory)
+        self.events = [
+            create_event_envelope(
+                event_id=f"00000000-0000-4000-8000-00000000004{i}",
+                installation_id="install-01",
+                local_sequence=i + 1,
+                event_type="engineering_task",
+                payload={"task_id": f"task-4{i}", "status": "completed"},
+            )
+            for i in range(2)
+        ]
+        for event in self.events:
+            self.outbox.enqueue(event)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_run_once_is_explicit_uploads_and_applies_download_pages(self):
+        remote_events = [
+            create_event_envelope(
+                event_id="00000000-0000-4000-8000-000000000050",
+                installation_id="install-remote",
+                local_sequence=1,
+                event_type="engineering_task",
+                payload={"task_id": "task-50", "status": "completed"},
+            ),
+            create_event_envelope(
+                event_id="00000000-0000-4000-8000-000000000051",
+                installation_id="install-remote",
+                local_sequence=2,
+                event_type="engineering_task",
+                payload={"task_id": "task-51", "status": "completed"},
+            ),
+        ]
+        client = FakeSyncClient(pages=[
+            {
+                "events": [{"server_sequence": 1, "envelope": remote_events[0]}],
+                "next_cursor": 1,
+                "has_more": True,
+            },
+            {
+                "events": [{"server_sequence": 2, "envelope": remote_events[1]}],
+                "next_cursor": 2,
+                "has_more": False,
+            },
+        ])
+        sync = MemorySync(self.outbox, client, installation_id="install-01")
+        self.assertEqual([], client.uploaded_batches)
+        self.assertEqual(0, client.state_calls)
+
+        result = sync.run_once()
+
+        self.assertEqual(1, client.state_calls)
+        self.assertEqual([self.events], client.uploaded_batches)
+        self.assertEqual(2, client.fetch_calls)
+        self.assertEqual(1, result["uploaded"])
+        self.assertEqual(1, result["rejected"])
+        self.assertEqual(2, result["downloaded"])
+        self.assertEqual(2, result["download_cursor"])
+        self.assertEqual({"pending": 1, "uploaded": 1}, self.outbox.status())
+        self.assertEqual(4, self.memory.verify())
+
+    def test_network_failure_leaves_outbox_pending_and_local_memory_available(self):
+        client = FakeSyncClient(upload_error=TimeoutError("temporary"))
+        sync = MemorySync(self.outbox, client, installation_id="install-01")
+        with self.assertRaises(TimeoutError):
+            sync.run_once()
+        self.assertEqual({"pending": 2, "uploaded": 0}, self.outbox.status())
+        self.memory.append("offline_local_write", {"ok": True})
+        self.assertEqual(3, self.memory.verify())
+
+    def test_schema_incompatibility_blocks_sync_before_any_upload(self):
+        client = FakeSyncClient(schema_version=CURRENT_SCHEMA_VERSION + 1)
+        sync = MemorySync(self.outbox, client, installation_id="install-01")
+        with self.assertRaises(SyncClientError):
+            sync.run_once()
+        self.assertEqual([], client.uploaded_batches)
+        self.assertEqual({"pending": 2, "uploaded": 0}, self.outbox.status())
+
+    def test_page_limit_bounds_download_loop(self):
+        remote = create_event_envelope(
+            event_id="00000000-0000-4000-8000-000000000052",
+            installation_id="install-remote",
+            local_sequence=3,
+            event_type="engineering_task",
+            payload={"task_id": "task-52", "status": "completed"},
+        )
+        pages = [
+            {
+                "events": [{"server_sequence": i + 1, "envelope": remote}],
+                "next_cursor": i + 1,
+                "has_more": True,
+            }
+            for i in range(10)
+        ]
+        client = FakeSyncClient(pages=pages)
+        sync = MemorySync(self.outbox, client, installation_id="install-01", max_download_pages=3)
+        result = sync.run_once()
+        self.assertEqual(3, client.fetch_calls)
+        self.assertTrue(result["more_downloads_available"])
+        self.assertEqual(3, result["download_cursor"])
+
+
+if __name__ == "__main__":
+    unittest.main()
