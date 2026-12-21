@@ -59,7 +59,7 @@ def generate(root:Path,memory_path:Path)->dict:
 
     def independent_review(paths):
         review_result=review(root,memory_path)
-        report_path=Path(review_env["DW_REVIEW_REPORT_PATH"])
+        report_path=runtime.config.memory_path.parent/"review-report.json"
         report=json.loads(report_path.read_text(encoding="utf-8")) if report_path.is_file() and not report_path.is_symlink() else {}
         findings=tuple(
             str(item.get("title","finding"))+": "+str(item.get("detail",""))
@@ -143,7 +143,7 @@ def review(root:Path,memory_path:Path)->dict:
     status=completed.returncode
     if status and completed.stderr:
         print("Independent reviewer failed: "+completed.stderr[-2000:],file=sys.stderr)
-    report_path=root/"review-report.json"
+    report_path=Path(review_env["DW_REVIEW_REPORT_PATH"])
     report=json.loads(report_path.read_text(encoding="utf-8")) if report_path.is_file() else {}
     runtime.memory.append("workflow_independent_review",{"exit_code":status,"gate_result":report.get("gate_result"),
         "changed_paths":evidence["changed_paths"],"diff_sha256":evidence["diff_sha256"],
