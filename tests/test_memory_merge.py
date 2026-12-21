@@ -46,6 +46,52 @@ class MemoryEventMergerTests(unittest.TestCase):
         self.assertFalse(task["conflict"])
         self.assertEqual(sorted([earlier["event_id"], later["event_id"]]), task["event_ids"])
 
+    def test_validation_phase_and_decision_reducers_use_local_causal_order(self):
+        events = [
+            create_event_envelope(
+                event_id="00000000-0000-4000-8000-000000000070",
+                installation_id="install-a",
+                local_sequence=1,
+                event_type="validation_result",
+                payload={"task_id": "task-70", "passed": False, "check_id": "check-unit"},
+            ),
+            create_event_envelope(
+                event_id="00000000-0000-4000-8000-000000000071",
+                installation_id="install-a",
+                local_sequence=2,
+                event_type="validation_result",
+                payload={"task_id": "task-70", "passed": True, "check_id": "check-unit"},
+            ),
+            create_event_envelope(
+                event_id="00000000-0000-4000-8000-000000000072",
+                installation_id="install-a",
+                local_sequence=3,
+                event_type="phase_acceptance",
+                payload={"phase": 11, "status": "pending"},
+            ),
+            create_event_envelope(
+                event_id="00000000-0000-4000-8000-000000000073",
+                installation_id="install-a",
+                local_sequence=4,
+                event_type="phase_acceptance",
+                payload={"phase": 11, "status": "accepted"},
+            ),
+            create_event_envelope(
+                event_id="00000000-0000-4000-8000-000000000074",
+                installation_id="install-a",
+                local_sequence=5,
+                event_type="decision",
+                payload={"decision_id": "decision-architecture"},
+            ),
+        ]
+        result = self.merger.merge_events([
+            self.record(index + 1, event) for index, event in enumerate(events)
+        ])
+        self.assertTrue(result["validations"]["task-70:check-unit"]["passed"])
+        self.assertEqual("accepted", result["phases"]["11"]["status"])
+        self.assertEqual(["decision-architecture"], result["decisions"])
+        self.assertEqual([], result["conflicts"])
+
     def test_concurrent_cross_installation_updates_are_retained_as_conflict(self):
         left = self.event(
             "00000000-0000-4000-8000-000000000063", "install-a", 1, "completed"
