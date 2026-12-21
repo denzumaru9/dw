@@ -22,3 +22,7 @@ The migration runner applies versioned SQL once and records SHA-256 checksums. E
 - `DW_MEMORY_ENCRYPTION_ACTIVE_KEY_ID`: key ID used for new event/snapshot encryption.
 
 No production credentials, database, Railway project, or deployment are created by this repository change. Migrations are explicit and are not automatically run by application startup.
+
+## Snapshot and integrity operations
+
+The service includes internal encrypted snapshot promotion/restore, event-chain verification, append-only integrity checkpoints, and owner-authorized tombstone primitives. These are not public HTTP routes. Snapshot promotion uses an expected-version compare-and-swap; restore fails closed if the event chain or authenticated ciphertext cannot be verified. Tombstones are logical deletion markers only: immutable event history is retained, but sync responses disclose the cutoff and downloads do not re-deliver tombstoned records. No administrative/tombstone route is enabled.

@@ -191,3 +191,11 @@
 - Follow-up hardening after the first event-API CI run: the owner-isolation fixture exposed that an unknown owner/installation pair reached the cursor foreign key before a clean authorization result. Added explicit active-installation/owner checks before cursor creation on upload, download, and sync-state paths; the regression now requires a deterministic 403. Added accurate look-ahead pagination, per-event predecessor/hash-chain verification, API-side method/query/content-type allowlists, and a pagination regression. The failed CI run was caused by the cross-owner cursor check path; the corrected code is being revalidated by the new head run.
 
 - Event API verification: GitHub Actions run for head `1fabbe0d088bb7118ba13415009f9d30602c1e5e` completed successfully. The dedicated PostgreSQL 16 job passed all 27 service tests; the standalone DW validation and standard-library suite also passed, and the autonomous job was skipped as expected. Follow-up: changed API POST body handling to enforce the 1 MiB cap while streaming rather than buffering an unbounded request before checking its size.
+
+
+## Hosted memory snapshots and integrity continuation (2026-12-21)
+- Added migration 002 for immutable snapshot version history, compare-and-swap snapshot heads, and append-only owner tombstones. Migration 001 remains unchanged; schema evolution is additive and checksum-protected.
+- Added encrypted internal snapshot promotion with per-installation version locking, monotonically increasing coverage, authenticated metadata, previous-snapshot linkage, and fail-closed restore after event-chain verification. Snapshot operations are deliberately not exposed as public HTTP routes.
+- Added hash-chain verification and idempotent append-only integrity checkpoints with bounded sequence ranges and metadata-only audit records.
+- Added owner-directed tombstones as logical deletion markers; history remains immutable, but download pagination and sync state report the cutoff, old events are not redelivered, and retries for tombstoned event IDs are rejected. No public tombstone/admin endpoint was added.
+- Added PostgreSQL regression tests for snapshot promotion/restore/CAS, tombstone invalidation, integrity checkpoints, and event-chain cursor rejection. CI validation is pending; no local capability assessments or manual tests were run.

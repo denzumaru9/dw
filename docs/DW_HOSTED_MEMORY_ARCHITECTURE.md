@@ -1,6 +1,6 @@
 # DW Hosted Memory — Architecture & Security Design
 
-**Status:** Owner-approved design; local sync/outbox/merge/CLI, gateway authentication, PostgreSQL schema, encryption, and initial event API implementation are in source; service integration review remains in progress; cloud resources not provisioned  
+**Status:** Owner-approved design; local sync/outbox/merge/CLI, gateway authentication, PostgreSQL schema, encryption, event API, internal snapshots, integrity checkpoints, and tombstones are in source; service integration review remains in progress; cloud resources not provisioned  
 **Repository baseline:** `182041405d5fff15bd2705ff3d7345557f72f66f`  
 **Owner approval:** Technical architecture approved on 2026-12-21
 
@@ -94,6 +94,10 @@ Replay-protection records: installation ID, gateway key ID, nonce UUID, issued t
 ### `dw_integrity_checkpoints`
 
 Periodic hash-linked checkpoints: checkpoint ID, sequence range, event-chain digest, algorithm/version, and creation time. Checkpoints help detect truncation or tampering; they do not replace event-level verification.
+
+### Snapshot heads and tombstones
+
+`dw_snapshot_heads` is a mutable compare-and-swap pointer to an immutable, versioned encrypted snapshot. Snapshot promotion requires an expected version and a verified event-chain coverage point. Snapshot creation and restore remain internal service operations and are not exposed through the initial Worker route allowlist. `dw_memory_tombstones` is append-only metadata for owner-authorized logical deletion cutoffs; it does not rewrite or physically delete event history. Sync responses disclose the cutoff so clients can reconcile local materializations, and the server never re-delivers events at or below it.
 
 A minimal `dw_installations` registry stores status, installation credential hash/key ID, creation/revocation times, and last-seen time. The Worker secret registry is an edge allowlist snapshot containing token hashes and active/revoked state; the PostgreSQL registry remains authoritative. An audit table stores security metadata only, never raw memory content.
 

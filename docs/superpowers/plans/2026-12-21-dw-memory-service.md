@@ -101,11 +101,12 @@ The Worker sends `X-DW-Installation-ID`, `X-DW-Gateway-Key-ID`, `X-DW-Gateway-Ti
 - Test: `services/dw-memory-service/tests/test_snapshots.py`
 - Test: `services/dw-memory-service/tests/test_integrity.py`
 
-- [ ] Test compare-and-swap snapshot promotion and event-chain verification.
-- [ ] Test corrupt/truncated chain detection and fail-closed restore.
-- [ ] Implement checkpoint verification and explicit tombstone-based deletion semantics.
-- [ ] Document backup encryption, retention, and restore procedure.
-- [ ] Verify tests pass.
+- [x] Implement compare-and-swap encrypted snapshot promotion and event-chain verification.
+- [x] Add snapshot round-trip, stale-version rejection, and tombstone invalidation coverage.
+- [x] Implement append-only integrity checkpoints, chain verification, and owner-scoped tombstone records.
+- [x] Make sync downloads and retries honor owner tombstone cutoffs without physically deleting immutable history.
+- [ ] Add backup encryption, retention, and restore procedure documentation.
+- [ ] Verify snapshot/integrity/tombstone tests in CI.
 
 ### Task 5: Add health, limits, and operational packaging
 
