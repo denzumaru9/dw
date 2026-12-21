@@ -24,6 +24,21 @@ class CapabilityOrchestrator:
         self.policy = policy
         self._handlers: dict[tuple[str, str], Callable[..., Any]] = {}
 
+    def health_report(self) -> tuple[dict[str, object], ...]:
+        """Report local handler binding health, not remote service/process health."""
+        report = []
+        for descriptor in self.registry.all():
+            bound = sorted(operation for operation in descriptor.operations
+                           if (descriptor.name, operation) in self._handlers)
+            unbound = sorted(set(descriptor.operations) - set(bound))
+            report.append({
+                "name": descriptor.name, "version": descriptor.version,
+                "available": descriptor.available, "bound_operations": bound,
+                "unbound_operations": unbound,
+                "healthy": bool(descriptor.available and bound),
+            })
+        return tuple(report)
+
     def bind(self, capability: str, operation: str, handler: Callable[..., Any]) -> None:
         descriptor = self.registry.get(capability)
         if operation not in descriptor.operations:
