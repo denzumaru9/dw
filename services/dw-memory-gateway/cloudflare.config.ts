@@ -5,7 +5,7 @@ export default defineConfig({
   worker: {
     name: "dw-memory-worker",
     entrypoint,
-    compatibilityDate: "2026-12-08",
+    compatibilityDate: "2026-11-30",
     env: {
       // Deliberately invalid sentinel until the zero-cost gate passes and a DW-only D1 database is approved.
       // Never deploy with this ID; replace it only after a verified DW database has been provisioned.
