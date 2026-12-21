@@ -221,7 +221,17 @@ def main():
     data["actual_changed_paths"] = changed_paths
     data["gate_result"] = "PASS" if ok else "FAIL"
     data["gate_message"] = message
-    REPORT.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    if ROOT == REPORT or ROOT in REPORT.parents:
+        print("Reviewer report must be stored outside the target checkout.", file=sys.stderr)
+        return 1
+    REPORT.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if REPORT.is_symlink():
+        print("Reviewer report path cannot be a symbolic link.", file=sys.stderr)
+        return 1
+    os.chmod(REPORT.parent, 0o700)
+    fd = os.open(REPORT, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as stream:
+        stream.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     print(json.dumps(data, indent=2, ensure_ascii=False))
     print(message)
     return 0 if ok else 1
