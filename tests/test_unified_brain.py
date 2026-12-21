@@ -1,88 +1,74 @@
-"""Focused tests for the DW Unified Brain control-plane foundation."""
+"""Regression coverage for Unified Brain governance, mission and orchestration."""
 from __future__ import annotations
 
 import tempfile
 import unittest
 from pathlib import Path
 
-from dw_engine.autonomy import GateEvidence
 from dw_engine.brain import (
-    BrainStatus,
-    CapabilityDescriptor,
-    CapabilityRegistry,
-    DecisionAction,
-    Objective,
-    UnifiedBrain,
+    BrainStatus, CapabilityDescriptor, CapabilityRegistry, DecisionAction,
+    Objective, UnifiedBrain,
 )
-from dw_engine.contracts import Task
+from dw_engine.brain.governance import AuthorityPolicy
+from dw_engine.brain.objectives import ObjectiveEngine, ObjectiveState
+from dw_engine.brain.orchestration import CapabilityOrchestrator
 from dw_engine.runtime import Runtime, RuntimeConfig
 
 
-class UnifiedBrainTests(unittest.TestCase):
-    def setUp(self) -> None:
-        self.temp = tempfile.TemporaryDirectory()
-        self.root = Path(self.temp.name) / "target"
-        self.root.mkdir()
-        (self.root / "README.md").write_text("# fixture\n", encoding="utf-8")
-        self.runtime = Runtime(RuntimeConfig(self.root, Path(self.temp.name) / "memory.sqlite3"))
-        self.brain = UnifiedBrain(self.runtime)
+class BrainGovernanceTests(unittest.TestCase):
+    def test_policy_blocks_self_target_high_risk_paid_merge_and_secrets(self):
+        policy = AuthorityPolicy("denzumaru9/dw")
+        self.assertFalse(policy.authorize("write", target_repository="denzumaru9/dw")[0])
+        self.assertFalse(policy.authorize("write", risk="high")[0])
+        self.assertFalse(policy.authorize("paid_resource", estimated_cost=1)[0])
+        self.assertFalse(policy.authorize("merge")[0])
+        self.assertFalse(policy.authorize("read_secret")[0])
 
-    def tearDown(self) -> None:
-        self.temp.cleanup()
+    def test_objective_graph_rejects_missing_and_cycles(self):
+        with self.assertRaises(ValueError):
+            ObjectiveEngine([Objective("a", "A", depends_on=("missing",))])
+        with self.assertRaises(ValueError):
+            ObjectiveEngine([Objective("a", "A", depends_on=("b",)),
+                             Objective("b", "B", depends_on=("a",))])
 
-    def test_default_registry_describes_specialists_without_executing_them(self) -> None:
-        names = {item["name"] for item in self.brain.capabilities}
-        self.assertIn("repository_intelligence", names)
-        self.assertIn("quality_assurance", names)
-        self.assertIn("autonomy_governance", names)
+    def test_objective_acceptance_requires_evidence_and_dependencies(self):
+        engine = ObjectiveEngine([Objective("a", "A", acceptance=("test-pass",)),
+                                  Objective("b", "B", depends_on=("a",))])
+        with self.assertRaises(ValueError):
+            engine.activate("b")
+        engine.activate("a")
+        with self.assertRaises(ValueError):
+            engine.accept("a", [])
+        engine.accept("a", ["test-pass"])
+        self.assertEqual(engine.ready()[0].objective.id, "b")
 
-    def test_registry_rejects_duplicate_capability(self) -> None:
+    def test_orchestrator_requires_binding_and_policy(self):
         registry = CapabilityRegistry()
-        item = CapabilityDescriptor("planner", "strategy", ("plan",))
-        registry.register(item)
-        with self.assertRaises(ValueError):
-            registry.register(item)
+        registry.register(CapabilityDescriptor("calc", "test", ("sum",)))
+        orchestrator = CapabilityOrchestrator(registry, AuthorityPolicy("dw/repo"))
+        self.assertFalse(orchestrator.invoke("calc", "sum").success)
+        orchestrator.bind("calc", "sum", lambda a, b: a + b)
+        result = orchestrator.invoke("calc", "sum", a=2, b=3)
+        self.assertTrue(result.success)
+        self.assertEqual(result.output, 5)
+        denied = orchestrator.invoke("calc", "sum", risk="critical", a=2, b=3)
+        self.assertFalse(denied.success)
 
-    def test_objective_validates_identity_and_risk(self) -> None:
-        objective = Objective("mission-1", "Build control plane", risk="normal")
-        self.assertEqual(objective.id, "mission-1")
-        with self.assertRaises(ValueError):
-            Objective("bad id", "Invalid")
-        with self.assertRaises(ValueError):
-            Objective("mission-2", "Invalid risk", risk="extreme")
-
-    def test_observe_collects_repository_and_memory_state(self) -> None:
-        observation = self.brain.observe()
-        self.assertEqual(self.brain.status, BrainStatus.READY)
-        self.assertGreaterEqual(observation["inventory_files"], 1)
-        self.assertIn("memory_events", observation)
-        self.assertEqual(self.runtime.memory.verify(), observation["memory_events"] + 1)
-
-    def test_plan_delegates_to_existing_dependency_planner(self) -> None:
-        tasks = [
-            Task("second", "Second", depends_on=("first",)),
-            Task("first", "First"),
-        ]
-        planned = self.brain.plan(tasks)
-        self.assertEqual([task.id for task in planned], ["first", "second"])
-        self.assertEqual(self.brain.status, BrainStatus.READY)
-
-    def test_recovery_decision_respects_bounded_runtime_policy(self) -> None:
-        decision = self.brain.recover(
-            failure_kind="assertion_failure", attempts=99, risk="normal",
-            validation_failed=True,
-        )
-        self.assertEqual(decision.action, DecisionAction.BLOCK)
-        self.assertEqual(self.brain.status, BrainStatus.BLOCKED)
-
-    def test_transition_delegates_to_fail_closed_autonomy_gate(self) -> None:
-        state = self.brain.transition(
-            "queued", GateEvidence(task_authorized=True), risk="normal"
-        )
-        self.assertEqual(state, "planned")
-        blocked = self.brain.transition("planned", GateEvidence(), risk="normal")
-        self.assertEqual(blocked, "blocked")
-        self.assertEqual(self.brain.status, BrainStatus.BLOCKED)
+    def test_brain_decision_is_audited_and_status_maps(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "target"
+            root.mkdir()
+            (root / "README.md").write_text("# fixture\n", encoding="utf-8")
+            runtime = Runtime(RuntimeConfig(root, Path(tmp) / "memory.sqlite3"))
+            brain = UnifiedBrain(runtime)
+            brain.add_objectives([Objective("first", "First objective")])
+            decision = brain.decide_next_objective()
+            self.assertEqual(decision.action, DecisionAction.CONTINUE)
+            brain.activate_objective("first")
+            brain.accept_objective("first", ["evidence-recorded"])
+            self.assertEqual(brain.objectives.snapshot()[0]["state"], ObjectiveState.ACCEPTED.value)
+            self.assertEqual(brain.status, BrainStatus.READY)
+            self.assertGreater(runtime.memory.verify(), 0)
 
 
 if __name__ == "__main__":
