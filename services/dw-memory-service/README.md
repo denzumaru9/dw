@@ -12,7 +12,7 @@ export DATABASE_URL="postgresql://dw_test:dw_test_password@localhost:5432/dw_mem
 python -m unittest discover -s tests -v
 ```
 
-The migration runner applies versioned SQL once and records SHA-256 checksums. Editing an already-applied migration is rejected; add a new numbered migration instead.
+The migration runner applies versioned SQL once and records SHA-256 checksums. Editing an already-applied migration is rejected; add a new numbered migration instead. Production migrations must run with a separate migration-owner role. The application runtime role must not own append-only tables and must not receive UPDATE, DELETE, TRUNCATE, or DDL privileges on events, snapshots, checkpoints, or security audit records.
 
 ## Runtime configuration (later task)
 
