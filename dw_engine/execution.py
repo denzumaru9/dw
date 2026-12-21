@@ -6,6 +6,12 @@ from .contracts import Task
 from .patches import FilePatch,apply_patches
 class ExecutionDenied(PermissionError): pass
 
+def is_dw_repository(root:Path)->bool:
+    """Identify the DW engine checkout so its worker can never write into itself."""
+    candidate=Path(root).resolve()
+    markers=(candidate/"dw_engine"/"identity.py",candidate/"dw_engine"/"execution.py",candidate/"gemini_runner.py",candidate/".github"/"workflows"/"autonomous-dev.yml")
+    return all(path.is_file() and not path.is_symlink() for path in markers)
+
 _OWNER_CONTROLLED_PATHS={"dw_engine/identity.py","docs/DW_IDENTITY.md"}
 _DW_SELF_MANAGED_DIRS={".github",".dw","dw_engine","tests","docs"}
 _DW_SELF_MANAGED_ROOT_FILES={
@@ -34,7 +40,11 @@ def _sensitive_path(path:PurePosixPath)->bool:
             or name in _SENSITIVE_NAMES
             or Path(name).suffix.lower() in _SENSITIVE_SUFFIXES)
 def execute_task_patches(root:Path,task:Task,patches:list[FilePatch],*,high_risk_authorized:bool=False)->list[str]:
-    if task.risk in {"high","critical"} and not high_risk_authorized: raise ExecutionDenied("High/critical risk execution requires separate explicit authorization.")
+    # Compatibility flag is deliberately non-authoritative: callers cannot grant themselves risk approval.
+    if is_dw_repository(root):
+        raise ExecutionDenied("DW self-modification is disabled for the entire DW repository; select an external target checkout.")
+    if task.risk in {"high","critical"}:
+        raise ExecutionDenied("High/critical risk execution is blocked in the worker; use a separate owner-controlled engineering process.")
     if not task.allowed_paths: raise ExecutionDenied("Task has no explicit allowed_paths; execution is denied.")
     if not patches: raise ExecutionDenied("Task has no patch payload.")
     allowed=[PurePosixPath(p) for p in task.allowed_paths]
