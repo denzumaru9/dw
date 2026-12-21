@@ -506,7 +506,7 @@ export async function handleMemoryRequest(request: Request, env: Env): Promise<R
       await resolveKeyring(env);
       const objects = await env.DB.prepare(
         "SELECT name FROM sqlite_master WHERE type IN ('table', 'trigger') AND name IN (" +
-        "'dw_installations','dw_gateway_nonces','dw_memory_events','dw_memory_snapshots','dw_snapshot_heads'," +
+        "'dw_schema_migrations','dw_installations','dw_gateway_nonces','dw_memory_events','dw_memory_snapshots','dw_snapshot_heads'," +
         "'dw_memory_tombstones','dw_sync_cursors','dw_integrity_checkpoints','dw_security_audit'," +
         "'dw_memory_events_immutable_update','dw_memory_events_immutable_delete'," +
         "'dw_memory_snapshots_immutable_update','dw_memory_snapshots_immutable_delete'," +
@@ -516,7 +516,7 @@ export async function handleMemoryRequest(request: Request, env: Env): Promise<R
       ).all<{ name: string }>();
       const names = new Set((objects.results || []).map((item) => item.name));
       const required = [
-        "dw_installations", "dw_gateway_nonces", "dw_memory_events", "dw_memory_snapshots",
+        "dw_schema_migrations", "dw_installations", "dw_gateway_nonces", "dw_memory_events", "dw_memory_snapshots",
         "dw_snapshot_heads", "dw_memory_tombstones", "dw_sync_cursors", "dw_integrity_checkpoints",
         "dw_security_audit", "dw_memory_events_immutable_update", "dw_memory_events_immutable_delete",
         "dw_memory_snapshots_immutable_update", "dw_memory_snapshots_immutable_delete",
@@ -526,6 +526,12 @@ export async function handleMemoryRequest(request: Request, env: Env): Promise<R
         "dw_security_audit_immutable_delete",
       ];
       if (!required.every((name) => names.has(name))) return error(503, "not_ready", requestId);
+      const schema = await env.DB.prepare(
+        "SELECT schema_fingerprint FROM dw_schema_migrations WHERE version = '0001'"
+      ).first<{ schema_fingerprint: string }>();
+      if (schema?.schema_fingerprint !== "c4ce1b9ca9f6aa8457437bcb5d5e440389499fb570474fc8b68264167d9377c4") {
+        return error(503, "schema_version_mismatch", requestId);
+      }
       return response({ status: "ready", service: "dw-memory-worker" }, 200, requestId);
     } catch { return error(503, "not_ready", requestId); }
   }
