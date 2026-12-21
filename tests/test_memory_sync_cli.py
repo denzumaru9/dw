@@ -139,6 +139,29 @@ class MemorySyncCliTests(unittest.TestCase):
         self.assertEqual(2, code)
         self.assertEqual("memory_sync_failed", json.loads(output)["error"])
 
+    def test_reconcile_tombstone_requires_exact_server_cutoff_confirmation(self):
+        EngineeringMemory(self.db)
+        with patch.dict(os.environ, self.env, clear=True):
+            code, output = self.run_cli(
+                ["memory-sync", "reconcile-tombstone", "--confirm-cutoff", "6", "--db", str(self.db)],
+                client_factory=lambda endpoint, token: FakeSyncClient(endpoint, token, tombstone_cutoff=7),
+            )
+        self.assertEqual(2, code)
+        self.assertEqual("tombstone_confirmation_mismatch", json.loads(output)["error"])
+
+    def test_reconcile_tombstone_records_owner_confirmed_cutoff(self):
+        EngineeringMemory(self.db)
+        with patch.dict(os.environ, self.env, clear=True):
+            code, output = self.run_cli(
+                ["memory-sync", "reconcile-tombstone", "--confirm-cutoff", "7", "--db", str(self.db)],
+                client_factory=lambda endpoint, token: FakeSyncClient(endpoint, token, tombstone_cutoff=7),
+            )
+        result = json.loads(output)
+        self.assertEqual(0, code)
+        self.assertTrue(result["ok"])
+        self.assertEqual(7, result["reconciliation"]["through_server_sequence"])
+        self.assertFalse(result["history_physically_deleted"])
+
     def test_cli_surfaces_tombstone_reconciliation_as_blocked(self):
         EngineeringMemory(self.db)
         def factory(endpoint, token):
