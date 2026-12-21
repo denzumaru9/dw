@@ -41,6 +41,11 @@ _CORE_SECURITY_PATHS={"dw_engine/execution.py","dw_engine/patches.py","dw_engine
 _SENSITIVE_PARTS={"secret","secrets","credential","credentials","private_keys",".ssh"}
 _SENSITIVE_NAMES={"id_rsa","id_ed25519","id_ecdsa","id_dsa"}
 _SENSITIVE_SUFFIXES={".pem",".key",".p12",".pfx"}
+_SECURITY_PATH_PARTS={"auth","authentication","authorization","security","permission","permissions","access_control","identity","session","crypto","cryptography","rbac","acl","policy"}
+
+def _security_sensitive_path(path:PurePosixPath)->bool:
+    parts={part.lower().replace("-","_") for part in path.parts}
+    return bool(parts & _SECURITY_PATH_PARTS)
 
 def _sensitive_path(path:PurePosixPath)->bool:
     parts=[part.lower() for part in path.parts]
@@ -66,6 +71,7 @@ def execute_task_patches(root:Path,task:Task,patches:list[FilePatch],*,high_risk
         if candidate.as_posix() in _OWNER_CONTROLLED_PATHS: raise ExecutionDenied("DW identity contract is owner-controlled and cannot be modified by worker execution.")
         if candidate.as_posix() in _CORE_SECURITY_PATHS: raise ExecutionDenied("Core authorization/execution/security modules are immutable to model-generated patches; owner-controlled maintenance is required.")
         if _sensitive_path(candidate): raise ExecutionDenied("Writes to credential and secret paths are prohibited by DW identity policy.")
+        if _security_sensitive_path(candidate): raise ExecutionDenied("Authentication, authorization, identity, cryptography, permission, and security-policy paths are owner-controlled and blocked in worker execution.")
         if candidate.is_absolute() or ".." in candidate.parts or candidate.as_posix() not in {item.as_posix() for item in allowed}:
             raise ExecutionDenied(f"Patch path is outside task authorization: {patch.path}")
     return apply_patches(root,patches)
