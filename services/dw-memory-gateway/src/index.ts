@@ -91,10 +91,31 @@ function validateApiOrigin(value: string | undefined): string | null {
       || parsed.search
       || parsed.hash
     ) return null;
+    const hostname = parsed.hostname.toLowerCase();
+    if (
+      hostname === "localhost"
+      || hostname.endsWith(".localhost")
+      || hostname.endsWith(".example")
+      || hostname.endsWith(".invalid")
+      || hostname.endsWith(".test")
+    ) return null;
     return parsed.origin;
   } catch {
     return null;
   }
+}
+
+function validateGatewayKey(value: string | undefined): string | null {
+  if (
+    typeof value !== "string"
+    || new TextEncoder().encode(value).byteLength < 32
+    || /(replace[-_ ]?with|change[-_ ]?me|placeholder|test[-_ ]?only|example)/i.test(value)
+  ) return null;
+  return value;
+}
+
+function validateKeyId(value: string | undefined): string | null {
+  return typeof value === "string" && /^[A-Za-z0-9._-]{1,32}$/.test(value) ? value : null;
 }
 
 function declaredBodyLength(request: Request): number | null {
@@ -245,7 +266,9 @@ export async function handleRequest(
   }
 
   const apiOrigin = validateApiOrigin(env.DW_API_ORIGIN);
-  if (!apiOrigin || !env.DW_GATEWAY_HMAC_KEY || !env.DW_GATEWAY_KEY_ID || !env.INSTALLATION_REGISTRY) {
+  const signingKey = validateGatewayKey(env.DW_GATEWAY_HMAC_KEY);
+  const keyId = validateKeyId(env.DW_GATEWAY_KEY_ID);
+  if (!apiOrigin || !signingKey || !keyId || !env.INSTALLATION_REGISTRY) {
     return jsonResponse({ error: "gateway_not_configured" }, 503, requestId);
   }
 
@@ -289,6 +312,8 @@ export async function handleRequest(
     return jsonResponse({ error: "invalid_request" }, 400, requestId);
   }
 
+  // The Railway API validates timestamp skew and atomically records nonce use
+  // in PostgreSQL; this avoids introducing separate Cloudflare replay storage.
   const timestamp = Math.floor(Date.now() / 1_000).toString();
   const nonce = crypto.randomUUID();
   const bodyDigest = await bodySha256(body);
@@ -301,8 +326,8 @@ export async function handleRequest(
       nonce,
       bodyDigest,
       installationId: credential.installationId,
-      keyId: env.DW_GATEWAY_KEY_ID,
-      secret: env.DW_GATEWAY_HMAC_KEY,
+      keyId,
+      secret: signingKey,
     });
   } catch {
     return jsonResponse({ error: "gateway_signing_unavailable" }, 503, requestId);
@@ -311,7 +336,7 @@ export async function handleRequest(
   const headers = new Headers({
     accept: "application/json",
     "x-dw-installation-id": credential.installationId,
-    "x-dw-gateway-key-id": env.DW_GATEWAY_KEY_ID,
+    "x-dw-gateway-key-id": keyId,
     "x-dw-gateway-timestamp": timestamp,
     "x-dw-gateway-nonce": nonce,
     "x-dw-body-sha256": bodyDigest,
