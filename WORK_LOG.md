@@ -313,3 +313,11 @@
 - Added focused regression coverage for policy denial, objective dependency lifecycle, adapter binding/invocation, and Brain audit journaling.
 - This is a bounded control-plane integration, not permission to enable unattended worker execution. Full workflow lifecycle, durable checkpoint restore, cross-process session recovery, resource telemetry, and end-to-end external-target lifecycle remain separate proof obligations until implemented and validated.
 - Validation: pending CI on the PR head. No capability benchmark, algorithm assessment, merge, deployment, paid resource, credential access, or production data mutation was performed.
+
+
+## Unified Brain control-plane integration follow-up (2026-12-22)
+- Extended the integrated PR with verified global task-state reconciliation from the append-only journal and bounded local checkpoint create/restore.
+- Checkpoint restoration now rehydrates objective definitions, dependency links, lifecycle states, acceptance evidence, prior decision, and Brain status; invalid checkpoint structures fail closed.
+- Corrected empty/ineligible mission handling so an empty or unresolved objective set reports NEEDS_OWNER rather than falsely claiming COMPLETE.
+- Tightened external execution policy to require an explicit target repository for write/patch/task operations; canonical DW self-target remains denied.
+- Added regression coverage for checkpoint rehydration and empty mission state. CI remains pending/not yet observed; optional capability and algorithm assessments remain unrun.
