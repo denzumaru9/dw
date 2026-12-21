@@ -4,8 +4,10 @@ from dw_engine.workflow import preflight,dispatch
 class WorkflowRuntimeTests(unittest.TestCase):
     def test_preflight_reports_graph_and_memory(self):
         with tempfile.TemporaryDirectory() as d:
-            root=Path(d); (root/"x.py").write_text("def f(): return 1\n")
-            memory=Path(d).parent/(Path(d).name+"-memory.sqlite")\n            result=preflight(root,memory)
+            root=Path(d); (root/"x.py").write_text("def f(): return 1
+")
+            memory=Path(d).parent/(Path(d).name+"-memory.sqlite")
+            result=preflight(root,memory)
             self.assertEqual(result["status"],"ready")
             self.assertEqual(result["identity_id"],"dw")
             self.assertGreaterEqual(result["graph_nodes"],2)
@@ -17,7 +19,8 @@ class WorkflowRuntimeTests(unittest.TestCase):
             (root/"roadmap_execution.json").write_text('{"schema":1,"roadmap_status":"reset_empty"}')
             (root/"engineering-memory.json").write_text('{"schema":1,"records":[],"accepted_phases":[],"blocked_task_ids":[]}')
             (root/"roadmap_evidence.json").write_text('{"schema":1,"verified_existing_tasks":[]}')
-            memory=Path(d).parent/(Path(d).name+"-memory.sqlite")\n            result=dispatch(root,memory)
+            memory=Path(d).parent/(Path(d).name+"-memory.sqlite")
+            result=dispatch(root,memory)
             self.assertEqual(result["status"],"roadmap_uninitialized")
             from dw_engine.memory import EngineeringMemory
             events=EngineeringMemory(memory).events(10)
