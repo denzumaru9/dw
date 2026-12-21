@@ -36,6 +36,7 @@ class MemoryEventMerger:
                     event_id TEXT NOT NULL,
                     schema_version INTEGER,
                     payload_digest TEXT NOT NULL,
+                    server_sequence INTEGER,
                     reason TEXT NOT NULL,
                     received_at REAL NOT NULL,
                     UNIQUE(event_id,payload_digest,reason)
@@ -58,7 +59,7 @@ class MemoryEventMerger:
         return len(rows)
 
     @staticmethod
-    def _quarantine_metadata(value: Any, reason: str) -> dict[str, Any]:
+    def _quarantine_metadata(value: Any, reason: str, server_sequence: int | None = None) -> dict[str, Any]:
         event_id = value.get("event_id") if isinstance(value, dict) else None
         if not isinstance(event_id, str) or not re.fullmatch(
             r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
@@ -81,6 +82,7 @@ class MemoryEventMerger:
             "event_id": event_id,
             "schema_version": schema_version,
             "payload_digest": payload_digest,
+            "server_sequence": server_sequence,
             "reason": reason,
         }
 
@@ -139,7 +141,10 @@ class MemoryEventMerger:
 
         for record in records:
             if not isinstance(record, dict) or set(record) != {"server_sequence", "envelope"}:
-                quarantined.append(self._quarantine_metadata(record, "invalid_record_shape"))
+                sequence_hint = record.get("server_sequence") if isinstance(record, dict) else None
+                if isinstance(sequence_hint, bool) or not isinstance(sequence_hint, int):
+                    sequence_hint = None
+                quarantined.append(self._quarantine_metadata(record, "invalid_record_shape", sequence_hint))
                 continue
             server_sequence = record["server_sequence"]
             envelope = record["envelope"]
@@ -153,12 +158,12 @@ class MemoryEventMerger:
                     or not isinstance(schema_version, int)
                     or schema_version != CURRENT_SCHEMA_VERSION
                 ):
-                    quarantined.append(self._quarantine_metadata(envelope, "unsupported_schema"))
+                    quarantined.append(self._quarantine_metadata(envelope, "unsupported_schema", server_sequence))
                     continue
             try:
                 validate_event_envelope(envelope)
             except SyncContractError:
-                quarantined.append(self._quarantine_metadata(envelope, "invalid_envelope"))
+                quarantined.append(self._quarantine_metadata(envelope, "invalid_envelope", server_sequence))
                 continue
 
             event_id = envelope["event_id"]
@@ -168,15 +173,15 @@ class MemoryEventMerger:
                 if previous_digest == digest:
                     duplicates += 1
                 else:
-                    quarantined.append(self._quarantine_metadata(envelope, "event_id_conflict"))
+                    quarantined.append(self._quarantine_metadata(envelope, "event_id_conflict", server_sequence))
                 continue
             sequence_key = (envelope["installation_id"], envelope["local_sequence"])
             if sequence_key in seen_sequences:
-                quarantined.append(self._quarantine_metadata(envelope, "local_sequence_conflict"))
+                quarantined.append(self._quarantine_metadata(envelope, "local_sequence_conflict", server_sequence))
                 continue
             previous_event = seen_server_sequences.get(server_sequence)
             if previous_event is not None:
-                quarantined.append(self._quarantine_metadata(envelope, "server_sequence_conflict"))
+                quarantined.append(self._quarantine_metadata(envelope, "server_sequence_conflict", server_sequence))
                 continue
             seen_ids[event_id] = digest
             seen_sequences[sequence_key] = event_id
@@ -197,11 +202,11 @@ class MemoryEventMerger:
             for item in quarantined:
                 db.execute(
                     """INSERT OR IGNORE INTO sync_quarantine(
-                        quarantine_id,event_id,schema_version,payload_digest,reason,received_at
-                    ) VALUES(?,?,?,?,?,?)""",
+                        quarantine_id,event_id,schema_version,payload_digest,server_sequence,reason,received_at
+                    ) VALUES(?,?,?,?,?,?,?)""",
                     (
                         item["quarantine_id"], item["event_id"], item["schema_version"],
-                        item["payload_digest"], item["reason"], time.time(),
+                        item["payload_digest"], item["server_sequence"], item["reason"], time.time(),
                     ),
                 )
             db.commit()
@@ -278,7 +283,7 @@ class MemoryEventMerger:
             raise ValueError("Quarantine limit must be between 1 and 500.")
         with closing(self.memory._connect()) as db:
             rows = db.execute(
-                """SELECT event_id,schema_version,payload_digest,reason,received_at
+                """SELECT event_id,schema_version,payload_digest,server_sequence,reason,received_at
                    FROM sync_quarantine ORDER BY received_at,quarantine_id LIMIT ?""",
                 (limit,),
             ).fetchall()
@@ -287,8 +292,9 @@ class MemoryEventMerger:
                 "event_id": row[0],
                 "schema_version": row[1],
                 "payload_digest": row[2],
-                "reason": row[3],
-                "received_at": row[4],
+                "server_sequence": row[3],
+                "reason": row[4],
+                "received_at": row[5],
             }
             for row in rows
         ]
