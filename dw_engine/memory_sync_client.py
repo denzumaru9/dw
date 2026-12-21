@@ -242,7 +242,6 @@ class MemorySyncClient:
             sequence = item["server_sequence"]
             if isinstance(sequence, bool) or not isinstance(sequence, int) or sequence <= previous_sequence:
                 raise SyncClientError("Downloaded server sequences are not strictly increasing.")
-            validate_event_envelope(item["envelope"])
             normalized.append({"server_sequence": sequence, "envelope": item["envelope"]})
             previous_sequence = sequence
         expected_cursor = previous_sequence if normalized else after
