@@ -504,13 +504,28 @@ export async function handleMemoryRequest(request: Request, env: Env): Promise<R
   if (routeName === "ready") {
     try {
       await resolveKeyring(env);
-      const table = await env.DB.prepare(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('dw_installations', 'dw_memory_events', 'dw_sync_cursors')"
+      const objects = await env.DB.prepare(
+        "SELECT name FROM sqlite_master WHERE type IN ('table', 'trigger') AND name IN (" +
+        "'dw_installations','dw_gateway_nonces','dw_memory_events','dw_memory_snapshots','dw_snapshot_heads'," +
+        "'dw_memory_tombstones','dw_sync_cursors','dw_integrity_checkpoints','dw_security_audit'," +
+        "'dw_memory_events_immutable_update','dw_memory_events_immutable_delete'," +
+        "'dw_memory_snapshots_immutable_update','dw_memory_snapshots_immutable_delete'," +
+        "'dw_memory_snapshots_version_guard','dw_memory_tombstones_immutable_update'," +
+        "'dw_memory_tombstones_immutable_delete','dw_integrity_checkpoints_immutable_update'," +
+        "'dw_integrity_checkpoints_immutable_delete','dw_security_audit_immutable_update','dw_security_audit_immutable_delete')"
       ).all<{ name: string }>();
-      const names = new Set((table.results || []).map((item) => item.name));
-      if (!["dw_installations", "dw_memory_events", "dw_sync_cursors"].every((name) => names.has(name))) {
-        return error(503, "not_ready", requestId);
-      }
+      const names = new Set((objects.results || []).map((item) => item.name));
+      const required = [
+        "dw_installations", "dw_gateway_nonces", "dw_memory_events", "dw_memory_snapshots",
+        "dw_snapshot_heads", "dw_memory_tombstones", "dw_sync_cursors", "dw_integrity_checkpoints",
+        "dw_security_audit", "dw_memory_events_immutable_update", "dw_memory_events_immutable_delete",
+        "dw_memory_snapshots_immutable_update", "dw_memory_snapshots_immutable_delete",
+        "dw_memory_snapshots_version_guard", "dw_memory_tombstones_immutable_update",
+        "dw_memory_tombstones_immutable_delete", "dw_integrity_checkpoints_immutable_update",
+        "dw_integrity_checkpoints_immutable_delete", "dw_security_audit_immutable_update",
+        "dw_security_audit_immutable_delete",
+      ];
+      if (!required.every((name) => names.has(name))) return error(503, "not_ready", requestId);
       return response({ status: "ready", service: "dw-memory-worker" }, 200, requestId);
     } catch { return error(503, "not_ready", requestId); }
   }
