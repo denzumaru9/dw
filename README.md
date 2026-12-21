@@ -26,6 +26,29 @@ python local_coding_engine.py --validate --output dw-validation.json
 
 The discovery command is read-only and only reports detected project manifests and suggested checks; it never executes those checks. Validation commands are supplied explicitly by the operator or a trusted workflow.
 
+## Owner-Controlled Memory Sync
+
+Hosted memory synchronization is opt-in and is not started in the background. The read-only status command does not create or migrate a database. The dry-run command does not create a network client or make a network request.
+
+```bash
+python -m dw_engine memory-sync status --db .dw/memory.sqlite
+python -m dw_engine memory-sync run --dry-run --db .dw/memory.sqlite
+```
+
+An actual sync requires an owner-enrolled installation and these runtime environment variables:
+
+- `DW_MEMORY_GATEWAY_URL`: the owner-configured HTTPS gateway origin.
+- `DW_MEMORY_INSTALLATION_ID`: the registered installation identifier.
+- `DW_MEMORY_INSTALLATION_TOKEN`: its revocable installation credential.
+
+After securely configuring those values, invoke the network operation explicitly:
+
+```bash
+python -m dw_engine memory-sync run --db .dw/memory.sqlite
+```
+
+Credentials are never stored in SQLite, printed by status output, or written to logs. A missing/revoked credential, incompatible schema, integrity failure, or unresolved quarantine blocks the affected sync operation while local SQLite remains available. No hosted service or cloud resource is provisioned by these commands.
+
 ## Human Clarification
 
 DW can return a structured `NEEDS_INPUT` result instead of guessing when a task lacks a blocking requirement, decision, or authorization. The pending question is saved to `.dw/clarification-request.json`; the high-level capability assessment reports it as skipped/needs-owner-input rather than a false pass or an ordinary implementation failure.
