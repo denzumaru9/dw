@@ -17,6 +17,7 @@ def main() -> None:
         for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
     }
     required = {
+        "dw_schema_migrations",
         "dw_installations",
         "dw_gateway_nonces",
         "dw_memory_events",
@@ -28,6 +29,10 @@ def main() -> None:
         "dw_security_audit",
     }
     assert required <= tables, required - tables
+    fingerprint = db.execute(
+        "SELECT schema_fingerprint FROM dw_schema_migrations WHERE version='0001'"
+    ).fetchone()
+    assert fingerprint == ("c4ce1b9ca9f6aa8457437bcb5d5e440389499fb570474fc8b68264167d9377c4",)
 
     db.execute(
         "INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status) "
