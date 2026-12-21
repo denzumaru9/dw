@@ -6,11 +6,17 @@ on:
     paths:
       - "services/dw-memory-service/**"
       - ".github/workflows/dw-memory-service.yml"
+      - "WORK_LOG.md"
+      - "docs/DW_HOSTED_MEMORY_ARCHITECTURE.md"
+      - "docs/superpowers/plans/2026-12-21-dw-memory-service.md"
   push:
     branches: [main]
     paths:
       - "services/dw-memory-service/**"
       - ".github/workflows/dw-memory-service.yml"
+      - "WORK_LOG.md"
+      - "docs/DW_HOSTED_MEMORY_ARCHITECTURE.md"
+      - "docs/superpowers/plans/2026-12-21-dw-memory-service.md"
 
 permissions:
   contents: read
