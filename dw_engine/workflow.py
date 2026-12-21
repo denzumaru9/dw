@@ -7,8 +7,8 @@ from .runtime import Runtime,RuntimeConfig
 def _runtime(root:Path,memory:Path)->Runtime:
     return Runtime(RuntimeConfig(root.resolve(),memory))
 
-def _run_local_generation(runtime:Runtime)->None:
-    """Invoke the configured loopback model only and provide compact repair history."""
+def _run_local_generator_adapter(runtime:Runtime)->None:
+    """Compatibility adapter for patch proposal; all acceptance is owned by EngineeringPipeline."""
     import gemini_runner
     names=("DW_RUNTIME_MEMORY_CONTEXT",)
     previous={name:os.environ.get(name) for name in names}
@@ -43,7 +43,7 @@ def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
 def generate(root:Path,memory_path:Path)->dict:
     runtime=_runtime(root,memory_path)
     runtime.memory.append("workflow_generation_started",{"task":os.getenv("USER_TASK","")[:500]})
-    _run_local_generation(runtime)
+    _run_local_generator_adapter(runtime)
     changed=subprocess.run(["git","ls-files","--modified","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
     if not changed: raise RuntimeError("Coder completed without tracked or untracked file changes.")
     untracked=subprocess.run(["git","ls-files","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
