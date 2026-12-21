@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { canonicalJson, validateEventEnvelope } from "../src/contracts";
+import { sha256Hex } from "../src/auth";
+
+async function makeEvent(schemaVersion = 1) {
+  const base = {
+    schema_version: schemaVersion,
+    event_id: "00000000-0000-4000-8000-000000000101",
+    installation_id: "install-01",
+    local_sequence: 1,
+    event_type: "engineering_task",
+    payload: { task_id: "task-01", status: "completed" },
+  };
+  return { ...base, digest: await sha256Hex(canonicalJson(base)) };
+}
+
+describe("gateway event contract", () => {
+  it("accepts a canonical metadata-only event envelope", async () => {
+    await expect(validateEventEnvelope(await makeEvent())).resolves.toBeUndefined();
+  });
+
+  it("rejects unknown schema versions and digest tampering", async () => {
+    await expect(validateEventEnvelope(await makeEvent(2))).rejects.toThrow();
+    const event = await makeEvent();
+    event.payload.status = "blocked";
+    await expect(validateEventEnvelope(event)).rejects.toThrow();
+  });
+
+  it("rejects free-form or unapproved payload fields", async () => {
+    const event = await makeEvent();
+    event.payload = { task_id: "task-01", status: "completed", source_code: "private" };
+    event.digest = await sha256Hex(canonicalJson({
+      schema_version: event.schema_version,
+      event_id: event.event_id,
+      installation_id: event.installation_id,
+      local_sequence: event.local_sequence,
+      event_type: event.event_type,
+      payload: event.payload,
+    }));
+    await expect(validateEventEnvelope(event)).rejects.toThrow();
+  });
+});
