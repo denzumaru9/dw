@@ -6,6 +6,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+# Direct script execution puts tests/ rather than the repository root on sys.path.
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
+
 from dw_engine.worker import run_registered_task
 
 
