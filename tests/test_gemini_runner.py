@@ -24,19 +24,18 @@ class LocalRuntimeWorkflowContractTests(unittest.TestCase):
         from pathlib import Path
 
         workflow = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "autonomous-dev.yml").read_text(encoding="utf-8")
-        self.assertIn('DW_EXTERNAL_AI_ENABLED=false', workflow)
-        self.assertIn("ollama pull qwen2.5-coder:1.5b", workflow)
-        self.assertIn("ollama pull qwen2.5:1.5b", workflow)
-        self.assertIn("DW_LOCAL_MODEL_URL=http://127.0.0.1:11434/v1/chat/completions", workflow)
-        self.assertNotIn('coder_model="qwen2.5-coder:3b"', workflow)
+        self.assertIn("pull_request:", workflow)
+        self.assertIn("DW self-modification is disabled", workflow)
+        self.assertIn("No unpinned model installer", workflow)
+        self.assertNotIn("ollama pull", workflow)
 
     def test_hosted_provider_fallback_remains_disabled(self):
         from pathlib import Path
 
         workflow = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "autonomous-dev.yml").read_text(encoding="utf-8")
-        self.assertIn("DW_EXTERNAL_AI_ENABLED=false", workflow)
-        self.assertIn("DW_PROVIDER_ORDER=local", workflow)
-        self.assertIn("DW_REVIEW_PROVIDER_ORDER=local", workflow)
+        self.assertIn("No unpinned model installer", workflow)
+        self.assertIn("High/critical-risk changes", workflow)
+        self.assertNotIn("GEMINI_API_KEY", workflow)
 
 class StructuredPatchTests(unittest.TestCase):
     def test_rejects_symlinked_parent_inside_repository(self):
@@ -183,6 +182,11 @@ class StructuredPatchTests(unittest.TestCase):
 
         newline = chr(10)
         self.source.write_text("def status():" + newline + "    return 1" + newline, encoding="utf-8")
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        subprocess.run(["git", "-C", str(self.root), "config", "user.email", "test@example.invalid"], check=True)
+        subprocess.run(["git", "-C", str(self.root), "config", "user.name", "Test"], check=True)
+        subprocess.run(["git", "-C", str(self.root), "add", "."], check=True)
+        subprocess.run(["git", "-C", str(self.root), "commit", "-qm", "fixture"], check=True)
         self.tracked += ["ROADMAP.txt", "roadmap_execution.json"]
         (self.root / "ROADMAP.txt").write_text("Roadmap context", encoding="utf-8")
         (self.root / "roadmap_execution.json").write_text("{}", encoding="utf-8")
