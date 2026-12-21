@@ -60,6 +60,16 @@ class MemoryApiMiddlewareTests(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertIn(b"invalid_query", payload)
 
+
+    def test_api_rejects_oversized_query_before_parsing(self):
+        status, payload = asyncio.run(invoke_app(
+            method="GET",
+            path="/v1/memory/events",
+            query=b"after=" + (b"9" * 3_000) + b"&limit=10",
+        ))
+        self.assertEqual(status, 400)
+        self.assertIn(b"query_too_large", payload)
+
     def test_api_rejects_wrong_method_before_database_access(self):
         status, payload = asyncio.run(invoke_app(
             method="POST",

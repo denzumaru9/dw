@@ -27,6 +27,7 @@ from .gateway_auth import (
 
 
 MAX_REQUEST_BYTES = 1_048_576
+MAX_QUERY_BYTES = 2_048
 app = FastAPI(
     title="DW Memory Service",
     docs_url=None,
@@ -104,6 +105,9 @@ class RequestGuardMiddleware:
             for key, value in scope.get("headers", [])
         }
         raw_query = scope.get("query_string", b"")
+        if len(raw_query) > MAX_QUERY_BYTES:
+            await self._respond(scope, receive, send, 400, "query_too_large", request_id)
+            return
         try:
             query_text = raw_query.decode("ascii")
         except UnicodeDecodeError:
@@ -120,8 +124,10 @@ class RequestGuardMiddleware:
                 or len(set(keys)) != 2
                 or not query["after"].isascii()
                 or not query["after"].isdecimal()
+                or len(query["after"]) > 19
                 or not query["limit"].isascii()
                 or not query["limit"].isdecimal()
+                or len(query["limit"]) > 3
                 or int(query["after"]) > 9_223_372_036_854_775_807
                 or not 1 <= int(query["limit"]) <= 500
             ):
@@ -133,7 +139,7 @@ class RequestGuardMiddleware:
 
         content_length = raw_headers.get("content-length")
         if content_length is not None:
-            if not content_length.isascii() or not content_length.isdecimal():
+            if not content_length.isascii() or not content_length.isdecimal() or len(content_length) > 10:
                 await self._respond(scope, receive, send, 400, "invalid_content_length", request_id)
                 return
             if int(content_length) > MAX_REQUEST_BYTES:
