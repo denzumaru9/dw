@@ -54,6 +54,21 @@ class MemorySync:
     def run_once(self) -> dict[str, Any]:
         """Perform one bounded explicit sync pass; failures leave local data intact."""
         state = self.client.sync_state()
+        cursor = self.outbox.download_cursor(self.installation_id)
+        tombstone_cutoff = state["tombstone_through_server_sequence"]
+        if tombstone_cutoff > cursor:
+            return {
+                "schema_version": state["schema_version"],
+                "uploaded": 0,
+                "rejected": 0,
+                "downloaded": 0,
+                "download_cursor": cursor,
+                "more_downloads_available": False,
+                "quarantined": 0,
+                "conflicts": [],
+                "tombstone_through_server_sequence": tombstone_cutoff,
+                "tombstone_reconciliation_required": True,
+            }
         pending = self.outbox.pending(limit=self.batch_size)
         uploaded = 0
         rejected = 0
@@ -137,4 +152,6 @@ class MemorySync:
             "more_downloads_available": more_downloads_available,
             "quarantined": quarantined,
             "conflicts": conflicts,
+            "tombstone_through_server_sequence": tombstone_cutoff,
+            "tombstone_reconciliation_required": False,
         }
