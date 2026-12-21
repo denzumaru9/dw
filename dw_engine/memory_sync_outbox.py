@@ -6,6 +6,7 @@ explicitly opt in and supply a separately authenticated transport.
 from __future__ import annotations
 
 import json
+from contextlib import closing
 import os
 import sqlite3
 from pathlib import Path
@@ -28,7 +29,7 @@ class MemorySyncOutbox:
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         if self.path.is_symlink():
             raise OutboxError("Outbox database cannot be a symbolic link.")
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute(
                 """CREATE TABLE IF NOT EXISTS sync_outbox (
                     event_id TEXT PRIMARY KEY,
