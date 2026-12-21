@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { createIntegrityCheckpoint, createSnapshot, recordMemoryTombstone, restoreSnapshot, verifyIntegrityCheckpoint } from "../src/maintenance";
+import { createIntegrityCheckpoint, createSnapshot, loadLatestSnapshot, recordMemoryTombstone, restoreSnapshot, verifyIntegrityCheckpoint } from "../src/maintenance";
 import { serverEventDigest, resolveKeyring, type D1Database, type Env } from "../src/worker";
 
 const runtimeEnv = env as unknown as Env;
@@ -51,6 +51,8 @@ describe("D1 internal memory maintenance", () => {
     });
     expect(restored.payload).toEqual(payload);
     expect(restored.snapshot_version).toBe(1);
+    const latestSnapshot = await loadLatestSnapshot(db, { ownerId, installationId, keyring });
+    expect(latestSnapshot?.snapshot_id).toBe(snapshot.snapshot_id);
 
     const tombstone = await recordMemoryTombstone(db, {
       ownerId, actorInstallationId: installationId,
