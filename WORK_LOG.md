@@ -199,3 +199,7 @@
 - Added hash-chain verification and idempotent append-only integrity checkpoints with bounded sequence ranges and metadata-only audit records.
 - Added owner-directed tombstones as logical deletion markers; history remains immutable, but download pagination and sync state report the cutoff, old events are not redelivered, and retries for tombstoned event IDs are rejected. No public tombstone/admin endpoint was added.
 - Added PostgreSQL regression tests for snapshot promotion/restore/CAS, tombstone invalidation, integrity checkpoints, and event-chain cursor rejection. CI validation is pending; no local capability assessments or manual tests were run.
+
+- Task 4 CI result: GitHub Actions run `50776684488` passed all 36 PostgreSQL 16 service tests, including encrypted snapshot promotion/restore, compare-and-swap, tombstone invalidation, event-chain checks, and checkpoint idempotency. The standalone DW validation workflow also passed.
+- Added tombstone-cutoff attestation to snapshot authenticated metadata and stored snapshot rows; a snapshot created after a tombstone must prove its materialized payload incorporated the current cutoff. Tombstone creation now locks the owner's installation rows in stable order to serialize with sync operations.
+- Task 5 implementation: added a separate readiness probe, capped serialized API responses, aligned API and Worker download pages to 50 events under the 1 MiB response budget, and documented the owner-approved encrypted-backup/restore prerequisites. New middleware/response-bound tests are pending CI.

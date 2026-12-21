@@ -105,7 +105,7 @@ The Worker sends `X-DW-Installation-ID`, `X-DW-Gateway-Key-ID`, `X-DW-Gateway-Ti
 - [x] Add snapshot round-trip, stale-version rejection, and tombstone invalidation coverage.
 - [x] Implement append-only integrity checkpoints, chain verification, and owner-scoped tombstone records.
 - [x] Make sync downloads and retries honor owner tombstone cutoffs without physically deleting immutable history.
-- [ ] Add backup encryption, retention, and restore procedure documentation.
+- [x] Document the required encrypted-backup, retention, and isolated restore procedure; no provider backup is enabled before owner approval.
 - [ ] Verify snapshot/integrity/tombstone tests in CI.
 
 ### Task 5: Add health, limits, and operational packaging
@@ -116,10 +116,10 @@ The Worker sends `X-DW-Installation-ID`, `X-DW-Gateway-Key-ID`, `X-DW-Gateway-Ti
 - Create: `services/dw-memory-service/railway.toml` (only if required by chosen deployment configuration)
 - Create: `services/dw-memory-service/README.md`
 
-- [ ] Test liveness/readiness without exposing DB URLs, credentials, or memory.
-- [ ] Add request/body/page limits, rate-limit integration hooks, DB statement timeouts, and safe error handling.
-- [ ] Document Railway internal DB connectivity and environment variable names without values.
-- [ ] Verify local service tests and container build.
+- [x] Add separate liveness and readiness endpoints without exposing DB URLs, credentials, or memory.
+- [x] Align request, query, download-page, and response-size bounds with the edge Worker; retain rate limiting, DB statement/lock timeouts, and safe errors.
+- [x] Document Railway internal DB connectivity and environment variable names without values.
+- [ ] Verify readiness and response-size guards in CI; container build remains a separate packaging check.
 - [ ] Stop before provisioning PostgreSQL, creating Railway service, setting production secrets, or deploying; separate owner approval is required.
 
 ## Global completion gate

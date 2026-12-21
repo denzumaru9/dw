@@ -1,7 +1,7 @@
 import asyncio
 import unittest
 
-from dw_memory_service.app import MAX_REQUEST_BYTES, app
+from dw_memory_service.app import MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, _json, app
 
 
 async def invoke_app(*, method, path, query=b"", headers=None, body=b""):
@@ -51,6 +51,11 @@ class MemoryApiMiddlewareTests(unittest.TestCase):
         self.assertEqual(status, 413)
         self.assertIn(b"request_too_large", payload)
 
+    def test_json_response_cap_rejects_oversized_serialization(self):
+        response = _json({"payload": "x" * MAX_RESPONSE_BYTES}, 200, "request-01")
+        self.assertEqual(response.status_code, 502)
+        self.assertIn(b"response_too_large", response.body)
+
     def test_api_rejects_duplicate_or_extra_download_query_parameters(self):
         status, payload = asyncio.run(invoke_app(
             method="GET",
@@ -69,6 +74,15 @@ class MemoryApiMiddlewareTests(unittest.TestCase):
         ))
         self.assertEqual(status, 400)
         self.assertIn(b"query_too_large", payload)
+
+    def test_api_rejects_download_pages_over_service_response_budget(self):
+        status, payload = asyncio.run(invoke_app(
+            method="GET",
+            path="/v1/memory/events",
+            query=b"after=0&limit=51",
+        ))
+        self.assertEqual(status, 400)
+        self.assertIn(b"invalid_query", payload)
 
     def test_api_rejects_wrong_method_before_database_access(self):
         status, payload = asyncio.run(invoke_app(
