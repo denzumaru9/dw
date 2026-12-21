@@ -7,10 +7,9 @@ export default defineConfig({
     entrypoint,
     compatibilityDate: "2026-11-30",
     env: {
-      // Deliberately invalid sentinel until the zero-cost gate passes and a DW-only D1 database is approved.
-      // Never deploy with this ID; replace it only after a verified DW database has been provisioned.
+      // Dedicated DW-only D1 database provisioned and schema-migrated after the zero-cost gate passed.
       DB: bindings.d1({
-        id: "00000000-0000-0000-0000-000000000000",
+        id: "19ca4701-b985-45b0-81da-f2870e9a88c4",
         name: "dw-memory-db",
       }),
       DW_MEMORY_ENCRYPTION_KEYS: bindings.secret(),
