@@ -68,7 +68,10 @@ class FoundationTests(unittest.TestCase):
   from dw_engine.runtime import Runtime,RuntimeConfig
   runtime=Runtime(RuntimeConfig(self.root,self.root/"runtime.sqlite"))
   self.assertEqual(runtime.recover(failure_kind="timeout",attempts=0,risk="low")["action"],"retry_once")
-  self.assertEqual(runtime.memory.verify(),1)
+  self.assertEqual(runtime.memory.verify(),2)
+  kinds={event["kind"] for event in runtime.memory.events(10)}
+  self.assertIn("dw_identity_established",kinds)
+  self.assertIn("recovery_decision",kinds)
  def test_github_idempotency_key_is_stable(self):
   self.assertEqual(idempotency_key("task","abc",["b","a"]),idempotency_key("task","abc",["a","b"]))
 
