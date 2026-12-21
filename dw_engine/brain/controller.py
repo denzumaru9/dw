@@ -30,6 +30,9 @@ class UnifiedBrain:
         self._last_decision: BrainDecision | None = None
         self.state_reconciler = GlobalStateReconciler()
         self._reconciled_state: dict | None = None
+        # Restore the newest verified local checkpoint on startup. Invalid history
+        # must fail closed rather than silently starting from an empty Brain state.
+        self.restore_checkpoint()
 
     def _bind_runtime_capabilities(self) -> None:
         """Bind trusted deterministic Runtime adapters; never bind model or patch writers."""
