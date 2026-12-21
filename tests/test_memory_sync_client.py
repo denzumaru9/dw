@@ -2,6 +2,9 @@ import hashlib
 import hmac
 import json
 import unittest
+import uuid
+from pathlib import Path
+from unittest.mock import patch
 from urllib.parse import urlsplit
 
 from dw_engine.memory_sync_client import (
@@ -44,6 +47,34 @@ class MemorySyncClientTests(unittest.TestCase):
 
     def response(self, value, status=200):
         return status, json.dumps(value).encode("utf-8")
+
+    def test_shared_hmac_fixture_matches_worker_contract(self):
+        fixture_path = Path(__file__).parent / "fixtures" / "dw_gateway_signature.json"
+        fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
+        calls = []
+
+        def transport(method, url, headers, body, timeout):
+            calls.append((method, url, headers, body, timeout))
+            return 200, b"{}"
+
+        client = MemorySyncClient(
+            "https://dw-gateway.example",
+            fixture["secret"],
+            transport=transport,
+            installation_id=fixture["installation_id"],
+        )
+        with patch("dw_engine.memory_sync_client.time.time", return_value=int(fixture["timestamp"])):
+            with patch(
+                "dw_engine.memory_sync_client.uuid.uuid4",
+                return_value=uuid.UUID(fixture["nonce"]),
+            ):
+                client._request_json("GET", "/v1/memory/events", query={"after": 0, "limit": 50})
+
+        self.assertEqual(1, len(calls))
+        parsed = urlsplit(calls[0][1])
+        self.assertEqual(fixture["path_and_query"], parsed.path + "?" + parsed.query)
+        self.assertEqual(fixture["body_digest"], calls[0][2]["X-DW-Body-SHA256"])
+        self.assertEqual(fixture["signature"], calls[0][2]["X-DW-Gateway-Signature"])
 
     def test_rejects_non_https_and_missing_credentials(self):
         with self.assertRaises(SyncClientError):
