@@ -344,34 +344,34 @@ export async function handleRequest(
   });
   if (route.method === "POST") headers.set("content-type", "application/json");
 
-  let upstream: Response;
+  const controller = new AbortController();
+  const timeoutHandle = setTimeout(() => controller.abort(), 10_000);
   try {
-    upstream = await fetchImpl(apiOrigin + route.pathAndQuery, {
+    const upstream = await fetchImpl(apiOrigin + route.pathAndQuery, {
       method: route.method,
       headers,
       body: route.method === "POST" ? toArrayBuffer(body) : undefined,
       redirect: "manual",
+      signal: controller.signal,
     });
-  } catch {
-    return jsonResponse({ error: "upstream_unavailable" }, 502, requestId);
-  }
 
-  if (upstream.status >= 300 && upstream.status < 400) {
-    await upstream.body?.cancel();
-    return jsonResponse({ error: "upstream_redirect_blocked" }, 502, requestId);
-  }
-  if (!upstream.ok) {
-    await upstream.body?.cancel();
-    if ([400, 409, 413, 422, 429].includes(upstream.status)) {
-      return jsonResponse({ error: "upstream_rejected" }, upstream.status, requestId);
+    if (upstream.status >= 300 && upstream.status < 400) {
+      await upstream.body?.cancel();
+      return jsonResponse({ error: "upstream_redirect_blocked" }, 502, requestId);
     }
-    return jsonResponse({ error: "upstream_unavailable" }, 502, requestId);
-  }
-  try {
+    if (!upstream.ok) {
+      await upstream.body?.cancel();
+      if ([400, 409, 413, 422, 429].includes(upstream.status)) {
+        return jsonResponse({ error: "upstream_rejected" }, upstream.status, requestId);
+      }
+      return jsonResponse({ error: "upstream_unavailable" }, 502, requestId);
+    }
     const responseBytes = await readBoundedResponse(upstream);
     return safeJsonResponse(upstream, responseBytes, requestId);
   } catch {
-    return jsonResponse({ error: "invalid_upstream_response" }, 502, requestId);
+    return jsonResponse({ error: "upstream_unavailable" }, 502, requestId);
+  } finally {
+    clearTimeout(timeoutHandle);
   }
 }
 
