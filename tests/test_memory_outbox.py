@@ -120,14 +120,20 @@ class TransactionalMemoryOutboxTests(unittest.TestCase):
         self.assertEqual(0, self.outbox.download_cursor("install-01"))
         self.assertEqual(0, self.memory.verify())
 
-    def test_download_cursor_cannot_regress_or_skip_compare_and_swap(self):
-        self.assertEqual(0, self.outbox.download_cursor("install-01"))
-        self.outbox.advance_download_cursor("install-01", expected=0, new=5)
-        self.assertEqual(5, self.outbox.download_cursor("install-01"))
+    def test_download_cursor_rejects_stale_expected_value_and_regression(self):
+        remote = create_event_envelope(
+            event_id="00000000-0000-4000-8000-000000000024",
+            installation_id="install-remote",
+            local_sequence=6,
+            event_type="engineering_task",
+            payload={"task_id": "task-24", "status": "completed"},
+        )
+        batch = [{"server_sequence": 5, "envelope": remote}]
+        self.outbox.apply_download_batch("install-01", batch, expected_cursor=0, new_cursor=5)
         with self.assertRaises(OutboxConflictError):
-            self.outbox.advance_download_cursor("install-01", expected=0, new=6)
+            self.outbox.apply_download_batch("install-01", batch, expected_cursor=0, new_cursor=6)
         with self.assertRaises(ValueError):
-            self.outbox.advance_download_cursor("install-01", expected=5, new=4)
+            self.outbox.apply_download_batch("install-01", batch, expected_cursor=5, new_cursor=4)
         self.assertEqual(5, self.outbox.download_cursor("install-01"))
 
 
