@@ -7,11 +7,11 @@ import { canonicalJson } from "../src/contracts";
 const token = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG";
 const gatewayKey = "4f6b9a1c3d5e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708";
 
-async function makeEvent() {
+async function makeEvent(installationId = "install-01") {
   const base = {
     schema_version: 1,
     event_id: "00000000-0000-4000-8000-000000000102",
-    installation_id: "install-01",
+    installation_id: installationId,
     local_sequence: 1,
     event_type: "engineering_task",
     payload: { task_id: "task-02", status: "completed" },
@@ -99,6 +99,20 @@ describe("DW memory gateway", () => {
     const response = await invoke(request);
     expect(response.status).toBe(401);
     expect(env.RATE_LIMITER!.limit).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("rejects cross-installation event envelopes before upstream access", async () => {
+    const event = await makeEvent("install-02");
+    const request = new Request("https://gateway.example/v1/memory/events:batch", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ events: [event] }),
+    });
+    expect((await invoke(request)).status).toBe(400);
     expect(fetcher).not.toHaveBeenCalled();
   });
 
