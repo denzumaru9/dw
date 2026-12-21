@@ -1,0 +1,262 @@
+"""Explicit HTTPS client for the dedicated DW memory gateway.
+
+Constructing the client performs no network activity. Callers must explicitly
+invoke an operation and supply an installation credential from secure runtime
+configuration; credentials are never written to the local memory database.
+"""
+from __future__ import annotations
+
+import json
+import random
+import re
+import ssl
+import time
+from typing import Any, Callable
+from urllib.error import HTTPError
+from urllib.parse import urlencode, urlsplit, urlunsplit
+from urllib.request import (
+    HTTPRedirectHandler,
+    HTTPSHandler,
+    Request,
+    build_opener,
+)
+
+from .memory_sync_contracts import CURRENT_SCHEMA_VERSION, validate_event_envelope
+
+
+class SyncClientError(RuntimeError):
+    """Raised for invalid configuration or an invalid gateway response."""
+
+
+class SyncHTTPError(SyncClientError):
+    """HTTP failure with status only; response bodies are deliberately omitted."""
+
+    def __init__(self, status_code: int):
+        self.status_code = status_code
+        super().__init__(f"Memory gateway returned HTTP {status_code}.")
+
+
+class _NoRedirectHandler(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+class MemorySyncClient:
+    MAX_RESPONSE_BYTES = 1_048_576
+    MAX_REQUEST_BYTES = 1_048_576
+    MAX_BATCH_EVENTS = 100
+    RETRYABLE_STATUSES = {408, 425, 429, 500, 502, 503, 504}
+
+    def __init__(
+        self,
+        endpoint: str,
+        installation_token: str,
+        *,
+        timeout: float = 10.0,
+        max_attempts: int = 3,
+        transport: Callable | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+        jitter: Callable[[float], float] | None = None,
+    ):
+        if not isinstance(endpoint, str):
+            raise SyncClientError("Gateway endpoint must be an HTTPS URL.")
+        try:
+            parsed = urlsplit(endpoint)
+            hostname = parsed.hostname
+            port = parsed.port
+        except ValueError:
+            raise SyncClientError("Gateway endpoint is malformed.") from None
+        if (
+            parsed.scheme.lower() != "https"
+            or not hostname
+            or (port is not None and not 1 <= port <= 65535)
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.query
+            or parsed.fragment
+            or any(segment == ".." for segment in parsed.path.split("/"))
+        ):
+            raise SyncClientError("Gateway endpoint must be a fixed HTTPS origin without credentials, traversal, or query.")
+        if not isinstance(installation_token, str) or not re.fullmatch(r"[A-Za-z0-9._~+/=-]{1,4096}", installation_token):
+            raise SyncClientError("A bounded installation credential is required.")
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 1 <= timeout <= 60:
+            raise SyncClientError("Timeout must be between 1 and 60 seconds.")
+        if isinstance(max_attempts, bool) or not isinstance(max_attempts, int) or not 1 <= max_attempts <= 5:
+            raise SyncClientError("Retry attempts must be between 1 and 5.")
+        self.endpoint = urlunsplit((parsed.scheme, parsed.netloc, parsed.path.rstrip("/"), "", ""))
+        self._installation_token = installation_token
+        self.timeout = float(timeout)
+        self.max_attempts = max_attempts
+        self._transport = transport or self._https_transport
+        self._sleep = sleep
+        self._jitter = jitter or (lambda maximum: random.uniform(0, maximum))
+
+    @classmethod
+    def _https_transport(cls, method: str, url: str, headers: dict, body: bytes | None, timeout: float):
+        request = Request(url, data=body, headers=headers, method=method)
+        opener = build_opener(
+            HTTPSHandler(context=ssl.create_default_context()),
+            _NoRedirectHandler(),
+        )
+        try:
+            with opener.open(request, timeout=timeout) as response:
+                return response.status, response.read(cls.MAX_RESPONSE_BYTES + 1)
+        except HTTPError as error:
+            return error.code, error.read(cls.MAX_RESPONSE_BYTES + 1)
+
+    def _request_json(self, method: str, path: str, *, query: dict | None = None, payload: dict | None = None) -> dict:
+        if not path.startswith("/v1/memory/") or "://" in path or ".." in path:
+            raise SyncClientError("Gateway path is not approved.")
+        url = self.endpoint + path
+        if query:
+            url += "?" + urlencode(query)
+        body = None if payload is None else json.dumps(
+            payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+        ).encode("utf-8")
+        if body is not None and len(body) > self.MAX_REQUEST_BYTES:
+            raise SyncClientError("Memory gateway request exceeds the configured size limit.")
+        headers = {
+            "Accept": "application/json",
+            "Authorization": f"Bearer {self._installation_token}",
+        }
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+        last_error: Exception | None = None
+        for attempt in range(self.max_attempts):
+            try:
+                status, response_body = self._transport(
+                    method, url, headers, body, self.timeout
+                )
+            except (TimeoutError, OSError) as exc:
+                last_error = exc
+                if attempt + 1 >= self.max_attempts:
+                    raise SyncClientError("Memory gateway request failed after bounded retries.") from None
+                maximum = min(0.25 * (2 ** attempt), 4.0)
+                self._sleep(max(0.0, min(float(self._jitter(maximum)), maximum)))
+                continue
+            if not isinstance(status, int) or isinstance(status, bool):
+                raise SyncClientError("Memory gateway transport returned an invalid status.")
+            if status in self.RETRYABLE_STATUSES:
+                if attempt + 1 >= self.max_attempts:
+                    raise SyncHTTPError(status)
+                maximum = min(0.25 * (2 ** attempt), 4.0)
+                self._sleep(max(0.0, min(float(self._jitter(maximum)), maximum)))
+                continue
+            if status < 200 or status >= 300:
+                raise SyncHTTPError(status)
+            if not isinstance(response_body, bytes) or len(response_body) > self.MAX_RESPONSE_BYTES:
+                raise SyncClientError("Memory gateway response exceeds the configured size limit.")
+            try:
+                result = json.loads(response_body.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                raise SyncClientError("Memory gateway returned invalid JSON.") from None
+            if not isinstance(result, dict):
+                raise SyncClientError("Memory gateway response must be a JSON object.")
+            return result
+        raise SyncClientError("Memory gateway request failed.") from last_error
+
+    def upload_batch(self, events: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+        if not isinstance(events, list) or not 1 <= len(events) <= self.MAX_BATCH_EVENTS:
+            raise ValueError("Upload batch must contain 1 to 100 events.")
+        event_ids = set()
+        for event in events:
+            validate_event_envelope(event)
+            if event["event_id"] in event_ids:
+                raise SyncClientError("Upload batch contains a duplicate event ID.")
+            event_ids.add(event["event_id"])
+        result = self._request_json(
+            "POST", "/v1/memory/events:batch", payload={"events": events}
+        )
+        accepted = result.get("accepted")
+        rejected = result.get("rejected")
+        if not isinstance(accepted, list) or not isinstance(rejected, list):
+            raise SyncClientError("Upload response has an invalid acknowledgement shape.")
+        normalized_accepted = []
+        accepted_ids = set()
+        server_sequences = set()
+        for item in accepted:
+            if not isinstance(item, dict) or set(item) != {"event_id", "server_sequence"}:
+                raise SyncClientError("Upload acknowledgement is malformed.")
+            event_id = item["event_id"]
+            sequence = item["server_sequence"]
+            if (
+                not isinstance(event_id, str)
+                or event_id not in event_ids
+                or event_id in accepted_ids
+                or isinstance(sequence, bool)
+                or not isinstance(sequence, int)
+                or sequence < 1
+                or sequence in server_sequences
+            ):
+                raise SyncClientError("Upload acknowledgement does not match the submitted batch.")
+            accepted_ids.add(event_id)
+            server_sequences.add(sequence)
+            normalized_accepted.append({"event_id": event_id, "server_sequence": sequence})
+        normalized_rejected = []
+        rejected_ids = set()
+        for item in rejected:
+            if not isinstance(item, dict) or set(item) != {"event_id", "code"}:
+                raise SyncClientError("Upload rejection is malformed.")
+            event_id, code = item["event_id"], item["code"]
+            if (
+                not isinstance(event_id, str)
+                or event_id not in event_ids
+                or event_id in accepted_ids
+                or event_id in rejected_ids
+                or not isinstance(code, str)
+                or not code
+                or len(code) > 64
+            ):
+                raise SyncClientError("Upload rejection does not match the submitted batch.")
+            rejected_ids.add(event_id)
+            normalized_rejected.append({"event_id": event_id, "code": code})
+        if accepted_ids | rejected_ids != event_ids:
+            raise SyncClientError("Upload response omitted one or more submitted events.")
+        return {"accepted": normalized_accepted, "rejected": normalized_rejected}
+
+    def fetch_events(self, *, after: int, limit: int = 100) -> dict[str, Any]:
+        if isinstance(after, bool) or not isinstance(after, int) or after < 0:
+            raise ValueError("Download cursor must be a non-negative integer.")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise ValueError("Download page limit must be between 1 and 500.")
+        result = self._request_json(
+            "GET", "/v1/memory/events", query={"after": after, "limit": limit}
+        )
+        events = result.get("events")
+        next_cursor = result.get("next_cursor")
+        has_more = result.get("has_more")
+        if (
+            not isinstance(events, list)
+            or len(events) > limit
+            or isinstance(next_cursor, bool)
+            or not isinstance(next_cursor, int)
+            or next_cursor < after
+            or not isinstance(has_more, bool)
+        ):
+            raise SyncClientError("Download response has an invalid page shape.")
+        previous_sequence = after
+        normalized = []
+        for item in events:
+            if not isinstance(item, dict) or set(item) != {"server_sequence", "envelope"}:
+                raise SyncClientError("Downloaded event is malformed.")
+            sequence = item["server_sequence"]
+            if isinstance(sequence, bool) or not isinstance(sequence, int) or sequence <= previous_sequence:
+                raise SyncClientError("Downloaded server sequences are not strictly increasing.")
+            validate_event_envelope(item["envelope"])
+            normalized.append({"server_sequence": sequence, "envelope": item["envelope"]})
+            previous_sequence = sequence
+        expected_cursor = previous_sequence if normalized else after
+        if next_cursor != expected_cursor or (has_more and not normalized):
+            raise SyncClientError("Download cursor does not match the returned page.")
+        return {"events": normalized, "next_cursor": next_cursor, "has_more": has_more}
+
+    def sync_state(self) -> dict[str, Any]:
+        result = self._request_json("GET", "/v1/memory/sync-state")
+        schema_version = result.get("schema_version")
+        if (
+            isinstance(schema_version, bool)
+            or not isinstance(schema_version, int)
+            or schema_version != CURRENT_SCHEMA_VERSION
+        ):
+            raise SyncClientError("Sync state has an unsupported schema version.")
+        return result
