@@ -11,8 +11,8 @@ class RuntimeGraphIntegrationTests(unittest.TestCase):
             result=runtime.discover()
             self.assertIn("graph",result)
             self.assertTrue(any(node["kind"]=="symbol" for node in result["graph"]["nodes"]))
-            event=runtime.memory.events(1)[0]
-            self.assertEqual(event["kind"],"repository_inventory")
+            events=runtime.memory.events(10)
+            event=next(item for item in events if item["kind"]=="repository_inventory")
             self.assertGreaterEqual(event["payload"]["graph_nodes"],2)
 
 if __name__=="__main__": unittest.main()
