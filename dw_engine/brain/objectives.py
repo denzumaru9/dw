@@ -151,6 +151,9 @@ class ObjectiveEngine:
                 if record.state is ObjectiveState.ACCEPTED:
                     if not record.evidence:
                         raise ValueError("Accepted objective checkpoint is missing evidence.")
+                    recorded_criteria = {item.criterion for item in record.evidence if item.passed}
+                    if not all(item.passed for item in record.evidence) or not set(record.objective.acceptance).issubset(recorded_criteria):
+                        raise ValueError("Accepted objective checkpoint does not satisfy its acceptance criteria.")
                     if not all(self._records[key].state is ObjectiveState.ACCEPTED
                                for key in record.objective.depends_on):
                         raise ValueError("Accepted objective checkpoint has unaccepted dependencies.")
