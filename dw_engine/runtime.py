@@ -25,13 +25,16 @@ class Runtime:
     def __init__(self,config:RuntimeConfig):
         self.config=config
         self.memory=EngineeringMemory(config.memory_path)
-        self.identity=get_identity()
         self.identity_fingerprint=record_identity(self.memory)
+    @property
+    def identity(self):
+        """Return a defensive copy of the canonical identity contract."""
+        return get_identity()
     def record_development(self,event:str,metadata:dict|None=None):
         """Append a bounded, non-secret development milestone to DW memory."""
         if not isinstance(event,str) or not event.strip() or len(event)>100:
             raise ValueError("Development event must be a non-empty label of at most 100 characters.")
-        metadata=metadata or {}
+        if metadata is None: metadata={}
         if not isinstance(metadata,dict): raise ValueError("Development metadata must be an object.")
         allowed={"component","summary","commit_sha","files","phase","status","task_id","risk"}
         safe={}
@@ -63,7 +66,7 @@ class Runtime:
     def execute(self,task:Task,patches:list[FilePatch],*,high_risk_authorized:bool=False):
         paths=execute_task_patches(self.config.repository,task,patches,high_risk_authorized=high_risk_authorized)
         self.memory.append("task_execution",{"task_id":task.id,"changed_paths":paths,"risk":task.risk})
-        self.record_development("task_execution",{"task_id":task.id,"files":paths,"risk":task.risk,"component":task.title})
+        self.record_development("task_execution",{"task_id":task.id,"files":paths,"risk":task.risk,"component":"runtime_executor"})
         return paths
     def quality(self,changed_paths:list[str]):
         result=run_quality_gate(self.config.repository,changed_paths)
