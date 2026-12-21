@@ -60,16 +60,23 @@ class MemorySyncClient:
     ):
         if not isinstance(endpoint, str):
             raise SyncClientError("Gateway endpoint must be an HTTPS URL.")
-        parsed = urlsplit(endpoint)
+        try:
+            parsed = urlsplit(endpoint)
+            hostname = parsed.hostname
+            port = parsed.port
+        except ValueError:
+            raise SyncClientError("Gateway endpoint is malformed.") from None
         if (
             parsed.scheme.lower() != "https"
-            or not parsed.hostname
+            or not hostname
+            or (port is not None and not 1 <= port <= 65535)
             or parsed.username is not None
             or parsed.password is not None
             or parsed.query
             or parsed.fragment
+            or any(segment == ".." for segment in parsed.path.split("/"))
         ):
-            raise SyncClientError("Gateway endpoint must be a fixed HTTPS origin without credentials or query.")
+            raise SyncClientError("Gateway endpoint must be a fixed HTTPS origin without credentials, traversal, or query.")
         if not isinstance(installation_token, str) or not re.fullmatch(r"[A-Za-z0-9._~+/=-]{1,4096}", installation_token):
             raise SyncClientError("A bounded installation credential is required.")
         if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 1 <= timeout <= 60:
