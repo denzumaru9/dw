@@ -1,6 +1,9 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { handleMemoryRequest, type D1Database, type Env } from "../src/worker";
+import { canonicalJson } from "../src/contracts";
+import { sha256Hex } from "../src/auth";
+import { signGatewayRequest } from "../src/signing";
 
 const runtimeEnv = env as unknown as Env;
 
@@ -66,6 +69,116 @@ describe("D1 memory Worker persistence", () => {
       db.prepare("UPDATE dw_memory_events SET event_type = 'decision' WHERE event_id = ?")
         .bind(firstEventId).run(),
     ).rejects.toThrow(/append-only/i);
+  });
+
+
+  it("authenticates, uploads, encrypts, downloads, and rejects nonce replay", async () => {
+    const db = runtimeEnv.DB as D1Database;
+    const installationId = "api-" + uuid().replaceAll("-", "");
+    const ownerId = "owner-" + uuid().replaceAll("-", "");
+    const token = "dw-installation-token-for-d1-tests-0123456789";
+    const tokenHash = await sha256Hex(token);
+    await db.prepare(
+      "INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status) VALUES (?, ?, ?, 'active')"
+    ).bind(installationId, ownerId, tokenHash).run();
+
+    const eventId = uuid();
+    const unsigned = {
+      schema_version: 1,
+      event_id: eventId,
+      installation_id: installationId,
+      local_sequence: 1,
+      event_type: "decision",
+      payload: { decision_id: "decision-d1-integration" },
+    };
+    const event = { ...unsigned, digest: await sha256Hex(new TextEncoder().encode(canonicalJson(unsigned))) };
+    const body = JSON.stringify({ events: [event] });
+    const bodyBytes = new TextEncoder().encode(body);
+    const bodyDigest = await sha256Hex(bodyBytes);
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const nonce = uuid();
+    const keyId = "installation-v1";
+    const path = "/v1/memory/events:batch";
+    const signature = await signGatewayRequest({
+      method: "POST",
+      pathAndQuery: path,
+      timestamp,
+      nonce,
+      bodyDigest,
+      installationId,
+      keyId,
+      secret: token,
+    });
+    const headers = {
+      authorization: "Bearer " + token,
+      "content-type": "application/json",
+      "x-dw-installation-id": installationId,
+      "x-dw-gateway-key-id": keyId,
+      "x-dw-gateway-timestamp": timestamp,
+      "x-dw-gateway-nonce": nonce,
+      "x-dw-body-sha256": bodyDigest,
+      "x-dw-gateway-signature": signature,
+    };
+    const uploadResponse = await handleMemoryRequest(
+      new Request("https://dw.example" + path, { method: "POST", headers, body }),
+      runtimeEnv,
+    );
+    expect(uploadResponse.status).toBe(200);
+    const uploadResult = await uploadResponse.json() as {
+      accepted: Array<{ event_id: string; server_sequence: number; duplicate: boolean }>;
+      last_accepted_local_sequence: number;
+    };
+    expect(uploadResult.accepted).toHaveLength(1);
+    expect(uploadResult.accepted[0].event_id).toBe(eventId);
+    expect(uploadResult.accepted[0].duplicate).toBe(false);
+    expect(uploadResult.last_accepted_local_sequence).toBe(1);
+
+    const replayResponse = await handleMemoryRequest(
+      new Request("https://dw.example" + path, { method: "POST", headers, body }),
+      runtimeEnv,
+    );
+    expect(replayResponse.status).toBe(409);
+    expect(await replayResponse.json()).toEqual({ error: "gateway_nonce_replayed" });
+
+    const downloadPath = "/v1/memory/events?after=0&limit=50";
+    const downloadTimestamp = String(Math.floor(Date.now() / 1000));
+    const downloadNonce = uuid();
+    const emptyDigest = await sha256Hex(new Uint8Array());
+    const downloadSignature = await signGatewayRequest({
+      method: "GET",
+      pathAndQuery: downloadPath,
+      timestamp: downloadTimestamp,
+      nonce: downloadNonce,
+      bodyDigest: emptyDigest,
+      installationId,
+      keyId,
+      secret: token,
+    });
+    const downloadResponse = await handleMemoryRequest(
+      new Request("https://dw.example" + downloadPath, {
+        headers: {
+          authorization: "Bearer " + token,
+          "x-dw-installation-id": installationId,
+          "x-dw-gateway-key-id": keyId,
+          "x-dw-gateway-timestamp": downloadTimestamp,
+          "x-dw-gateway-nonce": downloadNonce,
+          "x-dw-body-sha256": emptyDigest,
+          "x-dw-gateway-signature": downloadSignature,
+        },
+      }),
+      runtimeEnv,
+    );
+    expect(downloadResponse.status).toBe(200);
+    const downloadResult = await downloadResponse.json() as {
+      events: Array<{ envelope: { event_id: string; payload: Record<string, unknown> } }>;
+      next_cursor: number;
+      has_more: boolean;
+    };
+    expect(downloadResult.events).toHaveLength(1);
+    expect(downloadResult.events[0].envelope.event_id).toBe(eventId);
+    expect(downloadResult.events[0].envelope.payload).toEqual(unsigned.payload);
+    expect(downloadResult.next_cursor).toBe(uploadResult.accepted[0].server_sequence);
+    expect(downloadResult.has_more).toBe(false);
   });
 
   it("rejects snapshot version reuse when the head has advanced", async () => {
