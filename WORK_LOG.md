@@ -333,3 +333,10 @@
 
 - Connected UnifiedBrain to the Runtime composition root through a lazy `runtime.brain` property. Workflow preflight now observes/reconciles via Brain, and the existing explicit-target generation entrypoint consults Brain's external-target policy before execution.
 - Bound trusted deterministic Runtime specialists behind the registry/orchestrator for repository discovery, dependency planning, quality assessment, bounded recovery, memory verification/evidence, and gated lifecycle transitions. Model generation, patch writing, GitHub writes, merge, and deployment remain outside the Brain handler registry.
+
+
+## Unified Brain integration validation checkpoint (2026-12-22)
+- Final code head before this log-only update: `86d8af97fa50397e82622a316b303b22004aa30b`.
+- DW Standalone Autonomous Engineering PR run `50881339166` passed: Runtime preflight, `git diff --check`/Python compile validation, and all 259 standard-library tests passed (1 pre-existing opt-in test skipped). Autonomous job was skipped as designed.
+- The Brain control-plane regression suite covers authority denials, objective DAG and evidence acceptance, checkpoint restoration, explicit handler binding, Runtime specialist adapters, bounded control cycle, workflow preflight integration, and high-risk transition denial.
+- No capability/algorithm benchmark, unattended worker cycle, merge, deployment, paid resource, secret access, or production data mutation was performed. PR #22 remains open; no merge is claimed.
