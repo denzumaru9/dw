@@ -130,8 +130,20 @@ class TransactionalMemoryOutboxTests(unittest.TestCase):
         )
         batch = [{"server_sequence": 5, "envelope": remote}]
         self.outbox.apply_download_batch("install-01", batch, expected_cursor=0, new_cursor=5)
+        later = create_event_envelope(
+            event_id="00000000-0000-4000-8000-000000000025",
+            installation_id="install-remote",
+            local_sequence=7,
+            event_type="engineering_task",
+            payload={"task_id": "task-25", "status": "completed"},
+        )
         with self.assertRaises(OutboxConflictError):
-            self.outbox.apply_download_batch("install-01", batch, expected_cursor=0, new_cursor=6)
+            self.outbox.apply_download_batch(
+                "install-01",
+                [{"server_sequence": 6, "envelope": later}],
+                expected_cursor=0,
+                new_cursor=6,
+            )
         with self.assertRaises(ValueError):
             self.outbox.apply_download_batch("install-01", batch, expected_cursor=5, new_cursor=4)
         self.assertEqual(5, self.outbox.download_cursor("install-01"))
