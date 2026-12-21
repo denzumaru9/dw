@@ -97,3 +97,8 @@ Important limits:
 `UnifiedBrain.run_cycle()` performs one bounded tick: observe repository facts, reconcile the verified journal, choose the next eligible objective, and write a local checkpoint. It deliberately returns `execution_started: false`; it does not start a task, invoke a model, modify a repository, merge, or deploy. A trusted capability must be explicitly bound and invoked through the orchestrator as a separate policy-checked action.
 
 This makes the decision/checkpoint portion executable and auditable without silently enabling unattended operation.
+
+
+## Acceptance evidence contract
+
+Objective acceptance now requires structured `EvidenceRecord` entries with a criterion identifier, source reference, SHA-256 digest, verifier label, and a passing result. The checkpoint stores these records and validates their structure and criterion coverage during restoration. The digest binds the record to a referenced artifact but does **not** prove the artifact's authenticity or that the named verifier is trusted; production-grade independent verification/signatures remain a future assurance requirement.
