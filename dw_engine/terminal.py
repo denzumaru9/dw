@@ -11,6 +11,7 @@ import json
 import os
 import secrets
 import sqlite3
+import stat
 import threading
 import time
 from datetime import datetime, timezone
@@ -35,8 +36,11 @@ class TerminalMailbox:
     def __init__(self, path: Path):
         self.path = Path(path).expanduser()
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        if self.path.is_symlink():
-            raise TerminalConfigurationError("Terminal database cannot be a symbolic link.")
+        if self.path.parent.is_symlink() or self.path.is_symlink():
+            raise TerminalConfigurationError("Terminal database path cannot contain a symlink at its final directory or file.")
+        parent_mode = stat.S_IMODE(self.path.parent.stat().st_mode)
+        if parent_mode & 0o077:
+            raise TerminalConfigurationError("Terminal database directory must be private (permissions 0700 or stricter).")
         with self._connect() as db:
             db.execute(
                 """CREATE TABLE IF NOT EXISTS terminal_messages(
@@ -325,7 +329,7 @@ def main(argv=None) -> int:
     worker = threading.Thread(target=responder.run, name="dw-terminal-responder", daemon=True)
     worker.start()
     if args.host not in {"127.0.0.1", "::1", "localhost"}:
-        print("WARNING: bind only behind a trusted HTTPS reverse proxy; direct public HTTP is unsafe.")
+        raise SystemExit("Refusing a non-loopback HTTP bind. Use a trusted local HTTPS reverse proxy.")
     try:
         with make_server(args.host, args.port, app, server_class=_ThreadingWSGIServer) as server:
             print(f"DW Terminal API listening on {args.host}:{args.port}")
