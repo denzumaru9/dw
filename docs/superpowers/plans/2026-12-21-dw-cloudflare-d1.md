@@ -70,7 +70,7 @@ Replace the Railway/PostgreSQL hosted-memory service with a dedicated Cloudflare
 
 ### WP8 — Operational acceptance and ENCEP cleanup
 - [ ] Verify local offline operation with hosted memory unavailable.
-- [ ] Verify signed upload/download, replay rejection, cross-installation isolation, cursor safety, tombstone confirmation, and integrity checks through routine CI.
+- [x] Verify signed upload/download, replay rejection, cross-owner isolation, cursor safety, tombstone confirmation, and integrity checks through routine CI.
 - [ ] Verify backup/export and isolated restore without deleting local data.
 - [ ] Confirm no charges and no ENCEP dependency.
 - [ ] Only after all gates pass, evaluate deletion of encep and encep-auth-staging. Do not delete any other resource or the Cloudflare account.
