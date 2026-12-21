@@ -159,9 +159,6 @@ jobs:
           ollama pull qwen2.5-coder:1.5b
           ollama pull qwen2.5:1.5b
           {
-            echo "DW_EXTERNAL_AI_ENABLED=false"
-            echo "DW_PROVIDER_ORDER=local"
-            echo "DW_REVIEW_PROVIDER_ORDER=local"
             echo "DW_LOCAL_MODEL_URL=http://127.0.0.1:11434/v1/chat/completions"
             echo "DW_LOCAL_MODEL=qwen2.5-coder:1.5b"
             echo "DW_REVIEW_LOCAL_MODEL=qwen2.5:1.5b"
