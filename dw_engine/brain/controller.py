@@ -11,6 +11,7 @@ from .governance import AuthorityPolicy
 from .objectives import ObjectiveEngine
 from .orchestration import CapabilityOrchestrator, CapabilityResult
 from .registry import CapabilityRegistry
+from .state import GlobalStateReconciler, create_checkpoint, restore_checkpoint
 
 
 class UnifiedBrain:
@@ -26,6 +27,8 @@ class UnifiedBrain:
         self.status = BrainStatus.IDLE
         self._last_observation: dict | None = None
         self._last_decision: BrainDecision | None = None
+        self.state_reconciler = GlobalStateReconciler()
+        self._reconciled_state: dict | None = None
 
     @staticmethod
     def _default_registry() -> CapabilityRegistry:
@@ -105,8 +108,14 @@ class UnifiedBrain:
     def decide_next_objective(self) -> BrainDecision:
         ready = self.objectives.ready()
         if not ready:
-            decision = BrainDecision(DecisionAction.COMPLETE, "No pending objective is currently eligible.")
-            self.status = BrainStatus.COMPLETE
+            snapshot = self.objectives.snapshot()
+            if snapshot and all(item["state"] == "accepted" for item in snapshot):
+                decision = BrainDecision(DecisionAction.COMPLETE, "All registered objectives are accepted.")
+                self.status = BrainStatus.COMPLETE
+            else:
+                decision = BrainDecision(DecisionAction.NEEDS_OWNER,
+                                         "No objective is eligible; unresolved dependencies or active work remain.")
+                self.status = BrainStatus.NEEDS_OWNER
         else:
             selected = ready[0]
             allowed, reason = self.policy.authorize("execute_objective", risk=selected.objective.risk)
@@ -158,6 +167,47 @@ class UnifiedBrain:
         if not result.success:
             self.status = BrainStatus.BLOCKED
         return result
+
+    def reconcile(self) -> dict:
+        """Rebuild conservative global task state from verified engineering memory."""
+        try:
+            self._reconciled_state = self.state_reconciler.reconcile(self.runtime.memory).to_dict()
+            self.runtime.memory.append("unified_brain_state_reconciled", self._reconciled_state)
+            return dict(self._reconciled_state)
+        except Exception as exc:
+            self.status = BrainStatus.BLOCKED
+            self.runtime.memory.append("unified_brain_reconciliation_failed",
+                                       {"error": f"{type(exc).__name__}: {str(exc)[:300]}"})
+            raise
+
+    def checkpoint(self) -> str:
+        state = {
+            "status": self.status.value,
+            "observation": self._last_observation or {},
+            "decision": ({
+                "action": self._last_decision.action.value,
+                "reason": self._last_decision.reason,
+                "objective_id": self._last_decision.objective_id,
+            } if self._last_decision else None),
+            "objectives": list(self.objectives.snapshot()),
+            "reconciled_state": self._reconciled_state or {},
+        }
+        return create_checkpoint(self.runtime.memory, state)
+
+    def restore_checkpoint(self) -> dict | None:
+        state = restore_checkpoint(self.runtime.memory)
+        if state is None:
+            return None
+        self._last_observation = state.get("observation") or None
+        self._reconciled_state = state.get("reconciled_state") or None
+        try:
+            self.status = BrainStatus(state.get("status", BrainStatus.IDLE.value))
+        except ValueError:
+            self.status = BrainStatus.BLOCKED
+        self.runtime.memory.append("unified_brain_checkpoint_restored", {
+            "status": self.status.value, "objective_count": len(state.get("objectives", [])),
+        })
+        return state
 
     def assess(self, changed_paths: list[str]) -> dict:
         result = self.runtime.quality(changed_paths)
