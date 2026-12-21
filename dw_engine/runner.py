@@ -45,7 +45,8 @@ def resolve_memory_path(repository: Path, memory_path: Path | None = None) -> Pa
     root = Path(repository).resolve(strict=True)
     if root == resolved or root in resolved.parents:
         raise RuntimeError("DW memory must be stored outside the target checkout.")
-    os.chmod(resolved.parent, 0o700)
+    if memory_path is None or not Path(memory_path).expanduser().is_absolute():
+        os.chmod(resolved.parent, 0o700)
     return resolved
 
 
