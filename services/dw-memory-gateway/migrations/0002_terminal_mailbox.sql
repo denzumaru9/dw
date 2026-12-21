@@ -21,4 +21,4 @@ CREATE INDEX IF NOT EXISTS dw_terminal_queue_idx
 CREATE INDEX IF NOT EXISTS dw_terminal_history_idx
   ON dw_terminal_messages(owner_id, id);
 INSERT INTO dw_schema_migrations(version, schema_fingerprint)
-VALUES ('0002', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb');
+VALUES ('0002', '13defd954fa8c636f7b99c020acd4ff6465b89d2805d02fff32a6cd02235bcec');
