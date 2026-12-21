@@ -11,13 +11,13 @@ from pathlib import Path
 
 
 ROOT = Path.cwd().resolve()
-REPORT = Path(os.getenv("DW_REVIEW_REPORT_PATH", str(ROOT / ".dw" / "review-report.json"))).expanduser().resolve()
+REPORT = Path(os.getenv("DW_REVIEW_REPORT_PATH", str(Path.home() / ".dw" / "review-report.json"))).expanduser().resolve()
 
 
 def git_diff():
     result = subprocess.run(
         ["git", "diff", "--binary", "HEAD", "--"],
-        cwd=ROOT, capture_output=True, text=True, check=True,
+        cwd=ROOT, capture_output=True, text=False, check=True,
     )
     return result.stdout
 
@@ -114,13 +114,14 @@ def main():
     if not task or not summary:
         print("Reviewer requires task and worker summary.", file=sys.stderr)
         return 1
-    diff = git_diff()
+    diff_bytes = git_diff()
+    diff = diff_bytes.decode("utf-8", "replace")
     changed_paths = subprocess.run(
         ["git", "diff", "--name-only", "HEAD", "--"],
         cwd=ROOT, capture_output=True, text=True, check=True,
     ).stdout.splitlines()
     changed_paths = sorted(set(changed_paths))
-    diff_sha256 = hashlib.sha256(diff.encode("utf-8")).hexdigest()
+    diff_sha256 = hashlib.sha256(diff_bytes).hexdigest()
     if not diff.strip() or not changed_paths:
         print("Reviewer gate blocked: source diff is empty.", file=sys.stderr)
         return 1
@@ -139,6 +140,12 @@ def main():
         return 1
     supplied_paths = supplied_evidence.get("changed_paths")
     supplied_hash = supplied_evidence.get("diff_sha256")
+    actual_head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT,
+                                 capture_output=True, text=True, check=True).stdout.strip()
+    supplied_head = supplied_evidence.get("head_commit_sha")
+    if supplied_head is not None and supplied_head != actual_head:
+        print("Reviewer gate blocked: evidence is bound to a different base commit.", file=sys.stderr)
+        return 1
     if supplied_paths is not None and sorted(set(supplied_paths)) != changed_paths:
         print("Reviewer gate blocked: supplied paths do not match the actual HEAD diff.", file=sys.stderr)
         return 1
