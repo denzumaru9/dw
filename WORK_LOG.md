@@ -212,3 +212,7 @@
 - Added explicit liveness/readiness non-disclosure coverage and a Worker regression for rejecting pages above 50 events. Final CI for these two additional regressions is pending.
 
 - Latest service CI for `7e7155c9ce3d9b3dcf2629d98bfd3dba8c825319` passed all 40 PostgreSQL 16 service tests; the Workers gateway type-check/runtime tests and standalone DW validation also passed. Added an image-only Docker build and non-root runtime-user assertion to CI; the image is not pushed or deployed.
+
+- Final hosted-memory validation on `9c2f21b687f7e60b2baf9228cd301b60279d6ebd`: PostgreSQL 16 service suite passed 40 tests; Cloudflare Workers type-check/runtime suite passed; standalone DW validation passed; Docker image built successfully and its configured runtime user was verified as `10001:10001`. No image was pushed, no Railway/Cloudflare resource was provisioned, no production secret was written, and no deployment was made.
+- Clarification: snapshot tombstone metadata is an authenticated caller attestation that the materialized state incorporated the current owner cutoff; it is not physical erasure. Immutable event ciphertext remains retained, and clients must honor the returned cutoff before using local materializations.
+- Task 1–5 source implementation and CI packaging gates are complete in the consolidated PR #16. Remaining work is owner-controlled operational setup (secrets, backup provider/retention approval, cloud provisioning, and deployment), deliberately not performed.
