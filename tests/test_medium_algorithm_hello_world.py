@@ -73,7 +73,7 @@ if __name__ == "__main__":
     unittest.main()
 """
 
-HELLO = "Hello World!\\n"
+HELLO = "Hello World!\n"
 
 
 class MediumAlgorithmAndHelloWorldTests(unittest.TestCase):
@@ -81,7 +81,7 @@ class MediumAlgorithmAndHelloWorldTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "target"
             root.mkdir()
-            (root / "README.md").write_text("# Disposable test repo\\n", encoding="utf-8")
+            (root / "README.md").write_text("# Disposable test repo\n", encoding="utf-8")
             (root / "tests").mkdir()
             subprocess.run(["git", "init", "-q", str(root)], check=True)
             subprocess.run(["git", "-C", str(root), "config", "user.email", "dw-test@example.invalid"], check=True)
@@ -103,7 +103,7 @@ class MediumAlgorithmAndHelloWorldTests(unittest.TestCase):
                 cwd=root,capture_output=True,text=True,check=False)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
             self.assertIn("Ran 9 tests",result.stderr)
-            self.assertEqual((root/"hello_world.txt").read_text(encoding="utf-8"),"Hello World!\\n")
+            self.assertEqual((root/"hello_world.txt").read_text(encoding="utf-8"),"Hello World!\n")
             self.assertEqual({p.name for p in root.iterdir()} & {"dijkstra.py","hello_world.txt"},{"dijkstra.py","hello_world.txt"})
 
 
