@@ -114,5 +114,6 @@
 - Injected the canonical identity into the local coding prompt as trusted runtime context; the prompt explicitly distinguishes DW from ENCEP and requires the worker to stop on authorization conflicts.
 - Added `python -m dw_engine identity` for deterministic self-identification and memory-integrity inspection; workflow preflight now reports DW identity ID/name/fingerprint.
 - Added deterministic write-denial for known secret/credential paths, including `.env*`, sensitive directories, SSH private-key names, and private-key container extensions; a regression test proves an explicit task path allowlist cannot override this boundary.
+- Protected the canonical identity module and charter from worker patch execution; only an owner-approved repository change can revise DW identity, with an auditable commit and new identity fingerprint event on the next Runtime initialization.
 - Added an identity charter and focused regression tests. This establishes a machine-readable software identity contract; it does not imply consciousness or bypass runtime authorization gates.
 - Validation status: tests were added but have not yet been executed in this change.
