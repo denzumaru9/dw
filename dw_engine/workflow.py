@@ -1,24 +1,25 @@
 """Runtime-backed workflow coordinator; legacy specialists remain narrow adapters."""
 from __future__ import annotations
-import argparse,json,subprocess,os
+import argparse,json,subprocess,os,sys
 from pathlib import Path
 from .runtime import Runtime,RuntimeConfig
 
 def _runtime(root:Path,memory:Path)->Runtime:
-    return Runtime(RuntimeConfig(root.resolve(),memory))
+    repository=root.resolve(strict=True)
+    memory_path=memory if memory.is_absolute() else repository/memory
+    return Runtime(RuntimeConfig(repository,memory_path.resolve()))
 
 def _run_local_generator_adapter(runtime:Runtime)->None:
-    """Compatibility adapter for patch proposal; all acceptance is owned by EngineeringPipeline."""
-    import gemini_runner
-    names=("DW_RUNTIME_MEMORY_CONTEXT",)
-    previous={name:os.environ.get(name) for name in names}
-    os.environ["DW_RUNTIME_MEMORY_CONTEXT"]=runtime.memory.learning_context()
-    try:
-        gemini_runner.main()
-    finally:
-        for name,value in previous.items():
-            if value is None: os.environ.pop(name,None)
-            else: os.environ[name]=value
+    """Run trusted DW generator code against the explicitly selected target checkout."""
+    engine_root=Path(__file__).resolve().parents[1]
+    script=engine_root/"gemini_runner.py"
+    if not script.is_file() or script.is_symlink():
+        raise RuntimeError("Trusted DW generator entry point is missing or unsafe.")
+    env=os.environ.copy()
+    env["DW_RUNTIME_MEMORY_CONTEXT"]=runtime.memory.learning_context()
+    env["DW_LEGACY_MEMORY_PATH"]=str(runtime.config.memory_path.parent/"engineering-memory.json")
+    env["DW_STATE_DIR"]=str(runtime.config.memory_path.parent)
+    subprocess.run([sys.executable,str(script)],cwd=runtime.config.repository,env=env,check=True)
 
 def preflight(root:Path,memory_path:Path)->dict:
     runtime=_runtime(root,memory_path); discovered=runtime.discover(); verified=runtime.memory.verify()
@@ -32,7 +33,7 @@ def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
     from roadmap_dispatcher import select_next_task,load_json,write_github_output
     runtime=_runtime(root,memory_path)
     result=select_next_task((root/"ROADMAP.txt").read_text(encoding="utf-8"),
-        load_json(root/"roadmap_execution.json",{}),load_json(root/"engineering-memory.json",{"records":[]}),
+        load_json(root/"roadmap_execution.json",{}),load_json(runtime.config.memory_path.parent/"engineering-memory.json",{"records":[]}),
         load_json(root/"roadmap_evidence.json",{"schema":1,"verified_existing_tasks":[]}),root)
     runtime.memory.append("workflow_task_dispatch",{"status":result.get("status"),"task_id":result.get("task_id"),"phase":result.get("phase")})
     phase=result.get("phase")
@@ -41,7 +42,17 @@ def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
     return result
 
 def generate(root:Path,memory_path:Path)->dict:
-    runtime=_runtime(root,memory_path)
+    from .execution import is_dw_repository,is_repository_root
+    root=root.resolve(strict=True)
+    if not is_repository_root(root):
+        raise RuntimeError("The selected target must be the root of an existing Git repository; nested paths and non-repository directories are denied.")
+    if is_dw_repository(root):
+        raise RuntimeError("Refusing to generate patches inside DW own repository. Select an external target with --root; self-modification is disabled.")
+    memory_candidate=memory_path if memory_path.is_absolute() else root/memory_path
+    memory_candidate=memory_candidate.resolve()
+    if root==memory_candidate or root in memory_candidate.parents:
+        raise RuntimeError("DW memory must be stored outside the target checkout; pass an absolute --memory path outside --root.")
+    runtime=_runtime(root,memory_candidate)
     runtime.memory.append("workflow_generation_started",{"task":os.getenv("USER_TASK","")[:500]})
     _run_local_generator_adapter(runtime)
     changed=subprocess.run(["git","ls-files","--modified","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
@@ -54,7 +65,7 @@ def generate(root:Path,memory_path:Path)->dict:
 
     def independent_review(paths):
         review_result=review(root,memory_path)
-        report_path=root/"review-report.json"
+        report_path=runtime.config.memory_path.parent/"review-report.json"
         report=json.loads(report_path.read_text(encoding="utf-8")) if report_path.is_file() and not report_path.is_symlink() else {}
         findings=tuple(
             str(item.get("title","finding"))+": "+str(item.get("detail",""))
@@ -110,7 +121,6 @@ def repair(root:Path,memory_path:Path,feedback_file:Path)->dict:
 def review(root:Path,memory_path:Path)->dict:
     """Review the actual working-tree diff with evidence derived from repository artifacts."""
     import hashlib
-    import independent_reviewer
     root=root.resolve(strict=True)
     runtime=_runtime(root,memory_path)
     diff=subprocess.run(["git","diff","--binary","HEAD"],cwd=root,capture_output=True,check=True).stdout
@@ -127,10 +137,19 @@ def review(root:Path,memory_path:Path)->dict:
         "validation_log_present":bool(validation_text),
         "validation_log_excerpt":validation_text[-8000:],
     }
-    os.environ["WORKER_SUMMARY"]="DW review of actual changed paths: "+", ".join(sorted(set(changed)))
-    os.environ["VALIDATION_EVIDENCE"]=json.dumps(evidence,sort_keys=True,ensure_ascii=False)
-    status=independent_reviewer.main()
-    report_path=root/"review-report.json"
+    review_env=os.environ.copy()
+    review_env["WORKER_SUMMARY"]="DW review of actual changed paths: "+", ".join(sorted(set(changed)))
+    review_env["VALIDATION_EVIDENCE"]=json.dumps(evidence,sort_keys=True,ensure_ascii=False)
+    review_env["DW_REVIEW_REPORT_PATH"]=str(runtime.config.memory_path.parent/"review-report.json")
+    engine_root=Path(__file__).resolve().parents[1]
+    reviewer_script=engine_root/"independent_reviewer.py"
+    if not reviewer_script.is_file() or reviewer_script.is_symlink():
+        raise RuntimeError("Trusted independent reviewer entry point is missing or unsafe.")
+    completed=subprocess.run([sys.executable,str(reviewer_script)],cwd=root,env=review_env,capture_output=True,text=True,timeout=900)
+    status=completed.returncode
+    if status and completed.stderr:
+        print("Independent reviewer failed: "+completed.stderr[-2000:],file=sys.stderr)
+    report_path=Path(review_env["DW_REVIEW_REPORT_PATH"])
     report=json.loads(report_path.read_text(encoding="utf-8")) if report_path.is_file() else {}
     runtime.memory.append("workflow_independent_review",{"exit_code":status,"gate_result":report.get("gate_result"),
         "changed_paths":evidence["changed_paths"],"diff_sha256":evidence["diff_sha256"],

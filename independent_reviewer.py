@@ -11,7 +11,7 @@ from pathlib import Path
 
 
 ROOT = Path.cwd().resolve()
-REPORT = ROOT / "review-report.json"
+REPORT = Path(os.getenv("DW_REVIEW_REPORT_PATH", str(ROOT / ".dw" / "review-report.json"))).expanduser().resolve()
 
 
 def git_diff():

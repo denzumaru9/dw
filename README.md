@@ -63,12 +63,18 @@ DW has a canonical, versioned identity and operating charter distinct from ENCEP
 
 See [Standalone Architecture](docs/LOCAL_CODING_ARCHITECTURE.md), [DW Roadmap](ROADMAP.txt), and [WORK_LOG.md](WORK_LOG.md). The roadmap intentionally remains empty pending owner acceptance of a new plan.
 
+## External target and execution safety
 
+DW refuses patch generation and execution when the selected checkout is the DW engine repository, including paths that look like ordinary application folders. To work on another project, select its existing local checkout explicitly with --root and place DW memory outside that checkout. High/critical-risk patches are always blocked by the worker. The reviewer requires a separately configured model and never falls back to the coder. The hosted workflow validates DW but does not run generated patches against DW itself, and no unpinned model installer is executed.
 
 ## Owner-controlled self-modification boundary
 
 DW may inspect and diagnose its own repository, but its generation and execution paths reject writes to DW's own implementation, security policy, CI, tests, documentation, identity, and runtime-state paths. Only an external owner-authorized engineering process may maintain DW itself.
 
-## Memory privacy boundary
+## Repository visibility and memory policy
 
-SQLite engineering-memory snapshots are not stored in public repository branches or workflow artifacts. The GitHub snapshot adapter now fails closed unless the repository visibility is private. Until a private persistence backend is configured, workflow memory is ephemeral to the runner. Existing public Git history may still contain older snapshots and requires repository privacy/history cleanup by an owner.
+The repository intentionally remains **public during development**. Public visibility must not disable normal engineering workflows, scheduled/manual worker runs, PR creation, or ordinary CI. Do not change repository visibility to private during development; changing it to private is a required operational-readiness step only when DW is judged ready to run.
+
+Public visibility does not authorize publishing private data. SQLite databases, WAL/SHM files, memory snapshots, tokens, credentials, and user/private data must never be committed, uploaded as public artifacts, or placed in public branches. The standard GitHub Actions workflow uses runner-local ephemeral SQLite memory and does not require repository-private access.
+
+The optional GitHub-branch SQLite snapshot adapter is deliberately separate from the normal workflow and remains fail-closed on public repositories. This restriction applies only to that durable snapshot transport, not to DW engineering or GitHub Actions generally. Until a private or encrypted non-public persistence backend is deliberately configured, memory continuity across hosted workflow runs is not guaranteed. See [Public Development & Memory Privacy Policy](docs/PUBLIC_DEVELOPMENT_MEMORY_POLICY.md).

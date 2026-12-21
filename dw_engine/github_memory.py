@@ -1,4 +1,4 @@
-"""Durable SQLite engineering-memory storage on a dedicated same-repository Git branch."""
+"""Optional durable SQLite snapshot transport; intentionally disabled for public repositories."""
 from __future__ import annotations
 import argparse,base64,gzip,json,os,sqlite3,tempfile,io
 from pathlib import Path

@@ -142,3 +142,27 @@
 - Exhausted attempts now create a task-specific question requesting expected production behavior and a verifiable example, with the failure class and concrete evidence attached. This replaces the previous generic "what should I confirm?" question.
 - Added regression tests for failure classification, secret redaction, mechanical-vs-owner escalation, and authorization-safe behavior.
 - Capability assessments remain disabled unless the owner explicitly issues `uji`; only routine CI validation is permitted.
+
+
+## Public development and memory policy alignment (2026-12-21)
+- Reaffirmed that the DW repository remains public throughout development; repository visibility must not block standard CI, scheduled/manual engineering runs, branch creation, or PR creation.
+- Made privatization a readiness checklist action only, to be performed when DW is judged ready for operational use.
+- Clarified that the standard workflow uses runner-local ephemeral SQLite memory and does not depend on private-repository access; cross-run memory continuity is not guaranteed in this mode.
+- Kept the optional GitHub-branch SQLite snapshot adapter fail-closed on public repositories. This guard protects private memory and applies only to the optional snapshot transport, not normal DW engineering.
+- Explicitly prohibited publishing SQLite/WAL/SHM files, memory snapshots, credentials, tokens, private keys, or user/private data in public commits or artifacts.
+- Reaffirmed that public repository visibility does not grant DW permission to modify itself.
+- No tests or capability assessments were run; this change updates policy/documentation and adapter documentation only.
+
+
+## Critical audit remediation — external target and authority boundaries (2026-12-21)
+
+- Made the entire DW checkout immutable to worker patch execution, including src/, app/, lib/, and scripts/; added a repository identity guard at the central executor.
+- Required targets to be the top-level root of an existing Git repository, preventing nested-directory paths from resolving back into the DW worktree.
+- Added deterministic protection for authentication, authorization, identity, session, cryptography, permission, RBAC, and security-policy path families; expanded task-risk classification for security-sensitive wording.
+- Added a pre-generation guard so the generator refuses to run against DW itself before invoking a model.
+- Changed workflow generation and independent review to run trusted DW entry-point scripts as subprocesses with the explicitly selected target checkout as their working directory. Relative memory paths now resolve against that target; legacy JSON and reviewer artifacts are directed to the configured memory directory outside tracked target files.
+- Made reviewer model selection strict: the reviewer must be explicitly configured and its identifier must differ from the coder; silent coder fallback is rejected.
+- Made high/critical risk execution unconditionally fail closed. The legacy boolean parameter is retained for compatibility but cannot authorize execution.
+- Removed the hosted workflow's unpinned Ollama installer and model downloads. Hosted scheduled/manual runs now explain that generation against the DW engine checkout is disabled; local CLI execution must explicitly select an external checkout.
+- Updated architecture, repository rules, README, and public-memory policy to state the supported boundary and avoid claiming unsupported hosted external-target automation.
+- No capability tests, unit tests, integration tests, or benchmarks were run (pending uji). PR CI compilation and diff validation remain the verification gate.

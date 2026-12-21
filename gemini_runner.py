@@ -6,7 +6,7 @@ from llm_provider import generate_text, ProviderError
 from dw_context_engine import build_roadmap_context, rank_repository_targets, render_context_report
 from dw_engine.paths import confined_path, UnsafePath
 from dw_engine.contracts import Task as DWTask
-from dw_engine.execution import execute_task_patches, is_dw_self_managed_path
+from dw_engine.execution import execute_task_patches, is_dw_self_managed_path, is_dw_repository, is_repository_root
 from dw_engine.patches import FilePatch, sha256_text
 from dw_engine.reasoning import engineering_reasoning_protocol, diagnose_validation_failure
 from dw_engine.identity import get_identity
@@ -468,6 +468,10 @@ def rejection_with_source_context(rejection, candidate, root=ROOT):
 
 
 def main():
+    if not is_repository_root(ROOT):
+        stop("The selected target must be the root of an existing Git repository; nested paths and non-repository directories are denied.")
+    if is_dw_repository(ROOT):
+        stop("DW cannot generate patches inside its own repository. Select an external target checkout; self-modification is disabled.")
     task = os.getenv("USER_TASK", "").strip()
     capability_mode = os.getenv("DW_CAPABILITY_ASSESSMENT", "").strip() == "1"
     task_id_match = re.search(r"\[DW_TASK_ID=([a-zA-Z0-9_.-]+)\]", task)
@@ -479,8 +483,10 @@ def main():
     )
     if not task:
         task = "AUTO: pilih satu pekerjaan engineering paling prioritas yang benar-benar tertunda dari ROADMAP.txt/TODO.md dan backlog. Jangan mengulang fase diterima atau memulai fase yang belum diaktifkan. Untuk fase keamanan kritis, jangan mengubah implementasi auth/security/crypto/secrets atau kebijakan akses; tetap boleh memperbaiki bug non-sensitif, menambah regression tests di modul non-sensitif, meningkatkan kualitas/coverage test, menyelesaikan blocker validasi non-sensitive yang tidak mengubah schema, credential, permission, atau security behavior. Jika lint/typecheck/build feedback tersedia, utamakan memperbaikinya melalui perubahan aman yang diizinkan. Pilih SATU deliverable fitur paling prioritas yang benar-benar belum selesai di fase aktif. Gunakan acceptance criteria/backlog sebagai sumber kebutuhan; jangan mengarang roadmap atau mengulang fitur yang sudah diterima. Selesaikan satu perilaku end-to-end bernilai dengan implementasi terkecil yang benar, idealnya 1–4 file dan maksimal 8 file. Tambahkan regression/unit tests pendukung. Jangan memaksakan lima subpekerjaan atau memperbesar scope. Hindari docs, kosmetik, formatting, refactor tak terkait, dan test-only. Jangan menyatakan tidak ada pekerjaan hanya karena fase sensitif dibatasi. Jika benar-benar tidak ada fitur aman yang layak, changes kosong dan jelaskan blocker spesifik."
-    request_path = Path(os.getenv("DW_CLARIFICATION_REQUEST_PATH", str(ROOT / ".dw" / "clarification-request.json")))
-    answer_path = Path(os.getenv("DW_CLARIFICATION_ANSWER_PATH", str(ROOT / ".dw" / "clarification-answer.json")))
+    state_dir = Path(os.getenv("DW_STATE_DIR", str(ROOT / ".dw"))).expanduser().resolve()
+    state_dir.mkdir(parents=True, exist_ok=True)
+    request_path = Path(os.getenv("DW_CLARIFICATION_REQUEST_PATH", str(state_dir / "clarification-request.json")))
+    answer_path = Path(os.getenv("DW_CLARIFICATION_ANSWER_PATH", str(state_dir / "clarification-answer.json")))
     owner_answer = consume_answer(request_path=request_path, answer_path=answer_path)
     if owner_answer:
         task += "\nOWNER ANSWER TO THE PENDING DW CLARIFICATION (authoritative task context): " + owner_answer
@@ -505,7 +511,7 @@ def main():
             validation_feedback,
             limit=bounded_env_int("DW_LOCAL_FEEDBACK_CHARS", 4000, 1000, 12000),
         )
-    memory_path = ROOT / "engineering-memory.json"
+    memory_path = Path(os.getenv("DW_LEGACY_MEMORY_PATH", str(ROOT / ".dw" / "engineering-memory.json"))).expanduser().resolve()
     memory = load_memory(memory_path)
     memory_context = "" if capability_mode else memory.to_prompt(max_chars=bounded_env_int("DW_LOCAL_MEMORY_CHARS", 6000, 1000, 12000))
     runtime_memory_context = "" if capability_mode else os.getenv("DW_RUNTIME_MEMORY_CONTEXT", "").strip()[:4000]
@@ -689,7 +695,7 @@ def main():
             "diagnosis": diagnosis.get("repair", "Inspect the concrete generation/validation error."),
             "owner_input_required": False,
         }
-        report_path = ROOT / ".dw" / "generation-blocked.json"
+        report_path = state_dir / "generation-blocked.json"
         report_path.parent.mkdir(parents=True, exist_ok=True)
         report_path.write_text(json.dumps(failure, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
         print("DW_GENERATION_BLOCKED=" + json.dumps(failure, ensure_ascii=False))
@@ -718,7 +724,7 @@ def main():
         stop("Patch denied: generated paths exceed the immutable pre-generation authorization set.")
     task_match = re.search(r"\[DW_TASK_ID=([a-zA-Z0-9_.-]+)\]", task)
     risk_text = (task + " " + " ".join(sorted(seen))).lower()
-    risk = "critical" if any(x in risk_text for x in ("credential", "secret", "private key", "authorization bypass", "privilege escalation")) else "high" if any(x in risk_text for x in ("auth", "security", "permission", "access control", "workflow", "deployment", "payment", "billing")) else "normal"
+    risk = "critical" if any(x in risk_text for x in ("credential", "secret", "private key", "authorization", "privilege escalation", "cryptograph", "crypto")) else "high" if any(x in risk_text for x in ("auth", "security", "permission", "access control", "identity", "session", "rbac", "policy", "workflow", "deployment", "payment", "billing")) else "normal"
     execution_task = DWTask(
         id=task_match.group(1) if task_match else "generated-task",
         title=summary,
