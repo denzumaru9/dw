@@ -10,6 +10,7 @@ from typing import Any
 
 from .memory_outbox import MemorySyncOutbox
 from .memory_sync_client import MemorySyncClient, SyncClientError
+from .memory_merge import MemoryEventMerger
 
 
 class MemorySync:
@@ -42,6 +43,7 @@ class MemorySync:
         if not callable(getattr(client, "sync_state", None)) or not callable(getattr(client, "upload_batch", None)) or not callable(getattr(client, "fetch_events", None)):
             raise TypeError("Sync client does not implement the required operations.")
         self.outbox = outbox
+        self.merger = MemoryEventMerger(outbox.memory)
         self.client = client
         self.installation_id = installation_id
         self.batch_size = batch_size
@@ -69,6 +71,7 @@ class MemorySync:
         cursor = self.outbox.download_cursor(self.installation_id)
         downloaded = 0
         more_downloads_available = False
+        quarantined = 0
         for page_number in range(self.max_download_pages):
             previous_cursor = cursor
             page = self.client.fetch_events(after=cursor, limit=self.page_size)
@@ -76,6 +79,36 @@ class MemorySync:
             next_cursor = page["next_cursor"]
             has_more = page["has_more"]
             if events:
+                merge_result = self.merger.merge_events(events)
+                quarantine_items = merge_result["quarantined"]
+                quarantined += len(quarantine_items)
+                if quarantine_items:
+                    quarantine_sequences = [
+                        item["server_sequence"]
+                        for item in quarantine_items
+                        if item["server_sequence"] is not None
+                    ]
+                    if not quarantine_sequences:
+                        more_downloads_available = True
+                        break
+                    first_quarantined_sequence = min(quarantine_sequences)
+                    valid_prefix = [
+                        item for item in events
+                        if item["server_sequence"] < first_quarantined_sequence
+                    ]
+                    if valid_prefix:
+                        prefix_cursor = valid_prefix[-1]["server_sequence"]
+                        applied = self.outbox.apply_download_batch(
+                            self.installation_id,
+                            valid_prefix,
+                            expected_cursor=cursor,
+                            new_cursor=prefix_cursor,
+                        )
+                        if applied:
+                            downloaded += len(valid_prefix)
+                        cursor = prefix_cursor
+                    more_downloads_available = True
+                    break
                 applied = self.outbox.apply_download_batch(
                     self.installation_id,
                     events,
@@ -99,4 +132,5 @@ class MemorySync:
             "downloaded": downloaded,
             "download_cursor": cursor,
             "more_downloads_available": more_downloads_available,
+            "quarantined": quarantined,
         }
