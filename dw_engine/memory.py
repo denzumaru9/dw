@@ -12,6 +12,7 @@ class EngineeringMemory:
     def append(self,kind:str,payload:dict)->str:
         if not kind or not isinstance(payload,dict): raise ValueError("Event requires kind and object payload.")
         with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             row=db.execute("SELECT event_hash FROM events ORDER BY seq DESC LIMIT 1").fetchone(); previous=row[0] if row else "0"*64
             ts=time.time(); body=json.dumps(payload,sort_keys=True,separators=(",",":"),ensure_ascii=False)
             digest=hashlib.sha256(f"{previous}\n{ts:.6f}\n{kind}\n{body}".encode()).hexdigest()
@@ -40,6 +41,8 @@ class EngineeringMemory:
             raise ValueError("Learning context bounds are invalid.")
         useful={"pipeline_repair_result","pipeline_repair_failed","workflow_validation_repair",
                 "workflow_generation_blocked","quality_gate"}
+        # Verify the complete chain before exposing historical data to model context.
+        self.verify()
         rows=[event for event in self.events(1000) if event["kind"] in useful][-limit:]
         lines=[]
         for event in rows:
