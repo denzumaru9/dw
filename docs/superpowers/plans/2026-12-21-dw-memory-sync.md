@@ -38,10 +38,10 @@
 - Create: `dw_engine/memory_sync_contracts.py`
 - Test: `tests/test_memory_sync_contracts.py`
 
-- [ ] Identify which existing journal records are eligible for synchronization; exclude secrets, private context not approved for sync, runtime state, and arbitrary file contents.
-- [ ] Write failing tests for canonical serialization, event IDs, sequence constraints, schema compatibility, and payload allowlisting.
-- [ ] Implement a versioned event envelope without changing existing local journal semantics.
-- [ ] Verify focused tests pass.
+- [x] Identify which existing journal records are eligible for synchronization; exclude secrets, private context not approved for sync, runtime state, and arbitrary file contents.
+- [x] Write failing tests for canonical serialization, event IDs, sequence constraints, schema compatibility, and payload allowlisting.
+- [x] Implement a versioned event envelope without changing existing local journal semantics.
+- [x] Verify focused tests pass.
 
 ### Task 2: Add transactional local outbox and remote cursor
 
@@ -50,11 +50,11 @@
 - Create: `dw_engine/memory_outbox.py`
 - Test: `tests/test_memory_outbox.py`
 
-- [ ] Test atomic local event + outbox insertion, stable retry identity, and cursor transaction boundaries.
-- [ ] Test crash/restart recovery with pending uploads.
-- [ ] Implement outbox and cursor storage in the existing SQLite database using bounded migrations.
-- [ ] Preserve WAL/FULL synchronous mode, file permissions, and hash-chain verification.
-- [ ] Verify tests pass.
+- [x] Test atomic local event + outbox insertion, stable retry identity, and cursor transaction boundaries.
+- [x] Test crash/restart recovery with pending uploads.
+- [x] Implement outbox and cursor storage in the existing SQLite database using bounded migrations.
+- [x] Preserve WAL/FULL synchronous mode, file permissions, and hash-chain verification.
+- [x] Verify tests pass.
 
 ### Task 3: Implement authenticated sync client
 
@@ -64,11 +64,11 @@
 - Test: `tests/test_memory_sync_client.py`
 - Test: `tests/test_memory_sync.py`
 
-- [ ] Test gateway TLS enforcement, auth failures, bounded retry, idempotent upload, pagination, and server cursor handling.
-- [ ] Test transient network failure leaves outbox intact and local reads/writes available.
-- [ ] Implement explicit endpoint configuration and a no-network default.
-- [ ] Ensure secrets are obtained from the operator's secure runtime configuration and never persisted in SQLite or logs.
-- [ ] Verify tests pass.
+- [x] Test gateway TLS enforcement, auth failures, bounded retry, idempotent upload, pagination, and server cursor handling.
+- [x] Test transient network failure leaves outbox intact and local reads/writes available.
+- [x] Implement explicit endpoint configuration and a no-network default.
+- [x] Ensure secrets are obtained from the operator's secure runtime configuration and never persisted in SQLite or logs.
+- [x] Verify tests pass.
 
 ### Task 4: Add deterministic merge and quarantine behavior
 
