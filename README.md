@@ -47,6 +47,16 @@ After securely configuring those values, invoke the network operation explicitly
 python -m dw_engine memory-sync run --db .dw/memory.sqlite
 ```
 
+### Owner-confirmed tombstone reconciliation
+
+If sync reports `tombstone_reconciliation_required`, inspect the exact server cutoff in the response. Reconciliation is a separate owner action and requires the exact cutoff value to be supplied; it first re-reads the authenticated server sync state and refuses a mismatch:
+
+```bash
+python -m dw_engine memory-sync reconcile-tombstone --confirm-cutoff 123 --db .dw/memory.sqlite
+```
+
+Replace `123` with the exact non-zero `tombstone_through_server_sequence` reported by the server. The command logically invalidates matching downloaded and uploaded sync records from active local downloaded-event queries and advances the local download cursor to the cutoff. It records a metadata-only append-only audit event. It does **not** physically erase the historical journal or event payloads. A newer server cutoff blocks sync again and requires a new exact owner confirmation. A server cutoff regression below the locally confirmed value fails closed.
+
 Credentials are never stored in SQLite, printed by status output, or written to logs. A missing/revoked credential, incompatible schema, integrity failure, or unresolved quarantine blocks the affected sync operation while local SQLite remains available. No hosted service or cloud resource is provisioned by these commands.
 
 ## Human Clarification

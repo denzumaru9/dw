@@ -32,6 +32,7 @@ def _read_only_memory_sync_status(
         "outbox_pending": 0,
         "outbox_uploaded": 0,
         "download_cursor": 0,
+        "tombstone_reconciled_through_server_sequence": 0,
         "quarantined": 0,
         "open_conflicts": 0,
     }
@@ -79,6 +80,13 @@ def _read_only_memory_sync_status(
                 ).fetchone()
                 if row:
                     result["download_cursor"] = row[0]
+            if "sync_tombstone_acknowledgements" in tables and installation_id:
+                row = db.execute(
+                    "SELECT through_server_sequence FROM sync_tombstone_acknowledgements WHERE installation_id=?",
+                    (installation_id,),
+                ).fetchone()
+                if row:
+                    result["tombstone_reconciled_through_server_sequence"] = row[0]
             if "sync_quarantine" in tables:
                 result["quarantined"] = db.execute(
                     "SELECT COUNT(*) FROM sync_quarantine"
@@ -131,6 +139,11 @@ def main(argv=None, *, client_factory=MemorySyncClient):
     sync_run.add_argument("--page-size", type=int, default=50)
     sync_run.add_argument("--max-download-pages", type=int, default=10)
 
+    sync_reconcile = sync_sub.add_parser("reconcile-tombstone")
+    sync_reconcile.add_argument("--db", type=Path, default=Path(".dw/memory.sqlite"))
+    sync_reconcile.add_argument("--installation-id", default=None)
+    sync_reconcile.add_argument("--confirm-cutoff", type=int, required=True)
+
     args = parser.parse_args(argv)
 
     if args.command == "memory-sync":
@@ -141,6 +154,50 @@ def main(argv=None, *, client_factory=MemorySyncClient):
             result = _read_only_memory_sync_status(args.db, installation_id, configured)
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0
+
+        if args.memory_sync_command == "reconcile-tombstone":
+            missing = [
+                name for name, value in (
+                    ("DW_MEMORY_GATEWAY_URL", endpoint),
+                    ("DW_MEMORY_INSTALLATION_TOKEN", token),
+                    ("DW_MEMORY_INSTALLATION_ID", installation_id),
+                ) if not value
+            ]
+            if missing:
+                print(json.dumps({"error": "missing_sync_configuration", "required": missing}))
+                return 2
+            if args.confirm_cutoff < 1:
+                print(json.dumps({"error": "invalid_tombstone_confirmation"}))
+                return 2
+            try:
+                client = client_factory(endpoint, token)
+                state = client.sync_state()
+                server_cutoff = state["tombstone_through_server_sequence"]
+                if server_cutoff != args.confirm_cutoff:
+                    print(json.dumps({
+                        "error": "tombstone_confirmation_mismatch",
+                        "server_cutoff": server_cutoff,
+                        "confirmed_cutoff": args.confirm_cutoff,
+                    }, indent=2))
+                    return 2
+                memory = EngineeringMemory(args.db)
+                outbox = MemorySyncOutbox(memory)
+                result = outbox.reconcile_tombstone(
+                    installation_id, through_server_sequence=server_cutoff
+                )
+                print(json.dumps({
+                    "ok": True,
+                    "reconciliation": result,
+                    "history_physically_deleted": False,
+                    "note": "Tombstoned sync events are excluded from active downloaded events; append-only audit history is retained.",
+                }, indent=2, ensure_ascii=False))
+                return 0
+            except SyncHTTPError as exc:
+                print(json.dumps({"error": "memory_sync_failed", "status_code": exc.status_code}))
+                return 2
+            except (SyncClientError, MemoryIntegrityError, OutboxConflictError, ValueError, OSError, sqlite3.Error) as exc:
+                print(json.dumps({"error": "memory_sync_failed", "reason": type(exc).__name__}))
+                return 2
 
         if args.dry_run:
             result = _read_only_memory_sync_status(args.db, installation_id, configured)

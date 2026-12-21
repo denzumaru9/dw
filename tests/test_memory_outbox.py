@@ -159,6 +159,40 @@ class TransactionalMemoryOutboxTests(unittest.TestCase):
         self.assertEqual(0, self.outbox.download_cursor("install-01"))
         self.assertEqual(0, self.memory.verify())
 
+    def test_owner_tombstone_reconciliation_hides_affected_events_and_advances_cursor(self):
+        self.outbox.enqueue(self.event)
+        self.outbox.mark_uploaded(self.event["event_id"], server_sequence=4)
+        remote = create_event_envelope(
+            event_id="00000000-0000-4000-8000-000000000091",
+            installation_id="install-remote",
+            local_sequence=1,
+            event_type="engineering_task",
+            payload={"task_id": "task-91", "status": "completed"},
+        )
+        self.outbox.apply_download_batch(
+            "install-01", [{"server_sequence": 3, "envelope": remote}],
+            expected_cursor=0, new_cursor=3,
+        )
+        self.assertEqual(1, len(self.outbox.active_downloaded_events("install-01")))
+        result = self.outbox.reconcile_tombstone("install-01", through_server_sequence=4)
+        self.assertEqual(4, result["through_server_sequence"])
+        self.assertEqual(1, result["tombstoned_inbox"])
+        self.assertEqual(1, result["tombstoned_outbox"])
+        self.assertEqual(4, self.outbox.download_cursor("install-01"))
+        self.assertEqual(4, self.outbox.reconciled_tombstone_cutoff("install-01"))
+        self.assertEqual([], self.outbox.active_downloaded_events("install-01"))
+        # Logical invalidation does not erase the append-only audit journal.
+        self.assertEqual(3, self.memory.verify())
+        self.assertEqual({"pending": 0, "uploaded": 1}, self.outbox.status())
+
+    def test_tombstone_reconciliation_is_idempotent_and_cannot_regress(self):
+        first = self.outbox.reconcile_tombstone("install-01", through_server_sequence=5)
+        again = self.outbox.reconcile_tombstone("install-01", through_server_sequence=5)
+        self.assertEqual(first, again)
+        with self.assertRaises(OutboxConflictError):
+            self.outbox.reconcile_tombstone("install-01", through_server_sequence=4)
+        self.assertEqual(5, self.outbox.reconciled_tombstone_cutoff("install-01"))
+
     def test_integrity_failure_blocks_pending_upload_and_acknowledgement(self):
         self.outbox.enqueue(self.event)
         with sqlite3.connect(self.path) as db:

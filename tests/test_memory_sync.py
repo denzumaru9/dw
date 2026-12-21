@@ -43,8 +43,15 @@ class FakeSyncClient:
     def fetch_events(self, *, after, limit):
         self.fetch_calls += 1
         if not self.pages:
-            return {"events": [], "next_cursor": after, "has_more": False}
-        return self.pages.pop(0)
+            return {
+                "events": [],
+                "next_cursor": after,
+                "has_more": False,
+                "tombstone_through_server_sequence": self.tombstone_cutoff,
+            }
+        page = self.pages.pop(0)
+        page.setdefault("tombstone_through_server_sequence", self.tombstone_cutoff)
+        return page
 
 
 class MemorySyncOrchestrationTests(unittest.TestCase):
@@ -99,6 +106,44 @@ class MemorySyncOrchestrationTests(unittest.TestCase):
         self.assertEqual([], client.uploaded_batches)
         self.assertEqual(0, client.fetch_calls)
         self.assertEqual({"pending": 2, "uploaded": 0}, self.outbox.status())
+
+    def test_sync_resumes_only_after_owner_confirms_exact_tombstone_cutoff(self):
+        client = FakeSyncClient(tombstone_cutoff=7)
+        blocked = MemorySync(self.outbox, client, installation_id="install-01").run_once()
+        self.assertTrue(blocked["tombstone_reconciliation_required"])
+        self.assertEqual([], client.uploaded_batches)
+        self.outbox.reconcile_tombstone("install-01", through_server_sequence=7)
+        resumed = MemorySync(self.outbox, client, installation_id="install-01").run_once()
+        self.assertFalse(resumed["tombstone_reconciliation_required"])
+        self.assertEqual(1, resumed["uploaded"])
+        self.assertEqual(7, resumed["download_cursor"])
+
+    def test_sync_rechecks_tombstone_cutoff_on_each_download_page(self):
+        remote = create_event_envelope(
+            event_id="00000000-0000-4000-8000-000000000059",
+            installation_id="install-remote",
+            local_sequence=1,
+            event_type="engineering_task",
+            payload={"task_id": "task-59", "status": "completed"},
+        )
+        client = FakeSyncClient(pages=[{
+            "events": [{"server_sequence": 8, "envelope": remote}],
+            "next_cursor": 8,
+            "has_more": False,
+            "tombstone_through_server_sequence": 8,
+        }], tombstone_cutoff=0)
+        result = MemorySync(self.outbox, client, installation_id="install-01").run_once()
+        self.assertTrue(result["tombstone_reconciliation_required"])
+        self.assertEqual(8, result["tombstone_through_server_sequence"])
+        self.assertEqual(0, result["download_cursor"])
+        self.assertEqual([], self.outbox.active_downloaded_events("install-01"))
+
+    def test_sync_fails_closed_if_hosted_tombstone_cutoff_regresses(self):
+        self.outbox.reconcile_tombstone("install-01", through_server_sequence=8)
+        client = FakeSyncClient(tombstone_cutoff=7)
+        with self.assertRaises(SyncClientError):
+            MemorySync(self.outbox, client, installation_id="install-01").run_once()
+        self.assertEqual([], client.uploaded_batches)
 
     def test_run_once_is_explicit_uploads_and_applies_download_pages(self):
         remote_events = [
