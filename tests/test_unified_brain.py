@@ -116,6 +116,31 @@ class BrainGovernanceTests(unittest.TestCase):
         engine.accept("a", [EvidenceRecord("test-pass", "ci://run/1", "a" * 64, "ci")])
         self.assertEqual(engine.ready()[0].objective.id, "b")
 
+    def test_capability_health_reports_unbound_handlers(self):
+        registry = CapabilityRegistry()
+        registry.register(CapabilityDescriptor("sample", "test", ("one", "two")))
+        orchestrator = CapabilityOrchestrator(registry, AuthorityPolicy("dw/repo"))
+        self.assertFalse(orchestrator.health_report()[0]["healthy"])
+        orchestrator.bind("sample", "one", lambda: "ok")
+        health = orchestrator.health_report()[0]
+        self.assertTrue(health["healthy"])
+        self.assertEqual(health["unbound_operations"], ["two"])
+
+    def test_objective_task_links_are_planned_only_when_active(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "target"
+            root.mkdir()
+            (root / "README.md").write_text("# fixture\\n", encoding="utf-8")
+            runtime = Runtime(RuntimeConfig(root, Path(tmp) / "memory.sqlite3"))
+            brain = UnifiedBrain(runtime)
+            brain.add_objectives([Objective("mission", "Mission", task_ids=("second", "first"))])
+            tasks = [Task("second", "Second", depends_on=("first",)), Task("first", "First")]
+            with self.assertRaises(ValueError):
+                brain.plan_objective_tasks("mission", tasks)
+            brain.activate_objective("mission")
+            planned = brain.plan_objective_tasks("mission", tasks)
+            self.assertEqual([item.id for item in planned], ["first", "second"])
+
     def test_orchestrator_requires_binding_and_policy(self):
         registry = CapabilityRegistry()
         registry.register(CapabilityDescriptor("calc", "test", ("sum",)))
