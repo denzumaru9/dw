@@ -1,14 +1,14 @@
-"""DW Unified Brain: a meta-control plane over specialist capabilities."""
+"""DW Unified Brain control-plane public API."""
 from .contracts import BrainDecision, BrainStatus, CapabilityDescriptor, DecisionAction, Objective
 from .controller import UnifiedBrain
+from .governance import AuthorityPolicy
+from .objectives import ObjectiveEngine, ObjectiveRecord, ObjectiveState
+from .orchestration import CapabilityOrchestrator, CapabilityResult
 from .registry import CapabilityRegistry
 
 __all__ = [
-    "BrainDecision",
-    "BrainStatus",
-    "CapabilityDescriptor",
-    "DecisionAction",
-    "Objective",
-    "CapabilityRegistry",
-    "UnifiedBrain",
+    "BrainDecision", "BrainStatus", "CapabilityDescriptor", "DecisionAction",
+    "Objective", "UnifiedBrain", "AuthorityPolicy", "ObjectiveEngine",
+    "ObjectiveRecord", "ObjectiveState", "CapabilityOrchestrator",
+    "CapabilityResult", "CapabilityRegistry",
 ]
