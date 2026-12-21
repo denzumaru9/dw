@@ -1,0 +1,74 @@
+# DW Unified Brain — Control-Plane Architecture
+
+Status: initial implementation specification  
+Baseline: `main` at `f6865434d42ace421829b2c76c3d496ddbf37c0e`
+
+## Architectural distinction
+
+DW Unified Brain is **not another reasoning model or Smart Intelligence Core**. It is the meta-control plane responsible for governing the mission, global operational state, capability selection, resource policy, execution lifecycle, evidence, and continuity of DW.
+
+Reasoning, code generation, repository analysis, validation, review, recovery, and memory remain specialized capabilities. The Brain coordinates them through explicit contracts; it does not reimplement their intelligence internally.
+
+## Logical layers
+
+1. **Creator Authority & System Charter** — immutable operating boundaries, owner decisions, repository identity, and prohibited actions.
+2. **Mission & Objective Control** — mission definitions, measurable outcomes, acceptance requirements, and lifecycle status.
+3. **Global State Awareness** — repository state, active work, dependencies, capability availability, resource state, checkpoints, and blockers.
+4. **Strategic Control** — prioritization, scheduling, dependency resolution, risk evaluation, and selection of the next permitted action.
+5. **Capability Orchestration** — discovers and invokes specialist adapters such as reasoning, repository intelligence, coding, validation, review, recovery, and memory.
+6. **Operational Governance** — authorization checks, isolation, budget limits, path boundaries, approval gates, and stop conditions.
+7. **Evidence & Assurance** — independent validation, review provenance, acceptance decisions, and auditable evidence.
+8. **Continuity & Evolution** — checkpointing, recovery after interruption, performance measurement, and evidence-based improvement proposals.
+
+## Control loop
+
+`Observe → Reconcile State → Select Objective → Decide → Authorize → Delegate → Verify → Accept/Block → Checkpoint → Continue`
+
+The loop may continue automatically only when the next action is within existing authority and all required evidence is available. Missing authority or ambiguous requirements produce `NEEDS_OWNER`; failed evidence produces `BLOCKED`.
+
+## Existing DW capabilities to orchestrate
+
+- `Runtime`: current composition root and deterministic subsystem facade.
+- `workflow`: current workflow coordination and specialist adapters.
+- `runner`: isolated external-repository worktree and patch artifact lifecycle.
+- `pipeline`: validation, quality, and independent-review gates.
+- `roadmap_dispatcher`: roadmap task selection.
+- `dw_context_engine`: context and source understanding.
+- `gemini_runner` / `llm_provider`: code-generation and inference adapters.
+- `independent_reviewer`: separate review capability.
+- `memory`: append-only engineering journal and verified retrieval.
+- `autonomy` / `execution`: state transitions and execution boundaries.
+- `recovery_agent` / `recovery`: bounded recovery decisions.
+
+These are adapters/capabilities, not competing brains. The first integration milestone must avoid duplicating their internal behavior.
+
+## Initial package boundary
+
+`dw_engine/brain/` owns:
+- Brain-level objective and decision contracts.
+- A capability registry describing what each specialist can do.
+- A controller that coordinates observation, planning, quality assessment, recovery, and state transitions through the existing Runtime.
+- No direct model implementation, patch writer, GitHub writer, deployment client, or secret reader.
+
+## Non-negotiable constraints
+
+- DW worker execution must never target DW's own repository.
+- This external owner-authorized engineering change is not permission for DW's worker to self-modify.
+- No merge, deployment, paid resource, credential access, or production data mutation is included.
+- High/critical-risk operations remain blocked in the worker.
+- The repository remains public during development.
+- Budget remains Rp0/USD0.
+- Memory remains evidence storage/retrieval; do not claim model training or automatic weight updates.
+- No capability/benchmark test is run unless separately authorized; routine CI and focused unit tests for this implementation are allowed.
+
+## Delivery strategy
+
+1. Establish Brain contracts, capability registry, and controller facade.
+2. Connect mission/objective and global-state reconciliation to roadmap dispatch.
+3. Add policy-aware scheduling and continuation.
+4. Integrate specialist adapters behind one orchestration boundary.
+5. Unify evidence, acceptance, checkpoint, and recovery.
+6. Add operational monitoring and measured evolution proposals.
+7. Prove a full isolated lifecycle before enabling unattended operation.
+
+The roadmap file remains unchanged until the owner explicitly accepts a new phase plan.
