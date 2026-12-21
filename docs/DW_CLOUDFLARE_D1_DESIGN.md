@@ -38,7 +38,9 @@ Keep the local append-only journal, outbox, tombstone reconciliation tables, and
 
 ## Backup and recovery
 
-Do not enable R2 or a paid backup provider. Verify whether D1 Time Travel/export capabilities are included in the confirmed Free plan and define an owner-controlled export schedule that does not expose dumps publicly. If recovery requirements cannot be met at Rp0, hosted memory remains non-production and local SQLite remains authoritative. Restore must target a separate DW-only D1 database, verify migration checksums and event hash chains, and never erase local data.
+Cloudflare D1 Time Travel is always enabled and, on Workers Free, supports point-in-time restore for the previous 7 days with no additional charge. It is sufficient for short-window operational recovery only if the owner accepts a 7-day retention window. It is not an independent off-provider backup. Restoring is destructive and overwrites the D1 database in place; preserve the previous bookmark, stop sync traffic, confirm the target database identity, and keep local SQLite intact before any restore. Verify the created database uses D1's production storage backend, because legacy alpha databases do not support the same Time Travel API.
+
+Do not enable R2, Workflows, or a paid backup provider. D1 exports may be used only as an owner-initiated encrypted/offline export if a safe private destination is available; do not store dumps in this public repository or public CI artifacts. The current workflow does not yet provide independent long-term encrypted backup. If the owner requires retention beyond 7 days or an independent backup, hosted memory remains non-production until a genuinely zero-cost private destination and restore procedure are approved. Local SQLite remains authoritative and must never be erased by a hosted restore.
 
 ## Cost gate and provisioning
 
