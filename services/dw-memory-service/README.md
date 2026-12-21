@@ -1,0 +1,24 @@
+# DW Memory Service
+
+Dedicated PostgreSQL-backed API for DW hosted memory. This package is isolated from ENCEP and has no repository, shell, deployment, or self-modification permissions.
+
+## Local schema checks
+
+Requires Python 3.12+ and an isolated PostgreSQL 16 database.
+
+```bash
+python -m pip install -r requirements.txt
+export DATABASE_URL="postgresql://dw_test:dw_test_password@localhost:5432/dw_memory_test"
+python -m unittest discover -s tests -v
+```
+
+The migration runner applies versioned SQL once and records SHA-256 checksums. Editing an already-applied migration is rejected; add a new numbered migration instead.
+
+## Runtime configuration (later task)
+
+- `DATABASE_URL`: private Railway PostgreSQL connection string.
+- `DW_GATEWAY_HMAC_KEYS`: JSON object mapping gateway key IDs to raw HMAC secrets. Keep current and previous key IDs during a controlled rotation window.
+- `DW_MEMORY_ENCRYPTION_KEYS`: JSON object mapping encryption key IDs to base64-encoded 32-byte AES-256-GCM keys.
+- `DW_MEMORY_ENCRYPTION_ACTIVE_KEY_ID`: key ID used for new event/snapshot encryption.
+
+No production credentials, database, Railway project, or deployment are created by this repository change. Migrations are explicit and are not automatically run by application startup.
