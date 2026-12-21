@@ -129,6 +129,7 @@ class MemorySyncClientTests(unittest.TestCase):
             "next_cursor": 0,
             "has_more": False,
             "tombstone_through_server_sequence": 0,
+            "tombstone_through_server_sequence": 0,
         }))
         self.client.fetch_events(after=0)
         self.assertIn("limit=50", self.calls[0][1])
