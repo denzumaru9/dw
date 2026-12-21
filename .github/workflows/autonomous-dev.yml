@@ -45,114 +45,16 @@ jobs:
   autonomous:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 5
     permissions:
-      contents: write
-      pull-requests: write
-      checks: read
-      statuses: read
+      contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: main
-          fetch-depth: 0
           persist-credentials: false
-      - name: Enforce standalone repository identity
-        env:
-          EXPECTED_REPOSITORY: denzumaru9/dw
+      - name: Explain safe external-target execution boundary
         run: |
-          set -euo pipefail
-          test "$GITHUB_REPOSITORY" = "$EXPECTED_REPOSITORY"
-      - name: Avoid duplicate worker proposals
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          count="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --base main --json number --jq 'length')"
-          if [ "$count" -gt 0 ]; then
-            echo "SKIP_WORKER=true" >> "$GITHUB_ENV"
-            echo "An existing DW worker PR is awaiting validation/review."
-          else
-            echo "SKIP_WORKER=false" >> "$GITHUB_ENV"
-          fi
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        if: env.SKIP_WORKER != 'true'
-        with:
-          python-version: "3.11"
-      - name: Runtime repository preflight
-        if: env.SKIP_WORKER != 'true'
-        run: python -m dw_engine.workflow preflight --root . --memory .dw/engineering-memory.sqlite
-      - name: Select next DW roadmap task
-        if: env.SKIP_WORKER != 'true'
-        id: task
-        env:
-          REQUESTED_TASK: ${{ inputs.task }}
-        run: |
-          set -euo pipefail
-          if [ -n "$REQUESTED_TASK" ]; then
-            {
-              echo "task<<DW_TASK_EOF"
-              echo "$REQUESTED_TASK"
-              echo "DW_TASK_EOF"
-            } >> "$GITHUB_OUTPUT"
-          else
-            python -m dw_engine.workflow dispatch --github-output "$GITHUB_OUTPUT" | tee dw-dispatch.json
-            status="$(python -c 'import json; print(json.load(open("dw-dispatch.json"))["status"])')"
-            if [ "$status" != "task_assigned" ] && [ "$status" != "phase_acceptance_audit" ]; then
-              echo "DW has no runnable task: $status"
-              exit 0
-            fi
-          fi
-      - name: Provision isolated local model runtime
-        if: env.SKIP_WORKER != 'true' && steps.task.outputs.task != ''
-        timeout-minutes: 25
-        run: |
-          set -euo pipefail
-          curl --fail --silent --show-error --location https://ollama.com/install.sh --output /tmp/ollama-install.sh
-          sudo sh /tmp/ollama-install.sh
-          sudo systemctl stop ollama.service >/dev/null 2>&1 || true
-          pkill -x ollama >/dev/null 2>&1 || true
-          (OLLAMA_HOST=127.0.0.1:11434 OLLAMA_CONTEXT_LENGTH=6144 OLLAMA_NUM_PARALLEL=1 OLLAMA_NO_CLOUD=1 ollama serve >/tmp/dw-ollama.log 2>&1 &)
-          for attempt in $(seq 1 60); do
-            curl --fail --silent http://127.0.0.1:11434/api/version >/dev/null && break
-            sleep 2
-          done
-          curl --fail --silent http://127.0.0.1:11434/api/version >/dev/null
-          ollama pull qwen2.5-coder:1.5b
-          ollama pull qwen2.5:1.5b
-          {
-            echo "DW_LOCAL_MODEL_URL=http://127.0.0.1:11434/v1/chat/completions"
-            echo "DW_LOCAL_MODEL=qwen2.5-coder:1.5b"
-            echo "DW_REVIEW_LOCAL_MODEL=qwen2.5:1.5b"
-            echo "DW_LOCAL_TIMEOUT_SECONDS=300"
-            echo "DW_MAX_OUTPUT_TOKENS=1000"
-          } >> "$GITHUB_ENV"
-      - name: Generate bounded DW patch
-        if: env.SKIP_WORKER != 'true' && steps.task.outputs.task != ''
-        env:
-          USER_TASK: ${{ steps.task.outputs.task }}
-        run: python -m dw_engine.workflow generate
-      - name: Create one reviewable DW pull request
-        if: env.SKIP_WORKER != 'true' && steps.task.outputs.task != '' && success()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TASK_ID: ${{ steps.task.outputs.task_id }}
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          branch="dw/worker-$GITHUB_RUN_ID"
-          git switch --create "$branch"
-          git add -u
-          staged_files="$(git diff --cached --name-only)"
-          if printf '%s\n' "$staged_files" | grep -E '(^|/)\.dw/|\.sqlite(-wal|-shm)?$|\.db(-wal|-shm)?$'; then
-            echo "Refusing to stage DW runtime memory or SQLite artifacts." >&2
-            exit 1
-          fi
-          if git diff --cached --quiet; then
-            echo "No implementation changes were generated."
-            exit 0
-          fi
-          git commit -m "feat(dw): implement bounded standalone engineering task"
-          git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$branch"
-          python -m dw_engine.github_cli --repository "$GITHUB_REPOSITORY" --head "$branch" --base main --title "DW: standalone engineering task" --body "## DW autonomous proposal. Task: $TASK_ID. Generated and validated within DW only; merge requires exact-head checks and independent review."
+          echo "DW autonomous patch generation is disabled inside the DW engine repository."
+          echo "Select an existing external checkout explicitly with the local workflow CLI --root option."
+          echo "No unpinned model installer or model download is executed by this hosted workflow."
+          echo "High/critical-risk changes and all DW self-modification remain blocked."
