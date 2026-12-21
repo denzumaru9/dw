@@ -64,6 +64,8 @@ def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
     runtime.memory.append("workflow_task_dispatch",{"status":result.get("status"),"task_id":result.get("task_id"),"phase":result.get("phase")})
     phase=result.get("phase")
     runtime.record_development("task_dispatched",{"status":str(result.get("status") or "unknown"),"task_id":str(result.get("task_id") or "")[:100],"phase":phase if isinstance(phase,(int,str)) else -1})
+    from .terminal import notify_owner
+    notify_owner(f"DW task dispatch: status={result.get('status')}; task_id={str(result.get('task_id') or '')[:100]}; phase={phase}.")
     if github_output: write_github_output(github_output,result)
     return result
 
@@ -110,12 +112,16 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
     assessment=pipeline.assess_worktree(reviewer=independent_review)
     if assessment.get("state")!="accepted":
         runtime.memory.append("workflow_generation_blocked",assessment)
+        from .terminal import notify_owner
+        notify_owner("DW generation blocked by validation/review gates: "+str(assessment.get("reason","unknown"))[:500])
         raise RuntimeError("Unified EngineeringPipeline blocked generated changes: "+str(assessment.get("reason","unknown")))
     runtime.memory.append("workflow_generation_accepted",{
         "changed_paths":assessment["changed_paths"],"diff_sha256":assessment["diff_sha256"],
         "quality_passed":True,"reviewed_paths":assessment["reviewed_paths"],
     })
     runtime.record_development("generation_accepted",{"files":assessment["changed_paths"],"status":"accepted"})
+    from .terminal import notify_owner
+    notify_owner("DW external-target generation accepted after validation and independent review. Changed paths: "+", ".join(assessment["changed_paths"][:20]))
     return {"status":"generated","changed_paths":assessment["changed_paths"],
             "diff_sha256":assessment["diff_sha256"],"quality":assessment["quality"],
             "reviewed_paths":assessment["reviewed_paths"],"pipeline":"unified"}
