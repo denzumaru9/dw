@@ -72,3 +72,21 @@ These are adapters/capabilities, not competing brains. The first integration mil
 7. Prove a full isolated lifecycle before enabling unattended operation.
 
 The roadmap file remains unchanged until the owner explicitly accepts a new phase plan.
+
+
+## Integrated implementation status (2026-12-22)
+
+Implemented in the current control-plane PR:
+- Configurable fail-closed policy for zero budget, high/critical risk, worker self-modification, secret access, merge, deployment, and explicit external repository targets.
+- Objective DAG validation, deterministic readiness, explicit activation, evidence-gated acceptance, and checkpoint serialization/restoration.
+- Capability handler binding and policy-gated invocation; metadata registration alone cannot execute code.
+- Verified journal reconciliation for task states and bounded, hash-chain-protected local checkpoints.
+- UnifiedBrain status/error handling, decision journaling, objective selection, and lifecycle coordination.
+
+Important limits:
+- The policy is a local deterministic policy object, not cryptographic creator authentication or an identity provider.
+- Reconciliation only knows task lifecycle events represented in the current journal; it is not live telemetry for every process, resource, or specialist.
+- Checkpoints are local SQLite journal records; they do not provide cross-host or ephemeral-runner continuity by themselves.
+- The adapter registry invokes only explicitly bound in-process handlers; it does not yet integrate every existing specialist module automatically.
+- There is no unattended autonomous loop, no external target worker execution in this change, and no merge/deployment authority.
+- Unattended operation must remain disabled until an isolated end-to-end lifecycle, interruption recovery, independent review, and policy bypass tests are proven.
