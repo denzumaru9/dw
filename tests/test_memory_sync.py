@@ -10,10 +10,11 @@ from dw_engine.memory_sync import MemorySync
 
 
 class FakeSyncClient:
-    def __init__(self, pages=None, *, upload_error=None, schema_version=CURRENT_SCHEMA_VERSION):
+    def __init__(self, pages=None, *, upload_error=None, schema_version=CURRENT_SCHEMA_VERSION, tombstone_cutoff=0):
         self.pages = list(pages or [])
         self.upload_error = upload_error
         self.schema_version = schema_version
+        self.tombstone_cutoff = tombstone_cutoff
         self.uploaded_batches = []
         self.fetch_calls = 0
         self.state_calls = 0
@@ -22,7 +23,7 @@ class FakeSyncClient:
         self.state_calls += 1
         if self.schema_version != CURRENT_SCHEMA_VERSION:
             raise SyncClientError("Unsupported schema.")
-        return {"schema_version": self.schema_version}
+        return {"schema_version": self.schema_version, "tombstone_through_server_sequence": self.tombstone_cutoff}
 
     def upload_batch(self, events):
         self.uploaded_batches.append(events)
@@ -74,6 +75,17 @@ class MemorySyncOrchestrationTests(unittest.TestCase):
         self.assertEqual(50, sync.page_size)
         with self.assertRaises(ValueError):
             MemorySync(self.outbox, client, installation_id="install-01", page_size=51)
+
+    def test_tombstone_cutoff_blocks_upload_and_download_until_reconciled(self):
+        client = FakeSyncClient(tombstone_cutoff=12)
+        sync = MemorySync(self.outbox, client, installation_id="install-01")
+        result = sync.run_once()
+        self.assertTrue(result["tombstone_reconciliation_required"])
+        self.assertEqual(12, result["tombstone_through_server_sequence"])
+        self.assertEqual(0, result["download_cursor"])
+        self.assertEqual([], client.uploaded_batches)
+        self.assertEqual(0, client.fetch_calls)
+        self.assertEqual({"pending": 2, "uploaded": 0}, self.outbox.status())
 
     def test_run_once_is_explicit_uploads_and_applies_download_pages(self):
         remote_events = [
