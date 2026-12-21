@@ -28,6 +28,28 @@ class EngineeringPipeline:
     """Runs a bounded local task and prepares a PR proposal; never merges or deploys."""
     def __init__(self,repository:Path,memory:EngineeringMemory):
         self.repository=repository.resolve(strict=True); self.memory=memory
+    def _snapshot_paths(self, paths:list[str])->dict[str,bytes|None]:
+        """Capture exact pre-repair bytes to support bounded rollback."""
+        snapshot={}
+        for name in paths:
+            target=(self.repository/name).resolve()
+            if self.repository not in target.parents or (self.repository/name).is_symlink():
+                raise ValueError(f"Unsafe repair snapshot path: {name}")
+            snapshot[name]=target.read_bytes() if target.is_file() else None
+        return snapshot
+
+    def _restore_snapshot(self,snapshot:dict[str,bytes|None])->None:
+        """Restore only explicitly snapshotted paths; never touch unrelated files."""
+        for name,content in snapshot.items():
+            target=(self.repository/name).resolve()
+            if self.repository not in target.parents or (self.repository/name).is_symlink():
+                raise ValueError(f"Unsafe repair rollback path: {name}")
+            if content is None:
+                if target.exists(): target.unlink()
+            else:
+                target.parent.mkdir(parents=True,exist_ok=True)
+                target.write_bytes(content)
+
     def run(self,*,task:Task,patches:list[FilePatch],validation_commands:list[ValidationCommand],reviewer:Callable[[list[str]],ReviewResult],head_branch:str,base_sha:str,required_checks:list[str],task_authorized:bool=False,high_risk_authorized:bool=False,repairer:Callable[[list[str],dict,dict,int],list[FilePatch]]|None=None,max_repair_attempts:int=2)->PipelineResult:
         if not 0 <= max_repair_attempts <= 2:
             raise ValueError("max_repair_attempts must be between 0 and 2.")
@@ -64,6 +86,7 @@ class EngineeringPipeline:
                 "failed_checks":[{"name":item["name"],"returncode":item.get("returncode")} for item in validation.get("checks",[]) if not item.get("passed")],
                 "quality_findings":[{"path":item.get("path"),"rule":item.get("rule"),"severity":item.get("severity")} for item in quality.get("findings",[])],
             })
+            snapshot=self._snapshot_paths(list(paths))
             try:
                 repair_patches=repairer(list(paths),validation,quality,repair_attempt)
                 if not isinstance(repair_patches,list) or not repair_patches:
@@ -82,9 +105,18 @@ class EngineeringPipeline:
                     "failed_checks":[item.get("name") for item in validation.get("checks",[]) if not item.get("passed")],
                     "quality_rules":[item.get("rule") for item in quality.get("findings",[])],
                 })
+                if not validation["passed"] or not quality["passed"]:
+                    self._restore_snapshot(snapshot)
+                    self.memory.append("pipeline_repair_rolled_back",{
+                        "task_id":task.id,"attempt":repair_attempt,"reason":"repair did not satisfy validation/quality",
+                        "restored_paths":sorted(snapshot),
+                    })
+                    break
             except Exception as exc:
+                self._restore_snapshot(snapshot)
                 self.memory.append("pipeline_repair_failed",{
                     "task_id":task.id,"attempt":repair_attempt,"error":str(exc)[:1200],
+                    "rolled_back_paths":sorted(snapshot),
                 })
                 break
         if not validation["passed"] or not quality["passed"]:
