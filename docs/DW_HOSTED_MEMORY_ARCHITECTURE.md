@@ -1,7 +1,7 @@
 # DW Hosted Memory Architecture
 
 **Current target:** Cloudflare Workers + D1.  
-**Status:** migration implementation in progress; not production-ready.  
+**Status:** implementation and routine CI validation complete in PR #19; not provisioned or production-ready.  
 **Cost ceiling:** Rp0 / USD 0.  
 **Detailed design:** [DW_CLOUDFLARE_D1_DESIGN.md](DW_CLOUDFLARE_D1_DESIGN.md).
 
@@ -16,7 +16,7 @@ Target deployment consists of:
 - per-installation HTTPS credentials and HMAC request signatures;
 - AES-256-GCM encryption keys stored only as Worker secrets.
 
-The previous FastAPI/PostgreSQL service is retained as a migration reference until the D1 implementation passes CI, security review, backup review, and owner acceptance. Railway and PostgreSQL are no longer the target deployment.
+The previous FastAPI/PostgreSQL service is retained as a migration reference. Railway and PostgreSQL are no longer the target deployment. The D1 Worker and local client are implemented and routine CI/security review has passed; backup acceptance, billing verification, provisioning, and operational acceptance remain blocked.
 
 ## API contract
 
@@ -59,23 +59,25 @@ The local SQLite client retains:
 
 ## Backup and recovery
 
-D1 Free provides 7-day point-in-time Time Travel recovery at no additional charge. This is same-provider recovery, not an independent off-provider backup. Restore overwrites the D1 database in place and requires a separate owner approval, a preserved restore bookmark, stopped sync traffic, verified database identity, and intact local SQLite.
+D1 Free provides 7-day point-in-time Time Travel recovery. This is same-provider recovery, not an independent off-provider backup. Restore overwrites the D1 database in place and requires a separate owner approval, a preserved restore bookmark, stopped sync traffic, verified database identity, and intact local SQLite.
 
 Do not enable R2, Workflows, or paid backup services. Independent encrypted backups or retention beyond 7 days require an approved private Rp0 destination. If 7 days is insufficient, hosted memory must remain non-production.
 
 ## Cost and resource isolation
 
-Workers Free has a 100,000 requests/day limit. D1 Free has 5 GB total storage, 5 million rows read/day, and 100,000 rows written/day. Free quota exhaustion blocks further use until reset. Workers Paid has a USD 5 monthly minimum. No paid plan, add-on, or automatic upgrade is permitted.
+Workers Free has 100,000 requests/day and 10 ms CPU per request. D1 Free has a 500 MB maximum per database, 5 GB total account storage, 5 million rows read/day, 100,000 rows written/day, and 10 databases per account. Daily quota exhaustion blocks queries until reset; storage exhaustion blocks new writes/schema changes. Append-only history has no automatic physical compaction, so the 500 MB per-database cap is a material capacity risk. Workers Paid has a USD 5 monthly minimum. No paid plan, add-on, or automatic upgrade is permitted. The Rate Limiting API is approximate and location-local, not a strict global quota; DW keys it by installation identity rather than IP.
 
 The connected Cloudflare authorization currently lacks Billing Read, so the actual account plan and billing state cannot be verified. No D1/Worker provisioning, production secret write, deployment, or traffic switch may occur until the owner can verify that the account is Free and the cost remains zero.
 
-The Cloudflare account currently contains the ENCEP Workers encep and encep-auth-staging. They remain untouched. DW resources must be created and verified separately before those two ENCEP Workers can be considered for deletion.
+The Cloudflare account currently contains the ENCEP Workers encep and encep-auth-staging. They remain untouched. A read-only inspection found no rate-limit bindings on either; DW reserves a separate numeric rate-limit namespace. No DW Worker or D1 database exists yet. DW resources must be created and verified separately before those two ENCEP Workers can be considered for deletion.
 
 ## Current delivery status
 
 - Design and execution plan: committed to the DW migration PR.
-- D1 schema, Worker API, internal maintenance operations, and signed Python client: implementation in progress.
-- Local D1 migration tests and CI: in progress.
+- D1 schema, Worker API, internal maintenance operations, owner-controlled enrollment, and signed Python client: implemented in PR #19.
+- Latest routine CI: Worker type-check/build/schema checks passed; 33 Worker tests passed; legacy service schema tests passed; standalone validation passed. Autonomous self-modification job was skipped.
+- Shared Python/TypeScript HMAC fixture and cross-owner download-isolation test passed in CI.
+- Optional performance/capability benchmarks remain disabled until explicit owner instruction `uji`; 10 ms Free CPU suitability is therefore unverified.
 - Billing verification: blocked by missing Billing Read permission.
 - Independent backup beyond 7 days: not available at Rp0 without an approved private destination.
 - Provisioning, production deployment, operational acceptance, and ENCEP cleanup: blocked and not performed.
