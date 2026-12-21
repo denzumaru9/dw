@@ -126,6 +126,18 @@ class UnifiedBrain:
         return decision
 
     def activate_objective(self, objective_id: str) -> None:
+        candidate = next((item for item in self.objectives.snapshot()
+                          if item["id"] == objective_id), None)
+        if candidate is None:
+            raise KeyError(objective_id)
+        objective = self.objectives._records[objective_id].objective
+        allowed, reason = self.policy.authorize("execute_objective", risk=objective.risk)
+        if not allowed:
+            self.status = BrainStatus.BLOCKED
+            self.runtime.memory.append("unified_brain_objective_activation_denied", {
+                "objective_id": objective_id, "reason": reason,
+            })
+            raise PermissionError(reason)
         record = self.objectives.activate(objective_id)
         self.runtime.memory.append("unified_brain_objective_activated", {"objective_id": objective_id})
         self.status = BrainStatus.READY
