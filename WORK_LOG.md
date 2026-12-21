@@ -237,3 +237,4 @@
 - Added `memory-sync reconcile-tombstone --confirm-cutoff N`: it re-reads authenticated server state and only reconciles when the supplied exact non-zero cutoff matches. It performs no action on a mismatch.
 - Added regression coverage for idempotency, monotonic cutoff handling, invalidation of inbox/outbox records, preserved history, exact CLI confirmation, sync resumption after confirmation, and fail-closed server cutoff regression.
 - No hosted service route, cloud resource, production secret, deployment, or repository visibility setting was changed. Standard PR CI will validate the changes; no manual/capability/benchmark tests were run.
+- Added a per-download-page tombstone cutoff recheck. If the owner cutoff changes after the initial sync-state read, the client now refuses to apply that page and returns a reconciliation-required result; a regressed page cutoff fails closed. This closes the sync-state/download TOCTOU window for local materialization.\n
