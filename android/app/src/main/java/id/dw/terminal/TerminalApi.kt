@@ -1,0 +1,79 @@
+package id.dw.terminal
+
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URL
+import java.util.UUID
+
+internal data class TerminalMessage(
+    val id: Long,
+    val direction: String,
+    val text: String,
+    val createdAt: String
+)
+
+internal class TerminalApi(baseUrl: String, private val token: String) {
+    private val origin: String
+
+    init {
+        val parsed = URI(baseUrl.trim().trimEnd('/'))
+        require(parsed.scheme == "https") { "DW Terminal requires an HTTPS URL." }
+        require(!parsed.host.isNullOrBlank() && parsed.userInfo == null && parsed.fragment == null) {
+            "Invalid DW Terminal URL."
+        }
+        origin = parsed.toString().trimEnd('/')
+        require(token.toByteArray(Charsets.UTF_8).size >= 32) { "Owner token is invalid." }
+    }
+
+    fun send(text: String): TerminalMessage {
+        require(text.isNotBlank() && text.length <= 4000) { "Message must contain 1..4000 characters." }
+        val payload = JSONObject()
+            .put("message_id", UUID.randomUUID().toString())
+            .put("text", text)
+        val response = request("POST", "/v1/terminal/messages", payload.toString())
+        return parseMessage(response.getJSONObject("message"))
+    }
+
+    fun inbox(after: Long): List<TerminalMessage> {
+        val response = request("GET", "/v1/terminal/inbox?after=$after&limit=50")
+        val items = response.getJSONArray("messages")
+        return (0 until items.length()).map { parseMessage(items.getJSONObject(it)) }
+    }
+
+    private fun request(method: String, path: String, body: String? = null): JSONObject {
+        val connection = (URL(origin + path).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 7000
+            readTimeout = 7000
+            instanceFollowRedirects = false
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Accept", "application/json")
+            if (body != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+        }
+        try {
+            if (body != null) {
+                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                throw IllegalStateException("DW Terminal request failed (HTTP $code).")
+            }
+            return JSONObject(raw)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun parseMessage(value: JSONObject) = TerminalMessage(
+        id = value.getLong("id"),
+        direction = value.getString("direction"),
+        text = value.getString("text"),
+        createdAt = value.optString("created_at")
+    )
+}
