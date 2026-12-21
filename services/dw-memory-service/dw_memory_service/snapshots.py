@@ -43,6 +43,11 @@ def record_memory_tombstone(connection: Connection, *, owner_id: str,
             or reason_code not in {"owner_request", "retention_policy", "security_incident"}):
         raise SnapshotError(400, "invalid_tombstone")
     with connection.transaction():
+        connection.execute(
+            """SELECT installation_id FROM dw_installations
+               WHERE owner_id=%s ORDER BY installation_id FOR UPDATE""",
+            (owner_id,),
+        ).fetchall()
         actor = connection.execute(
             """SELECT status FROM dw_installations
                WHERE installation_id=%s AND owner_id=%s FOR UPDATE""",
@@ -122,8 +127,13 @@ def create_snapshot(connection: Connection, *, owner_id: str,
             ).fetchone()
             if actor is None or actor[0] != "active":
                 raise SnapshotError(403, "installation_scope_mismatch")
-            if covered_server_sequence <= tombstone_cutoff(connection, owner_id):
+            current_tombstone_cutoff = tombstone_cutoff(connection, owner_id)
+            if covered_server_sequence <= current_tombstone_cutoff:
                 raise SnapshotError(409, "snapshot_covered_by_tombstone")
+            marker = payload.get("tombstone_through_server_sequence")
+            if (isinstance(marker, bool) or not isinstance(marker, int)
+                    or marker != current_tombstone_cutoff):
+                raise SnapshotError(409, "snapshot_tombstone_marker_mismatch")
             chain = verify_event_chain(
                 connection, owner_id=owner_id, installation_id=installation_id,
                 through_server_sequence=covered_server_sequence,
@@ -154,19 +164,21 @@ def create_snapshot(connection: Connection, *, owner_id: str,
                 "schema_version": schema_version,
                 "covered_server_sequence": covered_server_sequence,
                 "snapshot_version": snapshot_version,
+                "tombstone_through_server_sequence": current_tombstone_cutoff,
             }
             encrypted = keyring.encrypt(dict(payload), aad)
             connection.execute(
                 """INSERT INTO dw_memory_snapshots
                    (snapshot_id, owner_id, installation_id, schema_version,
                     covered_server_sequence, payload_ciphertext, payload_nonce,
-                    encryption_key_id, payload_digest, snapshot_version, previous_snapshot_id)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                    encryption_key_id, payload_digest, snapshot_version, previous_snapshot_id,
+                    tombstone_through_server_sequence)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                 (
                     snapshot_id, owner_id, installation_id, schema_version,
                     covered_server_sequence, encrypted.ciphertext, encrypted.nonce,
                     encrypted.key_id, encrypted.payload_digest, snapshot_version,
-                    previous_snapshot_id,
+                    previous_snapshot_id, current_tombstone_cutoff,
                 ),
             )
             if head is None:
@@ -224,7 +236,8 @@ def load_latest_snapshot(connection: Connection, *, owner_id: str,
             row = connection.execute(
                 """SELECT h.snapshot_id, h.snapshot_version, h.covered_server_sequence,
                           s.schema_version, s.payload_ciphertext, s.payload_nonce,
-                          s.encryption_key_id, s.payload_digest
+                          s.encryption_key_id, s.payload_digest,
+                          s.tombstone_through_server_sequence
                    FROM dw_snapshot_heads h
                    JOIN dw_memory_snapshots s
                      ON s.snapshot_id=h.snapshot_id
@@ -236,9 +249,14 @@ def load_latest_snapshot(connection: Connection, *, owner_id: str,
             if row is None:
                 return None
             (snapshot_id, version, covered, schema_version, ciphertext,
-             nonce, key_id, digest) = row
-            if int(covered) <= tombstone_cutoff(connection, owner_id):
+             nonce, key_id, digest, snapshot_tombstone_cutoff) = row
+            current_tombstone_cutoff = tombstone_cutoff(connection, owner_id)
+            if int(snapshot_tombstone_cutoff) != current_tombstone_cutoff:
+                raise SnapshotError(410, "snapshot_tombstone_cutoff_changed")
+            if int(covered) <= current_tombstone_cutoff:
                 raise SnapshotError(410, "snapshot_covered_by_tombstone")
+            if int(schema_version) != CURRENT_SCHEMA_VERSION:
+                raise SnapshotError(409, "unsupported_snapshot_schema")
             chain = verify_event_chain(
                 connection, owner_id=owner_id, installation_id=installation_id,
                 through_server_sequence=int(covered),
@@ -252,8 +270,13 @@ def load_latest_snapshot(connection: Connection, *, owner_id: str,
                 "schema_version": int(schema_version),
                 "covered_server_sequence": int(covered),
                 "snapshot_version": int(version),
+                "tombstone_through_server_sequence": int(snapshot_tombstone_cutoff),
             }
             payload = keyring.decrypt(bytes(ciphertext), bytes(nonce), key_id, aad, digest)
+            marker = payload.get("tombstone_through_server_sequence")
+            if (isinstance(marker, bool) or not isinstance(marker, int)
+                    or marker != int(snapshot_tombstone_cutoff)):
+                raise SnapshotError(503, "snapshot_tombstone_marker_mismatch")
     except IntegrityError as exc:
         raise SnapshotError(exc.status_code, exc.code) from None
     except EncryptionError:

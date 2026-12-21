@@ -2,11 +2,17 @@ ALTER TABLE dw_memory_snapshots
     ADD COLUMN snapshot_version BIGINT NOT NULL DEFAULT 1
         CHECK (snapshot_version > 0);
 ALTER TABLE dw_memory_snapshots
-    ADD COLUMN previous_snapshot_id UUID
-        REFERENCES dw_memory_snapshots(snapshot_id);
+    ADD COLUMN previous_snapshot_id UUID;
+ALTER TABLE dw_memory_snapshots
+    ADD COLUMN tombstone_through_server_sequence BIGINT NOT NULL DEFAULT 0
+        CHECK (tombstone_through_server_sequence >= 0);
 ALTER TABLE dw_memory_snapshots
     ADD CONSTRAINT dw_memory_snapshots_identity_unique
         UNIQUE (snapshot_id, installation_id, owner_id);
+ALTER TABLE dw_memory_snapshots
+    ADD CONSTRAINT dw_memory_snapshots_previous_same_scope_fk
+        FOREIGN KEY (previous_snapshot_id, installation_id, owner_id)
+        REFERENCES dw_memory_snapshots(snapshot_id, installation_id, owner_id);
 CREATE UNIQUE INDEX dw_memory_snapshots_install_version_idx
     ON dw_memory_snapshots(installation_id, snapshot_version);
 
