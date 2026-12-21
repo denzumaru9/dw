@@ -21,7 +21,8 @@ def state_directory(repository: Path) -> Path:
     remote = _git(root, "config", "--get", "remote.origin.url", check=False).stdout.strip()
     identity = remote or str(root)
     digest = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:16]
-    slug = re.sub(r"[^a-zA-Z0-9._-]+", "-", root.name)[:40] or "target"
+    repo_name = remote.rstrip("/").rsplit("/", 1)[-1].removesuffix(".git") if remote else root.name
+    slug = re.sub(r"[^a-zA-Z0-9._-]+", "-", repo_name)[:40] or "target"
     base = Path.home() / ".dw" / "targets" / f"{slug}-{digest}"
     base.mkdir(parents=True, exist_ok=True, mode=0o700)
     if base.is_symlink():
