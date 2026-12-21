@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-import sys
+from psycopg import Error as PsycopgError
 
 from .db import MigrationError, apply_migrations, connect_database
 
@@ -13,7 +13,7 @@ def main() -> int:
             applied = apply_migrations(connection)
         print(json.dumps({"ok": True, "applied_migrations": applied}))
         return 0
-    except (MigrationError, RuntimeError, OSError):
+    except (MigrationError, RuntimeError, OSError, PsycopgError):
         print(json.dumps({"ok": False, "error": "migration_failed"}))
         return 2
 
