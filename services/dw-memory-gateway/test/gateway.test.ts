@@ -158,7 +158,7 @@ describe("DW memory gateway", () => {
     const placeholder = {
       ...env,
       DW_API_ORIGIN: "https://replace-me.example",
-      DW_GATEWAY_HMAC_KEY: "replace-with-a-real-secret",
+      DW_GATEWAY_HMAC_KEY: "replace-with-a-real-secret-value-long-enough-123456",
     };
     expect((await invokeWith(new Request("https://gateway.example/v1/memory/sync-state", {
       headers: { authorization: `Bearer ${token}` },
