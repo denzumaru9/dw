@@ -66,71 +66,141 @@ def _database() -> Iterator:
         connection.close()
 
 
-@app.middleware("http")
-async def request_limits(request: Request, call_next):
-    request_id = str(uuid4())
-    request.state.request_id = request_id
-    if request.method not in {"GET", "POST"}:
-        return _json({"error": "method_not_allowed"}, 405, request_id)
-    route_methods = {
-        "/v1/memory/events:batch": "POST",
-        "/v1/memory/events": "GET",
-        "/v1/memory/sync-state": "GET",
-        "/v1/health": "GET",
-    }
-    expected_method = route_methods.get(request.url.path)
-    if expected_method is None:
-        return _json({"error": "not_found"}, 404, request_id)
-    if request.method != expected_method:
-        return _json({"error": "method_not_allowed"}, 405, request_id)
-    query_items = list(request.query_params.multi_items())
-    if request.url.path == "/v1/memory/events":
-        if (
-            len(query_items) != 2
-            or {key for key, _ in query_items} != {"after", "limit"}
-            or len({key for key, _ in query_items}) != 2
-        ):
-            return _json({"error": "invalid_query"}, 400, request_id)
-        query = dict(query_items)
-        if (
-            not query["after"].isascii() or not query["after"].isdecimal()
-            or not query["limit"].isascii() or not query["limit"].isdecimal()
-            or int(query["after"]) > 9_223_372_036_854_775_807
-            or not 1 <= int(query["limit"]) <= 500
-        ):
-            return _json({"error": "invalid_query"}, 400, request_id)
-    elif query_items:
-        return _json({"error": "unexpected_query"}, 400, request_id)
-    if request.method == "GET" and (
-        request.headers.get("content-length") not in (None, "0")
-        or request.headers.get("transfer-encoding") is not None
-    ):
-        return _json({"error": "unexpected_request_body"}, 400, request_id)
-    raw_length = request.headers.get("content-length")
-    if raw_length is not None:
-        if not raw_length.isascii() or not raw_length.isdecimal():
-            return _json({"error": "invalid_content_length"}, 400, request_id)
-        if int(raw_length) > MAX_REQUEST_BYTES:
-            return _json({"error": "request_too_large"}, 413, request_id)
-    if request.method == "POST":
-        if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
-            return _json({"error": "invalid_content_type"}, 415, request_id)
-        body_buffer = bytearray()
-        async for chunk in request.stream():
-            if len(body_buffer) + len(chunk) > MAX_REQUEST_BYTES:
-                return _json({"error": "request_too_large"}, 413, request_id)
-            body_buffer.extend(chunk)
-        body = bytes(body_buffer)
-        if raw_length is not None and int(raw_length) != len(body):
-            return _json({"error": "invalid_content_length"}, 400, request_id)
-        request._body = body
-    response = await call_next(request)
-    response.headers.setdefault("cache-control", "no-store")
-    response.headers.setdefault("x-content-type-options", "nosniff")
-    response.headers.setdefault("referrer-policy", "no-referrer")
-    response.headers.setdefault("x-request-id", request_id)
-    return response
+class _BodyTooLarge(Exception):
+    pass
 
+
+class RequestGuardMiddleware:
+    """Pure ASGI guard that enforces route and streaming body limits."""
+
+    def __init__(self, application):
+        self.application = application
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.application(scope, receive, send)
+            return
+
+        request_id = str(uuid4())
+        scope.setdefault("state", {})["request_id"] = request_id
+        path = scope.get("path", "/")
+        method = scope.get("method", "GET").upper()
+        route_methods = {
+            "/v1/memory/events:batch": "POST",
+            "/v1/memory/events": "GET",
+            "/v1/memory/sync-state": "GET",
+            "/v1/health": "GET",
+        }
+        expected_method = route_methods.get(path)
+        if expected_method is None:
+            await self._respond(scope, receive, send, 404, "not_found", request_id)
+            return
+        if method != expected_method:
+            await self._respond(scope, receive, send, 405, "method_not_allowed", request_id)
+            return
+
+        raw_headers = {
+            key.decode("latin-1").lower(): value.decode("latin-1")
+            for key, value in scope.get("headers", [])
+        }
+        raw_query = scope.get("query_string", b"")
+        try:
+            query_text = raw_query.decode("ascii")
+        except UnicodeDecodeError:
+            await self._respond(scope, receive, send, 400, "invalid_query", request_id)
+            return
+        from urllib.parse import parse_qsl
+        query_items = parse_qsl(query_text, keep_blank_values=True, strict_parsing=bool(query_text))
+        if path == "/v1/memory/events":
+            keys = [key for key, _ in query_items]
+            query = dict(query_items)
+            if (
+                len(query_items) != 2
+                or set(keys) != {"after", "limit"}
+                or len(set(keys)) != 2
+                or not query["after"].isascii()
+                or not query["after"].isdecimal()
+                or not query["limit"].isascii()
+                or not query["limit"].isdecimal()
+                or int(query["after"]) > 9_223_372_036_854_775_807
+                or not 1 <= int(query["limit"]) <= 500
+            ):
+                await self._respond(scope, receive, send, 400, "invalid_query", request_id)
+                return
+        elif query_items:
+            await self._respond(scope, receive, send, 400, "unexpected_query", request_id)
+            return
+
+        content_length = raw_headers.get("content-length")
+        if content_length is not None:
+            if not content_length.isascii() or not content_length.isdecimal():
+                await self._respond(scope, receive, send, 400, "invalid_content_length", request_id)
+                return
+            if int(content_length) > MAX_REQUEST_BYTES:
+                await self._respond(scope, receive, send, 413, "request_too_large", request_id)
+                return
+
+        if method == "POST":
+            media_type = raw_headers.get("content-type", "").split(";", 1)[0].strip().lower()
+            if media_type != "application/json":
+                await self._respond(scope, receive, send, 415, "invalid_content_type", request_id)
+                return
+        elif content_length not in (None, "0") or "transfer-encoding" in raw_headers:
+            await self._respond(scope, receive, send, 400, "unexpected_request_body", request_id)
+            return
+
+        total_bytes = 0
+        response_started = False
+
+        async def limited_receive():
+            nonlocal total_bytes
+            message = await receive()
+            if message.get("type") == "http.request":
+                total_bytes += len(message.get("body", b""))
+                if total_bytes > MAX_REQUEST_BYTES:
+                    raise _BodyTooLarge()
+            return message
+
+        async def guarded_send(message):
+            nonlocal response_started
+            if message.get("type") == "http.response.start":
+                response_started = True
+                headers = list(message.get("headers", []))
+                present = {key.lower() for key, _ in headers}
+                defaults = (
+                    (b"cache-control", b"no-store"),
+                    (b"x-content-type-options", b"nosniff"),
+                    (b"referrer-policy", b"no-referrer"),
+                    (b"x-request-id", request_id.encode("ascii")),
+                )
+                for key, value in defaults:
+                    if key not in present:
+                        headers.append((key, value))
+                message["headers"] = headers
+            await send(message)
+
+        try:
+            await self.application(scope, limited_receive, guarded_send)
+        except _BodyTooLarge:
+            if not response_started:
+                await self._respond(scope, receive, send, 413, "request_too_large", request_id)
+
+    @staticmethod
+    async def _respond(scope, receive, send, status, code, request_id):
+        response = JSONResponse(
+            {"error": code},
+            status_code=status,
+            headers={
+                "cache-control": "no-store",
+                "x-content-type-options": "nosniff",
+                "referrer-policy": "no-referrer",
+                "x-request-id": request_id,
+            },
+        )
+        await response(scope, receive, send)
+
+
+app.add_middleware(RequestGuardMiddleware)
 
 @app.get("/v1/health")
 def health() -> dict[str, str]:
