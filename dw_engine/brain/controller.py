@@ -198,8 +198,18 @@ class UnifiedBrain:
         state = restore_checkpoint(self.runtime.memory)
         if state is None:
             return None
+        self.objectives.restore_snapshot(state.get("objectives", []))
         self._last_observation = state.get("observation") or None
         self._reconciled_state = state.get("reconciled_state") or None
+        decision = state.get("decision")
+        if isinstance(decision, dict):
+            try:
+                self._last_decision = BrainDecision(
+                    DecisionAction(decision.get("action")), str(decision.get("reason", "")),
+                    decision.get("objective_id"),
+                )
+            except (ValueError, TypeError):
+                self._last_decision = None
         try:
             self.status = BrainStatus(state.get("status", BrainStatus.IDLE.value))
         except ValueError:
