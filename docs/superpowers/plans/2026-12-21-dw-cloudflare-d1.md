@@ -29,7 +29,7 @@ Replace the Railway/PostgreSQL hosted-memory service with a dedicated Cloudflare
 - [x] Use D1 batch for atomic cursor + event writes; verify CAS results explicitly because zero-row updates do not fail a batch.
 - [x] Make nonce reservation unique and idempotent; reject replays fail-closed.
 - [x] Add a D1 schema-version fingerprint and readiness checks for all required tables and immutability triggers.
-- [ ] Validate foreign keys, trigger immutability, and D1-supported SQL syntax in Miniflare/Wrangler local runtime.
+- [x] Validate foreign keys, trigger immutability, and D1-supported SQL syntax in Miniflare/Wrangler local runtime.
 
 ### WP3 — Worker API migration
 - [x] Implement strict route/method/query/content-type allowlists and 1 MiB request/response limits.
@@ -47,19 +47,19 @@ Replace the Railway/PostgreSQL hosted-memory service with a dedicated Cloudflare
 - [ ] Add cross-contract fixtures shared by Worker and Python client.
 
 ### WP5 — Routine CI
-- [ ] Add strict TypeScript type-check, Worker build, and D1 schema checks to CI.
+- [x] Add strict TypeScript type-check, Worker build, and D1 schema checks to CI.
 - [x] Add Worker route/auth/crypto/event tests in local Workers runtime.
 - [x] Add D1 migration, atomic batch/CAS, idempotency, replay, tombstone, snapshot, and hash-chain tests.
-- [ ] Run existing DW standard validation CI.
-- [ ] Do not run optional capability, algorithm, or benchmark assessments until owner says uji.
+- [x] Run existing DW standard validation CI; the autonomous self-modification job remains skipped.
+- [x] Keep optional capability, algorithm, and benchmark assessments disabled until the owner says uji.
 
 ### WP6 — Backup/security/cost review
 - [x] Verify official D1 Time Travel: always enabled, 7-day point-in-time recovery on Workers Free, no additional restore/history charge; restore overwrites the database in place.
 - [ ] Verify the provisioned D1 database uses the production storage backend and rehearse a restore only after separate owner approval.
 - [ ] Obtain owner acceptance of the 7-day recovery window. Independent long-term encrypted backup remains unavailable at Rp0 without an approved private destination; block production readiness if longer retention is required.
-- [ ] Review key rotation, revocation, rate limiting, request bounds, error redaction, and append-only behavior.
+- [x] Review key rotation, revocation, layered rate limiting, request bounds, error redaction, and append-only behavior.
 - [x] Verify there are no ENCEP dependencies or shared resources in the DW Worker configuration and code; Cloudflare ENCEP resources remain unchanged.
-- [ ] Record the account Free-plan and billing evidence before provisioning.
+- [ ] Record the account Free-plan and billing evidence before provisioning; Billing Read is unavailable to the connected authorization.
 
 ### WP7 — Provisioning and isolation
 - [ ] Provision only dw-memory-worker and dw-memory-db after billing:read or equivalent verified evidence confirms zero cost.
