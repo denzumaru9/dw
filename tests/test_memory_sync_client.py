@@ -65,6 +65,17 @@ class MemorySyncClientTests(unittest.TestCase):
         with self.assertRaises(SyncClientError):
             self.client.sync_state()
 
+    def test_sync_state_accepts_current_schema_and_zero_cutoff(self):
+        self.responses.append(self.response({
+            "schema_version": 1,
+            "tombstone_through_server_sequence": 0,
+            "last_accepted_local_sequence": 0,
+            "last_delivered_server_sequence": 0,
+        }))
+        result = self.client.sync_state()
+        self.assertEqual(1, result["schema_version"])
+        self.assertEqual(0, result["tombstone_through_server_sequence"])
+
     def test_sync_state_requires_a_valid_tombstone_cutoff(self):
         for cutoff in (-1, True, "0", None):
             self.responses[:] = [self.response({
