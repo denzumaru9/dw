@@ -104,8 +104,14 @@ class BrainGovernanceTests(unittest.TestCase):
                              Objective("b", "B", depends_on=("a",))])
 
     def test_objective_acceptance_requires_evidence_and_dependencies(self):
-        engine = ObjectiveEngine([Objective("a", "A", acceptance=("test-pass",)),
-                                  Objective("b", "B", depends_on=("a",))])
+        verifier = lambda item: (
+            item.source == "ci://run/1" and item.verifier == "ci" and item.sha256 == "a" * 64
+        )
+        engine = ObjectiveEngine(
+            [Objective("a", "A", acceptance=("test-pass",)),
+             Objective("b", "B", depends_on=("a",))],
+            evidence_verifier=verifier,
+        )
         with self.assertRaises(ValueError):
             engine.activate("b")
         with self.assertRaises(ValueError):
@@ -115,6 +121,13 @@ class BrainGovernanceTests(unittest.TestCase):
             engine.accept("a", [])
         engine.accept("a", [EvidenceRecord("test-pass", "ci://run/1", "a" * 64, "ci")])
         self.assertEqual(engine.ready()[0].objective.id, "b")
+
+    def test_objective_acceptance_blocks_without_trusted_verifier(self):
+        engine = ObjectiveEngine([Objective("a", "A", acceptance=("test-pass",))])
+        engine.activate("a")
+        evidence = [EvidenceRecord("test-pass", "ci://run/1", "a" * 64, "ci")]
+        with self.assertRaisesRegex(ValueError, "No trusted evidence verifier"):
+            engine.accept("a", evidence)
 
     def test_capability_health_reports_unbound_handlers(self):
         registry = CapabilityRegistry()
@@ -170,7 +183,10 @@ class BrainGovernanceTests(unittest.TestCase):
             root.mkdir()
             (root / "README.md").write_text("# fixture\n", encoding="utf-8")
             runtime = Runtime(RuntimeConfig(root, Path(tmp) / "memory.sqlite3"))
-            brain = UnifiedBrain(runtime)
+            verifier = lambda item: (
+                item.source == "ci://run/2" and item.verifier == "ci" and item.sha256 == "b" * 64
+            )
+            brain = UnifiedBrain(runtime, evidence_verifier=verifier)
             brain.add_objectives([Objective("first", "First objective")])
             decision = brain.decide_next_objective()
             self.assertEqual(decision.action, DecisionAction.CONTINUE)
@@ -181,7 +197,7 @@ class BrainGovernanceTests(unittest.TestCase):
             self.assertGreater(runtime.memory.verify(), 0)
             brain.reconcile()
             brain.checkpoint()
-            restored_brain = UnifiedBrain(runtime)
+            restored_brain = UnifiedBrain(runtime, evidence_verifier=verifier)
             restored = restored_brain.restore_checkpoint()
             self.assertIsNotNone(restored)
             self.assertEqual(restored_brain.objectives.snapshot()[0]["id"], "first")
