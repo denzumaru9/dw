@@ -111,6 +111,11 @@ class UnifiedBrain:
                 "graph_truncated": bool(discovered["graph"]["truncated"]),
                 "memory_events": memory_events,
                 "capabilities": list(self.capabilities),
+                "capability_health": list(self.orchestrator.health_report()),
+                "policy": {"repository_id": self.policy.repository_id,
+                           "budget_limit": self.policy.budget_limit,
+                           "paid_resources_allowed": self.policy.allow_paid_resources,
+                           "self_modification_allowed": self.policy.allow_worker_self_modification},
                 "objectives": list(self.objectives.snapshot()),
             }
             self.runtime.memory.append("unified_brain_observation", observation)
@@ -183,6 +188,25 @@ class UnifiedBrain:
         record = self.objectives.activate(objective_id)
         self.runtime.memory.append("unified_brain_objective_activated", {"objective_id": objective_id})
         self.status = BrainStatus.READY
+
+    def plan_objective_tasks(self, objective_id: str, tasks: Iterable[Task],
+                             completed: set[str] | None = None) -> tuple[Task, ...]:
+        """Plan only the task IDs explicitly linked to an active mission objective."""
+        record = self.objectives.get(objective_id)
+        if record.state.value != "active":
+            raise ValueError("Only an active objective can plan linked tasks.")
+        linked = set(record.objective.task_ids)
+        if not linked:
+            raise ValueError("Objective has no linked task IDs.")
+        supplied = {task.id: task for task in tasks}
+        missing = linked - supplied.keys()
+        if missing:
+            raise ValueError(f"Linked objective tasks are missing: {sorted(missing)}")
+        ordered = tuple(self.runtime.plan([supplied[key] for key in sorted(linked)], completed))
+        self.runtime.memory.append("unified_brain_objective_task_plan", {
+            "objective_id": objective_id, "task_ids": [task.id for task in ordered],
+        })
+        return ordered
 
     def accept_objective(self, objective_id: str, evidence: Iterable[EvidenceRecord]) -> None:
         record = self.objectives.accept(objective_id, evidence)
