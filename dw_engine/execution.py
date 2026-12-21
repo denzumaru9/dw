@@ -64,11 +64,16 @@ def execute_task_patches(root:Path,task:Task,patches:list[FilePatch],*,high_risk
         raise ExecutionDenied("High/critical risk execution is blocked in the worker; use a separate owner-controlled engineering process.")
     if not task.allowed_paths: raise ExecutionDenied("Task has no explicit allowed_paths; execution is denied.")
     if not patches: raise ExecutionDenied("Task has no patch payload.")
-    allowed=[PurePosixPath(p) for p in task.allowed_paths]
+    allowed=[]
+    for raw_pattern in task.allowed_paths:
+        pattern=PurePosixPath(raw_pattern)
+        if pattern.is_absolute() or ".." in pattern.parts or not pattern.parts:
+            raise ExecutionDenied(f"Task contains an unsafe allowed-path pattern: {raw_pattern}")
+        allowed.append(pattern)
     for patch in patches:
         candidate=PurePosixPath(patch.path)
         if _sensitive_path(candidate): raise ExecutionDenied("Writes to credential and secret paths are prohibited by DW identity policy.")
         if _security_sensitive_path(candidate): raise ExecutionDenied("Authentication, authorization, identity, cryptography, permission, and security-policy paths are owner-controlled and blocked in worker execution.")
-        if candidate.is_absolute() or ".." in candidate.parts or candidate.as_posix() not in {item.as_posix() for item in allowed}:
+        if candidate.is_absolute() or ".." in candidate.parts or not any(candidate.as_posix()==item.as_posix() or candidate.match(item.as_posix()) for item in allowed):
             raise ExecutionDenied(f"Patch path is outside task authorization: {patch.path}")
     return apply_patches(root,patches)
