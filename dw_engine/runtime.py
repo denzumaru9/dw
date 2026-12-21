@@ -26,6 +26,14 @@ class Runtime:
         self.config=config
         self.memory=EngineeringMemory(config.memory_path)
         self.identity_fingerprint=record_identity(self.memory)
+        self._brain=None
+    @property
+    def brain(self):
+        """Lazily expose the Unified Brain as Runtime's control-plane facade."""
+        if self._brain is None:
+            from .brain import UnifiedBrain
+            self._brain=UnifiedBrain(self)
+        return self._brain
     @property
     def identity(self):
         """Return a defensive copy of the canonical identity contract."""
