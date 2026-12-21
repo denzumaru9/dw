@@ -61,6 +61,7 @@ def classify_failure(evidence, env=None, coder_provider=""):
             "retryable": True,
             "confidence": "high",
             "inference_backend": "local-only",
+            "provider_fallback_allowed": False,
         }
 
     if provider == "local" and any(term in lower for term in ("network error", "timed out", "request timeout", "deadline exceeded")):
@@ -77,6 +78,7 @@ def classify_failure(evidence, env=None, coder_provider=""):
             "retryable": True,
             "confidence": "high" if lines else "medium",
             "inference_backend": "local-only",
+            "provider_fallback_allowed": False,
         }
 
     if "patch_generation_failed:" in lower or "patch generation failed" in lower:
@@ -94,6 +96,7 @@ def classify_failure(evidence, env=None, coder_provider=""):
             "retryable": False,
             "confidence": "high" if lines else "medium",
             "inference_backend": "local-only",
+            "provider_fallback_allowed": False,
         }
 
     if any(term in lower for term in (
@@ -113,6 +116,7 @@ def classify_failure(evidence, env=None, coder_provider=""):
             "retryable": True,
             "confidence": "high" if lines else "medium",
             "inference_backend": "local-only",
+            "provider_fallback_allowed": False,
         }
 
     if (
@@ -133,6 +137,7 @@ def classify_failure(evidence, env=None, coder_provider=""):
             "retryable": True,
             "confidence": "medium",
             "inference_backend": "local-only",
+            "provider_fallback_allowed": False,
         }
 
     lines = matching_lines((r"error", r"failed", r"failure", r"exception", r"blocked"))
@@ -148,6 +153,7 @@ def classify_failure(evidence, env=None, coder_provider=""):
         "retryable": False,
         "confidence": "low",
         "inference_backend": "local-only",
+            "provider_fallback_allowed": False,
     }
 
 

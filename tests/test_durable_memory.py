@@ -1,7 +1,7 @@
-import gzip,base64,tempfile,unittest
+import gzip,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
-from dw_engine.github_memory import _checkpoint,restore,DurableMemoryError
+from dw_engine.github_memory import _checkpoint,restore,save,DurableMemoryError
 from dw_engine.memory import EngineeringMemory
 
 class DurableMemoryTests(unittest.TestCase):
@@ -9,25 +9,24 @@ class DurableMemoryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             db=Path(d)/"memory.sqlite"; memory=EngineeringMemory(db); memory.append("event",{"n":1})
             packed=_checkpoint(db)
-            restored=gzip.decompress(packed)
-            snapshot=Path(d)/"snapshot.sqlite"; snapshot.write_bytes(restored)
+            snapshot=Path(d)/"snapshot.sqlite"; snapshot.write_bytes(gzip.decompress(packed))
             self.assertEqual(EngineeringMemory(snapshot).verify(),1)
+
     @patch.dict("os.environ",{"GITHUB_REPOSITORY":"denzumaru9/dw","GH_TOKEN":"test"})
-    @patch("dw_engine.github_memory._request")
-    def test_restore_uses_durable_branch_blob(self,request):
+    @patch("dw_engine.github_memory._request",return_value=(200,{"private":False}))
+    def test_restore_is_blocked_for_public_repository(self,request):
         with tempfile.TemporaryDirectory() as d:
-            db=Path(d)/".dw"/"memory.sqlite"
-            source=Path(d)/"source.sqlite"; memory=EngineeringMemory(source); memory.append("saved",{"ok":True})
-            packed=_checkpoint(source)
-            request.return_value=(200,{"content":base64.b64encode(packed).decode(),"sha":"blob"})
-            result=restore(db)
-            self.assertTrue(result["restored"])
-            self.assertEqual(EngineeringMemory(db).verify(),1)
+            with self.assertRaisesRegex(DurableMemoryError,"repository is private"):
+                restore(Path(d)/"memory.sqlite")
+            request.assert_called_once()
+
     @patch.dict("os.environ",{"GITHUB_REPOSITORY":"denzumaru9/dw","GH_TOKEN":"test"})
-    @patch("dw_engine.github_memory._request",return_value=(404,{}))
-    def test_restore_keeps_artifact_fallback_when_branch_missing(self,request):
+    @patch("dw_engine.github_memory._request",return_value=(200,{"private":False}))
+    def test_save_is_blocked_for_public_repository(self,request):
         with tempfile.TemporaryDirectory() as d:
             db=Path(d)/"memory.sqlite"; EngineeringMemory(db).append("local",{})
-            self.assertFalse(restore(db)["restored"])
-            self.assertEqual(EngineeringMemory(db).verify(),1)
+            with self.assertRaisesRegex(DurableMemoryError,"repository is private"):
+                save(db)
+            request.assert_called_once()
+
 if __name__=="__main__": unittest.main()

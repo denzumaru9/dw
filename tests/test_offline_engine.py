@@ -96,7 +96,7 @@ class OfflineEngineTests(unittest.TestCase):
         self.assertEqual(llm_provider.configured_providers(env), [])
 
     def test_local_reviewer_uses_distinct_model_setting(self):
-        env = {"DW_REVIEW_LOCAL_MODEL": "local-reviewer"}
+        env = {"DW_LOCAL_MODEL": "local-coder", "DW_REVIEW_LOCAL_MODEL": "local-reviewer"}
         self.assertEqual(llm_provider.model_for("local", env, review=True), "local-reviewer")
 
     def test_local_runtime_rejects_malformed_port(self):
@@ -120,7 +120,7 @@ class OfflineEngineTests(unittest.TestCase):
         class Response:
             def __enter__(self): return self
             def __exit__(self, *args): return False
-            def read(self): return b'{"choices":[{"message":{"content":"local result"}}]}'
+            def read(self, size=-1): return b'{"choices":[{"message":{"content":"local result"}}]}'
         mocked_build_opener.return_value.open.return_value = Response()
         result = llm_provider._openai_request(
             "local", "hello", "local-coder",

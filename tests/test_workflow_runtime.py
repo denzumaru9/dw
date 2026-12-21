@@ -5,7 +5,8 @@ class WorkflowRuntimeTests(unittest.TestCase):
     def test_preflight_reports_graph_and_memory(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d); (root/"x.py").write_text("def f(): return 1\n")
-            result=preflight(root,root/".dw"/"memory.sqlite")
+            memory=Path(d).parent/(Path(d).name+"-memory.sqlite")
+            result=preflight(root,memory)
             self.assertEqual(result["status"],"ready")
             self.assertEqual(result["identity_id"],"dw")
             self.assertGreaterEqual(result["graph_nodes"],2)
@@ -17,10 +18,11 @@ class WorkflowRuntimeTests(unittest.TestCase):
             (root/"roadmap_execution.json").write_text('{"schema":1,"roadmap_status":"reset_empty"}')
             (root/"engineering-memory.json").write_text('{"schema":1,"records":[],"accepted_phases":[],"blocked_task_ids":[]}')
             (root/"roadmap_evidence.json").write_text('{"schema":1,"verified_existing_tasks":[]}')
-            result=dispatch(root,root/".dw"/"memory.sqlite")
+            memory=Path(d).parent/(Path(d).name+"-memory.sqlite")
+            result=dispatch(root,memory)
             self.assertEqual(result["status"],"roadmap_uninitialized")
             from dw_engine.memory import EngineeringMemory
-            events=EngineeringMemory(root/".dw"/"memory.sqlite").events(10)
+            events=EngineeringMemory(memory).events(10)
             self.assertTrue(any(event["kind"]=="workflow_task_dispatch" for event in events))
             self.assertTrue(any(event["kind"]=="dw_development_milestone" for event in events))
 if __name__=="__main__": unittest.main()

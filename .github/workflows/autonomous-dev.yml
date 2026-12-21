@@ -40,6 +40,8 @@ jobs:
           set -euo pipefail
           git diff --check
           python -m compileall -q .
+      - name: Run complete standard-library test suite
+        run: python -m unittest discover -s tests -v
 
 
   autonomous:
