@@ -112,3 +112,20 @@ Objective acceptance now requires structured `EvidenceRecord` entries with a cri
 ## Mission/task linkage and capability health
 
 Objectives may declare explicit task IDs. The Brain refuses to plan those tasks until the objective is active, verifies every linked task is supplied, then delegates ordering to Runtime's deterministic planner. The observation includes the configured zero-budget/authority summary and a capability health report. Capability health currently means every declared operation has a bound in-process handler; it does not probe remote services, external process liveness, or model-provider readiness.
+
+
+## Fail-closed policy and full-journal recovery hardening
+
+- The operation policy now uses an explicit allowlist. Unknown operations are denied instead of inheriting permission from the absence of a matching restriction.
+- Journal verification streams rows instead of loading the entire event table into memory.
+- The memory API exposes bounded sequence-cursor pages in both ascending and descending order. Learning context selects the newest matching evidence across the full journal.
+- Global task reconciliation and checkpoint restoration walk every page after verifying the complete hash chain; the previous 1,000-event visibility limit is removed.
+- These changes improve local journal correctness and bounded retrieval. They do not establish cross-host recovery, trusted verifier identity, or independent cryptographic evidence authenticity.
+
+## DW Terminal communication boundary
+
+The native Android client and local mailbox provide an owner-authenticated two-way message transport. The server accepts owner messages, the DW responder polls the local mailbox, and replies are made available to the Android client. The initial responder only exposes read-only status, memory verification, and bounded Brain observation/checkpoint commands. Free text is acknowledged without executing it.
+
+The Android app requires HTTPS, stores the owner token encrypted with Android Keystore, and polls while active. The local WSGI service binds to loopback by default and must sit behind an owner-controlled HTTPS reverse proxy before a remote phone can connect. No remote service, domain, Cloudflare resource, production secret, or deployment is created by this implementation.
+
+The communication transport is not a remote shell, a general-purpose AI chat model, a push-notification service, or proof of autonomous operation. Background notifications, complete operational deployment, and signed release packaging remain unimplemented. The debug APK is built as a CI artifact only.
