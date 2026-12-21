@@ -291,6 +291,7 @@ def get_sync_state(request: Request):
         return _json({
             **state,
             "schema_version": 1,
+            "tombstone_through_server_sequence": state["tombstone_through_server_sequence"],
         }, 200, request.state.request_id)
     except GatewayAuthError as exc:
         return _json({"error": exc.code}, exc.status_code, request.state.request_id)

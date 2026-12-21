@@ -5,6 +5,7 @@ from uuid import uuid4
 from dw_memory_service.contracts import canonical_json, create_event_envelope
 from dw_memory_service.db import apply_migrations, connect_database
 from dw_memory_service.encryption import EncryptionKeyring
+from dw_memory_service.snapshots import SnapshotError, record_memory_tombstone
 from dw_memory_service.events import (
     MemoryEventError,
     download_events,
@@ -141,6 +142,33 @@ class MemoryEventApiTests(unittest.TestCase):
         )
         self.assertFalse(second["has_more"])
         self.assertEqual(second["next_cursor"], 2)
+
+
+    def test_owner_tombstone_hides_old_events_and_blocks_replay_without_deleting_history(self):
+        first = self.make_event(1)
+        second = self.make_event(2)
+        accepted = ingest_event_batch(
+            self.connection, owner_id="owner-01", installation_id="install-01",
+            events=[first, second], keyring=self.keyring,
+        )
+        cutoff = accepted["accepted"][0]["server_sequence"]
+        record_memory_tombstone(
+            self.connection, owner_id="owner-01", actor_installation_id="install-01",
+            through_server_sequence=cutoff, reason_code="owner_request",
+        )
+        page = download_events(
+            self.connection, owner_id="owner-01", installation_id="install-01",
+            after=0, limit=10, keyring=self.keyring,
+        )
+        self.assertEqual([item["envelope"]["event_id"] for item in page["events"]], [second["event_id"]])
+        self.assertEqual(page["tombstone_through_server_sequence"], cutoff)
+        with self.assertRaises(MemoryEventError) as replay:
+            ingest_event_batch(
+                self.connection, owner_id="owner-01", installation_id="install-01",
+                events=[first], keyring=self.keyring,
+            )
+        self.assertEqual(replay.exception.status_code, 410)
+        self.assertEqual(self.connection.execute("SELECT COUNT(*) FROM dw_memory_events").fetchone()[0], 2)
 
     def test_rejects_invalid_batch_limits_and_page_bounds(self):
         with self.assertRaises(MemoryEventError):

@@ -10,6 +10,7 @@ from psycopg import Connection
 
 from .contracts import canonical_json, validate_event_envelope
 from .encryption import EncryptionKeyring, EncryptionError
+from .snapshots import tombstone_cutoff, SnapshotError
 
 
 MAX_BATCH_EVENTS = 100
@@ -87,6 +88,7 @@ def ingest_event_batch(connection: Connection, *, owner_id: str,
         if cursor is None:
             raise MemoryEventError(403, "installation_scope_mismatch")
         last_local_sequence = int(cursor[0])
+        cutoff = tombstone_cutoff(connection, owner_id)
         previous = connection.execute(
             """SELECT event_digest FROM dw_memory_events
                WHERE installation_id=%s ORDER BY local_sequence DESC LIMIT 1""",
@@ -101,6 +103,8 @@ def ingest_event_batch(connection: Connection, *, owner_id: str,
                 (UUID(event["event_id"]),),
             ).fetchone()
             if existing is not None:
+                if int(existing[0]) <= cutoff:
+                    raise MemoryEventError(410, "event_covered_by_tombstone")
                 same_scope = existing[1] == owner_id and existing[2] == installation_id
                 same_content = hmac.compare_digest(existing[3], event["digest"])
                 if not same_scope or not same_content:
@@ -274,7 +278,68 @@ def download_events(connection: Connection, *, owner_id: str,
                 "event_digest": event_digest,
             })
 
-        last_delivered = int(cursor[0])
+        cutoff = tombstone_cutoff(connection, owner_id)
+        effective_after = max(after, cutoff)
+        if effective_after != after:
+            rows = connection.execute(
+                """SELECT server_sequence, event_id, owner_id, installation_id,
+                          local_sequence, event_type, schema_version, payload_ciphertext,
+                          payload_nonce, encryption_key_id, payload_digest,
+                          client_event_digest, previous_event_digest, event_digest
+                   FROM dw_memory_events
+                   WHERE owner_id=%s AND server_sequence>%s
+                   ORDER BY server_sequence ASC LIMIT %s""",
+                (owner_id, effective_after, limit + 1),
+            ).fetchall()
+            page_rows = rows[:limit]
+            result = []
+            # Re-run the same authenticated materialization for the post-tombstone page.
+            for row in page_rows:
+                (server_sequence, event_id, row_owner, row_installation, local_sequence,
+                 event_type, schema_version, ciphertext, nonce, key_id, payload_digest,
+                 client_digest, previous_digest, event_digest) = row
+                expected_previous = ZERO_DIGEST
+                if local_sequence > 1:
+                    previous_row = connection.execute(
+                        "SELECT event_digest FROM dw_memory_events WHERE installation_id=%s AND local_sequence=%s",
+                        (row_installation, local_sequence - 1),
+                    ).fetchone()
+                    if previous_row is None or not hmac.compare_digest(previous_digest, previous_row[0]):
+                        raise MemoryEventError(503, "stored_event_chain_mismatch")
+                    expected_previous = previous_row[0]
+                if not hmac.compare_digest(previous_digest, expected_previous):
+                    raise MemoryEventError(503, "stored_event_chain_mismatch")
+                expected_event_digest = _server_event_digest(
+                    client_digest=client_digest, payload_digest=payload_digest,
+                    previous_digest=previous_digest, installation_id=row_installation,
+                    local_sequence=local_sequence, event_type=event_type,
+                    schema_version=schema_version,
+                )
+                if not hmac.compare_digest(event_digest, expected_event_digest):
+                    raise MemoryEventError(503, "stored_event_digest_mismatch")
+                metadata = _aad(
+                    event_id=str(event_id), installation_id=row_installation,
+                    owner_id=row_owner, local_sequence=local_sequence,
+                    event_type=event_type, schema_version=schema_version,
+                )
+                try:
+                    payload = keyring.decrypt(bytes(ciphertext), bytes(nonce), key_id, metadata, payload_digest)
+                except EncryptionError:
+                    raise MemoryEventError(503, "stored_event_integrity_failure") from None
+                envelope = {
+                    "schema_version": schema_version, "event_id": str(event_id),
+                    "installation_id": row_installation, "local_sequence": local_sequence,
+                    "event_type": event_type, "payload": payload, "digest": client_digest,
+                }
+                try:
+                    validate_event_envelope(envelope)
+                except (TypeError, ValueError):
+                    raise MemoryEventError(503, "stored_event_contract_failure") from None
+                result.append({
+                    "server_sequence": int(server_sequence), "envelope": envelope,
+                    "previous_event_digest": previous_digest, "event_digest": event_digest,
+                })
+        last_delivered = max(int(cursor[0]), cutoff)
         if page_rows:
             last_delivered = max(last_delivered, int(page_rows[-1][0]))
             connection.execute(
@@ -286,6 +351,7 @@ def download_events(connection: Connection, *, owner_id: str,
     return {
         "events": result,
         "next_cursor": last_delivered,
+        "tombstone_through_server_sequence": cutoff,
         "has_more": len(rows) > limit,
     }
 
@@ -315,4 +381,5 @@ def read_sync_state(connection: Connection, *, owner_id: str,
     return {
         "last_accepted_local_sequence": int(row[0]),
         "last_delivered_server_sequence": int(row[1]),
+        "tombstone_through_server_sequence": tombstone_cutoff(connection, owner_id),
     }

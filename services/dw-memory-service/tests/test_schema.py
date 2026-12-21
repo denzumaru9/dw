@@ -79,6 +79,8 @@ class MemoryServiceSchemaTests(unittest.TestCase):
             "dw_sync_cursors",
             "dw_integrity_checkpoints",
             "dw_security_audit",
+            "dw_snapshot_heads",
+            "dw_memory_tombstones",
             "dw_schema_migrations",
         }
         actual = {
