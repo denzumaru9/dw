@@ -81,12 +81,11 @@ def canonical_gateway_request(
 
 
 def _get_header(headers: Mapping[str, str], name: str) -> str | None:
-    value = headers.get(name)
-    if value is None:
-        value = headers.get(name.lower())
-    if value is None:
-        value = headers.get(name.title())
-    return value
+    target = name.lower()
+    for key, value in headers.items():
+        if key.lower() == target:
+            return value
+    return None
 
 
 def verify_gateway_signature(
