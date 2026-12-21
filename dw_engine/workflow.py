@@ -24,7 +24,7 @@ def _run_local_generation(runtime:Runtime)->None:
 
 def preflight(root:Path,memory_path:Path)->dict:
     runtime=_runtime(root,memory_path); discovered=runtime.discover(); verified=runtime.memory.verify()
-    return {"status":"ready","inventory_files":len(discovered["inventory"].files),
+    return {"status":"ready","identity_id":runtime.identity["id"],"identity_name":runtime.identity["name"],\n            "identity_fingerprint":runtime.identity_fingerprint,"inventory_files":len(discovered["inventory"].files),
             "graph_nodes":len(discovered["graph"]["nodes"]),"graph_edges":len(discovered["graph"]["edges"]),
             "graph_truncated":discovered["graph"]["truncated"],"toolchains":discovered["toolchains"],
             "memory_events":verified}
