@@ -13,7 +13,8 @@ def main(argv=None):
     identity=sub.add_parser("identity"); identity.add_argument("--root",type=Path,default=Path.cwd()); identity.add_argument("--db",type=Path,default=Path(".dw/engineering-memory.sqlite"))
     args=parser.parse_args(argv)
     if args.command=="identity":
-        runtime=Runtime(RuntimeConfig(args.root.resolve(),args.db))
+        db_path=args.db if args.db.is_absolute() else args.root/args.db
+        runtime=Runtime(RuntimeConfig(args.root.resolve(),db_path))
         print(json.dumps({"identity":runtime.identity,"fingerprint":runtime.identity_fingerprint,"memory_integrity":"ok","memory_events":runtime.memory.verify()},indent=2,ensure_ascii=False)); return 0
     if args.command=="discover":
         inventory=inspect_repository(args.root,max_files=args.max_files)
