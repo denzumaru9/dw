@@ -7,6 +7,9 @@ from pathlib import Path
 from dw_engine.identity import get_identity, identity_fingerprint, record_identity
 from dw_engine.memory import EngineeringMemory
 from dw_engine.runtime import Runtime, RuntimeConfig
+from dw_engine.contracts import Task
+from dw_engine.execution import ExecutionDenied, execute_task_patches
+from dw_engine.patches import FilePatch, sha256_text
 
 
 class IdentityContractTests(unittest.TestCase):
@@ -37,6 +40,17 @@ class IdentityContractTests(unittest.TestCase):
             self.assertEqual(len(events), 1)
             self.assertEqual(events[0]["payload"]["fingerprint"], fingerprint)
             self.assertEqual(memory.verify(), 1)
+
+    def test_secret_path_writes_are_denied_even_when_task_allows_them(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            secret = root / ".env"
+            secret.write_text("TOKEN=do-not-touch", encoding="utf-8")
+            task = Task(id="secret-write", title="secret write", allowed_paths=(".env",))
+            patch = FilePatch(".env", sha256_text(secret.read_text(encoding="utf-8")), "TOKEN=changed")
+            with self.assertRaises(ExecutionDenied):
+                execute_task_patches(root, task, [patch])
+            self.assertEqual(secret.read_text(encoding="utf-8"), "TOKEN=do-not-touch")
 
     def test_runtime_exposes_and_records_identity(self):
         with tempfile.TemporaryDirectory() as directory:
