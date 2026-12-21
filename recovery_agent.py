@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic recovery diagnosis for DW; local-model diagnosis requires explicit opt-in."""
+"""Evidence-led recovery diagnosis using deterministic rules and the single local model."""
 import argparse
 import json
 import os
@@ -23,13 +23,6 @@ def read_tail(name, limit=14000):
         return ""
 
 
-def external_ai_enabled(env=None):
-    env = os.environ if env is None else env
-    return str(env.get("DW_EXTERNAL_AI_ENABLED", "false")).strip().lower() in {
-        "1", "true", "yes", "on"
-    }
-
-
 def classify_failure(evidence, env=None, coder_provider=""):
     """Classify failures from captured logs before consulting the recovery model."""
     env = os.environ if env is None else env
@@ -38,7 +31,7 @@ def classify_failure(evidence, env=None, coder_provider=""):
     reviewer = str(evidence.get("reviewer", ""))
     combined = "\n".join((worker, validation, reviewer))
     lower = combined.lower()
-    external_allowed = external_ai_enabled(env)
+    external_allowed = False
     provider = str(coder_provider or "").strip().lower()
 
     def matching_lines(patterns, limit=8):
@@ -161,7 +154,7 @@ def classify_failure(evidence, env=None, coder_provider=""):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--deterministic-only", action="store_true", help="Write an evidence-based recovery report without invoking any language model.")
-    parser.add_argument("--allow-local-model-diagnosis", action="store_true", help="Explicitly opt in to local-model diagnosis; never enables hosted providers.")
+    parser.add_argument("--allow-local-model-diagnosis", action="store_true", help="Allow the configured loopback model to add a second diagnostic opinion.")
     args = parser.parse_args(argv)
     evidence = {
         "worker": read_tail("worker-output.log"),
