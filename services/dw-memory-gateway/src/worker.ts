@@ -234,18 +234,35 @@ async function authenticate(request: Request, body: Uint8Array, env: Env, reques
   return { installationId, ownerId: installation.owner_id, keyId };
 }
 function route(url: URL, method: string): "upload" | "download" | "state" | "health" | "ready" | null {
-  if (url.pathname === "/v1/health" && method === "GET" && !url.search) return "health";
-  if (url.pathname === "/v1/ready" && method === "GET" && !url.search) return "ready";
-  if (url.pathname === "/v1/memory/events:batch" && method === "POST" && !url.search) return "upload";
-  if (url.pathname === "/v1/memory/sync-state" && method === "GET" && !url.search) return "state";
-  if (url.pathname === "/v1/memory/events" && method === "GET") {
+  if (url.pathname === "/v1/health") {
+    if (method !== "GET") throw new ApiError(405, "method_not_allowed");
+    if (url.search) throw new ApiError(400, "unexpected_query");
+    return "health";
+  }
+  if (url.pathname === "/v1/ready") {
+    if (method !== "GET") throw new ApiError(405, "method_not_allowed");
+    if (url.search) throw new ApiError(400, "unexpected_query");
+    return "ready";
+  }
+  if (url.pathname === "/v1/memory/events:batch") {
+    if (method !== "POST") throw new ApiError(405, "method_not_allowed");
+    if (url.search) throw new ApiError(400, "unexpected_query");
+    return "upload";
+  }
+  if (url.pathname === "/v1/memory/sync-state") {
+    if (method !== "GET") throw new ApiError(405, "method_not_allowed");
+    if (url.search) throw new ApiError(400, "unexpected_query");
+    return "state";
+  }
+  if (url.pathname === "/v1/memory/events") {
+    if (method !== "GET") throw new ApiError(405, "method_not_allowed");
     const keys = Array.from(url.searchParams.keys());
     if (keys.length !== 2 || new Set(keys).size !== 2 || !keys.includes("after") || !keys.includes("limit")) {
       throw new ApiError(400, "invalid_query");
     }
     const after = url.searchParams.get("after") || "";
     const limit = url.searchParams.get("limit") || "";
-    if (!/^\d{1,19}$/.test(after) || !/^\d{1,3}$/.test(limit)
+    if (!/^\\d{1,19}$/.test(after) || !/^\\d{1,3}$/.test(limit)
       || !Number.isSafeInteger(Number(after)) || Number(after) > 9_223_372_036_854_775_807
       || Number(limit) < 1 || Number(limit) > MAX_DOWNLOAD_LIMIT) throw new ApiError(400, "invalid_query");
     return "download";
