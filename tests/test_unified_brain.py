@@ -23,6 +23,11 @@ class BrainGovernanceTests(unittest.TestCase):
         self.assertFalse(policy.authorize("paid_resource", estimated_cost=1)[0])
         self.assertFalse(policy.authorize("merge")[0])
         self.assertFalse(policy.authorize("read_secret")[0])
+        with self.assertRaises(ValueError):
+            AuthorityPolicy("dw", allow_worker_self_modification=True)
+        with self.assertRaises(ValueError):
+            AuthorityPolicy("dw", allow_secret_access=True)
+        self.assertFalse(AuthorityPolicy("dw", allow_merge=True).authorize("merge")[0])
         self.assertFalse(policy.authorize("apply_patch")[0])
         self.assertTrue(policy.authorize("apply_patch", target_repository="owner/target")[0])
 
