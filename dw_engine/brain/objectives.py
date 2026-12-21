@@ -112,7 +112,8 @@ class ObjectiveEngine:
             "description": item.objective.description,
             "acceptance": list(item.objective.acceptance),
             "depends_on": list(item.objective.depends_on),
-            "risk": item.objective.risk, "state": item.state.value,
+            "risk": item.objective.risk, "task_ids": list(item.objective.task_ids),
+            "state": item.state.value,
             "evidence": [item.__dict__ for item in item.evidence],
         } for item in (self._records[key] for key in sorted(self._records)))
 
@@ -128,6 +129,7 @@ class ObjectiveEngine:
                 acceptance=tuple(item.get("acceptance", ())),
                 depends_on=tuple(item.get("depends_on", ())),
                 risk=item.get("risk", "normal"),
+                task_ids=tuple(item.get("task_ids", ())),
             )
             if objective.id in restored:
                 raise ValueError(f"Duplicate objective in checkpoint: {objective.id}")
