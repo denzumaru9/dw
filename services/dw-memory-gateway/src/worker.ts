@@ -29,6 +29,7 @@ interface Keyring { keys: Map<string, CryptoKey>; activeKeyId: string; }
 
 const MAX_REQUEST_BYTES = 1_048_576;
 const MAX_RESPONSE_BYTES = 1_048_576;
+const MAX_QUERY_BYTES = 2_048;
 const MAX_BATCH_EVENTS = 100;
 const MAX_DOWNLOAD_LIMIT = 50;
 const KEY_ID = "installation-v1";
@@ -119,7 +120,7 @@ async function resolveKeyring(env: Env): Promise<Keyring> {
     let bytes: Uint8Array;
     try { const decoded = atob(value); bytes = Uint8Array.from(decoded, (c) => c.charCodeAt(0)); }
     catch { throw new ApiError(503, "encryption_keyring_invalid"); }
-    if (bytes.byteLength !== 32) throw new ApiError(503, "encryption_keyring_invalid");
+    if (bytes.byteLength !== 32 || bytes.every((byte) => byte === 0)) throw new ApiError(503, "encryption_keyring_invalid");
     const key = await crypto.subtle.importKey("raw", toArrayBuffer(bytes), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
     keys.set(id, key);
   }
@@ -259,6 +260,7 @@ function route(url: URL, method: string): "upload" | "download" | "state" | "hea
   }
   if (url.pathname === "/v1/memory/events") {
     if (method !== "GET") throw new ApiError(405, "method_not_allowed");
+    if (encoder.encode(url.search).byteLength > MAX_QUERY_BYTES) throw new ApiError(400, "query_too_large");
     const keys = Array.from(url.searchParams.keys());
     if (keys.length !== 2 || new Set(keys).size !== 2 || !keys.includes("after") || !keys.includes("limit")) {
       throw new ApiError(400, "invalid_query");
