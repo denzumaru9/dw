@@ -88,11 +88,11 @@
 - Modify: `dw_engine/cli.py` only if a stable command registration point exists
 - Test: `tests/test_memory_sync_cli.py`
 
-- [ ] Define read-only `memory-sync status` and explicitly invoked `memory-sync run` commands.
-- [ ] Require owner-provided enrollment and credentials before enabling sync.
-- [ ] Test dry-run, missing credential, revoked credential, and safe status output.
-- [ ] Do not schedule automatic background sync until separately approved.
-- [ ] Verify tests pass.
+- [x] Define read-only `memory-sync status` and explicitly invoked `memory-sync run` commands.
+- [x] Require owner-provided enrollment and credentials before enabling sync.
+- [x] Test dry-run, missing credential, revoked credential, and safe status output.
+- [x] Do not schedule automatic background sync until separately approved.
+- [x] Verify tests pass.
 
 ## Global completion gate
 
