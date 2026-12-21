@@ -1,68 +1,78 @@
-# DW Memory Gateway
+# DW Memory Worker
 
-A narrow Cloudflare Worker entry point for the dedicated DW memory API. This package is source-only until the owner separately approves cloud resource provisioning, production secrets, deployment, and route activation.
+This Cloudflare Worker directly serves DW's owner-controlled hosted-memory API using one dedicated D1 database. It replaces the former gateway-to-Railway forwarding hop. The package remains source-only until the zero-cost account gate and explicit provisioning steps are complete.
 
-## Local checks
+## Local engineering checks
 
-Requires Node.js 24 (the Cloudflare `cf` CLI package is pinned in `package.json`).
+Requires Node.js 24 and the pinned Cloudflare CLI package.
 
 ```bash
-npm install
+npm install --ignore-scripts --no-audit --no-fund --no-package-lock
 npm run typecheck
 npm test
+npm run build
+npm run db:migrate:local
+
+The local migration command is pinned to the reserved placeholder D1 ID and uses `--local`; it cannot migrate a remote database. Do not deploy the Worker while the placeholder ID remains in `cloudflare.config.ts`.
 ```
 
-For local Worker development, copy `.dev.vars.example` to `.dev.vars` and replace every placeholder with local-only values before running `npm run dev`. The example file intentionally contains invalid placeholder values and an empty installation registry, so it cannot authenticate an installation.
+Local test secrets belong only in an untracked .dev.vars file. The committed example uses a public test-only key and is not suitable for production.
 
-## Runtime configuration
+## Runtime bindings and secrets
 
-- `DW_API_ORIGIN`: fixed HTTPS origin of the dedicated Railway DW API. It must contain only the origin, not a path, query, or fragment. Placeholder, localhost, and test-only origins are rejected.
-- `DW_GATEWAY_HMAC_KEY`: separate gateway-to-service HMAC-SHA-256 secret, at least 32 bytes. It is not an installation token.
-- `DW_GATEWAY_KEY_ID`: non-secret version identifier sent with every signed request (for example, `dw-gateway-v1`).
-- `INSTALLATION_REGISTRY`: JSON secret containing installation IDs, SHA-256 hashes of installation tokens, active/revoked status, and optional Unix expiry timestamps. Raw installation tokens are never stored in this registry.
-- `RATE_LIMITER`: Cloudflare rate-limit binding, currently configured at 60 requests per minute per installation key. Provider rate limits can be location-scoped/approximate; the Railway API must still enforce strict transactional quotas.
+- DB: the dedicated D1 database named dw-memory-db. The current config contains a deliberately invalid sentinel ID; it must be replaced only after billing is verified to be zero-cost and the DW database is provisioned.
+- DW_MEMORY_ENCRYPTION_KEYS: JSON object mapping key IDs to Base64-encoded 32-byte AES-256 keys. Keep old keys during a controlled decryption overlap.
+- DW_MEMORY_ENCRYPTION_ACTIVE_KEY_ID: key ID used for new ciphertext.
+- RATE_LIMITER: installation-scoped edge rate limit, currently 60 requests per minute. The API still enforces transactional correctness in D1.
 
-Registry shape:
+## Owner-controlled installation enrollment
 
-```json
-{
-  "installations": [
-    {
-      "installation_id": "install-01",
-      "token_sha256": "<64 lowercase hexadecimal characters>",
-      "status": "active",
-      "expires_at": null
-    }
-  ]
-}
+The Worker intentionally has no public enrollment or revocation route. After a DW-only D1 database is provisioned and its cost gate is verified, an owner can create a local one-time installation credential bundle:
+
+```bash
+python scripts/create_installation.py --owner-id <stable-owner-id>
 ```
 
-Only the three approved memory routes are forwarded: event batch upload, event download, and sync-state. Client-provided host/forwarding headers and the raw installation Authorization header are never forwarded. The upstream origin is read only from owner-controlled configuration.
+The script stores the raw token and environment file under the ignored .dw/ directory with mode 0600, and writes a separate SQL seed containing only the SHA-256 token digest. It never prints the token. Source the generated environment file for the local DW runtime with `set -a; source .dw/enrollments/<installation-id>.env; set +a`, and apply the SQL seed only to the verified DW D1 database:
 
-## Signed upstream request contract
+```bash
+cf d1 raw <DW_D1_DATABASE_ID> --sql "$(cat .dw/enrollments/<installation-id>.sql)"
+```
 
-The Worker signs the newline-separated canonical fields below with HMAC-SHA-256:
+Do not use an ENCEP database ID. Do not commit any generated .dw/ files.
 
-1. HTTP method
-2. Exact path and query
-3. Unix timestamp in seconds
-4. Fresh UUID nonce
-5. SHA-256 digest of the exact request body (empty body for GET)
-6. Authenticated installation ID
-7. Gateway key ID
+Installation revocation is owner-operated and has no public HTTP route. After confirming the exact DW installation ID and owner ID, revoke it in the DW database:
 
-The signature and fields are sent as `X-DW-Gateway-*` headers, including `X-DW-Gateway-Key-ID`. The Railway API must independently verify the key ID/signature, confirm that the installation is still active in its PostgreSQL registry, reject timestamps outside its allowed skew window, and atomically reserve each nonce in PostgreSQL with a uniqueness constraint before processing the request. This avoids adding a separate Cloudflare state store solely for replay protection. The service implementation must satisfy this contract before any live deployment.
+```bash
+cf d1 raw <DW_D1_DATABASE_ID> --sql "UPDATE dw_installations SET status = 'revoked', revoked_at = unixepoch() WHERE installation_id = '<DW_INSTALLATION_ID>' AND owner_id = '<DW_OWNER_ID>';"
+```
 
-## Rotation and revocation
+The Worker rejects revoked installations. Do not run this against any ENCEP database.
 
-- Rotate gateway HMAC keys with a new key ID. The Railway API must support a controlled overlap window for old/new key IDs; retire the old key only after the gateway switch is verified.
-- For installation revocation, mark the registry entry `revoked` and revoke the corresponding installation in the Railway registry. Verify both edge and service-side revocation before considering the action complete.
-- Replace expired installation credentials out of band; never put raw tokens in source, logs, URLs, SQLite, or this repository.
+## API routes
 
-## Safety boundary
+- GET /v1/health — minimal liveness response.
+- GET /v1/ready — checks required D1 tables and encryption configuration.
+- POST /v1/memory/events:batch — atomic encrypted event ingestion, maximum 100 events.
+- GET /v1/memory/events?after=N&limit=N — owner-scoped download, maximum 50 events.
+- GET /v1/memory/sync-state — cursors and tombstone cutoff.
 
-- No background synchronization is started by this Worker.
-- Unknown downloaded event schemas are passed through unchanged so the local client can quarantine them without skipping its cursor.
-- Invalid uploads, cross-installation event envelopes, missing configuration, missing rate-limit binding, oversized bodies, and upstream failures fail closed.
-- No Cloudflare Worker, KV/DO namespace, production secret, route, domain, or deployment is created by this repository change.
-- No ENCEP resource is reused or modified. The DW runtime retains its no-self-modification boundary.
+No public enrollment, revocation, snapshot, restore, tombstone administration, arbitrary SQL, proxy, shell, repository write, or DW self-modification route exists.
+
+## Authentication
+
+The client sends its revocable installation token over HTTPS and signs each request using HMAC-SHA-256 derived from that token. The signed canonical fields are uppercase method, exact path/query, Unix timestamp, UUID nonce, body SHA-256, installation ID, and key ID installation-v1. The Worker verifies the stored SHA-256 token digest, signature, timestamp skew, body digest, active status, and unique nonce reservation. Raw tokens are never stored in D1 or logged.
+
+## D1 transaction rules
+
+Use DB.batch for dependent writes; never issue BEGIN/COMMIT/ROLLBACK through the Worker binding. Event ingestion validates the full batch before writing, compare-and-swaps the per-installation local cursor, then inserts immutable events in the same D1 batch. Inserts are guarded by the successful CAS result. A zero-row CAS is treated as a conflict, not success. Constraint failure rolls back the entire batch. Event IDs and installation/local-sequence pairs are unique. Nonce reservation uses a unique installation/nonce key and fails closed on replay.
+
+D1's server sequence is an INTEGER PRIMARY KEY AUTOINCREMENT. Cursor telemetry is not returned as the client's acknowledgement cursor. Download returns the actual last sequence in the page, rechecks the tombstone cutoff before responding, and verifies server hash-chain and AES-GCM integrity before returning an event.
+
+## Cost and operational safety
+
+No cloud resource, secret, route, or deployment is created by CI. Workers Free and D1 Free quotas must be confirmed against the actual account. Workers Paid has a monthly minimum; if the account's billing status is unknown or paid, provisioning remains blocked. Do not enable R2, Durable Objects, KV, or paid add-ons. Local SQLite remains authoritative when hosted memory is unavailable.
+
+The current Cloudflare connector lacks Billing Read permission, so account plan and billing status are not verified. Do not replace the sentinel D1 ID, create resources, set production secrets, or deploy until the zero-cost gate is satisfied.
+
+No ENCEP resources are reused or modified. DW resources must be separately named and verified before the previously agreed ENCEP Worker cleanup can even be considered.

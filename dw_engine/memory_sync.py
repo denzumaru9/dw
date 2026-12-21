@@ -43,6 +43,8 @@ class MemorySync:
             raise ValueError("Download page bound is invalid.")
         if not callable(getattr(client, "sync_state", None)) or not callable(getattr(client, "upload_batch", None)) or not callable(getattr(client, "fetch_events", None)):
             raise TypeError("Sync client does not implement the required operations.")
+        if isinstance(client, MemorySyncClient):
+            client.set_installation_id(installation_id)
         self.outbox = outbox
         self.merger = MemoryEventMerger(outbox.memory)
         self.client = client

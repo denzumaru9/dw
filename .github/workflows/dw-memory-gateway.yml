@@ -1,4 +1,4 @@
-name: DW Memory Gateway
+name: DW Memory Worker
 
 on:
   pull_request:
@@ -30,12 +30,17 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24"
-      - name: Install gateway dependencies
+      - name: Install memory Worker dependencies
         working-directory: services/dw-memory-gateway
         run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
-      - name: Type-check gateway
+      - name: Validate D1 schema and atomic cursor guard
+        run: python services/dw-memory-gateway/migrations/check_d1_schema.py
+      - name: Type-check memory Worker
         working-directory: services/dw-memory-gateway
         run: npm run typecheck
-      - name: Test gateway in Workers runtime
+      - name: Build memory Worker without deployment
+        working-directory: services/dw-memory-gateway
+        run: npm run build
+      - name: Test memory Worker in Workers runtime
         working-directory: services/dw-memory-gateway
         run: npm test

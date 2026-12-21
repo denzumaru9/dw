@@ -22,3 +22,7 @@ worker-result.json
 *.db
 *.db.gz
 *.sqlite.gz
+
+# Local Cloudflare development secrets
+**/.dev.vars
+.cloudflare/

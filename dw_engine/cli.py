@@ -171,6 +171,8 @@ def main(argv=None, *, client_factory=MemorySyncClient):
                 return 2
             try:
                 client = client_factory(endpoint, token)
+                if isinstance(client, MemorySyncClient):
+                    client.set_installation_id(installation_id)
                 state = client.sync_state()
                 server_cutoff = state["tombstone_through_server_sequence"]
                 if server_cutoff != args.confirm_cutoff:
@@ -228,6 +230,8 @@ def main(argv=None, *, client_factory=MemorySyncClient):
             memory = EngineeringMemory(args.db)
             outbox = MemorySyncOutbox(memory)
             client = client_factory(endpoint, token)
+            if isinstance(client, MemorySyncClient):
+                client.set_installation_id(installation_id)
             sync = MemorySync(
                 outbox,
                 client,

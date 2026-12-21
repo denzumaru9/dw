@@ -245,3 +245,44 @@
 - Confirmed the post-merge `DW Memory Service` workflow for main commit `a0e9dca10bae066fe16a4641577949cfeb20d6d9` completed successfully (run `50784276584`); the PostgreSQL schema-tests job, migration/schema checks, image build, and non-root runtime-user verification all passed.
 - Confirmed there are no open PRs and the repository remains public.
 - Aligned the hosted-memory architecture status and plan completion marker with the verified owner-confirmed tombstone reconciliation implementation and CI evidence. Cloud provisioning, production secrets, backup-provider selection, and deployment remain gated by explicit owner approval.
+
+
+## 2026-12-21 — Cloudflare Workers + D1 migration checkpoint (PR #19)
+
+- Approved target architecture: one DW-only Cloudflare Worker + one DW-only D1 database, replacing the planned Railway API + PostgreSQL deployment. Local SQLite remains authoritative; hosted memory is a synchronized replica.
+- Audited the legacy FastAPI/PostgreSQL API, event contract, encryption, gateway authentication, snapshot, integrity checkpoint, tombstone, and sync behavior. D1 migration now includes the corresponding core tables, indexes, constraints, append-only triggers, snapshot-head version guard, and a schema-version fingerprint.
+- Implemented the direct Worker API for health/readiness, signed installation authentication, bounded request parsing, AES-256-GCM event ingestion/download, cursor CAS, nonce replay protection, sync-state, owner-scoped downloads, tombstone cutoff checks, and event hash-chain validation. D1 dependent writes use ordered `DB.batch` operations; zero-row CAS outcomes are checked explicitly and concurrent identical uploads are reconciled idempotently.
+- Added internal D1 maintenance operations for integrity checkpoints, snapshot create/load/restore, and owner-directed tombstones. These operations are not exposed as administrative HTTP routes.
+- Integrated per-installation HMAC signing into the local SQLite sync client and CLI. Added a local-only enrollment generator that writes credentials to ignored mode-0600 files and keeps raw tokens out of SQL seeds and logs.
+- Added D1/Workers integration tests for schema migrations, readiness, CAS, append-only protections, signed upload/download, replay rejection, concurrent idempotency, revocation, snapshot versioning, checkpoints, and tombstone behavior. Added a SQLite schema/CAS validation script and Python HMAC contract test.
+- Updated the legacy PostgreSQL service documentation to migration-reference-only and replaced the old hosted-memory architecture note with the approved D1 target.
+- CI evidence on the previous PR head: D1 schema validation passed; the existing DW standard validation passed and the autonomous job was skipped; the Worker workflow failed at TypeScript resolution for `cloudflare:workers`. Added a local module declaration after that run. A fresh latest-head Worker CI run is still required to verify type-check, Worker build, and D1 runtime tests.
+- Backup review: D1 Free Time Travel provides a 7-day point-in-time recovery window, but this is not an independent off-provider backup and restore overwrites the database in place. Owner acceptance of the 7-day window remains pending; no R2 or paid backup service is permitted.
+- Cost/isolation gate: Cloudflare Billing Read is unavailable to the connected authorization, so the account plan and billing state cannot be verified. No DW Worker/D1 resources, production secrets, deployment, traffic switch, or ENCEP resource changes have been made. Existing ENCEP Workers remain untouched.
+- Manual capability/benchmark tests remain disabled until explicit `uji` authorization. DW self-modification remains prohibited; the autonomous workflow job was skipped.
+
+### Next safe actions
+1. Trigger and pass latest-head Worker CI; fix only routine engineering defects found by those checks.
+2. Complete security review and verify the final D1 migration/schema fingerprint and Worker route contract.
+3. Obtain owner acceptance of 7-day Time Travel recovery, or stop production readiness until a private zero-cost longer-retention backup exists.
+4. Obtain Billing Read or owner-verifiable evidence that Cloudflare is Free and cannot incur charges; do not provision before this gate passes.
+5. Provision only DW-named resources after the cost gate, verify isolation and functionality, and only then evaluate the already-approved ENCEP Worker cleanup. Never delete the Cloudflare account or any ENCEP resource before DW is independently verified.
+
+
+## 2026-12-21 — D1 implementation and CI completion (PR #19)
+
+- Completed the Cloudflare Workers + D1 migration implementation: direct Worker API, D1 schema and append-only protections, schema-version readiness marker, encrypted event upload/download, HMAC installation authentication, nonce replay protection, cursor CAS, owner-scoped downloads, internal snapshot/checkpoint/tombstone maintenance, and signed local SQLite client integration.
+- Added owner-operated local enrollment generation. Raw tokens remain only in ignored mode-0600 local files; the SQL seed contains only the SHA-256 token digest. No public enrollment or revocation route exists.
+- Added a shared HMAC fixture consumed by both Python and TypeScript tests, plus cross-owner event-download isolation coverage.
+- Latest PR-head validation: DW Memory Worker type-check, Worker build, D1 schema/CAS validation, and all 33 Workers/D1 tests passed. DW Memory Service PostgreSQL schema tests passed. DW Standalone validation passed; its autonomous job was skipped. No manual capability tests, benchmarks, or DW self-modification were run.
+- Security review completed for token hashing, HMAC canonicalization, timestamp/nonce replay protection, AES-256-GCM AAD, bounded request/response parsing, pre-auth and per-installation rate limits, owner scoping, cursor integrity, append-only triggers, error redaction, and internal-only maintenance operations. Rate limiting uses a separate numeric namespace reserved for DW; read-only inspection found no rate-limit bindings on the existing ENCEP Workers.
+- Cloudflare Free-tier capacity review: Workers Free is limited to 100,000 requests/day and 10 ms CPU/request. D1 Free is limited to 500 MB per database, 5 GB total account storage, 5 million rows read/day, 100,000 rows written/day, and 10 databases/account; Time Travel recovery is 7 days. Append-only history means the 500 MB per-database cap and daily write ceiling are material constraints. Performance at maximum batch size remains unverified because benchmarks require explicit `uji` authorization.
+- Backup review: 7-day provider-managed Time Travel is not an independent off-provider encrypted backup, and restore overwrites the D1 database in place. Owner acceptance of this retention window remains pending; no R2 or paid backup service was enabled.
+- Cost gate remains blocked: Cloudflare Billing Read is unavailable to the connected authorization, so account plan and billing state cannot be verified. The D1 binding still uses a non-production sentinel ID; local migration command is pinned to that ID with `--local`. No DW Worker/D1 resource, production secret, remote migration, deployment, or traffic switch has been created/performed.
+- Isolation: DW code/config uses dedicated names and a unique rate-limit namespace. Existing ENCEP Workers `encep` and `encep-auth-staging` remain unchanged. Full resource-level isolation verification can only occur after DW resources are provisioned. Do not delete ENCEP resources before that verification.
+
+### Remaining gates
+1. Verify the Cloudflare account is Free and cannot incur charges (Billing Read or equivalent owner-verifiable evidence).
+2. Obtain owner acceptance of the 7-day Time Travel recovery window, or keep production blocked until an approved independent private backup exists at Rp0.
+3. After both gates pass, provision only DW-named Worker and D1 resources, set DW-only secrets, run operational acceptance, and verify resource isolation.
+4. Only after DW is operational and independent, evaluate the already-approved cleanup of `encep` and `encep-auth-staging`. Never delete the Cloudflare account.
