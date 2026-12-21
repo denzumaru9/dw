@@ -86,11 +86,14 @@ class EngineeringPipeline:
                 "failed_checks":[{"name":item["name"],"returncode":item.get("returncode")} for item in validation.get("checks",[]) if not item.get("passed")],
                 "quality_findings":[{"path":item.get("path"),"rule":item.get("rule"),"severity":item.get("severity")} for item in quality.get("findings",[])],
             })
-            snapshot=self._snapshot_paths(list(paths))
             try:
                 repair_patches=repairer(list(paths),validation,quality,repair_attempt)
                 if not isinstance(repair_patches,list) or not repair_patches:
                     raise ValueError("Repairer returned no bounded patch set.")
+                repair_targets=[patch.path for patch in repair_patches if isinstance(patch,FilePatch)]
+                if len(repair_targets)!=len(repair_patches):
+                    raise ValueError("Repairer returned a malformed patch object.")
+                snapshot=self._snapshot_paths(sorted(set(paths)|set(repair_targets)))
                 repaired_paths=execute_task_patches(
                     self.repository,task,repair_patches,high_risk_authorized=high_risk_authorized
                 )
