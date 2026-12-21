@@ -39,9 +39,11 @@ The coder and reviewer must have separately configured, distinct model identifie
 ## Repository safety and authorization
 
 - Reject absolute paths, traversal, symlinks, untracked targets, and files outside the explicit task allowlist.
+- Require the selected target to be the root of an existing Git repository; nested paths and non-repository directories are denied.
 - Reject all writes when the selected target is the DW engine repository, regardless of the requested path.
 - Reject ambiguous exact replacements and malformed unified diffs.
 - Never alter secrets, credentials, lockfiles, deployment configuration, or security policy through generated patches.
+- Authentication, authorization, identity, session, cryptography, permission, RBAC, and security-policy paths are owner-controlled and blocked in worker execution.
 - High- and critical-risk worker patches are always blocked. A boolean supplied by a caller or generated task cannot grant high-risk authorization.
 - Owner-controlled maintenance of DW itself must happen outside the DW worker through a separately authorized engineering process.
 - Treat missing validators, unavailable infrastructure, timeouts, and failed checks as BLOCKED, never PASS.
