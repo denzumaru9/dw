@@ -125,4 +125,4 @@ The Worker sends `X-DW-Installation-ID`, `X-DW-Gateway-Key-ID`, `X-DW-Gateway-Ti
 - [x] Advance local download cursor transactionally to the confirmed cutoff.
 - [x] Resume sync only when the local acknowledged cutoff exactly matches the current hosted cutoff; fail closed on regression or a newer cutoff.
 - [x] Add regression coverage and document operator behavior.
-- [ ] Verify the follow-up in standard CI before considering it complete.
+- [x] Verify the follow-up in standard CI before considering it complete (PR validation passed; post-merge DW Memory Service run `50784276584` passed on main commit `a0e9dca10bae066fe16a4641577949cfeb20d6d9`).
