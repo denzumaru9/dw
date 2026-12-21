@@ -77,11 +77,13 @@ class TerminalTests(unittest.TestCase):
         responder = TerminalResponder(self.mailbox, _FakeRuntime())
         self.assertEqual(responder.process_pending(), 1)
         status, payload = self.request(
-            "GET", "/v1/terminal/inbox?after=0", token=self.token
+            "GET", "/v1/terminal/history?after=0", token=self.token
         )
         self.assertEqual(status, "200 OK")
-        self.assertEqual(len(payload["messages"]), 1)
-        self.assertIn('"brain_status": "ready"', payload["messages"][0]["text"])
+        self.assertEqual(len(payload["messages"]), 2)
+        self.assertEqual(payload["messages"][0]["direction"], "owner_to_dw")
+        self.assertEqual(payload["messages"][1]["direction"], "dw_to_owner")
+        self.assertIn('"brain_status": "ready"', payload["messages"][1]["text"])
         self.assertFalse(self.mailbox.pending())
 
     def test_idempotency_rejects_reusing_id_for_different_body(self):
