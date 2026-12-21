@@ -21,7 +21,7 @@ describe("gateway event contract", () => {
 
   it("rejects unknown schema versions and digest tampering", async () => {
     await expect(validateEventEnvelope(await makeEvent(2))).rejects.toThrow();
-    const event = await makeEvent();
+    const event: any = await makeEvent();
     event.payload.status = "blocked";
     await expect(validateEventEnvelope(event)).rejects.toThrow();
   });
