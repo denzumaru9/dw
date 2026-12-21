@@ -6,6 +6,7 @@ credential access, repository writes, or self-modification.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import re
 import uuid
@@ -130,7 +131,7 @@ def validate_event_envelope(envelope: Any) -> None:
         payload=envelope["payload"],
         schema_version=envelope["schema_version"],
     )
-    if not isinstance(envelope["digest"], str) or not hashlib.compare_digest(
+    if not isinstance(envelope["digest"], str) or not hmac.compare_digest(
         envelope["digest"], expected["digest"]
     ):
         raise SyncContractError("Memory sync envelope digest mismatch.")
