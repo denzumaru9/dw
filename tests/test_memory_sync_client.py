@@ -47,6 +47,12 @@ class MemorySyncClientTests(unittest.TestCase):
         with self.assertRaises(SyncClientError):
             MemorySyncClient("https://dw-gateway.example", "")
 
+    def test_rejects_invalid_ports_and_traversal_in_gateway_origin(self):
+        with self.assertRaises(SyncClientError):
+            MemorySyncClient("https://dw-gateway.example:99999", "installation-secret")
+        with self.assertRaises(SyncClientError):
+            MemorySyncClient("https://dw-gateway.example/base/../other", "installation-secret")
+
     def test_rejects_credentials_with_header_injection_characters(self):
         with self.assertRaises(SyncClientError):
             MemorySyncClient("https://dw-gateway.example", "valid-token\nInjected: yes")
