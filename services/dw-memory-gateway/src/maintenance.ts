@@ -272,7 +272,7 @@ export async function createSnapshot(
     keyring: Keyring;
     schemaVersion?: number;
   },
-): Promise<{ snapshot_id: string; snapshot_version: number; covered_server_sequence: number; payload_digest: string }> {
+): Promise<{ snapshot_id: string; snapshot_version: number; covered_server_sequence: number; previous_snapshot_id: string | null; payload_digest: string }> {
   const { ownerId, installationId, coveredServerSequence, payload, expectedVersion } = input;
   const schemaVersion = input.schemaVersion ?? 1;
   if (!Number.isSafeInteger(coveredServerSequence) || coveredServerSequence < 0
@@ -340,6 +340,7 @@ export async function createSnapshot(
     snapshot_id: snapshotId,
     snapshot_version: snapshotVersion,
     covered_server_sequence: coveredServerSequence,
+    previous_snapshot_id: head?.snapshot_id || null,
     payload_digest: encrypted.payloadDigest,
   };
 }
