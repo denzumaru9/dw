@@ -37,6 +37,8 @@ def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
         load_json(root/"roadmap_execution.json",{}),load_json(root/"engineering-memory.json",{"records":[]}),
         load_json(root/"roadmap_evidence.json",{"schema":1,"verified_existing_tasks":[]}),root)
     runtime.memory.append("workflow_task_dispatch",{"status":result.get("status"),"task_id":result.get("task_id"),"phase":result.get("phase")})
+    phase=result.get("phase")
+    runtime.record_development("task_dispatched",{"status":str(result.get("status") or "unknown"),"task_id":str(result.get("task_id") or "")[:100],"phase":phase if isinstance(phase,(int,str)) else -1})
     if github_output: write_github_output(github_output,result)
     return result
 
@@ -53,6 +55,7 @@ def generate(root:Path,memory_path:Path)->dict:
         runtime.memory.append("workflow_generation_blocked",{"quality":quality})
         raise RuntimeError("Runtime quality gate rejected the generated patch.")
     runtime.memory.append("workflow_generation_accepted",{"changed_paths":sorted(changed)})
+    runtime.record_development("generation_accepted",{"files":sorted(changed),"status":"accepted"})
     return {"status":"generated","changed_paths":sorted(changed),"quality":quality}
 
 def repair(root:Path,memory_path:Path,feedback_file:Path)->dict:
@@ -104,6 +107,7 @@ def repair(root:Path,memory_path:Path,feedback_file:Path)->dict:
     })
     if not quality["passed"]:
         raise RuntimeError("Repair patch failed deterministic quality gate.")
+    runtime.record_development("validation_repair_accepted",{"files":changed,"status":"accepted"})
     return {"status":"repaired","changed_paths":changed,"quality":quality}
 
 
@@ -116,6 +120,7 @@ def review(root:Path,memory_path:Path)->dict:
     runtime.memory.append("workflow_independent_review",{"exit_code":status,"gate_result":report.get("gate_result"),
         "review_chunks":report.get("review_chunks",[]),"finding_count":len(report.get("findings",[]))})
     if status!=0: raise RuntimeError("Independent reviewer rejected or could not complete review.")
+    runtime.record_development("independent_review_passed",{"status":"passed","component":"independent_reviewer"})
     return {"status":"passed","review_chunks":report.get("review_chunks",[])}
 
 def main(argv=None):
