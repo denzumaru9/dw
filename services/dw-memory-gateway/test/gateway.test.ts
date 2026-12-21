@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { handleRequest, MAX_REQUEST_BYTES, type Env } from "../src/index";
+import { handleRequest, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, type Env } from "../src/index";
 import { sha256Hex } from "../src/auth";
 import { verifyGatewaySignature } from "../src/signing";
 import { canonicalJson } from "../src/contracts";
@@ -141,10 +141,11 @@ describe("DW memory gateway", () => {
     const auth = { authorization: `Bearer ${token}` };
     expect((await invoke(new Request("https://gateway.example/private", { headers: auth }))).status).toBe(404);
     expect((await invoke(new Request("https://gateway.example/v1/memory/events?after=1&extra=x", { headers: auth }))).status).toBe(400);
+    expect((await invoke(new Request("https://gateway.example/v1/memory/sync-state", { method: "POST", headers: auth }))).status).toBe(405);
     const oversized = new Request("https://gateway.example/v1/memory/events:batch", {
       method: "POST",
       headers: { ...auth, "content-type": "application/json" },
-      body: "x".repeat(MAX_REQUEST_BYTES + 1),
+      body: "x".repeat(MAX_RESPONSE_BYTES + 1),
     });
     expect((await invoke(oversized)).status).toBe(413);
     expect(fetcher).not.toHaveBeenCalled();
