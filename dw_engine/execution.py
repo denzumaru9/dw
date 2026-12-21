@@ -20,11 +20,7 @@ def is_dw_self_managed_path(path):
     candidate=PurePosixPath(path)
     if candidate.is_absolute() or ".." in candidate.parts or not candidate.parts:
         return True
-    return candidate.parts[0] in _DW_SELF_MANAGED_DIRS or (
-        len(candidate.parts)==1 and (
-            candidate.name in _DW_SELF_MANAGED_ROOT_FILES or candidate.suffix.lower()==".py"
-        )
-    )
+    return candidate.parts[0] in _DW_SELF_MANAGED_DIRS or len(candidate.parts)==1
 _CORE_SECURITY_PATHS={"dw_engine/execution.py","dw_engine/patches.py","dw_engine/paths.py","dw_engine/contracts.py","dw_engine/autonomy.py","dw_engine/quality.py","dw_engine/validation.py","dw_engine/review.py","dw_engine/runtime.py","dw_engine/pipeline.py","dw_engine/workflow.py","dw_engine/identity.py","dw_engine/clarification.py","gemini_runner.py","llm_provider.py",".github/workflows/autonomous-dev.yml",".github/workflows/deterministic-worker.yml"}
 _SENSITIVE_PARTS={"secret","secrets","credential","credentials","private_keys",".ssh"}
 _SENSITIVE_NAMES={"id_rsa","id_ed25519","id_ecdsa","id_dsa"}

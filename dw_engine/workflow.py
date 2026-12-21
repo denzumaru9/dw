@@ -84,7 +84,7 @@ def generate(root:Path,memory_path:Path)->dict:
             "reviewed_paths":assessment["reviewed_paths"],"pipeline":"unified"}
 
 def repair(root:Path,memory_path:Path,feedback_file:Path)->dict:
-    """Run one explicitly requested local-model repair using captured validator evidence."""
+    """Retry through the same validation/quality/reviewer pipeline using captured evidence."""
     root=root.resolve(strict=True)
     feedback_path=feedback_file if feedback_file.is_absolute() else root/feedback_file
     if feedback_path.is_symlink() or not feedback_path.is_file():
@@ -95,45 +95,16 @@ def repair(root:Path,memory_path:Path,feedback_file:Path)->dict:
     feedback=resolved.read_text(encoding="utf-8",errors="replace")[-16000:].strip()
     if not feedback:
         raise RuntimeError("Validation feedback is empty; refusing an unguided repair.")
-    runtime=_runtime(root,memory_path)
-    before=subprocess.run(["git","diff","--binary","HEAD"],cwd=root,capture_output=True,check=True).stdout
-    before_hash=__import__("hashlib").sha256(before).hexdigest()
     previous=os.environ.get("VALIDATION_FEEDBACK")
     os.environ["VALIDATION_FEEDBACK"]=feedback
     try:
-        _run_local_generator_adapter(runtime)
+        result=generate(root,memory_path)
     finally:
         if previous is None:
             os.environ.pop("VALIDATION_FEEDBACK",None)
         else:
             os.environ["VALIDATION_FEEDBACK"]=previous
-    after=subprocess.run(["git","diff","--binary","HEAD"],cwd=root,capture_output=True,check=True).stdout
-    after_hash=__import__("hashlib").sha256(after).hexdigest()
-    if after_hash==before_hash:
-        raise RuntimeError("Local repair made no progress; refusing to repeat an unchanged patch.")
-    changed=subprocess.run(
-        ["git","ls-files","--modified","--others","--exclude-standard"],
-        cwd=root,capture_output=True,text=True,check=True,
-    ).stdout.splitlines()
-    changed=sorted(set(changed))
-    if not changed:
-        raise RuntimeError("Local repair produced no changed files.")
-    untracked=subprocess.run(
-        ["git","ls-files","--others","--exclude-standard"],
-        cwd=root,capture_output=True,text=True,check=True,
-    ).stdout.splitlines()
-    if untracked:
-        subprocess.run(["git","add","-N","--",*untracked],cwd=root,check=True)
-    quality=runtime.quality(changed)
-    runtime.memory.append("workflow_validation_repair",{
-        "changed_paths":changed,"quality_passed":quality["passed"],
-        "feedback_sha256":__import__("hashlib").sha256(feedback.encode("utf-8")).hexdigest(),
-        "feedback_chars":len(feedback),
-    })
-    if not quality["passed"]:
-        raise RuntimeError("Repair patch failed deterministic quality gate.")
-    runtime.record_development("validation_repair_accepted",{"files":changed,"status":"accepted"})
-    return {"status":"repaired","changed_paths":changed,"quality":quality}
+    return {**result,"recovery":"unified_engineering_pipeline"}
 
 
 def review(root:Path,memory_path:Path)->dict:
