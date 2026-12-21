@@ -36,6 +36,8 @@ class BrainGovernanceTests(unittest.TestCase):
                                   Objective("b", "B", depends_on=("a",))])
         with self.assertRaises(ValueError):
             engine.activate("b")
+        with self.assertRaises(ValueError):
+            engine.accept("a", ["test-pass"])
         engine.activate("a")
         with self.assertRaises(ValueError):
             engine.accept("a", [])
