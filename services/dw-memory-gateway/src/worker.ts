@@ -98,34 +98,6 @@ async function readBody(request: Request): Promise<Uint8Array> {
 class ApiError extends Error {
   constructor(public status: number, public code: string) { super(code); }
 }
-function parseKeyring(env: Env): Keyring {
-  const raw = env.DW_MEMORY_ENCRYPTION_KEYS;
-  const activeKeyId = env.DW_MEMORY_ENCRYPTION_ACTIVE_KEY_ID;
-  if (!raw || raw.length > 16384 || !activeKeyId || !/^[A-Za-z0-9._-]{1,32}$/.test(activeKeyId)) {
-    throw new ApiError(503, "encryption_keyring_unavailable");
-  }
-  let parsed: unknown;
-  try { parsed = JSON.parse(raw); } catch { throw new ApiError(503, "encryption_keyring_invalid"); }
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new ApiError(503, "encryption_keyring_invalid");
-  }
-  const entries = Object.entries(parsed as Record<string, unknown>);
-  if (entries.length < 1 || entries.length > 8) throw new ApiError(503, "encryption_keyring_invalid");
-  const keys = new Map<string, CryptoKey>();
-  for (const [id, value] of entries) {
-    if (!/^[A-Za-z0-9._-]{1,32}$/.test(id) || typeof value !== "string") {
-      throw new ApiError(503, "encryption_keyring_invalid");
-    }
-    let rawKey: Uint8Array;
-    try {
-      const binary = atob(value);
-      rawKey = Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
-    } catch { throw new ApiError(503, "encryption_keyring_invalid"); }
-    if (rawKey.byteLength !== 32) throw new ApiError(503, "encryption_keyring_invalid");
-    keys.set(id, crypto.subtle.importKey("raw", rawKey, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]) as unknown as CryptoKey);
-  }
-  return { keys, activeKeyId };
-}
 async function resolveKeyring(env: Env): Promise<Keyring> {
   const raw = env.DW_MEMORY_ENCRYPTION_KEYS;
   const activeKeyId = env.DW_MEMORY_ENCRYPTION_ACTIVE_KEY_ID;
@@ -147,11 +119,6 @@ async function resolveKeyring(env: Env): Promise<Keyring> {
   }
   if (!keys.has(activeKeyId)) throw new ApiError(503, "encryption_keyring_invalid");
   return { keys, activeKeyId };
-}
-function toBase64(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary);
 }
 async function encryptPayload(payload: Record<string, unknown>, aad: Record<string, unknown>, keyring: Keyring) {
   const plaintext = encoder.encode(canonicalJson(payload));
@@ -249,23 +216,21 @@ async function authenticate(request: Request, body: Uint8Array, env: Env, reques
     throw new ApiError(403, "installation_not_active");
   }
   const issuedAtValue = issuedAt;
-  const batch = await env.DB.batch([
-    env.DB.prepare(
-      "INSERT INTO dw_gateway_nonces (installation_id, nonce, gateway_key_id, issued_at, expires_at) " +
-      "SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM dw_installations WHERE installation_id = ? AND owner_id = ? AND status = 'active' AND token_sha256 = ?) " +
-      "ON CONFLICT(installation_id, nonce) DO NOTHING RETURNING nonce"
-    ).bind(installationId, nonce, keyId, issuedAtValue, issuedAtValue + 600, installationId, installation.owner_id, tokenHash),
+  const reserved = await env.DB.prepare(
+    "INSERT INTO dw_gateway_nonces (installation_id, nonce, gateway_key_id, issued_at, expires_at) " +
+    "SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM dw_installations WHERE installation_id = ? AND owner_id = ? AND status = 'active' AND token_sha256 = ?) " +
+    "ON CONFLICT(installation_id, nonce) DO NOTHING RETURNING nonce"
+  ).bind(installationId, nonce, keyId, issuedAtValue, issuedAtValue + 600, installationId, installation.owner_id, tokenHash)
+    .first<{ nonce: string }>();
+  if (!reserved) throw new ApiError(409, "gateway_nonce_replayed");
+  await env.DB.batch([
     env.DB.prepare(
       "UPDATE dw_installations SET last_seen_at = unixepoch() WHERE installation_id = ? AND owner_id = ? AND status = 'active'"
     ).bind(installationId, installation.owner_id),
     env.DB.prepare(
-      "INSERT INTO dw_security_audit (installation_id, action, outcome, http_status, request_id, gateway_key_id) " +
-      "SELECT ?, 'gateway_auth', 'accepted', 200, ?, ? WHERE EXISTS " +
-      "(SELECT 1 FROM dw_gateway_nonces WHERE installation_id = ? AND nonce = ?)"
-    ).bind(installationId, requestId, keyId, installationId, nonce),
+      "INSERT INTO dw_security_audit (installation_id, action, outcome, http_status, request_id, gateway_key_id) VALUES (?, 'gateway_auth', 'accepted', 200, ?, ?)"
+    ).bind(installationId, requestId, keyId),
   ]);
-  const reserved = batch[0]?.results?.length === 1;
-  if (!reserved) throw new ApiError(409, "gateway_nonce_replayed");
   return { installationId, ownerId: installation.owner_id, keyId };
 }
 function route(url: URL, method: string): "upload" | "download" | "state" | "health" | "ready" | null {
@@ -367,7 +332,7 @@ async function upload(request: Request, body: Uint8Array, identity: Identity, en
         "INSERT INTO dw_memory_events (event_id, owner_id, installation_id, local_sequence, event_type, schema_version, " +
         "payload_ciphertext, payload_nonce, encryption_key_id, payload_digest, client_event_digest, previous_event_digest, event_digest) " +
         "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? " +
-        "WHERE EXISTS (SELECT 1 FROM dw_sync_cursors WHERE installation_id = ? AND owner_id = ? AND last_accepted_local_sequence = ?) " +
+        "WHERE changes() = 1 AND EXISTS (SELECT 1 FROM dw_sync_cursors WHERE installation_id = ? AND owner_id = ? AND last_accepted_local_sequence = ?) " +
         "AND EXISTS (SELECT 1 FROM dw_installations WHERE installation_id = ? AND owner_id = ? AND status = 'active') " +
         "RETURNING server_sequence"
       ).bind(
