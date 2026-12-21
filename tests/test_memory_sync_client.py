@@ -49,12 +49,13 @@ class MemorySyncClientTests(unittest.TestCase):
 
     def test_rejects_credentials_with_header_injection_characters(self):
         with self.assertRaises(SyncClientError):
-            MemorySyncClient("https://dw-gateway.example", "valid-token\\nInjected: yes")
+            MemorySyncClient("https://dw-gateway.example", "valid-token\nInjected: yes")
 
     def test_sync_state_rejects_unknown_schema_version(self):
         self.responses.append(self.response({"schema_version": 99}))
         with self.assertRaises(SyncClientError):
             self.client.sync_state()
+
     def test_upload_preserves_event_identity_and_sends_bearer_auth(self):
         self.responses.append(self.response({
             "accepted": [{
