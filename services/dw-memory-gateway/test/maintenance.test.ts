@@ -46,6 +46,18 @@ describe("D1 internal memory maintenance", () => {
       ownerId, installationId, coveredServerSequence: serverSequence,
       payload, expectedVersion: 0, keyring,
     });
+    const storedSnapshot = await db.prepare(
+      "SELECT encryption_key_id, length(payload_nonce) AS nonce_length, length(payload_digest) AS digest_length " +
+      "FROM dw_memory_snapshots WHERE snapshot_id = ?"
+    ).bind(snapshot.snapshot_id).first<{
+      encryption_key_id: string; nonce_length: number; digest_length: number;
+    }>();
+    expect(storedSnapshot).toMatchObject({
+      encryption_key_id: "test-v1",
+      nonce_length: 12,
+      digest_length: 64,
+    });
+    expect(keyring.keys.has(storedSnapshot?.encryption_key_id || "")).toBe(true);
     const restored = await restoreSnapshot(db, {
       ownerId, installationId, snapshotId: snapshot.snapshot_id, keyring,
     });
