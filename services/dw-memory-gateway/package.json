@@ -12,6 +12,7 @@
     "cf": "1.2.0",
     "@cloudflare/vitest-plugin": "1.9.1",
     "typescript": "5.9.3",
-    "vitest": "4.1.0"
+    "vitest": "4.1.0",
+    "wrangler": "4.173.1"
   }
 }
