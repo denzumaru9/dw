@@ -72,6 +72,7 @@ class MemorySync:
         downloaded = 0
         more_downloads_available = False
         quarantined = 0
+        conflicts = []
         for page_number in range(self.max_download_pages):
             previous_cursor = cursor
             page = self.client.fetch_events(after=cursor, limit=self.page_size)
@@ -82,6 +83,7 @@ class MemorySync:
                 merge_result = self.merger.merge_events(events)
                 quarantine_items = merge_result["quarantined"]
                 quarantined += len(quarantine_items)
+                conflicts.extend(merge_result["conflicts"])
                 if quarantine_items:
                     quarantine_sequences = [
                         item["server_sequence"]
@@ -133,4 +135,5 @@ class MemorySync:
             "download_cursor": cursor,
             "more_downloads_available": more_downloads_available,
             "quarantined": quarantined,
+            "conflicts": conflicts,
         }
