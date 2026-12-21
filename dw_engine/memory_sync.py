@@ -70,6 +70,7 @@ class MemorySync:
         downloaded = 0
         more_downloads_available = False
         for page_number in range(self.max_download_pages):
+            previous_cursor = cursor
             page = self.client.fetch_events(after=cursor, limit=self.page_size)
             events = page["events"]
             next_cursor = page["next_cursor"]
@@ -86,7 +87,7 @@ class MemorySync:
                 cursor = next_cursor
             if not has_more:
                 break
-            if not events or next_cursor <= (cursor if not events else -1):
+            if not events or next_cursor <= previous_cursor:
                 raise SyncClientError("Gateway pagination did not advance the download cursor.")
             if page_number + 1 >= self.max_download_pages:
                 more_downloads_available = True
