@@ -6,7 +6,7 @@ from llm_provider import generate_text, ProviderError
 from dw_context_engine import build_roadmap_context, rank_repository_targets, render_context_report
 from dw_engine.paths import confined_path, UnsafePath
 from dw_engine.contracts import Task as DWTask
-from dw_engine.execution import execute_task_patches, is_dw_self_managed_path, is_dw_repository
+from dw_engine.execution import execute_task_patches, is_dw_self_managed_path, is_dw_repository, is_repository_root
 from dw_engine.patches import FilePatch, sha256_text
 from dw_engine.reasoning import engineering_reasoning_protocol, diagnose_validation_failure
 from dw_engine.identity import get_identity
@@ -468,6 +468,8 @@ def rejection_with_source_context(rejection, candidate, root=ROOT):
 
 
 def main():
+    if not is_repository_root(ROOT):
+        stop("The selected target must be the root of an existing Git repository; nested paths and non-repository directories are denied.")
     if is_dw_repository(ROOT):
         stop("DW cannot generate patches inside its own repository. Select an external target checkout; self-modification is disabled.")
     task = os.getenv("USER_TASK", "").strip()
