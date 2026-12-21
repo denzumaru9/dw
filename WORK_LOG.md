@@ -123,3 +123,12 @@
 - Replaced the PR validation workflow's focused High-Level algorithm assessment with `python tests/test_dw_basic_coding.py`.
 - Removed the Ollama installation/model provisioning step from this focused assessment because the Low-Level registered-task Runtime test does not require a model endpoint.
 - Kept the opt-in High-Level test file available but it is no longer invoked by the PR workflow.
+
+
+## Human clarification protocol (2026-12-21)
+- Added a structured `NEEDS_INPUT` response contract. The local coding engine can ask one actionable owner question when required information cannot be safely inferred; exhausted generation attempts now produce a pending question instead of silently guessing or retrying indefinitely.
+- Pending questions are written atomically to `.dw/clarification-request.json` with a stable request ID, bounded question/reason/missing-information fields, and no implicit permission expansion.
+- Added CLI commands to inspect and answer the exact pending request. Answers are request-ID-bound and injected into the next generation as owner-provided task context; stale answers are ignored.
+- Updated the opt-in High-Level assessment to report `NEEDS_INPUT` (skip with the actual question) rather than count it as a pass or a generic failed implementation.
+- Added regression coverage for question validation, persistence, answer matching, and stale-answer rejection. CI now runs the clarification contract checks and uploads any pending question artifact.
+- Capability assessments were not run during implementation; routine CI validation is permitted. 
