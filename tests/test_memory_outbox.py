@@ -79,7 +79,48 @@ class TransactionalMemoryOutboxTests(unittest.TestCase):
             self.outbox.mark_uploaded(self.event["event_id"], server_sequence=8)
         self.assertEqual({"pending": 0, "uploaded": 1}, self.outbox.status())
 
-    def test_download_cursor_uses_compare_and_swap_and_never_regresses(self):
+    def test_download_batch_and_cursor_commit_atomically_and_replay_safely(self):
+        remote = create_event_envelope(
+            event_id="00000000-0000-4000-8000-000000000022",
+            installation_id="install-remote",
+            local_sequence=4,
+            event_type="engineering_task",
+            payload={"task_id": "task-22", "status": "completed"},
+        )
+        batch = [{"server_sequence": 5, "envelope": remote}]
+        self.assertTrue(self.outbox.apply_download_batch(
+            "install-01", batch, expected_cursor=0, new_cursor=5
+        ))
+        self.assertEqual(5, self.outbox.download_cursor("install-01"))
+        self.assertEqual(1, self.memory.verify())
+        self.assertFalse(self.outbox.apply_download_batch(
+            "install-01", batch, expected_cursor=0, new_cursor=5
+        ))
+        self.assertEqual(1, self.memory.verify())
+
+    def test_download_batch_rolls_back_all_events_and_cursor_on_invalid_record(self):
+        valid = create_event_envelope(
+            event_id="00000000-0000-4000-8000-000000000023",
+            installation_id="install-remote",
+            local_sequence=5,
+            event_type="engineering_task",
+            payload={"task_id": "task-23", "status": "completed"},
+        )
+        invalid = dict(valid, event_id="not-a-uuid")
+        with self.assertRaises(ValueError):
+            self.outbox.apply_download_batch(
+                "install-01",
+                [
+                    {"server_sequence": 6, "envelope": valid},
+                    {"server_sequence": 7, "envelope": invalid},
+                ],
+                expected_cursor=0,
+                new_cursor=7,
+            )
+        self.assertEqual(0, self.outbox.download_cursor("install-01"))
+        self.assertEqual(0, self.memory.verify())
+
+    def test_download_cursor_cannot_regress_or_skip_compare_and_swap(self):
         self.assertEqual(0, self.outbox.download_cursor("install-01"))
         self.outbox.advance_download_cursor("install-01", expected=0, new=5)
         self.assertEqual(5, self.outbox.download_cursor("install-01"))
