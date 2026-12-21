@@ -117,3 +117,9 @@
 - Protected the canonical identity module and charter from worker patch execution; only an owner-approved repository change can revise DW identity, with an auditable commit and new identity fingerprint event on the next Runtime initialization.
 - Added an identity charter and focused regression tests. This establishes a machine-readable software identity contract; it does not imply consciousness or bypass runtime authorization gates.
 - Validation status: tests were added but have not yet been executed in this change.
+
+
+## Focused assessment switched to Low Level (2026-12-21)
+- Replaced the PR validation workflow's focused High-Level algorithm assessment with `python tests/test_dw_basic_coding.py`.
+- Removed the Ollama installation/model provisioning step from this focused assessment because the Low-Level registered-task Runtime test does not require a model endpoint.
+- Kept the opt-in High-Level test file available but it is no longer invoked by the PR workflow.
