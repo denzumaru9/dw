@@ -14,6 +14,7 @@ import sqlite3
 import stat
 import threading
 import time
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs
@@ -179,6 +180,22 @@ class TerminalMailbox:
             )
 
 
+def notify_owner(message: str, database_path: Path | None = None) -> bool:
+    """Persist a bounded DW-to-owner notification when the local mailbox is available."""
+    if not isinstance(message, str) or not message.strip():
+        return False
+    configured = database_path or os.environ.get("DW_TERMINAL_DATABASE")
+    path = Path(configured).expanduser() if configured else Path.home() / ".dw" / "terminal.sqlite3"
+    if not path.exists() or path.is_symlink():
+        return False
+    try:
+        mailbox = TerminalMailbox(path)
+        mailbox.send_from_dw(f"event:{uuid.uuid4().hex}", message.strip()[:MAX_MESSAGE])
+        return True
+    except (OSError, sqlite3.Error, ValueError, TerminalConfigurationError):
+        return False
+
+
 def create_app(mailbox: TerminalMailbox, owner_token: str):
     """Create a small WSGI app; HTTPS termination belongs to a trusted local proxy."""
     if not isinstance(owner_token, str) or len(owner_token.encode("utf-8")) < 32:
@@ -321,6 +338,7 @@ def main(argv=None) -> int:
 
     token = os.environ.get("DW_TERMINAL_OWNER_TOKEN", "")
     mailbox = TerminalMailbox(args.db)
+    os.environ.setdefault("DW_TERMINAL_DATABASE", str(args.db.expanduser()))
     app = create_app(mailbox, token)
     from .runtime import Runtime, RuntimeConfig
     memory_path = Path.home() / ".dw" / "terminal-engineering-memory.sqlite3"
