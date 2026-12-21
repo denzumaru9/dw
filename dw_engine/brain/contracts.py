@@ -113,7 +113,7 @@ class BrainDecision:
 
 @dataclass(frozen=True)
 class EvidenceRecord:
-    """Structured evidence reference; digest binds the record to an immutable artifact."""
+    """Evidence reference only; trust is established by an injected independent verifier."""
     criterion: str
     source: str
     sha256: str
