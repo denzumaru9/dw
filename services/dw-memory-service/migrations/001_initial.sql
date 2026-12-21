@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS dw_installations (
     revoked_at TIMESTAMPTZ,
     last_seen_at TIMESTAMPTZ,
     UNIQUE (installation_id, owner_id),
-    CHECK ((status = 'active' AND revoked_at IS NULL) OR status = 'revoked')
+    CHECK ((status = 'active' AND revoked_at IS NULL) OR (status = 'revoked' AND revoked_at IS NOT NULL))
 );
 
 CREATE TABLE IF NOT EXISTS dw_gateway_nonces (
