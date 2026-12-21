@@ -18,6 +18,7 @@ def _run_local_generator_adapter(runtime:Runtime)->None:
     env=os.environ.copy()
     env["DW_RUNTIME_MEMORY_CONTEXT"]=runtime.memory.learning_context()
     env["DW_LEGACY_MEMORY_PATH"]=str(runtime.config.memory_path.parent/"engineering-memory.json")
+    env["DW_STATE_DIR"]=str(runtime.config.memory_path.parent)
     subprocess.run([sys.executable,str(script)],cwd=runtime.config.repository,env=env,check=True)
 
 def preflight(root:Path,memory_path:Path)->dict:
@@ -58,7 +59,7 @@ def generate(root:Path,memory_path:Path)->dict:
 
     def independent_review(paths):
         review_result=review(root,memory_path)
-        report_path=root/"review-report.json"
+        report_path=Path(review_env["DW_REVIEW_REPORT_PATH"])
         report=json.loads(report_path.read_text(encoding="utf-8")) if report_path.is_file() and not report_path.is_symlink() else {}
         findings=tuple(
             str(item.get("title","finding"))+": "+str(item.get("detail",""))
@@ -130,13 +131,15 @@ def review(root:Path,memory_path:Path)->dict:
         "validation_log_present":bool(validation_text),
         "validation_log_excerpt":validation_text[-8000:],
     }
-    os.environ["WORKER_SUMMARY"]="DW review of actual changed paths: "+", ".join(sorted(set(changed)))
-    os.environ["VALIDATION_EVIDENCE"]=json.dumps(evidence,sort_keys=True,ensure_ascii=False)
+    review_env=os.environ.copy()
+    review_env["WORKER_SUMMARY"]="DW review of actual changed paths: "+", ".join(sorted(set(changed)))
+    review_env["VALIDATION_EVIDENCE"]=json.dumps(evidence,sort_keys=True,ensure_ascii=False)
+    review_env["DW_REVIEW_REPORT_PATH"]=str(runtime.config.memory_path.parent/"review-report.json")
     engine_root=Path(__file__).resolve().parents[1]
     reviewer_script=engine_root/"independent_reviewer.py"
     if not reviewer_script.is_file() or reviewer_script.is_symlink():
         raise RuntimeError("Trusted independent reviewer entry point is missing or unsafe.")
-    completed=subprocess.run([sys.executable,str(reviewer_script)],cwd=root,env=os.environ.copy(),capture_output=True,text=True,timeout=900)
+    completed=subprocess.run([sys.executable,str(reviewer_script)],cwd=root,env=review_env,capture_output=True,text=True,timeout=900)
     status=completed.returncode
     if status and completed.stderr:
         print("Independent reviewer failed: "+completed.stderr[-2000:],file=sys.stderr)
