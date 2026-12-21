@@ -376,3 +376,11 @@
 - Added persisted DW-to-owner notifications for task dispatch, accepted external-target generation, and generation blocked by validation/review. The Android app retrieves these from chronological mailbox history while active; this is not push/background delivery.
 - Hardened the mailbox further: private database directory required, 0600 database file, loopback-only HTTP bind, and 60-request-per-minute client throttling. Added regression tests for notification delivery, public-directory rejection, and rate limiting.
 - The most recent full Python CI before these final registry/notification changes passed 273 tests (1 opt-in test skipped); the latest head's rerun is pending. A debug APK artifact was successfully built and uploaded by run `50886538950` (artifact `dw-terminal-debug-apk`, approximately 9 MB, seven-day retention); a newer run is being built for the latest branch head.
+
+
+### Latest-head CI confirmation — 2026-12-22
+
+- PR #22 head `2941a5582f3d39d30ef6203a0f5ca63743aedbcf`: DW Standalone preflight and validation passed; **276 standard-library tests passed, 1 opt-in test skipped** (run `50887452517`). This includes the expanded capability registry, terminal notifications, mailbox privacy checks, and rate-limit regressions.
+- DW Memory Service run `50887452554` passed PostgreSQL schema/migration tests, container build, and non-root runtime-user verification.
+- DW Terminal Android run `50887452525` was still building the debug APK at the time of this entry; the earlier build `50886538950` succeeded and uploaded the installable debug APK artifact.
+- No deployment, resource provisioning, production secret creation, merge, optional capability assessment, or production data write occurred.
