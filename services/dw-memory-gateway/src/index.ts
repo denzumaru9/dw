@@ -13,6 +13,7 @@ export interface RateLimitBinding {
 export interface Env {
   DW_API_ORIGIN?: string;
   DW_GATEWAY_HMAC_KEY?: string;
+  DW_GATEWAY_KEY_ID?: string;
   INSTALLATION_REGISTRY?: string;
   RATE_LIMITER?: RateLimitBinding;
 }
@@ -244,7 +245,7 @@ export async function handleRequest(
   }
 
   const apiOrigin = validateApiOrigin(env.DW_API_ORIGIN);
-  if (!apiOrigin || !env.DW_GATEWAY_HMAC_KEY || !env.INSTALLATION_REGISTRY) {
+  if (!apiOrigin || !env.DW_GATEWAY_HMAC_KEY || !env.DW_GATEWAY_KEY_ID || !env.INSTALLATION_REGISTRY) {
     return jsonResponse({ error: "gateway_not_configured" }, 503, requestId);
   }
 
@@ -300,6 +301,7 @@ export async function handleRequest(
       nonce,
       bodyDigest,
       installationId: credential.installationId,
+      keyId: env.DW_GATEWAY_KEY_ID,
       secret: env.DW_GATEWAY_HMAC_KEY,
     });
   } catch {
@@ -309,6 +311,7 @@ export async function handleRequest(
   const headers = new Headers({
     accept: "application/json",
     "x-dw-installation-id": credential.installationId,
+    "x-dw-gateway-key-id": env.DW_GATEWAY_KEY_ID,
     "x-dw-gateway-timestamp": timestamp,
     "x-dw-gateway-nonce": nonce,
     "x-dw-body-sha256": bodyDigest,
