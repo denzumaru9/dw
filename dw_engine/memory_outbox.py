@@ -134,6 +134,7 @@ class MemorySyncOutbox:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValueError("Pending limit must be an integer from 1 to 500.")
         with closing(self.memory._connect()) as db:
+            self._verify_journal(db)
             rows = db.execute(
                 "SELECT envelope FROM sync_outbox WHERE state='pending' ORDER BY created_at,event_id LIMIT ?",
                 (limit,),
@@ -150,6 +151,7 @@ class MemorySyncOutbox:
             raise ValueError("Server sequence must be a positive integer.")
         with closing(self.memory._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
+            self._verify_journal(db)
             row = db.execute(
                 "SELECT state,server_sequence FROM sync_outbox WHERE event_id=?",
                 (event_id,),
