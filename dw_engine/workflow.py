@@ -10,10 +10,11 @@ def _runtime(root:Path,memory:Path)->Runtime:
 def _run_local_generation(runtime:Runtime)->None:
     """Invoke the configured loopback model only and provide compact repair history."""
     import gemini_runner
-    names=("DW_EXTERNAL_AI_ENABLED","DW_PROVIDER_ORDER","DW_RUNTIME_MEMORY_CONTEXT")
+    names=("DW_EXTERNAL_AI_ENABLED","DW_PROVIDER_ORDER","DW_REVIEW_PROVIDER_ORDER","DW_RUNTIME_MEMORY_CONTEXT")
     previous={name:os.environ.get(name) for name in names}
     os.environ["DW_EXTERNAL_AI_ENABLED"]="false"
     os.environ["DW_PROVIDER_ORDER"]="local"
+    os.environ["DW_REVIEW_PROVIDER_ORDER"]="local"
     os.environ["DW_RUNTIME_MEMORY_CONTEXT"]=runtime.memory.learning_context()
     try:
         gemini_runner.main()
