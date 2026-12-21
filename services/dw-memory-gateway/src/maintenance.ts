@@ -391,3 +391,23 @@ export async function restoreSnapshot(
     payload,
   };
 }
+
+
+export async function loadLatestSnapshot(
+  db: D1Database,
+  input: { ownerId: string; installationId: string; keyring: Keyring },
+): Promise<{ snapshot_id: string; snapshot_version: number; covered_server_sequence: number; payload: Record<string, unknown> } | null> {
+  const head = await db.prepare(
+    "SELECT snapshot_id FROM dw_snapshot_heads WHERE installation_id = ? AND owner_id = ?"
+  ).bind(input.installationId, input.ownerId).first<{ snapshot_id: string }>();
+  if (!head) {
+    await activeInstallation(db, input.ownerId, input.installationId);
+    return null;
+  }
+  return restoreSnapshot(db, {
+    ownerId: input.ownerId,
+    installationId: input.installationId,
+    snapshotId: head.snapshot_id,
+    keyring: input.keyring,
+  });
+}
