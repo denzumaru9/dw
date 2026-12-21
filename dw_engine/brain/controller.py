@@ -304,6 +304,13 @@ class UnifiedBrain:
         return decision
 
     def transition(self, state: str, evidence: GateEvidence, *, risk: str = "normal") -> str:
+        allowed, reason = self.policy.authorize("transition", risk=risk)
+        if not allowed:
+            self.runtime.memory.append("unified_brain_control_transition_denied", {
+                "from": state, "risk": risk, "reason": reason,
+            })
+            self.status = BrainStatus.BLOCKED
+            return "blocked"
         next_value = self.runtime.transition(state, evidence, risk=risk)
         self.runtime.memory.append("unified_brain_control_transition",
                                    {"from": state, "to": next_value, "risk": risk})
