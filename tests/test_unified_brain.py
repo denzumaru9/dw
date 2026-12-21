@@ -58,6 +58,15 @@ class BrainGovernanceTests(unittest.TestCase):
         denied = orchestrator.invoke("calc", "sum", risk="critical", a=2, b=3)
         self.assertFalse(denied.success)
 
+    def test_empty_objective_set_does_not_claim_completion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "target"
+            root.mkdir()
+            (root / "README.md").write_text("# fixture\\n", encoding="utf-8")
+            runtime = Runtime(RuntimeConfig(root, Path(tmp) / "memory.sqlite3"))
+            brain = UnifiedBrain(runtime)
+            self.assertEqual(brain.decide_next_objective().action, DecisionAction.NEEDS_OWNER)
+
     def test_brain_decision_is_audited_and_status_maps(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "target"
@@ -75,9 +84,11 @@ class BrainGovernanceTests(unittest.TestCase):
             self.assertGreater(runtime.memory.verify(), 0)
             brain.reconcile()
             brain.checkpoint()
-            restored = brain.restore_checkpoint()
+            restored_brain = UnifiedBrain(runtime)
+            restored = restored_brain.restore_checkpoint()
             self.assertIsNotNone(restored)
-            self.assertEqual(restored["objectives"][0]["id"], "first")
+            self.assertEqual(restored_brain.objectives.snapshot()[0]["id"], "first")
+            self.assertEqual(restored_brain.objectives.snapshot()[0]["state"], ObjectiveState.ACCEPTED.value)
 
 
 if __name__ == "__main__":
