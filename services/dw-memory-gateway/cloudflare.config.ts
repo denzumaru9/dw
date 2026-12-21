@@ -16,7 +16,8 @@ export default defineConfig({
       DW_MEMORY_ENCRYPTION_KEYS: bindings.secret(),
       DW_MEMORY_ENCRYPTION_ACTIVE_KEY_ID: bindings.secret(),
       RATE_LIMITER: bindings.rateLimit({
-        namespace: "dw-memory-worker-installations",
+        // Positive numeric namespace reserved for DW; read-only audit found no ENCEP rate-limit bindings.
+        namespace: "84621379",
         simple: { limit: 60, period: 60 },
       }),
     },
