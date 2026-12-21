@@ -44,7 +44,7 @@ Replace the Railway/PostgreSQL hosted-memory service with a dedicated Cloudflare
 - [x] Preserve installation-token handling and never persist credentials in SQLite or logs.
 - [x] Preserve 100-event upload, 50-event download, 1 MiB request/response, bounded retries, no redirects, and exact response validation.
 - [x] Preserve lost-ack retry cursor semantics and owner-confirmed tombstone reconciliation.
-- [ ] Add cross-contract fixtures shared by Worker and Python client.
+- [x] Add a shared HMAC signing fixture consumed by both the Worker and Python client tests.
 
 ### WP5 — Routine CI
 - [x] Add strict TypeScript type-check, Worker build, and D1 schema checks to CI.
