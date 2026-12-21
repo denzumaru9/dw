@@ -123,8 +123,10 @@ class BrainGovernanceTests(unittest.TestCase):
         self.assertFalse(orchestrator.health_report()[0]["healthy"])
         orchestrator.bind("sample", "one", lambda: "ok")
         health = orchestrator.health_report()[0]
-        self.assertTrue(health["healthy"])
+        self.assertFalse(health["healthy"])
         self.assertEqual(health["unbound_operations"], ["two"])
+        orchestrator.bind("sample", "two", lambda: "ok")
+        self.assertTrue(orchestrator.health_report()[0]["healthy"])
 
     def test_objective_task_links_are_planned_only_when_active(self):
         with tempfile.TemporaryDirectory() as tmp:
