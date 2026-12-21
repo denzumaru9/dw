@@ -481,8 +481,10 @@ def main():
     )
     if not task:
         task = "AUTO: pilih satu pekerjaan engineering paling prioritas yang benar-benar tertunda dari ROADMAP.txt/TODO.md dan backlog. Jangan mengulang fase diterima atau memulai fase yang belum diaktifkan. Untuk fase keamanan kritis, jangan mengubah implementasi auth/security/crypto/secrets atau kebijakan akses; tetap boleh memperbaiki bug non-sensitif, menambah regression tests di modul non-sensitif, meningkatkan kualitas/coverage test, menyelesaikan blocker validasi non-sensitive yang tidak mengubah schema, credential, permission, atau security behavior. Jika lint/typecheck/build feedback tersedia, utamakan memperbaikinya melalui perubahan aman yang diizinkan. Pilih SATU deliverable fitur paling prioritas yang benar-benar belum selesai di fase aktif. Gunakan acceptance criteria/backlog sebagai sumber kebutuhan; jangan mengarang roadmap atau mengulang fitur yang sudah diterima. Selesaikan satu perilaku end-to-end bernilai dengan implementasi terkecil yang benar, idealnya 1–4 file dan maksimal 8 file. Tambahkan regression/unit tests pendukung. Jangan memaksakan lima subpekerjaan atau memperbesar scope. Hindari docs, kosmetik, formatting, refactor tak terkait, dan test-only. Jangan menyatakan tidak ada pekerjaan hanya karena fase sensitif dibatasi. Jika benar-benar tidak ada fitur aman yang layak, changes kosong dan jelaskan blocker spesifik."
-    request_path = Path(os.getenv("DW_CLARIFICATION_REQUEST_PATH", str(ROOT / ".dw" / "clarification-request.json")))
-    answer_path = Path(os.getenv("DW_CLARIFICATION_ANSWER_PATH", str(ROOT / ".dw" / "clarification-answer.json")))
+    state_dir = Path(os.getenv("DW_STATE_DIR", str(ROOT / ".dw"))).expanduser().resolve()
+    state_dir.mkdir(parents=True, exist_ok=True)
+    request_path = Path(os.getenv("DW_CLARIFICATION_REQUEST_PATH", str(state_dir / "clarification-request.json")))
+    answer_path = Path(os.getenv("DW_CLARIFICATION_ANSWER_PATH", str(state_dir / "clarification-answer.json")))
     owner_answer = consume_answer(request_path=request_path, answer_path=answer_path)
     if owner_answer:
         task += "\nOWNER ANSWER TO THE PENDING DW CLARIFICATION (authoritative task context): " + owner_answer
@@ -691,7 +693,7 @@ def main():
             "diagnosis": diagnosis.get("repair", "Inspect the concrete generation/validation error."),
             "owner_input_required": False,
         }
-        report_path = ROOT / ".dw" / "generation-blocked.json"
+        report_path = state_dir / "generation-blocked.json"
         report_path.parent.mkdir(parents=True, exist_ok=True)
         report_path.write_text(json.dumps(failure, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
         print("DW_GENERATION_BLOCKED=" + json.dumps(failure, ensure_ascii=False))
