@@ -56,7 +56,10 @@ class MemorySync:
         state = self.client.sync_state()
         cursor = self.outbox.download_cursor(self.installation_id)
         tombstone_cutoff = state["tombstone_through_server_sequence"]
-        if tombstone_cutoff > 0:
+        reconciled_cutoff = self.outbox.reconciled_tombstone_cutoff(self.installation_id)
+        if tombstone_cutoff < reconciled_cutoff:
+            raise SyncClientError("Hosted tombstone cutoff regressed below the locally confirmed cutoff.")
+        if tombstone_cutoff > reconciled_cutoff:
             return {
                 "schema_version": state["schema_version"],
                 "uploaded": 0,
