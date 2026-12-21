@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import random
+import re
 import ssl
 import time
 from typing import Any, Callable
@@ -20,7 +21,7 @@ from urllib.request import (
     build_opener,
 )
 
-from .memory_sync_contracts import validate_event_envelope
+from .memory_sync_contracts import CURRENT_SCHEMA_VERSION, validate_event_envelope
 
 
 class SyncClientError(RuntimeError):
@@ -42,6 +43,7 @@ class _NoRedirectHandler(HTTPRedirectHandler):
 
 class MemorySyncClient:
     MAX_RESPONSE_BYTES = 1_048_576
+    MAX_REQUEST_BYTES = 1_048_576
     MAX_BATCH_EVENTS = 100
     RETRYABLE_STATUSES = {408, 425, 429, 500, 502, 503, 504}
 
@@ -68,7 +70,7 @@ class MemorySyncClient:
             or parsed.fragment
         ):
             raise SyncClientError("Gateway endpoint must be a fixed HTTPS origin without credentials or query.")
-        if not isinstance(installation_token, str) or not installation_token.strip() or len(installation_token) > 4096:
+        if not isinstance(installation_token, str) or not re.fullmatch(r"[A-Za-z0-9._~+/=-]{1,4096}", installation_token):
             raise SyncClientError("A bounded installation credential is required.")
         if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 1 <= timeout <= 60:
             raise SyncClientError("Timeout must be between 1 and 60 seconds.")
@@ -104,6 +106,8 @@ class MemorySyncClient:
         body = None if payload is None else json.dumps(
             payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
         ).encode("utf-8")
+        if body is not None and len(body) > self.MAX_REQUEST_BYTES:
+            raise SyncClientError("Memory gateway request exceeds the configured size limit.")
         headers = {
             "Accept": "application/json",
             "Authorization": f"Bearer {self._installation_token}",
@@ -169,7 +173,8 @@ class MemorySyncClient:
             event_id = item["event_id"]
             sequence = item["server_sequence"]
             if (
-                event_id not in event_ids
+                not isinstance(event_id, str)
+                or event_id not in event_ids
                 or event_id in accepted_ids
                 or isinstance(sequence, bool)
                 or not isinstance(sequence, int)
@@ -239,6 +244,11 @@ class MemorySyncClient:
 
     def sync_state(self) -> dict[str, Any]:
         result = self._request_json("GET", "/v1/memory/sync-state")
-        if not isinstance(result.get("schema_version"), int) or isinstance(result.get("schema_version"), bool):
-            raise SyncClientError("Sync state has an invalid schema version.")
+        schema_version = result.get("schema_version")
+        if (
+            isinstance(schema_version, bool)
+            or not isinstance(schema_version, int)
+            or schema_version != CURRENT_SCHEMA_VERSION
+        ):
+            raise SyncClientError("Sync state has an unsupported schema version.")
         return result
