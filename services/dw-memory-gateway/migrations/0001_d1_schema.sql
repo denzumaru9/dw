@@ -1,5 +1,3 @@
-PRAGMA foreign_keys = ON;
-
 CREATE TABLE IF NOT EXISTS dw_schema_migrations (
   version TEXT PRIMARY KEY,
   checksum TEXT NOT NULL CHECK(length(checksum) = 64),
