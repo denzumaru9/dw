@@ -25,3 +25,4 @@ worker-result.json
 
 # Local Cloudflare development secrets
 **/.dev.vars
+.cloudflare/
