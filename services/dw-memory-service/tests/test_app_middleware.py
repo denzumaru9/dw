@@ -1,0 +1,73 @@
+import asyncio
+import unittest
+
+from dw_memory_service.app import MAX_REQUEST_BYTES, app
+
+
+async def invoke_app(*, method, path, query=b"", headers=None, body=b""):
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": method,
+        "scheme": "https",
+        "path": path,
+        "raw_path": path.encode("ascii"),
+        "query_string": query,
+        "root_path": "",
+        "headers": [(k.lower().encode("latin-1"), v.encode("latin-1"))
+                    for k, v in (headers or {}).items()],
+        "client": ("127.0.0.1", 12345),
+        "server": ("localhost", 443),
+        "state": {},
+    }
+    messages = []
+    delivered = False
+
+    async def receive():
+        nonlocal delivered
+        if delivered:
+            return {"type": "http.disconnect"}
+        delivered = True
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    async def send(message):
+        messages.append(message)
+
+    await app(scope, receive, send)
+    status = next(m["status"] for m in messages if m["type"] == "http.response.start")
+    payload = b"".join(m.get("body", b"") for m in messages if m["type"] == "http.response.body")
+    return status, payload
+
+
+class MemoryApiMiddlewareTests(unittest.TestCase):
+    def test_streaming_body_limit_rejects_chunked_oversized_upload(self):
+        status, payload = asyncio.run(invoke_app(
+            method="POST",
+            path="/v1/memory/events:batch",
+            headers={"content-type": "application/json"},
+            body=b"x" * (MAX_REQUEST_BYTES + 1),
+        ))
+        self.assertEqual(status, 413)
+        self.assertIn(b"request_too_large", payload)
+
+    def test_api_rejects_duplicate_or_extra_download_query_parameters(self):
+        status, payload = asyncio.run(invoke_app(
+            method="GET",
+            path="/v1/memory/events",
+            query=b"after=0&limit=10&limit=20",
+        ))
+        self.assertEqual(status, 400)
+        self.assertIn(b"invalid_query", payload)
+
+    def test_api_rejects_wrong_method_before_database_access(self):
+        status, payload = asyncio.run(invoke_app(
+            method="POST",
+            path="/v1/memory/sync-state",
+        ))
+        self.assertEqual(status, 405)
+        self.assertIn(b"method_not_allowed", payload)
+
+
+if __name__ == "__main__":
+    unittest.main()
