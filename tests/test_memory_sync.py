@@ -130,6 +130,80 @@ class MemorySyncOrchestrationTests(unittest.TestCase):
         self.assertEqual([], client.uploaded_batches)
         self.assertEqual({"pending": 2, "uploaded": 0}, self.outbox.status())
 
+    def test_run_once_surfaces_cross_installation_conflicts(self):
+        left = create_event_envelope(
+            event_id="00000000-0000-4000-8000-000000000056",
+            installation_id="install-left",
+            local_sequence=1,
+            event_type="engineering_task",
+            payload={"task_id": "task-shared", "status": "completed"},
+        )
+        right = create_event_envelope(
+            event_id="00000000-0000-4000-8000-000000000057",
+            installation_id="install-right",
+            local_sequence=1,
+            event_type="engineering_task",
+            payload={"task_id": "task-shared", "status": "blocked"},
+        )
+        client = FakeSyncClient(pages=[{
+            "events": [
+                {"server_sequence": 4, "envelope": left},
+                {"server_sequence": 5, "envelope": right},
+            ],
+            "next_cursor": 5,
+            "has_more": False,
+        }])
+        result = MemorySync(self.outbox, client, installation_id="install-01").run_once()
+        self.assertEqual(2, result["downloaded"])
+        self.assertEqual(1, len(result["conflicts"]))
+        self.assertEqual("engineering_task", result["conflicts"][0]["entity_type"])
+        self.assertEqual("task-shared", result["conflicts"][0]["entity_id"])
+
+    def test_unknown_schema_quarantine_stops_cursor_before_unreadable_event(self):
+        before = create_event_envelope(
+            event_id="00000000-0000-4000-8000-000000000053",
+            installation_id="install-remote",
+            local_sequence=10,
+            event_type="engineering_task",
+            payload={"task_id": "task-53", "status": "completed"},
+        )
+        unknown = create_event_envelope(
+            event_id="00000000-0000-4000-8000-000000000054",
+            installation_id="install-remote",
+            local_sequence=11,
+            event_type="engineering_task",
+            payload={"task_id": "task-54", "status": "completed"},
+        )
+        unknown = dict(unknown, schema_version=CURRENT_SCHEMA_VERSION + 1)
+        after = create_event_envelope(
+            event_id="00000000-0000-4000-8000-000000000055",
+            installation_id="install-remote",
+            local_sequence=12,
+            event_type="engineering_task",
+            payload={"task_id": "task-55", "status": "completed"},
+        )
+        client = FakeSyncClient(pages=[{
+            "events": [
+                {"server_sequence": 1, "envelope": before},
+                {"server_sequence": 2, "envelope": unknown},
+                {"server_sequence": 3, "envelope": after},
+            ],
+            "next_cursor": 3,
+            "has_more": False,
+        }])
+        sync = MemorySync(self.outbox, client, installation_id="install-01")
+        result = sync.run_once()
+        self.assertEqual(1, result["downloaded"])
+        self.assertEqual(1, result["download_cursor"])
+        self.assertTrue(result["more_downloads_available"])
+        self.assertEqual(1, result["quarantined"])
+        quarantine = MemorySyncOutbox(self.memory).status()
+        self.assertEqual({"pending": 1, "uploaded": 1}, quarantine)
+        from dw_engine.memory_merge import MemoryEventMerger
+        records = MemoryEventMerger(self.memory).quarantine_records()
+        self.assertEqual("unsupported_schema", records[0]["reason"])
+        self.assertNotIn("payload", records[0])
+
     def test_page_limit_bounds_download_loop(self):
         pages = []
         for i in range(10):

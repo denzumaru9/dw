@@ -76,10 +76,10 @@
 - Create: `dw_engine/memory_merge.py`
 - Test: `tests/test_memory_merge.py`
 
-- [ ] Test causal ordering, concurrent event retention, duplicate replay, schema mismatch quarantine, and hash-chain failure.
-- [ ] Implement deterministic reducers only for explicitly defined event types.
-- [ ] Surface unresolved concurrent edits as conflicts; never overwrite based solely on client timestamps.
-- [ ] Verify tests pass.
+- [x] Test causal ordering, concurrent event retention, duplicate replay, schema mismatch quarantine, and hash-chain failure.
+- [x] Implement deterministic reducers only for explicitly defined event types.
+- [x] Surface unresolved concurrent edits as conflicts; never overwrite based solely on client timestamps.
+- [x] Verify tests pass.
 
 ### Task 5: Add owner-controlled CLI and sync reporting
 
