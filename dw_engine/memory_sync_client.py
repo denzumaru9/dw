@@ -91,9 +91,10 @@ class MemorySyncClient:
             raise SyncClientError("Retry attempts must be between 1 and 5.")
         self.endpoint = urlunsplit((parsed.scheme, parsed.netloc, parsed.path.rstrip("/"), "", ""))
         self._installation_token = installation_token
-        self.installation_id = installation_id or os.environ.get("DW_MEMORY_INSTALLATION_ID")
-        if not isinstance(self.installation_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", self.installation_id):
-            raise SyncClientError("A valid installation ID is required for signed memory requests.")
+        self.installation_id = None
+        selected_installation_id = installation_id or os.environ.get("DW_MEMORY_INSTALLATION_ID")
+        if selected_installation_id is not None:
+            self.set_installation_id(selected_installation_id)
         self.timeout = float(timeout)
         self.max_attempts = max_attempts
         self._transport = transport or self._https_transport
@@ -113,6 +114,11 @@ class MemorySyncClient:
         except HTTPError as error:
             return error.code, error.read(cls.MAX_RESPONSE_BYTES + 1)
 
+    def set_installation_id(self, installation_id: str) -> None:
+        if not isinstance(installation_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", installation_id):
+            raise SyncClientError("A valid installation ID is required for signed memory requests.")
+        self.installation_id = installation_id
+
     def _request_json(self, method: str, path: str, *, query: dict | None = None, payload: dict | None = None) -> dict:
         if not path.startswith("/v1/memory/") or "://" in path or ".." in path:
             raise SyncClientError("Gateway path is not approved.")
@@ -124,6 +130,8 @@ class MemorySyncClient:
         ).encode("utf-8")
         if body is not None and len(body) > self.MAX_REQUEST_BYTES:
             raise SyncClientError("Memory gateway request exceeds the configured size limit.")
+        if not self.installation_id:
+            raise SyncClientError("A valid installation ID is required for signed memory requests.")
         parsed_url = urlsplit(url)
         path_and_query = parsed_url.path + (("?" + parsed_url.query) if parsed_url.query else "")
         body_digest = hashlib.sha256(body or b"").hexdigest()
