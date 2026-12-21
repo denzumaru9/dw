@@ -322,8 +322,10 @@ async function upload(request: Request, body: Uint8Array, identity: Identity, en
   const oldSequence = Number(cursorRow?.last_accepted_local_sequence || 0);
   let nextSequence = oldSequence;
   const previousRow = await env.DB.prepare(
-    "SELECT event_digest FROM dw_memory_events WHERE installation_id = ? ORDER BY local_sequence DESC LIMIT 1"
-  ).bind(identity.installationId).first<{ event_digest: string }>();
+    "SELECT local_sequence, event_digest FROM dw_memory_events WHERE installation_id = ? ORDER BY local_sequence DESC LIMIT 1"
+  ).bind(identity.installationId).first<{ local_sequence: number; event_digest: string }>();
+  const latestLocalSequence = Number(previousRow?.local_sequence || 0);
+  if (latestLocalSequence !== oldSequence) return error(503, "sync_cursor_integrity_failure", requestId);
   let previousDigest = previousRow?.event_digest || ZERO_DIGEST;
   const prepared: { event: Record<string, unknown>; encrypted: Awaited<ReturnType<typeof encryptPayload>>; previous: string; digest: string }[] = [];
   for (const event of newEvents) {
