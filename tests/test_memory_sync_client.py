@@ -1,5 +1,8 @@
+import hashlib
+import hmac
 import json
 import unittest
+from urllib.parse import urlsplit
 
 from dw_engine.memory_sync_client import (
     MemorySyncClient,
@@ -32,7 +35,7 @@ class MemorySyncClientTests(unittest.TestCase):
         self.transport = transport
         self.client = MemorySyncClient(
             "https://dw-gateway.example",
-            "installation-secret",
+            "installation-secret-012345678901234567890123",
             transport=self.transport,
             sleep=lambda delay: None,
             jitter=lambda maximum: maximum / 2,
@@ -44,19 +47,51 @@ class MemorySyncClientTests(unittest.TestCase):
 
     def test_rejects_non_https_and_missing_credentials(self):
         with self.assertRaises(SyncClientError):
-            MemorySyncClient("http://dw-gateway.example", "installation-secret")
+            MemorySyncClient("http://dw-gateway.example", "installation-secret-012345678901234567890123")
         with self.assertRaises(SyncClientError):
             MemorySyncClient("https://dw-gateway.example", "")
 
     def test_rejects_invalid_ports_and_traversal_in_gateway_origin(self):
         with self.assertRaises(SyncClientError):
-            MemorySyncClient("https://dw-gateway.example:99999", "installation-secret")
+            MemorySyncClient("https://dw-gateway.example:99999", "installation-secret-012345678901234567890123")
         with self.assertRaises(SyncClientError):
-            MemorySyncClient("https://dw-gateway.example/base/../other", "installation-secret")
+            MemorySyncClient("https://dw-gateway.example/base/../other", "installation-secret-012345678901234567890123")
 
     def test_rejects_credentials_with_header_injection_characters(self):
         with self.assertRaises(SyncClientError):
             MemorySyncClient("https://dw-gateway.example", "valid-token\nInjected: yes")
+
+    def test_requests_are_signed_with_installation_scoped_hmac(self):
+        self.responses.append(self.response({
+            "schema_version": 1,
+            "tombstone_through_server_sequence": 0,
+            "last_accepted_local_sequence": 0,
+            "last_delivered_server_sequence": 0,
+        }))
+        self.client.sync_state()
+        method, url, headers, body, _timeout = self.calls[-1]
+        parsed = urlsplit(url)
+        path_and_query = parsed.path + (("?" + parsed.query) if parsed.query else "")
+        body_digest = hashlib.sha256(body or b"").hexdigest()
+        key_id = "installation-v1"
+        canonical = "\\n".join((
+            method.upper(),
+            path_and_query,
+            headers["X-DW-Gateway-Timestamp"],
+            headers["X-DW-Gateway-Nonce"],
+            body_digest,
+            "install-01",
+            key_id,
+        ))
+        expected = hmac.new(
+            "installation-secret-012345678901234567890123".encode("utf-8"),
+            canonical.encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+        self.assertEqual(headers["X-DW-Installation-ID"], "install-01")
+        self.assertEqual(headers["X-DW-Gateway-Key-ID"], key_id)
+        self.assertEqual(headers["X-DW-Body-SHA256"], body_digest)
+        self.assertEqual(headers["X-DW-Gateway-Signature"], expected)
 
     def test_sync_state_rejects_unknown_schema_version(self):
         self.responses.append(self.response({
@@ -102,7 +137,7 @@ class MemorySyncClientTests(unittest.TestCase):
         method, url, headers, body, timeout = self.calls[0]
         self.assertEqual("POST", method)
         self.assertTrue(url.endswith("/v1/memory/events:batch"))
-        self.assertEqual("Bearer installation-secret", headers["Authorization"])
+        self.assertEqual("Bearer installation-secret-012345678901234567890123", headers["Authorization"])
         self.assertEqual(self.event["event_id"], json.loads(body)["events"][0]["event_id"])
         self.assertGreater(timeout, 0)
 
