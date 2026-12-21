@@ -271,7 +271,7 @@ class TerminalResponder:
                 "execution_started": False,
             }, ensure_ascii=False)
         return (
-            "Pesan diterima oleh DW dan tersimpan. Pesan bebas tidak dieksekusi sebagai perintah. "
+            "Pesan diterima oleh DW dan tersimpan. Pesan bebas tidak dieksekusi sebagai perintah shell. "
             "Untuk melihat perintah yang tersedia, kirim /help. Operasi repository tetap melalui gerbang otorisasi."
         )
 
