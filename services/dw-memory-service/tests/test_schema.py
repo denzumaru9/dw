@@ -1,4 +1,5 @@
 import os
+import tempfile
 import unittest
 from pathlib import Path
 from uuid import uuid4
@@ -90,6 +91,11 @@ class MemoryServiceSchemaTests(unittest.TestCase):
             1,
             self.connection.execute("SELECT COUNT(*) FROM dw_schema_migrations").fetchone()[0],
         )
+        with tempfile.TemporaryDirectory() as directory:
+            changed = Path(directory) / "001_initial.sql"
+            changed.write_text("-- changed applied migration", encoding="utf-8")
+            with self.assertRaises(MigrationError):
+                apply_migrations(self.connection, Path(directory))
 
     def test_installation_ids_and_token_hashes_are_unique_and_status_is_constrained(self):
         self.add_installation()
@@ -108,6 +114,14 @@ class MemoryServiceSchemaTests(unittest.TestCase):
                        (installation_id, owner_id, token_sha256, status)
                        VALUES ('install-02', 'owner-01', %s, 'unknown')""",
                     ("b" * 64,),
+                )
+        with self.assertRaises(errors.CheckViolation):
+            with self.connection.transaction():
+                self.connection.execute(
+                    """INSERT INTO dw_installations
+                       (installation_id, owner_id, token_sha256, status)
+                       VALUES ('install-03', 'owner-01', %s, 'revoked')""",
+                    ("c" * 64,),
                 )
 
     def test_gateway_nonce_is_unique_per_installation(self):
