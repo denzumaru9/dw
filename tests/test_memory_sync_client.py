@@ -129,7 +129,6 @@ class MemorySyncClientTests(unittest.TestCase):
             "next_cursor": 0,
             "has_more": False,
             "tombstone_through_server_sequence": 0,
-            "tombstone_through_server_sequence": 0,
         }))
         self.client.fetch_events(after=0)
         self.assertIn("limit=50", self.calls[0][1])
@@ -144,6 +143,7 @@ class MemorySyncClientTests(unittest.TestCase):
             "events": [{"server_sequence": 8, "envelope": self.event}],
             "next_cursor": 8,
             "has_more": False,
+            "tombstone_through_server_sequence": 0,
         }))
         result = self.client.fetch_events(after=7, limit=50)
         self.assertEqual(8, result["next_cursor"])
@@ -167,6 +167,7 @@ class MemorySyncClientTests(unittest.TestCase):
             "events": [{"server_sequence": 9, "envelope": unknown}],
             "next_cursor": 9,
             "has_more": False,
+            "tombstone_through_server_sequence": 0,
         }))
         result = self.client.fetch_events(after=8, limit=10)
         self.assertEqual(2, result["events"][0]["envelope"]["schema_version"])
@@ -176,6 +177,7 @@ class MemorySyncClientTests(unittest.TestCase):
             "events": [{"server_sequence": 8, "envelope": self.event}],
             "next_cursor": 9,
             "has_more": False,
+            "tombstone_through_server_sequence": 0,
         }))
         with self.assertRaises(SyncClientError):
             self.client.fetch_events(after=7, limit=50)
