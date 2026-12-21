@@ -35,6 +35,12 @@ const KEY_ID = "installation-v1";
 const ZERO_DIGEST = "0".repeat(64);
 const encoder = new TextEncoder();
 
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(new ArrayBuffer(bytes.byteLength));
+  copy.set(bytes);
+  return copy.buffer;
+}
+
 function response(payload: Record<string, unknown>, status: number, requestId: string): Response {
   const body = JSON.stringify(payload);
   if (encoder.encode(body).byteLength > MAX_RESPONSE_BYTES) {
@@ -114,7 +120,7 @@ async function resolveKeyring(env: Env): Promise<Keyring> {
     try { const decoded = atob(value); bytes = Uint8Array.from(decoded, (c) => c.charCodeAt(0)); }
     catch { throw new ApiError(503, "encryption_keyring_invalid"); }
     if (bytes.byteLength !== 32) throw new ApiError(503, "encryption_keyring_invalid");
-    const key = await crypto.subtle.importKey("raw", bytes, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+    const key = await crypto.subtle.importKey("raw", toArrayBuffer(bytes), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
     keys.set(id, key);
   }
   if (!keys.has(activeKeyId)) throw new ApiError(503, "encryption_keyring_invalid");
@@ -126,8 +132,8 @@ async function encryptPayload(payload: Record<string, unknown>, aad: Record<stri
   const key = keyring.keys.get(keyring.activeKeyId);
   if (!key) throw new ApiError(503, "encryption_key_unavailable");
   const ciphertext = new Uint8Array(await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv: nonce, additionalData: encoder.encode(canonicalJson(aad)), tagLength: 128 },
-    key, plaintext,
+    { name: "AES-GCM", iv: toArrayBuffer(nonce), additionalData: toArrayBuffer(encoder.encode(canonicalJson(aad))), tagLength: 128 },
+    key, toArrayBuffer(plaintext),
   ));
   return {
     ciphertext,
@@ -144,8 +150,8 @@ async function decryptPayload(ciphertext: Uint8Array, nonce: Uint8Array, keyId: 
   }
   try {
     const plaintext = new Uint8Array(await crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: nonce, additionalData: encoder.encode(canonicalJson(aad)), tagLength: 128 },
-      key, ciphertext,
+      { name: "AES-GCM", iv: toArrayBuffer(nonce), additionalData: toArrayBuffer(encoder.encode(canonicalJson(aad))), tagLength: 128 },
+      key, toArrayBuffer(ciphertext),
     ));
     if (!constantTimeEqual(await sha256Hex(plaintext), expectedDigest)) throw new Error("digest");
     const parsed: unknown = JSON.parse(new TextDecoder().decode(plaintext));
