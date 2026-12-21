@@ -42,10 +42,11 @@ class TerminalMailbox:
                 """CREATE TABLE IF NOT EXISTS terminal_messages(
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     direction TEXT NOT NULL CHECK(direction IN ('owner_to_dw','dw_to_owner')),
-                    client_message_id TEXT NOT NULL UNIQUE,
+                    client_message_id TEXT NOT NULL,
                     body TEXT NOT NULL,
                     created_at TEXT NOT NULL,
-                    status TEXT NOT NULL CHECK(status IN ('pending','processed','delivered'))
+                    status TEXT NOT NULL CHECK(status IN ('pending','processed','delivered')),
+                    UNIQUE(direction,client_message_id)
                 )"""
             )
             db.execute(
@@ -92,7 +93,7 @@ class TerminalMailbox:
             )
             row = db.execute(
                 "SELECT id,direction,client_message_id,body,created_at,status "
-                "FROM terminal_messages WHERE client_message_id=?",
+                "FROM terminal_messages WHERE direction='owner_to_dw' AND client_message_id=?",
                 (client_id,),
             ).fetchone()
         if row is None or row[1] != "owner_to_dw" or row[3] != body:
@@ -110,7 +111,7 @@ class TerminalMailbox:
             )
             row = db.execute(
                 "SELECT id,direction,client_message_id,body,created_at,status "
-                "FROM terminal_messages WHERE client_message_id=?",
+                "FROM terminal_messages WHERE direction='dw_to_owner' AND client_message_id=?",
                 (client_id,),
             ).fetchone()
         if row is None or row[1] != "dw_to_owner" or row[3] != body:
