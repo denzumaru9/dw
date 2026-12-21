@@ -1,0 +1,101 @@
+"""Owner-invoked upload/download orchestration for DW memory synchronization.
+
+This module performs no work at construction time. Network activity begins
+only when an operator explicitly calls run_once().
+"""
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from .memory_outbox import MemorySyncOutbox
+from .memory_sync_client import MemorySyncClient, SyncClientError
+
+
+class MemorySync:
+    MAX_DOWNLOAD_PAGES = 50
+
+    def __init__(
+        self,
+        outbox: MemorySyncOutbox,
+        client: MemorySyncClient,
+        *,
+        installation_id: str,
+        batch_size: int = 100,
+        page_size: int = 100,
+        max_download_pages: int = 10,
+    ):
+        if not isinstance(outbox, MemorySyncOutbox):
+            raise TypeError("MemorySync requires a MemorySyncOutbox instance.")
+        if not isinstance(installation_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", installation_id):
+            raise ValueError("Installation ID is invalid.")
+        if isinstance(batch_size, bool) or not isinstance(batch_size, int) or not 1 <= batch_size <= 100:
+            raise ValueError("Upload batch size must be between 1 and 100.")
+        if isinstance(page_size, bool) or not isinstance(page_size, int) or not 1 <= page_size <= 500:
+            raise ValueError("Download page size must be between 1 and 500.")
+        if (
+            isinstance(max_download_pages, bool)
+            or not isinstance(max_download_pages, int)
+            or not 1 <= max_download_pages <= self.MAX_DOWNLOAD_PAGES
+        ):
+            raise ValueError("Download page bound is invalid.")
+        if not callable(getattr(client, "sync_state", None)) or not callable(getattr(client, "upload_batch", None)) or not callable(getattr(client, "fetch_events", None)):
+            raise TypeError("Sync client does not implement the required operations.")
+        self.outbox = outbox
+        self.client = client
+        self.installation_id = installation_id
+        self.batch_size = batch_size
+        self.page_size = page_size
+        self.max_download_pages = max_download_pages
+
+    def run_once(self) -> dict[str, Any]:
+        """Perform one bounded explicit sync pass; failures leave local data intact."""
+        state = self.client.sync_state()
+        pending = self.outbox.pending(limit=self.batch_size)
+        uploaded = 0
+        rejected = 0
+        if pending:
+            acknowledgement = self.client.upload_batch(pending)
+            accepted_ids = set()
+            for item in acknowledgement["accepted"]:
+                self.outbox.mark_uploaded(
+                    item["event_id"],
+                    server_sequence=item["server_sequence"],
+                )
+                accepted_ids.add(item["event_id"])
+            uploaded = len(accepted_ids)
+            rejected = len(acknowledgement["rejected"])
+
+        cursor = self.outbox.download_cursor(self.installation_id)
+        downloaded = 0
+        more_downloads_available = False
+        for page_number in range(self.max_download_pages):
+            page = self.client.fetch_events(after=cursor, limit=self.page_size)
+            events = page["events"]
+            next_cursor = page["next_cursor"]
+            has_more = page["has_more"]
+            if events:
+                applied = self.outbox.apply_download_batch(
+                    self.installation_id,
+                    events,
+                    expected_cursor=cursor,
+                    new_cursor=next_cursor,
+                )
+                if applied:
+                    downloaded += len(events)
+                cursor = next_cursor
+            if not has_more:
+                break
+            if not events or next_cursor <= (cursor if not events else -1):
+                raise SyncClientError("Gateway pagination did not advance the download cursor.")
+            if page_number + 1 >= self.max_download_pages:
+                more_downloads_available = True
+
+        return {
+            "schema_version": state["schema_version"],
+            "uploaded": uploaded,
+            "rejected": rejected,
+            "downloaded": downloaded,
+            "download_cursor": cursor,
+            "more_downloads_available": more_downloads_available,
+        }
