@@ -1,6 +1,4 @@
-# Local-only placeholders. Replace these values before using cf dev.
+# Local-only test values. Never use these values in a deployed Worker.
 # Never commit a real .dev.vars file.
-DW_API_ORIGIN="https://replace-me.invalid"
-DW_GATEWAY_HMAC_KEY="replace-with-a-random-secret-at-least-32-bytes"
-DW_GATEWAY_KEY_ID="dw-gateway-v1"
-INSTALLATION_REGISTRY='{"installations":[]}'
+DW_MEMORY_ENCRYPTION_KEYS='{"test-v1":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}'
+DW_MEMORY_ENCRYPTION_ACTIVE_KEY_ID="test-v1"
