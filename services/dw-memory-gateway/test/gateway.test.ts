@@ -23,12 +23,16 @@ describe("DW memory gateway", () => {
   let env: Env;
   let fetcher: ReturnType<typeof vi.fn>;
 
-  function invoke(request: Request): Promise<Response> {
+  function invokeWith(request: Request, targetEnv: Env): Promise<Response> {
     return handleRequest(
       request,
-      env,
+      targetEnv,
       fetcher as unknown as (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
     );
+  }
+
+  function invoke(request: Request): Promise<Response> {
+    return invokeWith(request, env);
   }
 
   beforeEach(async () => {
@@ -102,7 +106,7 @@ describe("DW memory gateway", () => {
       headers: { authorization: `Bearer ${token}` },
     });
     const noBinding = { ...env, RATE_LIMITER: undefined };
-    expect((await handleRequest(request, noBinding, fetcher)).status).toBe(503);
+    expect((await invokeWith(request, noBinding)).status).toBe(503);
     env.RATE_LIMITER = { limit: vi.fn(async () => ({ success: false })) };
     expect((await invoke(request)).status).toBe(429);
     expect(fetcher).not.toHaveBeenCalled();
@@ -110,8 +114,8 @@ describe("DW memory gateway", () => {
 
   it("rejects unknown routes, query parameters, and oversized bodies", async () => {
     const auth = { authorization: `Bearer ${token}` };
-    expect((await handleRequest(new Request("https://gateway.example/private", { headers: auth }), env, fetcher)).status).toBe(404);
-    expect((await handleRequest(new Request("https://gateway.example/v1/memory/events?after=1&extra=x", { headers: auth }), env, fetcher)).status).toBe(400);
+    expect((await invoke(new Request("https://gateway.example/private", { headers: auth }))).status).toBe(404);
+    expect((await invoke(new Request("https://gateway.example/v1/memory/events?after=1&extra=x", { headers: auth }))).status).toBe(400);
     const oversized = new Request("https://gateway.example/v1/memory/events:batch", {
       method: "POST",
       headers: { ...auth, "content-type": "application/json" },
