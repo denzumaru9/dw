@@ -119,7 +119,7 @@ The Worker sends `X-DW-Installation-ID`, `X-DW-Gateway-Key-ID`, `X-DW-Gateway-Ti
 - [x] Add separate liveness and readiness endpoints without exposing DB URLs, credentials, or memory.
 - [x] Align request, query, download-page, and response-size bounds with the edge Worker; retain rate limiting, DB statement/lock timeouts, and safe errors.
 - [x] Document Railway internal DB connectivity and environment variable names without values.
-- [ ] Verify readiness and response-size guards in CI; container build remains a separate packaging check.
+- [x] Verify readiness, response-size, and edge page-limit guards in CI (PostgreSQL 16 and Workers runtime); container build remains a separate packaging check.
 - [ ] Stop before provisioning PostgreSQL, creating Railway service, setting production secrets, or deploying; separate owner approval is required.
 
 ## Global completion gate

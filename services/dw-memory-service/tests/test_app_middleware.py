@@ -1,5 +1,7 @@
 import asyncio
+import os
 import unittest
+from unittest.mock import patch
 
 from dw_memory_service.app import MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, _json, app
 
@@ -83,6 +85,17 @@ class MemoryApiMiddlewareTests(unittest.TestCase):
         ))
         self.assertEqual(status, 400)
         self.assertIn(b"invalid_query", payload)
+
+    def test_liveness_and_readiness_do_not_disclose_configuration(self):
+        status, payload = asyncio.run(invoke_app(method="GET", path="/v1/health"))
+        self.assertEqual(status, 200)
+        self.assertIn(b'"status":"ok"', payload)
+        with patch.dict(os.environ, {}, clear=True):
+            status, payload = asyncio.run(invoke_app(method="GET", path="/v1/ready"))
+        self.assertEqual(status, 503)
+        self.assertIn(b"not_ready", payload)
+        self.assertNotIn(b"DATABASE_URL", payload)
+        self.assertNotIn(b"DW_GATEWAY_HMAC_KEYS", payload)
 
     def test_api_rejects_wrong_method_before_database_access(self):
         status, payload = asyncio.run(invoke_app(
