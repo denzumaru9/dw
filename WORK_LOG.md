@@ -110,8 +110,9 @@
 ## DW identity contract (2026-12-21)
 - Added a canonical, versioned DW identity contract: name/full name, standalone-worker profile, purpose, operating principles, responsibilities, authority boundaries, and explicit separation from ENCEP.
 - Integrated identity loading and fingerprinted, idempotent identity establishment into Runtime's append-only hash-chained SQLite journal. Contract revisions create new events; previous identity evidence is not overwritten.
-- Added bounded development-milestone journaling that accepts only an allowlist of metadata fields, avoiding arbitrary payload persistence.
+- Added bounded development-milestone journaling that accepts only an allowlist of metadata fields, avoiding arbitrary payload persistence. Task execution, dispatch, generation, repair, and review milestones are recorded in the same identity-linked history.
 - Injected the canonical identity into the local coding prompt as trusted runtime context; the prompt explicitly distinguishes DW from ENCEP and requires the worker to stop on authorization conflicts.
 - Added `python -m dw_engine identity` for deterministic self-identification and memory-integrity inspection; workflow preflight now reports DW identity ID/name/fingerprint.
+- Added deterministic write-denial for known secret/credential paths, including `.env*`, sensitive directories, SSH private-key names, and private-key container extensions; a regression test proves an explicit task path allowlist cannot override this boundary.
 - Added an identity charter and focused regression tests. This establishes a machine-readable software identity contract; it does not imply consciousness or bypass runtime authorization gates.
 - Validation status: tests were added but have not yet been executed in this change.
