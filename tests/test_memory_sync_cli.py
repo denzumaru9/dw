@@ -13,14 +13,15 @@ from dw_engine.memory_sync_client import SyncHTTPError
 
 
 class FakeSyncClient:
-    def __init__(self, endpoint, token):
+    def __init__(self, endpoint, token, *, tombstone_cutoff=0):
         self.endpoint = endpoint
         self.token = token
+        self.tombstone_cutoff = tombstone_cutoff
         self.called = False
 
     def sync_state(self):
         self.called = True
-        return {"schema_version": 1, "tombstone_through_server_sequence": 0}
+        return {"schema_version": 1, "tombstone_through_server_sequence": self.tombstone_cutoff}
 
     def upload_batch(self, events):
         return {"accepted": [], "rejected": []}
@@ -137,6 +138,22 @@ class MemorySyncCliTests(unittest.TestCase):
             )
         self.assertEqual(2, code)
         self.assertEqual("memory_sync_failed", json.loads(output)["error"])
+
+    def test_cli_surfaces_tombstone_reconciliation_as_blocked(self):
+        EngineeringMemory(self.db)
+        def factory(endpoint, token):
+            return FakeSyncClient(endpoint, token, tombstone_cutoff=7)
+        with patch.dict(os.environ, self.env, clear=True):
+            code, output = self.run_cli(
+                ["memory-sync", "run", "--db", str(self.db)],
+                client_factory=factory,
+            )
+        result = json.loads(output)
+        self.assertEqual(2, code)
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["tombstone_reconciliation_required"])
+        self.assertEqual(7, result["tombstone_through_server_sequence"])
+        self.assertEqual(0, result["uploaded"])
 
     def test_revoked_credential_is_reported_without_leaking_secret(self):
         EngineeringMemory(self.db)
