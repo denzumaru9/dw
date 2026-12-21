@@ -1,7 +1,7 @@
 # DW Hosted Memory — Architecture & Security Design
 
-**Status:** Owner-approved design; local sync/outbox/merge/CLI, gateway authentication, PostgreSQL schema, encryption, event API, internal snapshots, integrity checkpoints, and tombstones are in source; service integration review remains in progress; cloud resources not provisioned  
-**Repository baseline:** `182041405d5fff15bd2705ff3d7345557f72f66f`  
+**Status:** Owner-approved design; local sync/outbox/merge/CLI, gateway authentication, PostgreSQL schema, encryption, event API, internal snapshots, integrity checkpoints, tombstones, and owner-confirmed local tombstone reconciliation are implemented; cross-layer integration and CI validation are complete for the current source baseline; cloud resources, production secrets, encrypted backup provider, and deployment remain unprovisioned pending explicit owner approval.  
+**Repository baseline:** `a0e9dca10bae066fe16a4641577949cfeb20d6d9`  
 **Owner approval:** Technical architecture approved on 2026-12-21
 
 ## 1. Purpose
