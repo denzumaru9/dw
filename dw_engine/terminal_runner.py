@@ -9,7 +9,7 @@ def _request(base_url: str, installation_id: str, token: str, method: str, path:
     body = b"" if payload is None else json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8")
     timestamp, nonce, key_id = str(int(time.time())), str(uuid.uuid4()), "installation-v1"
     digest = hashlib.sha256(body).hexdigest()
-    canonical = "\\n".join((method.upper(), path, timestamp, nonce, digest, installation_id, key_id))
+    canonical = "\n".join((method.upper(), path, timestamp, nonce, digest, installation_id, key_id))
     signature = hmac.new(token.encode("utf-8"), canonical.encode("utf-8"), hashlib.sha256).hexdigest()
     request = urllib.request.Request(base_url.rstrip("/") + path, data=body if method.upper() != "GET" else None, method=method.upper(), headers={
         "Authorization": "Bearer " + token, "Content-Type": "application/json", "Accept": "application/json",
