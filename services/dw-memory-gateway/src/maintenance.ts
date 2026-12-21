@@ -334,7 +334,11 @@ export async function createSnapshot(
     if (!results[1]?.results?.length) throw new MaintenanceError(409, "snapshot_version_conflict");
   } catch (e) {
     if (e instanceof MaintenanceError) throw e;
-    throw new MaintenanceError(409, "snapshot_version_conflict");
+    const message = e instanceof Error ? e.message : "";
+    if (/snapshot_(version|head)_conflict/.test(message)) {
+      throw new MaintenanceError(409, "snapshot_version_conflict");
+    }
+    throw new MaintenanceError(503, "snapshot_write_failed");
   }
   return {
     snapshot_id: snapshotId,
