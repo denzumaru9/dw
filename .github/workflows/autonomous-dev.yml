@@ -233,7 +233,12 @@ jobs:
           branch="dw/worker-$GITHUB_RUN_ID"
           git switch --create "$branch"
           git add -u
-          if git diff --cached --name-only | grep -E '(^|/)\\.dw/|\\.sqlite(-wal|-shm)?          if git diff --cached --quiet; then
+          staged_files="$(git diff --cached --name-only)"
+          if printf '%s\n' "$staged_files" | grep -E '(^|/)\.dw/|\.sqlite(-wal|-shm)?$|\.db(-wal|-shm)?$'; then
+            echo "Refusing to stage DW runtime memory or SQLite artifacts." >&2
+            exit 1
+          fi
+          if git diff --cached --quiet; then
             echo "No implementation changes were generated."
             exit 0
           fi
