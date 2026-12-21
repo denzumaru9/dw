@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { sha256Hex, verifyInstallationToken } from "../src/auth";
 
-const token = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG";
+const token = "unit-test-installation-token-1234567890";
 const tokenHash = await sha256Hex(token);
 
 function registry(record: Record<string, unknown>) {
