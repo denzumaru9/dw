@@ -676,25 +676,24 @@ def main():
             break
     if data is None:
         diagnosis = diagnose_validation_failure(last_error)
-        task_summary = re.sub(r"\s+", " ", str(task)).strip()[:180]
-        question = (
-            "Untuk tugas '" + task_summary + "', perilaku produksi apa yang seharusnya terlihat "
-            "dan kondisi apa yang menentukan hasilnya? Mohon berikan satu contoh input dan hasil yang diharapkan."
-        )
-        request = write_request({
-            "question": question,
-            "reason": (
-                "DW telah mencoba lima strategi berbeda tetapi belum memperoleh patch yang lolos validasi. "
-                "Klasifikasi kegagalan: " + diagnosis["code"] + ". Bukti terakhir: "
-                + last_error[:700] + ". " + diagnosis["repair"]
-            )[:1200],
-            "missing_information": [
-                "Perilaku produksi yang diharapkan untuk tugas ini.",
-                "Contoh input dan output atau acceptance condition yang dapat diverifikasi.",
-            ],
-        }, task=task)
-        print("DW_CLARIFICATION_REQUEST=" + json.dumps(request, ensure_ascii=False))
-        raise SystemExit(3)
+        # Exhausted formatting/patch strategies are technical failures, not missing
+        # owner intent. The owner clarification flow is reserved for an explicit
+        # needs_clarification response emitted above.
+        failure = {
+            "status": "blocked",
+            "failure_category": diagnosis.get("code", "patch_generation_failed"),
+            "task_summary": re.sub(r"\\s+", " ", str(task)).strip()[:180],
+            "generation_attempts": generation_attempts,
+            "provider": os.getenv("DW_CODING_PROVIDER", "local"),
+            "evidence": last_error[:1600],
+            "diagnosis": diagnosis.get("repair", "Inspect the concrete generation/validation error."),
+            "owner_input_required": False,
+        }
+        report_path = ROOT / ".dw" / "generation-blocked.json"
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.write_text(json.dumps(failure, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+        print("DW_GENERATION_BLOCKED=" + json.dumps(failure, ensure_ascii=False))
+        raise SystemExit(2)
     changes = data.get("changes")
     if len(changes) > 16: stop("Maksimal 16 file per run agar patch tetap dapat direview.")
     seen, total = set(), 0
