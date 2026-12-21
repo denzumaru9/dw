@@ -36,7 +36,7 @@ internal class TerminalApi(baseUrl: String, private val token: String) {
     }
 
     fun inbox(after: Long): List<TerminalMessage> {
-        val response = request("GET", "/v1/terminal/inbox?after=$after&limit=50")
+        val response = request("GET", "/v1/terminal/history?after=$after&limit=50")
         val items = response.getJSONArray("messages")
         return (0 until items.length()).map { parseMessage(items.getJSONObject(it)) }
     }
