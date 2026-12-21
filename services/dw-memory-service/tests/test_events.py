@@ -115,10 +115,12 @@ class MemoryEventApiTests(unittest.TestCase):
                 events=[event], keyring=self.keyring,
             )
         self.assertEqual(caught.exception.status_code, 403)
-        self.assertEqual(download_events(
-            self.connection, owner_id="owner-02", installation_id="install-01",
-            after=0, limit=10, keyring=self.keyring,
-        )["events"], [])
+        with self.assertRaises(MemoryEventError) as denied:
+            download_events(
+                self.connection, owner_id="owner-02", installation_id="install-01",
+                after=0, limit=10, keyring=self.keyring,
+            )
+        self.assertEqual(denied.exception.status_code, 403)
 
     def test_rejects_invalid_batch_limits_and_page_bounds(self):
         with self.assertRaises(MemoryEventError):

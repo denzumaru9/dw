@@ -67,6 +67,13 @@ def ingest_event_batch(connection: Connection, *, owner_id: str,
 
     accepted: list[dict[str, Any]] = []
     with connection.transaction():
+        installation = connection.execute(
+            """SELECT status FROM dw_installations
+               WHERE installation_id=%s AND owner_id=%s FOR UPDATE""",
+            (installation_id, owner_id),
+        ).fetchone()
+        if installation is None or installation[0] != "active":
+            raise MemoryEventError(403, "installation_scope_mismatch")
         connection.execute(
             """INSERT INTO dw_sync_cursors (installation_id, owner_id)
                VALUES (%s, %s) ON CONFLICT (installation_id) DO NOTHING""",
@@ -174,6 +181,13 @@ def download_events(connection: Connection, *, owner_id: str,
         raise MemoryEventError(400, "invalid_page_limit")
 
     with connection.transaction():
+        installation = connection.execute(
+            """SELECT status FROM dw_installations
+               WHERE installation_id=%s AND owner_id=%s FOR UPDATE""",
+            (installation_id, owner_id),
+        ).fetchone()
+        if installation is None or installation[0] != "active":
+            raise MemoryEventError(403, "installation_scope_mismatch")
         connection.execute(
             """INSERT INTO dw_sync_cursors (installation_id, owner_id)
                VALUES (%s, %s) ON CONFLICT (installation_id) DO NOTHING""",
@@ -279,6 +293,13 @@ def download_events(connection: Connection, *, owner_id: str,
 def read_sync_state(connection: Connection, *, owner_id: str,
                     installation_id: str) -> dict[str, int]:
     with connection.transaction():
+        installation = connection.execute(
+            """SELECT status FROM dw_installations
+               WHERE installation_id=%s AND owner_id=%s FOR UPDATE""",
+            (installation_id, owner_id),
+        ).fetchone()
+        if installation is None or installation[0] != "active":
+            raise MemoryEventError(403, "installation_scope_mismatch")
         connection.execute(
             """INSERT INTO dw_sync_cursors (installation_id, owner_id)
                VALUES (%s, %s) ON CONFLICT (installation_id) DO NOTHING""",
