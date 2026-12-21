@@ -243,6 +243,54 @@ describe("D1 memory Worker persistence", () => {
     expect(downloadResult.events[1].envelope.payload).toEqual(secondUnsigned.payload);
     expect(downloadResult.next_cursor).toBeGreaterThan(uploadResult.accepted[0].server_sequence);
     expect(downloadResult.has_more).toBe(false);
+
+    const statePath = "/v1/memory/sync-state";
+    const stateTimestamp = String(Math.floor(Date.now() / 1000));
+    const stateNonce = uuid();
+    const stateDigest = await sha256Hex(new Uint8Array());
+    const stateSignature = await signGatewayRequest({
+      method: "GET", pathAndQuery: statePath, timestamp: stateTimestamp,
+      nonce: stateNonce, bodyDigest: stateDigest, installationId, keyId, secret: token,
+    });
+    const invalidSignatureResponse = await handleMemoryRequest(
+      new Request("https://dw.example" + statePath, {
+        headers: {
+          authorization: "Bearer " + token,
+          "x-dw-installation-id": installationId,
+          "x-dw-gateway-key-id": keyId,
+          "x-dw-gateway-timestamp": stateTimestamp,
+          "x-dw-gateway-nonce": stateNonce,
+          "x-dw-body-sha256": stateDigest,
+          "x-dw-gateway-signature": "0".repeat(64),
+        },
+      }),
+      runtimeEnv,
+    );
+    expect(invalidSignatureResponse.status).toBe(401);
+
+    await db.prepare("UPDATE dw_installations SET status = 'revoked' WHERE installation_id = ?")
+      .bind(installationId).run();
+    const revokedTimestamp = String(Math.floor(Date.now() / 1000));
+    const revokedNonce = uuid();
+    const revokedSignature = await signGatewayRequest({
+      method: "GET", pathAndQuery: statePath, timestamp: revokedTimestamp,
+      nonce: revokedNonce, bodyDigest: stateDigest, installationId, keyId, secret: token,
+    });
+    const revokedResponse = await handleMemoryRequest(
+      new Request("https://dw.example" + statePath, {
+        headers: {
+          authorization: "Bearer " + token,
+          "x-dw-installation-id": installationId,
+          "x-dw-gateway-key-id": keyId,
+          "x-dw-gateway-timestamp": revokedTimestamp,
+          "x-dw-gateway-nonce": revokedNonce,
+          "x-dw-body-sha256": stateDigest,
+          "x-dw-gateway-signature": revokedSignature,
+        },
+      }),
+      runtimeEnv,
+    );
+    expect(revokedResponse.status).toBe(403);
   });
 
   it("rejects snapshot version reuse when the head has advanced", async () => {
