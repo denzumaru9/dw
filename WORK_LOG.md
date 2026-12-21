@@ -105,3 +105,13 @@
 - The harness verifies the acceptance tests remain unchanged and that only the implementation file is modified. This specifically exercises the LLM-backed generation path, unlike the earlier registered-task tests that supplied the implementation text.
 - The integration test is opt-in because ordinary PR CI intentionally has no model runtime/provider configured; it must be run with an explicitly configured local model or authorized Gemini provider. A passing ordinary CI run alone does not count as passing this model-driven challenge.
 - The PR validation workflow now runs this opt-in challenge automatically when the Gemini API secret is configured; otherwise it emits an explicit notice and keeps the normal CI path offline.
+
+
+## DW identity contract (2026-12-21)
+- Added a canonical, versioned DW identity contract: name/full name, standalone-worker profile, purpose, operating principles, responsibilities, authority boundaries, and explicit separation from ENCEP.
+- Integrated identity loading and fingerprinted, idempotent identity establishment into Runtime's append-only hash-chained SQLite journal. Contract revisions create new events; previous identity evidence is not overwritten.
+- Added bounded development-milestone journaling that accepts only an allowlist of metadata fields, avoiding arbitrary payload persistence.
+- Injected the canonical identity into the local coding prompt as trusted runtime context; the prompt explicitly distinguishes DW from ENCEP and requires the worker to stop on authorization conflicts.
+- Added `python -m dw_engine identity` for deterministic self-identification and memory-integrity inspection; workflow preflight now reports DW identity ID/name/fingerprint.
+- Added an identity charter and focused regression tests. This establishes a machine-readable software identity contract; it does not imply consciousness or bypass runtime authorization gates.
+- Validation status: tests were added but have not yet been executed in this change.
