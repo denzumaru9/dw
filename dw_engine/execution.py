@@ -2,9 +2,19 @@
 from __future__ import annotations
 from pathlib import PurePosixPath
 from pathlib import Path
+import subprocess
 from .contracts import Task
 from .patches import FilePatch,apply_patches
 class ExecutionDenied(PermissionError): pass
+
+def is_repository_root(root:Path)->bool:
+    """Require the selected target to be the top-level root of its own Git worktree."""
+    candidate=Path(root).resolve()
+    try:
+        result=subprocess.run(["git","rev-parse","--show-toplevel"],cwd=candidate,capture_output=True,text=True,check=True,timeout=10)
+        return Path(result.stdout.strip()).resolve()==candidate
+    except (OSError,subprocess.SubprocessError):
+        return False
 
 def is_dw_repository(root:Path)->bool:
     """Identify the DW engine checkout so its worker can never write into itself."""
@@ -41,6 +51,8 @@ def _sensitive_path(path:PurePosixPath)->bool:
             or Path(name).suffix.lower() in _SENSITIVE_SUFFIXES)
 def execute_task_patches(root:Path,task:Task,patches:list[FilePatch],*,high_risk_authorized:bool=False)->list[str]:
     # Compatibility flag is deliberately non-authoritative: callers cannot grant themselves risk approval.
+    if not is_repository_root(root):
+        raise ExecutionDenied("The selected target must be the root of an existing Git repository; nested paths and non-repository directories are denied.")
     if is_dw_repository(root):
         raise ExecutionDenied("DW self-modification is disabled for the entire DW repository; select an external target checkout.")
     if task.risk in {"high","critical"}:
