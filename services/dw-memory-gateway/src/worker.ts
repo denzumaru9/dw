@@ -37,10 +37,14 @@ const ZERO_DIGEST = "0".repeat(64);
 const encoder = new TextEncoder();
 
 function fromDatabaseBlob(value: unknown): Uint8Array {
-  if (value instanceof Uint8Array) return value;
-  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  const tag = Object.prototype.toString.call(value);
+  if (tag === "[object ArrayBuffer]") return new Uint8Array(value as ArrayBuffer);
   if (ArrayBuffer.isView(value)) {
-    return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+    const view = value as ArrayBufferView;
+    return new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+  }
+  if (Array.isArray(value) && value.every((byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255)) {
+    return Uint8Array.from(value as number[]);
   }
   throw new ApiError(503, "stored_event_integrity_failure");
 }
