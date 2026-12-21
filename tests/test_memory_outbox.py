@@ -39,6 +39,16 @@ class TransactionalMemoryOutboxTests(unittest.TestCase):
         self.assertEqual(1, self.memory.verify())
         self.assertEqual({"pending": 1, "uploaded": 0}, self.outbox.status())
 
+    def test_rejects_tampered_envelopes_and_invalid_pending_limits(self):
+        tampered = dict(self.event, payload={"task_id": "task-99", "status": "completed"})
+        with self.assertRaises(ValueError):
+            self.outbox.enqueue(tampered)
+        self.assertEqual(0, self.memory.verify())
+        self.outbox.enqueue(self.event)
+        for limit in (0, 501, True):
+            with self.subTest(limit=limit), self.assertRaises(ValueError):
+                self.outbox.pending(limit=limit)
+
     def test_same_event_id_with_changed_content_is_rejected(self):
         self.outbox.enqueue(self.event)
         changed = create_event_envelope(
