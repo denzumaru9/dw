@@ -68,6 +68,13 @@ class MemorySyncOrchestrationTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_default_page_size_matches_gateway_and_rejects_oversized_pages(self):
+        client = FakeSyncClient()
+        sync = MemorySync(self.outbox, client, installation_id="install-01")
+        self.assertEqual(50, sync.page_size)
+        with self.assertRaises(ValueError):
+            MemorySync(self.outbox, client, installation_id="install-01", page_size=51)
+
     def test_run_once_is_explicit_uploads_and_applies_download_pages(self):
         remote_events = [
             create_event_envelope(
