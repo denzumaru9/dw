@@ -97,6 +97,25 @@ CREATE TABLE IF NOT EXISTS dw_memory_tombstones (
 CREATE INDEX IF NOT EXISTS dw_memory_tombstones_owner_cutoff_idx
   ON dw_memory_tombstones(owner_id, through_server_sequence DESC);
 
+CREATE TRIGGER IF NOT EXISTS dw_memory_snapshots_version_guard
+BEFORE INSERT ON dw_memory_snapshots
+BEGIN
+  SELECT CASE
+    WHEN NEW.snapshot_version != COALESCE(
+      (SELECT snapshot_version FROM dw_snapshot_heads
+       WHERE installation_id = NEW.installation_id AND owner_id = NEW.owner_id), 0
+    ) + 1
+    THEN RAISE(ABORT, 'snapshot_version_conflict')
+  END;
+  SELECT CASE
+    WHEN NEW.previous_snapshot_id IS NOT (
+      SELECT snapshot_id FROM dw_snapshot_heads
+      WHERE installation_id = NEW.installation_id AND owner_id = NEW.owner_id
+    )
+    THEN RAISE(ABORT, 'snapshot_head_conflict')
+  END;
+END;
+
 CREATE TABLE IF NOT EXISTS dw_sync_cursors (
   installation_id TEXT PRIMARY KEY,
   owner_id TEXT NOT NULL,
