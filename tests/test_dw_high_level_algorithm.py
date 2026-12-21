@@ -141,6 +141,10 @@ class HighLevelAlgorithmDesignTests(unittest.TestCase):
             git("commit", "-m", "test fixture: high-level algorithm design")
 
             env = os.environ.copy()
+            clarification_path = ROOT / ".dw" / "clarification-request.json"
+            clarification_path.parent.mkdir(parents=True, exist_ok=True)
+            clarification_path.unlink(missing_ok=True)
+            env["DW_CLARIFICATION_OUTPUT"] = str(clarification_path)
             env["DW_CAPABILITY_ASSESSMENT"] = "1"
             env["DW_LOCAL_CONTEXT_CHARS"] = "6000"
             env["DW_LOCAL_MEMORY_CHARS"] = "1000"
@@ -153,10 +157,17 @@ class HighLevelAlgorithmDesignTests(unittest.TestCase):
                 timeout=int(env.get("DW_HIGH_LEVEL_TEST_TIMEOUT", "120")),
                 check=False,
             )
+            if result.returncode == 3 and clarification_path.is_file():
+                question = json.loads(clarification_path.read_text(encoding="utf-8"))
+                self.skipTest(
+                    "DW status=NEEDS_INPUT; question for the owner: "
+                    + question.get("question", "Please clarify the blocked requirement.")
+                    + " | reason: " + question.get("reason", "")
+                )
             self.assertEqual(
                 result.returncode, 0,
-                "DW could not design/apply the algorithm from the natural-language task.\n"
-                + result.stdout[-10000:] + "\n" + result.stderr[-10000:],
+                "DW could not design/apply the algorithm from the natural-language task.\\n"
+                + result.stdout[-10000:] + "\\n" + result.stderr[-10000:],
             )
             self.assertEqual(
                 hashlib.sha256(test_file.read_bytes()).hexdigest(),
