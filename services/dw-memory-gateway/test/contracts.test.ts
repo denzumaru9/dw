@@ -19,6 +19,19 @@ describe("gateway event contract", () => {
     await expect(validateEventEnvelope(await makeEvent())).resolves.toBeUndefined();
   });
 
+  it("matches the Python canonical JSON SHA-256 fixture", async () => {
+    const fixture = {
+      schema_version: 1,
+      event_id: "00000000-0000-4000-8000-000000000101",
+      installation_id: "install-01",
+      local_sequence: 1,
+      event_type: "engineering_task",
+      payload: { task_id: "task-01", status: "completed" },
+      digest: "7e31b7db5cacd230704ebcb97280400bc6e0fc3d86cb8266ae9aa831f8d231bf",
+    };
+    await expect(validateEventEnvelope(fixture)).resolves.toBeUndefined();
+  });
+
   it("rejects unknown schema versions and digest tampering", async () => {
     await expect(validateEventEnvelope(await makeEvent(2))).rejects.toThrow();
     const event: any = await makeEvent();
