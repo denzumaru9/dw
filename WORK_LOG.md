@@ -358,3 +358,13 @@
 - Added native Kotlin Android app scaffolding with HTTPS-only API client, encrypted owner-token storage via Android Keystore, message send/inbox polling, and a GitHub Actions debug-APK build workflow. The workflow retains the debug APK for seven days; it does not sign or publish a release.
 - Documented local setup and deployment boundaries. No cloud resource, domain, production secret, paid service, merge, deployment, or production data write was performed.
 - Validation status: focused tests and the Android build workflow have been added but their latest-head CI results are pending. No optional capability/algorithm assessment was run. The debug app polls only while active; background notifications, remote HTTPS endpoint provisioning, trusted cryptographic verifier identities, and cross-host recovery remain open work.
+
+
+### Verification update — 2026-12-22
+
+- Added a trusted evidence-verifier callback to ObjectiveEngine and UnifiedBrain. Acceptance and restoration of accepted objectives now fail closed when no verifier is configured or when the verifier does not return an explicit `True`. The record digest and verifier label alone are not treated as proof of authenticity.
+- UnifiedBrain now attempts to restore its newest verified local checkpoint during initialization. A malformed or unverifiable checkpoint blocks startup rather than silently resetting the Brain. This is local SQLite restart recovery only, not cross-host recovery.
+- Latest DW Standalone Autonomous Engineering PR run `50886248915` passed Runtime preflight, standalone validation, and all 273 standard-library tests (1 opt-in capability/algorithm assessment skipped).
+- Latest DW Memory Service PR run `50886248898` passed schema tests, migration/schema validation, container build, and non-root runtime-user verification.
+- DW Terminal Android debug APK build run `50886248882` was still running at this checkpoint; no APK artifact is claimed until the build and upload steps complete.
+- No deployment, production secret setup, cloud resource creation, merge, optional capability assessment, or production data write was performed.
