@@ -69,6 +69,9 @@ class IdentityContractTests(unittest.TestCase):
             root = Path(directory)
             runtime = Runtime(RuntimeConfig(root, root / ".dw" / "memory.sqlite"))
             self.assertEqual(runtime.identity["id"], "dw")
+            exposed = runtime.identity
+            exposed["name"] = "ENCEP"
+            self.assertEqual(runtime.identity["name"], "DW")
             self.assertEqual(runtime.identity_fingerprint, identity_fingerprint())
             self.assertEqual(runtime.memory.verify(), 1)
             runtime.record_development("identity_contract_added", {"component": "identity"})
