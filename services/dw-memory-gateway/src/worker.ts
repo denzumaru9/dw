@@ -219,8 +219,10 @@ async function authenticate(request: Request, body: Uint8Array, env: Env, reques
   const installation = await env.DB.prepare(
     "SELECT installation_id, owner_id, status, token_sha256 FROM dw_installations WHERE installation_id = ?"
   ).bind(installationId).first<Installation>();
-  if (!installation || installation.status !== "active" || !constantTimeEqual(installation.token_sha256, tokenHash)) {
-    throw new ApiError(403, "installation_not_active");
+  if (!installation) throw new ApiError(401, "invalid_installation_credentials");
+  if (installation.status !== "active") throw new ApiError(403, "installation_revoked");
+  if (!constantTimeEqual(installation.token_sha256, tokenHash)) {
+    throw new ApiError(401, "invalid_installation_credentials");
   }
   const issuedAtValue = issuedAt;
   const reservation = await env.DB.batch([
