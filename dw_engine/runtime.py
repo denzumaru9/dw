@@ -12,6 +12,7 @@ from .toolchains import toolchains_as_dict
 from .quality import run_quality_gate
 from .recovery import classify_recovery
 from .graph import build_repository_graph
+from .identity import get_identity, record_identity
 
 @dataclass(frozen=True)
 class RuntimeConfig:
@@ -24,6 +25,25 @@ class Runtime:
     def __init__(self,config:RuntimeConfig):
         self.config=config
         self.memory=EngineeringMemory(config.memory_path)
+        self.identity=get_identity()
+        self.identity_fingerprint=record_identity(self.memory)
+    def record_development(self,event:str,metadata:dict|None=None):
+        """Append a bounded, non-secret development milestone to DW memory."""
+        if not isinstance(event,str) or not event.strip() or len(event)>100:
+            raise ValueError("Development event must be a non-empty label of at most 100 characters.")
+        metadata=metadata or {}
+        if not isinstance(metadata,dict): raise ValueError("Development metadata must be an object.")
+        allowed={"component","summary","commit_sha","files","phase","status"}
+        safe={}
+        for key,value in metadata.items():
+            if key not in allowed: continue
+            if isinstance(value,str): safe[key]=value[:300]
+            elif isinstance(value,int) and not isinstance(value,bool): safe[key]=value
+            elif isinstance(value,list): safe[key]=[str(item)[:160] for item in value[:30]]
+        self.memory.append("dw_development_milestone",{
+            "identity_id":self.identity["id"],"event":event.strip(),"metadata":safe
+        })
+        return {"event":event.strip(),"identity_fingerprint":self.identity_fingerprint}
     def discover(self):
         inv=inspect_repository(self.config.repository,max_files=self.config.max_inventory_files)
         graph=build_repository_graph(self.config.repository,max_files=self.config.max_graph_files)
