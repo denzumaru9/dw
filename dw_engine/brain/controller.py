@@ -1,7 +1,7 @@
 """Unified Brain: policy-governed coordination of DW specialist capabilities."""
 from __future__ import annotations
 
-from typing import Iterable
+from typing import Callable, Iterable
 
 from ..autonomy import GateEvidence
 from ..contracts import Task
@@ -17,14 +17,20 @@ from .state import GlobalStateReconciler, create_checkpoint, restore_checkpoint
 class UnifiedBrain:
     """Central control-plane facade; execution remains behind explicit trusted adapters."""
 
-    def __init__(self, runtime: Runtime, registry: CapabilityRegistry | None = None,
-                 policy: AuthorityPolicy | None = None) -> None:
+    def __init__(
+        self,
+        runtime: Runtime,
+        registry: CapabilityRegistry | None = None,
+        policy: AuthorityPolicy | None = None,
+        *,
+        evidence_verifier: Callable[[EvidenceRecord], bool] | None = None,
+    ) -> None:
         self.runtime = runtime
         self.registry = registry or self._default_registry()
         self.policy = policy or AuthorityPolicy(repository_id="denzumaru9/dw")
         self.orchestrator = CapabilityOrchestrator(self.registry, self.policy)
         self._bind_runtime_capabilities()
-        self.objectives = ObjectiveEngine()
+        self.objectives = ObjectiveEngine(evidence_verifier=evidence_verifier)
         self.status = BrainStatus.IDLE
         self._last_observation: dict | None = None
         self._last_decision: BrainDecision | None = None
