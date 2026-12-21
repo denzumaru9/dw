@@ -713,12 +713,18 @@ def main():
     summary = str(data.get("summary", "")).strip()
     if not 20 <= len(summary) <= 300:
         stop("Summary harus menyebut fitur/deliverable dan perilaku implementasi (20–300 karakter).")
+    # Immutable scope is computed before generation; model output cannot grant itself paths.
+    authorized_paths = set(primary_targets) if primary_targets else set(relevant_targets)
+    if not authorized_paths or not seen.issubset(authorized_paths):
+        stop("Patch denied: generated paths exceed the immutable pre-generation authorization set.")
     task_match = re.search(r"\[DW_TASK_ID=([a-zA-Z0-9_.-]+)\]", task)
+    risk_text = (task + " " + " ".join(sorted(seen))).lower()
+    risk = "critical" if any(x in risk_text for x in ("credential", "secret", "private key", "authorization bypass", "privilege escalation")) else "high" if any(x in risk_text for x in ("auth", "security", "permission", "access control", "workflow", "deployment", "payment", "billing")) else "normal"
     execution_task = DWTask(
         id=task_match.group(1) if task_match else "generated-task",
         title=summary,
-        allowed_paths=tuple(sorted(seen)),
-        risk="normal",
+        allowed_paths=tuple(sorted(authorized_paths)),
+        risk=risk,
     )
     patches = [
         FilePatch(
