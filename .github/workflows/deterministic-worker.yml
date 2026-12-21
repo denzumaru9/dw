@@ -76,8 +76,15 @@ jobs:
           branch="dw/deterministic-$GITHUB_RUN_ID"
           git switch --create "$branch"
           git add -u
-          if git diff --cached --name-only | grep -E '(^|/)\\.dw/|\\.sqlite(-wal|-shm)?          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          staged_files="$(git diff --cached --name-only)"
+          if printf '%s\n' "$staged_files" | grep -E '(^|/)\.dw/|\.sqlite(-wal|-shm)?$|\.db(-wal|-shm)?$'; then
+            echo "Refusing to stage DW runtime memory or SQLite artifacts." >&2
+            exit 1
+          fi
+          if git diff --cached --quiet; then
+            echo "No implementation changes were generated."
+            exit 0
+          fi
           git commit -m "fix(dw): apply deterministic engineering task"
           git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$branch"
           python -m dw_engine.github_cli --repository "$GITHUB_REPOSITORY" --head "$branch" --base main --title "DW: deterministic engineering task" --body "Applied one pre-registered exact patch in DW. Validation passed; merge requires exact-head checks and independent review."
