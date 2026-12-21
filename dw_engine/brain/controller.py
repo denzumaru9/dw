@@ -97,7 +97,7 @@ class UnifiedBrain:
             ordered = tuple(self.runtime.plan(list(tasks), completed))
             self.runtime.memory.append("unified_brain_plan",
                                        {"task_ids": [task.id for task in ordered], "status": "planned"})
-            self.status = BrainStatus.READY if ordered else BrainStatus.COMPLETE
+            self.status = BrainStatus.READY if ordered else BrainStatus.NEEDS_OWNER
             return ordered
         except Exception as exc:
             self.status = BrainStatus.BLOCKED
@@ -139,7 +139,7 @@ class UnifiedBrain:
                           if item["id"] == objective_id), None)
         if candidate is None:
             raise KeyError(objective_id)
-        objective = self.objectives._records[objective_id].objective
+        objective = self.objectives.get(objective_id).objective
         allowed, reason = self.policy.authorize("execute_objective", risk=objective.risk)
         if not allowed:
             self.status = BrainStatus.BLOCKED
@@ -218,6 +218,25 @@ class UnifiedBrain:
             "status": self.status.value, "objective_count": len(state.get("objectives", [])),
         })
         return state
+
+    def run_cycle(self) -> dict:
+        """Run one bounded control tick; it never launches a worker task by itself."""
+        observation = self.observe()
+        reconciled = self.reconcile()
+        decision = self.decide_next_objective()
+        checkpoint_hash = self.checkpoint()
+        return {
+            "status": self.status.value,
+            "decision": {
+                "action": decision.action.value,
+                "reason": decision.reason,
+                "objective_id": decision.objective_id,
+            },
+            "observation": observation,
+            "reconciled_state": reconciled,
+            "checkpoint_hash": checkpoint_hash,
+            "execution_started": False,
+        }
 
     def assess(self, changed_paths: list[str]) -> dict:
         result = self.runtime.quality(changed_paths)
