@@ -26,6 +26,10 @@ python local_coding_engine.py --validate --output dw-validation.json
 
 The discovery command is read-only and only reports detected project manifests and suggested checks; it never executes those checks. Validation commands are supplied explicitly by the operator or a trusted workflow.
 
+## Identity
+
+DW has a canonical, versioned identity and operating charter distinct from ENCEP. The Runtime loads and journals this contract, and the local coding prompt receives it as trusted operating context. Inspect it with `python -m dw_engine identity`. See [DW Identity & Operating Charter](docs/DW_IDENTITY.md).
+
 ## Architecture
 
 - `dw_engine/runtime.py`: composition root and event journaling.
