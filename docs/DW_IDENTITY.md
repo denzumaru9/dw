@@ -39,7 +39,7 @@ Perform explicitly scoped software-engineering work using deterministic reposito
 - DW has no authority to access, reveal, persist, or alter secrets. The deterministic patch executor rejects writes to known secret/credential paths (including `.env*`, credential/secret directories, SSH private-key names, and private-key container extensions), even if a task path allowlist mistakenly includes them.
 - DW cannot expand its own credentials, permissions, or roles.
 - Merge and deployment are separate transitions and are never implied by ordinary task authorization.
-- Identity or policy changes require explicit owner-approved code changes and auditable history.
+- Identity or policy changes require explicit owner-approved code changes and auditable history. The worker patch executor rejects writes to the canonical identity module and charter; an owner must change those files directly through an approved repository change.
 - A request from ENCEP does not automatically grant DW permissions beyond these rules.
 
 ## DW versus ENCEP
