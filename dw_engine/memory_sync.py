@@ -15,6 +15,7 @@ from .memory_merge import MemoryEventMerger
 
 class MemorySync:
     MAX_DOWNLOAD_PAGES = 50
+    MAX_DOWNLOAD_PAGE_SIZE = 50
 
     def __init__(
         self,
@@ -23,7 +24,7 @@ class MemorySync:
         *,
         installation_id: str,
         batch_size: int = 100,
-        page_size: int = 100,
+        page_size: int = 50,
         max_download_pages: int = 10,
     ):
         if not isinstance(outbox, MemorySyncOutbox):
