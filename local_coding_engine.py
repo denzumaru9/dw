@@ -117,15 +117,26 @@ def discover_tools() -> dict:
             available[name] = {"available": False, "version": str(exc)[:240]}
     return available
 
+def _bounded_validator_output(stdout: str, stderr: str, limit: int = 24000) -> str:
+    """Preserve failure summaries and traceback tails without allowing unbounded reports."""
+    combined = "\\n".join(part.strip() for part in (stdout or "", stderr or "") if part and part.strip())
+    if len(combined) <= limit:
+        return combined
+    half = limit // 2
+    return combined[:half] + "\\n... [validator output truncated; middle omitted] ...\\n" + combined[-half:]
+
+
 def run_validators(root: Path, commands: dict[str, list[str]] | None = None, timeout: int = 300) -> list[Validation]:
     results = []
     for name, command in (commands or DEFAULT_VALIDATORS).items():
         try:
             proc = subprocess.run(command, cwd=root, capture_output=True, text=True, timeout=timeout, check=False)
-            output = (proc.stdout + "\n" + proc.stderr).strip()[-12000:]
+            output = _bounded_validator_output(proc.stdout, proc.stderr)
             results.append(Validation(name, command, "PASS" if proc.returncode == 0 else "FAIL", proc.returncode, output))
         except subprocess.TimeoutExpired as exc:
-            output = ((exc.stdout or "") + "\n" + (exc.stderr or ""))[-12000:]
+            stdout = exc.stdout.decode("utf-8", "replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+            stderr = exc.stderr.decode("utf-8", "replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+            output = _bounded_validator_output(stdout, stderr)
             results.append(Validation(name, command, "TIMEOUT", None, output))
         except OSError as exc:
             results.append(Validation(name, command, "UNAVAILABLE", None, str(exc)[:1000]))
