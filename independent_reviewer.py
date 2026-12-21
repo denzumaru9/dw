@@ -143,14 +143,28 @@ def main():
     actual_head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT,
                                  capture_output=True, text=True, check=True).stdout.strip()
     supplied_head = supplied_evidence.get("head_commit_sha")
-    if supplied_head is not None and supplied_head != actual_head:
-        print("Reviewer gate blocked: evidence is bound to a different base commit.", file=sys.stderr)
+    if not isinstance(supplied_head, str) or supplied_head != actual_head:
+        print("Reviewer gate blocked: evidence is missing or bound to a different base commit.", file=sys.stderr)
         return 1
-    if supplied_paths is not None and sorted(set(supplied_paths)) != changed_paths:
+    if not isinstance(supplied_paths, list) or any(not isinstance(path, str) for path in supplied_paths):
+        print("Reviewer gate blocked: changed-path evidence is missing or malformed.", file=sys.stderr)
+        return 1
+    if len(supplied_paths) != len(set(supplied_paths)) or sorted(supplied_paths) != changed_paths:
         print("Reviewer gate blocked: supplied paths do not match the actual HEAD diff.", file=sys.stderr)
         return 1
-    if supplied_hash is not None and supplied_hash != diff_sha256:
-        print("Reviewer gate blocked: supplied diff digest does not match the actual HEAD diff.", file=sys.stderr)
+    if not isinstance(supplied_hash, str) or supplied_hash != diff_sha256:
+        print("Reviewer gate blocked: supplied diff digest is missing or does not match the actual HEAD diff.", file=sys.stderr)
+        return 1
+    pipeline = supplied_evidence.get("pipeline_validation")
+    if not isinstance(pipeline, dict) or pipeline.get("passed") is not True or pipeline.get("quality_passed") is not True:
+        print("Reviewer gate blocked: unified validation and quality evidence are missing or failed.", file=sys.stderr)
+        return 1
+    checks = pipeline.get("checks")
+    if not isinstance(checks, list) or not checks or any(not isinstance(item, dict) or item.get("passed") is not True for item in checks):
+        print("Reviewer gate blocked: every deterministic validation check must have explicit PASS evidence.", file=sys.stderr)
+        return 1
+    if pipeline.get("diff_sha256") != diff_sha256:
+        print("Reviewer gate blocked: validation evidence is not bound to the reviewed diff.", file=sys.stderr)
         return 1
     chunks = chunk_diff(diff, max_chars=20000)
     if len(chunks) > 50 or len(diff) > 1000000:
