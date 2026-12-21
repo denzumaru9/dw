@@ -10,11 +10,8 @@ def _runtime(root:Path,memory:Path)->Runtime:
 def _run_local_generation(runtime:Runtime)->None:
     """Invoke the configured loopback model only and provide compact repair history."""
     import gemini_runner
-    names=("DW_EXTERNAL_AI_ENABLED","DW_PROVIDER_ORDER","DW_REVIEW_PROVIDER_ORDER","DW_RUNTIME_MEMORY_CONTEXT")
+    names=("DW_RUNTIME_MEMORY_CONTEXT",)
     previous={name:os.environ.get(name) for name in names}
-    os.environ["DW_EXTERNAL_AI_ENABLED"]="false"
-    os.environ["DW_PROVIDER_ORDER"]="local"
-    os.environ["DW_REVIEW_PROVIDER_ORDER"]="local"
     os.environ["DW_RUNTIME_MEMORY_CONTEXT"]=runtime.memory.learning_context()
     try:
         gemini_runner.main()
@@ -51,13 +48,40 @@ def generate(root:Path,memory_path:Path)->dict:
     if not changed: raise RuntimeError("Coder completed without tracked or untracked file changes.")
     untracked=subprocess.run(["git","ls-files","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
     if untracked: subprocess.run(["git","add","-N","--",*untracked],cwd=root,check=True)
-    quality=runtime.quality(changed)
-    if not quality["passed"]:
-        runtime.memory.append("workflow_generation_blocked",{"quality":quality})
-        raise RuntimeError("Runtime quality gate rejected the generated patch.")
-    runtime.memory.append("workflow_generation_accepted",{"changed_paths":sorted(changed)})
-    runtime.record_development("generation_accepted",{"files":sorted(changed),"status":"accepted"})
-    return {"status":"generated","changed_paths":sorted(changed),"quality":quality}
+    from .pipeline import EngineeringPipeline
+    from .contracts import ReviewResult
+    pipeline=EngineeringPipeline(root,runtime.memory)
+
+    def independent_review(paths):
+        review_result=review(root,memory_path)
+        report_path=root/"review-report.json"
+        report=json.loads(report_path.read_text(encoding="utf-8")) if report_path.is_file() and not report_path.is_symlink() else {}
+        findings=tuple(
+            str(item.get("title","finding"))+": "+str(item.get("detail",""))
+            for item in report.get("findings",[]) if isinstance(item,dict)
+        )
+        approved=review_result.get("status")=="passed" and report.get("gate_result")=="PASS"
+        reviewed=tuple(report.get("actual_changed_paths",report.get("changed_paths",[])))
+        return ReviewResult(
+            complete=bool(reviewed) and set(reviewed)==set(paths),
+            approved=approved,
+            reviewed_paths=reviewed,
+            findings=findings,
+            reason=str(report.get("gate_message",review_result.get("status","review unavailable"))),
+        )
+
+    assessment=pipeline.assess_worktree(reviewer=independent_review)
+    if assessment.get("state")!="accepted":
+        runtime.memory.append("workflow_generation_blocked",assessment)
+        raise RuntimeError("Unified EngineeringPipeline blocked generated changes: "+str(assessment.get("reason","unknown")))
+    runtime.memory.append("workflow_generation_accepted",{
+        "changed_paths":assessment["changed_paths"],"diff_sha256":assessment["diff_sha256"],
+        "quality_passed":True,"reviewed_paths":assessment["reviewed_paths"],
+    })
+    runtime.record_development("generation_accepted",{"files":assessment["changed_paths"],"status":"accepted"})
+    return {"status":"generated","changed_paths":assessment["changed_paths"],
+            "diff_sha256":assessment["diff_sha256"],"quality":assessment["quality"],
+            "reviewed_paths":assessment["reviewed_paths"],"pipeline":"unified"}
 
 def repair(root:Path,memory_path:Path,feedback_file:Path)->dict:
     """Run one explicitly requested local-model repair using captured validator evidence."""
