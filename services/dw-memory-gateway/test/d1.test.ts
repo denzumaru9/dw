@@ -269,7 +269,7 @@ describe("D1 memory Worker persistence", () => {
     );
     expect(invalidSignatureResponse.status).toBe(401);
 
-    await db.prepare("UPDATE dw_installations SET status = 'revoked' WHERE installation_id = ?")
+    await db.prepare("UPDATE dw_installations SET status = 'revoked', revoked_at = unixepoch() WHERE installation_id = ?")
       .bind(installationId).run();
     const revokedTimestamp = String(Math.floor(Date.now() / 1000));
     const revokedNonce = uuid();
