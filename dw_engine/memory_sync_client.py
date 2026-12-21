@@ -132,7 +132,7 @@ class MemorySyncClient:
             timestamp = str(int(time.time()))
             nonce = str(uuid.uuid4())
             key_id = "installation-v1"
-            canonical = "\\n".join((
+            canonical = "\n".join((
                 method.upper(),
                 path_and_query,
                 timestamp,
