@@ -131,21 +131,20 @@ class MemorySyncOrchestrationTests(unittest.TestCase):
         self.assertEqual({"pending": 2, "uploaded": 0}, self.outbox.status())
 
     def test_page_limit_bounds_download_loop(self):
-        remote = create_event_envelope(
-            event_id="00000000-0000-4000-8000-000000000052",
-            installation_id="install-remote",
-            local_sequence=3,
-            event_type="engineering_task",
-            payload={"task_id": "task-52", "status": "completed"},
-        )
-        pages = [
-            {
+        pages = []
+        for i in range(10):
+            remote = create_event_envelope(
+                event_id=f"00000000-0000-4000-8000-00000000005{i:02d}",
+                installation_id="install-remote",
+                local_sequence=i + 3,
+                event_type="engineering_task",
+                payload={"task_id": f"task-5{i:02d}", "status": "completed"},
+            )
+            pages.append({
                 "events": [{"server_sequence": i + 1, "envelope": remote}],
                 "next_cursor": i + 1,
                 "has_more": True,
-            }
-            for i in range(10)
-        ]
+            })
         client = FakeSyncClient(pages=pages)
         sync = MemorySync(self.outbox, client, installation_id="install-01", max_download_pages=3)
         result = sync.run_once()
