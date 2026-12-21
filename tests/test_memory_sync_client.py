@@ -71,7 +71,10 @@ class MemorySyncClientTests(unittest.TestCase):
         self.responses.extend([
             self.response({"error": "temporary"}, 503),
             self.response({"error": "temporary"}, 503),
-            self.response({"accepted": [], "rejected": []}),
+            self.response({"accepted": [{
+                "event_id": self.event["event_id"],
+                "server_sequence": 13,
+            }], "rejected": []}),
         ])
         result = self.client.upload_batch([self.event])
         self.assertEqual([], result["accepted"])
@@ -108,7 +111,10 @@ class MemorySyncClientTests(unittest.TestCase):
     def test_retries_network_timeouts_but_response_size_is_bounded(self):
         self.responses.extend([
             TimeoutError("timeout"),
-            self.response({"accepted": [], "rejected": []}),
+            self.response({"accepted": [{
+                "event_id": self.event["event_id"],
+                "server_sequence": 14,
+            }], "rejected": []}),
         ])
         self.client.upload_batch([self.event])
         self.assertEqual(2, len(self.calls))
