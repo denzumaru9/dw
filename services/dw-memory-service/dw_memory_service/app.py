@@ -28,6 +28,7 @@ from .gateway_auth import (
 
 MAX_REQUEST_BYTES = 1_048_576
 MAX_QUERY_BYTES = 2_048
+MAX_RESPONSE_BYTES = 1_048_576
 app = FastAPI(
     title="DW Memory Service",
     docs_url=None,
@@ -37,16 +38,16 @@ app = FastAPI(
 
 
 def _json(payload: dict, status: int, request_id: str) -> JSONResponse:
-    return JSONResponse(
-        payload,
-        status_code=status,
-        headers={
-            "cache-control": "no-store",
-            "x-content-type-options": "nosniff",
-            "referrer-policy": "no-referrer",
-            "x-request-id": request_id,
-        },
-    )
+    headers = {
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+        "referrer-policy": "no-referrer",
+        "x-request-id": request_id,
+    }
+    response = JSONResponse(payload, status_code=status, headers=headers)
+    if len(response.body) > MAX_RESPONSE_BYTES:
+        return JSONResponse({"error": "response_too_large"}, status_code=502, headers=headers)
+    return response
 
 
 def _runtime_keyrings() -> tuple[dict[str, bytes], EncryptionKeyring]:
@@ -91,6 +92,7 @@ class RequestGuardMiddleware:
             "/v1/memory/events": "GET",
             "/v1/memory/sync-state": "GET",
             "/v1/health": "GET",
+            "/v1/ready": "GET",
         }
         expected_method = route_methods.get(path)
         if expected_method is None:
@@ -129,7 +131,7 @@ class RequestGuardMiddleware:
                 or not query["limit"].isdecimal()
                 or len(query["limit"]) > 3
                 or int(query["after"]) > 9_223_372_036_854_775_807
-                or not 1 <= int(query["limit"]) <= 500
+                or not 1 <= int(query["limit"]) <= 50
             ):
                 await self._respond(scope, receive, send, 400, "invalid_query", request_id)
                 return
@@ -213,6 +215,21 @@ def health() -> dict[str, str]:
     return {"status": "ok", "service": "dw-memory-service"}
 
 
+@app.get("/v1/ready")
+def ready(request: Request):
+    try:
+        _runtime_keyrings()
+        with _database() as connection:
+            tables = connection.execute(
+                "SELECT to_regclass('dw_installations'), to_regclass('dw_memory_events')"
+            ).fetchone()
+            if not tables or not all(tables):
+                raise RuntimeError("schema_not_ready")
+        return _json({"status": "ready", "service": "dw-memory-service"}, 200, request.state.request_id)
+    except (GatewayAuthError, EncryptionError, RuntimeError, PsycopgError):
+        return _json({"status": "not_ready", "service": "dw-memory-service"}, 503, request.state.request_id)
+
+
 def _authenticate(request: Request, body: bytes):
     gateway_keys, encryption_keys = _runtime_keyrings()
     with _database() as connection:
@@ -291,7 +308,6 @@ def get_sync_state(request: Request):
         return _json({
             **state,
             "schema_version": 1,
-            "tombstone_through_server_sequence": state["tombstone_through_server_sequence"],
         }, 200, request.state.request_id)
     except GatewayAuthError as exc:
         return _json({"error": exc.code}, exc.status_code, request.state.request_id)
