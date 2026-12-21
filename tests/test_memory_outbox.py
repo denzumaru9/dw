@@ -121,6 +121,16 @@ class TransactionalMemoryOutboxTests(unittest.TestCase):
         self.assertEqual(0, self.outbox.download_cursor("install-01"))
         self.assertEqual(0, self.memory.verify())
 
+    def test_integrity_failure_blocks_pending_upload_and_acknowledgement(self):
+        self.outbox.enqueue(self.event)
+        with sqlite3.connect(self.path) as db:
+            db.execute("UPDATE events SET payload=? WHERE seq=1", ('{"value":"tampered"}',))
+        with self.assertRaises(MemoryIntegrityError):
+            self.outbox.pending()
+        with self.assertRaises(MemoryIntegrityError):
+            self.outbox.mark_uploaded(self.event["event_id"], server_sequence=9)
+        self.assertEqual({"pending": 1, "uploaded": 0}, self.outbox.status())
+
     def test_integrity_failure_blocks_upload_and_remote_application(self):
         self.memory.append("preexisting", {"value": "original"})
         with sqlite3.connect(self.path) as db:
