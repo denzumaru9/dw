@@ -191,7 +191,7 @@ def main():
             chunk_prompt = (
                 prompt
                 + f"\\nPATCH CHUNK {chunk.index + 1}/{len(chunks)}; lines {chunk.start_line}-{chunk.end_line}; sha256={chunk.sha256}. "
-                + "This is one lossless segment of the complete diff. Review it in task context; return the required JSON schema.\\n"
+                + "This is one lossless segment of the complete diff. Review it in task context. In reviewed_paths, list only changed paths actually represented in this chunk; do not claim paths from other chunks. Return the required JSON schema.\\n"
                 + chunk.content
             )
             raw, provider, used_model = generate_text(
