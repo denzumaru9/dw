@@ -262,7 +262,7 @@ function route(url: URL, method: string): "upload" | "download" | "state" | "hea
     }
     const after = url.searchParams.get("after") || "";
     const limit = url.searchParams.get("limit") || "";
-    if (!/^\\d{1,19}$/.test(after) || !/^\\d{1,3}$/.test(limit)
+    if (!/^\d{1,19}$/.test(after) || !/^\d{1,3}$/.test(limit)
       || !Number.isSafeInteger(Number(after)) || Number(after) > 9_223_372_036_854_775_807
       || Number(limit) < 1 || Number(limit) > MAX_DOWNLOAD_LIMIT) throw new ApiError(400, "invalid_query");
     return "download";
