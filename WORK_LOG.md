@@ -142,3 +142,13 @@
 - Exhausted attempts now create a task-specific question requesting expected production behavior and a verifiable example, with the failure class and concrete evidence attached. This replaces the previous generic "what should I confirm?" question.
 - Added regression tests for failure classification, secret redaction, mechanical-vs-owner escalation, and authorization-safe behavior.
 - Capability assessments remain disabled unless the owner explicitly issues `uji`; only routine CI validation is permitted.
+
+
+## Public development and memory policy alignment (2026-12-21)
+- Reaffirmed that the DW repository remains public throughout development; repository visibility must not block standard CI, scheduled/manual engineering runs, branch creation, or PR creation.
+- Made privatization a readiness checklist action only, to be performed when DW is judged ready for operational use.
+- Clarified that the standard workflow uses runner-local ephemeral SQLite memory and does not depend on private-repository access; cross-run memory continuity is not guaranteed in this mode.
+- Kept the optional GitHub-branch SQLite snapshot adapter fail-closed on public repositories. This guard protects private memory and applies only to the optional snapshot transport, not normal DW engineering.
+- Explicitly prohibited publishing SQLite/WAL/SHM files, memory snapshots, credentials, tokens, private keys, or user/private data in public commits or artifacts.
+- Reaffirmed that public repository visibility does not grant DW permission to modify itself.
+- No tests or capability assessments were run; this change updates policy/documentation and adapter documentation only.
