@@ -26,6 +26,19 @@ python local_coding_engine.py --validate --output dw-validation.json
 
 The discovery command is read-only and only reports detected project manifests and suggested checks; it never executes those checks. Validation commands are supplied explicitly by the operator or a trusted workflow.
 
+## Human Clarification
+
+DW can return a structured `NEEDS_INPUT` result instead of guessing when a task lacks a blocking requirement, decision, or authorization. The pending question is saved to `.dw/clarification-request.json`; the high-level capability assessment reports it as skipped/needs-owner-input rather than a false pass or an ordinary implementation failure.
+
+Inspect and answer a pending question:
+
+```bash
+python -m dw_engine.clarification_cli show
+python -m dw_engine.clarification_cli answer --text "The required decision or missing detail."
+```
+
+The answer is bound to the exact request ID. On the next DW generation run, a matching answer is injected as owner-provided task context and the consumed request/answer files are cleared. In GitHub Actions, a pending request is uploaded as the `dw-clarification-request` artifact. Clarification does not grant new permissions; authorization-sensitive work remains blocked until separately authorized.
+
 ## Low-Level Coding Assessment
 
 The focused pull-request assessment runs `python tests/test_dw_basic_coding.py`, which exercises DW's registered-task Runtime path by creating a Decimal-based calculator and five protected unit cases. It does not require a local model download. The opt-in High-Level algorithm design assessment remains a separate, manually enabled test and is not invoked by this workflow.
