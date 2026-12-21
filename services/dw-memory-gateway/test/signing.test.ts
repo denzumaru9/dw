@@ -9,7 +9,7 @@ const input = {
   bodyDigest: "a".repeat(64),
   installationId: "install-01",
   keyId: "dw-gateway-v1",
-  secret: "4f6b9a1c3d5e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708",
+  secret: "unit-test-gateway-key-not-for-production-1234567890",
 };
 
 describe("gateway HMAC contract", () => {
