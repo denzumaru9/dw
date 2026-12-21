@@ -1,5 +1,5 @@
 """DW Unified Brain control-plane public API."""
-from .contracts import BrainDecision, BrainStatus, CapabilityDescriptor, DecisionAction, Objective
+from .contracts import BrainDecision, BrainStatus, CapabilityDescriptor, DecisionAction, EvidenceRecord, Objective
 from .controller import UnifiedBrain
 from .governance import AuthorityPolicy
 from .objectives import ObjectiveEngine, ObjectiveRecord, ObjectiveState
@@ -9,7 +9,7 @@ from .state import GlobalStateReconciler, ReconciledState
 
 __all__ = [
     "BrainDecision", "BrainStatus", "CapabilityDescriptor", "DecisionAction",
-    "Objective", "UnifiedBrain", "AuthorityPolicy", "ObjectiveEngine",
+    "Objective", "EvidenceRecord", "UnifiedBrain", "AuthorityPolicy", "ObjectiveEngine",
     "ObjectiveRecord", "ObjectiveState", "CapabilityOrchestrator",
     "CapabilityResult", "CapabilityRegistry",
     "GlobalStateReconciler", "ReconciledState",
