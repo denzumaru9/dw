@@ -346,3 +346,15 @@
 - Objectives now support explicit task-ID links. Brain plans only the linked task set for an active objective and delegates dependency ordering to Runtime; missing task IDs fail closed.
 - Observation now includes policy state and per-capability handler-binding health. Health is deliberately limited to local registered handler completeness, not remote service or process health.
 - CI evidence for commit `1d85dcc35933554c4298de7a2274b7dfa3a9a9d7`: DW Standalone Autonomous Engineering run `50881640252` passed Runtime preflight, compile/diff validation, and all 261 standard-library tests (1 opt-in test skipped). Autonomous job skipped by design.
+
+
+## 2026-12-22 — Unified Brain hardening and DW Terminal Android
+
+- Hardened `AuthorityPolicy` with an explicit known-operation allowlist and fail-closed denial for unknown operations. Added the declared in-process Runtime adapter operation names to the safe allowlist; target, budget, risk, secret, self-modification, merge, and deployment restrictions remain in force.
+- Reworked EngineeringMemory verification to stream the complete journal; added bounded ascending/descending sequence-cursor pages. Learning context now retrieves the newest matching repair evidence across the full history.
+- Reworked global-state reconciliation and checkpoint restoration to scan every page of the verified journal instead of only the newest 1,000 events.
+- Added focused regression coverage for unknown-operation denial, more-than-1,000-event pagination, historical task reconciliation, old checkpoint restore, and old learning evidence.
+- Added the owner-authenticated DW Terminal WSGI mailbox using private SQLite WAL storage, bounded message payloads, token comparison, idempotent message IDs, and separate owner-to-DW / DW-to-owner directions. The bundled responder only handles `/help`, `/status`, `/memory verify`, and `/brain cycle`; free text is acknowledged without shell execution or repository modification.
+- Added native Kotlin Android app scaffolding with HTTPS-only API client, encrypted owner-token storage via Android Keystore, message send/inbox polling, and a GitHub Actions debug-APK build workflow. The workflow retains the debug APK for seven days; it does not sign or publish a release.
+- Documented local setup and deployment boundaries. No cloud resource, domain, production secret, paid service, merge, deployment, or production data write was performed.
+- Validation status: focused tests and the Android build workflow have been added but their latest-head CI results are pending. No optional capability/algorithm assessment was run. The debug app polls only while active; background notifications, remote HTTPS endpoint provisioning, trusted cryptographic verifier identities, and cross-host recovery remain open work.
