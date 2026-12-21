@@ -143,6 +143,6 @@ export DW_TERMINAL_OWNER_TOKEN="<paste the generated token>"
 python -m dw_engine.terminal serve --root . --db ~/.dw/terminal.sqlite3 --host 127.0.0.1 --port 8765
 ```
 
-The token is generated once and must be kept private. Configure the Android app with the HTTPS origin of a trusted reverse proxy and the same owner token. The API binds to loopback by default; do not expose its plain HTTP listener directly to the internet. The Android client rejects non-HTTPS URLs. No proxy, Worker, D1 database, domain, secret, or production service is provisioned by this repository change.
+The token is generated once and must be kept private. Configure the Android app with the HTTPS origin of a trusted reverse proxy and the same owner token. The API refuses non-loopback binds and its SQLite mailbox requires a private database directory (0700 or stricter) plus a 0600 database file. Put a trusted HTTPS reverse proxy in front of the loopback listener; never expose its plain HTTP listener directly to the internet. The Android client rejects non-HTTPS URLs. No proxy, Worker, D1 database, domain, secret, or production service is provisioned by this repository change.
 
 The first responder supports only `/help`, `/status`, `/memory verify`, and `/brain cycle`. Other text is acknowledged and stored but does not execute shell commands, generate patches, or modify repositories. Background notifications, a signed release APK, and deployment of a public HTTPS endpoint are not yet implemented. These are separate readiness items, not implied by a successful APK build.
