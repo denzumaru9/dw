@@ -192,10 +192,10 @@ describe("D1 memory Worker persistence", () => {
     ]);
     expect(concurrentResponses.map((item) => item.status)).toEqual([200, 200]);
     const concurrentResults = await Promise.all(
-      concurrentResponses.map((item) => item.json()) as Promise<Array<{
+      concurrentResponses.map((item) => item.json() as Promise<{
         accepted: Array<{ event_id: string; duplicate: boolean }>;
         last_accepted_local_sequence: number;
-      }>>,
+      }>),
     );
     const concurrentAcknowledgements = concurrentResults.flatMap((item) => item.accepted);
     expect(concurrentAcknowledgements).toHaveLength(2);
