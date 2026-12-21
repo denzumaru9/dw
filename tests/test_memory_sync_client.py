@@ -1,0 +1,126 @@
+import json
+import unittest
+
+from dw_engine.memory_sync_client import (
+    MemorySyncClient,
+    SyncClientError,
+    SyncHTTPError,
+    _NoRedirectHandler,
+)
+from dw_engine.memory_sync_contracts import create_event_envelope
+
+
+class MemorySyncClientTests(unittest.TestCase):
+    def setUp(self):
+        self.event = create_event_envelope(
+            event_id="00000000-0000-4000-8000-000000000030",
+            installation_id="install-01",
+            local_sequence=1,
+            event_type="engineering_task",
+            payload={"task_id": "task-30", "status": "completed"},
+        )
+        self.calls = []
+        self.responses = []
+
+        def transport(method, url, headers, body, timeout):
+            self.calls.append((method, url, headers, body, timeout))
+            item = self.responses.pop(0)
+            if isinstance(item, Exception):
+                raise item
+            return item
+
+        self.transport = transport
+        self.client = MemorySyncClient(
+            "https://dw-gateway.example",
+            "installation-secret",
+            transport=self.transport,
+            sleep=lambda delay: None,
+            jitter=lambda maximum: maximum / 2,
+        )
+
+    def response(self, value, status=200):
+        return status, json.dumps(value).encode("utf-8")
+
+    def test_rejects_non_https_and_missing_credentials(self):
+        with self.assertRaises(SyncClientError):
+            MemorySyncClient("http://dw-gateway.example", "installation-secret")
+        with self.assertRaises(SyncClientError):
+            MemorySyncClient("https://dw-gateway.example", "")
+
+    def test_upload_preserves_event_identity_and_sends_bearer_auth(self):
+        self.responses.append(self.response({
+            "accepted": [{
+                "event_id": self.event["event_id"],
+                "server_sequence": 12,
+            }],
+            "rejected": [],
+        }))
+        result = self.client.upload_batch([self.event])
+        self.assertEqual([{
+            "event_id": self.event["event_id"],
+            "server_sequence": 12,
+        }], result["accepted"])
+        method, url, headers, body, timeout = self.calls[0]
+        self.assertEqual("POST", method)
+        self.assertTrue(url.endswith("/v1/memory/events:batch"))
+        self.assertEqual("Bearer installation-secret", headers["Authorization"])
+        self.assertEqual(self.event["event_id"], json.loads(body)["events"][0]["event_id"])
+        self.assertGreater(timeout, 0)
+
+    def test_retries_transient_http_failures_with_a_bounded_attempt_count(self):
+        self.responses.extend([
+            self.response({"error": "temporary"}, 503),
+            self.response({"error": "temporary"}, 503),
+            self.response({"accepted": [], "rejected": []}),
+        ])
+        result = self.client.upload_batch([self.event])
+        self.assertEqual([], result["accepted"])
+        self.assertEqual(3, len(self.calls))
+
+    def test_does_not_retry_authorization_or_conflict_errors(self):
+        for status in (401, 403, 409):
+            self.calls.clear()
+            self.responses[:] = [self.response({"error": "denied"}, status)]
+            with self.subTest(status=status), self.assertRaises(SyncHTTPError):
+                self.client.upload_batch([self.event])
+            self.assertEqual(1, len(self.calls))
+
+    def test_download_page_validates_order_and_cursor(self):
+        self.responses.append(self.response({
+            "events": [{"server_sequence": 8, "envelope": self.event}],
+            "next_cursor": 8,
+            "has_more": False,
+        }))
+        result = self.client.fetch_events(after=7, limit=50)
+        self.assertEqual(8, result["next_cursor"])
+        self.assertEqual(self.event, result["events"][0]["envelope"])
+        self.assertIn("after=7", self.calls[0][1])
+
+    def test_download_page_rejects_cursor_mismatch(self):
+        self.responses.append(self.response({
+            "events": [{"server_sequence": 8, "envelope": self.event}],
+            "next_cursor": 9,
+            "has_more": False,
+        }))
+        with self.assertRaises(SyncClientError):
+            self.client.fetch_events(after=7, limit=50)
+
+    def test_retries_network_timeouts_but_response_size_is_bounded(self):
+        self.responses.extend([
+            TimeoutError("timeout"),
+            self.response({"accepted": [], "rejected": []}),
+        ])
+        self.client.upload_batch([self.event])
+        self.assertEqual(2, len(self.calls))
+
+        self.responses.append((200, b"x" * (self.client.MAX_RESPONSE_BYTES + 1)))
+        with self.assertRaises(SyncClientError):
+            self.client.fetch_events(after=0, limit=10)
+
+    def test_redirects_are_not_followed(self):
+        handler = _NoRedirectHandler()
+        self.assertIsNone(handler.redirect_request(None, None, 302, "Found", {}, None))
+
+
+if __name__ == "__main__":
+    unittest.main()
