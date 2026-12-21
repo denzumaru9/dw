@@ -340,3 +340,9 @@
 - DW Standalone Autonomous Engineering PR run `50881339166` passed: Runtime preflight, `git diff --check`/Python compile validation, and all 259 standard-library tests passed (1 pre-existing opt-in test skipped). Autonomous job was skipped as designed.
 - The Brain control-plane regression suite covers authority denials, objective DAG and evidence acceptance, checkpoint restoration, explicit handler binding, Runtime specialist adapters, bounded control cycle, workflow preflight integration, and high-risk transition denial.
 - No capability/algorithm benchmark, unattended worker cycle, merge, deployment, paid resource, secret access, or production data mutation was performed. PR #22 remains open; no merge is claimed.
+
+
+## Mission linkage and capability registry checkpoint (2026-12-22)
+- Objectives now support explicit task-ID links. Brain plans only the linked task set for an active objective and delegates dependency ordering to Runtime; missing task IDs fail closed.
+- Observation now includes policy state and per-capability handler-binding health. Health is deliberately limited to local registered handler completeness, not remote service or process health.
+- CI evidence for commit `1d85dcc35933554c4298de7a2274b7dfa3a9a9d7`: DW Standalone Autonomous Engineering run `50881640252` passed Runtime preflight, compile/diff validation, and all 261 standard-library tests (1 opt-in test skipped). Autonomous job skipped by design.
