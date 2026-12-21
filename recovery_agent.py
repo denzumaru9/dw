@@ -93,7 +93,7 @@ def classify_failure(evidence, env=None, coder_provider=""):
             "recommended_next_step": "Do not repeat the same generation cycle. Record the task as blocked, continue with an independent task if one is explicitly identified, and require new source-grounded evidence before retrying.",
             "retryable": False,
             "confidence": "high" if lines else "medium",
-            "inference_backend": external_allowed,
+            "inference_backend": "local-only",
         }
 
     if any(term in lower for term in (
