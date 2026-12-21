@@ -128,6 +128,7 @@ class MemorySyncClientTests(unittest.TestCase):
             "events": [],
             "next_cursor": 0,
             "has_more": False,
+            "tombstone_through_server_sequence": 0,
         }))
         self.client.fetch_events(after=0)
         self.assertIn("limit=50", self.calls[0][1])
@@ -147,6 +148,17 @@ class MemorySyncClientTests(unittest.TestCase):
         self.assertEqual(8, result["next_cursor"])
         self.assertEqual(self.event, result["events"][0]["envelope"])
         self.assertIn("after=7", self.calls[0][1])
+
+    def test_empty_download_page_exposes_tombstone_cursor_without_hiding_it(self):
+        self.responses.append(self.response({
+            "events": [],
+            "next_cursor": 12,
+            "has_more": False,
+            "tombstone_through_server_sequence": 12,
+        }))
+        result = self.client.fetch_events(after=0, limit=50)
+        self.assertEqual(12, result["next_cursor"])
+        self.assertEqual(12, result["tombstone_through_server_sequence"])
 
     def test_download_page_passes_unknown_schema_to_quarantine_layer(self):
         unknown = dict(self.event, schema_version=2)
