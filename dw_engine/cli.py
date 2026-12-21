@@ -128,7 +128,7 @@ def main(argv=None, *, client_factory=MemorySyncClient):
     sync_run.add_argument("--installation-id", default=None)
     sync_run.add_argument("--dry-run", action="store_true")
     sync_run.add_argument("--batch-size", type=int, default=100)
-    sync_run.add_argument("--page-size", type=int, default=100)
+    sync_run.add_argument("--page-size", type=int, default=50)
     sync_run.add_argument("--max-download-pages", type=int, default=10)
 
     args = parser.parse_args(argv)
