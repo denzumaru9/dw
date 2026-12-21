@@ -35,23 +35,17 @@ class ProviderError(RuntimeError):
         self.provider, self.status, self.retryable = provider, status, retryable
 
 def configured_providers(env=None, review=False, exclude_provider=None):
+    """Expose exactly one inference backend: the configured loopback local model.
+
+    Cloud providers are intentionally unreachable from DW, even when API keys or
+    an opt-in environment flag are present. Coder and reviewer share this backend.
+    """
     env = os.environ if env is None else env
-    setting = "DW_REVIEW_PROVIDER_ORDER" if review else "DW_PROVIDER_ORDER"
-    default = REVIEW_ORDER if review else DEFAULT_ORDER
-    requested = [x.strip().lower() for x in env.get(setting, ",".join(default)).split(",")]
-    external_enabled = external_ai_enabled(env)
-    order = list(dict.fromkeys(x for x in requested if (x == "local" or (external_enabled and x in KEY_NAMES)) and x != (exclude_provider or "").strip().lower()))
     local_url = env.get("DW_LOCAL_MODEL_URL", "").strip()
-    if not local_url:
-        order = [name for name in order if name != "local"]
-    elif "local" not in order:
-        order.insert(0, "local")
-    cf_model_keys = ("DW_REVIEW_CLOUDFLARE_MODEL", "CLOUDFLARE_MODEL") if review else ("DW_CLOUDFLARE_MODEL", "CLOUDFLARE_MODEL")
-    return [name for name in order if (
-        (name == "local" and bool(local_url)) or
-        (name in KEY_NAMES and env.get(KEY_NAMES[name], "").strip() and
-         (name != "cloudflare" or (env.get("CLOUDFLARE_ACCOUNT_ID", "").strip() and any(env.get(k, "").strip() for k in cf_model_keys))))
-    )]
+    excluded = (exclude_provider or "").strip().lower()
+    if not local_url or excluded == "local":
+        return []
+    return ["local"]
 
 def model_for(provider, env=None, review=False):
     env = os.environ if env is None else env
