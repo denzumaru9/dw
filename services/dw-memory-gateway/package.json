@@ -1,5 +1,5 @@
 {
-  "name": "@dw/memory-gateway",
+  "name": "@dw/memory-worker",
   "private": true,
   "type": "module",
   "scripts": {
