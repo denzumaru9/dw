@@ -22,6 +22,10 @@ class AuthorityPolicy:
             raise ValueError("Budget limit cannot be negative.")
         if self.budget_limit == 0 and self.allow_paid_resources:
             raise ValueError("Paid resources conflict with a zero budget.")
+        if self.allow_worker_self_modification:
+            raise ValueError("Worker self-modification is a non-overridable system boundary.")
+        if self.allow_secret_access:
+            raise ValueError("Secret access is a non-overridable system boundary.")
         object.__setattr__(self, "owner_approvals", frozenset(self.owner_approvals))
     def authorize(self, operation: str, *, target_repository: str | None = None,
                   risk: str = "normal", estimated_cost: float = 0.0) -> tuple[bool, str]:
@@ -37,22 +41,22 @@ class AuthorityPolicy:
             return False, "Budget policy denied this operation."
         if operation in {"read_secret", "export_secret"} and not self.allow_secret_access:
             return False, "Secret access is prohibited."
-        if operation == "merge" and not self.allow_merge:
-            return False, "Merge is not authorized by system policy."
-        if operation == "deploy" and not self.allow_deployment:
-            return False, "Deployment is not authorized by system policy."
+        approval_key = f"{operation}:{target_repository or '*'}"
+        if operation == "merge" and (not self.allow_merge or approval_key not in self.owner_approvals):
+            return False, "Merge requires policy enablement and operation-scoped owner approval."
+        if operation == "deploy" and (not self.allow_deployment or approval_key not in self.owner_approvals):
+            return False, "Deployment requires policy enablement and operation-scoped owner approval."
         if operation == "paid_resource" and not self.allow_paid_resources:
             return False, "Paid resources are prohibited."
         if operation in {"modify_worker", "write_worker_repository"} and not self.allow_worker_self_modification:
             return False, "Worker self-modification is prohibited."
-        if self.allowed_external_targets_only and operation in {"write", "apply_patch", "run_task", "execute_task", "write_repository"} and not target_repository:
+        if self.allowed_external_targets_only and operation in {"write", "apply_patch", "run_task", "execute", "execute_task", "write_repository"} and not target_repository:
             return False, "An explicit external repository target is required."
         if self.allowed_external_targets_only and target_repository:
             if target_repository.strip().lower() == self.repository_id.strip().lower():
                 return False, "DW cannot execute worker tasks against its own repository."
         if risk in {"high", "critical"}:
             return False, "High/critical-risk operations are blocked by worker policy."
-        approval_key = f"{operation}:{target_repository or '*'}"
         if operation in {"owner_override", "change_authority"} and approval_key not in self.owner_approvals:
             return False, "An operation-scoped owner approval is required."
         return True, "Allowed by current authority policy."
