@@ -78,6 +78,18 @@ class MemoryEventMergerTests(unittest.TestCase):
         self.assertEqual(1, len(result["events"]))
         self.assertFalse(result["tasks"]["task-shared"]["conflict"])
 
+    def test_same_event_id_at_different_server_sequence_is_quarantined(self):
+        event = self.event(
+            "00000000-0000-4000-8000-000000000069", "install-a", 1, "completed"
+        )
+        result = self.merger.merge_events([
+            self.record(31, event),
+            self.record(32, event),
+        ])
+        self.assertEqual(1, len(result["events"]))
+        self.assertEqual(0, result["duplicates"])
+        self.assertEqual("event_id_sequence_conflict", result["quarantined"][0]["reason"])
+
     def test_unknown_schema_is_quarantined_as_metadata_only(self):
         event = self.event(
             "00000000-0000-4000-8000-000000000066", "install-a", 1, "completed"
