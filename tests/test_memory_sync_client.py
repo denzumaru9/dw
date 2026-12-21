@@ -58,9 +58,21 @@ class MemorySyncClientTests(unittest.TestCase):
             MemorySyncClient("https://dw-gateway.example", "valid-token\nInjected: yes")
 
     def test_sync_state_rejects_unknown_schema_version(self):
-        self.responses.append(self.response({"schema_version": 99}))
+        self.responses.append(self.response({
+            "schema_version": 99,
+            "tombstone_through_server_sequence": 0,
+        }))
         with self.assertRaises(SyncClientError):
             self.client.sync_state()
+
+    def test_sync_state_requires_a_valid_tombstone_cutoff(self):
+        for cutoff in (-1, True, "0", None):
+            self.responses[:] = [self.response({
+                "schema_version": 1,
+                "tombstone_through_server_sequence": cutoff,
+            })]
+            with self.subTest(cutoff=cutoff), self.assertRaises(SyncClientError):
+                self.client.sync_state()
 
     def test_upload_preserves_event_identity_and_sends_bearer_auth(self):
         self.responses.append(self.response({
