@@ -15,6 +15,7 @@ import stat
 import threading
 import time
 import uuid
+from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs
@@ -201,6 +202,20 @@ def create_app(mailbox: TerminalMailbox, owner_token: str):
     if not isinstance(owner_token, str) or len(owner_token.encode("utf-8")) < 32:
         raise TerminalConfigurationError("DW_TERMINAL_OWNER_TOKEN must contain at least 32 bytes.")
 
+    request_buckets: dict[str, deque[float]] = {}
+    request_lock = threading.Lock()
+
+    def within_rate_limit(client: str) -> bool:
+        now = time.monotonic()
+        with request_lock:
+            bucket = request_buckets.setdefault(client or "unknown", deque())
+            while bucket and bucket[0] <= now - 60:
+                bucket.popleft()
+            if len(bucket) >= 60:
+                return False
+            bucket.append(now)
+            return True
+
     def response(start_response, status: str, payload: dict):
         raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         start_response(status, [
@@ -216,6 +231,8 @@ def create_app(mailbox: TerminalMailbox, owner_token: str):
         path = environ.get("PATH_INFO", "")
         if method == "GET" and path == "/health":
             return response(start_response, "200 OK", {"ok": True, "service": "dw-terminal"})
+        if not within_rate_limit(environ.get("REMOTE_ADDR", "unknown")):
+            return response(start_response, "429 Too Many Requests", {"error": "rate_limited"})
         auth = environ.get("HTTP_AUTHORIZATION", "")
         supplied = auth[7:] if auth.startswith("Bearer ") else ""
         if not supplied or not hmac.compare_digest(supplied.encode(), owner_token.encode()):
