@@ -20,13 +20,13 @@ class FakeSyncClient:
 
     def sync_state(self):
         self.called = True
-        return {"schema_version": 1}
+        return {"schema_version": 1, "tombstone_through_server_sequence": 0}
 
     def upload_batch(self, events):
         return {"accepted": [], "rejected": []}
 
     def fetch_events(self, *, after, limit):
-        return {"events": [], "next_cursor": after, "has_more": False}
+        return {"events": [], "next_cursor": after, "has_more": False, "tombstone_through_server_sequence": 0}
 
 
 class RevokedSyncClient:
