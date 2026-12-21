@@ -9,6 +9,7 @@ import json
 from contextlib import closing
 import os
 import sqlite3
+import time
 from pathlib import Path
 from typing import Any
 
@@ -37,7 +38,7 @@ class MemorySyncOutbox:
                     envelope TEXT NOT NULL,
                     state TEXT NOT NULL CHECK(state IN ('pending','synced')),
                     remote_cursor INTEGER,
-                    created_at REAL NOT NULL DEFAULT (unixepoch())
+                    created_at REAL NOT NULL
                 )"""
             )
             db.execute(
@@ -49,6 +50,11 @@ class MemorySyncOutbox:
             db.execute(
                 "INSERT OR IGNORE INTO sync_metadata(key,value) VALUES('schema_version','1')"
             )
+            version = db.execute(
+                "SELECT value FROM sync_metadata WHERE key='schema_version'"
+            ).fetchone()
+            if version is None or version[0] != "1":
+                raise OutboxError("Unsupported local sync outbox schema version.")
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, timeout=30, isolation_level=None)
@@ -86,8 +92,8 @@ class MemorySyncOutbox:
                 db.commit()
                 return False
             db.execute(
-                "INSERT INTO sync_outbox(event_id,digest,envelope,state) VALUES(?,?,?,'pending')",
-                (envelope["event_id"], envelope["digest"], encoded),
+                "INSERT INTO sync_outbox(event_id,digest,envelope,state,created_at) VALUES(?,?,?,'pending',?)",
+                (envelope["event_id"], envelope["digest"], encoded, time.time()),
             )
             db.commit()
             return True
