@@ -27,7 +27,7 @@ describe("gateway event contract", () => {
   });
 
   it("rejects free-form or unapproved payload fields", async () => {
-    const event = await makeEvent();
+    const event: any = await makeEvent();
     event.payload = { task_id: "task-01", status: "completed", source_code: "private" };
     event.digest = await sha256Hex(canonicalJson({
       schema_version: event.schema_version,
