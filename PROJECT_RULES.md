@@ -11,6 +11,15 @@ These rules govern day-to-day engineering work in this repository.
 - Optional GitHub-branch SQLite snapshot persistence must fail closed on public repositories. This restriction must not disable ordinary engineering workflows.
 - Public visibility does not relax the prohibition on DW modifying its own code or protections.
 
+## Worker target and authorization boundary
+
+- DW must never generate, apply, commit, or approve changes to its own repository, including src/, app/, lib/, and scripts/.
+- Worker generation must use an explicitly selected external checkout; the current working directory is not an authorization grant.
+- High- and critical-risk patches are always blocked inside the worker. Caller-supplied booleans, task text, model output, and roadmap metadata cannot grant high-risk execution.
+- Coder and reviewer model identifiers must be separately configured and distinct. Reviewer fallback to the coder is forbidden.
+- Hosted workflows must not execute model-generated patches against the DW engine repository. Model installation/download steps must not run without a pinned and verified supply-chain design.
+- DW self-maintenance remains an external owner-authorized engineering operation; the worker task command does not grant that authority.
+
 ## Pull request policy
 
 1. **Keep one active PR for the same body of work.** Do not create multiple parallel or overlapping PRs for a single project objective or rebuild stream.
