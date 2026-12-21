@@ -128,6 +128,16 @@ class MemorySyncCliTests(unittest.TestCase):
         self.assertEqual(0, result["uploaded"])
         self.assertNotIn(self.env["DW_MEMORY_INSTALLATION_TOKEN"], output)
 
+    def test_run_rejects_page_size_above_gateway_contract(self):
+        EngineeringMemory(self.db)
+        with patch.dict(os.environ, self.env, clear=True):
+            code, output = self.run_cli(
+                ["memory-sync", "run", "--page-size", "51", "--db", str(self.db)],
+                client_factory=FakeSyncClient,
+            )
+        self.assertEqual(2, code)
+        self.assertEqual("memory_sync_failed", json.loads(output)["error"])
+
     def test_revoked_credential_is_reported_without_leaking_secret(self):
         EngineeringMemory(self.db)
         with patch.dict(os.environ, self.env, clear=True):
