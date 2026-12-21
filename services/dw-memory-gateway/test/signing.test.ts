@@ -23,6 +23,7 @@ describe("gateway HMAC contract", () => {
     expect(await verifyGatewaySignature({ ...input, signature, bodyDigest: "b".repeat(64) })).toBe(false);
     expect(await verifyGatewaySignature({ ...input, signature, keyId: "dw-gateway-v2" })).toBe(false);
     expect(await verifyGatewaySignature({ ...input, signature, timestamp: "1" })).toBe(false);
+    expect(await verifyGatewaySignature({ ...input, signature, nonce: "00000000-0000-4000-8000-000000000202" })).toBe(false);
     expect(await verifyGatewaySignature({ ...input, signature: "0".repeat(64) })).toBe(false);
   });
 });
