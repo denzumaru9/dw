@@ -33,7 +33,7 @@ def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
     from roadmap_dispatcher import select_next_task,load_json,write_github_output
     runtime=_runtime(root,memory_path)
     result=select_next_task((root/"ROADMAP.txt").read_text(encoding="utf-8"),
-        load_json(root/"roadmap_execution.json",{}),load_json(root/"engineering-memory.json",{"records":[]}),
+        load_json(root/"roadmap_execution.json",{}),load_json(runtime.config.memory_path.parent/"engineering-memory.json",{"records":[]}),
         load_json(root/"roadmap_evidence.json",{"schema":1,"verified_existing_tasks":[]}),root)
     runtime.memory.append("workflow_task_dispatch",{"status":result.get("status"),"task_id":result.get("task_id"),"phase":result.get("phase")})
     phase=result.get("phase")
