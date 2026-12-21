@@ -44,7 +44,7 @@ Do not enable R2, Workflows, or a paid backup provider. D1 exports may be used o
 
 ## Cost gate and provisioning
 
-Cloudflare public pricing states Workers Paid has a USD 5 monthly minimum. Workers Free has daily usage limits, and D1 Free row read/write limits are enforced by query failures until reset. Usage limits do not prove the account itself is on a free plan. The connected Cloudflare authorization can list Workers and D1 but lacks Billing Read: attempts to read billing profile and subscriptions return HTTP 403 requiring billing:read. Account plan and billing state are therefore unverified. Do not create Worker/D1 resources, enable products, change subscriptions, write secrets, or deploy until the billing gate is verifiably zero-cost.
+Cloudflare's current public pricing documents Workers Free at 100,000 requests/day and D1 Free at 5 GB total storage, 5 million rows read/day, and 100,000 rows written/day. Free-tier quota exhaustion blocks further usage until reset rather than silently converting the account to paid usage. Workers Paid has a USD 5 monthly minimum. These limits are usage caps, not proof that this particular account is on Free; a pre-existing paid plan or add-on could still create charges. The connected Cloudflare authorization can list Workers and D1 but lacks Billing Read: attempts to read billing profile and subscriptions return HTTP 403 requiring billing:read. Account plan and billing state are therefore unverified. Do not create Worker/D1 resources, enable products, change subscriptions, write secrets, or deploy until the billing gate is verifiably zero-cost.
 
 ## ENCEP separation and retirement
 
