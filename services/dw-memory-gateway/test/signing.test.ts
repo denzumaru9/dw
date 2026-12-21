@@ -6,7 +6,7 @@ const input = {
   pathAndQuery: "/v1/memory/events:batch",
   timestamp: "1800000000",
   nonce: "00000000-0000-4000-8000-000000000201",
-  bodyDigest: "a".repeat(64),
+  bodyDigest: "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
   installationId: "install-01",
   keyId: "dw-gateway-v1",
   secret: "unit-test-gateway-key-not-for-production-1234567890",
@@ -15,6 +15,7 @@ const input = {
 describe("gateway HMAC contract", () => {
   it("signs and verifies the canonical request", async () => {
     const signature = await signGatewayRequest(input);
+    expect(signature).toBe("c9e4e6c3ff9220def8d4533d610bf5ca7b61aba7b27f0549b6531c3830668559");
     expect(await verifyGatewaySignature({ ...input, signature })).toBe(true);
   });
 
