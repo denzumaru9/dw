@@ -75,6 +75,8 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
     if is_dw_repository(root):
         raise RuntimeError("Refusing to generate patches inside DW own repository. Select an external target with --root; self-modification is disabled.")
     runtime=_runtime(root,memory_path)
+    allowed,reason=runtime.brain.policy.authorize("run_task",target_repository=str(root),risk="normal")
+    if not allowed: raise RuntimeError("Unified Brain policy denied selected target: "+reason)
     active_task=(task if task is not None else os.getenv("USER_TASK",""))[:4000]
     if not active_task.strip(): raise RuntimeError("A non-empty USER_TASK or --task is required for generation.")
     runtime.memory.append("workflow_generation_started",{"task":active_task[:500]})
