@@ -40,14 +40,18 @@ The Worker sends `X-DW-Installation-ID`, `X-DW-Gateway-Key-ID`, `X-DW-Gateway-Ti
 
 **Files:**
 - Create: `services/dw-memory-service/migrations/001_initial.sql`
-- Create: `services/dw-memory-service/src/db.py`
+- Create: `services/dw-memory-service/dw_memory_service/db.py`
+- Create: `services/dw-memory-service/dw_memory_service/migrate.py`
 - Create: `services/dw-memory-service/tests/test_schema.py`
+- Create: `services/dw-memory-service/requirements.txt`
+- Create: `services/dw-memory-service/Dockerfile`
+- Create: `services/dw-memory-service/README.md`
 
-- [ ] Write failing tests for required tables, uniqueness, foreign keys, and append-only event constraints.
-- [ ] Run tests and verify expected failures.
-- [ ] Implement migration for installation registry, events, snapshots, sync cursors, integrity checkpoints, gateway nonce replay records, and metadata-only security audit.
-- [ ] Add least-privilege role/setup instructions; no superuser at runtime.
-- [ ] Verify schema tests pass against an isolated local PostgreSQL test database.
+- [x] Write failing tests for required tables, uniqueness, foreign keys, and append-only event constraints.
+- [x] Run tests and verify expected failures.
+- [x] Implement migration for installation registry, events, snapshots, sync cursors, integrity checkpoints, gateway nonce replay records, and metadata-only security audit.
+- [x] Add least-privilege role/setup instructions; no superuser at runtime.
+- [x] Verify schema tests pass against an isolated PostgreSQL 16 CI service database.
 
 ### Task 2: Implement gateway authentication and encryption
 
