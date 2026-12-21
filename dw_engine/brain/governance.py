@@ -1,8 +1,26 @@
 """Fail-closed authority and operation policy for Unified Brain."""
 from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 from typing import FrozenSet
+
+# Unknown capability operations must never inherit permission by omission.
+# Capability registration remains descriptive; each executable operation must
+# be explicitly recognized here and still pass its target/risk/approval gates.
+_KNOWN_OPERATIONS = frozenset({
+    "read", "inspect", "discover", "plan", "validate", "review",
+    "verify_history", "sum", "execute_objective", "transition",
+    "write", "apply_patch", "run_task", "execute", "execute_task",
+    "write_repository", "merge", "deploy", "paid_resource",
+    "read_secret", "export_secret", "modify_worker",
+    "write_worker_repository", "owner_override", "change_authority",
+})
+_EXTERNAL_WRITE_OPERATIONS = frozenset({
+    "write", "apply_patch", "run_task", "execute", "execute_task",
+    "write_repository",
+})
+
 
 @dataclass(frozen=True)
 class AuthorityPolicy:
@@ -16,6 +34,7 @@ class AuthorityPolicy:
     allow_secret_access: bool = False
     allow_paid_resources: bool = False
     owner_approvals: FrozenSet[str] = frozenset()
+
     def __post_init__(self) -> None:
         if not isinstance(self.repository_id, str) or not self.repository_id.strip():
             raise ValueError("A canonical repository identity is required.")
@@ -28,10 +47,14 @@ class AuthorityPolicy:
         if self.allow_secret_access:
             raise ValueError("Secret access is a non-overridable system boundary.")
         object.__setattr__(self, "owner_approvals", frozenset(self.owner_approvals))
+
     def authorize(self, operation: str, *, target_repository: str | None = None,
                   risk: str = "normal", estimated_cost: float = 0.0) -> tuple[bool, str]:
         if not isinstance(operation, str) or not operation.strip():
             return False, "Operation is required."
+        operation = operation.strip().lower()
+        if operation not in _KNOWN_OPERATIONS:
+            return False, "Unknown operation is denied by the fail-closed policy."
         if not isinstance(risk, str) or risk not in {"low", "normal", "high", "critical"}:
             return False, "Unknown risk level."
         if isinstance(estimated_cost, bool) or not isinstance(estimated_cost, (int, float)):
@@ -53,7 +76,7 @@ class AuthorityPolicy:
             return False, "Paid resources are prohibited."
         if operation in {"modify_worker", "write_worker_repository"} and not self.allow_worker_self_modification:
             return False, "Worker self-modification is prohibited."
-        if self.allowed_external_targets_only and operation in {"write", "apply_patch", "run_task", "execute", "execute_task", "write_repository"} and not target_repository:
+        if self.allowed_external_targets_only and operation in _EXTERNAL_WRITE_OPERATIONS and not target_repository:
             return False, "An explicit external repository target is required."
         if self.allowed_external_targets_only and target_repository:
             if target_repository.strip().lower() == self.repository_id.strip().lower():
