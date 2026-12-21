@@ -52,6 +52,23 @@ class GatewaySignatureTests(unittest.TestCase):
             "dw-gateway-v2": KEY_V2,
         }))
 
+    def test_matches_the_cloudflare_worker_hmac_fixture(self):
+        headers = {
+            "X-DW-Installation-ID": "install-01",
+            "X-DW-Gateway-Key-ID": "dw-gateway-v1",
+            "X-DW-Gateway-Timestamp": "1800000000",
+            "X-DW-Gateway-Nonce": "00000000-0000-4000-8000-000000000201",
+            "X-DW-Body-SHA256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+            "X-DW-Gateway-Signature": "c9e4e6c3ff9220def8d4533d610bf5ca7b61aba7b27f0549b6531c3830668559",
+        }
+        identity = verify_gateway_signature(
+            "POST", "/v1/memory/events:batch", headers, b"{}",
+            {"dw-gateway-v1": KEY_V1.encode("utf-8")},
+            now_seconds=1_800_000_000,
+        )
+        self.assertEqual(identity.installation_id, "install-01")
+        self.assertEqual(identity.key_id, "dw-gateway-v1")
+
     def test_accepts_valid_worker_signature_and_key_rotation_overlap(self):
         for key_id, secret in (("dw-gateway-v1", KEY_V1), ("dw-gateway-v2", KEY_V2)):
             with self.subTest(key_id=key_id):
