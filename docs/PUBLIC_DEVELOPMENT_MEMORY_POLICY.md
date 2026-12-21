@@ -19,6 +19,12 @@ Repository visibility never relaxes data-protection requirements. Never commit, 
 
 Keep runtime memory under the ignored `.dw/` directory. CI uses runner-local ephemeral memory; do not upload it as a public artifact. Because hosted runners are ephemeral, continuity of SQLite memory between separate workflow runs is not guaranteed by this mode.
 
+## Local durable memory
+
+The external runner stores its SQLite journal and review artifacts outside the target checkout under `~/.dw/targets/`. It applies owner-only directory/file permissions where supported, rejects a symlink at the database/report path, uses WAL with FULL synchronous mode, and verifies the append-only hash chain before historical outcomes enter model context. This provides continuity across local runs on the same machine. The machine owner remains responsible for full-disk encryption, OS account security, backups, and retention.
+
+Hosted GitHub runners are disposable. Their local SQLite memory is intentionally ephemeral; no hosted cross-run continuity is claimed or simulated. A private external persistence service, access credentials, encryption/key management, retention, and recovery policy must be configured before hosted memory can be considered durable. Do not put the encryption key in the repository or commit memory to a public branch.
+
 ## Optional durable memory
 
 `dw_engine/github_memory.py` is an optional transport for storing a compressed SQLite snapshot on a Git branch. It is not part of the standard autonomous workflow. Its private-repository guard must remain in place: it must refuse both restore and save when the repository is public. Do not remove this guard merely to make the public development workflow run.
