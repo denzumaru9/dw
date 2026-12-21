@@ -141,3 +141,6 @@ UnifiedBrain initialization now attempts to restore the newest valid local check
 The default registry now binds the deterministic control-plane surfaces that are safe to expose through UnifiedBrain: repository discovery, task ordering, quality assessment, recovery classification, memory append/verification, autonomy transition evaluation, global-state reconciliation, checkpoint create/restore, objective decision/activation/planning/acceptance, one bounded control cycle, and changed-path review coverage. The default registry health contract is expected to report every declared operation as bound.
 
 Model generation, arbitrary command execution, patch application, GitHub writes, merge, deployment, and DW self-repository modification remain deliberately outside the default capability bindings. They require separate external-target, validation, review, and owner-approval gates; this registry expansion does not grant them.
+
+
+Workflow dispatch, accepted external-target generation, and validation/review-blocked generation can write short DW-to-owner notifications into the same local mailbox. The Android client reads the persisted chronological history while active, so an owner can receive those updates on the next connection even if the app was temporarily offline. This is persisted polling, not Android push or guaranteed background delivery.
