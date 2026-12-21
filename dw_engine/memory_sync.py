@@ -56,7 +56,7 @@ class MemorySync:
         state = self.client.sync_state()
         cursor = self.outbox.download_cursor(self.installation_id)
         tombstone_cutoff = state["tombstone_through_server_sequence"]
-        if tombstone_cutoff > cursor:
+        if tombstone_cutoff > 0:
             return {
                 "schema_version": state["schema_version"],
                 "uploaded": 0,
