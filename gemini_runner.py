@@ -10,7 +10,7 @@ from dw_engine.execution import execute_task_patches
 from dw_engine.patches import FilePatch, sha256_text
 from dw_engine.reasoning import engineering_reasoning_protocol
 from dw_engine.identity import get_identity
-from dw_engine.clarification import write_request
+from dw_engine.clarification import write_request, consume_answer
 
 ROOT = Path.cwd().resolve()
 ALLOWED_EXT = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".kt", ".java", ".xml", ".css", ".scss"}
