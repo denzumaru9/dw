@@ -23,6 +23,14 @@ describe("DW memory gateway", () => {
   let env: Env;
   let fetcher: ReturnType<typeof vi.fn>;
 
+  function invoke(request: Request): Promise<Response> {
+    return handleRequest(
+      request,
+      env,
+      fetcher as unknown as (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
+    );
+  }
+
   beforeEach(async () => {
     env = {
       DW_API_ORIGIN: "https://memory-service.example",
@@ -53,7 +61,7 @@ describe("DW memory gateway", () => {
       },
       body: JSON.stringify({ events: [event] }),
     });
-    const response = await handleRequest(request, env, fetcher);
+    const response = await invoke(request);
     expect(response.status).toBe(200);
     expect(env.RATE_LIMITER!.limit).toHaveBeenCalledWith({ key: "install-01" });
     expect(fetcher).toHaveBeenCalledTimes(1);
@@ -83,7 +91,7 @@ describe("DW memory gateway", () => {
     const request = new Request("https://gateway.example/v1/memory/sync-state", {
       headers: { authorization: "Bearer not-registered" },
     });
-    const response = await handleRequest(request, env, fetcher);
+    const response = await invoke(request);
     expect(response.status).toBe(401);
     expect(env.RATE_LIMITER!.limit).not.toHaveBeenCalled();
     expect(fetcher).not.toHaveBeenCalled();
@@ -96,7 +104,7 @@ describe("DW memory gateway", () => {
     const noBinding = { ...env, RATE_LIMITER: undefined };
     expect((await handleRequest(request, noBinding, fetcher)).status).toBe(503);
     env.RATE_LIMITER = { limit: vi.fn(async () => ({ success: false })) };
-    expect((await handleRequest(request, env, fetcher)).status).toBe(429);
+    expect((await invoke(request)).status).toBe(429);
     expect(fetcher).not.toHaveBeenCalled();
   });
 
@@ -109,7 +117,7 @@ describe("DW memory gateway", () => {
       headers: { ...auth, "content-type": "application/json" },
       body: "x".repeat(MAX_REQUEST_BYTES + 1),
     });
-    expect((await handleRequest(oversized, env, fetcher)).status).toBe(413);
+    expect((await invoke(oversized)).status).toBe(413);
     expect(fetcher).not.toHaveBeenCalled();
   });
 
@@ -125,7 +133,7 @@ describe("DW memory gateway", () => {
     const request = new Request("https://gateway.example/v1/memory/events?after=3&limit=10", {
       headers: { authorization: `Bearer ${token}` },
     });
-    const response = await handleRequest(request, env, fetcher);
+    const response = await invoke(request);
     expect(response.status).toBe(200);
     const result = await response.json();
     expect(result.events[0].envelope.schema_version).toBe(2);
@@ -136,11 +144,11 @@ describe("DW memory gateway", () => {
     const request = new Request("https://gateway.example/v1/memory/sync-state", {
       headers: { authorization: `Bearer ${token}` },
     });
-    const response = await handleRequest(request, env, fetcher);
+    const response = await invoke(request);
     expect(response.status).toBe(502);
     expect(await response.text()).not.toContain("private upstream");
     fetcher.mockResolvedValueOnce(new Response("", { status: 302, headers: { location: "https://attacker.example" } }));
-    expect((await handleRequest(request, env, fetcher)).status).toBe(502);
+    expect((await invoke(request)).status).toBe(502);
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 });
