@@ -157,6 +157,8 @@
 ## Critical audit remediation — external target and authority boundaries (2026-12-21)
 
 - Made the entire DW checkout immutable to worker patch execution, including src/, app/, lib/, and scripts/; added a repository identity guard at the central executor.
+- Required targets to be the top-level root of an existing Git repository, preventing nested-directory paths from resolving back into the DW worktree.
+- Added deterministic protection for authentication, authorization, identity, session, cryptography, permission, RBAC, and security-policy path families; expanded task-risk classification for security-sensitive wording.
 - Added a pre-generation guard so the generator refuses to run against DW itself before invoking a model.
 - Changed workflow generation and independent review to run trusted DW entry-point scripts as subprocesses with the explicitly selected target checkout as their working directory. Relative memory paths now resolve against that target; legacy JSON and reviewer artifacts are directed to the configured memory directory outside tracked target files.
 - Made reviewer model selection strict: the reviewer must be explicitly configured and its identifier must differ from the coder; silent coder fallback is rejected.
