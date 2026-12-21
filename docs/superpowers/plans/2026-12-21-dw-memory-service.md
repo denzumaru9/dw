@@ -22,6 +22,10 @@
 - Do not add Redis initially.
 - No API operation may modify DW source code or security policy.
 
+## Gateway trust contract
+
+The Worker sends `X-DW-Installation-ID`, `X-DW-Gateway-Key-ID`, `X-DW-Gateway-Timestamp`, `X-DW-Gateway-Nonce`, `X-DW-Body-SHA256`, and `X-DW-Gateway-Signature`. The canonical HMAC input is the newline-separated sequence: uppercase method, exact path+query, timestamp, nonce, body digest, installation ID, key ID. Verify the signature and timestamp skew, then atomically insert `(installation_id, nonce)` into the nonce table before reading or persisting event data. Reject duplicate nonces and inactive/revoked installations. Support a bounded overlap window for key rotation.
+
 ## Review Focus
 
 - Duplicate event IDs with identical content are idempotent; changed content under the same ID is rejected.
@@ -41,7 +45,7 @@
 
 - [ ] Write failing tests for required tables, uniqueness, foreign keys, and append-only event constraints.
 - [ ] Run tests and verify expected failures.
-- [ ] Implement migration for installation registry, events, snapshots, sync cursors, integrity checkpoints, and metadata-only security audit.
+- [ ] Implement migration for installation registry, events, snapshots, sync cursors, integrity checkpoints, gateway nonce replay records, and metadata-only security audit.
 - [ ] Add least-privilege role/setup instructions; no superuser at runtime.
 - [ ] Verify schema tests pass against an isolated local PostgreSQL test database.
 
@@ -53,9 +57,9 @@
 - Test: `services/dw-memory-service/tests/test_auth.py`
 - Test: `services/dw-memory-service/tests/test_crypto.py`
 
-- [ ] Test HMAC verification, timestamp tolerance, nonce replay, key ID rotation, and revocation.
+- [ ] Test HMAC verification over method/path/timestamp/nonce/body digest/installation ID/key ID, timestamp tolerance, nonce replay, overlapping key-ID rotation, and installation revocation.
 - [ ] Test AES-GCM round-trip, tampered ciphertext, invalid nonce, and unknown key ID.
-- [ ] Implement constant-time signature verification and authenticated encryption.
+- [ ] Implement constant-time signature verification, PostgreSQL-atomic nonce reservation, active-installation checks before event persistence, and authenticated encryption.
 - [ ] Keep installation keys, gateway key, and data-encryption keys logically separate.
 - [ ] Verify tests pass.
 

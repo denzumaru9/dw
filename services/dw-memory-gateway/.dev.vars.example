@@ -1,0 +1,6 @@
+# Local-only placeholders. Replace these values before using cf dev.
+# Never commit a real .dev.vars file.
+DW_API_ORIGIN="https://replace-me.invalid"
+DW_GATEWAY_HMAC_KEY="replace-with-a-random-secret-at-least-32-bytes"
+DW_GATEWAY_KEY_ID="dw-gateway-v1"
+INSTALLATION_REGISTRY='{"installations":[]}'

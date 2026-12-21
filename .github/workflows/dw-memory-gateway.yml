@@ -1,0 +1,41 @@
+name: DW Memory Gateway
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "services/dw-memory-gateway/**"
+      - ".github/workflows/dw-memory-gateway.yml"
+  push:
+    branches: [main]
+    paths:
+      - "services/dw-memory-gateway/**"
+      - ".github/workflows/dw-memory-gateway.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dw-memory-gateway-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+      - name: Install gateway dependencies
+        working-directory: services/dw-memory-gateway
+        run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+      - name: Type-check gateway
+        working-directory: services/dw-memory-gateway
+        run: npm run typecheck
+      - name: Test gateway in Workers runtime
+        working-directory: services/dw-memory-gateway
+        run: npm test

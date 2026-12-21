@@ -1,0 +1,17 @@
+{
+  "name": "@dw/memory-gateway",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "cf dev",
+    "build": "cf build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "cf": "1.2.0",
+    "@cloudflare/vitest-plugin": "1.9.1",
+    "typescript": "5.9.3",
+    "vitest": "4.1.0"
+  }
+}

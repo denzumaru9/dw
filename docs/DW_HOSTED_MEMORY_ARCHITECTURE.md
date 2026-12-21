@@ -1,6 +1,6 @@
 # DW Hosted Memory — Architecture & Security Design
 
-**Status:** Owner-approved design; implementation not yet provisioned  
+**Status:** Owner-approved design; local sync/outbox/merge/CLI implementation complete, gateway source in progress; cloud resources not provisioned  
 **Repository baseline:** `182041405d5fff15bd2705ff3d7345557f72f66f`  
 **Owner approval:** Technical architecture approved on 2026-12-21
 
@@ -38,16 +38,17 @@ No custom domain is assumed. Use provider-generated hostnames until the owner co
 ### Client to Cloudflare Worker
 
 - Each DW installation receives a unique revocable installation credential.
-- The Worker authenticates the installation, enforces method/path allowlists, body-size limits, rate limits, and request schema versions.
+- The Worker authenticates the installation using an owner-managed Cloudflare secret registry containing SHA-256 token hashes only; raw installation tokens are never stored.
+- The Worker enforces method/path allowlists, body-size limits, per-installation rate limits, event schema versions, and installation-ID binding on uploads.
 - The Worker does not accept arbitrary upstream URLs, SQL, file paths, code patches, or general-purpose proxy instructions.
-- Client credentials are stored only as Cloudflare secrets, never in Worker source, GitHub files, URLs, or logs.
-- The Worker forwards only approved memory API requests and signs the canonical request for the Railway API.
+- The Worker forwards only the three approved memory routes and signs the canonical request for the Railway API. PostgreSQL remains authoritative for active/revoked installation status, which the API rechecks before persistence.
 
 ### Cloudflare Worker to Railway API
 
 - HTTPS only.
 - A dedicated Worker-to-service secret is held in Cloudflare and Railway secret stores, separate from installation credentials.
-- Sign method, canonical path/query, timestamp, nonce, body digest, and key identifier with HMAC-SHA-256. The API validates signature, timestamp tolerance, nonce uniqueness, and body digest before processing.
+- Sign uppercase method, exact path/query, timestamp, nonce, body digest, installation ID, and key identifier with HMAC-SHA-256. The API validates signature, timestamp tolerance, nonce uniqueness, and body digest before processing.
+- The Worker generates a fresh UUID nonce. The API atomically reserves `(installation_id, nonce)` in PostgreSQL; this avoids adding a separate Cloudflare Durable Object/KV replay store.
 - Rotate keys with a bounded overlap window; support explicit revocation.
 - The Railway API rejects requests that do not carry the expected signed gateway identity.
 - Redact credentials, signatures, memory payloads, and personal data from logs.
@@ -86,11 +87,15 @@ Versioned compact materializations: snapshot ID, installation ID, schema version
 
 Per-installation upload/download progress: installation ID, last accepted local sequence, last delivered server sequence, cursor version, and update time. Cursor changes occur in the same transaction as the corresponding event batch.
 
+### `dw_gateway_nonces`
+
+Replay-protection records: installation ID, gateway key ID, nonce UUID, issued timestamp, and expiry. A unique constraint on `(installation_id, nonce)` prevents replay. The API validates the signed timestamp window and inserts the nonce in the same transaction boundary before processing memory data.
+
 ### `dw_integrity_checkpoints`
 
 Periodic hash-linked checkpoints: checkpoint ID, sequence range, event-chain digest, algorithm/version, and creation time. Checkpoints help detect truncation or tampering; they do not replace event-level verification.
 
-A minimal installation registry stores status, credential key ID, creation/revocation times, and last-seen time. An audit table stores security metadata only, never raw memory content.
+A minimal `dw_installations` registry stores status, installation credential hash/key ID, creation/revocation times, and last-seen time. The Worker secret registry is an edge allowlist snapshot containing token hashes and active/revoked state; the PostgreSQL registry remains authoritative. An audit table stores security metadata only, never raw memory content.
 
 ## 6. Encryption and integrity
 
@@ -113,17 +118,17 @@ A minimal installation registry stores status, credential key ID, creation/revoc
 7. A network interruption leaves unsent events queued locally; retry uses the same event IDs.
 8. A schema version the client cannot understand is quarantined and reported; it is never silently discarded.
 
-Do not use last-write-wins based only on wall-clock timestamps. Events are immutable and merged by causal references and server sequence. Concurrent edits to derived state must either be resolved by a deterministic domain reducer with explicit semantics or surfaced as a conflict requiring owner resolution. Never destructively overwrite an event or silently drop an installation's history.
+Do not use last-write-wins based only on wall-clock timestamps. Events are immutable. The local merger orders events within one installation by local sequence, applies only explicit deterministic reducers, and surfaces differing cross-installation values as conflicts unless explicit causal references are later modeled. It never uses client wall-clock timestamps to choose a winner. Never destructively overwrite an event or silently drop an installation's history.
 
 SQLite remains usable offline. A fresh installation must authenticate and register before downloading memory. Restore verifies event digests, chain continuity, schema versions, and snapshot coverage before using restored records. If integrity checks fail, stop applying remote state, preserve the local database, and report a blocked recovery result. Local data is not deleted merely because a remote restore succeeds.
 
 ## 8. API surface (versioned)
 
-- `POST /v1/installations/register`: owner-authorized enrollment; issue/rotate an installation credential through a secure one-time flow.
+- Installation enrollment and revocation are owner-controlled procedures and are not exposed through the ordinary gateway route allowlist.
 - `POST /v1/memory/events:batch`: append idempotent event batch.
 - `GET /v1/memory/events?after=<server_sequence>&limit=<bounded>`: fetch a bounded event page.
 - `GET /v1/memory/sync-state`: read cursors and schema compatibility.
-- `POST /v1/memory/snapshots`: submit a derived snapshot with expected version and digest.
+- Snapshot endpoints remain internal/disabled until a separate implementation and security review; they are not part of the initial Worker route allowlist.
 - `GET /v1/health`: minimal liveness/readiness data; no secrets, DB URLs, or memory content.
 
 No arbitrary query, file upload, SQL, code execution, general-purpose proxy, or DW self-modification API is permitted. Registration, credential revocation, backup restore, and administrative operations require owner-controlled credentials and are not exposed as ordinary installation actions.
