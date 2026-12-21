@@ -4,8 +4,7 @@ from dw_engine.workflow import preflight,dispatch
 class WorkflowRuntimeTests(unittest.TestCase):
     def test_preflight_reports_graph_and_memory(self):
         with tempfile.TemporaryDirectory() as d:
-            root=Path(d); (root/"x.py").write_text("def f(): return 1
-")
+            root=Path(d); (root/"x.py").write_text("def f(): return 1\n")
             memory=Path(d).parent/(Path(d).name+"-memory.sqlite")
             result=preflight(root,memory)
             self.assertEqual(result["status"],"ready")
