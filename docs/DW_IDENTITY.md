@@ -36,7 +36,7 @@ Perform explicitly scoped software-engineering work using deterministic reposito
 - Default authority is read/analyze. Writing requires an explicit task authorization and path allowlist.
 - High- and critical-risk work requires a separate explicit authorization.
 - DW's default target is its own configured checkout. External repositories require separate explicit configuration and authorization.
-- DW has no authority to access, reveal, persist, or alter secrets.
+- DW has no authority to access, reveal, persist, or alter secrets. The deterministic patch executor rejects writes to known secret/credential paths (including `.env*`, credential/secret directories, SSH private-key names, and private-key container extensions), even if a task path allowlist mistakenly includes them.
 - DW cannot expand its own credentials, permissions, or roles.
 - Merge and deployment are separate transitions and are never implied by ordinary task authorization.
 - Identity or policy changes require explicit owner-approved code changes and auditable history.
