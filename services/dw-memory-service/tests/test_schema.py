@@ -47,17 +47,18 @@ class MemoryServiceSchemaTests(unittest.TestCase):
         )
         self.connection.commit()
 
-    def add_event(self, *, event_id=None, installation_id="install-01", local_sequence=1):
+    def add_event(self, *, event_id=None, installation_id="install-01", owner_id="owner-01", local_sequence=1):
         return self.connection.execute(
             """INSERT INTO dw_memory_events
                (event_id, owner_id, installation_id, local_sequence, event_type,
                 schema_version, payload_ciphertext, payload_nonce, encryption_key_id,
                 payload_digest, client_event_digest, previous_event_digest, event_digest)
-               VALUES (%s, 'owner-01', %s, %s, 'engineering_task', 1,
+               VALUES (%s, %s, %s, %s, 'engineering_task', 1,
                        %s, %s, 'enc-v1', %s, %s, %s, %s)
                RETURNING server_sequence""",
             (
                 event_id or uuid4(),
+                owner_id,
                 installation_id,
                 local_sequence,
                 b"ciphertext",
@@ -123,6 +124,12 @@ class MemoryServiceSchemaTests(unittest.TestCase):
                        VALUES ('install-03', 'owner-01', %s, 'revoked')""",
                     ("c" * 64,),
                 )
+
+    def test_events_cannot_claim_another_installations_owner_scope(self):
+        self.add_installation()
+        with self.assertRaises(errors.ForeignKeyViolation):
+            with self.connection.transaction():
+                self.add_event(owner_id="owner-02")
 
     def test_gateway_nonce_is_unique_per_installation(self):
         self.add_installation()
