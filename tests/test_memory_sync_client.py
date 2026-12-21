@@ -111,6 +111,15 @@ class MemorySyncClientTests(unittest.TestCase):
         with self.assertRaises(SyncClientError):
             self.client.upload_batch([self.event])
 
+    def test_download_default_limit_matches_gateway_contract(self):
+        self.responses.append(self.response({
+            "events": [],
+            "next_cursor": 0,
+            "has_more": False,
+        }))
+        self.client.fetch_events(after=0)
+        self.assertIn("limit=50", self.calls[0][1])
+
     def test_download_page_rejects_limits_above_gateway_contract(self):
         with self.assertRaises(ValueError):
             self.client.fetch_events(after=0, limit=51)
