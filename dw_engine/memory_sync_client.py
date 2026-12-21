@@ -6,11 +6,15 @@ configuration; credentials are never written to the local memory database.
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
+import os
 import random
 import re
 import ssl
 import time
+import uuid
 from typing import Any, Callable
 from urllib.error import HTTPError
 from urllib.parse import urlencode, urlsplit, urlunsplit
@@ -58,6 +62,7 @@ class MemorySyncClient:
         transport: Callable | None = None,
         sleep: Callable[[float], None] = time.sleep,
         jitter: Callable[[float], float] | None = None,
+        installation_id: str | None = None,
     ):
         if not isinstance(endpoint, str):
             raise SyncClientError("Gateway endpoint must be an HTTPS URL.")
@@ -86,6 +91,9 @@ class MemorySyncClient:
             raise SyncClientError("Retry attempts must be between 1 and 5.")
         self.endpoint = urlunsplit((parsed.scheme, parsed.netloc, parsed.path.rstrip("/"), "", ""))
         self._installation_token = installation_token
+        self.installation_id = installation_id or os.environ.get("DW_MEMORY_INSTALLATION_ID")
+        if not isinstance(self.installation_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", self.installation_id):
+            raise SyncClientError("A valid installation ID is required for signed memory requests.")
         self.timeout = float(timeout)
         self.max_attempts = max_attempts
         self._transport = transport or self._https_transport
@@ -116,14 +124,40 @@ class MemorySyncClient:
         ).encode("utf-8")
         if body is not None and len(body) > self.MAX_REQUEST_BYTES:
             raise SyncClientError("Memory gateway request exceeds the configured size limit.")
-        headers = {
-            "Accept": "application/json",
-            "Authorization": f"Bearer {self._installation_token}",
-        }
-        if body is not None:
-            headers["Content-Type"] = "application/json"
+        parsed_url = urlsplit(url)
+        path_and_query = parsed_url.path + (("?" + parsed_url.query) if parsed_url.query else "")
+        body_digest = hashlib.sha256(body or b"").hexdigest()
         last_error: Exception | None = None
         for attempt in range(self.max_attempts):
+            timestamp = str(int(time.time()))
+            nonce = str(uuid.uuid4())
+            key_id = "installation-v1"
+            canonical = "\\n".join((
+                method.upper(),
+                path_and_query,
+                timestamp,
+                nonce,
+                body_digest,
+                self.installation_id,
+                key_id,
+            ))
+            signature = hmac.new(
+                self._installation_token.encode("utf-8"),
+                canonical.encode("utf-8"),
+                hashlib.sha256,
+            ).hexdigest()
+            headers = {
+                "Accept": "application/json",
+                "Authorization": f"Bearer {self._installation_token}",
+                "X-DW-Installation-ID": self.installation_id,
+                "X-DW-Gateway-Key-ID": key_id,
+                "X-DW-Gateway-Timestamp": timestamp,
+                "X-DW-Gateway-Nonce": nonce,
+                "X-DW-Body-SHA256": body_digest,
+                "X-DW-Gateway-Signature": signature,
+            }
+            if body is not None:
+                headers["Content-Type"] = "application/json"
             try:
                 status, response_body = self._transport(
                     method, url, headers, body, self.timeout
