@@ -36,6 +36,15 @@ const KEY_ID = "installation-v1";
 const ZERO_DIGEST = "0".repeat(64);
 const encoder = new TextEncoder();
 
+function fromDatabaseBlob(value: unknown): Uint8Array {
+  if (value instanceof Uint8Array) return value;
+  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  if (ArrayBuffer.isView(value)) {
+    return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  }
+  throw new ApiError(503, "stored_event_integrity_failure");
+}
+
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   const copy = new Uint8Array(new ArrayBuffer(bytes.byteLength));
   copy.set(bytes);
@@ -143,9 +152,11 @@ export async function encryptPayload(payload: Record<string, unknown>, aad: Reco
     payloadDigest: await sha256Hex(plaintext),
   };
 }
-export async function decryptPayload(ciphertext: Uint8Array, nonce: Uint8Array, keyId: string,
+export async function decryptPayload(ciphertextValue: unknown, nonceValue: unknown, keyId: string,
   aad: Record<string, unknown>, expectedDigest: string, keyring: Keyring): Promise<Record<string, unknown>> {
   const key = keyring.keys.get(keyId);
+  const ciphertext = fromDatabaseBlob(ciphertextValue);
+  const nonce = fromDatabaseBlob(nonceValue);
   if (!key || nonce.byteLength !== 12 || !/^[0-9a-f]{64}$/.test(expectedDigest)) {
     throw new ApiError(503, "stored_event_integrity_failure");
   }
