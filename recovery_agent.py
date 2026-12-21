@@ -31,7 +31,7 @@ def classify_failure(evidence, env=None, coder_provider=""):
     reviewer = str(evidence.get("reviewer", ""))
     combined = "\n".join((worker, validation, reviewer))
     lower = combined.lower()
-    external_allowed = False
+    local_only = True
     provider = str(coder_provider or "").strip().lower()
 
     def matching_lines(patterns, limit=8):
@@ -76,7 +76,7 @@ def classify_failure(evidence, env=None, coder_provider=""):
             "recommended_next_step": "Record the task as blocked, verify the local runtime, and do not switch to another provider; no external backend exists.",
             "retryable": True,
             "confidence": "high" if lines else "medium",
-            "provider_fallback_allowed": external_allowed,
+            "inference_backend": "local-only",
         }
 
     if "patch_generation_failed:" in lower or "patch generation failed" in lower:
@@ -93,7 +93,7 @@ def classify_failure(evidence, env=None, coder_provider=""):
             "recommended_next_step": "Do not repeat the same generation cycle. Record the task as blocked, continue with an independent task if one is explicitly identified, and require new source-grounded evidence before retrying.",
             "retryable": False,
             "confidence": "high" if lines else "medium",
-            "provider_fallback_allowed": external_allowed,
+            "inference_backend": external_allowed,
         }
 
     if any(term in lower for term in (
