@@ -57,10 +57,10 @@ def classify_failure(evidence, env=None, coder_provider=""):
                 "If exact edits remain ambiguous, generate a bounded full-file replacement for one small tracked implementation file, preserving unrelated content and adding a focused regression test.",
                 "Feed the exact validator rejection into the next local generation attempt and verify the resulting diff before running the broader validation suite."
             ],
-            "recommended_next_step": "Retry only with the local coder using a smaller, materially different patch strategy based on the exact validator rejection; do not rotate to a cloud provider while external AI is disabled.",
+            "recommended_next_step": "Retry only with the local coder using a smaller, materially different patch strategy based on the exact validator rejection; do not rotate providers; DW has one local inference backend.",
             "retryable": True,
             "confidence": "high",
-            "provider_fallback_allowed": external_allowed,
+            "inference_backend": "local-only",
         }
 
     if provider == "local" and any(term in lower for term in ("network error", "timed out", "request timeout", "deadline exceeded")):
@@ -73,7 +73,7 @@ def classify_failure(evidence, env=None, coder_provider=""):
                 "Verify local inference runtime health and model availability before another coding attempt.",
                 "Keep the request bounded and continue with an independent task only after the current task is durably blocked."
             ],
-            "recommended_next_step": "Record the task as blocked, verify the local runtime, and do not switch to any hosted provider.",
+            "recommended_next_step": "Record the task as blocked, verify the local runtime, and do not switch to another provider; no external backend exists.",
             "retryable": True,
             "confidence": "high" if lines else "medium",
             "provider_fallback_allowed": external_allowed,
@@ -184,8 +184,8 @@ def main(argv=None):
         return 0
 
     local_context = (
-        "EXTERNAL AI ENABLED: " + str(external_ai_enabled()).lower() + "\n"
-        "CODER PROVIDER: " + (coder_provider or "unknown") + "\n"
+        "INFERENCE BACKEND: local-only; no hosted provider configuration exists.\n"
+        "CODER: local model only.\n"
         "DETERMINISTIC FAILURE CLASSIFICATION: " + json.dumps(deterministic, ensure_ascii=False) + "\n"
     )
     prompt = (
