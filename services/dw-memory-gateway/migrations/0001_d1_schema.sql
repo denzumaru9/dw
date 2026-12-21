@@ -1,3 +1,9 @@
+CREATE TABLE IF NOT EXISTS dw_schema_migrations (
+  version TEXT PRIMARY KEY,
+  schema_fingerprint TEXT NOT NULL CHECK(length(schema_fingerprint) = 64),
+  applied_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
 CREATE TABLE IF NOT EXISTS dw_installations (
   installation_id TEXT PRIMARY KEY CHECK(length(installation_id) BETWEEN 1 AND 96 AND installation_id NOT GLOB '*[^A-Za-z0-9_-]*'),
   owner_id TEXT NOT NULL CHECK(length(owner_id) BETWEEN 1 AND 96 AND owner_id NOT GLOB '*[^A-Za-z0-9_-]*'),
@@ -163,3 +169,5 @@ CREATE TRIGGER IF NOT EXISTS dw_security_audit_immutable_update
 BEFORE UPDATE ON dw_security_audit BEGIN SELECT RAISE(ABORT, 'DW audit records are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS dw_security_audit_immutable_delete
 BEFORE DELETE ON dw_security_audit BEGIN SELECT RAISE(ABORT, 'DW audit records are append-only'); END;
+
+INSERT INTO dw_schema_migrations (version, schema_fingerprint) VALUES ('0001', 'c4ce1b9ca9f6aa8457437bcb5d5e440389499fb570474fc8b68264167d9377c4');
