@@ -27,6 +27,8 @@ If durable cross-run memory becomes necessary before repository privatization, i
 
 ## DW self-modification boundary
 
+The prohibition covers the entire DW checkout, including src/, app/, lib/, and scripts/; path naming cannot turn a DW-owned repository into an external target. The worker refuses generation and execution when its selected root is the DW repository. External targets must be explicitly selected with the workflow CLI --root argument. High/critical-risk changes remain blocked inside the worker.
+
 The public repository policy does not grant DW permission to modify itself. DW may inspect and diagnose its own code, but may not generate/apply/commit changes to its own implementation, security controls, policies, identity, CI, tests, documentation, or runtime protections. Only a separate, explicitly owner-authorized external engineering process may maintain DW.
 
 ## Operational readiness
