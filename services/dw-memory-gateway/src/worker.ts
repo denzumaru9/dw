@@ -706,7 +706,7 @@ export async function handleMemoryRequest(request: Request, env: Env): Promise<R
       const schema = await env.DB.prepare(
         "SELECT schema_fingerprint FROM dw_schema_migrations WHERE version = '0002'"
       ).first<{ schema_fingerprint: string }>();
-      if (schema?.schema_fingerprint !== "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") {
+      if (schema?.schema_fingerprint !== "13defd954fa8c636f7b99c020acd4ff6465b89d2805d02fff32a6cd02235bcec") {
         return error(503, "schema_version_mismatch", requestId);
       }
       return response({ status: "ready", service: "dw-memory-worker" }, 200, requestId);
