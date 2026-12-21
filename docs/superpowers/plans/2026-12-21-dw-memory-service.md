@@ -129,3 +129,12 @@ The Worker sends `X-DW-Installation-ID`, `X-DW-Gateway-Key-ID`, `X-DW-Gateway-Ti
 - Database is isolated from every ENCEP resource.
 - No production infrastructure is provisioned or deployed without separate explicit owner approval.
 - DW self-modification and repository-write capabilities are absent.
+
+
+## Post-merge local client follow-up: owner-confirmed tombstone reconciliation
+- [x] Add an explicit owner-confirmation command that re-reads authenticated server state and requires the exact cutoff.
+- [x] Record logical invalidation of affected local sync records without physically erasing append-only history.
+- [x] Advance local download cursor transactionally to the confirmed cutoff.
+- [x] Resume sync only when the local acknowledged cutoff exactly matches the current hosted cutoff; fail closed on regression or a newer cutoff.
+- [x] Add regression coverage and document operator behavior.
+- [ ] Verify the follow-up in standard CI before considering it complete.
