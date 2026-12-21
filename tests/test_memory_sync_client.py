@@ -97,6 +97,14 @@ class MemorySyncClientTests(unittest.TestCase):
                 self.client.upload_batch([self.event])
             self.assertEqual(1, len(self.calls))
 
+    def test_upload_rejects_malformed_rejection_event_id(self):
+        self.responses.append(self.response({
+            "accepted": [],
+            "rejected": [{"event_id": [], "code": "invalid"}],
+        }))
+        with self.assertRaises(SyncClientError):
+            self.client.upload_batch([self.event])
+
     def test_download_page_validates_order_and_cursor(self):
         self.responses.append(self.response({
             "events": [{"server_sequence": 8, "envelope": self.event}],
