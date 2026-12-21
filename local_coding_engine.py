@@ -119,11 +119,11 @@ def discover_tools() -> dict:
 
 def _bounded_validator_output(stdout: str, stderr: str, limit: int = 24000) -> str:
     """Preserve failure summaries and traceback tails without allowing unbounded reports."""
-    combined = "\\n".join(part.strip() for part in (stdout or "", stderr or "") if part and part.strip())
+    combined = "\n".join(part.strip() for part in (stdout or "", stderr or "") if part and part.strip())
     if len(combined) <= limit:
         return combined
     half = limit // 2
-    return combined[:half] + "\\n... [validator output truncated; middle omitted] ...\\n" + combined[-half:]
+    return combined[:half] + "\n... [validator output truncated; middle omitted] ...\n" + combined[-half:]
 
 
 def run_validators(root: Path, commands: dict[str, list[str]] | None = None, timeout: int = 300) -> list[Validation]:
