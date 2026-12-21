@@ -79,7 +79,7 @@ class MemorySyncOutbox:
         except SyncContractError:
             raise
         encoded = canonical_json(envelope)
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
                 "SELECT digest,envelope FROM sync_outbox WHERE event_id=?",
@@ -101,7 +101,7 @@ class MemorySyncOutbox:
     def pending(self, *, limit: int = 100) -> list[dict[str, Any]]:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValueError("Pending limit must be an integer from 1 to 500.")
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             rows = db.execute(
                 "SELECT envelope FROM sync_outbox WHERE state='pending' ORDER BY created_at,event_id LIMIT ?",
                 (limit,),
@@ -116,7 +116,7 @@ class MemorySyncOutbox:
     def mark_synced(self, event_id: str, *, remote_cursor: int) -> None:
         if isinstance(remote_cursor, bool) or not isinstance(remote_cursor, int) or remote_cursor < 1:
             raise ValueError("Remote cursor must be a positive integer.")
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
                 "SELECT state,remote_cursor FROM sync_outbox WHERE event_id=?",
@@ -138,7 +138,7 @@ class MemorySyncOutbox:
             db.commit()
 
     def status(self) -> dict[str, int]:
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             rows = db.execute(
                 "SELECT state,COUNT(*) FROM sync_outbox GROUP BY state"
             ).fetchall()
