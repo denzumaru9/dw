@@ -113,16 +113,37 @@ def repair(root:Path,memory_path:Path,feedback_file:Path)->dict:
 
 
 def review(root:Path,memory_path:Path)->dict:
+    """Review the actual working-tree diff with evidence derived from repository artifacts."""
+    import hashlib
     import independent_reviewer
+    root=root.resolve(strict=True)
     runtime=_runtime(root,memory_path)
+    diff=subprocess.run(["git","diff","--binary","HEAD"],cwd=root,capture_output=True,check=True).stdout
+    changed=subprocess.run(["git","diff","--name-only","HEAD"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
+    if not diff or not changed:
+        raise RuntimeError("Independent review blocked: no actual changed-file diff exists.")
+    validation_path=root/"validation.log"
+    validation_text=validation_path.read_text(encoding="utf-8",errors="replace")[-16000:] if validation_path.is_file() and not validation_path.is_symlink() else ""
+    evidence={
+        "changed_paths":sorted(set(changed)),
+        "diff_sha256":hashlib.sha256(diff).hexdigest(),
+        "diff_bytes":len(diff),
+        "validation_log_sha256":hashlib.sha256(validation_text.encode("utf-8")).hexdigest() if validation_text else None,
+        "validation_log_present":bool(validation_text),
+        "validation_log_excerpt":validation_text[-8000:],
+    }
+    os.environ["WORKER_SUMMARY"]="DW review of actual changed paths: "+", ".join(sorted(set(changed)))
+    os.environ["VALIDATION_EVIDENCE"]=json.dumps(evidence,sort_keys=True,ensure_ascii=False)
     status=independent_reviewer.main()
     report_path=root/"review-report.json"
     report=json.loads(report_path.read_text(encoding="utf-8")) if report_path.is_file() else {}
     runtime.memory.append("workflow_independent_review",{"exit_code":status,"gate_result":report.get("gate_result"),
+        "changed_paths":evidence["changed_paths"],"diff_sha256":evidence["diff_sha256"],
+        "validation_log_sha256":evidence["validation_log_sha256"],
         "review_chunks":report.get("review_chunks",[]),"finding_count":len(report.get("findings",[]))})
     if status!=0: raise RuntimeError("Independent reviewer rejected or could not complete review.")
-    runtime.record_development("independent_review_passed",{"status":"passed","component":"independent_reviewer"})
-    return {"status":"passed","review_chunks":report.get("review_chunks",[])}
+    runtime.record_development("independent_review_passed",{"status":"passed","component":"independent_reviewer","files":evidence["changed_paths"]})
+    return {"status":"passed","changed_paths":evidence["changed_paths"],"diff_sha256":evidence["diff_sha256"],"validation_log_present":evidence["validation_log_present"],"review_chunks":report.get("review_chunks",[])}
 
 def main(argv=None):
     parser=argparse.ArgumentParser(prog="dw-workflow")
