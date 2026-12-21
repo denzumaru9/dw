@@ -39,6 +39,14 @@ cf d1 raw <DW_D1_DATABASE_ID> --sql "$(cat .dw/enrollments/<installation-id>.sql
 
 Do not use an ENCEP database ID. Do not commit any generated .dw/ files.
 
+Installation revocation is owner-operated and has no public HTTP route. After confirming the exact DW installation ID and owner ID, revoke it in the DW database:
+
+```bash
+cf d1 raw <DW_D1_DATABASE_ID> --sql "UPDATE dw_installations SET status = 'revoked', revoked_at = unixepoch() WHERE installation_id = '<DW_INSTALLATION_ID>' AND owner_id = '<DW_OWNER_ID>';"
+```
+
+The Worker rejects revoked installations. Do not run this against any ENCEP database.
+
 ## API routes
 
 - GET /v1/health — minimal liveness response.
