@@ -74,9 +74,10 @@ def read_request(path: str | Path = ".dw/clarification-request.json") -> dict:
     data = json.loads(target.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or data.get("schema") != 1 or data.get("status") != "NEEDS_INPUT":
         raise ClarificationError("Pending clarification request has an unsupported format.")
-    return normalize_request(data, task=data.get("task", "")) | {
-        "request_id": data.get("request_id", "")
-    }
+    normalized = normalize_request(data, task=data.get("task", ""))
+    if data.get("request_id") != normalized["request_id"]:
+        raise ClarificationError("Pending clarification request ID does not match its contents.")
+    return normalized
 
 
 def save_answer(answer: str, *, request_path: str | Path = ".dw/clarification-request.json",
@@ -95,7 +96,17 @@ def save_answer(answer: str, *, request_path: str | Path = ".dw/clarification-re
         "request_id": request["request_id"],
         "answer": answer.strip(),
     }
-    target.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    fd, temporary = tempfile.mkstemp(prefix=".dw-answer-", dir=str(target.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(payload, stream, ensure_ascii=False, indent=2)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, target)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
     return payload
 
 
