@@ -56,10 +56,7 @@ class UnifiedBrain:
 
     def add_objectives(self, objectives: Iterable[Objective]) -> None:
         pending = list(objectives)
-        for objective in pending:
-            self.objectives.add(objective)
-        # Validate the complete graph before any objective can be activated.
-        self.objectives._validate_graph()
+        self.objectives.add_many(pending)
         self.runtime.memory.append("unified_brain_objectives_registered",
                                    {"objectives": [item.id for item in pending]})
 
