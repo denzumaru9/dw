@@ -47,6 +47,14 @@ class MemorySyncClientTests(unittest.TestCase):
         with self.assertRaises(SyncClientError):
             MemorySyncClient("https://dw-gateway.example", "")
 
+    def test_rejects_credentials_with_header_injection_characters(self):
+        with self.assertRaises(SyncClientError):
+            MemorySyncClient("https://dw-gateway.example", "valid-token\\nInjected: yes")
+
+    def test_sync_state_rejects_unknown_schema_version(self):
+        self.responses.append(self.response({"schema_version": 99}))
+        with self.assertRaises(SyncClientError):
+            self.client.sync_state()
     def test_upload_preserves_event_identity_and_sends_bearer_auth(self):
         self.responses.append(self.response({
             "accepted": [{
@@ -77,7 +85,7 @@ class MemorySyncClientTests(unittest.TestCase):
             }], "rejected": []}),
         ])
         result = self.client.upload_batch([self.event])
-        self.assertEqual([], result["accepted"])
+        self.assertEqual(self.event["event_id"], result["accepted"][0]["event_id"])
         self.assertEqual(3, len(self.calls))
 
     def test_does_not_retry_authorization_or_conflict_errors(self):
