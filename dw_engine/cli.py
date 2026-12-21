@@ -32,6 +32,7 @@ def _read_only_memory_sync_status(
         "outbox_pending": 0,
         "outbox_uploaded": 0,
         "download_cursor": 0,
+        "tombstone_reconciled_through_server_sequence": 0,
         "quarantined": 0,
         "open_conflicts": 0,
     }
@@ -79,6 +80,13 @@ def _read_only_memory_sync_status(
                 ).fetchone()
                 if row:
                     result["download_cursor"] = row[0]
+            if "sync_tombstone_acknowledgements" in tables and installation_id:
+                row = db.execute(
+                    "SELECT through_server_sequence FROM sync_tombstone_acknowledgements WHERE installation_id=?",
+                    (installation_id,),
+                ).fetchone()
+                if row:
+                    result["tombstone_reconciled_through_server_sequence"] = row[0]
             if "sync_quarantine" in tables:
                 result["quarantined"] = db.execute(
                     "SELECT COUNT(*) FROM sync_quarantine"
