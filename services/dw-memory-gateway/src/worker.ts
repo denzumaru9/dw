@@ -695,7 +695,7 @@ export async function handleMemoryRequest(request: Request, env: Env): Promise<R
       const required = [
         "dw_schema_migrations", "dw_installations", "dw_gateway_nonces", "dw_memory_events", "dw_memory_snapshots",
         "dw_snapshot_heads", "dw_memory_tombstones", "dw_sync_cursors", "dw_integrity_checkpoints",
-        "dw_security_audit", "dw_memory_events_immutable_update", "dw_memory_events_immutable_delete",
+        "dw_security_audit", "dw_terminal_messages", "dw_memory_events_immutable_update", "dw_memory_events_immutable_delete",
         "dw_memory_snapshots_immutable_update", "dw_memory_snapshots_immutable_delete",
         "dw_memory_snapshots_version_guard", "dw_memory_tombstones_immutable_update",
         "dw_memory_tombstones_immutable_delete", "dw_integrity_checkpoints_immutable_update",
