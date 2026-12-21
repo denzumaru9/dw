@@ -123,7 +123,7 @@ class MemorySnapshotTests(unittest.TestCase):
         sequence = self.add_event(1)
         create_snapshot(
             self.connection, owner_id="owner-01", installation_id="install-01",
-            covered_server_sequence=sequence, payload={"materialized": "old"},
+            covered_server_sequence=sequence, payload={"materialized": "old", "tombstone_through_server_sequence": 0},
             expected_version=0, keyring=self.keyring,
         )
         record_memory_tombstone(
