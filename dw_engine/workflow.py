@@ -150,15 +150,28 @@ def review(root:Path,memory_path:Path|None=None,*,task:str="",run_id:str|None=No
         raise RuntimeError("Independent review blocked: no actual changed-file diff exists.")
     validation_path=root/"validation.log"
     validation_text=validation_path.read_text(encoding="utf-8",errors="replace")[-16000:] if validation_path.is_file() and not validation_path.is_symlink() else ""
+    supplied=validation_evidence or {}
+    validation=supplied.get("validation",{}) if isinstance(supplied,dict) else {}
+    quality=supplied.get("quality",{}) if isinstance(supplied,dict) else {}
+    checks=validation.get("checks",[]) if isinstance(validation,dict) else []
+    compact_checks=[{"name":str(item.get("name",""))[:120],"passed":bool(item.get("passed")),
+                     "returncode":item.get("returncode"),"output":str(item.get("output",""))[-1200:]}
+                    for item in checks[:8] if isinstance(item,dict)]
+    findings=quality.get("findings",[]) if isinstance(quality,dict) else []
+    compact_findings=[{"path":str(item.get("path",""))[:300],"rule":str(item.get("rule",""))[:160],
+                       "severity":str(item.get("severity",""))[:40],"message":str(item.get("message",""))[:500]}
+                      for item in findings[:20] if isinstance(item,dict)]
     evidence={
         "changed_paths":sorted(set(changed)),
         "diff_sha256":hashlib.sha256(diff).hexdigest(),
         "diff_bytes":len(diff),
         "validation_log_sha256":hashlib.sha256(validation_text.encode("utf-8")).hexdigest() if validation_text else None,
         "validation_log_present":bool(validation_text),
-        "validation_log_excerpt":validation_text[-8000:],
+        "validation_log_excerpt":validation_text[-3000:],
+        "pipeline_validation":{"passed":bool(validation.get("passed")) if isinstance(validation,dict) else False,"checks":compact_checks,
+                               "quality_passed":bool(quality.get("passed")) if isinstance(quality,dict) else False,"quality_findings":compact_findings,
+                               "diff_sha256":supplied.get("diff_sha256") if isinstance(supplied,dict) else None},
         "head_commit_sha":subprocess.run(["git","rev-parse","HEAD"],cwd=root,capture_output=True,text=True,check=True).stdout.strip(),
-        "pipeline_validation":validation_evidence or {},
     }
     review_env=_worker_environment()
     review_env["USER_TASK"]=task[:4000] if task else os.getenv("USER_TASK","")[:4000]
