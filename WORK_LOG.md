@@ -393,3 +393,15 @@
 - DW Memory Service run `50887452554`: schema/migration tests, container build, and non-root runtime-user verification passed.
 - DW Terminal Android run `50887452525`: Kotlin native debug APK build and artifact upload passed. Artifact ID `17476080418`, name `dw-terminal-debug-apk`, size 9,061,733 bytes, SHA-256 `1c3810c5784bc768f658890369accf80f364ff4f5c73a21bdbc938d1d99137b0`, expires 2026-12-28 20:06:41 UTC.
 - The APK is a debug build, not a signed release. No public HTTPS endpoint, Cloudflare Worker/D1 provisioning, production secret, merge, or deployment was performed.
+
+
+## 2026-12-22 — DW Terminal remote mailbox implementation (in progress)
+
+- Owner confirmed the architecture: reuse the dedicated DW Memory Worker + D1, with a short-lived GitHub Actions runner polling the mailbox every five minutes. No new paid service or ENCEP resource is involved.
+- Disabled Worker Preview URLs on the existing `dw-memory-worker`; re-read the subdomain settings and verified previews are disabled while the primary workers.dev endpoint remains enabled.
+- Read-only D1 inspection confirmed the dedicated `dw-memory-db` contains migration 0001 and the existing memory tables, with no owner installations or memory events. No owner data was written.
+- Added migration 0002 for an owner-scoped terminal mailbox, HMAC-authenticated send/history/claim/reply routes, bounded claims, ten-minute abandoned-claim recovery, and an Actions runner. Android client now signs gateway requests using the existing canonical HMAC contract.
+- Added route-boundary tests and extended the SQLite migration checker. Added setup documentation and a five-minute scheduled/manual GitHub Actions workflow with contents:read only.
+- Important remaining work: verify the latest PR-head CI; inspect and fix any compile/runtime issues; update Worker readiness to require migration 0002 (implemented in code); deploy/migrate only after all validation is green and only within the approved DW Worker/D1 resources; create owner enrollment locally and have the owner configure GitHub Actions secrets without exposing the raw token in chat.
+- No merge, deployment, remote D1 migration, owner enrollment, secret creation, or production message writes have occurred in this session. No ENCEP resource was accessed or changed. Billing Read remains unavailable; do not claim account-wide zero-cost status, and do not use paid resources.
+- The scheduled runner provides best-effort delivery about every five minutes, not instant or guaranteed background delivery. Android foreground history polling is every five seconds. No push notification or continuous hosted process is claimed.
