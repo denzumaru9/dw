@@ -1,8 +1,13 @@
 """Regression tests for DW's ask-the-owner clarification contract."""
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
 
 from dw_engine.clarification import (
     ClarificationError,
