@@ -239,3 +239,9 @@
 - No hosted service route, cloud resource, production secret, deployment, or repository visibility setting was changed. Standard PR CI will validate the changes; no manual/capability/benchmark tests were run.
 - Added a per-download-page tombstone cutoff recheck. If the owner cutoff changes after the initial sync-state read, the client now refuses to apply that page and returns a reconciliation-required result; a regressed page cutoff fails closed. This closes the sync-state/download TOCTOU window for local materialization.\n
 - Post-merge documentation consistency pass: updated hosted-memory architecture status/baseline and documented exact owner-confirmed tombstone handling and separate liveness/readiness routes; removed a duplicated service operations section; removed the obsolete duplicate Task 3 block and aligned plan completion markers with verified CI and the explicit no-provisioning approval gate.
+
+
+## CI and documentation checkpoint (2026-12-21)
+- Confirmed the post-merge `DW Memory Service` workflow for main commit `a0e9dca10bae066fe16a4641577949cfeb20d6d9` completed successfully (run `50784276584`); the PostgreSQL schema-tests job, migration/schema checks, image build, and non-root runtime-user verification all passed.
+- Confirmed there are no open PRs and the repository remains public.
+- Aligned the hosted-memory architecture status and plan completion marker with the verified owner-confirmed tombstone reconciliation implementation and CI evidence. Cloud provisioning, production secrets, backup-provider selection, and deployment remain gated by explicit owner approval.
