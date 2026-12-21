@@ -1,0 +1,179 @@
+# DW Hosted Memory — Architecture & Security Design
+
+**Status:** Owner-approved design; implementation not yet provisioned  
+**Repository baseline:** `182041405d5fff15bd2705ff3d7345557f72f66f`  
+**Owner approval:** Technical architecture approved on 2026-12-21
+
+## 1. Purpose
+
+Provide DW with durable memory continuity across separate runs and machines without mixing its records, credentials, runtime, or deployment lifecycle with ENCEP. Local SQLite remains available for offline operation. The hosted store is a DW-only service and is not a mechanism for DW to modify its own source code.
+
+## 2. Non-negotiable boundaries
+
+1. DW runtime may inspect and diagnose its own repository, but must never generate, apply, approve, commit, or push changes to its own code, policies, identity, security controls, CI, tests, or documentation.
+2. This service stores engineering-memory records only. It does not grant repository, shell, deployment, or self-modification permissions.
+3. Do not reuse or mutate ENCEP Workers, Railway projects/services, Redis, PostgreSQL databases, workflows, artifact stores, secrets, or hostnames.
+4. Keep `denzumaru9/dw` public during development. Do not commit memory, database files, tokens, encryption keys, or private records to the repository. Repository privatization is a readiness action, not a prerequisite for ordinary engineering.
+5. No paid resource, upgrade, deployment, public endpoint activation, or cost-bearing provisioning without separate explicit owner approval.
+6. No GitHub Actions Artifacts, public branch snapshots, or plaintext SQLite snapshots as hosted memory transport.
+7. Fail closed on missing authentication, invalid signatures, stale timestamps, replayed nonces, malformed records, integrity failures, quota exhaustion, or ambiguous conflict resolution.
+
+## 3. Dedicated resource topology
+
+| Layer | Dedicated resource | Responsibility |
+|---|---|---|
+| Local | Existing DW SQLite journal | Offline cache, durable local writes, pending-sync outbox |
+| Edge | Cloudflare Worker `dw-memory-gateway` | Client authentication, request limits, schema/size checks, request signing, routing |
+| API | Railway service `dw-memory-service` | Authenticated memory API, validation, idempotency, event sequencing, sync orchestration |
+| Storage | Railway PostgreSQL `dw-memory-postgres` | DW-only durable event log, snapshots, cursors, integrity checkpoints |
+
+Create a new Railway project named `DW-memory` (or a unique DW-only equivalent if unavailable). Do not place these resources in `ENCEP-staging`. The API and database are separate services in that project. Do not add Redis initially.
+
+The Worker calls the Railway API over HTTPS. Do not assume Cloudflare Workers can directly reach Railway's private service network. The Railway database remains private and is reachable only by the Railway API over Railway internal networking. The API's HTTPS ingress is protected by a separate Worker-to-service authentication secret and must not expose database credentials or administrative operations.
+
+No custom domain is assumed. Use provider-generated hostnames until the owner configures a domain. Never invent or silently attach a hostname.
+
+## 4. Trust boundaries and request path
+
+### Client to Cloudflare Worker
+
+- Each DW installation receives a unique revocable installation credential.
+- The Worker authenticates the installation, enforces method/path allowlists, body-size limits, rate limits, and request schema versions.
+- The Worker does not accept arbitrary upstream URLs, SQL, file paths, code patches, or general-purpose proxy instructions.
+- Client credentials are stored only as Cloudflare secrets, never in Worker source, GitHub files, URLs, or logs.
+- The Worker forwards only approved memory API requests and signs the canonical request for the Railway API.
+
+### Cloudflare Worker to Railway API
+
+- HTTPS only.
+- A dedicated Worker-to-service secret is held in Cloudflare and Railway secret stores, separate from installation credentials.
+- Sign method, canonical path/query, timestamp, nonce, body digest, and key identifier with HMAC-SHA-256. The API validates signature, timestamp tolerance, nonce uniqueness, and body digest before processing.
+- Rotate keys with a bounded overlap window; support explicit revocation.
+- The Railway API rejects requests that do not carry the expected signed gateway identity.
+- Redact credentials, signatures, memory payloads, and personal data from logs.
+
+### Railway API to PostgreSQL
+
+- Use Railway internal database connectivity; do not expose PostgreSQL publicly.
+- Least-privilege database role: only required schema/table operations; no superuser.
+- Parameterized SQL only. Transactions protect idempotency, sequence allocation, event insertion, cursor updates, and snapshot writes.
+- Database credentials are Railway service variables, not repository secrets or client-visible values.
+
+## 5. Data model
+
+All tables live in a DW-only database. Names below are logical contracts; exact SQL types and migrations are specified during implementation.
+
+### `dw_memory_events`
+
+Append-only event records:
+- `event_id`: globally unique UUID generated by the client.
+- `installation_id`: registered DW installation.
+- `local_sequence`: monotonically increasing sequence per installation.
+- `server_sequence`: monotonically increasing server-assigned sequence.
+- `event_type` and `schema_version`.
+- `created_at` (client metadata) and `received_at` (server timestamp).
+- `payload_ciphertext`, `encryption_key_id`, and `payload_digest`.
+- `previous_event_digest` and `event_digest`.
+- Unique constraints on `event_id` and (`installation_id`, `local_sequence`).
+
+Events are immutable. A repeated event ID with the same digest is an idempotent retry; the same ID with a different digest is a hard conflict and must be rejected and audited.
+
+### `dw_memory_snapshots`
+
+Versioned compact materializations: snapshot ID, installation ID, schema version, covered server sequence, encrypted payload, digest, and creation time. Snapshots are derived from accepted events and never replace event history. Promotion uses compare-and-swap on the expected prior version.
+
+### `dw_sync_cursors`
+
+Per-installation upload/download progress: installation ID, last accepted local sequence, last delivered server sequence, cursor version, and update time. Cursor changes occur in the same transaction as the corresponding event batch.
+
+### `dw_integrity_checkpoints`
+
+Periodic hash-linked checkpoints: checkpoint ID, sequence range, event-chain digest, algorithm/version, and creation time. Checkpoints help detect truncation or tampering; they do not replace event-level verification.
+
+A minimal installation registry stores status, credential key ID, creation/revocation times, and last-seen time. An audit table stores security metadata only, never raw memory content.
+
+## 6. Encryption and integrity
+
+- TLS protects data in transit.
+- Use application-layer authenticated encryption (AES-256-GCM) for stored event and snapshot payloads. Nonces must be unique per key; store a key ID with each ciphertext.
+- Encryption keys live only in Railway secrets. The Worker does not need the database encryption key.
+- Plan key rotation and re-encryption without losing historical readability. Never log or return keys.
+- Hash canonicalized event envelopes with SHA-256 and link each event to its predecessor for that installation. Verify chain continuity before replay or materialization.
+- Hashes detect tampering; they are not a substitute for encryption or authentication.
+- Backups must be encrypted by the provider and restore-tested before production readiness.
+
+## 7. Synchronization contract
+
+1. Local SQLite commits each event durably before placing it in the outbound sync queue.
+2. Sync uploads bounded batches with stable event IDs and local sequence numbers.
+3. The server validates each record and inserts the batch transactionally. Retries are safe through idempotency.
+4. The server returns accepted IDs, server sequence range, and the next upload cursor.
+5. The client downloads events after its last server cursor and applies them transactionally to its local journal/materialized view.
+6. The client acknowledges a download cursor only after local commit.
+7. A network interruption leaves unsent events queued locally; retry uses the same event IDs.
+8. A schema version the client cannot understand is quarantined and reported; it is never silently discarded.
+
+Do not use last-write-wins based only on wall-clock timestamps. Events are immutable and merged by causal references and server sequence. Concurrent edits to derived state must either be resolved by a deterministic domain reducer with explicit semantics or surfaced as a conflict requiring owner resolution. Never destructively overwrite an event or silently drop an installation's history.
+
+SQLite remains usable offline. A fresh installation must authenticate and register before downloading memory. Restore verifies event digests, chain continuity, schema versions, and snapshot coverage before using restored records. If integrity checks fail, stop applying remote state, preserve the local database, and report a blocked recovery result. Local data is not deleted merely because a remote restore succeeds.
+
+## 8. API surface (versioned)
+
+- `POST /v1/installations/register`: owner-authorized enrollment; issue/rotate an installation credential through a secure one-time flow.
+- `POST /v1/memory/events:batch`: append idempotent event batch.
+- `GET /v1/memory/events?after=<server_sequence>&limit=<bounded>`: fetch a bounded event page.
+- `GET /v1/memory/sync-state`: read cursors and schema compatibility.
+- `POST /v1/memory/snapshots`: submit a derived snapshot with expected version and digest.
+- `GET /v1/health`: minimal liveness/readiness data; no secrets, DB URLs, or memory content.
+
+No arbitrary query, file upload, SQL, code execution, general-purpose proxy, or DW self-modification API is permitted. Registration, credential revocation, backup restore, and administrative operations require owner-controlled credentials and are not exposed as ordinary installation actions.
+
+## 9. Availability, limits, and observability
+
+Bound request body, event count, event size, page size, and per-installation request rate. Apply database statement and transaction timeouts. Use bounded retries with exponential backoff and jitter on transient failures; do not retry authorization, schema, integrity, or conflict errors as transient.
+
+Metrics include request counts/latency/status, accepted/rejected event counts, queue depth, sync lag, DB connection saturation, integrity failures, and backup age. Do not label metrics with sensitive payload values. Define retention and deletion semantics before production use. Owner-directed deletion must create an auditable tombstone and must not be bypassed by replaying old events.
+
+## 10. Cost and deployment gates
+
+Inspect Railway plan, resource pricing, quotas, and expected storage/egress before provisioning. Prefer the smallest viable PostgreSQL and service configuration. Do not provision paid resources, trigger deployment, upgrade plans, enable paid add-ons, add Redis, create extra environments, or activate a public route without separate explicit owner approval after costs are disclosed.
+
+Development may use local containers and synthetic test data; never use real user memory in test fixtures. Keep the repository public until operational readiness is formally declared. Privatization is a later readiness checklist item, not part of this implementation.
+
+## 11. Delivery and acceptance gates
+
+### Architecture and isolation
+- No resource names, credentials, tables, logs, or data are shared with ENCEP.
+- Cloudflare Worker routes only to the dedicated Railway DW API.
+- PostgreSQL is not publicly reachable.
+- DW repository remains public during development.
+
+### Security
+- Missing, invalid, expired, revoked, and replayed credentials are rejected.
+- HMAC signature, timestamp, nonce, and body digest are verified.
+- Cross-installation access is denied.
+- No secrets or memory payloads appear in logs, errors, CI output, or repository history.
+- The API has no code-execution, patch-application, repository-write, or self-modification capability.
+
+### Data correctness
+- Duplicate event retry is idempotent; same event ID with different content is rejected.
+- Transaction interruption does not advance a cursor without persisting its events.
+- Concurrent events are retained without timestamp-based data loss.
+- Restore validates chain and snapshot consistency.
+- Offline queue resumes after reconnect without duplicate logical events.
+
+### Operational readiness
+- Backups and restore are verified.
+- Key rotation and revocation are exercised.
+- Cost and resource limits are documented.
+- Independent security review and owner acceptance are recorded.
+- Repository privatization occurs only at the operational-readiness transition, not earlier.
+
+## 12. Explicit non-goals
+
+- Replacing DW's local SQLite journal immediately.
+- Sharing memory with ENCEP or other projects.
+- Using GitHub artifacts or public Git branches as memory storage.
+- Adding Redis before measured need.
+- Giving DW permission to modify itself.
+- Automatic infrastructure provisioning, deployment, paid upgrades, or repository privatization.
