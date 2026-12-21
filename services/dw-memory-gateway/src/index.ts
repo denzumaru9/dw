@@ -31,7 +31,7 @@ interface Route {
 function jsonResponse(
   payload: Record<string, unknown>,
   status: number,
-  requestId = crypto.randomUUID(),
+  requestId: string = crypto.randomUUID(),
 ): Response {
   return new Response(JSON.stringify(payload), {
     status,
@@ -168,6 +168,12 @@ async function readBoundedResponse(response: Response): Promise<Uint8Array> {
   return body;
 }
 
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
+}
+
 async function validateUploadBody(request: Request, bytes: Uint8Array): Promise<void> {
   const contentType = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
   if (contentType !== "application/json") throw new InvalidRequestError("JSON content type is required.");
@@ -232,10 +238,9 @@ export async function handleRequest(
   const url = new URL(request.url);
   const route = resolveRoute(url, request.method.toUpperCase());
   if (route instanceof Response) {
-    return new Response(route.body, {
-      status: route.status,
-      headers: { ...Object.fromEntries(route.headers), "x-request-id": requestId },
-    });
+    const routeHeaders = new Headers(route.headers);
+    routeHeaders.set("x-request-id", requestId);
+    return new Response(route.body, { status: route.status, headers: routeHeaders });
   }
 
   const apiOrigin = validateApiOrigin(env.DW_API_ORIGIN);
@@ -266,7 +271,7 @@ export async function handleRequest(
     return jsonResponse({ error: "rate_limiter_unavailable" }, 503, requestId);
   }
 
-  let body = new Uint8Array();
+  let body: Uint8Array<ArrayBufferLike> = new Uint8Array();
   try {
     if (route.method === "POST") {
       body = await readBoundedBody(request);
@@ -316,7 +321,7 @@ export async function handleRequest(
     upstream = await fetchImpl(apiOrigin + route.pathAndQuery, {
       method: route.method,
       headers,
-      body: route.method === "POST" ? body : undefined,
+      body: route.method === "POST" ? toArrayBuffer(body) : undefined,
       redirect: "manual",
     });
   } catch {
