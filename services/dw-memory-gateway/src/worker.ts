@@ -1,0 +1,556 @@
+import { validateEventEnvelope, canonicalJson, ContractError } from "./contracts";
+import { sha256Hex } from "./auth";
+import { bodySha256, verifyGatewaySignature } from "./signing";
+
+interface D1Meta { changes: number; last_row_id?: number; }
+interface D1Result<T = Record<string, unknown>> { success: boolean; results?: T[] | null; meta: D1Meta; }
+interface D1Statement {
+  bind(...values: unknown[]): D1Statement;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<D1Result<T>>;
+  run(): Promise<D1Result>;
+}
+interface D1Database {
+  prepare(sql: string): D1Statement;
+  batch<T = Record<string, unknown>>(statements: D1Statement[]): Promise<D1Result<T>[]>;
+}
+interface RateLimitBinding {
+  limit(input: { key: string; delta?: number }): Promise<{ success: boolean }>;
+}
+export interface Env {
+  DB: D1Database;
+  DW_MEMORY_ENCRYPTION_KEYS?: string;
+  DW_MEMORY_ENCRYPTION_ACTIVE_KEY_ID?: string;
+  RATE_LIMITER?: RateLimitBinding;
+}
+interface Installation { installation_id: string; owner_id: string; status: string; token_sha256: string; }
+interface Identity { installationId: string; ownerId: string; keyId: string; }
+interface Keyring { keys: Map<string, CryptoKey>; activeKeyId: string; }
+
+const MAX_REQUEST_BYTES = 1_048_576;
+const MAX_RESPONSE_BYTES = 1_048_576;
+const MAX_BATCH_EVENTS = 100;
+const MAX_DOWNLOAD_LIMIT = 50;
+const KEY_ID = "installation-v1";
+const ZERO_DIGEST = "0".repeat(64);
+const encoder = new TextEncoder();
+
+function response(payload: Record<string, unknown>, status: number, requestId: string): Response {
+  const body = JSON.stringify(payload);
+  if (encoder.encode(body).byteLength > MAX_RESPONSE_BYTES) {
+    return new Response(JSON.stringify({ error: "response_too_large" }), {
+      status: 502,
+      headers: headers(requestId),
+    });
+  }
+  return new Response(body, { status, headers: headers(requestId) });
+}
+function headers(requestId: string): Headers {
+  return new Headers({
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "x-request-id": requestId,
+  });
+}
+function error(status: number, code: string, requestId: string): Response {
+  return response({ error: code }, status, requestId);
+}
+function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+async function readBody(request: Request): Promise<Uint8Array> {
+  const length = request.headers.get("content-length");
+  if (length !== null) {
+    if (!/^\d{1,10}$/.test(length)) throw new ApiError(400, "invalid_content_length");
+    if (Number(length) > MAX_REQUEST_BYTES) throw new ApiError(413, "request_too_large");
+  }
+  if (!request.body) return new Uint8Array();
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const item = await reader.read();
+      if (item.done) break;
+      total += item.value.byteLength;
+      if (total > MAX_REQUEST_BYTES) {
+        await reader.cancel();
+        throw new ApiError(413, "request_too_large");
+      }
+      chunks.push(item.value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const result = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    result.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return result;
+}
+class ApiError extends Error {
+  constructor(public status: number, public code: string) { super(code); }
+}
+function parseKeyring(env: Env): Keyring {
+  const raw = env.DW_MEMORY_ENCRYPTION_KEYS;
+  const activeKeyId = env.DW_MEMORY_ENCRYPTION_ACTIVE_KEY_ID;
+  if (!raw || raw.length > 16384 || !activeKeyId || !/^[A-Za-z0-9._-]{1,32}$/.test(activeKeyId)) {
+    throw new ApiError(503, "encryption_keyring_unavailable");
+  }
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw); } catch { throw new ApiError(503, "encryption_keyring_invalid"); }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new ApiError(503, "encryption_keyring_invalid");
+  }
+  const entries = Object.entries(parsed as Record<string, unknown>);
+  if (entries.length < 1 || entries.length > 8) throw new ApiError(503, "encryption_keyring_invalid");
+  const keys = new Map<string, CryptoKey>();
+  for (const [id, value] of entries) {
+    if (!/^[A-Za-z0-9._-]{1,32}$/.test(id) || typeof value !== "string") {
+      throw new ApiError(503, "encryption_keyring_invalid");
+    }
+    let rawKey: Uint8Array;
+    try {
+      const binary = atob(value);
+      rawKey = Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
+    } catch { throw new ApiError(503, "encryption_keyring_invalid"); }
+    if (rawKey.byteLength !== 32) throw new ApiError(503, "encryption_keyring_invalid");
+    keys.set(id, crypto.subtle.importKey("raw", rawKey, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]) as unknown as CryptoKey);
+  }
+  return { keys, activeKeyId };
+}
+async function resolveKeyring(env: Env): Promise<Keyring> {
+  const raw = env.DW_MEMORY_ENCRYPTION_KEYS;
+  const activeKeyId = env.DW_MEMORY_ENCRYPTION_ACTIVE_KEY_ID;
+  if (!raw || raw.length > 16384 || !activeKeyId) throw new ApiError(503, "encryption_keyring_unavailable");
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw); } catch { throw new ApiError(503, "encryption_keyring_invalid"); }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new ApiError(503, "encryption_keyring_invalid");
+  const entries = Object.entries(parsed as Record<string, unknown>);
+  if (entries.length < 1 || entries.length > 8) throw new ApiError(503, "encryption_keyring_invalid");
+  const keys = new Map<string, CryptoKey>();
+  for (const [id, value] of entries) {
+    if (!/^[A-Za-z0-9._-]{1,32}$/.test(id) || typeof value !== "string") throw new ApiError(503, "encryption_keyring_invalid");
+    let bytes: Uint8Array;
+    try { const decoded = atob(value); bytes = Uint8Array.from(decoded, (c) => c.charCodeAt(0)); }
+    catch { throw new ApiError(503, "encryption_keyring_invalid"); }
+    if (bytes.byteLength !== 32) throw new ApiError(503, "encryption_keyring_invalid");
+    const key = await crypto.subtle.importKey("raw", bytes, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+    keys.set(id, key);
+  }
+  if (!keys.has(activeKeyId)) throw new ApiError(503, "encryption_keyring_invalid");
+  return { keys, activeKeyId };
+}
+function toBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+async function encryptPayload(payload: Record<string, unknown>, aad: Record<string, unknown>, keyring: Keyring) {
+  const plaintext = encoder.encode(canonicalJson(payload));
+  const nonce = crypto.getRandomValues(new Uint8Array(12));
+  const key = keyring.keys.get(keyring.activeKeyId);
+  if (!key) throw new ApiError(503, "encryption_key_unavailable");
+  const ciphertext = new Uint8Array(await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv: nonce, additionalData: encoder.encode(canonicalJson(aad)), tagLength: 128 },
+    key, plaintext,
+  ));
+  return {
+    ciphertext,
+    nonce,
+    keyId: keyring.activeKeyId,
+    payloadDigest: await sha256Hex(plaintext),
+  };
+}
+async function decryptPayload(ciphertext: Uint8Array, nonce: Uint8Array, keyId: string,
+  aad: Record<string, unknown>, expectedDigest: string, keyring: Keyring): Promise<Record<string, unknown>> {
+  const key = keyring.keys.get(keyId);
+  if (!key || nonce.byteLength !== 12 || !/^[0-9a-f]{64}$/.test(expectedDigest)) {
+    throw new ApiError(503, "stored_event_integrity_failure");
+  }
+  try {
+    const plaintext = new Uint8Array(await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: nonce, additionalData: encoder.encode(canonicalJson(aad)), tagLength: 128 },
+      key, ciphertext,
+    ));
+    if (!constantTimeEqual(await sha256Hex(plaintext), expectedDigest)) throw new Error("digest");
+    const parsed: unknown = JSON.parse(new TextDecoder().decode(plaintext));
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("shape");
+    return parsed as Record<string, unknown>;
+  } catch { throw new ApiError(503, "stored_event_integrity_failure"); }
+}
+function aadForEvent(event: Record<string, unknown>, ownerId: string): Record<string, unknown> {
+  return {
+    event_id: event.event_id,
+    installation_id: event.installation_id,
+    owner_id: ownerId,
+    local_sequence: event.local_sequence,
+    event_type: event.event_type,
+    schema_version: event.schema_version,
+  };
+}
+async function serverEventDigest(clientDigest: string, payloadDigest: string, previousDigest: string,
+  installationId: string, localSequence: number, eventType: string, schemaVersion: number): Promise<string> {
+  return sha256Hex(encoder.encode(canonicalJson({
+    client_event_digest: clientDigest,
+    payload_digest: payloadDigest,
+    previous_event_digest: previousDigest,
+    installation_id: installationId,
+    local_sequence: localSequence,
+    event_type: eventType,
+    schema_version: schemaVersion,
+  })));
+}
+async function authenticate(request: Request, body: Uint8Array, env: Env, requestId: string): Promise<Identity> {
+  const auth = request.headers.get("authorization");
+  const token = auth?.startsWith("Bearer ") ? auth.slice(7) : "";
+  const installationId = request.headers.get("x-dw-installation-id") || "";
+  const timestamp = request.headers.get("x-dw-gateway-timestamp") || "";
+  const nonce = request.headers.get("x-dw-gateway-nonce") || "";
+  const bodyDigest = request.headers.get("x-dw-body-sha256") || "";
+  const signature = request.headers.get("x-dw-gateway-signature") || "";
+  const keyId = request.headers.get("x-dw-gateway-key-id") || "";
+  if (!/^[A-Za-z0-9_-]{1,96}$/.test(installationId) || !/^[A-Za-z0-9._~+/=-]{32,4096}$/.test(token)
+    || keyId !== KEY_ID || !/^\d{1,12}$/.test(timestamp)
+    || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(nonce)
+    || !/^[0-9a-f]{64}$/.test(bodyDigest) || !/^[0-9a-f]{64}$/.test(signature)) {
+    throw new ApiError(401, "gateway_auth_invalid");
+  }
+  const issuedAt = Number(timestamp);
+  const now = Math.floor(Date.now() / 1000);
+  if (!Number.isSafeInteger(issuedAt) || Math.abs(now - issuedAt) > 300) throw new ApiError(401, "gateway_timestamp_stale");
+  const actualBodyDigest = await bodySha256(body);
+  if (!constantTimeEqual(actualBodyDigest, bodyDigest)) throw new ApiError(401, "gateway_body_digest_mismatch");
+  const pathAndQuery = new URL(request.url).pathname + new URL(request.url).search;
+  const validSignature = await verifyGatewaySignature({
+    method: request.method,
+    pathAndQuery,
+    timestamp,
+    nonce,
+    bodyDigest,
+    installationId,
+    keyId,
+    signature,
+    secret: token,
+  });
+  if (!validSignature) throw new ApiError(401, "gateway_signature_invalid");
+  const tokenHash = await sha256Hex(token);
+  const installation = await env.DB.prepare(
+    "SELECT installation_id, owner_id, status, token_sha256 FROM dw_installations WHERE installation_id = ?"
+  ).bind(installationId).first<Installation>();
+  if (!installation || installation.status !== "active" || !constantTimeEqual(installation.token_sha256, tokenHash)) {
+    throw new ApiError(403, "installation_not_active");
+  }
+  const issuedAtValue = issuedAt;
+  const batch = await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO dw_gateway_nonces (installation_id, nonce, gateway_key_id, issued_at, expires_at) " +
+      "SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM dw_installations WHERE installation_id = ? AND owner_id = ? AND status = 'active' AND token_sha256 = ?) " +
+      "ON CONFLICT(installation_id, nonce) DO NOTHING RETURNING nonce"
+    ).bind(installationId, nonce, keyId, issuedAtValue, issuedAtValue + 600, installationId, installation.owner_id, tokenHash),
+    env.DB.prepare(
+      "UPDATE dw_installations SET last_seen_at = unixepoch() WHERE installation_id = ? AND owner_id = ? AND status = 'active'"
+    ).bind(installationId, installation.owner_id),
+    env.DB.prepare(
+      "INSERT INTO dw_security_audit (installation_id, action, outcome, http_status, request_id, gateway_key_id) " +
+      "SELECT ?, 'gateway_auth', 'accepted', 200, ?, ? WHERE EXISTS " +
+      "(SELECT 1 FROM dw_gateway_nonces WHERE installation_id = ? AND nonce = ?)"
+    ).bind(installationId, requestId, keyId, installationId, nonce),
+  ]);
+  const reserved = batch[0]?.results?.length === 1;
+  if (!reserved) throw new ApiError(409, "gateway_nonce_replayed");
+  return { installationId, ownerId: installation.owner_id, keyId };
+}
+function route(url: URL, method: string): "upload" | "download" | "state" | "health" | "ready" | null {
+  if (url.pathname === "/v1/health" && method === "GET" && !url.search) return "health";
+  if (url.pathname === "/v1/ready" && method === "GET" && !url.search) return "ready";
+  if (url.pathname === "/v1/memory/events:batch" && method === "POST" && !url.search) return "upload";
+  if (url.pathname === "/v1/memory/sync-state" && method === "GET" && !url.search) return "state";
+  if (url.pathname === "/v1/memory/events" && method === "GET") {
+    const keys = Array.from(url.searchParams.keys());
+    if (keys.length !== 2 || new Set(keys).size !== 2 || !keys.includes("after") || !keys.includes("limit")) {
+      throw new ApiError(400, "invalid_query");
+    }
+    const after = url.searchParams.get("after") || "";
+    const limit = url.searchParams.get("limit") || "";
+    if (!/^\d{1,19}$/.test(after) || !/^\d{1,3}$/.test(limit)
+      || !Number.isSafeInteger(Number(after)) || Number(after) > 9_223_372_036_854_775_807
+      || Number(limit) < 1 || Number(limit) > MAX_DOWNLOAD_LIMIT) throw new ApiError(400, "invalid_query");
+    return "download";
+  }
+  return null;
+}
+async function upload(request: Request, body: Uint8Array, identity: Identity, env: Env, requestId: string): Promise<Response> {
+  let parsed: unknown;
+  try { parsed = JSON.parse(new TextDecoder().decode(body)); }
+  catch { return error(400, "invalid_json", requestId); }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)
+    || Object.keys(parsed).length !== 1 || !Array.isArray((parsed as { events?: unknown }).events)) {
+    return error(400, "invalid_event_batch", requestId);
+  }
+  const events = (parsed as { events: unknown[] }).events;
+  if (events.length < 1 || events.length > MAX_BATCH_EVENTS) return error(400, "invalid_event_batch", requestId);
+  const ids = new Set<string>();
+  for (const event of events) {
+    try { await validateEventEnvelope(event); }
+    catch (e) { if (e instanceof ContractError) return error(400, "invalid_event_envelope", requestId); throw e; }
+    const row = event as Record<string, unknown>;
+    if (row.installation_id !== identity.installationId) return error(403, "installation_scope_mismatch", requestId);
+    if (ids.has(String(row.event_id))) return error(400, "duplicate_event_id_in_batch", requestId);
+    ids.add(String(row.event_id));
+  }
+  const keyring = await resolveKeyring(env);
+  const placeholders = events.map(() => "?").join(",");
+  const existingRows = await env.DB.prepare(
+    "SELECT server_sequence, event_id, owner_id, installation_id, client_event_digest FROM dw_memory_events WHERE event_id IN (" + placeholders + ")"
+  ).bind(...events.map((e) => (e as Record<string, unknown>).event_id)).all<{
+    server_sequence: number; event_id: string; owner_id: string; installation_id: string; client_event_digest: string;
+  }>();
+  const cutoffRow = await env.DB.prepare(
+    "SELECT COALESCE(MAX(through_server_sequence), 0) AS cutoff FROM dw_memory_tombstones WHERE owner_id = ?"
+  ).bind(identity.ownerId).first<{ cutoff: number }>();
+  const cutoff = Number(cutoffRow?.cutoff || 0);
+  const accepted: Record<string, unknown>[] = [];
+  const newEvents: Record<string, unknown>[] = [];
+  for (const event of events as Record<string, unknown>[]) {
+    const existing = existingRows.results?.find((row) => row.event_id === event.event_id);
+    if (!existing) { newEvents.push(event); continue; }
+    if (Number(existing.server_sequence) <= cutoff) return error(410, "event_covered_by_tombstone", requestId);
+    if (existing.owner_id !== identity.ownerId || existing.installation_id !== identity.installationId
+      || !constantTimeEqual(existing.client_event_digest, String(event.digest))) {
+      return error(409, "event_id_conflict", requestId);
+    }
+    accepted.push({ event_id: event.event_id, server_sequence: Number(existing.server_sequence), duplicate: true });
+  }
+  const cursorRow = await env.DB.prepare(
+    "SELECT last_accepted_local_sequence FROM dw_sync_cursors WHERE installation_id = ? AND owner_id = ?"
+  ).bind(identity.installationId, identity.ownerId).first<{ last_accepted_local_sequence: number }>();
+  const oldSequence = Number(cursorRow?.last_accepted_local_sequence || 0);
+  let nextSequence = oldSequence;
+  const previousRow = await env.DB.prepare(
+    "SELECT event_digest FROM dw_memory_events WHERE installation_id = ? ORDER BY local_sequence DESC LIMIT 1"
+  ).bind(identity.installationId).first<{ event_digest: string }>();
+  let previousDigest = previousRow?.event_digest || ZERO_DIGEST;
+  const prepared: { event: Record<string, unknown>; encrypted: Awaited<ReturnType<typeof encryptPayload>>; previous: string; digest: string }[] = [];
+  for (const event of newEvents) {
+    const localSequence = Number(event.local_sequence);
+    if (localSequence !== nextSequence + 1) return error(409, "local_sequence_conflict", requestId);
+    nextSequence = localSequence;
+    const aad = aadForEvent(event, identity.ownerId);
+    const encrypted = await encryptPayload(event.payload as Record<string, unknown>, aad, keyring);
+    const digest = await serverEventDigest(String(event.digest), encrypted.payloadDigest, previousDigest,
+      identity.installationId, localSequence, String(event.event_type), Number(event.schema_version));
+    prepared.push({ event, encrypted, previous: previousDigest, digest });
+    previousDigest = digest;
+  }
+  if (prepared.length) {
+    const statements: D1Statement[] = [
+      env.DB.prepare(
+        "INSERT INTO dw_sync_cursors (installation_id, owner_id) VALUES (?, ?) ON CONFLICT(installation_id) DO NOTHING"
+      ).bind(identity.installationId, identity.ownerId),
+      env.DB.prepare(
+        "UPDATE dw_sync_cursors SET last_accepted_local_sequence = ?, updated_at = unixepoch() " +
+        "WHERE installation_id = ? AND owner_id = ? AND last_accepted_local_sequence = ? " +
+        "RETURNING last_accepted_local_sequence"
+      ).bind(nextSequence, identity.installationId, identity.ownerId, oldSequence),
+    ];
+    for (const item of prepared) {
+      const e = item.event;
+      statements.push(env.DB.prepare(
+        "INSERT INTO dw_memory_events (event_id, owner_id, installation_id, local_sequence, event_type, schema_version, " +
+        "payload_ciphertext, payload_nonce, encryption_key_id, payload_digest, client_event_digest, previous_event_digest, event_digest) " +
+        "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? " +
+        "WHERE EXISTS (SELECT 1 FROM dw_sync_cursors WHERE installation_id = ? AND owner_id = ? AND last_accepted_local_sequence = ?) " +
+        "AND EXISTS (SELECT 1 FROM dw_installations WHERE installation_id = ? AND owner_id = ? AND status = 'active') " +
+        "RETURNING server_sequence"
+      ).bind(
+        e.event_id, identity.ownerId, identity.installationId, e.local_sequence, e.event_type, e.schema_version,
+        item.encrypted.ciphertext, item.encrypted.nonce, item.encrypted.keyId, item.encrypted.payloadDigest,
+        e.digest, item.previous, item.digest, identity.installationId, identity.ownerId, nextSequence,
+        identity.installationId, identity.ownerId,
+      ));
+    }
+    statements.push(env.DB.prepare(
+      "INSERT INTO dw_security_audit (installation_id, action, outcome, http_status, request_id, gateway_key_id) " +
+      "SELECT ?, 'memory_event_batch', 'accepted', 200, ?, ? WHERE EXISTS " +
+      "(SELECT 1 FROM dw_sync_cursors WHERE installation_id = ? AND owner_id = ? AND last_accepted_local_sequence = ?)"
+    ).bind(identity.installationId, requestId, identity.keyId, identity.installationId, identity.ownerId, nextSequence));
+    try {
+      const results = await env.DB.batch(statements);
+      if (!results[1]?.results?.length) return error(409, "local_sequence_conflict", requestId);
+      for (let i = 0; i < prepared.length; i += 1) {
+        const result = results[i + 2];
+        const sequence = result?.results?.[0]?.server_sequence;
+        if (typeof sequence !== "number") return error(503, "memory_service_unavailable", requestId);
+        accepted.push({ event_id: prepared[i].event.event_id, server_sequence: sequence, duplicate: false });
+      }
+    } catch {
+      return error(409, "event_conflict", requestId);
+    }
+  }
+  return response({ accepted, last_accepted_local_sequence: Math.max(oldSequence, nextSequence) }, 200, requestId);
+}
+async function download(url: URL, identity: Identity, env: Env, requestId: string): Promise<Response> {
+  const after = Number(url.searchParams.get("after"));
+  const limit = Number(url.searchParams.get("limit"));
+  const keyring = await resolveKeyring(env);
+  const [cutoffRow, page] = await env.DB.batch([
+    env.DB.prepare("SELECT COALESCE(MAX(through_server_sequence), 0) AS cutoff FROM dw_memory_tombstones WHERE owner_id = ?")
+      .bind(identity.ownerId),
+    env.DB.prepare(
+      "SELECT server_sequence, event_id, owner_id, installation_id, local_sequence, event_type, schema_version, " +
+      "payload_ciphertext, payload_nonce, encryption_key_id, payload_digest, client_event_digest, previous_event_digest, event_digest " +
+      "FROM dw_memory_events WHERE owner_id = ? AND server_sequence > " +
+      "(SELECT COALESCE(MAX(through_server_sequence), 0) FROM dw_memory_tombstones WHERE owner_id = ?) " +
+      "AND server_sequence > ? ORDER BY server_sequence ASC LIMIT ?"
+    ).bind(identity.ownerId, identity.ownerId, after, limit + 1),
+  ]);
+  const cutoff = Number(cutoffRow?.results?.[0]?.cutoff || 0);
+  const rows = (page?.results || []) as Record<string, unknown>[];
+  const pageRows = rows.slice(0, limit);
+  const result: Record<string, unknown>[] = [];
+  for (const row of pageRows) {
+    const localSequence = Number(row.local_sequence);
+    let expectedPrevious = ZERO_DIGEST;
+    if (localSequence > 1) {
+      const prev = await env.DB.prepare(
+        "SELECT event_digest FROM dw_memory_events WHERE installation_id = ? AND local_sequence = ?"
+      ).bind(row.installation_id, localSequence - 1).first<{ event_digest: string }>();
+      if (!prev) return error(503, "stored_event_chain_gap", requestId);
+      expectedPrevious = prev.event_digest;
+    }
+    if (!constantTimeEqual(String(row.previous_event_digest), expectedPrevious)) {
+      return error(503, "stored_event_chain_mismatch", requestId);
+    }
+    const expectedDigest = await serverEventDigest(
+      String(row.client_event_digest), String(row.payload_digest), String(row.previous_event_digest),
+      String(row.installation_id), localSequence, String(row.event_type), Number(row.schema_version),
+    );
+    if (!constantTimeEqual(String(row.event_digest), expectedDigest)) return error(503, "stored_event_digest_mismatch", requestId);
+    const aad = {
+      event_id: row.event_id, installation_id: row.installation_id, owner_id: row.owner_id,
+      local_sequence: localSequence, event_type: row.event_type, schema_version: Number(row.schema_version),
+    };
+    let payload: Record<string, unknown>;
+    try {
+      payload = await decryptPayload(
+        row.payload_ciphertext as Uint8Array, row.payload_nonce as Uint8Array,
+        String(row.encryption_key_id), aad, String(row.payload_digest), keyring,
+      );
+    } catch { return error(503, "stored_event_integrity_failure", requestId); }
+    const envelope = {
+      schema_version: Number(row.schema_version),
+      event_id: String(row.event_id),
+      installation_id: String(row.installation_id),
+      local_sequence: localSequence,
+      event_type: String(row.event_type),
+      payload,
+      digest: String(row.client_event_digest),
+    };
+    try { await validateEventEnvelope(envelope); }
+    catch { return error(503, "stored_event_contract_failure", requestId); }
+    result.push({
+      server_sequence: Number(row.server_sequence),
+      envelope,
+      previous_event_digest: String(row.previous_event_digest),
+      event_digest: String(row.event_digest),
+    });
+  }
+  const finalCutoff = await env.DB.prepare(
+    "SELECT COALESCE(MAX(through_server_sequence), 0) AS cutoff FROM dw_memory_tombstones WHERE owner_id = ?"
+  ).bind(identity.ownerId).first<{ cutoff: number }>();
+  if (Number(finalCutoff?.cutoff || 0) !== cutoff) return error(409, "tombstone_cutoff_changed", requestId);
+  const pageCursor = pageRows.length ? Number(pageRows[pageRows.length - 1].server_sequence) : Math.max(after, cutoff);
+  const cursorRow = await env.DB.prepare(
+    "SELECT last_delivered_server_sequence FROM dw_sync_cursors WHERE installation_id = ? AND owner_id = ?"
+  ).bind(identity.installationId, identity.ownerId).first<{ last_delivered_server_sequence: number }>();
+  const highWater = Math.max(Number(cursorRow?.last_delivered_server_sequence || 0), pageCursor);
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO dw_sync_cursors (installation_id, owner_id, last_delivered_server_sequence) VALUES (?, ?, ?) " +
+      "ON CONFLICT(installation_id) DO UPDATE SET last_delivered_server_sequence = " +
+      "MAX(dw_sync_cursors.last_delivered_server_sequence, excluded.last_delivered_server_sequence), updated_at = unixepoch()"
+    ).bind(identity.installationId, identity.ownerId, highWater),
+  ]);
+  return response({
+    events: result,
+    next_cursor: pageCursor,
+    tombstone_through_server_sequence: cutoff,
+    has_more: rows.length > limit,
+  }, 200, requestId);
+}
+async function syncState(identity: Identity, env: Env, requestId: string): Promise<Response> {
+  const [cursor, cutoff] = await env.DB.batch([
+    env.DB.prepare(
+      "SELECT last_accepted_local_sequence, last_delivered_server_sequence FROM dw_sync_cursors WHERE installation_id = ? AND owner_id = ?"
+    ).bind(identity.installationId, identity.ownerId),
+    env.DB.prepare(
+      "SELECT COALESCE(MAX(through_server_sequence), 0) AS cutoff FROM dw_memory_tombstones WHERE owner_id = ?"
+    ).bind(identity.ownerId),
+  ]);
+  const row = cursor?.results?.[0] as Record<string, unknown> | undefined;
+  return response({
+    schema_version: 1,
+    last_accepted_local_sequence: Number(row?.last_accepted_local_sequence || 0),
+    last_delivered_server_sequence: Number(row?.last_delivered_server_sequence || 0),
+    tombstone_through_server_sequence: Number(cutoff?.results?.[0]?.cutoff || 0),
+  }, 200, requestId);
+}
+export async function handleMemoryRequest(request: Request, env: Env): Promise<Response> {
+  const requestId = crypto.randomUUID();
+  const url = new URL(request.url);
+  let routeName: ReturnType<typeof route>;
+  try { routeName = route(url, request.method.toUpperCase()); }
+  catch (e) { return error(e instanceof ApiError ? e.status : 400, e instanceof ApiError ? e.code : "invalid_request", requestId); }
+  if (!routeName) return error(404, "not_found", requestId);
+  if (routeName === "health") return response({ status: "ok", service: "dw-memory-worker" }, 200, requestId);
+  if (routeName === "ready") {
+    try {
+      await resolveKeyring(env);
+      const table = await env.DB.prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('dw_installations', 'dw_memory_events', 'dw_sync_cursors')"
+      ).all<{ name: string }>();
+      const names = new Set((table.results || []).map((item) => item.name));
+      if (!["dw_installations", "dw_memory_events", "dw_sync_cursors"].every((name) => names.has(name))) {
+        return error(503, "not_ready", requestId);
+      }
+      return response({ status: "ready", service: "dw-memory-worker" }, 200, requestId);
+    } catch { return error(503, "not_ready", requestId); }
+  }
+  let body: Uint8Array;
+  try { body = await readBody(request); }
+  catch (e) { return error(e instanceof ApiError ? e.status : 400, e instanceof ApiError ? e.code : "invalid_request", requestId); }
+  if (routeName !== "upload" && body.byteLength > 0) return error(400, "unexpected_request_body", requestId);
+  if (routeName === "upload" && request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+    return error(415, "invalid_content_type", requestId);
+  }
+  let identity: Identity;
+  try { identity = await authenticate(request, body, env, requestId); }
+  catch (e) { return error(e instanceof ApiError ? e.status : 503, e instanceof ApiError ? e.code : "memory_service_unavailable", requestId); }
+  if (!env.RATE_LIMITER || typeof env.RATE_LIMITER.limit !== "function") return error(503, "rate_limiter_unavailable", requestId);
+  try {
+    const allowed = await env.RATE_LIMITER.limit({ key: identity.installationId });
+    if (!allowed.success) return error(429, "rate_limited", requestId);
+  } catch { return error(503, "rate_limiter_unavailable", requestId); }
+  try {
+    if (routeName === "upload") return await upload(request, body, identity, env, requestId);
+    if (routeName === "download") return await download(url, identity, env, requestId);
+    return await syncState(identity, env, requestId);
+  } catch (e) {
+    if (e instanceof ApiError) return error(e.status, e.code, requestId);
+    return error(503, "memory_service_unavailable", requestId);
+  }
+}
+const worker = {
+  fetch(request: Request, env: Env): Promise<Response> {
+    return handleMemoryRequest(request, env);
+  },
+};
+export default worker;
