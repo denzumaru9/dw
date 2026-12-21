@@ -62,19 +62,19 @@ class MemorySnapshotTests(unittest.TestCase):
         first_sequence = self.add_event(1)
         first = create_snapshot(
             self.connection, owner_id="owner-01", installation_id="install-01",
-            covered_server_sequence=first_sequence, payload={"materialized": "one"},
+            covered_server_sequence=first_sequence, payload={"materialized": "one", "tombstone_through_server_sequence": 0},
             expected_version=0, keyring=self.keyring,
         )
         loaded = load_latest_snapshot(
             self.connection, owner_id="owner-01", installation_id="install-01",
             keyring=self.keyring,
         )
-        self.assertEqual(loaded["payload"], {"materialized": "one"})
+        self.assertEqual(loaded["payload"], {"materialized": "one", "tombstone_through_server_sequence": 0})
         self.assertEqual(loaded["snapshot_version"], 1)
         with self.assertRaises(SnapshotError) as stale:
             create_snapshot(
                 self.connection, owner_id="owner-01", installation_id="install-01",
-                covered_server_sequence=first_sequence, payload={"materialized": "stale"},
+                covered_server_sequence=first_sequence, payload={"materialized": "stale", "tombstone_through_server_sequence": 0},
                 expected_version=0, keyring=self.keyring,
             )
         self.assertEqual(stale.exception.status_code, 409)
@@ -82,7 +82,7 @@ class MemorySnapshotTests(unittest.TestCase):
         second_sequence = self.add_event(2)
         second = create_snapshot(
             self.connection, owner_id="owner-01", installation_id="install-01",
-            covered_server_sequence=second_sequence, payload={"materialized": "two"},
+            covered_server_sequence=second_sequence, payload={"materialized": "two", "tombstone_through_server_sequence": 0},
             expected_version=1, keyring=self.keyring,
         )
         self.assertEqual(second["snapshot_version"], 2)
@@ -90,7 +90,34 @@ class MemorySnapshotTests(unittest.TestCase):
         self.assertEqual(load_latest_snapshot(
             self.connection, owner_id="owner-01", installation_id="install-01",
             keyring=self.keyring,
-        )["payload"], {"materialized": "two"})
+        )["payload"], {"materialized": "two", "tombstone_through_server_sequence": 0})
+
+    def test_new_snapshot_must_attest_to_current_tombstone_cutoff(self):
+        first = self.add_event(1)
+        second = self.add_event(2)
+        record_memory_tombstone(
+            self.connection, owner_id="owner-01", actor_installation_id="install-01",
+            through_server_sequence=first, reason_code="owner_request",
+        )
+        with self.assertRaises(SnapshotError) as missing_marker:
+            create_snapshot(
+                self.connection, owner_id="owner-01", installation_id="install-01",
+                covered_server_sequence=second,
+                payload={"materialized": "unsafe"},
+                expected_version=0, keyring=self.keyring,
+            )
+        self.assertEqual(missing_marker.exception.status_code, 409)
+        create_snapshot(
+            self.connection, owner_id="owner-01", installation_id="install-01",
+            covered_server_sequence=second,
+            payload={"materialized": "safe", "tombstone_through_server_sequence": first},
+            expected_version=0, keyring=self.keyring,
+        )
+        loaded = load_latest_snapshot(
+            self.connection, owner_id="owner-01", installation_id="install-01",
+            keyring=self.keyring,
+        )
+        self.assertEqual(loaded["payload"]["tombstone_through_server_sequence"], first)
 
     def test_tombstone_invalidates_snapshots_at_or_before_owner_cutoff(self):
         sequence = self.add_event(1)

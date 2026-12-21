@@ -13,7 +13,7 @@ from .encryption import EncryptionKeyring, EncryptionError
 
 
 MAX_BATCH_EVENTS = 100
-MAX_DOWNLOAD_LIMIT = 500
+MAX_DOWNLOAD_LIMIT = 50
 ZERO_DIGEST = "0" * 64
 
 
