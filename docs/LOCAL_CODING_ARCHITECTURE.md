@@ -19,16 +19,19 @@ The worker can operate on an explicitly selected external target checkout. The t
 
 ## External target execution
 
-Example:
+Use the isolated runner:
 
 ```bash
-python -m dw_engine.workflow preflight --root /absolute/path/to/target --memory /secure/path/dw-memory.sqlite
-python -m dw_engine.workflow generate --root /absolute/path/to/target --memory /secure/path/dw-memory.sqlite
+python -m dw_engine.workflow run --root /absolute/path/to/target --task "Implement the requested feature"
 ```
 
-The target checkout must already exist locally and be selected by the owner. The CLI does not clone arbitrary repositories, broaden credentials, or infer a target from model output. The DW engine scripts are invoked from the trusted DW installation while their working directory is the selected external target. Memory and legacy JSON state should be placed outside the target checkout.
+The target must be an existing clean Git repository root. DW derives a stable private state directory under `~/.dw/targets/<target>-<identity-hash>/`, creates a detached disposable worktree at the target's current HEAD, and executes generation there. The selected checkout is never patched directly. The runner requires an explicit task, never clones a target, never infers a target from model output, and never commits, pushes, opens a PR, or deploys. It exports a patch plus a JSON evidence report only after deterministic validation, quality analysis, and independent review pass. Failed runs are recorded as BLOCKED and the temporary worktree is removed.
 
-The hosted GitHub workflow currently validates code but intentionally does not run patch generation against the DW repository. A future hosted external-target adapter requires a separate design for target identity, narrowly scoped credentials, and private memory before it is enabled.
+The runner passes a strict environment allowlist to generator and reviewer subprocesses. GitHub tokens, cloud credentials, and unrelated process environment variables are not inherited. The local provider remains restricted to an explicit HTTP loopback endpoint. The reviewer uses a separately configured model and receives the actual diff digest, base commit, changed paths, deterministic validation results, and quality findings; its report is rejected if those bindings do not match the live worktree.
+
+The `--memory` option may select an absolute local path; when omitted, SQLite memory is stored in the private target state directory. Relative memory paths are resolved beneath that state directory, never inside the target checkout. The journal uses SQLite WAL, FULL synchronous mode, bounded lock waits, owner-only file permissions where supported, and a verified append-only hash chain. The same local state directory survives later local DW runs.
+
+The hosted GitHub workflow still validates DW but does not run generated patches against the DW repository. Hosted runners are ephemeral, so cross-run memory continuity is local-only until a private external persistence service and its credentials are deliberately selected and configured.
 
 ## Provider and network policy
 
