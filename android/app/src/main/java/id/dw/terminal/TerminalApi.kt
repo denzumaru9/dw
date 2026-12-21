@@ -19,8 +19,14 @@ internal class TerminalApi(baseUrl: String, private val token: String) {
     init {
         val parsed = URI(baseUrl.trim().trimEnd('/'))
         require(parsed.scheme == "https") { "DW Terminal requires an HTTPS URL." }
-        require(!parsed.host.isNullOrBlank() && parsed.userInfo == null && parsed.fragment == null) {
-            "Invalid DW Terminal URL."
+        require(
+            !parsed.host.isNullOrBlank() &&
+                parsed.userInfo == null &&
+                parsed.fragment == null &&
+                parsed.query == null &&
+                (parsed.path.isNullOrBlank() || parsed.path == "/")
+        ) {
+            "Enter only the HTTPS origin, without credentials, path, query, or fragment."
         }
         origin = parsed.toString().trimEnd('/')
         require(token.toByteArray(Charsets.UTF_8).size >= 32) { "Owner token is invalid." }
