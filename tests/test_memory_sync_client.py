@@ -36,6 +36,7 @@ class MemorySyncClientTests(unittest.TestCase):
             transport=self.transport,
             sleep=lambda delay: None,
             jitter=lambda maximum: maximum / 2,
+            installation_id="install-01",
         )
 
     def response(self, value, status=200):
