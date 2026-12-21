@@ -144,6 +144,27 @@ class MemoryEventApiTests(unittest.TestCase):
         self.assertEqual(second["next_cursor"], 2)
 
 
+    def test_download_retry_returns_page_cursor_not_server_high_water_mark(self):
+        events = [self.make_event(1), self.make_event(2)]
+        ingest_event_batch(
+            self.connection, owner_id="owner-01", installation_id="install-01",
+            events=events, keyring=self.keyring,
+        )
+        # Simulate a prior response committed server-side whose local cursor
+        # acknowledgement was lost. The retry must return the first page's
+        # cursor, not the persisted high-water mark from the lost response.
+        lost_response = download_events(
+            self.connection, owner_id="owner-01", installation_id="install-01",
+            after=0, limit=2, keyring=self.keyring,
+        )
+        self.assertEqual(2, lost_response["next_cursor"])
+        retry = download_events(
+            self.connection, owner_id="owner-01", installation_id="install-01",
+            after=0, limit=1, keyring=self.keyring,
+        )
+        self.assertEqual([events[0]["event_id"]], [item["envelope"]["event_id"] for item in retry["events"]])
+        self.assertEqual(1, retry["next_cursor"])
+
     def test_owner_tombstone_hides_old_events_and_blocks_replay_without_deleting_history(self):
         first = self.make_event(1)
         second = self.make_event(2)
