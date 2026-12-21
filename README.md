@@ -63,9 +63,19 @@ DW has a canonical, versioned identity and operating charter distinct from ENCEP
 
 See [Standalone Architecture](docs/LOCAL_CODING_ARCHITECTURE.md), [DW Roadmap](ROADMAP.txt), and [WORK_LOG.md](WORK_LOG.md). The roadmap intentionally remains empty pending owner acceptance of a new plan.
 
-## External target and execution safety
+## External target runner
 
-DW refuses patch generation and execution when the selected checkout is the DW engine repository, including paths that look like ordinary application folders. To work on another project, select its existing local checkout explicitly with --root and place DW memory outside that checkout. High/critical-risk patches are always blocked by the worker. The reviewer requires a separately configured model and never falls back to the coder. The hosted workflow validates DW but does not run generated patches against DW itself, and no unpinned model installer is executed.
+Run DW against an already-existing, clean external Git checkout:
+
+```bash
+python -m dw_engine.workflow run --root /absolute/path/to/project --task "Implement the requested feature"
+```
+
+The runner creates a detached, disposable Git worktree at the selected target's current HEAD. It runs the local generator, deterministic validation/quality checks, and the separately configured reviewer against the same diff. A successful run writes a patch and JSON evidence report under `~/.dw/targets/`; it does not apply the patch to the user's checkout, commit, push, open a PR, or deploy. A dirty target, DW's own repository, missing local model configuration, failed validation, or incomplete reviewer result is BLOCKED. No target is cloned and no GitHub/cloud credentials are passed to generator or reviewer subprocesses.
+
+Memory defaults to a persistent local SQLite journal under the same private state directory. Set `--memory /absolute/private/path/memory.sqlite3` to select another local location. State directories use owner-only permissions where supported; database and sidecar files are restricted to the current user. The hash chain is verified before historical outcomes are used as model context.
+
+High/critical-risk patches remain blocked by the worker. Coder and reviewer model identifiers must be separately configured and distinct. The hosted GitHub workflow validates DW but does not run generated patches against DW itself; hosted-runner memory remains ephemeral until a private external persistence service and its credentials are deliberately configured.
 
 ## Owner-controlled self-modification boundary
 
