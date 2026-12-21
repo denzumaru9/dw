@@ -180,8 +180,9 @@ def main(argv=None, *, client_factory=MemorySyncClient):
                 max_download_pages=args.max_download_pages,
             )
             summary = sync.run_once()
+            reconciliation_required = summary["tombstone_reconciliation_required"]
             print(json.dumps({
-                "ok": True,
+                "ok": not reconciliation_required,
                 "uploaded": summary["uploaded"],
                 "rejected": summary["rejected"],
                 "downloaded": summary["downloaded"],
@@ -189,8 +190,10 @@ def main(argv=None, *, client_factory=MemorySyncClient):
                 "more_downloads_available": summary["more_downloads_available"],
                 "quarantined": summary["quarantined"],
                 "conflicts": len(summary["conflicts"]),
+                "tombstone_through_server_sequence": summary["tombstone_through_server_sequence"],
+                "tombstone_reconciliation_required": reconciliation_required,
             }, indent=2, ensure_ascii=False))
-            return 0
+            return 2 if reconciliation_required else 0
         except SyncHTTPError as exc:
             print(json.dumps({
                 "error": "memory_sync_failed",
