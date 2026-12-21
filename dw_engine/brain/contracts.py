@@ -103,3 +103,26 @@ class BrainDecision:
         if not isinstance(self.reason, str) or not self.reason.strip():
             raise ValueError("A brain decision requires an explanation.")
         _validate_json_object(self.evidence, "Decision evidence")
+
+
+@dataclass(frozen=True)
+class EvidenceRecord:
+    """Structured evidence reference; digest binds the record to an immutable artifact."""
+    criterion: str
+    source: str
+    sha256: str
+    verifier: str
+    passed: bool = True
+
+    def __post_init__(self) -> None:
+        import re
+        if not isinstance(self.criterion, str) or not self.criterion.strip():
+            raise ValueError("Evidence criterion is required.")
+        if not isinstance(self.source, str) or not self.source.strip():
+            raise ValueError("Evidence source is required.")
+        if not isinstance(self.sha256, str) or re.fullmatch(r"[0-9a-f]{64}", self.sha256) is None:
+            raise ValueError("Evidence requires a lowercase SHA-256 digest.")
+        if not isinstance(self.verifier, str) or not self.verifier.strip():
+            raise ValueError("Evidence verifier identity is required.")
+        if self.passed is not True:
+            raise ValueError("Failed evidence cannot satisfy objective acceptance.")
