@@ -208,40 +208,24 @@ class StructuredPatchTests(unittest.TestCase):
         self.assertEqual(generate.call_count, 2)
         retry_prompt = generate.call_args_list[1].args[0]
         self.assertIn("PREVIOUS VALIDATOR REJECTION", retry_prompt)
-        self.assertIn("GENERATION ROUND 2/3", retry_prompt)
+        self.assertIn("GENERATION ROUND 2/5", retry_prompt)
         self.assertIn("UNIFIED DIFF", retry_prompt)
         self.assertIn("return 2", self.source.read_text(encoding="utf-8"))
         record.assert_called_once()
 
-    def test_invalid_summary_is_rejected_before_any_file_is_written(self):
-        import json
-        import os
-        from contextlib import ExitStack
-        from unittest.mock import patch
-
-        class Memory:
-            def to_prompt(self, max_chars=12000):
-                return "No prior memory."
-
-        newline = chr(10)
-        original = "def status():" + newline + "    return 1" + newline
-        self.source.write_text(original, encoding="utf-8")
-        self.tracked += ["ROADMAP.txt", "roadmap_execution.json"]
-        (self.root / "ROADMAP.txt").write_text("Roadmap context", encoding="utf-8")
-        (self.root / "roadmap_execution.json").write_text("{}", encoding="utf-8")
+    def test_short_summary_is_normalized_before_patch_acceptance(self):
         candidate = {
             "summary": "too short",
-            "edits": [{"path": "src/sample.py", "old": "return 1", "new": "return 2"}],
+            "edits": [{"path": "src/sample.py", "old": "return 'old'", "new": "return 'new'"}],
         }
-        with ExitStack() as stack:
-            stack.enter_context(patch.object(gemini_runner, "ROOT", self.root))
-            stack.enter_context(patch.object(gemini_runner, "git", return_value=chr(0).join(self.tracked)))
-            stack.enter_context(patch.object(gemini_runner, "load_memory", return_value=Memory()))
-            stack.enter_context(patch.object(gemini_runner, "generate_text", return_value=(json.dumps(candidate), "local", "coder-a")))
-            stack.enter_context(patch.dict(os.environ, {"USER_TASK": "Implement status behavior"}, clear=True))
-            with self.assertRaises(SystemExit):
-                gemini_runner.main()
-        self.assertEqual(self.source.read_text(encoding="utf-8"), original)
+        changes, reason = gemini_runner.inspect_candidate(
+            candidate, self.tracked, root=self.root, task="Implement status behavior"
+        )
+        self.assertIsNone(reason)
+        self.assertIsNotNone(changes)
+        self.assertGreaterEqual(len(candidate["summary"]), 20)
+        self.assertLessEqual(len(candidate["summary"]), 300)
+        self.assertIn("return 'new'", changes[0]["content"])
 
     def test_inspect_candidate_reports_exact_match_count(self):
         self.source.write_text("same\nsame\n", encoding="utf-8")

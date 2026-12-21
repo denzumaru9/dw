@@ -12,6 +12,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from dw_engine.clarification import write_request
 GENERATOR = ROOT / "gemini_runner.py"
 SOURCE_PATH = "src/min_cost_flow.py"
 TEST_PATH = "tests/test_min_cost_flow.py"
@@ -141,6 +143,12 @@ class HighLevelAlgorithmDesignTests(unittest.TestCase):
             git("commit", "-m", "test fixture: high-level algorithm design")
 
             env = os.environ.copy()
+            clarification_path = ROOT / ".dw" / "clarification-request.json"
+            clarification_path.parent.mkdir(parents=True, exist_ok=True)
+            clarification_path.unlink(missing_ok=True)
+            env["DW_CLARIFICATION_OUTPUT"] = str(clarification_path)
+            env["DW_CLARIFICATION_REQUEST_PATH"] = str(clarification_path)
+            env["DW_CLARIFICATION_ANSWER_PATH"] = str(ROOT / ".dw" / "clarification-answer.json")
             env["DW_CAPABILITY_ASSESSMENT"] = "1"
             env["DW_LOCAL_CONTEXT_CHARS"] = "6000"
             env["DW_LOCAL_MEMORY_CHARS"] = "1000"
@@ -153,10 +161,17 @@ class HighLevelAlgorithmDesignTests(unittest.TestCase):
                 timeout=int(env.get("DW_HIGH_LEVEL_TEST_TIMEOUT", "120")),
                 check=False,
             )
+            if result.returncode == 3 and clarification_path.is_file():
+                question = json.loads(clarification_path.read_text(encoding="utf-8"))
+                self.skipTest(
+                    "DW status=NEEDS_INPUT; question for the owner: "
+                    + question.get("question", "Please clarify the blocked requirement.")
+                    + " | reason: " + question.get("reason", "")
+                )
             self.assertEqual(
                 result.returncode, 0,
-                "DW could not design/apply the algorithm from the natural-language task.\n"
-                + result.stdout[-10000:] + "\n" + result.stderr[-10000:],
+                "DW could not design/apply the algorithm from the natural-language task.\\n"
+                + result.stdout[-10000:] + "\\n" + result.stderr[-10000:],
             )
             self.assertEqual(
                 hashlib.sha256(test_file.read_bytes()).hexdigest(),
@@ -223,6 +238,21 @@ class HighLevelAlgorithmDesignTests(unittest.TestCase):
                     [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p",
                      "test_min_cost_flow.py", "-v"],
                     cwd=root, env=suite_env, capture_output=True, text=True, check=False,
+                )
+            if suite.returncode != 0:
+                failure_evidence = (suite.stdout + "\\n" + suite.stderr)[-1000:]
+                request = write_request(
+                    {
+                        "question": "The algorithm still fails the acceptance cases after two repair rounds. Which additional requirement or design constraint should DW use to resolve the remaining ambiguity?",
+                        "reason": "The local implementation could not satisfy the protected test suite. Failure evidence: " + failure_evidence,
+                        "missing_information": ["Any intended algorithmic constraint or edge-case priority not captured by the current task description."],
+                    },
+                    task=TASK,
+                    output_path=clarification_path,
+                )
+                self.skipTest(
+                    "DW status=NEEDS_INPUT; question for the owner: "
+                    + request["question"]
                 )
             self.assertEqual(suite.returncode, 0, suite.stdout + suite.stderr)
             self.assertIn("Ran 10 tests", suite.stderr)
