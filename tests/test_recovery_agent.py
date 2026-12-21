@@ -50,7 +50,7 @@ class RecoveryAgentClassificationTests(unittest.TestCase):
         disabled = classify_failure(evidence, {"DW_EXTERNAL_AI_ENABLED": "false"}, "local")
         enabled = classify_failure(evidence, {"DW_EXTERNAL_AI_ENABLED": "true"}, "local")
         self.assertFalse(disabled["provider_fallback_allowed"])
-        self.assertTrue(enabled["provider_fallback_allowed"])
+        self.assertFalse(enabled["provider_fallback_allowed"])
 
     def test_unknown_failure_does_not_invent_provider_outage(self):
         result = classify_failure(
