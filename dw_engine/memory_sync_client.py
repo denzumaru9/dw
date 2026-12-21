@@ -169,17 +169,29 @@ class MemorySyncClient:
             "POST", "/v1/memory/events:batch", payload={"events": events}
         )
         accepted = result.get("accepted")
-        rejected = result.get("rejected")
+        # The service rejects a batch atomically with an HTTP error, so its
+        # successful response has no rejected list. Accept an explicit empty
+        # list too for compatible gateways.
+        rejected = result.get("rejected", [])
         if not isinstance(accepted, list) or not isinstance(rejected, list):
             raise SyncClientError("Upload response has an invalid acknowledgement shape.")
         normalized_accepted = []
         accepted_ids = set()
         server_sequences = set()
         for item in accepted:
-            if not isinstance(item, dict) or set(item) != {"event_id", "server_sequence"}:
+            if (
+                not isinstance(item, dict)
+                or set(item) not in (
+                    {"event_id", "server_sequence"},
+                    {"event_id", "server_sequence", "duplicate"},
+                )
+            ):
                 raise SyncClientError("Upload acknowledgement is malformed.")
             event_id = item["event_id"]
             sequence = item["server_sequence"]
+            duplicate = item.get("duplicate", False)
+            if not isinstance(duplicate, bool):
+                raise SyncClientError("Upload acknowledgement duplicate marker is invalid.")
             if (
                 not isinstance(event_id, str)
                 or event_id not in event_ids
