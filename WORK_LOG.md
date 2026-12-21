@@ -227,3 +227,4 @@
 
 - Added regression coverage for malformed tombstone metadata, empty pages carrying a cutoff, and sync blocking before any upload/download when local reconciliation is required. This is a fail-closed guard, not a claim that logical deletion is fully reconciled on local materializations.
 - CLI regression coverage confirms tombstone-blocked sync is reported as not OK with a non-zero exit code; pending uploads remain untouched.\n
+- A second cross-layer mismatch was found during PR validation: the service's successful upload response contains per-event `duplicate` metadata and a last-accepted cursor, but no `rejected` array because invalid batches fail atomically via HTTP errors. The local client now accepts and validates the optional boolean duplicate marker and treats an omitted rejected array as empty, matching the service's actual success contract. Regression cases cover the native service response and malformed duplicate metadata.
