@@ -52,3 +52,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://dw_test:dw_test_password@localhost:5432/dw_memory_test
         run: python -m unittest discover -s tests -v
+      - name: Build service container without publishing
+        run: docker build --pull=false --tag dw-memory-service:ci services/dw-memory-service
+      - name: Verify non-root container user
+        run: test "$(docker image inspect --format '{{.Config.User}}' dw-memory-service:ci)" = "10001:10001"
