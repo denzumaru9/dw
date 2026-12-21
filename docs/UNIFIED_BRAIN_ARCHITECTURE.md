@@ -134,3 +134,10 @@ The communication transport is not a remote shell, a general-purpose AI chat mod
 ## Startup recovery behavior
 
 UnifiedBrain initialization now attempts to restore the newest valid local checkpoint after the runtime, registry, policy, and objective engine are initialized. It verifies the complete hash-chained journal and validates the checkpoint/objective snapshot before exposing restored state. Missing checkpoints leave a clean idle Brain; malformed or unverifiable checkpoints fail closed instead of silently resetting state. This covers process restarts that reuse the same local SQLite file only. It does not provide cross-host recovery or persistence for ephemeral hosted runners.
+
+
+## Default capability binding coverage
+
+The default registry now binds the deterministic control-plane surfaces that are safe to expose through UnifiedBrain: repository discovery, task ordering, quality assessment, recovery classification, memory append/verification, autonomy transition evaluation, global-state reconciliation, checkpoint create/restore, objective decision/activation/planning/acceptance, one bounded control cycle, and changed-path review coverage. The default registry health contract is expected to report every declared operation as bound.
+
+Model generation, arbitrary command execution, patch application, GitHub writes, merge, deployment, and DW self-repository modification remain deliberately outside the default capability bindings. They require separate external-target, validation, review, and owner-approval gates; this registry expansion does not grant them.
