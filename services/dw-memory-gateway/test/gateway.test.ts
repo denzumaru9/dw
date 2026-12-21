@@ -77,7 +77,7 @@ describe("DW memory gateway", () => {
     expect(headers.get("x-dw-installation-id")).toBe("install-01");
     expect(headers.get("x-dw-gateway-signature")).toBeTruthy();
     expect(headers.get("x-dw-gateway-nonce")).toMatch(/^[0-9a-f-]{36}$/i);
-    const body = init.body as Uint8Array;
+    const body = new Uint8Array(init.body as ArrayBuffer);
     expect(headers.get("x-dw-body-sha256")).toBe(await sha256Hex(body));
     expect(await verifyGatewaySignature({
       method: "POST",
