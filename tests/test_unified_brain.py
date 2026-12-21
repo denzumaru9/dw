@@ -159,6 +159,9 @@ class BrainGovernanceTests(unittest.TestCase):
             self.assertEqual(restored_brain.objectives.snapshot()[0]["state"], ObjectiveState.ACCEPTED.value)
             tick = restored_brain.run_cycle()
             self.assertFalse(tick["execution_started"])
+            invoked = restored_brain.invoke("engineering_memory", "verify_history")
+            self.assertTrue(invoked.success)
+            self.assertGreater(invoked.output, 0)
 
 
 if __name__ == "__main__":
