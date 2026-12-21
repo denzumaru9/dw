@@ -76,9 +76,8 @@ def identity_fingerprint() -> str:
 def record_identity(memory: Any) -> str:
     """Record identity once per contract revision in the append-only journal."""
     fingerprint = identity_fingerprint()
-    for event in memory.events(1000):
-        if event["kind"] == "dw_identity_established" and event["payload"].get("fingerprint") == fingerprint:
-            return fingerprint
+    if memory.contains_event_marker("dw_identity_established", fingerprint):
+        return fingerprint
     memory.append("dw_identity_established", {
         "identity": get_identity(),
         "fingerprint": fingerprint,
