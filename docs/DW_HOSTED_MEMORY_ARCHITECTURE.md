@@ -117,10 +117,11 @@ A minimal `dw_installations` registry stores status, installation credential has
 2. Sync uploads bounded batches with stable event IDs and local sequence numbers.
 3. The server validates each record and inserts the batch transactionally. Retries are safe through idempotency.
 4. The server returns accepted IDs, server sequence range, and the next upload cursor.
-5. The client downloads events after its last server cursor and applies them transactionally to its local journal/materialized view.
-6. The client acknowledges a download cursor only after local commit.
-7. A network interruption leaves unsent events queued locally; retry uses the same event IDs.
-8. A schema version the client cannot understand is quarantined and reported; it is never silently discarded.
+5. The client reads the owner tombstone cutoff before synchronization. If it advances beyond the locally confirmed cutoff, sync blocks before applying downloaded pages. The owner must explicitly confirm the exact authenticated cutoff with `memory-sync reconcile-tombstone --confirm-cutoff N`; the local client logically invalidates affected sync records, advances its cursor transactionally, and preserves append-only history.
+6. The client downloads events after its reconciled server cursor and applies them transactionally to its local journal/materialized view. Every download page rechecks the cutoff to detect changes during a sync pass.
+7. The client acknowledges a download cursor only after local commit.
+8. A network interruption leaves unsent events queued locally; retry uses the same event IDs.
+9. A schema version the client cannot understand is quarantined and reported; it is never silently discarded.
 
 Do not use last-write-wins based only on wall-clock timestamps. Events are immutable. The local merger orders events within one installation by local sequence, applies only explicit deterministic reducers, and surfaces differing cross-installation values as conflicts unless explicit causal references are later modeled. It never uses client wall-clock timestamps to choose a winner. Never destructively overwrite an event or silently drop an installation's history.
 
@@ -133,7 +134,7 @@ SQLite remains usable offline. A fresh installation must authenticate and regist
 - `GET /v1/memory/events?after=<server_sequence>&limit=<bounded>`: fetch a bounded event page.
 - `GET /v1/memory/sync-state`: read cursors and schema compatibility.
 - Snapshot endpoints remain internal/disabled until a separate implementation and security review; they are not part of the initial Worker route allowlist.
-- `GET /v1/health`: minimal liveness/readiness data; no secrets, DB URLs, or memory content.
+- `GET /v1/health`: minimal liveness response; `GET /v1/ready`: readiness check. Neither exposes secrets, DB URLs, or memory content.
 
 No arbitrary query, file upload, SQL, code execution, general-purpose proxy, or DW self-modification API is permitted. Registration, credential revocation, backup restore, and administrative operations require owner-controlled credentials and are not exposed as ordinary installation actions.
 
