@@ -54,8 +54,9 @@ Replace the Railway/PostgreSQL hosted-memory service with a dedicated Cloudflare
 - [ ] Do not run optional capability, algorithm, or benchmark assessments until owner says uji.
 
 ### WP6 — Backup/security/cost review
-- [ ] Confirm D1 export and Time Travel availability/retention on the account's actual Free plan.
-- [ ] Define a zero-cost, private export and restore process; if unavailable, block production readiness.
+- [x] Verify official D1 Time Travel: always enabled, 7-day point-in-time recovery on Workers Free, no additional restore/history charge; restore overwrites the database in place.
+- [ ] Verify the provisioned D1 database uses the production storage backend and rehearse a restore only after separate owner approval.
+- [ ] Obtain owner acceptance of the 7-day recovery window. Independent long-term encrypted backup remains unavailable at Rp0 without an approved private destination; block production readiness if longer retention is required.
 - [ ] Review key rotation, revocation, rate limiting, request bounds, error redaction, and append-only behavior.
 - [ ] Verify there are no ENCEP dependencies or shared resources.
 - [ ] Record the account Free-plan and billing evidence before provisioning.
