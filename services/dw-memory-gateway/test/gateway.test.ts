@@ -186,11 +186,6 @@ describe("DW memory gateway", () => {
   });
 
   it("rejects placeholder origins and signing secrets", async () => {
-    const placeholder = {
-      ...env,
-      DW_API_ORIGIN: "https://replace-me.example",
-      DW_GATEWAY_HMAC_KEY: "replace-with-a-real-secret-value-long-enough-123456",
-    };
     const authorized = new Request("https://gateway.example/v1/memory/sync-state", {
       headers: { authorization: `Bearer ${token}` },
     });
