@@ -118,12 +118,48 @@ def discover_tools() -> dict:
     return available
 
 def _bounded_validator_output(stdout: str, stderr: str, limit: int = 24000) -> str:
-    """Preserve failure summaries and traceback tails without allowing unbounded reports."""
+    """Bound validator logs while retaining failure headings, tracebacks, and summaries."""
     combined = "\n".join(part.strip() for part in (stdout or "", stderr or "") if part and part.strip())
     if len(combined) <= limit:
         return combined
-    half = limit // 2
-    return combined[:half] + "\n... [validator output truncated; middle omitted] ...\n" + combined[-half:]
+    if limit < 512:
+        return combined[:limit]
+
+    lines = combined.splitlines()
+    marker = re.compile(
+        r"(?i)(?:^\s*(?:FAIL|ERROR):|^\s*FAILED\b|^\s*Ran \d+ tests?\b|"
+        r"Traceback \(most recent call last\)|\b(?:AssertionError|Exception|Error):|"
+        r"short test summary info|\bE\s{2,})"
+    )
+    important = set()
+    for index, line in enumerate(lines):
+        if marker.search(line):
+            important.update(range(max(0, index - 1), min(len(lines), index + 4)))
+
+    excerpts = []
+    last_end = -1
+    for index in sorted(important):
+        if index <= last_end:
+            continue
+        end = index
+        while end + 1 in important:
+            end += 1
+        excerpts.append("\n".join(lines[index:end + 1]))
+        last_end = end
+
+    budget = limit - 256
+    head_budget = min(len(combined), limit // 5)
+    tail_budget = min(len(combined), limit // 5)
+    head = combined[:head_budget]
+    tail = combined[-tail_budget:]
+    diagnostic_budget = max(0, budget - len(head) - len(tail))
+    diagnostics = "\n...\n".join(excerpts)
+    if len(diagnostics) > diagnostic_budget:
+        diagnostics = diagnostics[:diagnostic_budget]
+    parts = [head, "\n... [validator diagnostics] ...\n", diagnostics,
+             "\n... [validator output truncated] ...\n", tail]
+    rendered = "".join(parts)
+    return rendered[:limit]
 
 
 def run_validators(root: Path, commands: dict[str, list[str]] | None = None, timeout: int = 300) -> list[Validation]:
