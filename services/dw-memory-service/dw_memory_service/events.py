@@ -95,7 +95,7 @@ def ingest_event_batch(connection: Connection, *, owner_id: str,
         if cursor is None:
             raise MemoryEventError(403, "installation_scope_mismatch")
         last_local_sequence = int(cursor[0])
-        cutoff = __tombstone_cutoff(connection, owner_id)
+        cutoff = _tombstone_cutoff(connection, owner_id)
         previous = connection.execute(
             """SELECT event_digest FROM dw_memory_events
                WHERE installation_id=%s ORDER BY local_sequence DESC LIMIT 1""",
