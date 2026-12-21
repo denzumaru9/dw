@@ -31,9 +31,22 @@ class ObjectiveEngine:
         self._validate_graph()
 
     def add(self, objective: Objective) -> None:
-        if objective.id in self._records:
-            raise ValueError(f"Duplicate objective: {objective.id}")
-        self._records[objective.id] = ObjectiveRecord(objective)
+        self.add_many((objective,))
+
+    def add_many(self, objectives: Iterable[Objective]) -> None:
+        additions = tuple(objectives)
+        candidate = dict(self._records)
+        for objective in additions:
+            if objective.id in candidate:
+                raise ValueError(f"Duplicate objective: {objective.id}")
+            candidate[objective.id] = ObjectiveRecord(objective)
+        previous = self._records
+        self._records = candidate
+        try:
+            self._validate_graph()
+        except Exception:
+            self._records = previous
+            raise
 
     def _validate_graph(self) -> None:
         for record in self._records.values():
