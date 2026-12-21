@@ -1,6 +1,6 @@
 # DW Hosted Memory — Architecture & Security Design
 
-**Status:** Owner-approved design; local sync/outbox/merge/CLI implementation complete, gateway source in progress; cloud resources not provisioned  
+**Status:** Owner-approved design; local sync/outbox/merge/CLI, gateway authentication, PostgreSQL schema, encryption, and initial event API implementation are in source; service integration review remains in progress; cloud resources not provisioned  
 **Repository baseline:** `182041405d5fff15bd2705ff3d7345557f72f66f`  
 **Owner approval:** Technical architecture approved on 2026-12-21
 

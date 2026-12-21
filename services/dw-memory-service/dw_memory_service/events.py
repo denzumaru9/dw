@@ -195,14 +195,37 @@ def download_events(connection: Connection, *, owner_id: str,
                FROM dw_memory_events
                WHERE owner_id=%s AND server_sequence>%s
                ORDER BY server_sequence ASC LIMIT %s""",
-            (owner_id, after, limit),
+            (owner_id, after, limit + 1),
         ).fetchall()
 
+        page_rows = rows[:limit]
         result: list[dict[str, Any]] = []
-        for row in rows:
+        for row in page_rows:
             (server_sequence, event_id, row_owner, row_installation, local_sequence,
              event_type, schema_version, ciphertext, nonce, key_id, payload_digest,
              client_digest, previous_digest, event_digest) = row
+            expected_previous = ZERO_DIGEST
+            if local_sequence > 1:
+                previous_row = connection.execute(
+                    "SELECT event_digest FROM dw_memory_events WHERE installation_id=%s AND local_sequence=%s",
+                    (row_installation, local_sequence - 1),
+                ).fetchone()
+                if previous_row is None:
+                    raise MemoryEventError(503, "stored_event_chain_gap")
+                expected_previous = previous_row[0]
+            if not hmac.compare_digest(previous_digest, expected_previous):
+                raise MemoryEventError(503, "stored_event_chain_mismatch")
+            expected_event_digest = _server_event_digest(
+                client_digest=client_digest,
+                payload_digest=payload_digest,
+                previous_digest=previous_digest,
+                installation_id=row_installation,
+                local_sequence=local_sequence,
+                event_type=event_type,
+                schema_version=schema_version,
+            )
+            if not hmac.compare_digest(event_digest, expected_event_digest):
+                raise MemoryEventError(503, "stored_event_digest_mismatch")
             metadata = _aad(
                 event_id=str(event_id),
                 installation_id=row_installation,
@@ -238,8 +261,8 @@ def download_events(connection: Connection, *, owner_id: str,
             })
 
         last_delivered = int(cursor[0])
-        if rows:
-            last_delivered = max(last_delivered, int(rows[-1][0]))
+        if page_rows:
+            last_delivered = max(last_delivered, int(page_rows[-1][0]))
             connection.execute(
                 """UPDATE dw_sync_cursors
                    SET last_delivered_server_sequence=%s, updated_at=NOW()
@@ -249,7 +272,7 @@ def download_events(connection: Connection, *, owner_id: str,
     return {
         "events": result,
         "next_cursor": last_delivered,
-        "has_more": len(result) == limit,
+        "has_more": len(rows) > limit,
     }
 
 

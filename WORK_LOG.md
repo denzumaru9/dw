@@ -178,3 +178,12 @@
 - Relative memory paths resolve beneath the private state directory; absolute paths are accepted only when outside the target checkout. Legacy JSON memory and review reports remain outside the target.
 - Hosted Actions memory remains ephemeral by design. A hosted durable backend still requires an owner-selected private storage service, credentials, encryption/key management, backup, and retention policy; none was fabricated or enabled.
 - No capability tests, unit/integration tests, algorithm assessments, or benchmarks were run (pending explicit `uji`). CI compilation and diff checks are the permitted validation gate.
+
+
+## Hosted memory service — gateway security and event API continuation (2026-12-21)
+- Confirmed the consolidated PR #16 already contains the Task 2 implementation: constant-time HMAC-SHA-256 verification over the exact Worker canonical request, bounded timestamp skew, UUID nonce validation, PostgreSQL-atomic replay reservation, active-installation checks, key-ID overlap, and AES-256-GCM payload encryption with authenticated metadata.
+- Added the FastAPI memory-service entrypoint with documentation/OpenAPI routes disabled, a narrow route allowlist, bounded request handling, generic error responses, no-store/security headers, and request IDs. It exposes only health, event batch upload, paginated event download, and sync-state routes; no admin, shell, repository, or self-modification surface.
+- Added transactional event ingestion: strict envelope and installation binding, per-installation cursor locking, contiguous local sequence enforcement, idempotent same-ID/same-digest retries, conflict rejection for changed or cross-scope IDs, AES-GCM encryption before storage, append-only inserts, and cursor updates in the same transaction.
+- Added owner-scoped download and sync-state reads. Download decrypts only for the authenticated owner, verifies client envelope digests and the server event hash chain, and advances the download cursor only for returned rows. Pagination now checks one extra row to report has_more accurately.
+- Added PostgreSQL-backed event API regression coverage for encrypted persistence, round-trip download, idempotent retry, changed-content conflict, batch rollback on sequence gaps, installation isolation, and bounds. Tests have been added but not run locally; routine PR CI is the permitted validation path. No capability assessments were run.
+- No infrastructure, secrets, deployment, ENCEP resources, repository visibility, or DW self-modification permissions were changed.

@@ -61,11 +61,25 @@ The Worker sends `X-DW-Installation-ID`, `X-DW-Gateway-Key-ID`, `X-DW-Gateway-Ti
 - Test: `services/dw-memory-service/tests/test_auth.py`
 - Test: `services/dw-memory-service/tests/test_crypto.py`
 
-- [ ] Test HMAC verification over method/path/timestamp/nonce/body digest/installation ID/key ID, timestamp tolerance, nonce replay, overlapping key-ID rotation, and installation revocation.
-- [ ] Test AES-GCM round-trip, tampered ciphertext, invalid nonce, and unknown key ID.
-- [ ] Implement constant-time signature verification, PostgreSQL-atomic nonce reservation, active-installation checks before event persistence, and authenticated encryption.
-- [ ] Keep installation keys, gateway key, and data-encryption keys logically separate.
-- [ ] Verify tests pass.
+- [x] Test HMAC verification over method/path/timestamp/nonce/body digest/installation ID/key ID, timestamp tolerance, nonce replay, overlapping key-ID rotation, and installation revocation.
+- [x] Test AES-GCM round-trip, tampered ciphertext, invalid nonce, and unknown key ID.
+- [x] Implement constant-time signature verification, PostgreSQL-atomic nonce reservation, active-installation checks before event persistence, and authenticated encryption.
+- [x] Keep installation credentials, gateway HMAC keys, and data-encryption keys logically separate.
+- [x] Verify focused gateway-auth and encryption checks in the PR CI workflow.
+
+### Task 3: Implement idempotent event ingestion and download
+
+**Files:**
+- Create: `services/dw-memory-service/dw_memory_service/events.py`
+- Create: `services/dw-memory-service/tests/test_events.py`
+- Create: `services/dw-memory-service/dw_memory_service/app.py`
+
+- [x] Add bounded event-batch validation and installation binding.
+- [x] Add idempotent event-ID handling; reject changed content under an existing ID.
+- [x] Serialize per-installation sequence allocation and update upload cursors in the same transaction as event persistence.
+- [x] Encrypt payloads before persistence and decrypt only for the authenticated owner during download.
+- [x] Add owner-scoped pagination, sync-state reads, and server-side event-chain verification.
+- [ ] Verify service integration and event API tests in CI.
 
 ### Task 3: Implement idempotent event ingestion and download
 

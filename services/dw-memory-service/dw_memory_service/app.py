@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
-from psycopg import Error as PsycopgError
+from psycopg import Error as PsycopgError, errors as psycopg_errors
 
 from .db import connect_database
 from .encryption import EncryptionError, EncryptionKeyring
@@ -139,6 +139,8 @@ async def upload_events(request: Request):
         return _json({"error": exc.code}, exc.status_code, request.state.request_id)
     except (json.JSONDecodeError, UnicodeDecodeError):
         return _json({"error": "invalid_json"}, 400, request.state.request_id)
+    except psycopg_errors.UniqueViolation:
+        return _json({"error": "event_conflict"}, 409, request.state.request_id)
     except (EncryptionError, RuntimeError, PsycopgError):
         return _json({"error": "memory_service_unavailable"}, 503, request.state.request_id)
 
@@ -183,5 +185,5 @@ def get_sync_state(request: Request):
         return _json({"error": exc.code}, exc.status_code, request.state.request_id)
     except MemoryEventError as exc:
         return _json({"error": exc.code}, exc.status_code, request.state.request_id)
-    except (RuntimeError, PsycopgError):
+    except (EncryptionError, RuntimeError, PsycopgError):
         return _json({"error": "memory_service_unavailable"}, 503, request.state.request_id)
