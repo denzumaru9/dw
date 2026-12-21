@@ -83,7 +83,7 @@ class MemorySyncClient:
             or any(segment == ".." for segment in parsed.path.split("/"))
         ):
             raise SyncClientError("Gateway endpoint must be a fixed HTTPS origin without credentials, traversal, or query.")
-        if not isinstance(installation_token, str) or not re.fullmatch(r"[A-Za-z0-9._~+/=-]{1,4096}", installation_token):
+        if not isinstance(installation_token, str) or not re.fullmatch(r"[A-Za-z0-9._~+/=-]{32,4096}", installation_token):
             raise SyncClientError("A bounded installation credential is required.")
         if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 1 <= timeout <= 60:
             raise SyncClientError("Timeout must be between 1 and 60 seconds.")
