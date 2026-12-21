@@ -7,7 +7,7 @@
     "build": "cf build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "db:migrate:local": "wrangler d1 migrations apply dw-memory-db --local"
+    "db:migrate:local": "cf d1 migrations apply ${DW_D1_DATABASE_ID:-00000000-0000-0000-0000-000000000000} --local"
   },
   "devDependencies": {
     "cf": "1.2.0",
