@@ -2,6 +2,15 @@
 
 These rules govern day-to-day engineering work in this repository.
 
+## Repository visibility and data privacy
+
+- Keep the repository public during development; public visibility is an intentional project decision, not a blocker.
+- Do not switch the repository to private until DW is judged ready for operational use; then make privatization part of the readiness checklist.
+- Never publish SQLite memory, WAL/SHM files, credentials, tokens, private keys, or user/private data in commits, branches, or public artifacts.
+- Standard CI/workflows must not require private repository visibility. Runner-local ephemeral memory is acceptable while no private durable backend is configured.
+- Optional GitHub-branch SQLite snapshot persistence must fail closed on public repositories. This restriction must not disable ordinary engineering workflows.
+- Public visibility does not relax the prohibition on DW modifying its own code or protections.
+
 ## Pull request policy
 
 1. **Keep one active PR for the same body of work.** Do not create multiple parallel or overlapping PRs for a single project objective or rebuild stream.
