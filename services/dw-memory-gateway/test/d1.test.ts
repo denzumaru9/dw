@@ -230,7 +230,8 @@ describe("D1 memory Worker persistence", () => {
       }),
       runtimeEnv,
     );
-    expect(downloadResponse.status).toBe(200);
+    const downloadError = await downloadResponse.clone().json() as Record<string, unknown>;
+    expect(downloadResponse.status, JSON.stringify(downloadError)).toBe(200);
     const downloadResult = await downloadResponse.json() as {
       events: Array<{ envelope: { event_id: string; payload: Record<string, unknown> } }>;
       next_cursor: number;
