@@ -210,3 +210,5 @@
 
 - Task 5 CI result: head `25f139d33831fe5b4abdbd43750525f0c3c535a2` passed all 39 PostgreSQL 16 service tests, the Cloudflare Workers gateway type-check and runtime tests, and standalone DW validation. The earlier failure was one snapshot fixture missing the required tombstone marker; corrected and revalidated.
 - Added explicit liveness/readiness non-disclosure coverage and a Worker regression for rejecting pages above 50 events. Final CI for these two additional regressions is pending.
+
+- Latest service CI for `7e7155c9ce3d9b3dcf2629d98bfd3dba8c825319` passed all 40 PostgreSQL 16 service tests; the Workers gateway type-check/runtime tests and standalone DW validation also passed. Added an image-only Docker build and non-root runtime-user assertion to CI; the image is not pushed or deployed.
