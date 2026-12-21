@@ -94,6 +94,34 @@ class MemorySyncClientTests(unittest.TestCase):
         self.assertEqual(self.event["event_id"], json.loads(body)["events"][0]["event_id"])
         self.assertGreater(timeout, 0)
 
+    def test_upload_accepts_native_service_acknowledgement_shape(self):
+        self.responses.append(self.response({
+            "accepted": [{
+                "event_id": self.event["event_id"],
+                "server_sequence": 15,
+                "duplicate": True,
+            }],
+            "last_accepted_local_sequence": 1,
+        }))
+        result = self.client.upload_batch([self.event])
+        self.assertEqual([{
+            "event_id": self.event["event_id"],
+            "server_sequence": 15,
+        }], result["accepted"])
+        self.assertEqual([], result["rejected"])
+
+    def test_upload_rejects_non_boolean_duplicate_marker(self):
+        self.responses.append(self.response({
+            "accepted": [{
+                "event_id": self.event["event_id"],
+                "server_sequence": 16,
+                "duplicate": "true",
+            }],
+            "last_accepted_local_sequence": 1,
+        }))
+        with self.assertRaises(SyncClientError):
+            self.client.upload_batch([self.event])
+
     def test_retries_transient_http_failures_with_a_bounded_attempt_count(self):
         self.responses.extend([
             self.response({"error": "temporary"}, 503),
