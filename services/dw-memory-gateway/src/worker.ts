@@ -393,11 +393,14 @@ async function download(url: URL, identity: Identity, env: Env, requestId: strin
     env.DB.prepare("SELECT COALESCE(MAX(through_server_sequence), 0) AS cutoff FROM dw_memory_tombstones WHERE owner_id = ?")
       .bind(identity.ownerId),
     env.DB.prepare(
-      "SELECT server_sequence, event_id, owner_id, installation_id, local_sequence, event_type, schema_version, " +
-      "payload_ciphertext, payload_nonce, encryption_key_id, payload_digest, client_event_digest, previous_event_digest, event_digest " +
-      "FROM dw_memory_events WHERE owner_id = ? AND server_sequence > " +
+      "SELECT e.server_sequence, e.event_id, e.owner_id, e.installation_id, e.local_sequence, e.event_type, e.schema_version, " +
+      "e.payload_ciphertext, e.payload_nonce, e.encryption_key_id, e.payload_digest, e.client_event_digest, " +
+      "e.previous_event_digest, e.event_digest, prev.event_digest AS predecessor_event_digest " +
+      "FROM dw_memory_events e LEFT JOIN dw_memory_events prev " +
+      "ON prev.installation_id = e.installation_id AND prev.local_sequence = e.local_sequence - 1 " +
+      "WHERE e.owner_id = ? AND e.server_sequence > " +
       "(SELECT COALESCE(MAX(through_server_sequence), 0) FROM dw_memory_tombstones WHERE owner_id = ?) " +
-      "AND server_sequence > ? ORDER BY server_sequence ASC LIMIT ?"
+      "AND e.server_sequence > ? ORDER BY e.server_sequence ASC LIMIT ?"
     ).bind(identity.ownerId, identity.ownerId, after, limit + 1),
   ]);
   const cutoff = Number(cutoffRow?.results?.[0]?.cutoff || 0);
@@ -408,11 +411,8 @@ async function download(url: URL, identity: Identity, env: Env, requestId: strin
     const localSequence = Number(row.local_sequence);
     let expectedPrevious = ZERO_DIGEST;
     if (localSequence > 1) {
-      const prev = await env.DB.prepare(
-        "SELECT event_digest FROM dw_memory_events WHERE installation_id = ? AND local_sequence = ?"
-      ).bind(row.installation_id, localSequence - 1).first<{ event_digest: string }>();
-      if (!prev) return error(503, "stored_event_chain_gap", requestId);
-      expectedPrevious = prev.event_digest;
+      if (typeof row.predecessor_event_digest !== "string") return error(503, "stored_event_chain_gap", requestId);
+      expectedPrevious = row.predecessor_event_digest;
     }
     if (!constantTimeEqual(String(row.previous_event_digest), expectedPrevious)) {
       return error(503, "stored_event_chain_mismatch", requestId);
