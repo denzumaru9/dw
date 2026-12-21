@@ -196,7 +196,7 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return buffer;
 }
 
-async function validateUploadBody(request: Request, bytes: Uint8Array): Promise<void> {
+async function validateUploadBody(request: Request, bytes: Uint8Array, authenticatedInstallationId: string): Promise<void> {
   const contentType = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
   if (contentType !== "application/json") throw new InvalidRequestError("JSON content type is required.");
   let parsed: unknown;
@@ -219,6 +219,9 @@ async function validateUploadBody(request: Request, bytes: Uint8Array): Promise<
   const ids = new Set<string>();
   for (const event of events) {
     await validateEventEnvelope(event);
+    if ((event as { installation_id: string }).installation_id !== authenticatedInstallationId) {
+      throw new ContractError("Event belongs to a different installation.");
+    }
     const eventId = (event as { event_id: string }).event_id;
     if (ids.has(eventId)) throw new InvalidRequestError("Upload batch contains duplicate event IDs.");
     ids.add(eventId);
@@ -299,7 +302,7 @@ export async function handleRequest(
   try {
     if (route.method === "POST") {
       body = await readBoundedBody(request);
-      await validateUploadBody(request, body);
+      await validateUploadBody(request, body, credential.installationId);
     } else if (request.body !== null) {
       const getBody = await readBoundedBody(request);
       if (getBody.byteLength > 0) return jsonResponse({ error: "unexpected_request_body" }, 400, requestId);
