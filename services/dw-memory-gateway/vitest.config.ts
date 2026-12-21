@@ -12,7 +12,7 @@ export default defineConfig({
           DW_API_ORIGIN: "https://memory-service.example",
           DW_GATEWAY_HMAC_KEY: "test-only-gateway-key-0123456789abcdef",
           INSTALLATION_REGISTRY: JSON.stringify({ installations: [] }),
-          TEST_MIGRATIONS: migrations,
+          TEST_MIGRATIONS: JSON.stringify(migrations),
           DW_MEMORY_ENCRYPTION_KEYS: JSON.stringify({
             "test-v1": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
           }),
