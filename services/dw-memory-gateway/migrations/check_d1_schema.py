@@ -115,6 +115,36 @@ def main() -> None:
     db.execute("COMMIT")
     assert db.execute("SELECT COUNT(*) FROM dw_memory_events").fetchone()[0] == 1
 
+    snapshot_id = "00000000-0000-4000-8000-000000000010"
+    db.execute(
+        "INSERT INTO dw_memory_snapshots "
+        "(snapshot_id, owner_id, installation_id, schema_version, covered_server_sequence, "
+        "payload_ciphertext, payload_nonce, encryption_key_id, payload_digest, snapshot_version, "
+        "previous_snapshot_id, tombstone_through_server_sequence) "
+        "VALUES (?, ?, ?, 1, 1, ?, ?, 'test-v1', ?, 1, NULL, 0)",
+        (snapshot_id, "owner-01", "install-01", sqlite3.Binary(b"snapshot"),
+         sqlite3.Binary(b"2" * 12), "a" * 64),
+    )
+    db.execute(
+        "INSERT INTO dw_snapshot_heads (installation_id, owner_id, snapshot_id, snapshot_version, covered_server_sequence) "
+        "VALUES (?, ?, ?, 1, 1)",
+        ("install-01", "owner-01", snapshot_id),
+    )
+    try:
+        db.execute(
+            "INSERT INTO dw_memory_snapshots "
+            "(snapshot_id, owner_id, installation_id, schema_version, covered_server_sequence, "
+            "payload_ciphertext, payload_nonce, encryption_key_id, payload_digest, snapshot_version, "
+            "previous_snapshot_id, tombstone_through_server_sequence) "
+            "VALUES (?, ?, ?, 1, 1, ?, ?, 'test-v1', ?, 1, NULL, 0)",
+            ("00000000-0000-4000-8000-000000000011", "owner-01", "install-01",
+             sqlite3.Binary(b"snapshot"), sqlite3.Binary(b"3" * 12), "b" * 64),
+        )
+    except sqlite3.IntegrityError as exc:
+        assert "snapshot_version_conflict" in str(exc)
+    else:
+        raise AssertionError("snapshot version guard did not reject a stale head")
+
     try:
         db.execute("UPDATE dw_memory_events SET event_type='decision' WHERE local_sequence=1")
     except sqlite3.IntegrityError as exc:
