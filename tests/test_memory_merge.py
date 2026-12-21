@@ -65,6 +65,17 @@ class MemoryEventMergerTests(unittest.TestCase):
             task["event_ids"],
         )
         self.assertEqual(1, len(result["conflicts"]))
+        stored = self.merger.conflict_records()
+        self.assertEqual(1, len(stored))
+        self.assertEqual("task-shared", stored[0]["entity_id"])
+        with sqlite3.connect(self.path) as db:
+            columns = {row[1] for row in db.execute("PRAGMA table_info(sync_conflicts)")}
+        self.assertNotIn("payload", columns)
+        self.merger.merge_events([
+            self.record(11, left),
+            self.record(12, right),
+        ])
+        self.assertEqual(1, len(self.merger.conflict_records()))
 
     def test_identical_event_replay_is_deduplicated_without_losing_history(self):
         event = self.event(
@@ -132,6 +143,7 @@ class MemoryEventMergerTests(unittest.TestCase):
         with self.assertRaises(MemoryIntegrityError):
             self.merger.merge_events([self.record(60, event)])
         self.assertEqual([], self.merger.quarantine_records())
+        self.assertEqual([], self.merger.conflict_records())
 
 
 if __name__ == "__main__":
