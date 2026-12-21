@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { handleMemoryRequest, type D1Database, type Env } from "../src/worker";
+import { encryptPayload, handleMemoryRequest, resolveKeyring, serverEventDigest, type D1Database, type Env } from "../src/worker";
 import { canonicalJson } from "../src/contracts";
 import { sha256Hex } from "../src/auth";
 import { signGatewayRequest } from "../src/signing";
@@ -202,6 +202,45 @@ describe("D1 memory Worker persistence", () => {
     expect(concurrentAcknowledgements.filter((item) => item.duplicate)).toHaveLength(1);
     expect(concurrentResults.every((item) => item.last_accepted_local_sequence === 2)).toBe(true);
 
+    const otherInstallationId = "other-" + uuid().replaceAll("-", "");
+    const otherOwnerId = "other-owner-" + uuid().replaceAll("-", "");
+    const otherTokenHash = await sha256Hex("other-installation-token-for-isolation");
+    await db.prepare(
+      "INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status) VALUES (?, ?, ?, 'active')"
+    ).bind(otherInstallationId, otherOwnerId, otherTokenHash).run();
+    const otherUnsigned = {
+      schema_version: 1,
+      event_id: uuid(),
+      installation_id: otherInstallationId,
+      local_sequence: 1,
+      event_type: "decision",
+      payload: { decision_id: "decision-other-owner" },
+    };
+    const otherClientDigest = await sha256Hex(new TextEncoder().encode(canonicalJson(otherUnsigned)));
+    const otherKeyring = await resolveKeyring(runtimeEnv);
+    const otherAad = {
+      event_id: otherUnsigned.event_id,
+      owner_id: otherOwnerId,
+      installation_id: otherInstallationId,
+      local_sequence: 1,
+      event_type: "decision",
+      schema_version: 1,
+    };
+    const otherEncrypted = await encryptPayload(otherUnsigned.payload, otherAad, otherKeyring);
+    const otherEventDigest = await serverEventDigest(
+      otherClientDigest, otherEncrypted.payloadDigest, "0".repeat(64),
+      otherInstallationId, 1, "decision", 1,
+    );
+    await db.prepare(
+      "INSERT INTO dw_memory_events (event_id, owner_id, installation_id, local_sequence, event_type, schema_version, " +
+      "payload_ciphertext, payload_nonce, encryption_key_id, payload_digest, client_event_digest, previous_event_digest, event_digest) " +
+      "VALUES (?, ?, ?, 1, 'decision', 1, ?, ?, ?, ?, ?, ?, ?)"
+    ).bind(
+      otherUnsigned.event_id, otherOwnerId, otherInstallationId,
+      otherEncrypted.ciphertext, otherEncrypted.nonce, otherEncrypted.keyId,
+      otherEncrypted.payloadDigest, otherClientDigest, "0".repeat(64), otherEventDigest,
+    ).run();
+
     const downloadPath = "/v1/memory/events?after=0&limit=50";
     const downloadTimestamp = String(Math.floor(Date.now() / 1000));
     const downloadNonce = uuid();
@@ -233,7 +272,7 @@ describe("D1 memory Worker persistence", () => {
     const downloadError = await downloadResponse.clone().json() as Record<string, unknown>;
     expect(downloadResponse.status, JSON.stringify(downloadError)).toBe(200);
     const downloadResult = await downloadResponse.json() as {
-      events: Array<{ envelope: { event_id: string; payload: Record<string, unknown> } }>;
+      events: Array<{ envelope: { event_id: string; installation_id: string; payload: Record<string, unknown> } }>;
       next_cursor: number;
       has_more: boolean;
     };
@@ -242,6 +281,7 @@ describe("D1 memory Worker persistence", () => {
     expect(downloadResult.events[0].envelope.payload).toEqual(unsigned.payload);
     expect(downloadResult.events[1].envelope.event_id).toBe(secondEvent.event_id);
     expect(downloadResult.events[1].envelope.payload).toEqual(secondUnsigned.payload);
+    expect(downloadResult.events.every((item) => item.envelope.installation_id === installationId)).toBe(true);
     expect(downloadResult.next_cursor).toBeGreaterThan(uploadResult.accepted[0].server_sequence);
     expect(downloadResult.has_more).toBe(false);
 
