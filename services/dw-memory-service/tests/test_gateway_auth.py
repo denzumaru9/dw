@@ -15,7 +15,7 @@ from dw_memory_service.gateway_auth import (
 )
 
 
-KEY_V1 = "unit-test-gateway-key-v1-not-for-production-0123456789"
+KEY_V1 = "unit-test-gateway-key-not-for-production-1234567890"
 KEY_V2 = "unit-test-gateway-key-v2-not-for-production-0123456789"
 
 
