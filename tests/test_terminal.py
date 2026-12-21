@@ -55,6 +55,13 @@ class TerminalTests(unittest.TestCase):
         body = b"".join(self.app(environ, start_response))
         return captured["status"], json.loads(body.decode())
 
+    def test_mailbox_rejects_world_accessible_database_directory(self):
+        shared = Path(self.temp.name) / "shared"
+        shared.mkdir(mode=0o755)
+        shared.chmod(0o755)
+        with self.assertRaisesRegex(TerminalConfigurationError, "must be private"):
+            TerminalMailbox(shared / "unsafe.sqlite3")
+
     def test_short_owner_token_is_rejected(self):
         with self.assertRaises(TerminalConfigurationError):
             create_app(self.mailbox, "too-short")
