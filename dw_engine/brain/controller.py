@@ -23,12 +23,45 @@ class UnifiedBrain:
         self.registry = registry or self._default_registry()
         self.policy = policy or AuthorityPolicy(repository_id="denzumaru9/dw")
         self.orchestrator = CapabilityOrchestrator(self.registry, self.policy)
+        self._bind_runtime_capabilities()
         self.objectives = ObjectiveEngine()
         self.status = BrainStatus.IDLE
         self._last_observation: dict | None = None
         self._last_decision: BrainDecision | None = None
         self.state_reconciler = GlobalStateReconciler()
         self._reconciled_state: dict | None = None
+
+    def _bind_runtime_capabilities(self) -> None:
+        """Bind trusted deterministic Runtime adapters; never bind model or patch writers."""
+        bindings = {
+            ("repository_intelligence", "discover_repository"): lambda: self.runtime.discover(),
+            ("task_planning", "order_tasks"): lambda tasks, completed=None: tuple(self.runtime.plan(list(tasks), completed)),
+            ("quality_assurance", "assess_changes"): lambda changed_paths: self.runtime.quality(list(changed_paths)),
+            ("recovery_policy", "classify_failure"): lambda failure_kind, attempts, risk, validation_failed=False: self.runtime.recover(
+                failure_kind=failure_kind, attempts=attempts, risk=risk, validation_failed=validation_failed
+            ),
+            ("engineering_memory", "verify_history"): lambda: self.runtime.memory.verify(),
+            ("engineering_memory", "append_evidence"): self._append_evidence,
+            ("autonomy_governance", "evaluate_transition"): lambda state, evidence, risk="normal": self.runtime.transition(
+                state, evidence, risk=risk
+            ),
+        }
+        for (capability, operation), handler in bindings.items():
+            try:
+                descriptor = self.registry.get(capability)
+            except KeyError:
+                continue
+            if operation in descriptor.operations:
+                self.orchestrator.bind(capability, operation, handler)
+
+    def _append_evidence(self, evidence: EvidenceRecord) -> str:
+        if not isinstance(evidence, EvidenceRecord):
+            raise TypeError("Only validated EvidenceRecord instances may be journaled.")
+        return self.runtime.memory.append("unified_brain_evidence", {
+            "criterion": evidence.criterion, "source": evidence.source,
+            "sha256": evidence.sha256, "verifier": evidence.verifier,
+            "passed": evidence.passed,
+        })
 
     @staticmethod
     def _default_registry() -> CapabilityRegistry:
