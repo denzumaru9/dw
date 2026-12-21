@@ -46,3 +46,80 @@
 - Integrate SQLite memory migration and recovery journaling into scheduled workflow persistence so evidence survives ephemeral runners.
 - Split GitHub workflow permissions by responsibility, pin and verify model-runtime provisioning, and connect idempotent PR/update operations to the GitHub host adapter.
 - Run a real GitHub sandbox PR lifecycle with required checks and recovery; keep auto-merge and deployment disabled.
+
+
+## Integration continuation (2026-12-20)
+- Started the next consolidated integration stream from merged main (15c27733ccc0d794808e6593664a22bce482c7b0) on branch integration/dw-runtime-workflows; no other open project PR existed at branch creation.
+- Added deterministic Python module dependency and top-level symbol-use graph indexing, bounded traversal, symlink avoidance, stable ordering, and truncation evidence; connected graph output and counts to Runtime.discover and its hash-chained journal.
+- Added lossless unified-diff chunking with line boundaries, per-chunk SHA-256 evidence, and reconstruction invariant; oversized individual lines remain intact rather than being truncated.
+- Added an idempotent GitHub CLI adapter that creates/updates PRs for the same branch, rejects overlapping active DW PRs, enforces the standalone repository boundary, and verifies the exact local HEAD SHA and base before reporting success. It never merges or deploys.
+- Added regression tests for graph edges, deterministic bounded graph output, diff reconstruction/hashes, adapter PR creation/verification, duplicate-PR refusal, and runtime graph journaling.
+- Still in progress: connect lossless chunks to the independent reviewer, migrate both workflow entrypoints to the new runtime/adapter, and persist SQLite memory artifacts across ephemeral runners. CI evidence will be recorded after the integrated changes are complete.
+
+- Wired independent review to lossless, line-bounded diff chunks (20 KB each; hard maximum 50 chunks / 1 MB). Every chunk is reviewed; aggregate verdict fails if any chunk fails, and complete changed-path coverage is retained. Per-chunk SHA-256 and line ranges are written into the review report.
+- Added workflow-memory restore/checkpoint utility: imports legacy JSON once into the hash-chained SQLite journal, verifies on restore, records run identity, and checkpoints WAL before artifact upload.
+- Updated autonomous workflow to restore and persist SQLite alongside compatibility JSON for up to 90 days, preserving memory across ephemeral runners.
+- Migrated both workflow PR creation paths to the shared idempotent GitHub adapter. Both workflows share one repository-level concurrency group; the adapter refuses overlapping DW PRs and verifies exact local HEAD and main base after create/update. It never merges.
+- Remaining: move task selection, coding, validation and acceptance orchestration fully onto Runtime rather than legacy entrypoints; execute workflow integration end-to-end in GitHub CI and address findings.
+
+- Replaced deterministic-worker implementation with a compatibility entrypoint that delegates registered exact-text tasks to Runtime task authorization, SHA-256-preconditioned transaction application, and SQLite journaling. Added traversal and transaction regression coverage.
+- Added a shared Runtime-backed workflow preflight that performs repository inventory, dependency/symbol graph construction, toolchain discovery, and memory-integrity verification; both GitHub workflows now invoke it before task execution/validation.
+- Remaining migration boundary: roadmap selection and model-driven patch generation still use their legacy specialist modules; they remain compatibility adapters until their task contracts and acceptance behavior can be moved without changing authorization or roadmap semantics. Full end-to-end CI and a subsequent artifact restore are still required.
+
+- Completed the Runtime workflow coordinator: dispatch, model-driven generation, independent review, and preflight now enter through dw_engine.workflow. The existing roadmap parser, provider/coder, and reviewer remain narrow specialist adapters invoked by the coordinator; Runtime records dispatch, generation, quality-gate, and review evidence in the SQLite journal.
+- Both workflow YAML entrypoints now call the coordinator for their applicable stages; deterministic task application is fully routed through Runtime worker.
+- Note: the coordinator intentionally preserves existing roadmap reset semantics and independent-review fail-closed behavior. This is a staged migration of orchestration, not removal of specialist adapters.
+
+- CI regression discovered and corrected: retained the legacy deterministic_worker import surface (TaskError/apply_next_task) as a compatibility shim while delegating actual writes to Runtime. The Runtime worker now also preserves the legacy tracked-file requirement and rejects traversal before resolving the target.
+
+- Corrected the GitHub workflow adapter invocation to pass branch/title/body directly as command arguments; GitHub Actions GITHUB_ENV values are only visible to later steps and were not available to the same shell step. This closes the same-step environment propagation gap before end-to-end PR creation.
+
+- Strengthened cross-run memory durability beyond the 90-day artifact fallback: added a dedicated same-repository dw-memory branch snapshot adapter. It checkpoints and verifies SQLite, gzip-compresses bounded snapshots, restores by GitHub Contents API, and updates the snapshot with normal fast-forward commits; no force-push/history rewrite is used.
+- Added tests for snapshot integrity, restore from durable branch data, and artifact/local fallback when the durable branch is not initialized. Workflow wiring and a real subsequent-run restore verification remain to be completed.
+
+- Wired the durable dw-memory branch restore/save into both autonomous and deterministic GitHub workflows. The 90-day Actions artifact remains a compatibility/fallback copy; the dedicated branch is now the long-lived source across ephemeral runners, using normal non-force commits and the existing contents-write scope.
+
+- Tightened the single-active-PR guard: the coordinator now refuses to open a DW PR whenever any other open PR targets main (not only branches named dw/*), and autonomous dispatch skips when any main-targeted PR is already open. Existing same-branch PRs can still be updated idempotently.
+
+- Tightened the worker contract: empty before-values are valid only for explicit new-file creation; existing-file edits must provide a non-empty exact-text precondition.
+
+- Fixed a CI fixture that read the SQLite main database before checkpointing its WAL; the durable restore test now creates its snapshot through the same verified checkpoint path used by production persistence.
+
+
+## Basic DW coding exercise (2026-12-20)
+- Added an isolated end-to-end Runtime worker exercise: DW must create a Decimal-based shopping-cart total calculator and a separate unit-test module as two registered tasks in a disposable Git repository.
+- The exercise covers normal totals, percentage discounts, an empty cart, negative-price rejection, and discount-range validation.
+- The test executes the newly created unit-test module with Python unittest and requires all five tests to pass. No application source or repository task data is modified by the exercise.
+- GitHub Actions result will be recorded against the exact commit after this test is added.
+
+
+## Medium algorithm coding exercise (2026-12-20)
+- Added a disposable-repository Runtime exercise requiring DW to create a Dijkstra shortest-path module and a separate nine-case unit-test suite through registered tasks.
+- Cases cover optimal route selection, unreachable destinations, zero-weight edges, start-equals-goal, implicit neighbor nodes, missing endpoints, negative weights, and non-finite weights.
+- The harness executes the generated tests with Python unittest and requires all nine to pass. It leaves the actual project tree unchanged apart from the test harness and this work-log entry.
+
+
+## High-level DW algorithm design exercise (2026-12-21)
+- Added an opt-in model-driven integration test that gives DW a natural-language specification for minimum-cost maximum-flow, starting from a tracked incomplete implementation in a disposable Git repository.
+- DW must independently produce the implementation using a residual network and an efficient shortest-augmenting-path strategy that supports negative edge costs; a protected 10-case suite checks residual rerouting, negative costs, capacities, unreachable sinks, validation, immutability, and scaling.
+- The harness verifies the acceptance tests remain unchanged and that only the implementation file is modified. This specifically exercises the LLM-backed generation path, unlike the earlier registered-task tests that supplied the implementation text.
+- The integration test is opt-in because ordinary PR CI intentionally has no model runtime/provider configured; it must be run with an explicitly configured local model or authorized Gemini provider. A passing ordinary CI run alone does not count as passing this model-driven challenge.
+- The PR validation workflow now runs this opt-in challenge automatically when the Gemini API secret is configured; otherwise it emits an explicit notice and keeps the normal CI path offline.
+
+
+## DW identity contract (2026-12-21)
+- Added a canonical, versioned DW identity contract: name/full name, standalone-worker profile, purpose, operating principles, responsibilities, authority boundaries, and explicit separation from ENCEP.
+- Integrated identity loading and fingerprinted, idempotent identity establishment into Runtime's append-only hash-chained SQLite journal. Contract revisions create new events; previous identity evidence is not overwritten.
+- Added bounded development-milestone journaling that accepts only an allowlist of metadata fields, avoiding arbitrary payload persistence. Task execution, dispatch, generation, repair, and review milestones are recorded in the same identity-linked history.
+- Injected the canonical identity into the local coding prompt as trusted runtime context; the prompt explicitly distinguishes DW from ENCEP and requires the worker to stop on authorization conflicts.
+- Added `python -m dw_engine identity` for deterministic self-identification and memory-integrity inspection; workflow preflight now reports DW identity ID/name/fingerprint.
+- Added deterministic write-denial for known secret/credential paths, including `.env*`, sensitive directories, SSH private-key names, and private-key container extensions; a regression test proves an explicit task path allowlist cannot override this boundary.
+- Protected the canonical identity module and charter from worker patch execution; only an owner-approved repository change can revise DW identity, with an auditable commit and new identity fingerprint event on the next Runtime initialization.
+- Added an identity charter and focused regression tests. This establishes a machine-readable software identity contract; it does not imply consciousness or bypass runtime authorization gates.
+- Validation status: tests were added but have not yet been executed in this change.
+
+
+## Focused assessment switched to Low Level (2026-12-21)
+- Replaced the PR validation workflow's focused High-Level algorithm assessment with `python tests/test_dw_basic_coding.py`.
+- Removed the Ollama installation/model provisioning step from this focused assessment because the Low-Level registered-task Runtime test does not require a model endpoint.
+- Kept the opt-in High-Level test file available but it is no longer invoked by the PR workflow.

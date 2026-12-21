@@ -28,11 +28,14 @@ class EngineeringPipeline:
     """Runs a bounded local task and prepares a PR proposal; never merges or deploys."""
     def __init__(self,repository:Path,memory:EngineeringMemory):
         self.repository=repository.resolve(strict=True); self.memory=memory
-    def run(self,*,task:Task,patches:list[FilePatch],validation_commands:list[ValidationCommand],reviewer:Callable[[list[str]],ReviewResult],head_branch:str,base_sha:str,required_checks:list[str],task_authorized:bool=False,high_risk_authorized:bool=False)->PipelineResult:
+    def run(self,*,task:Task,patches:list[FilePatch],validation_commands:list[ValidationCommand],reviewer:Callable[[list[str]],ReviewResult],head_branch:str,base_sha:str,required_checks:list[str],task_authorized:bool=False,high_risk_authorized:bool=False,repairer:Callable[[list[str],dict,dict,int],list[FilePatch]]|None=None,max_repair_attempts:int=2)->PipelineResult:
+        if not 0 <= max_repair_attempts <= 2:
+            raise ValueError("max_repair_attempts must be between 0 and 2.")
         paths=tuple(sorted(p.path for p in patches))
         state=next_state("queued",GateEvidence(task_authorized=task_authorized))
         state=next_state(state,GateEvidence(paths_authorized=bool(task.allowed_paths)))
-        self.memory.append("pipeline_started",{"task_id":task.id,"paths":paths,"risk":task.risk})
+        self.memory.append("pipeline_started",{"task_id":task.id,"paths":paths,"risk":task.risk,
+            "repair_budget":max_repair_attempts,"repair_enabled":repairer is not None})
         if state=="blocked": return PipelineResult(state,paths,{}, {},None,None,None,"Task paths are not explicitly authorized.")
         try:
             execute_task_patches(self.repository,task,patches,high_risk_authorized=high_risk_authorized)
@@ -42,9 +45,55 @@ class EngineeringPipeline:
         state=next_state("executing",GateEvidence())
         validation=run_validation(self.repository,validation_commands)
         quality=run_quality_gate(self.repository,list(paths))
+        repair_history=[]
+        previous_failure_fingerprint=None
+        for repair_attempt in range(1, max_repair_attempts + 1):
+            if validation["passed"] and quality["passed"]:
+                break
+            failure_payload={"validation":validation,"quality":quality}
+            fingerprint=__import__("hashlib").sha256(
+                __import__("json").dumps(failure_payload,sort_keys=True,default=str).encode("utf-8")
+            ).hexdigest()
+            if fingerprint==previous_failure_fingerprint:
+                break
+            previous_failure_fingerprint=fingerprint
+            if repairer is None:
+                break
+            self.memory.append("pipeline_repair_requested",{
+                "task_id":task.id,"attempt":repair_attempt,"failure_fingerprint":fingerprint,
+                "failed_checks":[{"name":item["name"],"returncode":item.get("returncode")} for item in validation.get("checks",[]) if not item.get("passed")],
+                "quality_findings":[{"path":item.get("path"),"rule":item.get("rule"),"severity":item.get("severity")} for item in quality.get("findings",[])],
+            })
+            try:
+                repair_patches=repairer(list(paths),validation,quality,repair_attempt)
+                if not isinstance(repair_patches,list) or not repair_patches:
+                    raise ValueError("Repairer returned no bounded patch set.")
+                repaired_paths=execute_task_patches(
+                    self.repository,task,repair_patches,high_risk_authorized=high_risk_authorized
+                )
+                paths=tuple(sorted(set(paths)|set(repaired_paths)))
+                validation=run_validation(self.repository,validation_commands)
+                quality=run_quality_gate(self.repository,list(paths))
+                repair_history.append({"attempt":repair_attempt,"changed_paths":repaired_paths,
+                    "validation_passed":validation["passed"],"quality_passed":quality["passed"]})
+                self.memory.append("pipeline_repair_result",{
+                    "task_id":task.id,"attempt":repair_attempt,"changed_paths":repaired_paths,
+                    "validation_passed":validation["passed"],"quality_passed":quality["passed"],
+                    "failed_checks":[item.get("name") for item in validation.get("checks",[]) if not item.get("passed")],
+                    "quality_rules":[item.get("rule") for item in quality.get("findings",[])],
+                })
+            except Exception as exc:
+                self.memory.append("pipeline_repair_failed",{
+                    "task_id":task.id,"attempt":repair_attempt,"error":str(exc)[:1200],
+                })
+                break
         if not validation["passed"] or not quality["passed"]:
-            self.memory.append("pipeline_blocked",{"task_id":task.id,"stage":"validation","validation":validation,"quality":quality})
-            return PipelineResult("blocked",paths,validation,quality,None,None,None,"Validation or deterministic quality gate failed.")
+            self.memory.append("pipeline_blocked",{"task_id":task.id,"stage":"validation",
+                "failed_checks":[item.get("name") for item in validation.get("checks",[]) if not item.get("passed")],
+                "quality_findings":[{"path":item.get("path"),"rule":item.get("rule")} for item in quality.get("findings",[])],
+                "repair_history":repair_history})
+            return PipelineResult("blocked",paths,validation,quality,None,None,None,
+                "Validation or deterministic quality gate failed after bounded repair.")
         state=next_state(state,GateEvidence(validation_passed=True))
         review=reviewer(list(paths))
         coverage = verify_review_coverage(list(paths), list(review.reviewed_paths), list(review.findings)) if isinstance(review, ReviewResult) else None

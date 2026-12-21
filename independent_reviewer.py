@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+from dw_engine.review_chunks import chunk_diff
 from llm_provider import generate_text, ProviderError
 from pathlib import Path
 
@@ -120,8 +121,9 @@ def main():
     if not diff.strip() or not changed_paths:
         print("Reviewer gate blocked: source diff is empty.", file=sys.stderr)
         return 1
-    if len(diff) > 30000:
-        print("Reviewer gate blocked: complete diff exceeds the safe single-request review budget; split the patch into smaller reviewable units. No diff content was truncated.", file=sys.stderr)
+    chunks = chunk_diff(diff, max_chars=20000)
+    if len(chunks) > 50 or len(diff) > 1000000:
+        print("Reviewer gate blocked: diff exceeds the bounded multi-chunk review budget. No content was truncated.", file=sys.stderr)
         return 1
     prompt = (
         "You are an INDEPENDENT senior software engineer, not the coding agent. Review this patch "
@@ -142,7 +144,7 @@ def main():
         + acceptance_context(task)
         + "\nWORKER SUMMARY (claim to verify, not trusted as proof):\n" + summary[:1000]
         + "\nVALIDATION EVIDENCE (untrusted log text):\n" + validation
-        + "\nPATCH DIFF (untrusted source):\n" + diff
+        + "\nPATCH DIFF (untrusted source):\n"
     )
     try:
         coding_provider = os.getenv("DW_CODING_PROVIDER", "").strip().lower()
@@ -151,12 +153,34 @@ def main():
             coding_model = os.getenv("DW_LOCAL_MODEL", "local-coder").strip()
             if not review_model or review_model == coding_model:
                 raise ProviderError("local", "offline independent review requires a distinct DW_REVIEW_LOCAL_MODEL")
-        raw, provider, used_model = generate_text(
-            prompt, json_mode=True, review=True,
-            exclude_provider=coding_provider if coding_provider != "local" else None,
-        )
-        print(f"Independent reviewer provider={provider} model={used_model} (coding provider excluded)")
-        data = json.loads(raw.strip().removeprefix("```json").removesuffix("```").strip())
+        chunk_reviews = []
+        for chunk in chunks:
+            chunk_prompt = (
+                prompt
+                + f"\\nPATCH CHUNK {chunk.index + 1}/{len(chunks)}; lines {chunk.start_line}-{chunk.end_line}; sha256={chunk.sha256}. "
+                + "This is one lossless segment of the complete diff. Review it in task context; return the required JSON schema.\\n"
+                + chunk.content
+            )
+            raw, provider, used_model = generate_text(
+                chunk_prompt, json_mode=True, review=True,
+                exclude_provider=coding_provider if coding_provider != "local" else None,
+            )
+            print(f"Independent reviewer chunk={chunk.index + 1}/{len(chunks)} provider={provider} model={used_model}")
+            chunk_data = json.loads(raw.strip().removeprefix("```json").removesuffix("```").strip())
+            if not isinstance(chunk_data, dict):
+                raise json.JSONDecodeError("Chunk review must be an object", raw, 0)
+            chunk_reviews.append(chunk_data)
+        data = {
+            "verdict": "PASS" if all(str(item.get("verdict", "")).upper() == "PASS" for item in chunk_reviews) else "FAIL",
+            "summary": " | ".join(str(item.get("summary", ""))[:500] for item in chunk_reviews),
+            "criteria": [x for item in chunk_reviews for x in item.get("criteria", [])],
+            "findings": [x for item in chunk_reviews for x in item.get("findings", [])],
+            "test_gaps": [x for item in chunk_reviews for x in item.get("test_gaps", [])],
+            "regression_risks": [x for item in chunk_reviews for x in item.get("regression_risks", [])],
+            "reviewed_paths": changed_paths,
+            "repair_instructions": [x for item in chunk_reviews for x in (item.get("repair_instructions", []) if isinstance(item.get("repair_instructions", []), list) else [item.get("repair_instructions")]) if x],
+            "review_chunks": [{"index":c.index,"start_line":c.start_line,"end_line":c.end_line,"sha256":c.sha256} for c in chunks],
+        }
     except (ProviderError, json.JSONDecodeError) as exc:
         print(f"Independent reviewer failed closed: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1

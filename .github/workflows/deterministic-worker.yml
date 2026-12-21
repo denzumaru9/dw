@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: dw-deterministic-${{ github.ref }}
+  group: dw-project-pr-${{ github.repository }}
   cancel-in-progress: false
 
 jobs:
@@ -39,6 +39,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Restore durable DW memory
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python -m dw_engine.github_memory restore --db .dw/engineering-memory.sqlite
+      - name: Runtime repository preflight
+        run: python -m dw_engine.workflow preflight --root . --memory .dw/engineering-memory.sqlite
       - name: Apply one exact deterministic task
         id: worker
         env:
@@ -47,7 +53,7 @@ jobs:
           set -euo pipefail
           args=()
           if [ -n "$TASK_ID" ]; then args+=(--task-id "$TASK_ID"); fi
-          python deterministic_worker.py "${args[@]}" | tee worker-result.json
+          python -m dw_engine.worker "${args[@]}" | tee worker-result.json
           if git diff --quiet; then echo "changed=false" >> "$GITHUB_OUTPUT"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
       - name: Validate worker and tests
         if: steps.worker.outputs.changed == 'true'
@@ -56,6 +62,11 @@ jobs:
           git diff --check
           python -m py_compile *.py
           python -m unittest discover -s tests -v
+      - name: Persist durable DW memory branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python -m dw_engine.github_memory save --db .dw/engineering-memory.sqlite
       - name: Open a reviewable DW pull request
         if: steps.worker.outputs.changed == 'true'
         env:
@@ -69,6 +80,4 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "fix(dw): apply deterministic engineering task"
           git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$branch"
-          gh pr create --draft --base main --head "$branch" \
-            --title "DW: deterministic engineering task" \
-            --body "Applied one pre-registered exact patch in the DW repository. Python compilation and unit tests passed. Merge requires required checks and independent review."
+          python -m dw_engine.github_cli --repository "$GITHUB_REPOSITORY" --head "$branch" --base main --title "DW: deterministic engineering task" --body "Applied one pre-registered exact patch in DW. Validation passed; merge requires exact-head checks and independent review."

@@ -1,0 +1,141 @@
+"""Runtime-backed workflow coordinator; legacy specialists remain narrow adapters."""
+from __future__ import annotations
+import argparse,json,subprocess,os
+from pathlib import Path
+from .runtime import Runtime,RuntimeConfig
+
+def _runtime(root:Path,memory:Path)->Runtime:
+    return Runtime(RuntimeConfig(root.resolve(),memory))
+
+def _run_local_generation(runtime:Runtime)->None:
+    """Invoke the configured loopback model only and provide compact repair history."""
+    import gemini_runner
+    names=("DW_EXTERNAL_AI_ENABLED","DW_PROVIDER_ORDER","DW_RUNTIME_MEMORY_CONTEXT")
+    previous={name:os.environ.get(name) for name in names}
+    os.environ["DW_EXTERNAL_AI_ENABLED"]="false"
+    os.environ["DW_PROVIDER_ORDER"]="local"
+    os.environ["DW_RUNTIME_MEMORY_CONTEXT"]=runtime.memory.learning_context()
+    try:
+        gemini_runner.main()
+    finally:
+        for name,value in previous.items():
+            if value is None: os.environ.pop(name,None)
+            else: os.environ[name]=value
+
+def preflight(root:Path,memory_path:Path)->dict:
+    runtime=_runtime(root,memory_path); discovered=runtime.discover(); verified=runtime.memory.verify()
+    return {"status":"ready","identity_id":runtime.identity["id"],"identity_name":runtime.identity["name"],
+            "identity_fingerprint":runtime.identity_fingerprint,"inventory_files":len(discovered["inventory"].files),
+            "graph_nodes":len(discovered["graph"]["nodes"]),"graph_edges":len(discovered["graph"]["edges"]),
+            "graph_truncated":discovered["graph"]["truncated"],"toolchains":discovered["toolchains"],
+            "memory_events":verified}
+
+def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
+    from roadmap_dispatcher import select_next_task,load_json,write_github_output
+    runtime=_runtime(root,memory_path)
+    result=select_next_task((root/"ROADMAP.txt").read_text(encoding="utf-8"),
+        load_json(root/"roadmap_execution.json",{}),load_json(root/"engineering-memory.json",{"records":[]}),
+        load_json(root/"roadmap_evidence.json",{"schema":1,"verified_existing_tasks":[]}),root)
+    runtime.memory.append("workflow_task_dispatch",{"status":result.get("status"),"task_id":result.get("task_id"),"phase":result.get("phase")})
+    phase=result.get("phase")
+    runtime.record_development("task_dispatched",{"status":str(result.get("status") or "unknown"),"task_id":str(result.get("task_id") or "")[:100],"phase":phase if isinstance(phase,(int,str)) else -1})
+    if github_output: write_github_output(github_output,result)
+    return result
+
+def generate(root:Path,memory_path:Path)->dict:
+    runtime=_runtime(root,memory_path)
+    runtime.memory.append("workflow_generation_started",{"task":os.getenv("USER_TASK","")[:500]})
+    _run_local_generation(runtime)
+    changed=subprocess.run(["git","ls-files","--modified","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
+    if not changed: raise RuntimeError("Coder completed without tracked or untracked file changes.")
+    untracked=subprocess.run(["git","ls-files","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
+    if untracked: subprocess.run(["git","add","-N","--",*untracked],cwd=root,check=True)
+    quality=runtime.quality(changed)
+    if not quality["passed"]:
+        runtime.memory.append("workflow_generation_blocked",{"quality":quality})
+        raise RuntimeError("Runtime quality gate rejected the generated patch.")
+    runtime.memory.append("workflow_generation_accepted",{"changed_paths":sorted(changed)})
+    runtime.record_development("generation_accepted",{"files":sorted(changed),"status":"accepted"})
+    return {"status":"generated","changed_paths":sorted(changed),"quality":quality}
+
+def repair(root:Path,memory_path:Path,feedback_file:Path)->dict:
+    """Run one explicitly requested local-model repair using captured validator evidence."""
+    root=root.resolve(strict=True)
+    feedback_path=feedback_file if feedback_file.is_absolute() else root/feedback_file
+    if feedback_path.is_symlink() or not feedback_path.is_file():
+        raise RuntimeError("Validation feedback file is missing or unsafe.")
+    resolved=feedback_path.resolve(strict=True)
+    if root not in resolved.parents:
+        raise RuntimeError("Validation feedback must remain inside the repository.")
+    feedback=resolved.read_text(encoding="utf-8",errors="replace")[-16000:].strip()
+    if not feedback:
+        raise RuntimeError("Validation feedback is empty; refusing an unguided repair.")
+    runtime=_runtime(root,memory_path)
+    before=subprocess.run(["git","diff","--binary","HEAD"],cwd=root,capture_output=True,check=True).stdout
+    before_hash=__import__("hashlib").sha256(before).hexdigest()
+    previous=os.environ.get("VALIDATION_FEEDBACK")
+    os.environ["VALIDATION_FEEDBACK"]=feedback
+    try:
+        _run_local_generation(runtime)
+    finally:
+        if previous is None:
+            os.environ.pop("VALIDATION_FEEDBACK",None)
+        else:
+            os.environ["VALIDATION_FEEDBACK"]=previous
+    after=subprocess.run(["git","diff","--binary","HEAD"],cwd=root,capture_output=True,check=True).stdout
+    after_hash=__import__("hashlib").sha256(after).hexdigest()
+    if after_hash==before_hash:
+        raise RuntimeError("Local repair made no progress; refusing to repeat an unchanged patch.")
+    changed=subprocess.run(
+        ["git","ls-files","--modified","--others","--exclude-standard"],
+        cwd=root,capture_output=True,text=True,check=True,
+    ).stdout.splitlines()
+    changed=sorted(set(changed))
+    if not changed:
+        raise RuntimeError("Local repair produced no changed files.")
+    untracked=subprocess.run(
+        ["git","ls-files","--others","--exclude-standard"],
+        cwd=root,capture_output=True,text=True,check=True,
+    ).stdout.splitlines()
+    if untracked:
+        subprocess.run(["git","add","-N","--",*untracked],cwd=root,check=True)
+    quality=runtime.quality(changed)
+    runtime.memory.append("workflow_validation_repair",{
+        "changed_paths":changed,"quality_passed":quality["passed"],
+        "feedback_sha256":__import__("hashlib").sha256(feedback.encode("utf-8")).hexdigest(),
+        "feedback_chars":len(feedback),
+    })
+    if not quality["passed"]:
+        raise RuntimeError("Repair patch failed deterministic quality gate.")
+    runtime.record_development("validation_repair_accepted",{"files":changed,"status":"accepted"})
+    return {"status":"repaired","changed_paths":changed,"quality":quality}
+
+
+def review(root:Path,memory_path:Path)->dict:
+    import independent_reviewer
+    runtime=_runtime(root,memory_path)
+    status=independent_reviewer.main()
+    report_path=root/"review-report.json"
+    report=json.loads(report_path.read_text(encoding="utf-8")) if report_path.is_file() else {}
+    runtime.memory.append("workflow_independent_review",{"exit_code":status,"gate_result":report.get("gate_result"),
+        "review_chunks":report.get("review_chunks",[]),"finding_count":len(report.get("findings",[]))})
+    if status!=0: raise RuntimeError("Independent reviewer rejected or could not complete review.")
+    runtime.record_development("independent_review_passed",{"status":"passed","component":"independent_reviewer"})
+    return {"status":"passed","review_chunks":report.get("review_chunks",[])}
+
+def main(argv=None):
+    parser=argparse.ArgumentParser(prog="dw-workflow")
+    parser.add_argument("command",choices=["preflight","dispatch","generate","repair","review"])
+    parser.add_argument("--root",type=Path,default=Path.cwd())
+    parser.add_argument("--memory",type=Path,default=Path(".dw/engineering-memory.sqlite"))
+    parser.add_argument("--github-output",default="")
+    parser.add_argument("--feedback-file",type=Path,default=Path("validation.log"))
+    args=parser.parse_args(argv)
+    if args.command=="preflight": result=preflight(args.root,args.memory)
+    elif args.command=="dispatch": result=dispatch(args.root,args.memory,args.github_output)
+    elif args.command=="generate": result=generate(args.root,args.memory)
+    elif args.command=="repair": result=repair(args.root,args.memory,args.feedback_file)
+    else: result=review(args.root,args.memory)
+    print(json.dumps(result,sort_keys=True,ensure_ascii=False))
+    return 0
+if __name__=="__main__": raise SystemExit(main())
