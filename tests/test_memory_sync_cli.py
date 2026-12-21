@@ -36,6 +36,12 @@ class RevokedSyncClient:
     def sync_state(self):
         raise SyncHTTPError(401)
 
+    def upload_batch(self, events):
+        raise AssertionError("upload must not run after revoked credentials")
+
+    def fetch_events(self, *, after, limit):
+        raise AssertionError("download must not run after revoked credentials")
+
 
 class MemorySyncCliTests(unittest.TestCase):
     def setUp(self):
