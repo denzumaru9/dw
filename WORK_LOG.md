@@ -302,3 +302,14 @@
 - Eight acceptance cases cover feasible-route selection, objective tie-breaking, cost and risk constraints, Pareto-frontier preservation, zero-metric cycles, unreachable/infeasible routes, validation, and input immutability.
 - The Runtime exercise creates implementation and acceptance files only in a disposable Git repository through registered tasks, with a bounded subprocess timeout. It does not target DW source, project memory, production data, credentials, or external repositories.
 - Execution status: NOT RUN by design. The user requested adding the assessment, not running it; optional capability/algorithm assessments remain gated by explicit `uji` authorization. No claim of Elite-level capability or passing results is made.
+
+
+## Unified Brain control-plane completion stream (2026-12-22)
+- Owner explicitly authorized an integrated remediation of the Unified Brain audit findings. Work is performed externally on `feat/unified-brain-complete-control-plane`; DW worker self-modification remains prohibited.
+- Added a fail-closed authority policy for canonical DW identity, external-target isolation, zero-budget enforcement, high/critical risk denial, secret denial, and separately disabled merge/deployment/paid-resource operations.
+- Added an objective engine with duplicate/unknown dependency rejection, cycle detection, deterministic readiness, explicit activation, and evidence-backed acceptance.
+- Added a specialist orchestrator that requires both declared capability metadata and an explicitly bound trusted handler; every invocation passes through policy and records a bounded outcome in the Brain journal.
+- Reworked UnifiedBrain to expose objective selection, lifecycle, capability invocation, last observation/decision, consistent status mapping, and fail-closed error recording while retaining Runtime specialists as the implementation adapters.
+- Added focused regression coverage for policy denial, objective dependency lifecycle, adapter binding/invocation, and Brain audit journaling.
+- This is a bounded control-plane integration, not permission to enable unattended worker execution. Full workflow lifecycle, durable checkpoint restore, cross-process session recovery, resource telemetry, and end-to-end external-target lifecycle remain separate proof obligations until implemented and validated.
+- Validation: pending CI on the PR head. No capability benchmark, algorithm assessment, merge, deployment, paid resource, credential access, or production data mutation was performed.
