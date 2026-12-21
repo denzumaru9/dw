@@ -17,8 +17,11 @@ import math
 
 
 def shortest_path(graph, start, goal):
-    if start not in graph or goal not in graph:
-        raise ValueError("start and goal must exist in graph")
+    nodes = set(graph)
+    for edges in graph.values():
+        nodes.update(neighbor for neighbor, _ in edges)
+    if start not in graph or goal not in nodes:
+        raise ValueError("start must exist and goal must be reachable as a graph node")
     distances = {start: 0}
     previous = {}
     queue = [(0, start)]
