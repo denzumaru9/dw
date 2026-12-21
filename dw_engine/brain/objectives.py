@@ -68,6 +68,12 @@ class ObjectiveEngine:
         for key in sorted(self._records):
             visit(key)
 
+    def get(self, objective_id: str) -> ObjectiveRecord:
+        try:
+            return self._records[objective_id]
+        except KeyError as exc:
+            raise KeyError(f"Unknown objective: {objective_id}") from exc
+
     def ready(self) -> tuple[ObjectiveRecord, ...]:
         return tuple(self._records[key] for key in sorted(self._records)
                      if self._records[key].state in {ObjectiveState.PENDING, ObjectiveState.READY}
