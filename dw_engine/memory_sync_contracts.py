@@ -17,10 +17,10 @@ MAX_PAYLOAD_BYTES = 16_384
 MAX_FIELD_LENGTH = 4_096
 
 _EVENT_FIELDS = {
-    "engineering_task": {"task_id", "status", "summary", "phase"},
-    "validation_result": {"task_id", "passed", "check_name", "summary"},
-    "phase_acceptance": {"phase", "status", "summary"},
-    "decision": {"decision_id", "summary"},
+    "engineering_task": {"task_id", "status", "phase"},
+    "validation_result": {"task_id", "passed", "check_id"},
+    "phase_acceptance": {"phase", "status"},
+    "decision": {"decision_id"},
 }
 _FORBIDDEN_KEY = re.compile(
     r"(secret|token|password|credential|private.?key|api.?key|authorization|"
@@ -72,6 +72,25 @@ def _validate_payload(event_type: str, payload: Any) -> dict[str, Any]:
             clean[key] = value
             continue
         raise SyncContractError("Payload values must be scalar metadata.")
+    if event_type in {"engineering_task", "validation_result"}:
+        task_id = clean.get("task_id")
+        if not isinstance(task_id, str) or not re.fullmatch(r"task-[a-z0-9-]{1,64}", task_id):
+            raise SyncContractError("Task ID must be a bounded opaque identifier.")
+    if event_type == "engineering_task" and clean.get("status") not in {"planned", "completed", "blocked", "merged"}:
+        raise SyncContractError("Engineering task status is invalid.")
+    if event_type == "validation_result":
+        if not isinstance(clean.get("passed"), bool):
+            raise SyncContractError("Validation result must contain a boolean outcome.")
+        if not isinstance(clean.get("check_id"), str) or not re.fullmatch(r"check-[a-z0-9-]{1,48}", clean["check_id"]):
+            raise SyncContractError("Validation check ID is invalid.")
+    if event_type == "phase_acceptance":
+        if isinstance(clean.get("phase"), bool) or not isinstance(clean.get("phase"), int) or not 0 <= clean["phase"] <= 30:
+            raise SyncContractError("Phase number is invalid.")
+        if clean.get("status") not in {"accepted", "rejected", "pending"}:
+            raise SyncContractError("Phase acceptance status is invalid.")
+    if event_type == "decision":
+        if not isinstance(clean.get("decision_id"), str) or not re.fullmatch(r"decision-[a-z0-9-]{1,48}", clean["decision_id"]):
+            raise SyncContractError("Decision ID is invalid.")
     encoded = canonical_json(clean).encode("utf-8")
     if len(encoded) > MAX_PAYLOAD_BYTES:
         raise SyncContractError("Payload exceeds the hosted synchronization size limit.")
