@@ -130,6 +130,35 @@ class MemorySyncOrchestrationTests(unittest.TestCase):
         self.assertEqual([], client.uploaded_batches)
         self.assertEqual({"pending": 2, "uploaded": 0}, self.outbox.status())
 
+    def test_run_once_surfaces_cross_installation_conflicts(self):
+        left = create_event_envelope(
+            event_id="00000000-0000-4000-8000-000000000056",
+            installation_id="install-left",
+            local_sequence=1,
+            event_type="engineering_task",
+            payload={"task_id": "task-shared", "status": "completed"},
+        )
+        right = create_event_envelope(
+            event_id="00000000-0000-4000-8000-000000000057",
+            installation_id="install-right",
+            local_sequence=1,
+            event_type="engineering_task",
+            payload={"task_id": "task-shared", "status": "blocked"},
+        )
+        client = FakeSyncClient(pages=[{
+            "events": [
+                {"server_sequence": 4, "envelope": left},
+                {"server_sequence": 5, "envelope": right},
+            ],
+            "next_cursor": 5,
+            "has_more": False,
+        }])
+        result = MemorySync(self.outbox, client, installation_id="install-01").run_once()
+        self.assertEqual(2, result["downloaded"])
+        self.assertEqual(1, len(result["conflicts"]))
+        self.assertEqual("engineering_task", result["conflicts"][0]["entity_type"])
+        self.assertEqual("task-shared", result["conflicts"][0]["entity_id"])
+
     def test_unknown_schema_quarantine_stops_cursor_before_unreadable_event(self):
         before = create_event_envelope(
             event_id="00000000-0000-4000-8000-000000000053",
