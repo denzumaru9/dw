@@ -26,6 +26,19 @@ class MemoryEventMerger:
         self.memory = memory
         with closing(self.memory._connect()) as db:
             db.execute(
+                """CREATE TABLE IF NOT EXISTS sync_conflicts (
+                    conflict_id TEXT PRIMARY KEY,
+                    entity_type TEXT NOT NULL,
+                    entity_id TEXT NOT NULL,
+                    field TEXT NOT NULL,
+                    values_json TEXT NOT NULL,
+                    event_ids_json TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN ('open','resolved')),
+                    first_seen REAL NOT NULL,
+                    last_seen REAL NOT NULL
+                )"""
+            )
+            db.execute(
                 """CREATE TABLE IF NOT EXISTS sync_quarantine (
                     quarantine_id TEXT PRIMARY KEY,
                     event_id TEXT NOT NULL,
@@ -197,21 +210,6 @@ class MemoryEventMerger:
                 "digest": digest,
             })
 
-        with closing(self.memory._connect()) as db:
-            db.execute("BEGIN IMMEDIATE")
-            self._verify_journal(db)
-            for item in quarantined:
-                db.execute(
-                    """INSERT OR IGNORE INTO sync_quarantine(
-                        quarantine_id,event_id,schema_version,payload_digest,server_sequence,reason,received_at
-                    ) VALUES(?,?,?,?,?,?,?)""",
-                    (
-                        item["quarantine_id"], item["event_id"], item["schema_version"],
-                        item["payload_digest"], item["server_sequence"], item["reason"], time.time(),
-                    ),
-                )
-            db.commit()
-
         valid.sort(key=lambda item: (
             item["installation_id"], item["local_sequence"],
             item["server_sequence"], item["event_id"],
@@ -263,6 +261,36 @@ class MemoryEventMerger:
 
         conflicts.sort(key=lambda item: (item["entity_type"], item["entity_id"], item["field"]))
         quarantined.sort(key=lambda item: (item["event_id"], item["reason"], item["payload_digest"]))
+        with closing(self.memory._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            self._verify_journal(db)
+            for item in quarantined:
+                db.execute(
+                    """INSERT OR IGNORE INTO sync_quarantine(
+                        quarantine_id,event_id,schema_version,payload_digest,server_sequence,reason,received_at
+                    ) VALUES(?,?,?,?,?,?,?)""",
+                    (
+                        item["quarantine_id"], item["event_id"], item["schema_version"],
+                        item["payload_digest"], item["server_sequence"], item["reason"], time.time(),
+                    ),
+                )
+            for conflict in conflicts:
+                conflict_id = hashlib.sha256(canonical_json(conflict).encode("utf-8")).hexdigest()
+                now = time.time()
+                db.execute(
+                    """INSERT INTO sync_conflicts(
+                        conflict_id,entity_type,entity_id,field,values_json,event_ids_json,
+                        status,first_seen,last_seen
+                    ) VALUES(?,?,?,?,?,?,'open',?,?)
+                    ON CONFLICT(conflict_id) DO UPDATE SET last_seen=excluded.last_seen""",
+                    (
+                        conflict_id, conflict["entity_type"], conflict["entity_id"],
+                        conflict["field"], canonical_json(conflict["values"]),
+                        canonical_json(conflict["event_ids"]), now, now,
+                    ),
+                )
+            db.commit()
+
         return {
             "events": [
                 {key: event[key] for key in (
@@ -278,6 +306,32 @@ class MemoryEventMerger:
             "duplicates": duplicates,
             "quarantined": quarantined,
         }
+
+
+    def conflict_records(self, *, limit: int = 100) -> list[dict[str, Any]]:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise ValueError("Conflict limit must be between 1 and 500.")
+        with closing(self.memory._connect()) as db:
+            rows = db.execute(
+                """SELECT conflict_id,entity_type,entity_id,field,values_json,event_ids_json,
+                          status,first_seen,last_seen
+                   FROM sync_conflicts ORDER BY first_seen,conflict_id LIMIT ?""",
+                (limit,),
+            ).fetchall()
+        return [
+            {
+                "conflict_id": row[0],
+                "entity_type": row[1],
+                "entity_id": row[2],
+                "field": row[3],
+                "values": json.loads(row[4]),
+                "event_ids": json.loads(row[5]),
+                "status": row[6],
+                "first_seen": row[7],
+                "last_seen": row[8],
+            }
+            for row in rows
+        ]
 
     def quarantine_records(self, *, limit: int = 100) -> list[dict[str, Any]]:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
