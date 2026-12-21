@@ -63,3 +63,12 @@ DW has a canonical, versioned identity and operating charter distinct from ENCEP
 
 See [Standalone Architecture](docs/LOCAL_CODING_ARCHITECTURE.md), [DW Roadmap](ROADMAP.txt), and [WORK_LOG.md](WORK_LOG.md). The roadmap intentionally remains empty pending owner acceptance of a new plan.
 
+
+
+## Owner-controlled self-modification boundary
+
+DW may inspect and diagnose its own repository, but its generation and execution paths reject writes to DW's own implementation, security policy, CI, tests, documentation, identity, and runtime-state paths. Only an external owner-authorized engineering process may maintain DW itself.
+
+## Memory privacy boundary
+
+SQLite engineering-memory snapshots are not stored in public repository branches or workflow artifacts. The GitHub snapshot adapter now fails closed unless the repository visibility is private. Until a private persistence backend is configured, workflow memory is ephemeral to the runner. Existing public Git history may still contain older snapshots and requires repository privacy/history cleanup by an owner.

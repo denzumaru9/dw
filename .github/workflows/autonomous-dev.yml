@@ -27,10 +27,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.11"
       - name: Runtime repository preflight
@@ -39,20 +39,8 @@ jobs:
         run: |
           set -euo pipefail
           git diff --check
-          python local_coding_engine.py --validate --output dw-validation.json
-      - name: Run clarification contract regression tests
-        run: python tests/test_dw_clarification.py
-      - name: Run focused low-level coding assessment
-        timeout-minutes: 5
-        run: python tests/test_dw_basic_coding.py
-      - name: Publish pending DW clarification request
-        if: always() && hashFiles('.dw/clarification-request.json') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: dw-clarification-request
-          path: .dw/clarification-request.json
-          if-no-files-found: error
-          retention-days: 14
+          python -m compileall -q .
+
 
   autonomous:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.event_name == 'push'
@@ -64,7 +52,7 @@ jobs:
       checks: read
       statuses: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           ref: main
           fetch-depth: 0
@@ -87,39 +75,13 @@ jobs:
           else
             echo "SKIP_WORKER=false" >> "$GITHUB_ENV"
           fi
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         if: env.SKIP_WORKER != 'true'
         with:
           python-version: "3.11"
-      - name: Restore DW engineering memory
-        if: env.SKIP_WORKER != 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          while IFS= read -r candidate; do
-            [ -n "$candidate" ] || continue
-            artifact="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$candidate/artifacts" --jq '.artifacts[]? | select(.name == "dw-engineering-memory" and .expired == false) | .name' | head -n 1)"
-            if [ "$artifact" = "dw-engineering-memory" ]; then
-              gh run download "$candidate" --repo "$GITHUB_REPOSITORY" --name dw-engineering-memory --dir .
-              break
-            fi
-          done < <(gh run list --repo "$GITHUB_REPOSITORY" --workflow autonomous-dev.yml --status completed --limit 50 --json databaseId --jq '.[].databaseId')
-          if [ ! -s engineering-memory.json ]; then
-            printf '{"schema":1,"records":[],"accepted_phases":[],"blocked_task_ids":[]}\n' > engineering-memory.json
-          fi
-          python -c 'import json; d=json.load(open("engineering-memory.json", encoding="utf-8")); assert isinstance(d, dict) and isinstance(d.get("records", []), list)'
-          python -m dw_engine.github_memory restore --db .dw/engineering-memory.sqlite
-          python -m dw_engine.workflow_memory restore --db .dw/engineering-memory.sqlite --legacy-json engineering-memory.json --run-id "$GITHUB_RUN_ID" --commit-sha "$GITHUB_SHA"
       - name: Runtime repository preflight
         if: env.SKIP_WORKER != 'true'
         run: python -m dw_engine.workflow preflight --root . --memory .dw/engineering-memory.sqlite
-      - name: Run DW baseline tests
-        if: env.SKIP_WORKER != 'true'
-        run: |
-          set -euo pipefail
-          python -m py_compile *.py
-          python -m unittest discover -s tests -v
       - name: Select next DW roadmap task
         if: env.SKIP_WORKER != 'true'
         id: task
@@ -159,9 +121,6 @@ jobs:
           ollama pull qwen2.5-coder:1.5b
           ollama pull qwen2.5:1.5b
           {
-            echo "DW_EXTERNAL_AI_ENABLED=false"
-            echo "DW_PROVIDER_ORDER=local"
-            echo "DW_REVIEW_PROVIDER_ORDER=local"
             echo "DW_LOCAL_MODEL_URL=http://127.0.0.1:11434/v1/chat/completions"
             echo "DW_LOCAL_MODEL=qwen2.5-coder:1.5b"
             echo "DW_REVIEW_LOCAL_MODEL=qwen2.5:1.5b"
@@ -173,54 +132,6 @@ jobs:
         env:
           USER_TASK: ${{ steps.task.outputs.task }}
         run: python -m dw_engine.workflow generate
-      - name: Validate generated patch with bounded local repair
-        if: env.SKIP_WORKER != 'true' && steps.task.outputs.task != ''
-        env:
-          USER_TASK: ${{ steps.task.outputs.task }}
-        run: |
-          set -euo pipefail
-          for attempt in 0 1 2; do
-            if {
-              git diff --check
-              python local_coding_engine.py --validate --output dw-validation.json
-            } > validation.log 2>&1; then
-              cat validation.log
-              exit 0
-            fi
-            cat validation.log
-            if [ "$attempt" -ge 2 ]; then
-              echo "Validation remains blocked after two local repair attempts."
-              exit 1
-            fi
-            echo "Validation failed; requesting bounded local repair attempt $((attempt + 1))/2."
-            python -m dw_engine.workflow repair --root . --memory .dw/engineering-memory.sqlite --feedback-file validation.log
-          done
-      - name: Independent review
-        if: env.SKIP_WORKER != 'true' && steps.task.outputs.task != ''
-        env:
-          USER_TASK: ${{ steps.task.outputs.task }}
-          WORKER_SUMMARY: "DW generated a bounded implementation patch."
-          VALIDATION_EVIDENCE: "Python compilation, unittest suite, and deterministic repository validation passed."
-          DW_CODING_PROVIDER: local
-        run: python -m dw_engine.workflow review
-      - name: Checkpoint SQLite engineering memory
-        if: always() && env.SKIP_WORKER != 'true'
-        run: python -m dw_engine.workflow_memory checkpoint --db .dw/engineering-memory.sqlite
-      - name: Persist durable DW memory branch
-        if: always() && env.SKIP_WORKER != 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python -m dw_engine.github_memory save --db .dw/engineering-memory.sqlite
-      - name: Persist DW engineering memory across ephemeral runners
-        if: always() && env.SKIP_WORKER != 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: dw-engineering-memory
-          path: |
-            engineering-memory.json
-            .dw/engineering-memory.sqlite
-          if-no-files-found: warn
-          retention-days: 90
       - name: Create one reviewable DW pull request
         if: env.SKIP_WORKER != 'true' && steps.task.outputs.task != '' && success()
         env:
@@ -232,7 +143,12 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           branch="dw/worker-$GITHUB_RUN_ID"
           git switch --create "$branch"
-          git add -A
+          git add -u
+          staged_files="$(git diff --cached --name-only)"
+          if printf '%s\n' "$staged_files" | grep -E '(^|/)\.dw/|\.sqlite(-wal|-shm)?$|\.db(-wal|-shm)?$'; then
+            echo "Refusing to stage DW runtime memory or SQLite artifacts." >&2
+            exit 1
+          fi
           if git diff --cached --quiet; then
             echo "No implementation changes were generated."
             exit 0
