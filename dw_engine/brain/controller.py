@@ -6,7 +6,7 @@ from typing import Iterable
 from ..autonomy import GateEvidence
 from ..contracts import Task
 from ..runtime import Runtime
-from .contracts import BrainDecision, BrainStatus, CapabilityDescriptor, DecisionAction, Objective
+from .contracts import BrainDecision, BrainStatus, CapabilityDescriptor, DecisionAction, EvidenceRecord, Objective
 from .governance import AuthorityPolicy
 from .objectives import ObjectiveEngine
 from .orchestration import CapabilityOrchestrator, CapabilityResult
@@ -151,10 +151,10 @@ class UnifiedBrain:
         self.runtime.memory.append("unified_brain_objective_activated", {"objective_id": objective_id})
         self.status = BrainStatus.READY
 
-    def accept_objective(self, objective_id: str, evidence: Iterable[str]) -> None:
+    def accept_objective(self, objective_id: str, evidence: Iterable[EvidenceRecord]) -> None:
         record = self.objectives.accept(objective_id, evidence)
         self.runtime.memory.append("unified_brain_objective_accepted", {
-            "objective_id": objective_id, "evidence": list(record.evidence),
+            "objective_id": objective_id, "evidence": [item.__dict__ for item in record.evidence],
         })
         self.status = BrainStatus.READY
 
