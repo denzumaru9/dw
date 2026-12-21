@@ -9,6 +9,7 @@ export interface GatewaySignatureInput {
   nonce: string;
   bodyDigest: string;
   installationId: string;
+  keyId: string;
   secret: string;
 }
 
@@ -20,6 +21,7 @@ export function canonicalGatewayRequest(input: Omit<GatewaySignatureInput, "secr
     input.nonce,
     input.bodyDigest,
     input.installationId,
+    input.keyId,
   ].join("\n");
 }
 
