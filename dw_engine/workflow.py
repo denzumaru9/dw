@@ -45,12 +45,15 @@ def _run_local_generator_adapter(runtime:Runtime,task:str|None=None)->None:
     subprocess.run([sys.executable,str(script)],cwd=runtime.config.repository,env=env,check=True)
 
 def preflight(root:Path,memory_path:Path)->dict:
-    runtime=_runtime(root,memory_path); discovered=runtime.discover(); verified=runtime.memory.verify()
+    runtime=_runtime(root,memory_path)
+    observation=runtime.brain.observe()
+    reconciled=runtime.brain.reconcile()
     return {"status":"ready","identity_id":runtime.identity["id"],"identity_name":runtime.identity["name"],
-            "identity_fingerprint":runtime.identity_fingerprint,"inventory_files":len(discovered["inventory"].files),
-            "graph_nodes":len(discovered["graph"]["nodes"]),"graph_edges":len(discovered["graph"]["edges"]),
-            "graph_truncated":discovered["graph"]["truncated"],"toolchains":discovered["toolchains"],
-            "memory_events":verified}
+            "identity_fingerprint":runtime.identity_fingerprint,"inventory_files":observation["inventory_files"],
+            "graph_nodes":observation["graph_nodes"],"graph_edges":observation["graph_edges"],
+            "graph_truncated":observation["graph_truncated"],"toolchains":observation["toolchains"],
+            "memory_events":runtime.memory.verify(),"brain_status":runtime.brain.status.value,
+            "brain_state":reconciled}
 
 def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
     from roadmap_dispatcher import select_next_task,load_json,write_github_output
