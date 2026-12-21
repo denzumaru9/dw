@@ -3,19 +3,35 @@ from __future__ import annotations
 import argparse,json,subprocess,os,sys
 from pathlib import Path
 from .runtime import Runtime,RuntimeConfig
+from .runner import resolve_memory_path
 
-def _runtime(root:Path,memory:Path)->Runtime:
+_SAFE_WORKER_ENV = {
+    "PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "WINDIR", "TMP", "TEMP",
+    "LANG", "LC_ALL", "PYTHONIOENCODING", "DW_LOCAL_MODEL_URL", "DW_LOCAL_MODEL",
+    "DW_REVIEW_LOCAL_MODEL", "DW_LOCAL_TIMEOUT_SECONDS", "DW_MAX_OUTPUT_TOKENS",
+    "DW_LOCAL_CONTEXT_CHARS", "DW_LOCAL_FEEDBACK_CHARS", "DW_CODING_PROVIDER",
+    "DW_LOCAL_MODEL_KEEP_ALIVE", "DW_LOCAL_NUM_CTX", "DW_LOCAL_NUM_PREDICT",
+}
+
+def _worker_environment() -> dict:
+    """Pass only runtime/model configuration; never inherit GitHub or cloud credentials."""
+    return {key: value for key, value in os.environ.items() if key in _SAFE_WORKER_ENV}
+
+def _runtime(root:Path,memory:Path|None)->Runtime:
     repository=root.resolve(strict=True)
-    memory_path=memory if memory.is_absolute() else repository/memory
-    return Runtime(RuntimeConfig(repository,memory_path.resolve()))
+    memory_path=resolve_memory_path(repository,memory)
+    return Runtime(RuntimeConfig(repository,memory_path))
 
-def _run_local_generator_adapter(runtime:Runtime)->None:
+def _run_local_generator_adapter(runtime:Runtime,task:str|None=None)->None:
     """Run trusted DW generator code against the explicitly selected target checkout."""
     engine_root=Path(__file__).resolve().parents[1]
     script=engine_root/"gemini_runner.py"
     if not script.is_file() or script.is_symlink():
         raise RuntimeError("Trusted DW generator entry point is missing or unsafe.")
-    env=os.environ.copy()
+    env=_worker_environment()
+    if task is not None: env["USER_TASK"]=task
+    elif os.getenv("USER_TASK"): env["USER_TASK"]=os.environ["USER_TASK"][:4000]
+    if os.getenv("VALIDATION_FEEDBACK"): env["VALIDATION_FEEDBACK"]=os.environ["VALIDATION_FEEDBACK"][:16000]
     env["DW_RUNTIME_MEMORY_CONTEXT"]=runtime.memory.learning_context()
     env["DW_LEGACY_MEMORY_PATH"]=str(runtime.config.memory_path.parent/"engineering-memory.json")
     env["DW_STATE_DIR"]=str(runtime.config.memory_path.parent)
@@ -41,20 +57,18 @@ def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
     if github_output: write_github_output(github_output,result)
     return result
 
-def generate(root:Path,memory_path:Path)->dict:
+def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None)->dict:
     from .execution import is_dw_repository,is_repository_root
     root=root.resolve(strict=True)
     if not is_repository_root(root):
         raise RuntimeError("The selected target must be the root of an existing Git repository; nested paths and non-repository directories are denied.")
     if is_dw_repository(root):
         raise RuntimeError("Refusing to generate patches inside DW own repository. Select an external target with --root; self-modification is disabled.")
-    memory_candidate=memory_path if memory_path.is_absolute() else root/memory_path
-    memory_candidate=memory_candidate.resolve()
-    if root==memory_candidate or root in memory_candidate.parents:
-        raise RuntimeError("DW memory must be stored outside the target checkout; pass an absolute --memory path outside --root.")
-    runtime=_runtime(root,memory_candidate)
-    runtime.memory.append("workflow_generation_started",{"task":os.getenv("USER_TASK","")[:500]})
-    _run_local_generator_adapter(runtime)
+    runtime=_runtime(root,memory_path)
+    active_task=(task if task is not None else os.getenv("USER_TASK",""))[:4000]
+    if not active_task.strip(): raise RuntimeError("A non-empty USER_TASK or --task is required for generation.")
+    runtime.memory.append("workflow_generation_started",{"task":active_task[:500]})
+    _run_local_generator_adapter(runtime,active_task)
     changed=subprocess.run(["git","ls-files","--modified","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
     if not changed: raise RuntimeError("Coder completed without tracked or untracked file changes.")
     untracked=subprocess.run(["git","ls-files","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
@@ -63,8 +77,8 @@ def generate(root:Path,memory_path:Path)->dict:
     from .contracts import ReviewResult
     pipeline=EngineeringPipeline(root,runtime.memory)
 
-    def independent_review(paths):
-        review_result=review(root,memory_path)
+    def independent_review(paths,validation=None,quality=None,diff_sha256=None):
+        review_result=review(root,memory_path,task=active_task,validation_evidence={"validation":validation or {},"quality":quality or {},"diff_sha256":diff_sha256})
         report_path=runtime.config.memory_path.parent/"review-report.json"
         report=json.loads(report_path.read_text(encoding="utf-8")) if report_path.is_file() and not report_path.is_symlink() else {}
         findings=tuple(
@@ -118,7 +132,7 @@ def repair(root:Path,memory_path:Path,feedback_file:Path)->dict:
     return {**result,"recovery":"unified_engineering_pipeline"}
 
 
-def review(root:Path,memory_path:Path)->dict:
+def review(root:Path,memory_path:Path|None=None,*,task:str="",validation_evidence:dict|None=None)->dict:
     """Review the actual working-tree diff with evidence derived from repository artifacts."""
     import hashlib
     root=root.resolve(strict=True)
@@ -136,8 +150,11 @@ def review(root:Path,memory_path:Path)->dict:
         "validation_log_sha256":hashlib.sha256(validation_text.encode("utf-8")).hexdigest() if validation_text else None,
         "validation_log_present":bool(validation_text),
         "validation_log_excerpt":validation_text[-8000:],
+        "head_commit_sha":subprocess.run(["git","rev-parse","HEAD"],cwd=root,capture_output=True,text=True,check=True).stdout.strip(),
+        "pipeline_validation":validation_evidence or {},
     }
-    review_env=os.environ.copy()
+    review_env=_worker_environment()
+    review_env["USER_TASK"]=task[:4000] if task else os.getenv("USER_TASK","")[:4000]
     review_env["WORKER_SUMMARY"]="DW review of actual changed paths: "+", ".join(sorted(set(changed)))
     review_env["VALIDATION_EVIDENCE"]=json.dumps(evidence,sort_keys=True,ensure_ascii=False)
     review_env["DW_REVIEW_REPORT_PATH"]=str(runtime.config.memory_path.parent/"review-report.json")
@@ -161,17 +178,22 @@ def review(root:Path,memory_path:Path)->dict:
 
 def main(argv=None):
     parser=argparse.ArgumentParser(prog="dw-workflow")
-    parser.add_argument("command",choices=["preflight","dispatch","generate","repair","review"])
+    parser.add_argument("command",choices=["preflight","dispatch","generate","repair","review","run"])
     parser.add_argument("--root",type=Path,default=Path.cwd())
-    parser.add_argument("--memory",type=Path,default=Path(".dw/engineering-memory.sqlite"))
+    parser.add_argument("--memory",type=Path,default=None)
+    parser.add_argument("--task",default="")
     parser.add_argument("--github-output",default="")
     parser.add_argument("--feedback-file",type=Path,default=Path("validation.log"))
     args=parser.parse_args(argv)
     if args.command=="preflight": result=preflight(args.root,args.memory)
     elif args.command=="dispatch": result=dispatch(args.root,args.memory,args.github_output)
-    elif args.command=="generate": result=generate(args.root,args.memory)
+    elif args.command=="generate": result=generate(args.root,args.memory,task=args.task or None)
     elif args.command=="repair": result=repair(args.root,args.memory,args.feedback_file)
-    else: result=review(args.root,args.memory)
+    elif args.command=="run":
+        from .runner import run_external
+        if not args.task.strip(): parser.error("run requires --task")
+        result=run_external(args.root,args.task,args.memory)
+    else: result=review(args.root,args.memory,task=args.task)
     print(json.dumps(result,sort_keys=True,ensure_ascii=False))
     return 0
 if __name__=="__main__": raise SystemExit(main())
