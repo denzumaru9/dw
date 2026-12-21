@@ -10,7 +10,9 @@ class WorkflowRuntimeTests(unittest.TestCase):
             self.assertEqual(result["status"],"ready")
             self.assertEqual(result["identity_id"],"dw")
             self.assertGreaterEqual(result["graph_nodes"],2)
-            self.assertEqual(result["memory_events"],2)
+            self.assertEqual(result["memory_events"],4)
+            self.assertEqual(result["brain_status"],"ready")
+            self.assertIn("unresolved_tasks",result["brain_state"])
     def test_dispatch_records_intentionally_empty_roadmap(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)
