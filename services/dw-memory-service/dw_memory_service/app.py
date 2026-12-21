@@ -115,9 +115,15 @@ async def request_limits(request: Request, call_next):
     if request.method == "POST":
         if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
             return _json({"error": "invalid_content_type"}, 415, request_id)
-        body = await request.body()
-        if len(body) > MAX_REQUEST_BYTES:
-            return _json({"error": "request_too_large"}, 413, request_id)
+        body_buffer = bytearray()
+        async for chunk in request.stream():
+            if len(body_buffer) + len(chunk) > MAX_REQUEST_BYTES:
+                return _json({"error": "request_too_large"}, 413, request_id)
+            body_buffer.extend(chunk)
+        body = bytes(body_buffer)
+        if raw_length is not None and int(raw_length) != len(body):
+            return _json({"error": "invalid_content_length"}, 400, request_id)
+        request._body = body
     response = await call_next(request)
     response.headers.setdefault("cache-control", "no-store")
     response.headers.setdefault("x-content-type-options", "nosniff")

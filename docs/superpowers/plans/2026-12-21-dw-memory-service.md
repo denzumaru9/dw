@@ -79,7 +79,7 @@ The Worker sends `X-DW-Installation-ID`, `X-DW-Gateway-Key-ID`, `X-DW-Gateway-Ti
 - [x] Serialize per-installation sequence allocation and update upload cursors in the same transaction as event persistence.
 - [x] Encrypt payloads before persistence and decrypt only for the authenticated owner during download.
 - [x] Add owner-scoped pagination, sync-state reads, and server-side event-chain verification.
-- [ ] Verify service integration and event API tests in CI.
+- [x] Verify service integration and event API tests in the PostgreSQL 16 CI workflow (27 tests passed).
 
 ### Task 3: Implement idempotent event ingestion and download
 
