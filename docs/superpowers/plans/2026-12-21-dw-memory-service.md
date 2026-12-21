@@ -1,0 +1,108 @@
+# DW Memory Service and PostgreSQL Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Build a DW-only Railway API and PostgreSQL schema for encrypted, append-only engineering-memory events, snapshots, cursors, and integrity checkpoints.
+
+**Architecture:** A dedicated Railway service owns the memory API and is the only application allowed to connect to a separate DW PostgreSQL instance. The API verifies gateway HMAC requests, enforces installation isolation and idempotency, and performs event/cursor changes transactionally.
+
+**Tech Stack:** Python aligned with DW's existing runtime where practical, PostgreSQL, SQL migrations, HTTPS API, HMAC-SHA-256, AES-256-GCM, Railway service variables.
+
+**Spec:** `docs/DW_HOSTED_MEMORY_ARCHITECTURE.md`
+
+## Global Constraints
+
+- New Railway project: `DW-memory` (or a DW-only unique name).
+- Service: `dw-memory-service`; database: `dw-memory-postgres`.
+- Do not create these resources inside `ENCEP-staging`.
+- PostgreSQL must remain private and reachable only from the API service.
+- API ingress is HTTPS and accepts only signed gateway requests.
+- Never store plaintext memory payloads or secrets in logs, repository files, fixtures, or errors.
+- Do not provision paid resources, deploy, upgrade, or activate public ingress without separate explicit owner approval.
+- Do not add Redis initially.
+- No API operation may modify DW source code or security policy.
+
+## Review Focus
+
+- Duplicate event IDs with identical content are idempotent; changed content under the same ID is rejected.
+- A transaction failure never advances sync cursors without persisting the corresponding events.
+- Cross-installation access is rejected even if an event ID is guessed.
+- Encryption key rotation preserves access to historical ciphertext without exposing keys.
+- Concurrent uploads cannot allocate duplicate server sequence values or lose events.
+
+---
+
+### Task 1: Define schema migrations and database contracts
+
+**Files:**
+- Create: `services/dw-memory-service/migrations/001_initial.sql`
+- Create: `services/dw-memory-service/src/db.py`
+- Create: `services/dw-memory-service/tests/test_schema.py`
+
+- [ ] Write failing tests for required tables, uniqueness, foreign keys, and append-only event constraints.
+- [ ] Run tests and verify expected failures.
+- [ ] Implement migration for installation registry, events, snapshots, sync cursors, integrity checkpoints, and metadata-only security audit.
+- [ ] Add least-privilege role/setup instructions; no superuser at runtime.
+- [ ] Verify schema tests pass against an isolated local PostgreSQL test database.
+
+### Task 2: Implement gateway authentication and encryption
+
+**Files:**
+- Create: `services/dw-memory-service/src/auth.py`
+- Create: `services/dw-memory-service/src/crypto.py`
+- Test: `services/dw-memory-service/tests/test_auth.py`
+- Test: `services/dw-memory-service/tests/test_crypto.py`
+
+- [ ] Test HMAC verification, timestamp tolerance, nonce replay, key ID rotation, and revocation.
+- [ ] Test AES-GCM round-trip, tampered ciphertext, invalid nonce, and unknown key ID.
+- [ ] Implement constant-time signature verification and authenticated encryption.
+- [ ] Keep installation keys, gateway key, and data-encryption keys logically separate.
+- [ ] Verify tests pass.
+
+### Task 3: Implement idempotent event ingestion and download
+
+**Files:**
+- Create: `services/dw-memory-service/src/events.py`
+- Create: `services/dw-memory-service/src/routes.py`
+- Test: `services/dw-memory-service/tests/test_events.py`
+
+- [ ] Test event ID idempotency, same-ID/different-digest conflict, sequence uniqueness, bounded batch size, and cross-installation denial.
+- [ ] Test rollback on mid-batch database error and cursor atomicity.
+- [ ] Implement transactionally bounded append and paginated fetch.
+- [ ] Verify tests pass.
+
+### Task 4: Implement snapshots, integrity, and retention contracts
+
+**Files:**
+- Create: `services/dw-memory-service/src/snapshots.py`
+- Create: `services/dw-memory-service/src/integrity.py`
+- Test: `services/dw-memory-service/tests/test_snapshots.py`
+- Test: `services/dw-memory-service/tests/test_integrity.py`
+
+- [ ] Test compare-and-swap snapshot promotion and event-chain verification.
+- [ ] Test corrupt/truncated chain detection and fail-closed restore.
+- [ ] Implement checkpoint verification and explicit tombstone-based deletion semantics.
+- [ ] Document backup encryption, retention, and restore procedure.
+- [ ] Verify tests pass.
+
+### Task 5: Add health, limits, and operational packaging
+
+**Files:**
+- Create: `services/dw-memory-service/src/app.py`
+- Create: `services/dw-memory-service/Dockerfile`
+- Create: `services/dw-memory-service/railway.toml` (only if required by chosen deployment configuration)
+- Create: `services/dw-memory-service/README.md`
+
+- [ ] Test liveness/readiness without exposing DB URLs, credentials, or memory.
+- [ ] Add request/body/page limits, rate-limit integration hooks, DB statement timeouts, and safe error handling.
+- [ ] Document Railway internal DB connectivity and environment variable names without values.
+- [ ] Verify local service tests and container build.
+- [ ] Stop before provisioning PostgreSQL, creating Railway service, setting production secrets, or deploying; separate owner approval is required.
+
+## Global completion gate
+
+- Database schema, API, idempotency, encryption, and integrity tests pass.
+- Independent review finds no public database ingress or secret leakage.
+- Database is isolated from every ENCEP resource.
+- No production infrastructure is provisioned or deployed without separate explicit owner approval.
+- DW self-modification and repository-write capabilities are absent.
