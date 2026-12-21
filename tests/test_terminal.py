@@ -75,6 +75,14 @@ class TerminalTests(unittest.TestCase):
         self.assertEqual(status, "401 Unauthorized")
         self.assertEqual(payload["error"], "unauthorized")
 
+    def test_owner_api_rate_limit_blocks_repeated_requests(self):
+        for _ in range(60):
+            status, _ = self.request("GET", "/v1/terminal/history")
+            self.assertEqual(status, "401 Unauthorized")
+        status, payload = self.request("GET", "/v1/terminal/history")
+        self.assertEqual(status, "429 Too Many Requests")
+        self.assertEqual(payload["error"], "rate_limited")
+
     def test_owner_message_is_processed_and_reply_is_pollable(self):
         status, payload = self.request(
             "POST", "/v1/terminal/messages", token=self.token,
