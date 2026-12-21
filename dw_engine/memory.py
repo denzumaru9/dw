@@ -9,7 +9,16 @@ class EngineeringMemory:
         if self.path.is_symlink(): raise MemoryIntegrityError("Memory database cannot be a symbolic link.")
         with self._connect() as db: db.execute("CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT,ts REAL NOT NULL,kind TEXT NOT NULL,payload TEXT NOT NULL,previous_hash TEXT NOT NULL,event_hash TEXT NOT NULL UNIQUE)")
     def _connect(self):
-        db=sqlite3.connect(self.path,timeout=30); db.execute("PRAGMA journal_mode=WAL"); db.execute("PRAGMA synchronous=FULL");\n        try:\n            os.chmod(self.path,0o600)\n            for suffix in ("-wal","-shm"):\n                sidecar=Path(str(self.path)+suffix)\n                if sidecar.exists() and not sidecar.is_symlink(): os.chmod(sidecar,0o600)\n        except OSError: db.close(); raise\n        return db
+        db=sqlite3.connect(self.path,timeout=30); db.execute("PRAGMA journal_mode=WAL"); db.execute("PRAGMA synchronous=FULL")
+        try:
+            os.chmod(self.path,0o600)
+            for suffix in ("-wal","-shm"):
+                sidecar=Path(str(self.path)+suffix)
+                if sidecar.exists() and not sidecar.is_symlink(): os.chmod(sidecar,0o600)
+        except OSError:
+            db.close()
+            raise
+        return db
     def append(self,kind:str,payload:dict)->str:
         if not kind or not isinstance(payload,dict): raise ValueError("Event requires kind and object payload.")
         with self._connect() as db:
