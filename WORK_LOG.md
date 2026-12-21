@@ -329,3 +329,7 @@
 
 
 - Replaced free-form objective acceptance strings with structured evidence records containing criterion, source, SHA-256 digest, verifier label and pass state. Checkpoint restoration revalidates evidence structure, acceptance-criterion coverage, and dependency acceptance. This is provenance metadata, not cryptographic proof of verifier identity.
+
+
+- Connected UnifiedBrain to the Runtime composition root through a lazy `runtime.brain` property. Workflow preflight now observes/reconciles via Brain, and the existing explicit-target generation entrypoint consults Brain's external-target policy before execution.
+- Bound trusted deterministic Runtime specialists behind the registry/orchestrator for repository discovery, dependency planning, quality assessment, bounded recovery, memory verification/evidence, and gated lifecycle transitions. Model generation, patch writing, GitHub writes, merge, and deployment remain outside the Brain handler registry.
