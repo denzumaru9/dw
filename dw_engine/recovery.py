@@ -43,7 +43,7 @@ def classify_recovery(*, failure_kind: str, attempts: int, risk: str,
             False, False,
         )
     if kind in _MECHANICAL or validation_failed:
-        if attempts >= 2:
+        if attempts >= 1:
             return RecoveryDecision(
                 "blocked_with_diagnostics",
                 "Bounded mechanical repair budget exhausted; preserve exact evidence and continue independent work.",
