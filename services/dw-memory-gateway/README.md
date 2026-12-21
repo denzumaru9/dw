@@ -51,7 +51,7 @@ The Worker signs the newline-separated canonical fields below with HMAC-SHA-256:
 6. Authenticated installation ID
 7. Gateway key ID
 
-The signature and fields are sent as `X-DW-Gateway-*` headers. The Railway API must independently verify the key ID/signature, reject timestamps outside its allowed skew window, and atomically reserve each nonce in PostgreSQL with a uniqueness constraint before processing the request. This avoids adding a separate Cloudflare state store solely for replay protection. The service implementation must satisfy this contract before any live deployment.
+The signature and fields are sent as `X-DW-Gateway-*` headers, including `X-DW-Gateway-Key-ID`. The Railway API must independently verify the key ID/signature, confirm that the installation is still active in its PostgreSQL registry, reject timestamps outside its allowed skew window, and atomically reserve each nonce in PostgreSQL with a uniqueness constraint before processing the request. This avoids adding a separate Cloudflare state store solely for replay protection. The service implementation must satisfy this contract before any live deployment.
 
 ## Rotation and revocation
 
