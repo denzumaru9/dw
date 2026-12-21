@@ -152,3 +152,15 @@
 - Explicitly prohibited publishing SQLite/WAL/SHM files, memory snapshots, credentials, tokens, private keys, or user/private data in public commits or artifacts.
 - Reaffirmed that public repository visibility does not grant DW permission to modify itself.
 - No tests or capability assessments were run; this change updates policy/documentation and adapter documentation only.
+
+
+## Critical audit remediation — external target and authority boundaries (2026-12-21)
+
+- Made the entire DW checkout immutable to worker patch execution, including src/, app/, lib/, and scripts/; added a repository identity guard at the central executor.
+- Added a pre-generation guard so the generator refuses to run against DW itself before invoking a model.
+- Changed workflow generation and independent review to run trusted DW entry-point scripts as subprocesses with the explicitly selected target checkout as their working directory. Relative memory paths now resolve against that target; legacy JSON and reviewer artifacts are directed to the configured memory directory outside tracked target files.
+- Made reviewer model selection strict: the reviewer must be explicitly configured and its identifier must differ from the coder; silent coder fallback is rejected.
+- Made high/critical risk execution unconditionally fail closed. The legacy boolean parameter is retained for compatibility but cannot authorize execution.
+- Removed the hosted workflow's unpinned Ollama installer and model downloads. Hosted scheduled/manual runs now explain that generation against the DW engine checkout is disabled; local CLI execution must explicitly select an external checkout.
+- Updated architecture, repository rules, README, and public-memory policy to state the supported boundary and avoid claiming unsupported hosted external-target automation.
+- No capability tests, unit tests, integration tests, or benchmarks were run (pending uji). PR CI compilation and diff validation remain the verification gate.
