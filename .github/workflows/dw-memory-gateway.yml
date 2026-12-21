@@ -33,6 +33,8 @@ jobs:
       - name: Install gateway dependencies
         working-directory: services/dw-memory-gateway
         run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+      - name: Validate D1 schema and atomic cursor guard
+        run: python services/dw-memory-gateway/migrations/check_d1_schema.py
       - name: Type-check memory Worker
         working-directory: services/dw-memory-gateway
         run: npm run typecheck
