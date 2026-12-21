@@ -10,3 +10,12 @@ review-report.json
 recovery-report.json
 local-engine-report.json
 worker-result.json
+
+# DW runtime state and local-only evidence (never commit)
+.dw/
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.db-wal
+*.db-shm
