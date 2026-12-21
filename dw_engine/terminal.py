@@ -140,6 +140,20 @@ class TerminalMailbox:
             ).fetchall()
         return [self._as_message(row) for row in rows]
 
+    def list_history(self, *, after: int = 0, limit: int = 50) -> list[dict]:
+        """Return a bounded, chronological conversation page for the owner app."""
+        if isinstance(after, bool) or not isinstance(after, int) or after < 0:
+            raise ValueError("Cursor must be a non-negative integer.")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_PAGE:
+            raise ValueError("Page size must be 1..100.")
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT id,direction,client_message_id,body,created_at,status "
+                "FROM terminal_messages WHERE id>? ORDER BY id ASC LIMIT ?",
+                (after, limit),
+            ).fetchall()
+        return [self._as_message(row) for row in rows]
+
     def pending(self, limit: int = 25) -> list[dict]:
         if not 1 <= limit <= MAX_PAGE:
             raise ValueError("Pending limit must be 1..100.")
@@ -196,11 +210,11 @@ def create_app(mailbox: TerminalMailbox, owner_token: str):
                     raise ValueError("JSON body must be an object.")
                 item = mailbox.send_from_owner(data.get("message_id"), data.get("text"))
                 return response(start_response, "202 Accepted", {"message": item})
-            if method == "GET" and path == "/v1/terminal/inbox":
+            if method == "GET" and path == "/v1/terminal/history":
                 query = parse_qs(environ.get("QUERY_STRING", ""))
                 after = int(query.get("after", ["0"])[0])
                 limit = int(query.get("limit", ["50"])[0])
-                items = mailbox.list_messages("dw_to_owner", after=after, limit=limit)
+                items = mailbox.list_history(after=after, limit=limit)
                 return response(start_response, "200 OK", {
                     "messages": items,
                     "next_cursor": items[-1]["id"] if items else after,
@@ -264,7 +278,10 @@ class TerminalResponder:
     def process_pending(self) -> int:
         processed = 0
         for item in self.mailbox.pending():
-            reply = self.handle(item["text"])
+            try:
+                reply = self.handle(item["text"])
+            except Exception:
+                reply = "DW menerima pesan, tetapi pemrosesan internal gagal. Tidak ada tugas yang dijalankan."
             self.mailbox.send_from_dw(f"reply:{item['id']}", reply)
             self.mailbox.mark_processed(item["id"])
             processed += 1
