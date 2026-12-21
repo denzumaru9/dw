@@ -3,18 +3,18 @@ import { sha256Hex } from "./auth";
 import { bodySha256, verifyGatewaySignature } from "./signing";
 
 interface D1Meta { changes: number; last_row_id?: number; }
-interface D1Result<T = Record<string, unknown>> { success: boolean; results?: T[] | null; meta: D1Meta; }
-interface D1Statement {
+export interface D1Result<T = Record<string, unknown>> { success: boolean; results?: T[] | null; meta: D1Meta; }
+export interface D1Statement {
   bind(...values: unknown[]): D1Statement;
   first<T = Record<string, unknown>>(): Promise<T | null>;
   all<T = Record<string, unknown>>(): Promise<D1Result<T>>;
   run(): Promise<D1Result>;
 }
-interface D1Database {
+export interface D1Database {
   prepare(sql: string): D1Statement;
   batch<T = Record<string, unknown>>(statements: D1Statement[]): Promise<D1Result<T>[]>;
 }
-interface RateLimitBinding {
+export interface RateLimitBinding {
   limit(input: { key: string; delta?: number }): Promise<{ success: boolean }>;
 }
 export interface Env {
@@ -25,7 +25,7 @@ export interface Env {
 }
 interface Installation { installation_id: string; owner_id: string; status: string; token_sha256: string; }
 interface Identity { installationId: string; ownerId: string; keyId: string; }
-interface Keyring { keys: Map<string, CryptoKey>; activeKeyId: string; }
+export interface Keyring { keys: Map<string, CryptoKey>; activeKeyId: string; }
 
 const MAX_REQUEST_BYTES = 1_048_576;
 const MAX_RESPONSE_BYTES = 1_048_576;
@@ -64,7 +64,7 @@ function headers(requestId: string): Headers {
 function error(status: number, code: string, requestId: string): Response {
   return response({ error: code }, status, requestId);
 }
-function constantTimeEqual(a: string, b: string): boolean {
+export function constantTimeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let diff = 0;
   for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
@@ -105,7 +105,7 @@ async function readBody(request: Request): Promise<Uint8Array> {
 class ApiError extends Error {
   constructor(public status: number, public code: string) { super(code); }
 }
-async function resolveKeyring(env: Env): Promise<Keyring> {
+export async function resolveKeyring(env: Env): Promise<Keyring> {
   const raw = env.DW_MEMORY_ENCRYPTION_KEYS;
   const activeKeyId = env.DW_MEMORY_ENCRYPTION_ACTIVE_KEY_ID;
   if (!raw || raw.length > 16384 || !activeKeyId) throw new ApiError(503, "encryption_keyring_unavailable");
@@ -127,7 +127,7 @@ async function resolveKeyring(env: Env): Promise<Keyring> {
   if (!keys.has(activeKeyId)) throw new ApiError(503, "encryption_keyring_invalid");
   return { keys, activeKeyId };
 }
-async function encryptPayload(payload: Record<string, unknown>, aad: Record<string, unknown>, keyring: Keyring) {
+export async function encryptPayload(payload: Record<string, unknown>, aad: Record<string, unknown>, keyring: Keyring) {
   const plaintext = encoder.encode(canonicalJson(payload));
   const nonce = crypto.getRandomValues(new Uint8Array(12));
   const key = keyring.keys.get(keyring.activeKeyId);
@@ -143,7 +143,7 @@ async function encryptPayload(payload: Record<string, unknown>, aad: Record<stri
     payloadDigest: await sha256Hex(plaintext),
   };
 }
-async function decryptPayload(ciphertext: Uint8Array, nonce: Uint8Array, keyId: string,
+export async function decryptPayload(ciphertext: Uint8Array, nonce: Uint8Array, keyId: string,
   aad: Record<string, unknown>, expectedDigest: string, keyring: Keyring): Promise<Record<string, unknown>> {
   const key = keyring.keys.get(keyId);
   if (!key || nonce.byteLength !== 12 || !/^[0-9a-f]{64}$/.test(expectedDigest)) {
@@ -170,7 +170,7 @@ function aadForEvent(event: Record<string, unknown>, ownerId: string): Record<st
     schema_version: event.schema_version,
   };
 }
-async function serverEventDigest(clientDigest: string, payloadDigest: string, previousDigest: string,
+export async function serverEventDigest(clientDigest: string, payloadDigest: string, previousDigest: string,
   installationId: string, localSequence: number, eventType: string, schemaVersion: number): Promise<string> {
   return sha256Hex(encoder.encode(canonicalJson({
     client_event_digest: clientDigest,
