@@ -1,6 +1,7 @@
 """Fail-closed authority and operation policy for Unified Brain."""
 from __future__ import annotations
 from dataclasses import dataclass
+import math
 from typing import FrozenSet
 
 @dataclass(frozen=True)
@@ -18,10 +19,10 @@ class AuthorityPolicy:
     def __post_init__(self) -> None:
         if not isinstance(self.repository_id, str) or not self.repository_id.strip():
             raise ValueError("A canonical repository identity is required.")
-        if self.budget_limit < 0:
-            raise ValueError("Budget limit cannot be negative.")
-        if self.budget_limit == 0 and self.allow_paid_resources:
-            raise ValueError("Paid resources conflict with a zero budget.")
+        if not isinstance(self.budget_limit, (int, float)) or isinstance(self.budget_limit, bool) or not math.isfinite(self.budget_limit):
+            raise ValueError("Budget limit must be a finite number.")
+        if self.budget_limit != 0 or self.allow_paid_resources:
+            raise ValueError("DW project budget is fixed at zero; paid resources are prohibited.")
         if self.allow_worker_self_modification:
             raise ValueError("Worker self-modification is a non-overridable system boundary.")
         if self.allow_secret_access:
@@ -35,8 +36,10 @@ class AuthorityPolicy:
             return False, "Unknown risk level."
         if isinstance(estimated_cost, bool) or not isinstance(estimated_cost, (int, float)):
             return False, "Estimated cost must be numeric."
-        if estimated_cost < 0:
-            return False, "Estimated cost cannot be negative."
+        if not math.isfinite(estimated_cost) or estimated_cost < 0:
+            return False, "Estimated cost must be finite and non-negative."
+        if target_repository is not None and (not isinstance(target_repository, str) or not target_repository.strip()):
+            return False, "Target repository must be a non-empty identifier."
         if estimated_cost > self.budget_limit or (estimated_cost > 0 and not self.allow_paid_resources):
             return False, "Budget policy denied this operation."
         if operation in {"read_secret", "export_secret"} and not self.allow_secret_access:
