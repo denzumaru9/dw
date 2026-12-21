@@ -54,6 +54,23 @@ class MemorySyncOutbox:
                     updated_at REAL NOT NULL
                 )"""
             )
+            db.execute(
+                """CREATE TABLE IF NOT EXISTS sync_tombstone_acknowledgements (
+                    installation_id TEXT PRIMARY KEY,
+                    through_server_sequence INTEGER NOT NULL CHECK(through_server_sequence >= 1),
+                    confirmed_at REAL NOT NULL
+                )"""
+            )
+            db.execute(
+                """CREATE TABLE IF NOT EXISTS sync_tombstoned_events (
+                    installation_id TEXT NOT NULL,
+                    event_id TEXT NOT NULL,
+                    server_sequence INTEGER NOT NULL CHECK(server_sequence >= 1),
+                    tombstone_cutoff INTEGER NOT NULL CHECK(tombstone_cutoff >= server_sequence),
+                    recorded_at REAL NOT NULL,
+                    PRIMARY KEY(installation_id,event_id)
+                )"""
+            )
 
     @staticmethod
     def _append_journal(db: sqlite3.Connection, kind: str, payload: dict[str, Any]) -> None:
@@ -273,6 +290,113 @@ class MemorySyncOutbox:
             )
             db.commit()
             return True
+
+    def reconciled_tombstone_cutoff(self, installation_id: str) -> int:
+        if not isinstance(installation_id, str) or not installation_id:
+            raise ValueError("Installation ID is required.")
+        with closing(self.memory._connect()) as db:
+            row = db.execute(
+                "SELECT through_server_sequence FROM sync_tombstone_acknowledgements WHERE installation_id=?",
+                (installation_id,),
+            ).fetchone()
+        return int(row[0]) if row else 0
+
+    def reconcile_tombstone(self, installation_id: str, *, through_server_sequence: int) -> dict[str, int]:
+        """Owner-confirm a server cutoff and hide affected local sync events without erasing history."""
+        if not isinstance(installation_id, str) or not installation_id:
+            raise ValueError("Installation ID is required.")
+        if (
+            isinstance(through_server_sequence, bool)
+            or not isinstance(through_server_sequence, int)
+            or through_server_sequence < 1
+        ):
+            raise ValueError("Tombstone cutoff must be a positive integer.")
+        with closing(self.memory._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            self._verify_journal(db)
+            current_row = db.execute(
+                "SELECT through_server_sequence FROM sync_tombstone_acknowledgements WHERE installation_id=?",
+                (installation_id,),
+            ).fetchone()
+            current = int(current_row[0]) if current_row else 0
+            if through_server_sequence < current:
+                db.rollback()
+                raise OutboxConflictError("Tombstone acknowledgement cannot regress.")
+            if through_server_sequence == current:
+                db.commit()
+                return {"through_server_sequence": current, "tombstoned_inbox": 0, "tombstoned_outbox": 0}
+            inbox = db.execute(
+                "SELECT event_id,server_sequence FROM sync_inbox WHERE installation_id=? AND server_sequence<=?",
+                (installation_id, through_server_sequence),
+            ).fetchall()
+            outbox = db.execute(
+                "SELECT event_id,server_sequence FROM sync_outbox WHERE installation_id=? AND state='uploaded' AND server_sequence<=?",
+                (installation_id, through_server_sequence),
+            ).fetchall()
+            now = time.time()
+            for event_id, sequence in [*inbox, *outbox]:
+                db.execute(
+                    """INSERT OR IGNORE INTO sync_tombstoned_events
+                       (installation_id,event_id,server_sequence,tombstone_cutoff,recorded_at)
+                       VALUES(?,?,?,?,?)""",
+                    (installation_id, event_id, sequence, through_server_sequence, now),
+                )
+            db.execute(
+                """INSERT INTO sync_tombstone_acknowledgements
+                   (installation_id,through_server_sequence,confirmed_at)
+                   VALUES(?,?,?)
+                   ON CONFLICT(installation_id) DO UPDATE SET
+                   through_server_sequence=excluded.through_server_sequence,
+                   confirmed_at=excluded.confirmed_at""",
+                (installation_id, through_server_sequence, now),
+            )
+            cursor_row = db.execute(
+                "SELECT download_cursor FROM sync_cursors WHERE installation_id=?",
+                (installation_id,),
+            ).fetchone()
+            cursor = int(cursor_row[0]) if cursor_row else 0
+            if cursor < through_server_sequence:
+                db.execute(
+                    """INSERT INTO sync_cursors(installation_id,download_cursor,updated_at)
+                       VALUES(?,?,?)
+                       ON CONFLICT(installation_id) DO UPDATE SET
+                       download_cursor=excluded.download_cursor,updated_at=excluded.updated_at""",
+                    (installation_id, through_server_sequence, now),
+                )
+            self._append_journal(db, "hosted_memory_tombstone_reconciled", {
+                "installation_id": installation_id,
+                "through_server_sequence": through_server_sequence,
+                "tombstoned_inbox": len(inbox),
+                "tombstoned_outbox": len(outbox),
+                "history_physically_deleted": False,
+            })
+            db.commit()
+        return {
+            "through_server_sequence": through_server_sequence,
+            "tombstoned_inbox": len(inbox),
+            "tombstoned_outbox": len(outbox),
+        }
+
+    def active_downloaded_events(self, installation_id: str, *, limit: int = 500) -> list[dict[str, Any]]:
+        if not isinstance(installation_id, str) or not installation_id:
+            raise ValueError("Installation ID is required.")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
+            raise ValueError("Active event limit must be between 1 and 1000.")
+        with closing(self.memory._connect()) as db:
+            self._verify_journal(db)
+            rows = db.execute(
+                """SELECT i.event_id,i.server_sequence,i.envelope
+                   FROM sync_inbox AS i
+                   LEFT JOIN sync_tombstoned_events AS t
+                     ON t.installation_id=i.installation_id AND t.event_id=i.event_id
+                   WHERE i.installation_id=? AND t.event_id IS NULL
+                   ORDER BY i.server_sequence LIMIT ?""",
+                (installation_id, limit),
+            ).fetchall()
+        return [
+            {"event_id": row[0], "server_sequence": row[1], "envelope": json.loads(row[2])}
+            for row in rows
+        ]
 
     def status(self) -> dict[str, int]:
         with closing(self.memory._connect()) as db:
