@@ -122,6 +122,16 @@ class MemorySyncClientTests(unittest.TestCase):
         self.assertEqual(self.event, result["events"][0]["envelope"])
         self.assertIn("after=7", self.calls[0][1])
 
+    def test_download_page_passes_unknown_schema_to_quarantine_layer(self):
+        unknown = dict(self.event, schema_version=2)
+        self.responses.append(self.response({
+            "events": [{"server_sequence": 9, "envelope": unknown}],
+            "next_cursor": 9,
+            "has_more": False,
+        }))
+        result = self.client.fetch_events(after=8, limit=10)
+        self.assertEqual(2, result["events"][0]["envelope"]["schema_version"])
+
     def test_download_page_rejects_cursor_mismatch(self):
         self.responses.append(self.response({
             "events": [{"server_sequence": 8, "envelope": self.event}],
