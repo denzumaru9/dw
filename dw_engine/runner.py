@@ -92,7 +92,7 @@ def run_external(repository: Path, task: str, memory_path: Path | None = None) -
     try:
         _git(root, "worktree", "add", "--detach", str(worktree), head)
         added = True
-        result = generate(worktree, memory, task=task)
+        result = generate(worktree, memory, task=task, run_id=run_id)
         diff = subprocess.run(["git", "diff", "--binary", "HEAD", "--"], cwd=worktree,
                               capture_output=True, check=True, timeout=60).stdout
         if not diff:
