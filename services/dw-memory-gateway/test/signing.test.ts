@@ -1,3 +1,4 @@
+import fixture from "../../../tests/fixtures/dw_gateway_signature.json";
 import { describe, expect, it } from "vitest";
 import { signGatewayRequest, verifyGatewaySignature } from "../src/signing";
 
@@ -27,4 +28,18 @@ describe("gateway HMAC contract", () => {
     expect(await verifyGatewaySignature({ ...input, signature, nonce: "00000000-0000-4000-8000-000000000202" })).toBe(false);
     expect(await verifyGatewaySignature({ ...input, signature: "0".repeat(64) })).toBe(false);
   });
+});
+
+it("matches the shared Python/Worker HMAC fixture", async () => {
+  const signature = await signGatewayRequest({
+    method: fixture.method,
+    pathAndQuery: fixture.path_and_query,
+    timestamp: fixture.timestamp,
+    nonce: fixture.nonce,
+    bodyDigest: fixture.body_digest,
+    installationId: fixture.installation_id,
+    keyId: fixture.key_id,
+    secret: fixture.secret,
+  });
+  expect(signature).toBe(fixture.signature);
 });
