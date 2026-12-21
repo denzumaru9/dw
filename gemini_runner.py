@@ -325,7 +325,7 @@ def inspect_candidate(data, tracked, root=ROOT, task="", allowed_targets=None):
     if len(summary) < 20:
         # Short summaries are deterministic metadata defects, not product blockers.
         summary = ("Implements " + summary + " for the requested production behavior: "
-                   + re.sub(r"\\s+", " ", task).strip())[:300]
+                   + re.sub(r"\s+", " ", task).strip())[:300]
         if len(summary) < 20:
             summary = "Implements the requested production behavior with a focused source change."
         data["summary"] = summary
@@ -676,7 +676,7 @@ def main():
             break
     if data is None:
         diagnosis = diagnose_validation_failure(last_error)
-        task_summary = re.sub(r"\\s+", " ", str(task)).strip()[:180]
+        task_summary = re.sub(r"\s+", " ", str(task)).strip()[:180]
         question = (
             "Untuk tugas '" + task_summary + "', perilaku produksi apa yang seharusnya terlihat "
             "dan kondisi apa yang menentukan hasilnya? Mohon berikan satu contoh input dan hasil yang diharapkan."
