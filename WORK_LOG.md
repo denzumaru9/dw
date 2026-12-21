@@ -286,3 +286,11 @@
 2. Obtain owner acceptance of the 7-day Time Travel recovery window, or keep production blocked until an approved independent private backup exists at Rp0.
 3. After both gates pass, provision only DW-named Worker and D1 resources, set DW-only secrets, run operational acceptance, and verify resource isolation.
 4. Only after DW is operational and independent, evaluate the already-approved cleanup of `encep` and `encep-auth-staging`. Never delete the Cloudflare account.
+
+
+## 2026-12-22 — Four-level algorithm and coding assessment
+- Added `tests/test_four_level_algorithm_coding.py` to assess DW Runtime task execution across four increasing tiers in a disposable Git repository.
+- Level 1 (basic): run-length encoding and binary search; Level 2 (intermediate): Dijkstra shortest path; Level 3 (advanced): deterministic topological sorting and cycle detection; Level 4 (expert): min-cost maximum-flow with residual rerouting and negative edge costs.
+- Each tier has eight protected acceptance cases. The harness creates implementation and test files through registered Runtime tasks, executes each tier's test suite with bounded subprocess timeouts, and verifies the expected files exist.
+- The exercise never targets DW source, project memory, production data, credentials, or external repositories. This is a deterministic registered-task/runtime assessment, not proof of model-driven independent coding or full autonomous intelligence.
+- Validation status: added to the existing PR branch; execution and CI result are pending.
