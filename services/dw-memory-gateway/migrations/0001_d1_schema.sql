@@ -1,9 +1,3 @@
-CREATE TABLE IF NOT EXISTS dw_schema_migrations (
-  version TEXT PRIMARY KEY,
-  checksum TEXT NOT NULL CHECK(length(checksum) = 64),
-  applied_at INTEGER NOT NULL DEFAULT (unixepoch())
-);
-
 CREATE TABLE IF NOT EXISTS dw_installations (
   installation_id TEXT PRIMARY KEY CHECK(length(installation_id) BETWEEN 1 AND 96 AND installation_id NOT GLOB '*[^A-Za-z0-9_-]*'),
   owner_id TEXT NOT NULL CHECK(length(owner_id) BETWEEN 1 AND 96 AND owner_id NOT GLOB '*[^A-Za-z0-9_-]*'),
