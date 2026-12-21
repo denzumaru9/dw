@@ -368,3 +368,11 @@
 - Latest DW Memory Service PR run `50886248898` passed schema tests, migration/schema validation, container build, and non-root runtime-user verification.
 - DW Terminal Android debug APK build run `50886248882` was still running at this checkpoint; no APK artifact is claimed until the build and upload steps complete.
 - No deployment, production secret setup, cloud resource creation, merge, optional capability assessment, or production data write was performed.
+
+
+### Additional control-plane and communication integration
+
+- Expanded the default UnifiedBrain registry with deterministic bindings for state reconciliation, checkpoint create/restore, objective decision/activation/planning/acceptance, one bounded control cycle, and review-coverage verification. Model generation, patch writing, arbitrary shell, GitHub writes, merge, deployment, and self-repository modification remain deliberately unbound.
+- Added persisted DW-to-owner notifications for task dispatch, accepted external-target generation, and generation blocked by validation/review. The Android app retrieves these from chronological mailbox history while active; this is not push/background delivery.
+- Hardened the mailbox further: private database directory required, 0600 database file, loopback-only HTTP bind, and 60-request-per-minute client throttling. Added regression tests for notification delivery, public-directory rejection, and rate limiting.
+- The most recent full Python CI before these final registry/notification changes passed 273 tests (1 opt-in test skipped); the latest head's rerun is pending. A debug APK artifact was successfully built and uploaded by run `50886538950` (artifact `dw-terminal-debug-apk`, approximately 9 MB, seven-day retention); a newer run is being built for the latest branch head.
