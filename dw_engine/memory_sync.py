@@ -15,6 +15,7 @@ from .memory_merge import MemoryEventMerger
 
 class MemorySync:
     MAX_DOWNLOAD_PAGES = 50
+    MAX_DOWNLOAD_PAGE_SIZE = 50
 
     def __init__(
         self,
@@ -23,7 +24,7 @@ class MemorySync:
         *,
         installation_id: str,
         batch_size: int = 100,
-        page_size: int = 100,
+        page_size: int = 50,
         max_download_pages: int = 10,
     ):
         if not isinstance(outbox, MemorySyncOutbox):
@@ -32,8 +33,8 @@ class MemorySync:
             raise ValueError("Installation ID is invalid.")
         if isinstance(batch_size, bool) or not isinstance(batch_size, int) or not 1 <= batch_size <= 100:
             raise ValueError("Upload batch size must be between 1 and 100.")
-        if isinstance(page_size, bool) or not isinstance(page_size, int) or not 1 <= page_size <= 500:
-            raise ValueError("Download page size must be between 1 and 500.")
+        if isinstance(page_size, bool) or not isinstance(page_size, int) or not 1 <= page_size <= self.MAX_DOWNLOAD_PAGE_SIZE:
+            raise ValueError("Download page size must be between 1 and 50.")
         if (
             isinstance(max_download_pages, bool)
             or not isinstance(max_download_pages, int)
@@ -53,6 +54,21 @@ class MemorySync:
     def run_once(self) -> dict[str, Any]:
         """Perform one bounded explicit sync pass; failures leave local data intact."""
         state = self.client.sync_state()
+        cursor = self.outbox.download_cursor(self.installation_id)
+        tombstone_cutoff = state["tombstone_through_server_sequence"]
+        if tombstone_cutoff > 0:
+            return {
+                "schema_version": state["schema_version"],
+                "uploaded": 0,
+                "rejected": 0,
+                "downloaded": 0,
+                "download_cursor": cursor,
+                "more_downloads_available": False,
+                "quarantined": 0,
+                "conflicts": [],
+                "tombstone_through_server_sequence": tombstone_cutoff,
+                "tombstone_reconciliation_required": True,
+            }
         pending = self.outbox.pending(limit=self.batch_size)
         uploaded = 0
         rejected = 0
@@ -136,4 +152,6 @@ class MemorySync:
             "more_downloads_available": more_downloads_available,
             "quarantined": quarantined,
             "conflicts": conflicts,
+            "tombstone_through_server_sequence": tombstone_cutoff,
+            "tombstone_reconciliation_required": False,
         }

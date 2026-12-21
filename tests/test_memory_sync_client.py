@@ -58,9 +58,32 @@ class MemorySyncClientTests(unittest.TestCase):
             MemorySyncClient("https://dw-gateway.example", "valid-token\nInjected: yes")
 
     def test_sync_state_rejects_unknown_schema_version(self):
-        self.responses.append(self.response({"schema_version": 99}))
+        self.responses.append(self.response({
+            "schema_version": 99,
+            "tombstone_through_server_sequence": 0,
+        }))
         with self.assertRaises(SyncClientError):
             self.client.sync_state()
+
+    def test_sync_state_accepts_current_schema_and_zero_cutoff(self):
+        self.responses.append(self.response({
+            "schema_version": 1,
+            "tombstone_through_server_sequence": 0,
+            "last_accepted_local_sequence": 0,
+            "last_delivered_server_sequence": 0,
+        }))
+        result = self.client.sync_state()
+        self.assertEqual(1, result["schema_version"])
+        self.assertEqual(0, result["tombstone_through_server_sequence"])
+
+    def test_sync_state_requires_a_valid_tombstone_cutoff(self):
+        for cutoff in (-1, True, "0", None):
+            self.responses[:] = [self.response({
+                "schema_version": 1,
+                "tombstone_through_server_sequence": cutoff,
+            })]
+            with self.subTest(cutoff=cutoff), self.assertRaises(SyncClientError):
+                self.client.sync_state()
 
     def test_upload_preserves_event_identity_and_sends_bearer_auth(self):
         self.responses.append(self.response({
@@ -81,6 +104,34 @@ class MemorySyncClientTests(unittest.TestCase):
         self.assertEqual("Bearer installation-secret", headers["Authorization"])
         self.assertEqual(self.event["event_id"], json.loads(body)["events"][0]["event_id"])
         self.assertGreater(timeout, 0)
+
+    def test_upload_accepts_native_service_acknowledgement_shape(self):
+        self.responses.append(self.response({
+            "accepted": [{
+                "event_id": self.event["event_id"],
+                "server_sequence": 15,
+                "duplicate": True,
+            }],
+            "last_accepted_local_sequence": 1,
+        }))
+        result = self.client.upload_batch([self.event])
+        self.assertEqual([{
+            "event_id": self.event["event_id"],
+            "server_sequence": 15,
+        }], result["accepted"])
+        self.assertEqual([], result["rejected"])
+
+    def test_upload_rejects_non_boolean_duplicate_marker(self):
+        self.responses.append(self.response({
+            "accepted": [{
+                "event_id": self.event["event_id"],
+                "server_sequence": 16,
+                "duplicate": "true",
+            }],
+            "last_accepted_local_sequence": 1,
+        }))
+        with self.assertRaises(SyncClientError):
+            self.client.upload_batch([self.event])
 
     def test_retries_transient_http_failures_with_a_bounded_attempt_count(self):
         self.responses.extend([
@@ -111,16 +162,59 @@ class MemorySyncClientTests(unittest.TestCase):
         with self.assertRaises(SyncClientError):
             self.client.upload_batch([self.event])
 
+    def test_download_default_limit_matches_gateway_contract(self):
+        self.responses.append(self.response({
+            "events": [],
+            "next_cursor": 0,
+            "has_more": False,
+            "tombstone_through_server_sequence": 0,
+        }))
+        self.client.fetch_events(after=0)
+        self.assertIn("limit=50", self.calls[0][1])
+
+    def test_download_page_rejects_limits_above_gateway_contract(self):
+        with self.assertRaises(ValueError):
+            self.client.fetch_events(after=0, limit=51)
+        self.assertEqual([], self.calls)
+
     def test_download_page_validates_order_and_cursor(self):
         self.responses.append(self.response({
             "events": [{"server_sequence": 8, "envelope": self.event}],
             "next_cursor": 8,
             "has_more": False,
+            "tombstone_through_server_sequence": 0,
         }))
         result = self.client.fetch_events(after=7, limit=50)
         self.assertEqual(8, result["next_cursor"])
         self.assertEqual(self.event, result["events"][0]["envelope"])
         self.assertIn("after=7", self.calls[0][1])
+
+    def test_download_accepts_service_event_chain_metadata(self):
+        self.responses.append(self.response({
+            "events": [{
+                "server_sequence": 8,
+                "envelope": self.event,
+                "previous_event_digest": "0" * 64,
+                "event_digest": "1" * 64,
+            }],
+            "next_cursor": 8,
+            "has_more": False,
+            "tombstone_through_server_sequence": 0,
+        }))
+        result = self.client.fetch_events(after=7, limit=50)
+        self.assertEqual(8, result["events"][0]["server_sequence"])
+        self.assertEqual(self.event, result["events"][0]["envelope"])
+
+    def test_empty_download_page_exposes_tombstone_cursor_without_hiding_it(self):
+        self.responses.append(self.response({
+            "events": [],
+            "next_cursor": 12,
+            "has_more": False,
+            "tombstone_through_server_sequence": 12,
+        }))
+        result = self.client.fetch_events(after=0, limit=50)
+        self.assertEqual(12, result["next_cursor"])
+        self.assertEqual(12, result["tombstone_through_server_sequence"])
 
     def test_download_page_passes_unknown_schema_to_quarantine_layer(self):
         unknown = dict(self.event, schema_version=2)
@@ -128,6 +222,7 @@ class MemorySyncClientTests(unittest.TestCase):
             "events": [{"server_sequence": 9, "envelope": unknown}],
             "next_cursor": 9,
             "has_more": False,
+            "tombstone_through_server_sequence": 0,
         }))
         result = self.client.fetch_events(after=8, limit=10)
         self.assertEqual(2, result["events"][0]["envelope"]["schema_version"])
@@ -137,6 +232,7 @@ class MemorySyncClientTests(unittest.TestCase):
             "events": [{"server_sequence": 8, "envelope": self.event}],
             "next_cursor": 9,
             "has_more": False,
+            "tombstone_through_server_sequence": 0,
         }))
         with self.assertRaises(SyncClientError):
             self.client.fetch_events(after=7, limit=50)

@@ -298,9 +298,14 @@ def download_events(connection: Connection, *, owner_id: str,
                    WHERE installation_id=%s AND owner_id=%s""",
                 (last_delivered, installation_id, owner_id),
             )
+    # The persisted delivery cursor is monotonic server-side telemetry, not
+    # the client's commit cursor. A client may retry after a crash with an
+    # older local cursor; never return the stored high-water mark for a page
+    # that contains only an earlier prefix, or the client could skip events.
+    page_cursor = int(page_rows[-1][0]) if page_rows else max(after, cutoff)
     return {
         "events": result,
-        "next_cursor": last_delivered,
+        "next_cursor": page_cursor,
         "tombstone_through_server_sequence": cutoff,
         "has_more": len(rows) > limit,
     }

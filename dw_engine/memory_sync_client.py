@@ -45,6 +45,7 @@ class MemorySyncClient:
     MAX_RESPONSE_BYTES = 1_048_576
     MAX_REQUEST_BYTES = 1_048_576
     MAX_BATCH_EVENTS = 100
+    MAX_DOWNLOAD_PAGE_SIZE = 50
     RETRYABLE_STATUSES = {408, 425, 429, 500, 502, 503, 504}
 
     def __init__(
@@ -168,17 +169,29 @@ class MemorySyncClient:
             "POST", "/v1/memory/events:batch", payload={"events": events}
         )
         accepted = result.get("accepted")
-        rejected = result.get("rejected")
+        # The service rejects a batch atomically with an HTTP error, so its
+        # successful response has no rejected list. Accept an explicit empty
+        # list too for compatible gateways.
+        rejected = result.get("rejected", [])
         if not isinstance(accepted, list) or not isinstance(rejected, list):
             raise SyncClientError("Upload response has an invalid acknowledgement shape.")
         normalized_accepted = []
         accepted_ids = set()
         server_sequences = set()
         for item in accepted:
-            if not isinstance(item, dict) or set(item) != {"event_id", "server_sequence"}:
+            if (
+                not isinstance(item, dict)
+                or set(item) not in (
+                    {"event_id", "server_sequence"},
+                    {"event_id", "server_sequence", "duplicate"},
+                )
+            ):
                 raise SyncClientError("Upload acknowledgement is malformed.")
             event_id = item["event_id"]
             sequence = item["server_sequence"]
+            duplicate = item.get("duplicate", False)
+            if not isinstance(duplicate, bool):
+                raise SyncClientError("Upload acknowledgement duplicate marker is invalid.")
             if (
                 not isinstance(event_id, str)
                 or event_id not in event_ids
@@ -214,17 +227,18 @@ class MemorySyncClient:
             raise SyncClientError("Upload response omitted one or more submitted events.")
         return {"accepted": normalized_accepted, "rejected": normalized_rejected}
 
-    def fetch_events(self, *, after: int, limit: int = 100) -> dict[str, Any]:
+    def fetch_events(self, *, after: int, limit: int = 50) -> dict[str, Any]:
         if isinstance(after, bool) or not isinstance(after, int) or after < 0:
             raise ValueError("Download cursor must be a non-negative integer.")
-        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
-            raise ValueError("Download page limit must be between 1 and 500.")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= self.MAX_DOWNLOAD_PAGE_SIZE:
+            raise ValueError("Download page limit must be between 1 and 50.")
         result = self._request_json(
             "GET", "/v1/memory/events", query={"after": after, "limit": limit}
         )
         events = result.get("events")
         next_cursor = result.get("next_cursor")
         has_more = result.get("has_more")
+        tombstone_cutoff = result.get("tombstone_through_server_sequence")
         if (
             not isinstance(events, list)
             or len(events) > limit
@@ -232,30 +246,58 @@ class MemorySyncClient:
             or not isinstance(next_cursor, int)
             or next_cursor < after
             or not isinstance(has_more, bool)
+            or isinstance(tombstone_cutoff, bool)
+            or not isinstance(tombstone_cutoff, int)
+            or tombstone_cutoff < 0
         ):
             raise SyncClientError("Download response has an invalid page shape.")
         previous_sequence = after
         normalized = []
         for item in events:
-            if not isinstance(item, dict) or set(item) != {"server_sequence", "envelope"}:
+            if not isinstance(item, dict):
                 raise SyncClientError("Downloaded event is malformed.")
+            item_keys = set(item)
+            if item_keys not in (
+                {"server_sequence", "envelope"},
+                {"server_sequence", "envelope", "previous_event_digest", "event_digest"},
+            ):
+                raise SyncClientError("Downloaded event is malformed.")
+            if "previous_event_digest" in item and (
+                not isinstance(item["previous_event_digest"], str)
+                or not re.fullmatch(r"[0-9a-f]{64}", item["previous_event_digest"])
+                or not isinstance(item["event_digest"], str)
+                or not re.fullmatch(r"[0-9a-f]{64}", item["event_digest"])
+            ):
+                raise SyncClientError("Downloaded event integrity metadata is malformed.")
             sequence = item["server_sequence"]
             if isinstance(sequence, bool) or not isinstance(sequence, int) or sequence <= previous_sequence:
                 raise SyncClientError("Downloaded server sequences are not strictly increasing.")
             normalized.append({"server_sequence": sequence, "envelope": item["envelope"]})
             previous_sequence = sequence
-        expected_cursor = previous_sequence if normalized else after
+        expected_cursor = previous_sequence if normalized else max(after, tombstone_cutoff)
         if next_cursor != expected_cursor or (has_more and not normalized):
             raise SyncClientError("Download cursor does not match the returned page.")
-        return {"events": normalized, "next_cursor": next_cursor, "has_more": has_more}
+        return {
+            "events": normalized,
+            "next_cursor": next_cursor,
+            "has_more": has_more,
+            "tombstone_through_server_sequence": tombstone_cutoff,
+        }
 
     def sync_state(self) -> dict[str, Any]:
         result = self._request_json("GET", "/v1/memory/sync-state")
         schema_version = result.get("schema_version")
+        tombstone_cutoff = result.get("tombstone_through_server_sequence")
         if (
             isinstance(schema_version, bool)
             or not isinstance(schema_version, int)
             or schema_version != CURRENT_SCHEMA_VERSION
         ):
             raise SyncClientError("Sync state has an unsupported schema version.")
+        if (
+            isinstance(tombstone_cutoff, bool)
+            or not isinstance(tombstone_cutoff, int)
+            or tombstone_cutoff < 0
+        ):
+            raise SyncClientError("Sync state has an invalid tombstone cutoff.")
         return result

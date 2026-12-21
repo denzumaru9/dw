@@ -13,20 +13,21 @@ from dw_engine.memory_sync_client import SyncHTTPError
 
 
 class FakeSyncClient:
-    def __init__(self, endpoint, token):
+    def __init__(self, endpoint, token, *, tombstone_cutoff=0):
         self.endpoint = endpoint
         self.token = token
+        self.tombstone_cutoff = tombstone_cutoff
         self.called = False
 
     def sync_state(self):
         self.called = True
-        return {"schema_version": 1}
+        return {"schema_version": 1, "tombstone_through_server_sequence": self.tombstone_cutoff}
 
     def upload_batch(self, events):
         return {"accepted": [], "rejected": []}
 
     def fetch_events(self, *, after, limit):
-        return {"events": [], "next_cursor": after, "has_more": False}
+        return {"events": [], "next_cursor": after, "has_more": False, "tombstone_through_server_sequence": 0}
 
 
 class RevokedSyncClient:
@@ -127,6 +128,32 @@ class MemorySyncCliTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(0, result["uploaded"])
         self.assertNotIn(self.env["DW_MEMORY_INSTALLATION_TOKEN"], output)
+
+    def test_run_rejects_page_size_above_gateway_contract(self):
+        EngineeringMemory(self.db)
+        with patch.dict(os.environ, self.env, clear=True):
+            code, output = self.run_cli(
+                ["memory-sync", "run", "--page-size", "51", "--db", str(self.db)],
+                client_factory=FakeSyncClient,
+            )
+        self.assertEqual(2, code)
+        self.assertEqual("memory_sync_failed", json.loads(output)["error"])
+
+    def test_cli_surfaces_tombstone_reconciliation_as_blocked(self):
+        EngineeringMemory(self.db)
+        def factory(endpoint, token):
+            return FakeSyncClient(endpoint, token, tombstone_cutoff=7)
+        with patch.dict(os.environ, self.env, clear=True):
+            code, output = self.run_cli(
+                ["memory-sync", "run", "--db", str(self.db)],
+                client_factory=factory,
+            )
+        result = json.loads(output)
+        self.assertEqual(2, code)
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["tombstone_reconciliation_required"])
+        self.assertEqual(7, result["tombstone_through_server_sequence"])
+        self.assertEqual(0, result["uploaded"])
 
     def test_revoked_credential_is_reported_without_leaking_secret(self):
         EngineeringMemory(self.db)
