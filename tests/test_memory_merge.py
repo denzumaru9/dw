@@ -86,6 +86,7 @@ class MemoryEventMergerTests(unittest.TestCase):
         result = self.merger.merge_events([self.record(40, unknown)])
         self.assertEqual(1, len(result["quarantined"]))
         self.assertEqual("unsupported_schema", result["quarantined"][0]["reason"])
+        self.assertEqual(40, result["quarantined"][0]["server_sequence"])
         stored = self.merger.quarantine_records()
         self.assertEqual(1, len(stored))
         self.assertNotIn("payload", stored[0])
