@@ -11,7 +11,8 @@
       "WebWorker"
     ],
     "types": [
-      "vitest/globals"
+      "vitest/globals",
+      "@cloudflare/vitest-plugin/types"
     ],
     "allowImportingTsExtensions": true
   },
