@@ -48,7 +48,7 @@ class EngineeringPipeline:
             return {"state":"blocked", "changed_paths":paths, "reason":"No actual HEAD-relative source diff."}
         commands = validation_commands or [
             ValidationCommand("git-diff-check", ("git", "diff", "--check"), timeout_seconds=60),
-            ValidationCommand("source-validation", ("python", "local_coding_engine.py", "--validate", "--output", "dw-validation.json"), timeout_seconds=600),
+            ValidationCommand("python-source-compilation", ("python", "-m", "compileall", "-q", "."), timeout_seconds=180),
         ]
         validation = run_validation(self.repository, commands)
         self.memory.append("pipeline_validation_evidence", {

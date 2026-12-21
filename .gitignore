@@ -19,3 +19,6 @@ worker-result.json
 *.sqlite-shm
 *.db-wal
 *.db-shm
+*.db
+*.db.gz
+*.sqlite.gz

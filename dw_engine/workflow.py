@@ -101,7 +101,7 @@ def repair(root:Path,memory_path:Path,feedback_file:Path)->dict:
     previous=os.environ.get("VALIDATION_FEEDBACK")
     os.environ["VALIDATION_FEEDBACK"]=feedback
     try:
-        _run_local_generation(runtime)
+        _run_local_generator_adapter(runtime)
     finally:
         if previous is None:
             os.environ.pop("VALIDATION_FEEDBACK",None)

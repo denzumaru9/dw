@@ -7,6 +7,24 @@ from .patches import FilePatch,apply_patches
 class ExecutionDenied(PermissionError): pass
 
 _OWNER_CONTROLLED_PATHS={"dw_engine/identity.py","docs/DW_IDENTITY.md"}
+_DW_SELF_MANAGED_DIRS={".github",".dw","dw_engine","tests","docs"}
+_DW_SELF_MANAGED_ROOT_FILES={
+    ".gitignore","README.md","ROADMAP.txt","WORK_LOG.md",
+    "gemini_runner.py","llm_provider.py","local_coding_engine.py",
+    "deterministic_worker.py","roadmap_dispatcher.py","dw_context_engine.py",
+    "independent_reviewer.py","recovery_agent.py","engineering_memory.py",
+}
+
+def is_dw_self_managed_path(path):
+    """Identify DW's own implementation, policy, CI, tests, docs, and runtime state."""
+    candidate=PurePosixPath(path)
+    if candidate.is_absolute() or ".." in candidate.parts or not candidate.parts:
+        return True
+    return candidate.parts[0] in _DW_SELF_MANAGED_DIRS or (
+        len(candidate.parts)==1 and (
+            candidate.name in _DW_SELF_MANAGED_ROOT_FILES or candidate.suffix.lower()==".py"
+        )
+    )
 _CORE_SECURITY_PATHS={"dw_engine/execution.py","dw_engine/patches.py","dw_engine/paths.py","dw_engine/contracts.py","dw_engine/autonomy.py","dw_engine/quality.py","dw_engine/validation.py","dw_engine/review.py","dw_engine/runtime.py","dw_engine/pipeline.py","dw_engine/workflow.py","dw_engine/identity.py","dw_engine/clarification.py","gemini_runner.py","llm_provider.py",".github/workflows/autonomous-dev.yml",".github/workflows/deterministic-worker.yml"}
 _SENSITIVE_PARTS={"secret","secrets","credential","credentials","private_keys",".ssh"}
 _SENSITIVE_NAMES={"id_rsa","id_ed25519","id_ecdsa","id_dsa"}
@@ -26,6 +44,7 @@ def execute_task_patches(root:Path,task:Task,patches:list[FilePatch],*,high_risk
     allowed=[PurePosixPath(p) for p in task.allowed_paths]
     for patch in patches:
         candidate=PurePosixPath(patch.path)
+        if is_dw_self_managed_path(candidate): raise ExecutionDenied("DW self-modification is disabled: DW implementation, policy, CI, tests, docs, identity, and runtime state are owner-controlled.")
         if candidate.as_posix() in _OWNER_CONTROLLED_PATHS: raise ExecutionDenied("DW identity contract is owner-controlled and cannot be modified by worker execution.")
         if candidate.as_posix() in _CORE_SECURITY_PATHS: raise ExecutionDenied("Core authorization/execution/security modules are immutable to model-generated patches; owner-controlled maintenance is required.")
         if _sensitive_path(candidate): raise ExecutionDenied("Writes to credential and secret paths are prohibited by DW identity policy.")

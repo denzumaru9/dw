@@ -38,6 +38,15 @@ def _context():
     if not repo or "/" not in repo or not token: raise DurableMemoryError("Workflow repository and scoped token are required.")
     return repo,token,api
 
+def _require_private_repository(repo,token,api):
+    """Never restore or publish memory snapshots through a public repository."""
+    status,metadata=_request("GET",f"{api}/repos/{repo}",token)
+    if status!=200 or metadata.get("private") is not True:
+        raise DurableMemoryError(
+            "Durable memory is disabled unless the GitHub repository is private; "
+            "public branches and artifacts must never contain SQLite memory."
+        )
+
 def _checkpoint(path:Path):
     EngineeringMemory(path).verify()
     with sqlite3.connect(path,timeout=10) as db: db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -49,6 +58,7 @@ def _checkpoint(path:Path):
 
 def restore(path:Path)->dict:
     repo,token,api=_context()
+    _require_private_repository(repo,token,api)
     url=f"{api}/repos/{repo}/contents/{MEMORY_PATH}?ref={MEMORY_BRANCH}"
     status,data=_request("GET",url,token)
     if status==404: return {"restored":False,"reason":"durable_branch_or_file_missing"}
@@ -88,6 +98,7 @@ def restore(path:Path)->dict:
 
 def save(path:Path)->dict:
     repo,token,api=_context()
+    _require_private_repository(repo,token,api)
     packed=_checkpoint(path)
     branch_url=f"{api}/repos/{repo}/git/ref/heads/{MEMORY_BRANCH}"
     status,branch=_request("GET",branch_url,token)
