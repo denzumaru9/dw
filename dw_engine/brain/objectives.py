@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Iterable
+from typing import Callable, Iterable
 
 from .contracts import EvidenceRecord, Objective
 
@@ -24,8 +24,14 @@ class ObjectiveRecord:
 
 
 class ObjectiveEngine:
-    def __init__(self, objectives: Iterable[Objective] = ()) -> None:
+    def __init__(
+        self,
+        objectives: Iterable[Objective] = (),
+        *,
+        evidence_verifier: Callable[[EvidenceRecord], bool] | None = None,
+    ) -> None:
         self._records: dict[str, ObjectiveRecord] = {}
+        self._evidence_verifier = evidence_verifier
         for objective in objectives:
             self.add(objective)
         self._validate_graph()
@@ -95,6 +101,7 @@ class ObjectiveEngine:
         facts = tuple(evidence)
         if not facts or any(not isinstance(item, EvidenceRecord) for item in facts):
             raise ValueError("Structured acceptance evidence is required.")
+        self._verify_evidence(facts)
         criteria = {item.criterion for item in facts if item.passed}
         required = set(record.objective.acceptance)
         if not all(item.passed for item in facts) or (required and not required.issubset(criteria)):
@@ -105,6 +112,17 @@ class ObjectiveEngine:
         updated = ObjectiveRecord(record.objective, ObjectiveState.ACCEPTED, facts)
         self._records[objective_id] = updated
         return updated
+
+    def _verify_evidence(self, facts: tuple[EvidenceRecord, ...]) -> None:
+        if self._evidence_verifier is None:
+            raise ValueError("No trusted evidence verifier is configured; acceptance is blocked.")
+        for fact in facts:
+            try:
+                verified = self._evidence_verifier(fact)
+            except Exception as exc:
+                raise ValueError("Independent evidence verification failed.") from exc
+            if verified is not True:
+                raise ValueError("Evidence was not authenticated by the configured verifier.")
 
     def snapshot(self) -> tuple[dict[str, object], ...]:
         return tuple({
@@ -153,6 +171,7 @@ class ObjectiveEngine:
                 if record.state is ObjectiveState.ACCEPTED:
                     if not record.evidence:
                         raise ValueError("Accepted objective checkpoint is missing evidence.")
+                    self._verify_evidence(record.evidence)
                     recorded_criteria = {item.criterion for item in record.evidence if item.passed}
                     if not all(item.passed for item in record.evidence) or not set(record.objective.acceptance).issubset(recorded_criteria):
                         raise ValueError("Accepted objective checkpoint does not satisfy its acceptance criteria.")
