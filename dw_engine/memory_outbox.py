@@ -1,12 +1,14 @@
 """Transactional outbox and download cursor sharing DW's local SQLite journal."""
 from __future__ import annotations
 
+import hashlib
+import json
 import sqlite3
 import time
 from contextlib import closing
 from typing import Any
 
-from .memory import EngineeringMemory
+from .memory import EngineeringMemory, MemoryIntegrityError
 from .memory_sync_contracts import canonical_json, validate_event_envelope
 
 
@@ -61,7 +63,6 @@ class MemorySyncOutbox:
         previous = row[0] if row else "0" * 64
         timestamp = time.time()
         body = canonical_json(payload)
-        import hashlib
         digest = hashlib.sha256(
             f"{previous}\n{timestamp:.6f}\n{kind}\n{body}".encode("utf-8")
         ).hexdigest()
@@ -70,6 +71,20 @@ class MemorySyncOutbox:
             (timestamp, kind, body, previous, digest),
         )
 
+    @staticmethod
+    def _verify_journal(db: sqlite3.Connection) -> int:
+        rows = db.execute(
+            "SELECT ts,kind,payload,previous_hash,event_hash FROM events ORDER BY seq"
+        ).fetchall()
+        previous = "0" * 64
+        for timestamp, kind, payload, stored_previous, stored_digest in rows:
+            expected = hashlib.sha256(
+                f"{previous}\\n{timestamp:.6f}\\n{kind}\\n{payload}".encode("utf-8")
+            ).hexdigest()
+            if stored_previous != previous or stored_digest != expected:
+                raise MemoryIntegrityError("Memory hash-chain integrity check failed.")
+            previous = stored_digest
+        return len(rows)
     def enqueue(self, envelope: dict[str, Any]) -> bool:
         """Atomically append a local journal event and enqueue its sync envelope."""
         validate_event_envelope(envelope)
@@ -79,6 +94,7 @@ class MemorySyncOutbox:
         local_sequence = envelope["local_sequence"]
         with closing(self.memory._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
+            self._verify_journal(db)
             existing = db.execute(
                 "SELECT digest,envelope FROM sync_outbox WHERE event_id=?",
                 (event_id,),
@@ -121,7 +137,6 @@ class MemorySyncOutbox:
                 "SELECT envelope FROM sync_outbox WHERE state='pending' ORDER BY created_at,event_id LIMIT ?",
                 (limit,),
             ).fetchall()
-        import json
         result = []
         for (encoded,) in rows:
             envelope = json.loads(encoded)
@@ -205,6 +220,7 @@ class MemorySyncOutbox:
 
         with closing(self.memory._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
+            self._verify_journal(db)
             current_row = db.execute(
                 "SELECT download_cursor FROM sync_cursors WHERE installation_id=?",
                 (installation_id,),
