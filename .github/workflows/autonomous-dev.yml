@@ -232,7 +232,15 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           branch="dw/worker-$GITHUB_RUN_ID"
           git switch --create "$branch"
-          git add -A
+          git add -u
+          if git diff --cached --name-only | grep -E '(^|/)\\.dw/|\\.sqlite(-wal|-shm)?          if git diff --cached --quiet; then
+            echo "No implementation changes were generated."
+            exit 0
+          fi
+          git commit -m "feat(dw): implement bounded standalone engineering task"
+          git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$branch"
+          python -m dw_engine.github_cli --repository "$GITHUB_REPOSITORY" --head "$branch" --base main --title "DW: standalone engineering task" --body "## DW autonomous proposal. Task: $TASK_ID. Generated and validated within DW only; merge requires exact-head checks and independent review."
+; then echo "Refusing to stage DW runtime memory." >&2; exit 1; fi
           if git diff --cached --quiet; then
             echo "No implementation changes were generated."
             exit 0
