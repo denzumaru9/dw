@@ -26,6 +26,31 @@ describe("D1 memory Worker route boundary", () => {
     expect(await response.json()).toEqual({ error: "method_not_allowed" });
   });
 
+  it("rate limits public readiness checks before touching D1", async () => {
+    const limitedEnv = {
+      RATE_LIMITER: { limit: async () => ({ success: false }) },
+    } as unknown as Env;
+    const response = await handleMemoryRequest(new Request("https://dw.example/v1/ready"), limitedEnv);
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ error: "rate_limited" });
+  });
+
+  it("rate limits unauthenticated API traffic before reading the request body", async () => {
+    const limitedEnv = {
+      RATE_LIMITER: { limit: async () => ({ success: false }) },
+    } as unknown as Env;
+    const response = await handleMemoryRequest(
+      new Request("https://dw.example/v1/memory/events:batch", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "not-read",
+      }),
+      limitedEnv,
+    );
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ error: "rate_limited" });
+  });
+
   it("rejects malformed pagination before authentication", async () => {
     const response = await handleMemoryRequest(
       new Request("https://dw.example/v1/memory/events?after=0&limit=51"),
