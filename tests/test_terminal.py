@@ -12,6 +12,7 @@ from dw_engine.terminal import (
     TerminalMailbox,
     TerminalResponder,
     create_app,
+    notify_owner,
 )
 
 
@@ -99,6 +100,13 @@ class TerminalTests(unittest.TestCase):
         self.assertEqual(first["id"], second["id"])
         with self.assertRaises(ValueError):
             self.mailbox.send_from_owner("same-id", "different")
+
+    def test_dw_can_send_proactive_owner_notification(self):
+        self.assertTrue(notify_owner("DW status update", self.mailbox.path))
+        history = self.mailbox.list_history(after=0, limit=10)
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]["direction"], "dw_to_owner")
+        self.assertEqual(history[0]["text"], "DW status update")
 
     def test_free_text_never_executes_shell(self):
         responder = TerminalResponder(self.mailbox, _FakeRuntime())
