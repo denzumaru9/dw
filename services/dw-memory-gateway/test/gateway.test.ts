@@ -193,9 +193,13 @@ describe("DW memory gateway", () => {
       headers: { "content-type": "application/json" },
     }));
     expect((await invoke(request)).status).toBe(502);
-    fetcher.mockRejectedValueOnce(new Error("private upstream detail"));
+    fetcher.mockRejectedValueOnce(new DOMException("upstream timed out", "AbortError"));
     const failed = await invoke(request);
     expect(failed.status).toBe(502);
-    expect(await failed.text()).not.toContain("private upstream detail");
+    expect(await failed.text()).not.toContain("upstream timed out");
+    fetcher.mockResolvedValueOnce(new Response("private conflict details", { status: 409 }));
+    const conflict = await invoke(request);
+    expect(conflict.status).toBe(409);
+    expect(await conflict.text()).not.toContain("private conflict details");
   });
 });
