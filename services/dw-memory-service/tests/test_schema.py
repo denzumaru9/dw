@@ -91,7 +91,7 @@ class MemoryServiceSchemaTests(unittest.TestCase):
         self.assertTrue(expected.issubset(actual))
         apply_migrations(self.connection)
         self.assertEqual(
-            1,
+            2,
             self.connection.execute("SELECT COUNT(*) FROM dw_schema_migrations").fetchone()[0],
         )
         with tempfile.TemporaryDirectory() as directory:
