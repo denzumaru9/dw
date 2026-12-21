@@ -52,6 +52,18 @@ class IdentityContractTests(unittest.TestCase):
                 execute_task_patches(root, task, [patch])
             self.assertEqual(secret.read_text(encoding="utf-8"), "TOKEN=do-not-touch")
 
+    def test_identity_contract_is_owner_controlled(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            identity_file = root / "dw_engine" / "identity.py"
+            identity_file.parent.mkdir(parents=True)
+            identity_file.write_text("IDENTITY = {}", encoding="utf-8")
+            task = Task(id="identity-edit", title="identity edit", allowed_paths=("dw_engine/identity.py",))
+            patch = FilePatch("dw_engine/identity.py", sha256_text(identity_file.read_text(encoding="utf-8")), "IDENTITY = {\"name\": \"ENCEP\"}")
+            with self.assertRaises(ExecutionDenied):
+                execute_task_patches(root, task, [patch])
+            self.assertEqual(identity_file.read_text(encoding="utf-8"), "IDENTITY = {}")
+
     def test_runtime_exposes_and_records_identity(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
