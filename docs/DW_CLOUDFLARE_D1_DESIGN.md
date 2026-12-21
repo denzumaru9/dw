@@ -32,6 +32,8 @@ Nonce reservation uses a unique installation/nonce key and a guarded INSERT ... 
 
 The persisted download cursor is telemetry only. The API returns the cursor for the actual page so lost-acknowledgement retries cannot skip events. Every page rechecks the owner tombstone cutoff.
 
+The Worker rate-limits readiness probes and unauthenticated API traffic by Cloudflare-provided client IP before reading request bodies, then applies a second per-installation limit after authentication. Health liveness is constant-time and does not query D1. D1 Free's 100,000 row-write daily ceiling is a stricter practical bound than Worker requests: each authenticated request reserves a nonce, and event/maintenance operations add more writes. The 5 GB storage ceiling also matters because event, snapshot, checkpoint, tombstone, and audit history is append-only; there is no automatic physical compaction. If D1 limits are reached, hosted sync must fail closed while local SQLite continues to operate.
+
 ## Local SQLite compatibility
 
 Keep the local append-only journal, outbox, tombstone reconciliation tables, and owner confirmation command. Update only HTTP signing and endpoint handling. Preserve upload limit 100, download limit 50, 1 MiB bounds, bounded retries, no redirect following, exact response validation, no credential persistence/logging, and fail-closed behavior. No silent fallback to the old FastAPI API is allowed after the new contract is enabled.
@@ -56,7 +58,7 @@ The account currently contains Workers named encep and encep-auth-staging and no
 2. Port the complete PostgreSQL schema, including snapshots, checkpoints, tombstones, and immutable audit behavior.
 3. Update local SQLite client signing while preserving sync guarantees.
 4. Add Worker/D1 unit and integration tests using a local Workers runtime; keep manual capability/benchmark assessments disabled until the owner says uji.
-5. Add CI for type-check, lint, migration application, API contract tests, and existing DW validation.
+5. Add CI for strict type-check, Worker build, local D1 migration/schema checks, API contract tests, and existing DW validation.
 6. Review backup, security, isolation, and Free-tier limits.
 7. Provision only after billing and zero-cost gates are verified.
 8. Verify DW isolation and operational acceptance.
