@@ -326,3 +326,6 @@
 - Added `run_cycle()` as a single bounded observe → reconcile → decide → checkpoint tick. It never starts worker execution automatically; task execution remains a separate explicit, policy-gated adapter call.
 - Hardened the policy further: DW budget is fixed at zero, non-finite cost values are denied, self-modification and secret access cannot be enabled through policy configuration, and merge/deployment require both explicit policy enablement and operation-scoped owner approval.
 - CI evidence for commit `27de6a7c515773548a98d24a67919b3259a2baa7`: DW Standalone Autonomous Engineering run `50880604929` completed successfully; runtime preflight, compile/diff validation, and complete standard-library test suite all passed. Autonomous job was skipped as designed. DW Memory Service run `50880604663` was still running when recorded; it is separate from Brain unit validation.
+
+
+- Replaced free-form objective acceptance strings with structured evidence records containing criterion, source, SHA-256 digest, verifier label and pass state. Checkpoint restoration revalidates evidence structure, acceptance-criterion coverage, and dependency acceptance. This is provenance metadata, not cryptographic proof of verifier identity.
