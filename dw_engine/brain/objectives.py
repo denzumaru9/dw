@@ -98,7 +98,49 @@ class ObjectiveEngine:
         return updated
 
     def snapshot(self) -> tuple[dict[str, object], ...]:
-        return tuple({"id": item.objective.id, "title": item.objective.title,
-                      "state": item.state.value, "depends_on": list(item.objective.depends_on),
-                      "evidence": list(item.evidence)}
-                     for item in (self._records[key] for key in sorted(self._records)))
+        return tuple({
+            "id": item.objective.id, "title": item.objective.title,
+            "description": item.objective.description,
+            "acceptance": list(item.objective.acceptance),
+            "depends_on": list(item.objective.depends_on),
+            "risk": item.objective.risk, "state": item.state.value,
+            "evidence": list(item.evidence),
+        } for item in (self._records[key] for key in sorted(self._records)))
+
+    def restore_snapshot(self, snapshot: Iterable[dict[str, object]]) -> None:
+        """Atomically restore validated objective definitions and lifecycle evidence."""
+        restored: dict[str, ObjectiveRecord] = {}
+        for item in snapshot:
+            if not isinstance(item, dict):
+                raise ValueError("Objective checkpoint entry must be an object.")
+            objective = Objective(
+                id=item.get("id"), title=item.get("title"),
+                description=item.get("description", ""),
+                acceptance=tuple(item.get("acceptance", ())),
+                depends_on=tuple(item.get("depends_on", ())),
+                risk=item.get("risk", "normal"),
+            )
+            if objective.id in restored:
+                raise ValueError(f"Duplicate objective in checkpoint: {objective.id}")
+            try:
+                state = ObjectiveState(item.get("state", ObjectiveState.PENDING.value))
+            except ValueError as exc:
+                raise ValueError("Unknown objective checkpoint state.") from exc
+            evidence = item.get("evidence", [])
+            if not isinstance(evidence, (list, tuple)) or any(not isinstance(x, str) for x in evidence):
+                raise ValueError("Objective checkpoint evidence is invalid.")
+            restored[objective.id] = ObjectiveRecord(objective, state, tuple(evidence))
+        previous = self._records
+        self._records = restored
+        try:
+            self._validate_graph()
+            for record in self._records.values():
+                if record.state is ObjectiveState.ACCEPTED:
+                    if not record.evidence:
+                        raise ValueError("Accepted objective checkpoint is missing evidence.")
+                    if not all(self._records[key].state is ObjectiveState.ACCEPTED
+                               for key in record.objective.depends_on):
+                        raise ValueError("Accepted objective checkpoint has unaccepted dependencies.")
+        except Exception:
+            self._records = previous
+            raise
