@@ -9,6 +9,7 @@ export default defineConfig({
     env: {
       DW_API_ORIGIN: bindings.secret(),
       DW_GATEWAY_HMAC_KEY: bindings.secret(),
+      DW_GATEWAY_KEY_ID: bindings.text("dw-gateway-v1"),
       INSTALLATION_REGISTRY: bindings.secret(),
       RATE_LIMITER: bindings.rateLimit({
         namespace: "dw-memory-gateway-installations",
