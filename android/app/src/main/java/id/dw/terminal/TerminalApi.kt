@@ -4,7 +4,10 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
+import java.security.MessageDigest
 import java.util.UUID
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 
 internal data class TerminalMessage(
     val id: Long,
@@ -15,6 +18,8 @@ internal data class TerminalMessage(
 
 internal class TerminalApi(baseUrl: String, private val token: String) {
     private val origin: String
+    private val installationId = "dw-owner"
+    private val keyId = "installation-v1"
 
     init {
         val parsed = URI(baseUrl.trim().trimEnd('/'))
@@ -48,6 +53,12 @@ internal class TerminalApi(baseUrl: String, private val token: String) {
     }
 
     private fun request(method: String, path: String, body: String? = null): JSONObject {
+        val bytes = body?.toByteArray(Charsets.UTF_8) ?: ByteArray(0)
+        val timestamp = (System.currentTimeMillis() / 1000L).toString()
+        val nonce = UUID.randomUUID().toString()
+        val digest = sha256(bytes)
+        val canonical = listOf(method.uppercase(), path, timestamp, nonce, digest, installationId, keyId).joinToString("\n")
+        val signature = hmacSha256(token.toByteArray(Charsets.UTF_8), canonical.toByteArray(Charsets.UTF_8))
         val connection = (URL(origin + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 7000
@@ -55,25 +66,36 @@ internal class TerminalApi(baseUrl: String, private val token: String) {
             instanceFollowRedirects = false
             setRequestProperty("Authorization", "Bearer $token")
             setRequestProperty("Accept", "application/json")
+            setRequestProperty("X-DW-Installation-Id", installationId)
+            setRequestProperty("X-DW-Gateway-Timestamp", timestamp)
+            setRequestProperty("X-DW-Gateway-Nonce", nonce)
+            setRequestProperty("X-DW-Body-Sha256", digest)
+            setRequestProperty("X-DW-Gateway-Key-Id", keyId)
+            setRequestProperty("X-DW-Gateway-Signature", signature)
             if (body != null) {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
         }
         try {
-            if (body != null) {
-                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            }
+            if (body != null) connection.outputStream.use { it.write(bytes) }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) {
-                throw IllegalStateException("DW Terminal request failed (HTTP $code).")
-            }
+            if (code !in 200..299) throw IllegalStateException("DW Terminal request failed (HTTP $code).")
             return JSONObject(raw)
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    private fun hmacSha256(key: ByteArray, value: ByteArray): String {
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec(key, "HmacSHA256"))
+        return mac.doFinal(value).joinToString("") { "%02x".format(it) }
     }
 
     private fun parseMessage(value: JSONObject) = TerminalMessage(
