@@ -11,7 +11,7 @@ from .governance import AuthorityPolicy
 from .objectives import ObjectiveEngine
 from .orchestration import CapabilityOrchestrator, CapabilityResult
 from .registry import CapabilityRegistry
-from .review import verify_review_coverage
+from ..review import verify_review_coverage
 from .state import GlobalStateReconciler, create_checkpoint, restore_checkpoint
 
 
