@@ -42,8 +42,10 @@ def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
     return result
 
 def generate(root:Path,memory_path:Path)->dict:
-    from .execution import is_dw_repository
+    from .execution import is_dw_repository,is_repository_root
     root=root.resolve(strict=True)
+    if not is_repository_root(root):
+        raise RuntimeError("The selected target must be the root of an existing Git repository; nested paths and non-repository directories are denied.")
     if is_dw_repository(root):
         raise RuntimeError("Refusing to generate patches inside DW own repository. Select an external target with --root; self-modification is disabled.")
     memory_candidate=memory_path if memory_path.is_absolute() else root/memory_path
