@@ -47,6 +47,8 @@ def generate(root:Path,memory_path:Path)->dict:
     if is_dw_repository(root):
         raise RuntimeError("Refusing to generate patches inside DW own repository. Select an external target with --root; self-modification is disabled.")
     runtime=_runtime(root,memory_path)
+    if root==runtime.config.memory_path or root in runtime.config.memory_path.parents:
+        raise RuntimeError("DW memory must be stored outside the target checkout; pass an absolute --memory path outside --root.")
     runtime.memory.append("workflow_generation_started",{"task":os.getenv("USER_TASK","")[:500]})
     _run_local_generator_adapter(runtime)
     changed=subprocess.run(["git","ls-files","--modified","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
