@@ -1,8 +1,9 @@
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
 
-from dw_engine.memory import EngineeringMemory
+from dw_engine.memory import EngineeringMemory, MemoryIntegrityError
 from dw_engine.memory_sync_contracts import create_event_envelope
 from dw_engine.memory_outbox import MemorySyncOutbox, OutboxConflictError
 
@@ -119,6 +120,29 @@ class TransactionalMemoryOutboxTests(unittest.TestCase):
             )
         self.assertEqual(0, self.outbox.download_cursor("install-01"))
         self.assertEqual(0, self.memory.verify())
+
+    def test_integrity_failure_blocks_upload_and_remote_application(self):
+        self.memory.append("preexisting", {"value": "original"})
+        with sqlite3.connect(self.path) as db:
+            db.execute("UPDATE events SET payload=? WHERE seq=1", ('{"value":"tampered"}',))
+        with self.assertRaises(MemoryIntegrityError):
+            self.outbox.enqueue(self.event)
+        remote = create_event_envelope(
+            event_id="00000000-0000-4000-8000-000000000026",
+            installation_id="install-remote",
+            local_sequence=8,
+            event_type="engineering_task",
+            payload={"task_id": "task-26", "status": "completed"},
+        )
+        with self.assertRaises(MemoryIntegrityError):
+            self.outbox.apply_download_batch(
+                "install-01",
+                [{"server_sequence": 8, "envelope": remote}],
+                expected_cursor=0,
+                new_cursor=8,
+            )
+        self.assertEqual(0, self.outbox.download_cursor("install-01"))
+        self.assertEqual({"pending": 0, "uploaded": 0}, self.outbox.status())
 
     def test_download_cursor_rejects_stale_expected_value_and_regression(self):
         remote = create_event_envelope(
