@@ -374,16 +374,13 @@ async function upload(request: Request, body: Uint8Array, identity: Identity, en
     statements.push(env.DB.prepare(
       "UPDATE dw_installations SET last_seen_at = unixepoch() WHERE installation_id = ? AND owner_id = ? AND status = 'active' AND changes() = 1"
     ).bind(identity.installationId, identity.ownerId));
+    let batchResults: D1Result[] | null = null;
     try {
-      const results = await env.DB.batch(statements);
-      if (!results[1]?.results?.length) return error(409, "local_sequence_conflict", requestId);
-      for (let i = 0; i < prepared.length; i += 1) {
-        const result = results[i + 2];
-        const sequence = result?.results?.[0]?.server_sequence;
-        if (typeof sequence !== "number") return error(503, "memory_service_unavailable", requestId);
-        accepted.push({ event_id: prepared[i].event.event_id, server_sequence: sequence, duplicate: false });
-      }
+      batchResults = await env.DB.batch(statements);
     } catch {
+      batchResults = null;
+    }
+    if (!batchResults || !batchResults[1]?.results?.length) {
       try {
         const raced = await env.DB.prepare(
           "SELECT server_sequence, event_id, owner_id, installation_id, local_sequence, client_event_digest " +
@@ -422,6 +419,12 @@ async function upload(request: Request, body: Uint8Array, identity: Identity, en
         return error(503, "memory_service_unavailable", requestId);
       }
       return error(409, "event_conflict", requestId);
+    }
+    for (let i = 0; i < prepared.length; i += 1) {
+      const result = batchResults[i + 2];
+      const sequence = result?.results?.[0]?.server_sequence;
+      if (typeof sequence !== "number") return error(503, "memory_service_unavailable", requestId);
+      accepted.push({ event_id: prepared[i].event.event_id, server_sequence: sequence, duplicate: false });
     }
   }
   return response({ accepted, last_accepted_local_sequence: Math.max(oldSequence, nextSequence) }, 200, requestId);
