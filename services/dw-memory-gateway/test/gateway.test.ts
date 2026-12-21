@@ -4,8 +4,8 @@ import { sha256Hex } from "../src/auth";
 import { verifyGatewaySignature } from "../src/signing";
 import { canonicalJson } from "../src/contracts";
 
-const token = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG";
-const gatewayKey = "4f6b9a1c3d5e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708";
+const token = "unit-test-installation-token-1234567890";
+const gatewayKey = "unit-test-gateway-key-not-for-production-1234567890";
 
 async function makeEvent(installationId = "install-01") {
   const base = {
