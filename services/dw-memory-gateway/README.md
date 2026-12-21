@@ -12,6 +12,8 @@ npm run typecheck
 npm test
 npm run build
 npm run db:migrate:local
+
+The local migration command is pinned to the reserved placeholder D1 ID and uses `--local`; it cannot migrate a remote database. Do not deploy the Worker while the placeholder ID remains in `cloudflare.config.ts`.
 ```
 
 Local test secrets belong only in an untracked .dev.vars file. The committed example uses a public test-only key and is not suitable for production.
