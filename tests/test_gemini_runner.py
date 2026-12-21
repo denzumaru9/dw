@@ -25,7 +25,7 @@ class LocalRuntimeWorkflowContractTests(unittest.TestCase):
 
         workflow = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "autonomous-dev.yml").read_text(encoding="utf-8")
         self.assertIn("pull_request:", workflow)
-        self.assertIn("DW self-modification is disabled", workflow)
+        self.assertIn("all DW self-modification remain blocked", workflow)
         self.assertIn("No unpinned model installer", workflow)
         self.assertNotIn("ollama pull", workflow)
 
@@ -173,6 +173,7 @@ class StructuredPatchTests(unittest.TestCase):
     def test_main_retries_with_validator_feedback_and_different_strategy(self):
         import json
         import os
+        import subprocess
         from contextlib import ExitStack
         from unittest.mock import patch
 
