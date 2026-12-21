@@ -11,6 +11,7 @@ from .governance import AuthorityPolicy
 from .objectives import ObjectiveEngine
 from .orchestration import CapabilityOrchestrator, CapabilityResult
 from .registry import CapabilityRegistry
+from .review import verify_review_coverage
 from .state import GlobalStateReconciler, create_checkpoint, restore_checkpoint
 
 
@@ -54,6 +55,15 @@ class UnifiedBrain:
             ("autonomy_governance", "evaluate_transition"): lambda state, evidence, risk="normal": self.runtime.transition(
                 state, evidence, risk=risk
             ),
+            ("state_reconciliation", "reconcile_state"): self.reconcile,
+            ("checkpoint_management", "create_checkpoint"): self.checkpoint,
+            ("checkpoint_management", "restore_checkpoint"): self.restore_checkpoint,
+            ("objective_management", "decide_next_objective"): self.decide_next_objective,
+            ("objective_management", "activate_objective"): self.activate_objective,
+            ("objective_management", "plan_objective_tasks"): self.plan_objective_tasks,
+            ("objective_management", "accept_objective"): self.accept_objective,
+            ("control_cycle", "run_control_cycle"): self.run_cycle,
+            ("review_coverage", "verify_review_coverage"): verify_review_coverage,
         }
         for (capability, operation), handler in bindings.items():
             try:
@@ -82,6 +92,13 @@ class UnifiedBrain:
             CapabilityDescriptor("recovery_policy", "continuity", ("classify_failure",)),
             CapabilityDescriptor("engineering_memory", "continuity", ("append_evidence", "verify_history")),
             CapabilityDescriptor("autonomy_governance", "governance", ("evaluate_transition",)),
+            CapabilityDescriptor("state_reconciliation", "continuity", ("reconcile_state",)),
+            CapabilityDescriptor("checkpoint_management", "continuity", ("create_checkpoint", "restore_checkpoint")),
+            CapabilityDescriptor("objective_management", "strategy", (
+                "decide_next_objective", "activate_objective", "plan_objective_tasks", "accept_objective",
+            )),
+            CapabilityDescriptor("control_cycle", "governance", ("run_control_cycle",)),
+            CapabilityDescriptor("review_coverage", "assurance", ("verify_review_coverage",)),
         )
         for capability in capabilities:
             registry.register(capability)
