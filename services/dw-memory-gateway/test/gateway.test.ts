@@ -5,7 +5,7 @@ import { verifyGatewaySignature } from "../src/signing";
 import { canonicalJson } from "../src/contracts";
 
 const token = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG";
-const gatewayKey = "test-only-gateway-key-0123456789abcdef";
+const gatewayKey = "4f6b9a1c3d5e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708";
 
 async function makeEvent() {
   const base = {
@@ -37,7 +37,7 @@ describe("DW memory gateway", () => {
 
   beforeEach(async () => {
     env = {
-      DW_API_ORIGIN: "https://memory-service.example",
+      DW_API_ORIGIN: "https://dw-memory-service.up.railway.app",
       DW_GATEWAY_HMAC_KEY: gatewayKey,
       DW_GATEWAY_KEY_ID: "dw-gateway-v1",
       INSTALLATION_REGISTRY: JSON.stringify({
@@ -71,7 +71,7 @@ describe("DW memory gateway", () => {
     expect(env.RATE_LIMITER!.limit).toHaveBeenCalledWith({ key: "install-01" });
     expect(fetcher).toHaveBeenCalledTimes(1);
     const [url, init] = fetcher.mock.calls[0] as [RequestInfo | URL, RequestInit];
-    expect(String(url)).toBe("https://memory-service.example/v1/memory/events:batch");
+    expect(String(url)).toBe("https://dw-memory-service.up.railway.app/v1/memory/events:batch");
     expect(init.redirect).toBe("manual");
     const headers = new Headers(init.headers);
     expect(headers.get("authorization")).toBeNull();
@@ -92,6 +92,14 @@ describe("DW memory gateway", () => {
       signature: headers.get("x-dw-gateway-signature")!,
       secret: gatewayKey,
     })).toBe(true);
+  });
+
+  it("rejects missing authorization before rate limiting or upstream access", async () => {
+    const request = new Request("https://gateway.example/v1/memory/sync-state");
+    const response = await invoke(request);
+    expect(response.status).toBe(401);
+    expect(env.RATE_LIMITER!.limit).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("rejects invalid credentials before rate limiting or upstream access", async () => {
@@ -146,6 +154,18 @@ describe("DW memory gateway", () => {
     expect(result.events[0].envelope.schema_version).toBe(2);
   });
 
+  it("rejects placeholder origins and signing secrets", async () => {
+    const placeholder = {
+      ...env,
+      DW_API_ORIGIN: "https://replace-me.example",
+      DW_GATEWAY_HMAC_KEY: "replace-with-a-real-secret",
+    };
+    expect((await invokeWith(new Request("https://gateway.example/v1/memory/sync-state", {
+      headers: { authorization: `Bearer ${token}` },
+    }), placeholder)).status).toBe(503);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it("redacts upstream errors and refuses redirects", async () => {
     fetcher.mockResolvedValueOnce(new Response("private upstream stack and token", { status: 500 }));
     const request = new Request("https://gateway.example/v1/memory/sync-state", {
@@ -157,5 +177,25 @@ describe("DW memory gateway", () => {
     fetcher.mockResolvedValueOnce(new Response("", { status: 302, headers: { location: "https://attacker.example" } }));
     expect((await invoke(request)).status).toBe(502);
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("redacts malformed, oversized, and timed-out upstream responses", async () => {
+    const request = new Request("https://gateway.example/v1/memory/sync-state", {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    fetcher.mockResolvedValueOnce(new Response("not-json", {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    }));
+    expect((await invoke(request)).status).toBe(502);
+    fetcher.mockResolvedValueOnce(new Response("x".repeat(MAX_REQUEST_BYTES + 1), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    }));
+    expect((await invoke(request)).status).toBe(502);
+    fetcher.mockRejectedValueOnce(new Error("private upstream detail"));
+    const failed = await invoke(request);
+    expect(failed.status).toBe(502);
+    expect(await failed.text()).not.toContain("private upstream detail");
   });
 });
