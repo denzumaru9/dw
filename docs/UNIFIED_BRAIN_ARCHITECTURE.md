@@ -101,7 +101,7 @@ This makes the decision/checkpoint portion executable and auditable without sile
 
 ## Acceptance evidence contract
 
-Objective acceptance now requires structured `EvidenceRecord` entries with a criterion identifier, source reference, SHA-256 digest, verifier label, and a passing result. The checkpoint stores these records and validates their structure and criterion coverage during restoration. The digest binds the record to a referenced artifact but does **not** prove the artifact's authenticity or that the named verifier is trusted; production-grade independent verification/signatures remain a future assurance requirement.
+Objective acceptance now requires structured `EvidenceRecord` entries with a criterion identifier, source reference, SHA-256 digest, verifier label, and a passing result **plus an explicitly injected trusted evidence-verifier callback**. With no verifier configured, acceptance and restoration of accepted objectives fail closed. The verifier must independently retrieve/check the referenced artifact and validate its digest and trusted verifier provenance; the record's text fields and digest alone do not establish authenticity. The current repository does not yet ship a production CI-signature verifier, so accepted objectives remain unavailable by default until an owner-controlled trusted verifier is configured.
 
 
 ## Runtime integration
