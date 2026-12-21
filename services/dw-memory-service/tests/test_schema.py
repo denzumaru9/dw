@@ -132,10 +132,12 @@ class MemoryServiceSchemaTests(unittest.TestCase):
 
     def test_events_are_unique_by_event_id_and_installation_sequence(self):
         self.add_installation()
-        self.add_event()
+        duplicate_event_id = uuid4()
+        self.add_event(event_id=duplicate_event_id, local_sequence=1)
+        self.connection.commit()
         with self.assertRaises(errors.UniqueViolation):
             with self.connection.transaction():
-                self.add_event(local_sequence=2)
+                self.add_event(event_id=duplicate_event_id, local_sequence=2)
         with self.assertRaises(errors.UniqueViolation):
             with self.connection.transaction():
                 self.add_event(event_id=uuid4(), local_sequence=1)
