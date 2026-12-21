@@ -328,8 +328,9 @@ def read_sync_state(connection: Connection, *, owner_id: str,
         ).fetchone()
         if row is None:
             raise MemoryEventError(403, "installation_scope_mismatch")
+        cutoff = _tombstone_cutoff(connection, owner_id)
     return {
         "last_accepted_local_sequence": int(row[0]),
         "last_delivered_server_sequence": int(row[1]),
-        "tombstone_through_server_sequence": tombstone_cutoff(connection, owner_id),
+        "tombstone_through_server_sequence": cutoff,
     }
