@@ -31,7 +31,7 @@ The Worker intentionally has no public enrollment or revocation route. After a D
 python scripts/create_installation.py --owner-id <stable-owner-id>
 ```
 
-The script stores the raw token and environment file under the ignored .dw/ directory with mode 0600, and writes a separate SQL seed containing only the SHA-256 token digest. It never prints the token. Source the generated environment file for the local DW runtime, and apply the SQL seed only to the verified DW D1 database:
+The script stores the raw token and environment file under the ignored .dw/ directory with mode 0600, and writes a separate SQL seed containing only the SHA-256 token digest. It never prints the token. Source the generated environment file for the local DW runtime with `set -a; source .dw/enrollments/<installation-id>.env; set +a`, and apply the SQL seed only to the verified DW D1 database:
 
 ```bash
 cf d1 raw <DW_D1_DATABASE_ID> --sql "$(cat .dw/enrollments/<installation-id>.sql)"
