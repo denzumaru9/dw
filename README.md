@@ -63,6 +63,10 @@ DW has a canonical, versioned identity and operating charter distinct from ENCEP
 
 See [Standalone Architecture](docs/LOCAL_CODING_ARCHITECTURE.md), [DW Roadmap](ROADMAP.txt), and [WORK_LOG.md](WORK_LOG.md). The roadmap intentionally remains empty pending owner acceptance of a new plan.
 
+## External target and execution safety
+
+DW refuses patch generation and execution when the selected checkout is the DW engine repository, including paths that look like ordinary application folders. To work on another project, select its existing local checkout explicitly with --root and place DW memory outside that checkout. High/critical-risk patches are always blocked by the worker. The reviewer requires a separately configured model and never falls back to the coder. The hosted workflow validates DW but does not run generated patches against DW itself, and no unpinned model installer is executed.
+
 ## Owner-controlled self-modification boundary
 
 DW may inspect and diagnose its own repository, but its generation and execution paths reject writes to DW's own implementation, security policy, CI, tests, documentation, identity, and runtime-state paths. Only an external owner-authorized engineering process may maintain DW itself.
