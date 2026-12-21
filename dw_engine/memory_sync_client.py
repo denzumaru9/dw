@@ -254,8 +254,21 @@ class MemorySyncClient:
         previous_sequence = after
         normalized = []
         for item in events:
-            if not isinstance(item, dict) or set(item) != {"server_sequence", "envelope"}:
+            if not isinstance(item, dict):
                 raise SyncClientError("Downloaded event is malformed.")
+            item_keys = set(item)
+            if item_keys not in (
+                {"server_sequence", "envelope"},
+                {"server_sequence", "envelope", "previous_event_digest", "event_digest"},
+            ):
+                raise SyncClientError("Downloaded event is malformed.")
+            if "previous_event_digest" in item and (
+                not isinstance(item["previous_event_digest"], str)
+                or not re.fullmatch(r"[0-9a-f]{64}", item["previous_event_digest"])
+                or not isinstance(item["event_digest"], str)
+                or not re.fullmatch(r"[0-9a-f]{64}", item["event_digest"])
+            ):
+                raise SyncClientError("Downloaded event integrity metadata is malformed.")
             sequence = item["server_sequence"]
             if isinstance(sequence, bool) or not isinstance(sequence, int) or sequence <= previous_sequence:
                 raise SyncClientError("Downloaded server sequences are not strictly increasing.")
