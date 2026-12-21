@@ -294,3 +294,11 @@
 - Each tier has eight protected acceptance cases. The harness creates implementation and test files through registered Runtime tasks, executes each tier's test suite with bounded subprocess timeouts, and verifies the expected files exist.
 - The exercise never targets DW source, project memory, production data, credentials, or external repositories. This is a deterministic registered-task/runtime assessment, not proof of model-driven independent coding or full autonomous intelligence.
 - Validation status: added to the existing PR branch; execution and CI result are pending.
+
+
+## 2026-12-22 — Elite-level algorithm and coding assessment
+- Added `tests/test_elite_level_algorithm_coding.py` as Level 5 (Elite), extending the existing four-level assessment without rewriting its earlier tiers.
+- Elite problem: multi-objective constrained route search over time, cost, and risk; maintain Pareto labels, enforce cost/risk budgets, avoid cycles, validate malformed/non-finite/negative metrics, preserve input, and return deterministic lexicographic results.
+- Eight acceptance cases cover feasible-route selection, objective tie-breaking, cost and risk constraints, Pareto-frontier preservation, zero-metric cycles, unreachable/infeasible routes, validation, and input immutability.
+- The Runtime exercise creates implementation and acceptance files only in a disposable Git repository through registered tasks, with a bounded subprocess timeout. It does not target DW source, project memory, production data, credentials, or external repositories.
+- Execution status: NOT RUN by design. The user requested adding the assessment, not running it; optional capability/algorithm assessments remain gated by explicit `uji` authorization. No claim of Elite-level capability or passing results is made.
