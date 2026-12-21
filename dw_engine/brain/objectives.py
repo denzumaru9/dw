@@ -84,6 +84,8 @@ class ObjectiveEngine:
 
     def accept(self, objective_id: str, evidence: Iterable[str]) -> ObjectiveRecord:
         record = self._records[objective_id]
+        if record.state is not ObjectiveState.ACTIVE:
+            raise ValueError("Only an active objective can be accepted.")
         facts = tuple(item.strip() for item in evidence if isinstance(item, str) and item.strip())
         required = record.objective.acceptance
         if not facts or (required and not set(required).issubset(set(facts))):
