@@ -88,7 +88,7 @@ Important limits:
 - Reconciliation only knows task lifecycle events represented in the current journal; it is not live telemetry for every process, resource, or specialist.
 - Checkpoints are local SQLite journal records; they do not provide cross-host or ephemeral-runner continuity by themselves.
 - The adapter registry invokes only explicitly bound in-process handlers; it does not yet integrate every existing specialist module automatically.
-- There is no unattended autonomous loop, no external target worker execution in this change, and no merge/deployment authority.
+- There is no unattended autonomous loop. The existing explicit-target generator consults Brain policy before starting; the Brain does not initiate generation itself. Merge/deployment remain disabled unless a separate operation-scoped owner approval is configured.
 - Unattended operation must remain disabled until an isolated end-to-end lifecycle, interruption recovery, independent review, and policy bypass tests are proven.
 
 
@@ -102,3 +102,8 @@ This makes the decision/checkpoint portion executable and auditable without sile
 ## Acceptance evidence contract
 
 Objective acceptance now requires structured `EvidenceRecord` entries with a criterion identifier, source reference, SHA-256 digest, verifier label, and a passing result. The checkpoint stores these records and validates their structure and criterion coverage during restoration. The digest binds the record to a referenced artifact but does **not** prove the artifact's authenticity or that the named verifier is trusted; production-grade independent verification/signatures remain a future assurance requirement.
+
+
+## Runtime integration
+
+`Runtime.brain` lazily exposes the Unified Brain from the existing composition root. Workflow preflight now observes and reconciles through Brain, and the explicit-target generation entrypoint consults its external-target policy before starting. Trusted deterministic Runtime adapters are bound through the capability orchestrator for repository discovery, planning, quality, recovery, memory verification/evidence journaling, and lifecycle transitions. Model generation, patch writing, GitHub writes, merge, and deployment are not registered as Brain handlers.
