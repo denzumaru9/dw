@@ -75,6 +75,7 @@ describe("DW memory gateway", () => {
     expect(init.redirect).toBe("manual");
     const headers = new Headers(init.headers);
     expect(headers.get("authorization")).toBeNull();
+    expect(headers.get("x-forwarded-host")).toBeNull();
     expect(headers.get("x-dw-installation-id")).toBe("install-01");
     expect(headers.get("x-dw-gateway-key-id")).toBe("dw-gateway-v1");
     expect(headers.get("x-dw-gateway-signature")).toBeTruthy();
@@ -99,6 +100,21 @@ describe("DW memory gateway", () => {
     const response = await invoke(request);
     expect(response.status).toBe(401);
     expect(env.RATE_LIMITER!.limit).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("rejects unsupported upload schemas before upstream access", async () => {
+    const event = await makeEvent();
+    event.schema_version = 2;
+    const request = new Request("https://gateway.example/v1/memory/events:batch", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ events: [event] }),
+    });
+    expect((await invoke(request)).status).toBe(400);
     expect(fetcher).not.toHaveBeenCalled();
   });
 
@@ -175,9 +191,11 @@ describe("DW memory gateway", () => {
       DW_API_ORIGIN: "https://replace-me.example",
       DW_GATEWAY_HMAC_KEY: "replace-with-a-real-secret-value-long-enough-123456",
     };
-    expect((await invokeWith(new Request("https://gateway.example/v1/memory/sync-state", {
+    const authorized = new Request("https://gateway.example/v1/memory/sync-state", {
       headers: { authorization: `Bearer ${token}` },
-    }), placeholder)).status).toBe(503);
+    });
+    expect((await invokeWith(authorized, { ...env, DW_API_ORIGIN: "https://replace-me.invalid" })).status).toBe(503);
+    expect((await invokeWith(authorized, { ...env, DW_GATEWAY_HMAC_KEY: "replace-with-a-real-secret-value-long-enough-123456" })).status).toBe(503);
     expect(fetcher).not.toHaveBeenCalled();
   });
 
