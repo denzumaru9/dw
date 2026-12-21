@@ -33,9 +33,12 @@ jobs:
       - name: Install gateway dependencies
         working-directory: services/dw-memory-gateway
         run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
-      - name: Type-check gateway
+      - name: Type-check memory Worker
         working-directory: services/dw-memory-gateway
         run: npm run typecheck
+      - name: Build memory Worker without deployment
+        working-directory: services/dw-memory-gateway
+        run: npm run build
       - name: Test gateway in Workers runtime
         working-directory: services/dw-memory-gateway
         run: npm test
