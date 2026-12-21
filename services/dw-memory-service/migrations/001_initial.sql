@@ -116,7 +116,7 @@ BEGIN
     RAISE EXCEPTION 'DW memory records are append-only';
     RETURN OLD;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS dw_memory_events_immutable ON dw_memory_events;
 CREATE TRIGGER dw_memory_events_immutable
