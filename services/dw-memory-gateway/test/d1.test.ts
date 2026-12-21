@@ -140,6 +140,68 @@ describe("D1 memory Worker persistence", () => {
     expect(replayResponse.status).toBe(409);
     expect(await replayResponse.json()).toEqual({ error: "gateway_nonce_replayed" });
 
+    const secondUnsigned = {
+      schema_version: 1,
+      event_id: uuid(),
+      installation_id: installationId,
+      local_sequence: 2,
+      event_type: "decision",
+      payload: { decision_id: "decision-d1-concurrent" },
+    };
+    const secondEvent = {
+      ...secondUnsigned,
+      digest: await sha256Hex(new TextEncoder().encode(canonicalJson(secondUnsigned))),
+    };
+    const secondBody = JSON.stringify({ events: [secondEvent] });
+    const secondBodyDigest = await sha256Hex(new TextEncoder().encode(secondBody));
+    const makeConcurrentUpload = async () => {
+      const concurrentTimestamp = String(Math.floor(Date.now() / 1000));
+      const concurrentNonce = uuid();
+      const concurrentSignature = await signGatewayRequest({
+        method: "POST",
+        pathAndQuery: path,
+        timestamp: concurrentTimestamp,
+        nonce: concurrentNonce,
+        bodyDigest: secondBodyDigest,
+        installationId,
+        keyId,
+        secret: token,
+      });
+      return new Request("https://dw.example" + path, {
+        method: "POST",
+        headers: {
+          authorization: "Bearer " + token,
+          "content-type": "application/json",
+          "x-dw-installation-id": installationId,
+          "x-dw-gateway-key-id": keyId,
+          "x-dw-gateway-timestamp": concurrentTimestamp,
+          "x-dw-gateway-nonce": concurrentNonce,
+          "x-dw-body-sha256": secondBodyDigest,
+          "x-dw-gateway-signature": concurrentSignature,
+        },
+        body: secondBody,
+      });
+    };
+    const [concurrentRequestA, concurrentRequestB] = await Promise.all([
+      makeConcurrentUpload(),
+      makeConcurrentUpload(),
+    ]);
+    const concurrentResponses = await Promise.all([
+      handleMemoryRequest(concurrentRequestA, runtimeEnv),
+      handleMemoryRequest(concurrentRequestB, runtimeEnv),
+    ]);
+    expect(concurrentResponses.map((item) => item.status)).toEqual([200, 200]);
+    const concurrentResults = await Promise.all(
+      concurrentResponses.map((item) => item.json()) as Promise<Array<{
+        accepted: Array<{ event_id: string; duplicate: boolean }>;
+        last_accepted_local_sequence: number;
+      }>>,
+    );
+    const concurrentAcknowledgements = concurrentResults.flatMap((item) => item.accepted);
+    expect(concurrentAcknowledgements).toHaveLength(2);
+    expect(concurrentAcknowledgements.filter((item) => item.duplicate)).toHaveLength(1);
+    expect(concurrentResults.every((item) => item.last_accepted_local_sequence === 2)).toBe(true);
+
     const downloadPath = "/v1/memory/events?after=0&limit=50";
     const downloadTimestamp = String(Math.floor(Date.now() / 1000));
     const downloadNonce = uuid();
@@ -174,10 +236,12 @@ describe("D1 memory Worker persistence", () => {
       next_cursor: number;
       has_more: boolean;
     };
-    expect(downloadResult.events).toHaveLength(1);
+    expect(downloadResult.events).toHaveLength(2);
     expect(downloadResult.events[0].envelope.event_id).toBe(eventId);
     expect(downloadResult.events[0].envelope.payload).toEqual(unsigned.payload);
-    expect(downloadResult.next_cursor).toBe(uploadResult.accepted[0].server_sequence);
+    expect(downloadResult.events[1].envelope.event_id).toBe(secondEvent.event_id);
+    expect(downloadResult.events[1].envelope.payload).toEqual(secondUnsigned.payload);
+    expect(downloadResult.next_cursor).toBeGreaterThan(uploadResult.accepted[0].server_sequence);
     expect(downloadResult.has_more).toBe(false);
   });
 
