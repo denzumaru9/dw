@@ -215,11 +215,11 @@ class MemorySyncClient:
             raise SyncClientError("Upload response omitted one or more submitted events.")
         return {"accepted": normalized_accepted, "rejected": normalized_rejected}
 
-    def fetch_events(self, *, after: int, limit: int = 100) -> dict[str, Any]:
+    def fetch_events(self, *, after: int, limit: int = 50) -> dict[str, Any]:
         if isinstance(after, bool) or not isinstance(after, int) or after < 0:
             raise ValueError("Download cursor must be a non-negative integer.")
-        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
-            raise ValueError("Download page limit must be between 1 and 500.")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= self.MAX_DOWNLOAD_PAGE_SIZE:
+            raise ValueError("Download page limit must be between 1 and 50.")
         result = self._request_json(
             "GET", "/v1/memory/events", query={"after": after, "limit": limit}
         )
