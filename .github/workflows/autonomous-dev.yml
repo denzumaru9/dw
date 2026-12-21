@@ -40,9 +40,19 @@ jobs:
           set -euo pipefail
           git diff --check
           python local_coding_engine.py --validate --output dw-validation.json
+      - name: Run clarification contract regression tests
+        run: python tests/test_dw_clarification.py
       - name: Run focused low-level coding assessment
         timeout-minutes: 5
         run: python tests/test_dw_basic_coding.py
+      - name: Publish pending DW clarification request
+        if: always() && hashFiles('.dw/clarification-request.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: dw-clarification-request
+          path: .dw/clarification-request.json
+          if-no-files-found: error
+          retention-days: 14
 
   autonomous:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.event_name == 'push'
