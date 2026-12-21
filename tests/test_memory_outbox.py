@@ -131,6 +131,34 @@ class TransactionalMemoryOutboxTests(unittest.TestCase):
         self.assertEqual(0, self.outbox.download_cursor("install-01"))
         self.assertEqual(0, self.memory.verify())
 
+    def test_download_batch_rolls_back_when_later_event_conflicts(self):
+        first = create_event_envelope(
+            event_id="00000000-0000-4000-8000-000000000027",
+            installation_id="install-remote",
+            local_sequence=9,
+            event_type="engineering_task",
+            payload={"task_id": "task-27", "status": "completed"},
+        )
+        conflicting = create_event_envelope(
+            event_id=first["event_id"],
+            installation_id="install-remote",
+            local_sequence=10,
+            event_type="engineering_task",
+            payload={"task_id": "task-28", "status": "completed"},
+        )
+        with self.assertRaises(OutboxConflictError):
+            self.outbox.apply_download_batch(
+                "install-01",
+                [
+                    {"server_sequence": 9, "envelope": first},
+                    {"server_sequence": 10, "envelope": conflicting},
+                ],
+                expected_cursor=0,
+                new_cursor=10,
+            )
+        self.assertEqual(0, self.outbox.download_cursor("install-01"))
+        self.assertEqual(0, self.memory.verify())
+
     def test_integrity_failure_blocks_pending_upload_and_acknowledgement(self):
         self.outbox.enqueue(self.event)
         with sqlite3.connect(self.path) as db:
