@@ -426,3 +426,14 @@ ditampilkan. Fungsi status konfigurasi tidak melakukan probe jaringan dan tidak
 membocorkan endpoint. Perintah terminal /status menampilkan apakah konfigurasi
 loopback valid, tanpa menyamakan konfigurasi dengan proses model yang benar-benar
 sehat. Tidak ada test atau network probe yang dilakukan.
+
+
+FASE 6 — VERIFIED LOCAL TEXT DOCUMENT PROCESSING
+-----------------------------------------------
+Ditambahkan processor lokal untuk text/plain dan text/markdown yang disediakan
+sebagai bytes oleh caller tepercaya. Processor memverifikasi consent, metadata,
+byte length, SHA-256, UTF-8 strict, NUL/empty content, dan membatasi output
+100.000 karakter. Tidak membuka path, mengambil URL, upload, atau menyimpan media.
+PDF/image/audio masih PROCESSOR_UNAVAILABLE; video unsupported. Ini ekstraksi teks
+deterministik, bukan OCR atau multimodal model understanding. Belum diuji.
+Detail: docs/adr-verified-local-text-document-processing.md.
