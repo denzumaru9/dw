@@ -519,3 +519,11 @@ exception dan langkah berikutnya saat pemrosesan unexpected gagal. Tidak lagi
 menggunakan ack generik; pesan menyatakan tidak ada task dijalankan dan meminta
 owner memeriksa /status lalu retry setelah kendala diperbaiki. Exception text,
 isi pesan, path, dan response body provider tidak diekspos. Belum diuji.
+
+
+FASE 0/4 — IDEMPOTENCY RESPONDER LOKAL
+--------------------------------------
+Responder lokal kini mengecek reply yang sudah tersimpan berdasarkan ID pesan
+owner sebelum menjalankan inference ulang. Jika crash terjadi setelah reply
+persist tetapi sebelum status source diperbarui, source ditandai processed tanpa
+membuat balasan kedua. Ini menutup crash window lokal; belum diuji.
