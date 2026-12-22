@@ -10,6 +10,7 @@ from pathlib import Path
 
 from dw_engine.conversation import ConversationConfig, ConversationEngine
 from dw_engine.knowledge import KnowledgeError, KnowledgeStore
+from llm_provider import local_runtime_status
 from dw_engine.media import (
     MediaInput,
     MediaKind,
@@ -162,6 +163,16 @@ class ConversationContextTests(unittest.TestCase):
     def test_invalid_context_limits_are_rejected(self):
         with self.assertRaises(ValueError):
             ConversationConfig(max_context_chars=-1)
+
+    def test_local_runtime_status_never_discloses_endpoint_or_claims_health(self):
+        status = local_runtime_status({
+            "DW_LOCAL_MODEL_URL": "http://127.0.0.1:11434/v1/chat/completions",
+            "DW_LOCAL_MODEL": "owner-local-model",
+        })
+        self.assertTrue(status["configured"])
+        self.assertFalse(status["endpoint_disclosed"])
+        self.assertFalse(status["external_fallback"])
+        self.assertIn("health has not been probed", status["detail"])
 
 
 class TerminalReplyRecoveryTests(unittest.TestCase):
