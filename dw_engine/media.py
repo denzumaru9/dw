@@ -85,3 +85,77 @@ def validate_media_input(item: MediaInput) -> MediaIntakeResult:
         "Metadata accepted; a separate local processor must still verify the digest and handle the content.",
         limit,
     )
+
+
+class MediaProcessingStatus(str, Enum):
+    EXTRACTED_TEXT = "extracted_text"
+    METADATA_REJECTED = "metadata_rejected"
+    DIGEST_MISMATCH = "digest_mismatch"
+    PROCESSOR_UNAVAILABLE = "processor_unavailable"
+    INVALID_CONTENT = "invalid_content"
+
+
+@dataclass(frozen=True)
+class MediaProcessingResult:
+    status: MediaProcessingStatus
+    reason: str
+    text: str = ""
+    content_sha256: str = ""
+
+
+def process_local_media_bytes(item: MediaInput, content: bytes) -> MediaProcessingResult:
+    """Verify supplied bytes and extract bounded UTF-8 text locally.
+
+    This processor handles text/plain and text/markdown documents only. It never
+    reads a path, fetches a URL, uploads content, or claims OCR/audio inference.
+    """
+    import hashlib
+
+    validation = validate_media_input(item)
+    if validation.status is not MediaStatus.ACCEPTED_FOR_LOCAL_PROCESSING:
+        return MediaProcessingResult(
+            MediaProcessingStatus.METADATA_REJECTED, validation.reason
+        )
+    if not isinstance(content, bytes):
+        return MediaProcessingResult(
+            MediaProcessingStatus.INVALID_CONTENT, "Media content must be supplied as bytes."
+        )
+    if len(content) != item.size_bytes:
+        return MediaProcessingResult(
+            MediaProcessingStatus.DIGEST_MISMATCH, "Actual byte length differs from the declared size."
+        )
+    digest = hashlib.sha256(content).hexdigest()
+    if digest.lower() != item.sha256.lower():
+        return MediaProcessingResult(
+            MediaProcessingStatus.DIGEST_MISMATCH, "Content SHA-256 does not match the supplied descriptor."
+        )
+    mime = item.content_type.split(";", 1)[0].strip().lower()
+    if item.kind is not MediaKind.DOCUMENT or mime not in {"text/plain", "text/markdown"}:
+        return MediaProcessingResult(
+            MediaProcessingStatus.PROCESSOR_UNAVAILABLE,
+            "Verified bytes received; no local PDF, OCR, image, or audio processor is configured.",
+            content_sha256=digest,
+        )
+    if b"\x00" in content:
+        return MediaProcessingResult(
+            MediaProcessingStatus.INVALID_CONTENT, "Text document contains a NUL byte.",
+            content_sha256=digest,
+        )
+    try:
+        text = content.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        return MediaProcessingResult(
+            MediaProcessingStatus.INVALID_CONTENT, "Text document is not valid UTF-8.",
+            content_sha256=digest,
+        )
+    if not text.strip():
+        return MediaProcessingResult(
+            MediaProcessingStatus.INVALID_CONTENT, "Text document is empty.",
+            content_sha256=digest,
+        )
+    return MediaProcessingResult(
+        MediaProcessingStatus.EXTRACTED_TEXT,
+        "Text extracted locally after consent, size, MIME, length, and digest checks.",
+        text=text[:100_000],
+        content_sha256=digest,
+    )
