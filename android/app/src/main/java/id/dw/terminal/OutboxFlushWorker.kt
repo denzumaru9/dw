@@ -31,6 +31,13 @@ internal class OutboxFlushWorker(
             try {
                 TerminalApi(DW_TERMINAL_ORIGIN, token).send(item.text, item.id)
                 outbox.remove(item.id)
+            } catch (error: TerminalHttpException) {
+                // Permanent authorization/client errors need owner action; retry only
+                // rate limits and transient server responses.
+                if (error.statusCode in 400..499 && error.statusCode != 429) {
+                    return Result.failure()
+                }
+                return Result.retry()
             } catch (_: Exception) {
                 // Stable message IDs make WorkManager retries idempotent.
                 return Result.retry()
