@@ -16,6 +16,7 @@ _KNOWN_OPERATIONS = frozenset({
     "create_checkpoint", "restore_checkpoint", "decide_next_objective",
     "activate_objective", "plan_objective_tasks", "accept_objective",
     "run_control_cycle", "verify_review_coverage",
+    "remember_knowledge", "recall_knowledge", "forget_knowledge", "prune_knowledge",
     "write", "apply_patch", "run_task", "execute", "execute_task",
     "write_repository", "merge", "deploy", "paid_resource",
     "read_secret", "export_secret", "modify_worker",
