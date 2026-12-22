@@ -172,7 +172,8 @@ private fun TerminalScreen() {
                     mergeMessages(listOf(accepted))
                 } catch (_: Exception) {
                     deliveryFailed = true
-                    status = "Antrean offline · ${pending.size} pesan menunggu pengiriman"
+                    val remaining = withContext(Dispatchers.IO) { outbox.pending().size }
+                    status = "Antrean offline · ${remaining} pesan menunggu pengiriman"
                     break
                 }
             }
