@@ -16,7 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -28,8 +27,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Response
@@ -84,12 +85,11 @@ private fun TerminalScreen() {
         }
     }
 
-    DisposableEffect(serverUrl, ownerToken) {
-        if (serverUrl.isBlank() || ownerToken.length < 32) {
-            onDispose { }
-        } else {
-            val api = runCatching { TerminalApi(serverUrl, ownerToken) }.getOrNull()
-            val socket = api?.connect(object : WebSocketListener() {
+    LaunchedEffect(serverUrl, ownerToken) {
+        if (serverUrl.isBlank() || ownerToken.length < 32) return@LaunchedEffect
+        while (isActive) {
+            val disconnected = CompletableDeferred<Unit>()
+            val socket = TerminalApi(serverUrl, ownerToken).connect(object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
                     scope.launch {
                         status = "Real-time aktif · HTTP fallback tersedia"
@@ -103,16 +103,21 @@ private fun TerminalScreen() {
                 }
 
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                    scope.launch { status = "Real-time terputus · HTTP fallback aktif" }
+                    scope.launch { status = "Real-time terputus · mencoba menyambung ulang" }
+                    disconnected.complete(Unit)
                 }
 
                 override fun onFailure(webSocket: WebSocket, error: Throwable, response: Response?) {
                     scope.launch { status = "Real-time tidak tersedia · HTTP fallback aktif" }
+                    disconnected.complete(Unit)
                 }
             })
-            onDispose {
-                socket?.close(1000, "DW Terminal screen closed")
+            try {
+                disconnected.await()
+            } finally {
+                socket.cancel()
             }
+            if (isActive) delay(3000)
         }
     }
 
