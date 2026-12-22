@@ -179,16 +179,16 @@ class KnowledgeStore:
             return []
         now = time.time()
         where = ["(expires_at IS NULL OR expires_at > ?)"]
-        params: list[object] = [now]
+        where_params: list[object] = [now]
         if category is not None:
             category = self._validate_text(category, "Category", 64)
             where.append("category = ?")
-            params.append(category)
+            where_params.append(category)
         where.append("(" + " OR ".join("instr(lower(content), ?) > 0" for _ in tokens) + ")")
-        params.extend(tokens)
+        where_params.extend(tokens)
         score = " + ".join("CASE WHEN instr(lower(content), ?) > 0 THEN 1 ELSE 0 END" for _ in tokens)
-        params.extend(tokens)
-        params.append(limit)
+        # SELECT score placeholders occur before WHERE placeholders in SQL order.
+        params: list[object] = list(tokens) + where_params + [limit]
         with self._connect() as db:
             rows = db.execute(
                 "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,("
