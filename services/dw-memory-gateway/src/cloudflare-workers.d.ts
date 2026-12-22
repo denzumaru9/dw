@@ -19,15 +19,11 @@ declare module "cloudflare:workers" {
   export const env: import("./worker").Env;
 }
 
-declare global {
-  interface ResponseInit {
-    webSocket?: WebSocket;
-  }
-
-  class WebSocketPair {
-    0: WebSocket;
-    1: WebSocket;
-  }
+interface ResponseInit {
+  webSocket?: WebSocket;
 }
 
-export {};
+declare class WebSocketPair {
+  0: WebSocket;
+  1: WebSocket;
+}
