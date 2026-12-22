@@ -16,6 +16,11 @@ import javax.crypto.spec.SecretKeySpec
 
 internal const val DW_TERMINAL_ORIGIN = "https://dw-memory-worker.denzumaru.workers.dev"
 
+internal class TerminalHttpException(
+    val statusCode: Int,
+    message: String
+) : IllegalStateException(message)
+
 internal data class TerminalMessage(
     val id: Long,
     val direction: String,
@@ -138,7 +143,7 @@ internal class TerminalApi(baseUrl: String, private val token: String) {
                     requestId?.let { "request $it" }
                 ).joinToString(" · ")
                 val suffix = if (diagnostic.isNotEmpty()) " · $diagnostic" else ""
-                throw IllegalStateException("DW Terminal request failed (HTTP $code$suffix).")
+                throw TerminalHttpException(code, "DW Terminal request failed (HTTP $code$suffix).")
             }
             val raw = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             return JSONObject(raw)
