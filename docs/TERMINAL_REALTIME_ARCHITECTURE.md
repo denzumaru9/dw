@@ -31,7 +31,7 @@ Implementation is in review on `feat/dw-terminal-realtime`. This is a source-cod
 - Android retains HTTP history polling as a fallback. A disconnected WebSocket does not block message history retrieval.
 - GitHub Actions startup and queueing time are variable, so this is near-real-time best effort, not a hard latency guarantee.
 - No background push notification is claimed. Android may suspend app networking when the app is backgrounded; the scheduled runner and history fallback remain available.
-- The Durable Object uses SQLite storage and WebSocket Hibernation. Free-plan quotas apply; operations can fail when quotas are exhausted. The actual account billing/plan state is not asserted here.
+- The Durable Object uses SQLite storage and WebSocket Hibernation. It debounces workflow dispatch per owner to at most one attempt per ten seconds; a failed dispatch releases the cooldown for retry. Free-plan quotas apply; operations can fail when quotas are exhausted. The actual account billing/plan state is not asserted here.
 
 ## Activation gates
 
