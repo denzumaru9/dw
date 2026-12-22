@@ -839,3 +839,11 @@ Latest implementation commit at this entry: cf198f7ff1d4968a87d96d1647dfd124b1e9
 - If a reply was committed but the source message status update was interrupted, the responder marks the source processed without generating a second answer. This closes a local crash window between reply persistence and message acknowledgement.
 - No tests, runtime message dispatch, or live mailbox operations were run. Validation remains NOT RUN.
 - Commit: `42a0d3b54d121dd0ff3ff96c92c56ac498927ac5`.
+
+
+## 2026-12-23 — Final validation regression suite prepared (not run)
+
+- Added `tests/test_integrated_roadmap_additions.py` with regression cases for owner consent/secret filtering, knowledge ranking and journal rollback/deletion audit failures, verified text-media extraction and rejection paths, conversation knowledge-context/budget limits, configuration bounds, and local terminal reply crash recovery.
+- Tests are authored now to make the final 100/100 validation campaign reproducible; they remain deliberately NOT RUN until all roadmap implementation is complete.
+- No test, build, CI, benchmark, runtime query, or device acceptance was performed.
+- Commit: `7379a143467f58ba3d266bfa4b2f6448d0a954ae`.
