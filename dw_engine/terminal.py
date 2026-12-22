@@ -284,7 +284,7 @@ class TerminalResponder:
         command = text.strip().lower()
         if command in {"/help", "help"}:
             return (
-                "DW Terminal siap. Perintah aman: /status, /memory verify, /brain cycle, /help. "
+                "DW Terminal siap. Perintah: /status, /memory verify, /remember kategori | sumber | isi, /recall kata kunci, /forget ID, /brain cycle, /help. "
                 "Pesan bebas diterima sebagai komunikasi; pesan tersebut tidak mengeksekusi shell atau mengubah repository."
             )
         if command in {"/status", "status"}:
@@ -301,6 +301,38 @@ class TerminalResponder:
                 "integrity": "ok",
                 "events": self.runtime.memory.verify(),
             }, ensure_ascii=False)
+        if command.startswith("/remember "):
+            payload = text.strip()[len("/remember "):]
+            parts = [part.strip() for part in payload.split("|", 2)]
+            if len(parts) != 3:
+                return "Format: /remember kategori | sumber/provenance | isi. Perintah ini menyimpan isi dengan persetujuan eksplisit pemilik."
+            try:
+                item_id = self.runtime.remember(
+                    parts[2], category=parts[0], provenance=parts[1],
+                    owner_consented=True,
+                )
+            except (ValueError, PermissionError, OSError, RuntimeError) as exc:
+                return f"Memori tidak disimpan: {str(exc)[:240]}"
+            return f"Memori tersimpan. ID: {item_id}"
+        if command.startswith("/recall "):
+            query = text.strip()[len("/recall "):].strip()
+            try:
+                items = self.runtime.recall(query, limit=5)
+            except (ValueError, PermissionError, OSError, RuntimeError) as exc:
+                return f"Pencarian memori gagal: {str(exc)[:240]}"
+            if not items:
+                return "Tidak ada memori yang cocok."
+            return "\\n\\n".join(
+                f"[{item['id']}] ({item['category']}; sumber: {item['provenance']})\\n{item['content'][:1200]}"
+                for item in items
+            )[:3500]
+        if command.startswith("/forget "):
+            item_id = text.strip()[len("/forget "):].strip()
+            try:
+                deleted = self.runtime.forget(item_id)
+            except (ValueError, PermissionError, OSError, RuntimeError) as exc:
+                return f"Penghapusan memori gagal: {str(exc)[:240]}"
+            return "Memori dihapus dari penyimpanan aktif." if deleted else "ID memori tidak ditemukan."
         if command in {"/brain cycle", "brain cycle"}:
             result = self.runtime.brain.run_cycle()
             return json.dumps({
