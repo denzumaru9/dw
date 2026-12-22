@@ -277,7 +277,8 @@ function route(url: URL, method: string): "upload" | "download" | "state" | "hea
     return "state";
   }
   if (url.pathname === "/v1/terminal/messages") {
-    if (method !== "POST" || url.search) throw new ApiError(method !== "POST" ? 405 : 400, "invalid_route_request");
+    if (method !== "POST") throw new ApiError(405, "method_not_allowed");
+    if (url.search) throw new ApiError(400, "unexpected_query");
     return "terminal_send";
   }
   if (url.pathname === "/v1/terminal/history") {
