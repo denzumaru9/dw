@@ -621,3 +621,30 @@ Important unresolved constraints:
 
 Implementation branch: `roadmap/integrated-implementation`.
 Latest implementation commit at this entry: cf198f7ff1d4968a87d96d1647dfd124b1e96934.
+
+
+## 2026-12-23 — Owner instruction: complete roadmap to evidence-based 100/100
+
+- Owner requested that the 100/100 completion target be added to the permanent
+  working rules and roadmap, and that engineering continue through every phase.
+- Updated `PROJECT_RULES.md` with the integrated implementation-first workflow,
+  maximum-one-active-PR rule, prohibition on tests/builds/CI/benchmarks/device
+  acceptance until all roadmap implementation is complete, and the authorized
+  post-implementation validation/remediation campaign.
+- Updated `ROADMAP.txt` with a fixed 100-point rubric across Fase 0–9:
+  F0 10, F1 15, F2 10, F3 12, F4 10, F5 10, F6 8, F7 10, F8 10, F9 5.
+  Added hard gates for security, privacy, authorization, Rp0/USD0, ENCEP
+  separation, and prohibition on DW self-modification.
+- The owner's explicit 100/100 request authorizes capability scoring and final
+  validation only AFTER implementation across all phases is complete. Until
+  that gate, tests/builds/CI/benchmarks/device acceptance remain NOT RUN.
+- 100/100 is an evidence target, not a guaranteed result or claim of ChatGPT
+  parity. Scores require a published rubric, independent reproducible evidence
+  on the exact commit, remediation/retest, and owner acceptance. External
+  blockers must be reported honestly; criteria and weights may not be weakened.
+- No tests, builds, CI, benchmarks, device acceptance, merge, deployment,
+  production writes, secret changes, privilege expansion, paid services, or
+  ENCEP resource changes were performed for this documentation update.
+- Current consolidated branch: `roadmap/integrated-implementation`.
+- Rules update commit: `eb7ad1fe6834cdeb6303f72633ca058223ec8035`.
+- Roadmap rubric commit: `034d8d7ada273c542127b63361054e4c9986ac05`.
