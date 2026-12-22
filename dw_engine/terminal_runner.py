@@ -38,7 +38,9 @@ def main() -> int:
     batch = _request(base, installation, token, "POST", "/v1/terminal/runner/claim", {"limit": 10})
     messages = batch.get("messages", [])
     if not isinstance(messages, list) or len(messages) > 10: raise SystemExit("Invalid queue batch.")
-    temp = Path(os.environ.get("RUNNER_TEMP", "/tmp"))
+    temp = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "dw-terminal"
+    temp.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(temp, 0o700)
     root = Path(os.environ.get("DW_TERMINAL_RUNTIME_ROOT", Path.cwd())).resolve()
     runtime = Runtime(RuntimeConfig(root, temp / "dw-terminal-runtime.sqlite3"))
     responder = TerminalResponder(TerminalMailbox(temp / "dw-terminal-mailbox.sqlite3"), runtime)
