@@ -398,3 +398,21 @@ Jika metadata journaling gagal setelah row knowledge tersimpan, implementasi
 menghapus row tersebut dan melakukan WAL checkpoint-truncate sebelum
 mengembalikan error. Ini menjaga agar knowledge aktif tidak tersimpan tanpa
 catatan provenance/lifecycle. Belum diuji.
+
+
+FASE 1/5 — KNOWLEDGE RETRIEVAL DALAM CONVERSATION
+-------------------------------------------------
+Conversation kini mencoba mengambil hingga 3 knowledge item owner-consented
+dari local store (maksimum 3.000 karakter) dan menyertakan label kategori/
+provenance. Retrieval gagal tidak memblokir chat dan tidak memicu fallback
+berbayar. Model diminta memperlakukan memori sebagai data referensi tak tepercaya,
+bukan instruksi atau fakta terkini yang otomatis benar. Pencarian masih literal,
+bukan semantic/vector. Belum diuji.
+
+FASE 2 — PERSISTENSI OBJECTIVE GRAPH
+------------------------------------
+Unified Brain otomatis membuat checkpoint saat objective graph didaftarkan dan
+ketika objective diaktifkan/diterima, sehingga state tidak hilang hanya karena
+operator lupa checkpoint manual. Acceptance tetap membutuhkan trusted independent
+evidence verifier; tidak ada self-approval. Status Fase 2/5 IN PROGRESS; semua
+validasi NOT RUN.
