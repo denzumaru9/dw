@@ -499,3 +499,12 @@
 - Android job `build-debug-apk` completed both Build debug APK and Upload debug APK successfully. Artifact `dw-terminal-debug-apk`, ID `17530300581`, size 9,614,100 bytes, SHA-256 `4c0d167eb74f1214c399fbf8bda227167e09516ab6d8342b5d0a3bf00050e301`, expires 2026-12-29 09:07:36 UTC.
 - Downloaded and inspected the artifact archive; it contains `app-debug.apk` (10,027,601 bytes). This confirms the APK build artifact exists, not live owner authentication.
 - PR #25 remains open and mergeable. No D1 writes, GitHub Actions secret changes, Worker/DO deployment, merge, paid service, or production login verification occurred.
+
+
+## 2026-12-22 — DW Terminal Matrix login theme
+
+- Reworked the native Android Terminal login into a minimal Matrix-inspired screen: pure black background, neon-green DW monospaced mark centered above a centered masked owner-token field, and a compact icon-only connect action.
+- Removed visible server URL, login headings, explanatory copy, status text, chat history, and message composer from the login state. The DW command/message composer is rendered only after successful owner authentication.
+- Applied a black/green Matrix palette to the authenticated terminal screen as well. Logout returns to the minimal login screen and clears the local token.
+- The HTTPS gateway remains preconfigured in code; the owner token remains protected by Android Keystore and is persisted only after authenticated inbox verification succeeds. Login errors are transient Android toasts rather than additional login-page text.
+- Android CI/build evidence for this UI revision is pending; no deployment, D1 write, secret change, or merge was performed.
