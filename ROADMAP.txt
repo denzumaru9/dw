@@ -501,3 +501,12 @@ Ranking mencari isi serta kategori, tags, dan provenance. Stopword umum Bahasa
 Indonesia/Inggris dibuang sebelum batas 12 token agar token penting di bagian
 akhir query tidak terbuang. Tetap lexical, bounded, dan SQL parameterized.
 Source review saja; belum ada query/test.
+
+
+FASE 5 — KEJELASAN PARTIAL AUDIT FAILURE
+----------------------------------------
+Jika row knowledge sudah dihapus tetapi append event completion gagal, sistem
+mengembalikan error khusus yang menyatakan konten sudah dihapus dari active store
+dan event delete-request tetap ada. Ini menghindari laporan ambigu seolah data
+masih tersimpan. Atomicity lintas database content dan journal belum diklaim.
+Belum diuji.
