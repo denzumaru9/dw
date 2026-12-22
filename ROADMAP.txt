@@ -471,3 +471,10 @@ dan pesan owner dengan margin prompt; bukan history saja. Config history/context
 output divalidasi pada konstruksi. Jika SQLite knowledge sedang unavailable,
 conversation tetap dapat lanjut tanpa memory context dan tanpa remote fallback.
 Belum diuji.
+
+
+SOURCE REVIEW FIX — KNOWLEDGE RETRIEVAL
+---------------------------------------
+Code review menemukan bind parameter SQL ranking tersusun tidak sesuai urutan
+placeholder SELECT dan WHERE. Urutan diperbaiki sesuai SQL statement. Ini
+perbaikan inspeksi source saja; tidak menjalankan query/test.
