@@ -1,0 +1,70 @@
+from __future__ import annotations
+
+import io
+import unittest
+import urllib.error
+from unittest.mock import patch
+
+from dw_engine.terminal_runner import _request
+
+
+class TerminalRunnerDiagnosticTests(unittest.TestCase):
+    def test_cloudflare_error_envelope_exposes_only_numeric_code(self):
+        body = (
+            b'{"success":false,"errors":[{"code":1010,'
+            b'"message":"Sensitive provider detail must not be logged"}],"messages":[]}'
+        )
+        error = urllib.error.HTTPError(
+            "https://example.invalid/v1/terminal/runner/claim",
+            403,
+            "Forbidden",
+            {
+                "Content-Type": "application/json",
+                "Server": "cloudflare",
+                "cf-ray": "aabbccddeeff0011-IAD",
+            },
+            io.BytesIO(body),
+        )
+        with patch("dw_engine.terminal_runner.urllib.request.urlopen", side_effect=error):
+            with self.assertRaises(RuntimeError) as raised:
+                _request(
+                    "https://example.invalid",
+                    "dw-owner",
+                    "t" * 48,
+                    "POST",
+                    "/v1/terminal/runner/claim",
+                    {"limit": 10},
+                )
+        message = str(raised.exception)
+        self.assertIn("code=cloudflare_error_1010", message)
+        self.assertIn("upstream_code=1010", message)
+        self.assertIn("request_id=aabbccddeeff0011-IAD", message)
+        self.assertNotIn("Sensitive provider detail", message)
+
+    def test_worker_error_code_is_preserved_without_body_text(self):
+        body = b'{"error":"installation_revoked","request_id":"safe-request-123"}'
+        error = urllib.error.HTTPError(
+            "https://example.invalid/v1/terminal/runner/claim",
+            403,
+            "Forbidden",
+            {"Content-Type": "application/json", "Server": "cloudflare"},
+            io.BytesIO(body),
+        )
+        with patch("dw_engine.terminal_runner.urllib.request.urlopen", side_effect=error):
+            with self.assertRaises(RuntimeError) as raised:
+                _request(
+                    "https://example.invalid",
+                    "dw-owner",
+                    "t" * 48,
+                    "POST",
+                    "/v1/terminal/runner/claim",
+                    {"limit": 10},
+                )
+        message = str(raised.exception)
+        self.assertIn("code=installation_revoked", message)
+        self.assertIn("request_id=safe-request-123", message)
+        self.assertNotIn("installation_revoked", message.split("request_id=")[-1])
+
+
+if __name__ == "__main__":
+    unittest.main()
