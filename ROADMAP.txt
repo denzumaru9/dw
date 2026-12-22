@@ -223,3 +223,21 @@ Penambahan fondasi bukan bukti bahwa runtime model tersedia, Android round-trip
 berhasil, fitur multimodal selesai, atau operasi produksi diterima. Jangan
 menjalankan test/build/CI sampai implementasi seluruh fase selesai sesuai
 instruksi pemilik; setelah itu tunggu instruksi untuk memulai validasi.
+
+
+LANJUTAN IMPLEMENTASI TERPADU — 2026-12-23
+------------------------------------------
+- Fase 0/1: hosted runner mengisi mailbox sementara dengan maksimal 100 pesan
+  riwayat yang diambil melalui gateway terautentikasi sebelum membangun konteks
+  multi-turn. Ini belum membuktikan balasan Android atau inference tersedia.
+- Fase 2/4: GoalCoordinator mencatat lifecycle goal secara deterministik, menolak
+  dependency belum selesai, meminta approval untuk risiko high/critical, dan
+  mensyaratkan evidence reference untuk status completed.
+- Fase 6/8: kontrak media membatasi MIME, ukuran, digest, dan consent. Video
+  tetap nonaktif; pemroses gambar/dokumen/audio belum tersedia.
+- Fase 8: inference tidak memperoleh akses ke tools atau jalur paid/remote fallback;
+  kegagalan model lokal dilaporkan sebagai unavailable.
+
+Pekerjaan Fase 3, 5, 7, 8, dan 9 tetap berlanjut pada branch integrasi yang sama.
+Tidak ada fase yang dinyatakan PASS. Testing/build/CI tetap NOT RUN sampai seluruh
+implementasi roadmap selesai sesuai instruksi pemilik.
