@@ -332,3 +332,13 @@ Ditambahkan fondasi knowledge lokal owner-consented:
   hosted memory. Jangan simpan secret atau data pribadi sangat sensitif.
 - Status Fase 5 tetap IN PROGRESS; acceptance dan validasi NOT RUN sampai semua
   implementasi fase selesai. Detail: docs/adr-owner-consented-knowledge.md.
+
+
+INTEGRASI UNIFIED BRAIN ↔ KNOWLEDGE — 2026-12-23
+------------------------------------------------
+Knowledge lifecycle kini terdaftar sebagai capability deklaratif
+`knowledge_memory` di Unified Brain, dengan operasi remember/recall/forget/prune
+yang terikat pada Runtime adapter. Consent tetap wajib pada operasi remember;
+registrasi capability tidak memberi izin otomatis dan model tidak diberi akses
+tools. Retention pruning diproses dalam batch audit maksimal 500 item. Status
+Fase 2 dan Fase 5 tetap IN PROGRESS; semua pengujian NOT RUN.
