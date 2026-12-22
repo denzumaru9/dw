@@ -174,6 +174,19 @@ class TerminalMailbox:
             ).fetchall()
         return [self._as_message(row) for row in rows]
 
+    def existing_reply(self, owner_message_id: int) -> dict | None:
+        """Find a persisted reply before reprocessing an owner message after a crash."""
+        if isinstance(owner_message_id, bool) or not isinstance(owner_message_id, int) or owner_message_id < 1:
+            raise ValueError("Owner message id must be a positive integer.")
+        client_id = f"reply:{owner_message_id}"
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT id,direction,client_message_id,body,created_at,status "
+                "FROM terminal_messages WHERE direction='dw_to_owner' AND client_message_id=?",
+                (client_id,),
+            ).fetchone()
+        return self._as_message(row) if row else None
+
     def mark_processed(self, message_id: int) -> None:
         with self._connect() as db:
             db.execute(
@@ -367,6 +380,13 @@ class TerminalResponder:
     def process_pending(self) -> int:
         processed = 0
         for item in self.mailbox.pending():
+            # Recover an already-persisted reply after a crash between reply
+            # insertion and source-message status update; do not infer twice.
+            existing = self.mailbox.existing_reply(item["id"])
+            if existing is not None:
+                self.mailbox.mark_processed(item["id"])
+                processed += 1
+                continue
             try:
                 reply = self.handle(item["text"])
             except Exception as exc:
