@@ -356,7 +356,7 @@ class TerminalResponder:
         # failures do not block ordinary conversation and never trigger a remote fallback.
         knowledge = []
         try:
-            knowledge = self.runtime.recall(text, limit=3)
+            knowledge = self.runtime.recall_relevant(text, limit=3)
         except (ValueError, PermissionError, OSError, RuntimeError):
             knowledge = []
         try:
