@@ -1,9 +1,19 @@
 package id.dw.terminal
 
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +64,38 @@ private val MatrixGreen = Color(0xFF00FF41)
 private val MatrixDarkGreen = Color(0xFF003B12)
 private val MatrixBlack = Color(0xFF000000)
 
+private const val DW_REPLY_CHANNEL = "dw_terminal_replies"
+
+private fun showDwReplyNotification(context: android.content.Context, messageId: Long) {
+    val manager = context.getSystemService(NotificationManager::class.java)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        manager.createNotificationChannel(
+            NotificationChannel(
+                DW_REPLY_CHANNEL,
+                "Balasan DW",
+                NotificationManager.IMPORTANCE_DEFAULT
+            )
+        )
+    }
+    val intent = Intent(context, MainActivity::class.java)
+    val pendingIntent = PendingIntent.getActivity(
+        context, 0, intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+    val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        android.app.Notification.Builder(context, DW_REPLY_CHANNEL)
+    } else {
+        @Suppress("DEPRECATION")
+        android.app.Notification.Builder(context)
+    }.setSmallIcon(android.R.drawable.stat_notify_chat)
+        .setContentTitle("DW Terminal")
+        .setContentText("DW mengirim balasan baru.")
+        .setContentIntent(pendingIntent)
+        .setAutoCancel(true)
+        .build()
+    manager.notify((messageId % Int.MAX_VALUE).toInt(), notification)
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -87,6 +129,9 @@ class MainActivity : ComponentActivity() {
 private fun TerminalScreen() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
     var serverUrl by rememberSaveable { mutableStateOf(DW_TERMINAL_ORIGIN) }
     val savedOwnerToken = remember(context) { TokenVault.load(context) }
     var ownerToken by remember { mutableStateOf(savedOwnerToken.orEmpty()) }
@@ -99,11 +144,18 @@ private fun TerminalScreen() {
     val outbox = remember(context) { TerminalOutbox(context) }
     var flushingOutbox by remember { mutableStateOf(false) }
 
-    fun mergeMessages(fresh: List<TerminalMessage>) {
+    fun mergeMessages(fresh: List<TerminalMessage>, notifyReplies: Boolean = false) {
         fresh.forEach { item ->
             if (messages.none { it.id == item.id }) {
                 messages.add(item)
                 if (messages.size > 500) messages.removeAt(0)
+                if (notifyReplies && item.direction == "dw_to_owner") {
+                    val granted = Build.VERSION.SDK_INT < 33 ||
+                        ContextCompat.checkSelfPermission(
+                            context, Manifest.permission.POST_NOTIFICATIONS
+                        ) == PackageManager.PERMISSION_GRANTED
+                    if (granted) showDwReplyNotification(context, item.id)
+                }
             }
             if (item.id > cursor) cursor = item.id
         }
@@ -136,6 +188,17 @@ private fun TerminalScreen() {
         }
     }
 
+    LaunchedEffect(authenticated) {
+        if (
+            authenticated && Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(
+                context, Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     LaunchedEffect(savedOwnerToken) {
         val saved = savedOwnerToken?.takeIf { it.toByteArray(Charsets.UTF_8).size >= 32 }
         if (saved != null) {
@@ -165,7 +228,7 @@ private fun TerminalScreen() {
                 val fresh = withContext(Dispatchers.IO) {
                     TerminalApi(serverUrl, ownerToken).inbox(cursor)
                 }
-                mergeMessages(fresh)
+                mergeMessages(fresh, notifyReplies = true)
             } catch (_: Exception) {
                 // HTTP polling remains the recovery path.
             }
@@ -215,7 +278,7 @@ private fun TerminalScreen() {
                 val fresh = withContext(Dispatchers.IO) {
                     TerminalApi(serverUrl, ownerToken).inbox(cursor)
                 }
-                mergeMessages(fresh)
+                mergeMessages(fresh, notifyReplies = true)
                 if (!status.startsWith("Real-time aktif") && !status.startsWith("Antrean offline")) {
                     status = "Terhubung · " + messages.size + " pesan"
                 }
