@@ -27,6 +27,7 @@ class Runtime:
         self.memory=EngineeringMemory(config.memory_path)
         self.identity_fingerprint=record_identity(self.memory)
         self._brain=None
+        self._knowledge=None
     @property
     def brain(self):
         """Lazily expose the Unified Brain as Runtime's control-plane facade."""
@@ -38,6 +39,25 @@ class Runtime:
     def identity(self):
         """Return a defensive copy of the canonical identity contract."""
         return get_identity()
+    @property
+    def knowledge(self):
+        """Lazily expose owner-consented local knowledge storage."""
+        if self._knowledge is None:
+            from .knowledge import KnowledgeStore
+            path=self.config.memory_path.with_name("knowledge.sqlite3")
+            self._knowledge=KnowledgeStore(path,self.memory)
+        return self._knowledge
+    def remember(self,content:str,*,category:str,provenance:str,tags=(),owner_consented:bool=False,retention_days:int=90):
+        return self.knowledge.remember(content,category=category,provenance=provenance,tags=tags,owner_consented=owner_consented,retention_days=retention_days)
+    def recall(self,query:str,*,category:str|None=None,limit:int=10):
+        return self.knowledge.search(query,category=category,limit=limit)
+    def forget(self,item_id:str):
+        """Physically remove an item from the knowledge database and journal metadata only."""
+        return self.knowledge.delete(item_id)
+    def export_knowledge(self,*,limit:int=1000):
+        return self.knowledge.export(limit=limit)
+    def prune_knowledge(self):
+        return self.knowledge.prune_expired()
     def record_development(self,event:str,metadata:dict|None=None):
         """Append a bounded, non-secret development milestone to DW memory."""
         if not isinstance(event,str) or not event.strip() or len(event)>100:
