@@ -476,3 +476,59 @@
 - PR #24 head `ab083c506c9cf97e860ee3c7b2c03bc54ae29ce3` passed the DW Standalone Autonomous Engineering validation workflow (run `50962809077`): Runtime preflight, standalone validation, and **278 standard-library tests passed; 1 opt-in test skipped**. The new `test_terminal_runner` diagnostics tests passed, including the descriptive User-Agent assertion.
 - DW Memory Service workflow run `50962809038` passed PostgreSQL migration/schema tests, container build, and non-root runtime-user verification.
 - The live mailbox runner has not yet been manually dispatched against this PR branch, so the end-to-end Cloudflare request is still awaiting confirmation. PR #24 is mergeable with no reported base conflict; no merge or deployment is claimed.
+
+
+## 2026-12-22 — DW Terminal owner login usability follow-up
+
+- Android login screen now pre-fills the dedicated DW Worker HTTPS origin and labels the credential as an Owner enrollment token, explicitly distinguishing it from a GitHub PAT. The token remains password-masked and is saved only through the existing Android Keystore-backed vault.
+- Added `docs/DW_TERMINAL_OWNER_LOGIN.md` describing safe owner-token recovery: generate a replacement token/hash in a trusted local terminal, update only the existing `dw-owner` D1 token hash, set the three runner GitHub Actions secrets, then enter the same raw owner token in Android. It warns not to paste secrets in chat or repository content and requires exactly one D1 row to be updated.
+- This change does not reveal or recover the existing raw token, does not write production D1, alter GitHub secrets, deploy Worker/DO, or claim end-to-end login. Owner must perform the secure token reset/configuration steps. CI and a fresh Android APK artifact remain pending.
+
+
+### Owner login verification follow-up — 2026-12-22
+
+- Corrected the Android access action: it now performs an authenticated inbox request before saving the owner token to Android Keystore. A failed authentication is displayed as a login failure and the token is not persisted.
+- Renamed the action to “Hubungkan & simpan” and updated owner setup documentation to explain the verification-first behavior.
+- Changes are in PR #25; latest branch head: 12a800ed453f5de783b147f44db45b49480d474a.
+- CI for this latest head has not yet been observed. No D1 writes, GitHub secret changes, Worker/DO deployment, merge, or paid resources were performed.
+
+
+### Verified owner-login APK build — 2026-12-22
+
+- Latest PR #25 head `0b81f0c9b8485294e2b47b518af93493b9a08881` completed CI successfully: DW Standalone Autonomous Engineering run `51017792587`, DW Memory Service run `51017792582`, and DW Terminal Android run `51017792861`.
+- Android job `build-debug-apk` completed both Build debug APK and Upload debug APK successfully. Artifact `dw-terminal-debug-apk`, ID `17530300581`, size 9,614,100 bytes, SHA-256 `4c0d167eb74f1214c399fbf8bda227167e09516ab6d8342b5d0a3bf00050e301`, expires 2026-12-29 09:07:36 UTC.
+- Downloaded and inspected the artifact archive; it contains `app-debug.apk` (10,027,601 bytes). This confirms the APK build artifact exists, not live owner authentication.
+- PR #25 remains open and mergeable. No D1 writes, GitHub Actions secret changes, Worker/DO deployment, merge, paid service, or production login verification occurred.
+
+
+## 2026-12-22 — DW Terminal Matrix login theme
+
+- Reworked the native Android Terminal login into a minimal Matrix-inspired screen: pure black background, neon-green DW monospaced mark centered above a centered masked owner-token field, and a compact icon-only connect action.
+- Removed visible server URL, login headings, explanatory copy, status text, chat history, and message composer from the login state. The DW command/message composer is rendered only after successful owner authentication.
+- Applied a black/green Matrix palette to the authenticated terminal screen as well. Logout returns to the minimal login screen and clears the local token.
+- The HTTPS gateway remains preconfigured in code; the owner token remains protected by Android Keystore and is persisted only after authenticated inbox verification succeeds. Login errors are transient Android toasts rather than additional login-page text.
+- Android CI/build evidence for this UI revision is pending; no deployment, D1 write, secret change, or merge was performed.
+
+
+## 2026-12-22 — DW Terminal one-command owner enrollment
+
+- Added `scripts/setup-dw-terminal-owner.sh` to reduce owner provisioning to one Codespaces command. It verifies the active repository and exact existing `dw-owner` row, creates a replacement random token locally, updates only that row's SHA-256 token hash, verifies the hash, and configures the three existing GitHub Actions secrets through authenticated `gh` CLI calls.
+- The raw token is never included in SQL, passed as a command-line argument to `gh`, committed, or printed until all provisioning steps succeed. Temporary token/environment/SQL files use mode 0600 under ignored `.dw/enrollments/`; successful setup removes them and prints the token once for entry into the Android app. Failed setup retains private recovery files.
+- Extended `create_installation.py` with an explicit `--replace-existing` mode while preserving the default new-installation INSERT behavior. Added standard-library regression tests for the rotation SQL, token/hash separation, and private file permissions; CI now syntax-checks the setup shell script.
+- Android now attempts automatic authentication using the token already stored in Android Keystore. If the network is temporarily unavailable, the saved token remains available for a manual retry. The first successful login still verifies the gateway before storing the token.
+- Updated the owner-login guide and Worker README to document the one-command setup. No production D1 update, GitHub secret mutation, Worker/DO deployment, paid service, merge, or ENCEP resource change was performed by this implementation.
+- Latest implementation head: `eb622a8f5a42bf31b77ca5862023abef318eb783`. CI results and a fresh APK artifact are pending.
+
+
+- Enrollment ordering was hardened: GitHub runner secrets are configured before the D1 token-hash rotation, so a failed CLI setup does not invalidate the currently working Android token. D1 is rotated only after all three secret updates succeed, and the exact hash is then verified.
+
+
+### Final verification — one-command owner setup and Matrix APK (2026-12-22)
+
+- Implementation code head `e79260d515fd43995ab3e62870517befb6690872` passed all four PR workflows:
+  - DW Standalone Autonomous Engineering run `51022493293`: repository preflight, shell syntax validation, Python compile, and **280 standard-library tests passed; 1 opt-in test skipped**.
+  - DW Memory Worker run `51022493451`: D1 schema validation, TypeScript typecheck, non-deploying build, and Workers runtime tests passed.
+  - DW Memory Service run `51022493389`: PostgreSQL migration/schema tests, container build, and non-root runtime check passed.
+  - DW Terminal Android run `51022493561`: debug APK build and artifact upload passed.
+- Fresh APK artifact `dw-terminal-debug-apk`: ID `17530952687`, size 9,619,905 bytes, SHA-256 `d1872b41e61429dd379f017989d1db01b07a8dcd7dd8c783d6c9c97621b6d8cf`, expires 2026-12-29 09:31:10 UTC. Downloaded and verified as an Android APK; local path `/mnt/data/dw-terminal-matrix-owner-login-verified/app-debug.apk`, size 10,027,601 bytes, SHA-256 `acc11f1b4e061bb2eaf9f2752793f015432c496a3a124cdd1c2dced1b445d19a`.
+- PR #25 remains open and mergeable. The setup script has not been run against production; no D1 write, GitHub secret mutation, Worker/DO deployment, merge, paid service, or ENCEP resource change occurred. Live owner login therefore still awaits the owner running the single setup command and entering its one-time token in the APK.

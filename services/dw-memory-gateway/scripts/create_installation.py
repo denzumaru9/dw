@@ -34,6 +34,7 @@ def main() -> int:
     parser.add_argument("--owner-id", required=True, help="Stable owner identifier already assigned to this DW owner.")
     parser.add_argument("--installation-id", help="Optional installation identifier; generated if omitted.")
     parser.add_argument("--output-dir", type=Path, default=Path(".dw/enrollments"))
+    parser.add_argument("--replace-existing", action="store_true", help="Rotate the token hash for an existing installation instead of inserting a new row.")
     args = parser.parse_args()
 
     owner_id = args.owner_id
@@ -50,10 +51,17 @@ def main() -> int:
     env_path = base.with_suffix(".env")
     sql_path = base.with_suffix(".sql")
 
-    sql = (
-        "INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status)\n"
-        f"VALUES ('{installation_id}', '{owner_id}', '{token_hash}', 'active');\n"
-    )
+    if args.replace_existing:
+        sql = (
+            "UPDATE dw_installations\n"
+            f"SET token_sha256 = '{token_hash}', status = 'active', revoked_at = NULL\n"
+            f"WHERE installation_id = '{installation_id}' AND owner_id = '{owner_id}';\n"
+        )
+    else:
+        sql = (
+            "INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status)\n"
+            f"VALUES ('{installation_id}', '{owner_id}', '{token_hash}', 'active');\n"
+        )
     env_file = (
         f"DW_MEMORY_INSTALLATION_ID={installation_id}\n"
         f"DW_MEMORY_INSTALLATION_TOKEN={token}\n"
