@@ -784,3 +784,10 @@ Latest implementation commit at this entry: cf198f7ff1d4968a87d96d1647dfd124b1e9
 - Local knowledge retrieval now degrades to no-memory context when its SQLite store is temporarily unavailable, rather than aborting the whole conversation. It still does not use any remote fallback.
 - No tests/builds/CI/runtime inference or device acceptance were run. Validation remains NOT RUN.
 - Commits: `946bb416b8c84ffa446c1b37bf5ba186bf6f7a8b`, `13aa8f6ccca2915fe8a7d602c4d3b2a4d2e6c08d`, `80867c2b01fe5cb852c49d4e06a542977d345955`.
+
+
+### Source-review correction — knowledge retrieval SQL parameter order
+
+- Non-executing source review found SELECT scoring placeholders were bound after WHERE parameters, which would misbind the relevance query.
+- Corrected the bind order to match SQL statement order (score tokens, expiry/category/filter tokens, limit). This is a code-review correction only; no SQL or tests were executed.
+- Commit: `35dd3e0d801551a8e353a246e402d3aac7994b72`.
