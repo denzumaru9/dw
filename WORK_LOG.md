@@ -452,3 +452,12 @@
 - Updated the runner to recognize Cloudflare's standard `{success, errors, messages}` envelope and expose only a bounded numeric upstream error code, never provider message text or response body. Added unit coverage for both Cloudflare envelope errors and normal DW Worker errors.
 - Latest PR #23 branch now includes the diagnostic enhancement and tests. A new manual runner execution is still needed to obtain the numeric Cloudflare error code.
 - No Cloudflare settings, Worker deployment, D1 data, secrets, ENCEP resources, or paid services were changed. No merge or Durable Object migration was performed.
+
+
+## 2026-12-22 — Runner 403 response-shape diagnostics
+
+- Confirmed the latest PR-head CI completed successfully across DW Memory Service, DW Standalone Autonomous Engineering, DW Memory Worker, and DW Terminal Android; the Android debug APK was built and uploaded as artifact `dw-terminal-debug-apk` (artifact ID 17503374676, SHA-256 `d400f94f93a7b61ee8cd19c0719e07224177cfd9aeb5234602c358cf03beb7f9`).
+- The latest manual runner attempt on the diagnostic commit still returned HTTP 403 from Cloudflare with JSON content type, but the bounded parser could not identify a known error envelope. The response body and credentials were not logged or exposed.
+- Added redacted response-shape metadata only: bounded byte count, truncated SHA-256 fingerprint, JSON top-level shape, allowlisted key names, and allowlisted nested error-key names/types. No response values, provider message text, tokens, or request bodies are emitted.
+- Extended the runner regression test to assert the new safe shape metadata and continued non-disclosure of provider message text.
+- No production Worker, D1, secrets, Durable Object binding/migration, deployment, or merge was changed. PR remains draft; latest diagnostics CI is pending.
