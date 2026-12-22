@@ -25,7 +25,7 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
             },
             io.BytesIO(body),
         )
-        with patch("dw_engine.terminal_runner.urllib.request.urlopen", side_effect=error):
+        with patch("dw_engine.terminal_runner.urllib.request.urlopen", side_effect=error) as mocked:
             with self.assertRaises(RuntimeError) as raised:
                 _request(
                     "https://example.invalid",
@@ -35,6 +35,8 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
                     "/v1/terminal/runner/claim",
                     {"limit": 10},
                 )
+        request = mocked.call_args.args[0]
+        self.assertEqual(request.get_header("User-agent"), "DW-Terminal-Runner/1.0")
         message = str(raised.exception)
         self.assertIn("code=cloudflare_error_1010", message)
         self.assertIn("upstream_code=1010", message)
