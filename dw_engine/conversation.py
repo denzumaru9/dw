@@ -64,6 +64,12 @@ class ConversationEngine:
                 f"{item['content'][:1200]}"
             )
         knowledge_text = "\n".join(knowledge_items)[:3000] or "(tidak ada knowledge relevan)"
+        # Treat max_context_chars as a total dynamic budget for retrieved history,
+        # knowledge, and the current user message, not just history in isolation.
+        history_budget = max(
+            0, self.config.max_context_chars - len(text) - len(knowledge_text) - 1000
+        )
+        history_text = history_text[-history_budget:] if history_budget else ""
         prompt = (
             "Anda adalah DW, asisten digital mandiri berbahasa Indonesia. "
             "Jawab langsung, jujur, dan terstruktur. Bedakan fakta, dugaan, dan hal yang belum diketahui. "
