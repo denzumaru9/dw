@@ -381,3 +381,12 @@ melalui inbox. Android 13+ meminta izin POST_NOTIFICATIONS setelah autentikasi;
 konten pesan tidak ditampilkan di notifikasi. WebSocket tetap hanya memicu
 refresh inbox. Status implementasi IN PROGRESS; notifikasi/device acceptance
 belum diuji.
+
+
+PENGUATAN OUTBOX ANDROID
+------------------------
+Penjadwalan unik memakai APPEND_OR_REPLACE agar pesan baru yang masuk saat
+worker sebelumnya berjalan tetap memiliki pekerjaan flush berikutnya. Kode HTTP
+4xx permanen (selain 429) menghentikan retry otomatis dan menunggu tindakan owner;
+429, 5xx, dan gangguan transport menggunakan exponential backoff. Status tetap
+IN PROGRESS dan belum diuji.
