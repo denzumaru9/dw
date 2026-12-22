@@ -18,7 +18,7 @@ The script:
 5. Updates only the SHA-256 token hash for the existing `dw-owner` row, then verifies the exact new hash. The existing Android token remains valid until this final D1 update.
 6. Removes temporary token files and prints the new raw owner token once.
 
-Copy the token shown at the end into the APK's **Owner Token** field and tap the green connect control. The app verifies access before saving the token in Android Keystore. On later launches, the app automatically reconnects with the saved token; no repeated login is needed.
+Copy the token shown at the end into the APK's **Owner Token** field and tap the green connect control. The app verifies access by requesting `GET /v1/terminal/history?after=0&limit=50` before saving the token in Android Keystore. The Gateway must accept decimal pagination values; a malformed pagination validator will reject the login before token authentication. On later launches, the app automatically reconnects with the saved token; no repeated login is needed.
 
 ## Prerequisites
 

@@ -302,7 +302,7 @@ function route(url: URL, method: string): "upload" | "download" | "state" | "hea
     if (keys.length !== 2 || new Set(keys).size !== 2 || !keys.includes("after") || !keys.includes("limit")) throw new ApiError(400, "invalid_query");
     const after = url.searchParams.get("after") || "";
     const limit = url.searchParams.get("limit") || "";
-    if (!/^\\d{1,19}$/.test(after) || !/^\\d{1,3}$/.test(limit) || !Number.isSafeInteger(Number(after)) || Number(after) < 0 || Number(limit) < 1 || Number(limit) > 50) throw new ApiError(400, "invalid_query");
+    if (!/^\d{1,19}$/.test(after) || !/^\\d{1,3}$/.test(limit) || !Number.isSafeInteger(Number(after)) || Number(after) < 0 || Number(limit) < 1 || Number(limit) > 50) throw new ApiError(400, "invalid_query");
     return "terminal_history";
   }
   if (url.pathname === "/v1/terminal/runner/claim") {

@@ -1,7 +1,7 @@
 # DW Hosted Memory Architecture
 
 **Current target:** Cloudflare Workers + D1.  
-**Status:** implementation and routine CI validation complete in PR #19; not provisioned or production-ready.  
+**Status:** Cloudflare Worker and D1 resources have since been provisioned and a Worker version is deployed. Owner login and end-to-end operational acceptance remain blocked by the terminal-history pagination validation defect; do not treat resource existence or CI success as production readiness.  
 **Cost ceiling:** Rp0 / USD 0.  
 **Detailed design:** [DW_CLOUDFLARE_D1_DESIGN.md](DW_CLOUDFLARE_D1_DESIGN.md).
 
@@ -26,6 +26,10 @@ The Worker exposes only:
 - POST /v1/memory/events:batch
 - GET /v1/memory/events?after=N&limit=N
 - GET /v1/memory/sync-state
+- POST /v1/terminal/messages (owner-authenticated)
+- GET /v1/terminal/history?after=N&limit=N (owner-authenticated)
+- GET /v1/terminal/stream (owner-authenticated WebSocket)
+- POST /v1/terminal/runner/claim and POST /v1/terminal/runner/reply (runner integration)
 
 There are no public routes for installation enrollment/revocation, snapshots, restores, tombstone administration, arbitrary SQL, shell execution, repository writes, or DW self-modification.
 
@@ -69,7 +73,7 @@ Workers Free has 100,000 requests/day and 10 ms CPU per request. D1 Free has a 5
 
 The connected Cloudflare authorization currently lacks Billing Read, so the actual account plan and billing state cannot be verified. No D1/Worker provisioning, production secret write, deployment, or traffic switch may occur until the owner can verify that the account is Free and the cost remains zero.
 
-The Cloudflare account currently contains the ENCEP Workers encep and encep-auth-staging. They remain untouched. A read-only inspection found no rate-limit bindings on either; DW reserves a separate numeric rate-limit namespace. No DW Worker or D1 database exists yet. DW resources must be created and verified separately before those two ENCEP Workers can be considered for deletion.
+The Cloudflare account contains the ENCEP Workers encep and encep-auth-staging. They remain untouched. DW now has a separate Worker, D1 database, Durable Object binding, and rate-limit namespace. Continue to verify bindings, secrets, routes, and operational isolation before considering any ENCEP cleanup; do not delete ENCEP resources as part of this repair.
 
 ## Current delivery status
 

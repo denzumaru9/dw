@@ -95,6 +95,17 @@ describe("D1 memory Worker route boundary", () => {
     expect(await response.json()).toEqual({ error: "method_not_allowed" });
   });
 
+  it("accepts the Android login history query before authentication", async () => {
+    const limitedEnv = { RATE_LIMITER: { limit: async () => ({ success: true }) } } as unknown as Env;
+    const response = await handleMemoryRequest(
+      new Request("https://dw.example/v1/terminal/history?after=0&limit=50"),
+      limitedEnv,
+    );
+    // A valid query reaches authentication; it must not fail early with invalid_query.
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "gateway_auth_invalid" });
+  });
+
   it("validates terminal history pagination before authentication", async () => {
     const response = await handleMemoryRequest(
       new Request("https://dw.example/v1/terminal/history?after=-1&limit=100"),
