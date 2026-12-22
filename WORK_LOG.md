@@ -461,3 +461,18 @@
 - Added redacted response-shape metadata only: bounded byte count, truncated SHA-256 fingerprint, JSON top-level shape, allowlisted key names, and allowlisted nested error-key names/types. No response values, provider message text, tokens, or request bodies are emitted.
 - Extended the runner regression test to assert the new safe shape metadata and continued non-disclosure of provider message text.
 - No production Worker, D1, secrets, Durable Object binding/migration, deployment, or merge was changed. PR remains draft; latest diagnostics CI is pending.
+
+
+## 2026-12-22 — Cloudflare workers.dev Error 1010 root-cause fix
+
+- Identified the exact 403 cause from Cloudflare documentation: Error 1010 Browser Integrity Check can block the default Python `urllib` User-Agent on `workers.dev` hostnames. Cloudflare's documented remedy is a descriptive application User-Agent; no Access policy, token rotation, or security bypass is needed.
+- Updated the GitHub Actions runner request to send `User-Agent: DW-Terminal-Runner/1.0`, preserving the existing HMAC authentication, endpoint, and all security controls.
+- Added a regression assertion that the outbound request carries the descriptive User-Agent. CI is the next validation gate; no local tests or capability assessments were run in this session.
+- No Cloudflare security settings, secrets, D1 records, Worker deployment, paid services, or ENCEP resources were changed. No merge or deployment was performed.
+
+
+### CI confirmation for Cloudflare User-Agent fix — 2026-12-22
+
+- PR #24 head `ab083c506c9cf97e860ee3c7b2c03bc54ae29ce3` passed the DW Standalone Autonomous Engineering validation workflow (run `50962809077`): Runtime preflight, standalone validation, and **278 standard-library tests passed; 1 opt-in test skipped**. The new `test_terminal_runner` diagnostics tests passed, including the descriptive User-Agent assertion.
+- DW Memory Service workflow run `50962809038` passed PostgreSQL migration/schema tests, container build, and non-root runtime-user verification.
+- The live mailbox runner has not yet been manually dispatched against this PR branch, so the end-to-end Cloudflare request is still awaiting confirmation. PR #24 is mergeable with no reported base conflict; no merge or deployment is claimed.

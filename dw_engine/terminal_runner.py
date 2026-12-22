@@ -13,6 +13,7 @@ def _request(base_url: str, installation_id: str, token: str, method: str, path:
     signature = hmac.new(token.encode("utf-8"), canonical.encode("utf-8"), hashlib.sha256).hexdigest()
     request = urllib.request.Request(base_url.rstrip("/") + path, data=body if method.upper() != "GET" else None, method=method.upper(), headers={
         "Authorization": "Bearer " + token, "Content-Type": "application/json", "Accept": "application/json",
+        "User-Agent": "DW-Terminal-Runner/1.0",
         "X-DW-Installation-Id": installation_id, "X-DW-Gateway-Timestamp": timestamp,
         "X-DW-Gateway-Nonce": nonce, "X-DW-Body-Sha256": digest,
         "X-DW-Gateway-Key-Id": key_id, "X-DW-Gateway-Signature": signature,
