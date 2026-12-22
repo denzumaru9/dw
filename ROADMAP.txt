@@ -510,3 +510,12 @@ mengembalikan error khusus yang menyatakan konten sudah dihapus dari active stor
 dan event delete-request tetap ada. Ini menghindari laporan ambigu seolah data
 masih tersimpan. Atomicity lintas database content dan journal belum diklaim.
 Belum diuji.
+
+
+FASE 0/1 — ERROR PEMROSESAN YANG ACTIONABLE
+-------------------------------------------
+Responder lokal dan hosted runner mengirim balasan error aman berisi hanya tipe
+exception dan langkah berikutnya saat pemrosesan unexpected gagal. Tidak lagi
+menggunakan ack generik; pesan menyatakan tidak ada task dijalankan dan meminta
+owner memeriksa /status lalu retry setelah kendala diperbaiki. Exception text,
+isi pesan, path, dan response body provider tidak diekspos. Belum diuji.
