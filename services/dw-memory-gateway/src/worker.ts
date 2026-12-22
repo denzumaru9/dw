@@ -576,7 +576,7 @@ async function syncState(identity: Identity, env: Env, requestId: string): Promi
     tombstone_through_server_sequence: Number(cutoff?.results?.[0]?.cutoff || 0),
   }, 200, requestId);
 }
-// Terminal messages are encrypted with owner/install/direction/message-bound AES-GCM AAD.
+// Terminal messages are encrypted with owner/install/direction/message-bound AES-GCM AAD. The mailbox is independent of memory-event sync.
 async function parseTerminalBody(body: Uint8Array): Promise<Record<string, unknown>> {
   if (body.byteLength < 2 || body.byteLength > 8192) throw new ApiError(400, "invalid_terminal_body");
   let value: unknown;
