@@ -680,6 +680,7 @@ async function terminalSend(body: Uint8Array, identity: Identity, env: Env, requ
   const decrypted = await decryptPayload(row.body_ciphertext, row.body_nonce, row.encryption_key_id,
     aad, row.body_digest, await resolveKeyring(env));
   if (decrypted.text !== text) throw new ApiError(409, "message_id_conflict");
+  notifyTerminal(env, identity.ownerId, { type: "message_available", cursor: row.id }, executionCtx);
   return response({ message: { id: row.id, direction: row.direction, client_message_id: row.client_message_id, text, created_at: row.created_at, status: row.status } }, 202, requestId);
 }
 async function terminalHistory(url: URL, identity: Identity, env: Env, requestId: string): Promise<Response> {
