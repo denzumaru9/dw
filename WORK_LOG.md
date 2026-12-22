@@ -521,3 +521,14 @@
 
 
 - Enrollment ordering was hardened: GitHub runner secrets are configured before the D1 token-hash rotation, so a failed CLI setup does not invalidate the currently working Android token. D1 is rotated only after all three secret updates succeed, and the exact hash is then verified.
+
+
+### Final verification — one-command owner setup and Matrix APK (2026-12-22)
+
+- Implementation code head `e79260d515fd43995ab3e62870517befb6690872` passed all four PR workflows:
+  - DW Standalone Autonomous Engineering run `51022493293`: repository preflight, shell syntax validation, Python compile, and **280 standard-library tests passed; 1 opt-in test skipped**.
+  - DW Memory Worker run `51022493451`: D1 schema validation, TypeScript typecheck, non-deploying build, and Workers runtime tests passed.
+  - DW Memory Service run `51022493389`: PostgreSQL migration/schema tests, container build, and non-root runtime check passed.
+  - DW Terminal Android run `51022493561`: debug APK build and artifact upload passed.
+- Fresh APK artifact `dw-terminal-debug-apk`: ID `17530952687`, size 9,619,905 bytes, SHA-256 `d1872b41e61429dd379f017989d1db01b07a8dcd7dd8c783d6c9c97621b6d8cf`, expires 2026-12-29 09:31:10 UTC. Downloaded and verified as an Android APK; local path `/mnt/data/dw-terminal-matrix-owner-login-verified/app-debug.apk`, size 10,027,601 bytes, SHA-256 `acc11f1b4e061bb2eaf9f2752793f015432c496a3a124cdd1c2dced1b445d19a`.
+- PR #25 remains open and mergeable. The setup script has not been run against production; no D1 write, GitHub secret mutation, Worker/DO deployment, merge, paid service, or ENCEP resource change occurred. Live owner login therefore still awaits the owner running the single setup command and entering its one-time token in the APK.
