@@ -2,6 +2,7 @@ import { validateEventEnvelope, canonicalJson, ContractError } from "./contracts
 import { sha256Hex } from "./auth";
 import { bodySha256, verifyGatewaySignature } from "./signing";
 import type { TerminalHubEvent } from "./terminal-hub";
+export { TerminalHub } from "./terminal-hub";
 
 interface D1Meta { changes: number; last_row_id?: number; }
 export interface D1Result<T = Record<string, unknown>> { success: boolean; results?: T[] | null; meta: D1Meta; }
