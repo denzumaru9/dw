@@ -478,3 +478,11 @@ SOURCE REVIEW FIX — KNOWLEDGE RETRIEVAL
 Code review menemukan bind parameter SQL ranking tersusun tidak sesuai urutan
 placeholder SELECT dan WHERE. Urutan diperbaiki sesuai SQL statement. Ini
 perbaikan inspeksi source saja; tidak menjalankan query/test.
+
+
+FASE 2/5 — RANKED KNOWLEDGE CAPABILITY
+--------------------------------------
+Unified Brain knowledge_memory capability menambahkan operasi
+recall_relevant_knowledge, yang terikat ke Runtime lexical ranking. Tetap melalui
+allowlist policy fail-closed, batas risiko, target, dan budget; registry tidak
+membuka model tools atau izin eksekusi. Belum diuji.
