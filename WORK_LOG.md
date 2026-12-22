@@ -806,3 +806,11 @@ Latest implementation commit at this entry: cf198f7ff1d4968a87d96d1647dfd124b1e9
 - Foreground outbox retry status now reports the actual remaining queue count after any earlier messages in the same flush were accepted and removed, rather than the initial batch size.
 - No build/test/CI/device acceptance was run. Validation remains NOT RUN.
 - Commit: `b68d75f74bcda8bf54c89993f6b8c663fd969d32`.
+
+
+### Fase 5 — Retrieval quality refinement
+
+- Relevance matching and scoring now search the content plus category, tags, and provenance metadata; common Indonesian/English stopwords are filtered before the 12-token cap so useful query terms are not crowded out.
+- Matching remains bounded, parameterized lexical OR retrieval, with no external service or semantic/vector claim.
+- Source review only; no retrieval tests or runtime query were executed. Validation remains NOT RUN.
+- Commits: `d9bb04955e7db37cfdd78564a4fc415cbd6b2c5b`, `eb72bf91c578ae1f05a7a9212ed04fad047bce35`.
