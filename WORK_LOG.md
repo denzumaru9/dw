@@ -648,3 +648,16 @@ Latest implementation commit at this entry: cf198f7ff1d4968a87d96d1647dfd124b1e9
 - Current consolidated branch: `roadmap/integrated-implementation`.
 - Rules update commit: `eb7ad1fe6834cdeb6303f72633ca058223ec8035`.
 - Roadmap rubric commit: `034d8d7ada273c542127b63361054e4c9986ac05`.
+
+
+## 2026-12-23 — Fase 5 owner-consented local knowledge foundation
+
+- Added `dw_engine/knowledge.py`: separate local SQLite knowledge storage, explicit owner-consent gate, bounded content/category/provenance/tags, secret-like pattern rejection, content SHA-256, configurable 1–365 day retention, bounded literal-token retrieval, bounded export, physical row deletion, and retention pruning.
+- Engineering journal records only item identifiers, provenance metadata, lifecycle events, and content digests; it does not receive knowledge text. The knowledge store uses owner-only directory/database permissions, SQLite secure-delete, and WAL truncation after deletion. These controls are not encryption and cannot guarantee erasure from filesystem snapshots, backups, or flash remanence.
+- Integrated the store into `Runtime` through lazy initialization and explicit remember/recall/forget/export/prune methods.
+- Added authenticated Terminal commands: `/remember category | provenance | content`, `/recall query`, and `/forget <id>`. A `/remember` command is the explicit owner-consent action. Results are bounded before being returned to Terminal.
+- Added `docs/adr-owner-consented-knowledge.md` documenting provenance, retention, deletion semantics, security limitations, hosted-runner limitations, and validation gate.
+- This remains a local adapter. Hosted GitHub Actions runner knowledge is ephemeral; no durable cloud memory integration or semantic/vector retrieval is claimed. Encryption at rest remains a prerequisite before sensitive knowledge is supported.
+- No tests, builds, CI, benchmarks, device acceptance, production writes, D1/Worker/DO changes, secrets, deployments, merges, paid services, or ENCEP resources were touched. All validation remains NOT RUN.
+- Changes are on the single consolidated branch `roadmap/integrated-implementation`; no PR opened.
+- Relevant implementation commits: `78be490071d5d4fd89738201af2a6e7629633847`, `99c9afdfc3e517c6b60b1f95a1e24c3943980269`, `d36c1fe2073d26e13d32b7f115d5911152d0fa45`, `67336205e602563c87fd31941fc58a6850f6116f`, `4797a16222787bad25d326e2703cf3cd1146f1eb`, `7b70326ecb175f84519055428ee9c1718756be0b`.
