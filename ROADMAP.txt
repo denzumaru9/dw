@@ -197,3 +197,29 @@ Fase 0 IN PROGRESS; Fase 1 NOT STARTED; Fase 2 NOT STARTED; Fase 3 IN PROGRESS;
 Fase 4 IN PROGRESS; Fase 5 IN PROGRESS; Fase 6 NOT STARTED; Fase 7 IN PROGRESS;
 Fase 8 IN PROGRESS; Fase 9 NOT STARTED.
 Perubahan status wajib didukung evidence dan dicatat di WORK_LOG.md.
+
+
+IMPLEMENTASI TERPADU — CATATAN 2026-12-23
+---------------------------------------
+Pemilik meminta seluruh fase dikerjakan sebagai satu rangkaian implementasi,
+tanpa lebih dari satu PR aktif, dan seluruh testing/build/acceptance ditunda
+sampai implementasi semua fase selesai. Karena itu pekerjaan berjalan pada satu
+branch integrasi dan belum membuka PR atau memicu CI.
+
+Fondasi yang sudah ditambahkan pada branch integrasi:
+- Fase 0/1: ConversationEngine terpisah dengan context window terbatas,
+  pemanggilan inference melalui adapter lokal loopback, dan respons eksplisit
+  ketika runtime lokal belum tersedia. Responder terminal tidak lagi memakai
+  canned acknowledgement untuk pesan bebas.
+- Fase 1/8: batas prompt menyatakan konten percakapan sebagai input tak tepercaya,
+  model tidak memiliki tools, dan tidak ada hosted/paid fallback.
+- Fase 2/4: GoalGraph dan GoalCoordinator dengan urutan deterministik,
+  pemeriksaan dependency, lifecycle state, journal transisi, approval gate,
+  dan evidence wajib untuk status completed.
+- Dokumentasi ADR runtime lokal ditambahkan.
+
+Status fase tetap IN PROGRESS / NOT STARTED sesuai bukti acceptance yang ada.
+Penambahan fondasi bukan bukti bahwa runtime model tersedia, Android round-trip
+berhasil, fitur multimodal selesai, atau operasi produksi diterima. Jangan
+menjalankan test/build/CI sampai implementasi seluruh fase selesai sesuai
+instruksi pemilik; setelah itu tunggu instruksi untuk memulai validasi.
