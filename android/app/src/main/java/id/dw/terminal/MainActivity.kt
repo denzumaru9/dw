@@ -54,10 +54,10 @@ class MainActivity : ComponentActivity() {
 private fun TerminalScreen() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
-    var serverUrl by rememberSaveable { mutableStateOf("") }
+    var serverUrl by rememberSaveable { mutableStateOf("https://dw-memory-worker.denzumaru.workers.dev") }
     var ownerToken by remember { mutableStateOf(TokenVault.load(context).orEmpty()) }
     var draft by rememberSaveable { mutableStateOf("") }
-    var status by rememberSaveable { mutableStateOf("Belum terhubung") }
+    var status by rememberSaveable { mutableStateOf("URL DW sudah diisi. Token owner perlu enrollment; bukan token GitHub.") }
     var cursor by remember { mutableStateOf(0L) }
     val messages = remember { mutableStateListOf<TerminalMessage>() }
 
@@ -150,13 +150,15 @@ private fun TerminalScreen() {
             onValueChange = { serverUrl = it },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("URL HTTPS DW Terminal") },
+            supportingText = { Text("URL Worker DW sudah diisi otomatis. Jangan ubah kecuali endpoint berganti.") },
             singleLine = true
         )
         OutlinedTextField(
             value = ownerToken,
             onValueChange = { ownerToken = it },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("Owner token") },
+            label = { Text("Owner enrollment token") },
+            supportingText = { Text("Token owner DW, bukan GitHub Personal Access Token. Disimpan terenkripsi di Android Keystore.") },
             visualTransformation = PasswordVisualTransformation(),
             singleLine = true
         )
