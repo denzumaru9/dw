@@ -62,6 +62,8 @@ def validate_media_input(item: MediaInput) -> MediaIntakeResult:
     """Validate a caller-supplied descriptor without touching media bytes."""
     if not isinstance(item, MediaInput):
         return MediaIntakeResult(MediaStatus.INVALID_METADATA, "Media descriptor is required.")
+    if not isinstance(item.kind, MediaKind):
+        return MediaIntakeResult(MediaStatus.INVALID_METADATA, "Unknown media kind.")
     if isinstance(item.size_bytes, bool) or not isinstance(item.size_bytes, int) or item.size_bytes < 1:
         return MediaIntakeResult(MediaStatus.INVALID_METADATA, "Media size must be a positive integer.")
     if not isinstance(item.sha256, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", item.sha256):
