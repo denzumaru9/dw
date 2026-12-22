@@ -1,21 +1,28 @@
 package id.dw.terminal
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -24,9 +31,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -37,12 +50,32 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 
+private val MatrixGreen = Color(0xFF00FF41)
+private val MatrixDarkGreen = Color(0xFF003B12)
+private val MatrixBlack = Color(0xFF000000)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = MatrixGreen,
+                    onPrimary = MatrixBlack,
+                    secondary = MatrixGreen,
+                    onSecondary = MatrixBlack,
+                    background = MatrixBlack,
+                    onBackground = MatrixGreen,
+                    surface = Color(0xFF050805),
+                    onSurface = MatrixGreen,
+                    surfaceVariant = Color(0xFF0B1A0E),
+                    onSurfaceVariant = Color(0xFFB5F5C2),
+                    secondaryContainer = MatrixDarkGreen,
+                    onSecondaryContainer = MatrixGreen,
+                    outline = MatrixDarkGreen
+                )
+            ) {
+                Surface(modifier = Modifier.fillMaxSize(), color = MatrixBlack) {
                     TerminalScreen()
                 }
             }
@@ -56,8 +89,9 @@ private fun TerminalScreen() {
     val scope = rememberCoroutineScope()
     var serverUrl by rememberSaveable { mutableStateOf("https://dw-memory-worker.denzumaru.workers.dev") }
     var ownerToken by remember { mutableStateOf(TokenVault.load(context).orEmpty()) }
+    var authenticated by rememberSaveable { mutableStateOf(false) }
     var draft by rememberSaveable { mutableStateOf("") }
-    var status by rememberSaveable { mutableStateOf("URL DW sudah diisi. Token owner perlu enrollment; bukan token GitHub.") }
+    var status by rememberSaveable { mutableStateOf("Belum terhubung") }
     var cursor by remember { mutableStateOf(0L) }
     val messages = remember { mutableStateListOf<TerminalMessage>() }
 
@@ -72,7 +106,7 @@ private fun TerminalScreen() {
     }
 
     fun refreshInbox() {
-        if (serverUrl.isBlank() || ownerToken.length < 32) return
+        if (!authenticated || serverUrl.isBlank() || ownerToken.length < 32) return
         scope.launch {
             try {
                 val fresh = withContext(Dispatchers.IO) {
@@ -80,13 +114,13 @@ private fun TerminalScreen() {
                 }
                 mergeMessages(fresh)
             } catch (_: Exception) {
-                // The existing HTTP polling loop remains the recovery path.
+                // HTTP polling remains the recovery path.
             }
         }
     }
 
-    LaunchedEffect(serverUrl, ownerToken) {
-        if (serverUrl.isBlank() || ownerToken.length < 32) return@LaunchedEffect
+    LaunchedEffect(serverUrl, ownerToken, authenticated) {
+        if (!authenticated || serverUrl.isBlank() || ownerToken.length < 32) return@LaunchedEffect
         while (isActive) {
             val disconnected = CompletableDeferred<Unit>()
             val socket = TerminalApi(serverUrl, ownerToken).connect(object : WebSocketListener() {
@@ -98,7 +132,6 @@ private fun TerminalScreen() {
                 }
 
                 override fun onMessage(webSocket: WebSocket, text: String) {
-                    // WebSocket carries only a notification cursor, never message bodies.
                     refreshInbox()
                 }
 
@@ -121,9 +154,9 @@ private fun TerminalScreen() {
         }
     }
 
-    LaunchedEffect(serverUrl, ownerToken) {
-        if (serverUrl.isBlank() || ownerToken.length < 32) return@LaunchedEffect
-        while (true) {
+    LaunchedEffect(serverUrl, ownerToken, authenticated) {
+        if (!authenticated || serverUrl.isBlank() || ownerToken.length < 32) return@LaunchedEffect
+        while (isActive) {
             try {
                 val fresh = withContext(Dispatchers.IO) {
                     TerminalApi(serverUrl, ownerToken).inbox(cursor)
@@ -139,103 +172,161 @@ private fun TerminalScreen() {
         }
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Text("DW TERMINAL", style = MaterialTheme.typography.headlineSmall)
-        Text("Komunikasi aman dengan Deterministic Worker")
-        OutlinedTextField(
-            value = serverUrl,
-            onValueChange = { serverUrl = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("URL HTTPS DW Terminal") },
-            supportingText = { Text("URL Worker DW sudah diisi otomatis. Jangan ubah kecuali endpoint berganti.") },
-            singleLine = true
-        )
-        OutlinedTextField(
-            value = ownerToken,
-            onValueChange = { ownerToken = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Owner enrollment token") },
-            supportingText = { Text("Token owner DW, bukan GitHub Personal Access Token. Disimpan terenkripsi di Android Keystore.") },
-            visualTransformation = PasswordVisualTransformation(),
-            singleLine = true
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (!authenticated) {
+        Box(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = "DW",
+                    color = MatrixGreen,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 68.sp,
+                    letterSpacing = 12.sp,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(42.dp))
+                OutlinedTextField(
+                    value = ownerToken,
+                    onValueChange = { ownerToken = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(8.dp)
+                )
+                Spacer(Modifier.height(22.dp))
+                Button(
+                    enabled = serverUrl.startsWith("https://") &&
+                        ownerToken.toByteArray(Charsets.UTF_8).size >= 32,
+                    onClick = {
+                        scope.launch {
+                            try {
+                                val inbox = withContext(Dispatchers.IO) {
+                                    TerminalApi(serverUrl, ownerToken).inbox(0)
+                                }
+                                TokenVault.save(context, ownerToken)
+                                mergeMessages(inbox)
+                                authenticated = true
+                                status = "Login berhasil · ${inbox.size} pesan dimuat"
+                            } catch (error: Exception) {
+                                Toast.makeText(
+                                    context,
+                                    error.message ?: "Login gagal",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MatrixGreen,
+                        contentColor = MatrixBlack,
+                        disabledContainerColor = MatrixDarkGreen,
+                        disabledContentColor = MatrixGreen
+                    ),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text("›", fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    } else {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "DW",
+                    color = MatrixGreen,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 28.sp,
+                    letterSpacing = 4.sp
+                )
+                Button(
+                    onClick = {
+                        TokenVault.clear(context)
+                        ownerToken = ""
+                        authenticated = false
+                        messages.clear()
+                        cursor = 0L
+                        status = "Akses dihapus dari perangkat"
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MatrixDarkGreen,
+                        contentColor = MatrixGreen
+                    )
+                ) { Text("Keluar") }
+            }
+            Text(status, style = MaterialTheme.typography.bodySmall, color = MatrixGreen)
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(messages, key = { it.id }) { item ->
+                    Surface(
+                        color = if (item.direction == "dw_to_owner")
+                            MaterialTheme.colorScheme.secondaryContainer
+                        else MaterialTheme.colorScheme.surfaceVariant,
+                        shape = MaterialTheme.shapes.medium
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                            Text(
+                                if (item.direction == "dw_to_owner") "DW" else "Saya",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MatrixGreen
+                            )
+                            Text(item.text, color = MatrixGreen)
+                            Text(
+                                item.createdAt,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MatrixGreen.copy(alpha = 0.7f)
+                            )
+                        }
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it.take(4000) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Pesan untuk DW") },
+                minLines = 2
+            )
             Button(
-                enabled = serverUrl.startsWith("https://") && ownerToken.toByteArray(Charsets.UTF_8).size >= 32,
+                enabled = serverUrl.isNotBlank() && ownerToken.length >= 32 && draft.isNotBlank(),
+                modifier = Modifier.fillMaxWidth(),
                 onClick = {
-                    status = "Memeriksa akses ke DW…"
+                    val textToSend = draft
+                    draft = ""
+                    status = "Mengirim pesan…"
                     scope.launch {
                         try {
-                            val inbox = withContext(Dispatchers.IO) {
-                                TerminalApi(serverUrl, ownerToken).inbox(0)
+                            withContext(Dispatchers.IO) {
+                                TerminalApi(serverUrl, ownerToken).send(textToSend)
                             }
-                            TokenVault.save(context, ownerToken)
-                            mergeMessages(inbox)
-                            status = "Login berhasil · token tersimpan aman · ${inbox.size} pesan dimuat"
+                            status = "Pesan terkirim ke DW"
                         } catch (error: Exception) {
-                            status = error.message ?: "Login gagal. Periksa URL dan owner token."
+                            draft = textToSend
+                            status = error.message ?: "Pesan gagal dikirim"
                         }
                     }
-                }
-            ) { Text("Hubungkan & simpan") }
-            Button(onClick = {
-                TokenVault.clear(context)
-                ownerToken = ""
-                status = "Akses dihapus dari perangkat"
-            }) { Text("Putus akses") }
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MatrixGreen,
+                    contentColor = MatrixBlack
+                )
+            ) { Text("Kirim ke DW") }
         }
-        Text(status, style = MaterialTheme.typography.bodySmall)
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(messages, key = { it.id }) { item ->
-                Surface(
-                    color = if (item.direction == "dw_to_owner")
-                        MaterialTheme.colorScheme.secondaryContainer
-                    else MaterialTheme.colorScheme.surfaceVariant,
-                    shape = MaterialTheme.shapes.medium
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                        Text(
-                            if (item.direction == "dw_to_owner") "DW" else "Saya",
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                        Text(item.text)
-                        Text(item.createdAt, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-            }
-        }
-        OutlinedTextField(
-            value = draft,
-            onValueChange = { draft = it.take(4000) },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Pesan untuk DW") },
-            minLines = 2
-        )
-        Button(
-            enabled = serverUrl.isNotBlank() && ownerToken.length >= 32 && draft.isNotBlank(),
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                val textToSend = draft
-                draft = ""
-                status = "Mengirim pesan…"
-                scope.launch {
-                    try {
-                        withContext(Dispatchers.IO) {
-                            TerminalApi(serverUrl, ownerToken).send(textToSend)
-                        }
-                        status = "Pesan terkirim ke DW"
-                    } catch (error: Exception) {
-                        draft = textToSend
-                        status = error.message ?: "Pesan gagal dikirim"
-                    }
-                }
-            }
-        ) { Text("Kirim ke DW") }
     }
 }
