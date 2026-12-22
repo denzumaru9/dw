@@ -148,6 +148,40 @@ def _openai_request(provider, prompt, model, env, json_mode):
         raise ProviderError("local", "response was not valid UTF-8 JSON") from exc
 
 
+def local_runtime_status(env=None):
+    """Return safe configuration metadata without probing or exposing the local endpoint."""
+    env = os.environ if env is None else env
+    if configured_providers(env) != ["local"]:
+        return {
+            "backend": "loopback_only",
+            "configured": False,
+            "model_configured": bool(str(env.get("DW_LOCAL_MODEL", "")).strip()),
+            "endpoint_disclosed": False,
+            "external_fallback": False,
+            "detail": "Local inference endpoint is not configured.",
+        }
+    try:
+        _local_endpoint(env)
+        model = model_for("local", env)
+    except ProviderError as exc:
+        return {
+            "backend": "loopback_only",
+            "configured": False,
+            "model_configured": False,
+            "endpoint_disclosed": False,
+            "external_fallback": False,
+            "detail": str(exc)[:180],
+        }
+    return {
+        "backend": "loopback_only",
+        "configured": True,
+        "model_configured": bool(model),
+        "endpoint_disclosed": False,
+        "external_fallback": False,
+        "detail": "Local endpoint configuration is valid; process health has not been probed.",
+    }
+
+
 def generate_text(prompt, *, json_mode=False, review=False, env=None, sleep=time.sleep,
                   exclude_provider=None):
     env = os.environ if env is None else env
