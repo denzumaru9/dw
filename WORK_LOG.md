@@ -709,3 +709,10 @@ Latest implementation commit at this entry: cf198f7ff1d4968a87d96d1647dfd124b1e9
 - Added a safe typed HTTP exception carrying only the status code and bounded diagnostic. Worker policy now fails permanently on client/auth 4xx except 429, while 429, 5xx, and transport errors use WorkManager exponential backoff.
 - Updated the Android outbox ADR. No build/test/CI/device acceptance was run; validation remains NOT RUN.
 - Additional commits: `493ab3b9a68ed5f1979f37ea28fa51def1156da4`, `03fec5e8117f7a011296e197a3237deb6f1face4`, `7e362b737537023faf1a39b99cb72dbbb047c88f`, `805b704645c7f2660c78633befce3bd7fe602746`.
+
+
+### Fase 5 — Knowledge journal failure rollback
+
+- Hardened the save transaction: if the append-only metadata journal cannot record a successful knowledge save, the content row is removed and the local WAL is checkpoint-truncated before the failure propagates. This prevents an unjournaled item from remaining active.
+- No test/build/CI was run. Validation remains NOT RUN.
+- Commit: `dc37304669325949d8adec75da5289cd0ba971fd`.
