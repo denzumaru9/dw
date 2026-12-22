@@ -493,3 +493,11 @@ FASE 7 — DIAGNOSTIK PARTIAL DELIVERY
 Status antrean foreground kini menghitung jumlah item yang benar-benar masih
 tersisa setelah sebagian pesan berhasil dikirim, sehingga laporan retry tidak
 menampilkan jumlah awal batch secara keliru. Belum diuji.
+
+
+PENYEMPURNAAN RETRIEVAL
+-----------------------
+Ranking mencari isi serta kategori, tags, dan provenance. Stopword umum Bahasa
+Indonesia/Inggris dibuang sebelum batas 12 token agar token penting di bagian
+akhir query tidak terbuang. Tetap lexical, bounded, dan SQL parameterized.
+Source review saja; belum ada query/test.
