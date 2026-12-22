@@ -11,3 +11,4 @@
 - Validation: Android build, instrumentation, offline/reconnect tests, duplicate-delivery tests, and device acceptance remain NOT RUN until all roadmap implementation is complete.
 
 - New DW replies trigger a generic local notification after the app obtains Android 13+ notification permission. Notification text does not expose message contents; existing history polling/WebSocket refresh remains the source of the message body.
+- New outbox work is appended behind an active unique WorkManager chain, preventing a message enqueued during an existing flush from being stranded when that flush completes. Permanent 4xx responses other than HTTP 429 fail the worker for owner intervention; rate limits, server errors, and transport failures use backoff retry.
