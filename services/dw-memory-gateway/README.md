@@ -76,3 +76,26 @@ No cloud resource, secret, route, or deployment is created by CI. Workers Free a
 The current Cloudflare connector lacks Billing Read permission, so account plan and billing status are not verified. Do not replace the sentinel D1 ID, create resources, set production secrets, or deploy until the zero-cost gate is satisfied.
 
 No ENCEP resources are reused or modified. DW resources must be separately named and verified before the previously agreed ENCEP Worker cleanup can even be considered.
+
+
+## DW Terminal remote messaging
+
+The same Worker exposes an owner-authenticated mailbox for the native Android DW Terminal app:
+
+- `POST /v1/terminal/messages` — enqueue an owner message.
+- `GET /v1/terminal/history?after=<cursor>&limit=<1..50>` — read chronological owner-scoped history.
+- `POST /v1/terminal/runner/claim` — claim a bounded batch for the hosted runner.
+- `POST /v1/terminal/runner/reply` — store a DW reply and mark the claimed owner message processed.
+
+All four routes use the existing installation HMAC contract (Bearer installation token plus timestamp, UUID nonce, body SHA-256, installation ID, key ID and HMAC signature). Nonces are reserved in D1 and replay is rejected. Message bodies are limited to 4,000 characters; queue claims are limited to 10; abandoned claims become eligible again after ten minutes. Mailbox message bodies are AES-256-GCM encrypted at rest using the existing Worker keyring; the owner, installation, direction and message ID are authenticated as additional data. The mailbox is separate from engineering-memory events and never stores repository credentials or secrets.
+
+The `DW Terminal Runner` GitHub Actions workflow polls every five minutes and can also be started manually. It is a short-lived, bounded job, not a persistent server. It processes only `/help`, `/status`, `/memory verify`, and `/brain cycle`; arbitrary owner text is acknowledged and never executed as shell or used to modify the DW repository. The runner has read-only repository permissions and does not persist runner-local SQLite memory between runs.
+
+### Owner enrollment (after the Worker schema migration is deployed)
+
+1. Generate a one-time installation locally: `python services/dw-memory-gateway/scripts/create_installation.py --owner-id dw-owner --installation-id dw-owner`. Keep the generated `.token`, `.env`, and `.sql` files private; they are mode 0600 and must never be committed or pasted into chat.
+2. Apply the generated SQL seed to the dedicated `dw-memory-db` D1 database. The SQL contains only the token SHA-256 digest, not the raw token.
+3. Add these repository Actions secrets: `DW_TERMINAL_GATEWAY_URL` (the exact HTTPS workers.dev origin), `DW_TERMINAL_INSTALLATION_ID` (`dw-owner`), and `DW_TERMINAL_INSTALLATION_TOKEN` (the raw token from the private local file).
+4. Enter the same HTTPS origin and raw token in the Android app. The app signs requests locally; the raw token is protected by Android Keystore.
+
+The five-minute schedule is a free, bounded polling compromise: delivery is not instant and GitHub Actions scheduling can be delayed. Android foreground polling checks the mailbox every five seconds. Background push delivery is not provided. Do not add paid services or expose secrets to obtain lower latency.

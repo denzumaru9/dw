@@ -45,12 +45,15 @@ def _run_local_generator_adapter(runtime:Runtime,task:str|None=None)->None:
     subprocess.run([sys.executable,str(script)],cwd=runtime.config.repository,env=env,check=True)
 
 def preflight(root:Path,memory_path:Path)->dict:
-    runtime=_runtime(root,memory_path); discovered=runtime.discover(); verified=runtime.memory.verify()
+    runtime=_runtime(root,memory_path)
+    observation=runtime.brain.observe()
+    reconciled=runtime.brain.reconcile()
     return {"status":"ready","identity_id":runtime.identity["id"],"identity_name":runtime.identity["name"],
-            "identity_fingerprint":runtime.identity_fingerprint,"inventory_files":len(discovered["inventory"].files),
-            "graph_nodes":len(discovered["graph"]["nodes"]),"graph_edges":len(discovered["graph"]["edges"]),
-            "graph_truncated":discovered["graph"]["truncated"],"toolchains":discovered["toolchains"],
-            "memory_events":verified}
+            "identity_fingerprint":runtime.identity_fingerprint,"inventory_files":observation["inventory_files"],
+            "graph_nodes":observation["graph_nodes"],"graph_edges":observation["graph_edges"],
+            "graph_truncated":observation["graph_truncated"],"toolchains":observation["toolchains"],
+            "memory_events":runtime.memory.verify(),"brain_status":runtime.brain.status.value,
+            "brain_state":reconciled}
 
 def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
     from roadmap_dispatcher import select_next_task,load_json,write_github_output
@@ -61,6 +64,8 @@ def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
     runtime.memory.append("workflow_task_dispatch",{"status":result.get("status"),"task_id":result.get("task_id"),"phase":result.get("phase")})
     phase=result.get("phase")
     runtime.record_development("task_dispatched",{"status":str(result.get("status") or "unknown"),"task_id":str(result.get("task_id") or "")[:100],"phase":phase if isinstance(phase,(int,str)) else -1})
+    from .terminal import notify_owner
+    notify_owner(f"DW task dispatch: status={result.get('status')}; task_id={str(result.get('task_id') or '')[:100]}; phase={phase}.")
     if github_output: write_github_output(github_output,result)
     return result
 
@@ -72,6 +77,8 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
     if is_dw_repository(root):
         raise RuntimeError("Refusing to generate patches inside DW own repository. Select an external target with --root; self-modification is disabled.")
     runtime=_runtime(root,memory_path)
+    allowed,reason=runtime.brain.policy.authorize("run_task",target_repository=str(root),risk="normal")
+    if not allowed: raise RuntimeError("Unified Brain policy denied selected target: "+reason)
     active_task=(task if task is not None else os.getenv("USER_TASK",""))[:4000]
     if not active_task.strip(): raise RuntimeError("A non-empty USER_TASK or --task is required for generation.")
     runtime.memory.append("workflow_generation_started",{"task":active_task[:500]})
@@ -105,12 +112,16 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
     assessment=pipeline.assess_worktree(reviewer=independent_review)
     if assessment.get("state")!="accepted":
         runtime.memory.append("workflow_generation_blocked",assessment)
+        from .terminal import notify_owner
+        notify_owner("DW generation blocked by validation/review gates: "+str(assessment.get("reason","unknown"))[:500])
         raise RuntimeError("Unified EngineeringPipeline blocked generated changes: "+str(assessment.get("reason","unknown")))
     runtime.memory.append("workflow_generation_accepted",{
         "changed_paths":assessment["changed_paths"],"diff_sha256":assessment["diff_sha256"],
         "quality_passed":True,"reviewed_paths":assessment["reviewed_paths"],
     })
     runtime.record_development("generation_accepted",{"files":assessment["changed_paths"],"status":"accepted"})
+    from .terminal import notify_owner
+    notify_owner("DW external-target generation accepted after validation and independent review. Changed paths: "+", ".join(assessment["changed_paths"][:20]))
     return {"status":"generated","changed_paths":assessment["changed_paths"],
             "diff_sha256":assessment["diff_sha256"],"quality":assessment["quality"],
             "reviewed_paths":assessment["reviewed_paths"],"pipeline":"unified"}

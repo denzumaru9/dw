@@ -72,3 +72,75 @@ These are adapters/capabilities, not competing brains. The first integration mil
 7. Prove a full isolated lifecycle before enabling unattended operation.
 
 The roadmap file remains unchanged until the owner explicitly accepts a new phase plan.
+
+
+## Integrated implementation status (2026-12-22)
+
+Implemented in the current control-plane PR:
+- Configurable fail-closed policy for zero budget, high/critical risk, worker self-modification, secret access, merge, deployment, and explicit external repository targets.
+- Objective DAG validation, deterministic readiness, explicit activation, evidence-gated acceptance, and checkpoint serialization/restoration.
+- Capability handler binding and policy-gated invocation; metadata registration alone cannot execute code.
+- Verified journal reconciliation for task states and bounded, hash-chain-protected local checkpoints.
+- UnifiedBrain status/error handling, decision journaling, objective selection, and lifecycle coordination.
+
+Important limits:
+- The policy is a local deterministic policy object, not cryptographic creator authentication or an identity provider.
+- Reconciliation only knows task lifecycle events represented in the current journal; it is not live telemetry for every process, resource, or specialist.
+- Checkpoints are local SQLite journal records; they do not provide cross-host or ephemeral-runner continuity by themselves.
+- The adapter registry invokes only explicitly bound in-process handlers; it does not yet integrate every existing specialist module automatically.
+- There is no unattended autonomous loop. The existing explicit-target generator consults Brain policy before starting; the Brain does not initiate generation itself. Merge/deployment remain disabled unless a separate operation-scoped owner approval is configured.
+- Unattended operation must remain disabled until an isolated end-to-end lifecycle, interruption recovery, independent review, and policy bypass tests are proven.
+
+
+## Single-step control cycle
+
+`UnifiedBrain.run_cycle()` performs one bounded tick: observe repository facts, reconcile the verified journal, choose the next eligible objective, and write a local checkpoint. It deliberately returns `execution_started: false`; it does not start a task, invoke a model, modify a repository, merge, or deploy. A trusted capability must be explicitly bound and invoked through the orchestrator as a separate policy-checked action.
+
+This makes the decision/checkpoint portion executable and auditable without silently enabling unattended operation.
+
+
+## Acceptance evidence contract
+
+Objective acceptance now requires structured `EvidenceRecord` entries with a criterion identifier, source reference, SHA-256 digest, verifier label, and a passing result **plus an explicitly injected trusted evidence-verifier callback**. With no verifier configured, acceptance and restoration of accepted objectives fail closed. The verifier must independently retrieve/check the referenced artifact and validate its digest and trusted verifier provenance; the record's text fields and digest alone do not establish authenticity. The current repository does not yet ship a production CI-signature verifier, so accepted objectives remain unavailable by default until an owner-controlled trusted verifier is configured.
+
+
+## Runtime integration
+
+`Runtime.brain` lazily exposes the Unified Brain from the existing composition root. Workflow preflight now observes and reconciles through Brain, and the explicit-target generation entrypoint consults its external-target policy before starting. Trusted deterministic Runtime adapters are bound through the capability orchestrator for repository discovery, planning, quality, recovery, memory verification/evidence journaling, and lifecycle transitions. Model generation, patch writing, GitHub writes, merge, and deployment are not registered as Brain handlers.
+
+
+## Mission/task linkage and capability health
+
+Objectives may declare explicit task IDs. The Brain refuses to plan those tasks until the objective is active, verifies every linked task is supplied, then delegates ordering to Runtime's deterministic planner. The observation includes the configured zero-budget/authority summary and a capability health report. Capability health currently means every declared operation has a bound in-process handler; it does not probe remote services, external process liveness, or model-provider readiness.
+
+
+## Fail-closed policy and full-journal recovery hardening
+
+- The operation policy now uses an explicit allowlist. Unknown operations are denied instead of inheriting permission from the absence of a matching restriction.
+- Journal verification streams rows instead of loading the entire event table into memory.
+- The memory API exposes bounded sequence-cursor pages in both ascending and descending order. Learning context selects the newest matching evidence across the full journal.
+- Global task reconciliation and checkpoint restoration walk every page after verifying the complete hash chain; the previous 1,000-event visibility limit is removed.
+- These changes improve local journal correctness and bounded retrieval. They do not establish cross-host recovery, trusted verifier identity, or independent cryptographic evidence authenticity.
+
+## DW Terminal communication boundary
+
+The native Android client and local mailbox provide an owner-authenticated two-way message transport. The server accepts owner messages, the DW responder polls the local mailbox, and replies are made available to the Android client. The initial responder only exposes read-only status, memory verification, and bounded Brain observation/checkpoint commands. Free text is acknowledged without executing it.
+
+The Android app requires HTTPS, stores the owner token encrypted with Android Keystore, and polls while active. The local WSGI service binds to loopback by default and must sit behind an owner-controlled HTTPS reverse proxy before a remote phone can connect. No remote service, domain, Cloudflare resource, production secret, or deployment is created by this implementation.
+
+The communication transport is not a remote shell, a general-purpose AI chat model, a push-notification service, or proof of autonomous operation. Background notifications, complete operational deployment, and signed release packaging remain unimplemented. The debug APK is built as a CI artifact only.
+
+
+## Startup recovery behavior
+
+UnifiedBrain initialization now attempts to restore the newest valid local checkpoint after the runtime, registry, policy, and objective engine are initialized. It verifies the complete hash-chained journal and validates the checkpoint/objective snapshot before exposing restored state. Missing checkpoints leave a clean idle Brain; malformed or unverifiable checkpoints fail closed instead of silently resetting state. This covers process restarts that reuse the same local SQLite file only. It does not provide cross-host recovery or persistence for ephemeral hosted runners.
+
+
+## Default capability binding coverage
+
+The default registry now binds the deterministic control-plane surfaces that are safe to expose through UnifiedBrain: repository discovery, task ordering, quality assessment, recovery classification, memory append/verification, autonomy transition evaluation, global-state reconciliation, checkpoint create/restore, objective decision/activation/planning/acceptance, one bounded control cycle, and changed-path review coverage. The default registry health contract is expected to report every declared operation as bound.
+
+Model generation, arbitrary command execution, patch application, GitHub writes, merge, deployment, and DW self-repository modification remain deliberately outside the default capability bindings. They require separate external-target, validation, review, and owner-approval gates; this registry expansion does not grant them.
+
+
+Workflow dispatch, accepted external-target generation, and validation/review-blocked generation can write short DW-to-owner notifications into the same local mailbox. The Android client reads the persisted chronological history while active, so an owner can receive those updates on the next connection even if the app was temporarily offline. This is persisted polling, not Android push or guaranteed background delivery.

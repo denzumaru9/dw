@@ -25,6 +25,7 @@ export interface Env {
 }
 interface Installation { installation_id: string; owner_id: string; status: string; token_sha256: string; }
 interface Identity { installationId: string; ownerId: string; keyId: string; }
+interface TerminalMessageRow { id: number; owner_id: string; installation_id: string; direction: string; client_message_id: string; body_ciphertext: unknown; body_nonce: unknown; encryption_key_id: string; body_digest: string; created_at: number; status: string; }
 export interface Keyring { keys: Map<string, CryptoKey>; activeKeyId: string; }
 
 const MAX_REQUEST_BYTES = 1_048_576;
@@ -254,7 +255,7 @@ async function authenticate(request: Request, body: Uint8Array, env: Env, reques
   if (reservation[0]?.results?.length !== 1) throw new ApiError(409, "gateway_nonce_replayed");
   return { installationId, ownerId: installation.owner_id, keyId };
 }
-function route(url: URL, method: string): "upload" | "download" | "state" | "health" | "ready" | null {
+function route(url: URL, method: string): "upload" | "download" | "state" | "health" | "ready" | "terminal_send" | "terminal_history" | "terminal_claim" | "terminal_reply" | null {
   if (url.pathname === "/v1/health") {
     if (method !== "GET") throw new ApiError(405, "method_not_allowed");
     if (url.search) throw new ApiError(400, "unexpected_query");
@@ -274,6 +275,31 @@ function route(url: URL, method: string): "upload" | "download" | "state" | "hea
     if (method !== "GET") throw new ApiError(405, "method_not_allowed");
     if (url.search) throw new ApiError(400, "unexpected_query");
     return "state";
+  }
+  if (url.pathname === "/v1/terminal/messages") {
+    if (method !== "POST") throw new ApiError(405, "method_not_allowed");
+    if (url.search) throw new ApiError(400, "unexpected_query");
+    return "terminal_send";
+  }
+  if (url.pathname === "/v1/terminal/history") {
+    if (method !== "GET") throw new ApiError(405, "method_not_allowed");
+    if (encoder.encode(url.search).byteLength > MAX_QUERY_BYTES) throw new ApiError(400, "query_too_large");
+    const keys = Array.from(url.searchParams.keys());
+    if (keys.length !== 2 || new Set(keys).size !== 2 || !keys.includes("after") || !keys.includes("limit")) throw new ApiError(400, "invalid_query");
+    const after = url.searchParams.get("after") || "";
+    const limit = url.searchParams.get("limit") || "";
+    if (!/^\\d{1,19}$/.test(after) || !/^\\d{1,3}$/.test(limit) || !Number.isSafeInteger(Number(after)) || Number(after) < 0 || Number(limit) < 1 || Number(limit) > 50) throw new ApiError(400, "invalid_query");
+    return "terminal_history";
+  }
+  if (url.pathname === "/v1/terminal/runner/claim") {
+    if (method !== "POST") throw new ApiError(405, "method_not_allowed");
+    if (url.search) throw new ApiError(400, "unexpected_query");
+    return "terminal_claim";
+  }
+  if (url.pathname === "/v1/terminal/runner/reply") {
+    if (method !== "POST") throw new ApiError(405, "method_not_allowed");
+    if (url.search) throw new ApiError(400, "unexpected_query");
+    return "terminal_reply";
   }
   if (url.pathname === "/v1/memory/events") {
     if (method !== "GET") throw new ApiError(405, "method_not_allowed");
@@ -552,6 +578,106 @@ async function syncState(identity: Identity, env: Env, requestId: string): Promi
     tombstone_through_server_sequence: Number(cutoff?.results?.[0]?.cutoff || 0),
   }, 200, requestId);
 }
+// Terminal messages are encrypted with owner/install/direction/message-bound AES-GCM AAD. The mailbox is independent of memory-event sync.
+async function parseTerminalBody(body: Uint8Array): Promise<Record<string, unknown>> {
+  if (body.byteLength < 2 || body.byteLength > 8192) throw new ApiError(400, "invalid_terminal_body");
+  let value: unknown;
+  try { value = JSON.parse(new TextDecoder().decode(body)); } catch { throw new ApiError(400, "invalid_terminal_body"); }
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new ApiError(400, "invalid_terminal_body");
+  return value as Record<string, unknown>;
+}
+function terminalText(value: unknown): string {
+  if (typeof value !== "string" || value.trim().length < 1 || value.length > 4000) throw new ApiError(400, "invalid_terminal_text");
+  return value.trim();
+}
+function terminalAad(ownerId: string, installationId: string, direction: string, messageId: string): Record<string, unknown> {
+  return { owner_id: ownerId, installation_id: installationId, direction, client_message_id: messageId, purpose: "dw-terminal-message-v1" };
+}
+async function terminalSend(body: Uint8Array, identity: Identity, env: Env, requestId: string): Promise<Response> {
+  const data = await parseTerminalBody(body);
+  const messageId = data.message_id;
+  if (typeof messageId !== "string" || !/^[A-Za-z0-9._:-]{1,80}$/.test(messageId)) throw new ApiError(400, "invalid_message_id");
+  const text = terminalText(data.text);
+  const aad = terminalAad(identity.ownerId, identity.installationId, "owner_to_dw", messageId);
+  const encrypted = await encryptPayload({ text }, aad, await resolveKeyring(env));
+  await env.DB.prepare(
+    "INSERT OR IGNORE INTO dw_terminal_messages (owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,status) VALUES (?,?,'owner_to_dw',?,?,?,?,?,'pending')"
+  ).bind(identity.ownerId, identity.installationId, messageId, encrypted.ciphertext, encrypted.nonce, encrypted.keyId, encrypted.payloadDigest).run();
+  const row = await env.DB.prepare(
+    "SELECT id,owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND installation_id=? AND direction='owner_to_dw' AND client_message_id=?"
+  ).bind(identity.ownerId, identity.installationId, messageId).first<TerminalMessageRow>();
+  if (!row) throw new ApiError(503, "terminal_message_unavailable");
+  const decrypted = await decryptPayload(row.body_ciphertext, row.body_nonce, row.encryption_key_id,
+    aad, row.body_digest, await resolveKeyring(env));
+  if (decrypted.text !== text) throw new ApiError(409, "message_id_conflict");
+  return response({ message: { id: row.id, direction: row.direction, client_message_id: row.client_message_id, text, created_at: row.created_at, status: row.status } }, 202, requestId);
+}
+async function terminalHistory(url: URL, identity: Identity, env: Env, requestId: string): Promise<Response> {
+  const after = Number(url.searchParams.get("after"));
+  const limit = Number(url.searchParams.get("limit"));
+  const result = await env.DB.prepare(
+    "SELECT id,owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND id>? ORDER BY id ASC LIMIT ?"
+  ).bind(identity.ownerId, after, limit).all<TerminalMessageRow>();
+  const keyring = await resolveKeyring(env);
+  const messages = await Promise.all((result.results || []).map(async (row) => {
+    const aad = terminalAad(identity.ownerId, row.installation_id, row.direction, row.client_message_id);
+    const decrypted = await decryptPayload(row.body_ciphertext, row.body_nonce, row.encryption_key_id, aad, row.body_digest, keyring);
+    if (typeof decrypted.text !== "string") throw new ApiError(503, "terminal_message_integrity_failure");
+    return { id: row.id, direction: row.direction, client_message_id: row.client_message_id, text: decrypted.text, created_at: row.created_at, status: row.status };
+  }));
+  return response({ messages, next_cursor: messages.length ? messages[messages.length - 1].id : after }, 200, requestId);
+}
+async function terminalClaim(body: Uint8Array, identity: Identity, env: Env, requestId: string): Promise<Response> {
+  const data = await parseTerminalBody(body);
+  const limit = data.limit === undefined ? 10 : data.limit;
+  if (typeof limit !== "number" || !Number.isSafeInteger(limit) || limit < 1 || limit > 10) throw new ApiError(400, "invalid_claim_limit");
+  const rows = await env.DB.prepare(
+    "UPDATE dw_terminal_messages SET status='claimed', claimed_by=?, claimed_at=unixepoch(), updated_at=unixepoch() " +
+    "WHERE id IN (SELECT id FROM dw_terminal_messages WHERE owner_id=? AND installation_id=? AND direction='owner_to_dw' " +
+    "AND (status='pending' OR (status='claimed' AND claimed_at < unixepoch()-600)) ORDER BY id ASC LIMIT ?) " +
+    "RETURNING id,owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status"
+  ).bind(identity.installationId, identity.ownerId, identity.installationId, limit).all<TerminalMessageRow>();
+  const keyring = await resolveKeyring(env);
+  const messages = await Promise.all((rows.results || []).map(async (row) => {
+    const aad = terminalAad(identity.ownerId, identity.installationId, "owner_to_dw", row.client_message_id);
+    const decrypted = await decryptPayload(row.body_ciphertext, row.body_nonce, row.encryption_key_id, aad, row.body_digest, keyring);
+    if (typeof decrypted.text !== "string") throw new ApiError(503, "terminal_message_integrity_failure");
+    return { id: row.id, direction: row.direction, client_message_id: row.client_message_id, text: decrypted.text, created_at: row.created_at, status: row.status };
+  }));
+  return response({ messages }, 200, requestId);
+}
+async function terminalReply(body: Uint8Array, identity: Identity, env: Env, requestId: string): Promise<Response> {
+  const data = await parseTerminalBody(body);
+  const messageId = data.message_id;
+  if (typeof messageId !== "number" || !Number.isSafeInteger(messageId) || messageId < 1) throw new ApiError(400, "invalid_message_id");
+  const text = terminalText(data.text);
+  const original = await env.DB.prepare(
+    "SELECT id,status,claimed_by FROM dw_terminal_messages WHERE id=? AND owner_id=? AND installation_id=? AND direction='owner_to_dw'"
+  ).bind(messageId, identity.ownerId, identity.installationId).first<{id:number;status:string;claimed_by:string|null}>();
+  if (!original) throw new ApiError(404, "message_not_found");
+  if (original.status !== "claimed" && original.status !== "processed") throw new ApiError(409, "message_not_claimed");
+  if (original.status === "claimed" && original.claimed_by !== identity.installationId) throw new ApiError(403, "message_claim_owner_mismatch");
+  const replyId = "reply:" + messageId;
+  const encrypted = await encryptPayload({ text }, terminalAad(identity.ownerId, identity.installationId, "dw_to_owner", replyId), await resolveKeyring(env));
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT OR IGNORE INTO dw_terminal_messages (owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,status) " +
+      "SELECT owner_id,installation_id,'dw_to_owner',?,?,?,?,?,'delivered' FROM dw_terminal_messages WHERE id=? AND status IN ('claimed','processed') AND (claimed_by=? OR claimed_by IS NULL)"
+    ).bind(replyId, encrypted.ciphertext, encrypted.nonce, encrypted.keyId, encrypted.payloadDigest, messageId, identity.installationId),
+    env.DB.prepare(
+      "UPDATE dw_terminal_messages SET status='processed',claimed_by=NULL,claimed_at=NULL,updated_at=unixepoch() " +
+      "WHERE id=? AND owner_id=? AND installation_id=? AND direction='owner_to_dw' AND status='claimed' AND claimed_by=?"
+    ).bind(messageId, identity.ownerId, identity.installationId, identity.installationId),
+  ]);
+  const reply = await env.DB.prepare(
+    "SELECT id,owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND installation_id=? AND direction='dw_to_owner' AND client_message_id=?"
+  ).bind(identity.ownerId, identity.installationId, replyId).first<TerminalMessageRow>();
+  if (!reply) throw new ApiError(409, "reply_conflict");
+  const decrypted = await decryptPayload(reply.body_ciphertext, reply.body_nonce, reply.encryption_key_id,
+    terminalAad(identity.ownerId, identity.installationId, "dw_to_owner", replyId), reply.body_digest, await resolveKeyring(env));
+  if (decrypted.text !== text) throw new ApiError(409, "reply_conflict");
+  return response({ message: { id: reply.id, direction: reply.direction, client_message_id: reply.client_message_id, text, created_at: reply.created_at, status: reply.status } }, 201, requestId);
+}
 export async function handleMemoryRequest(request: Request, env: Env): Promise<Response> {
   const requestId = crypto.randomUUID();
   const url = new URL(request.url);
@@ -562,7 +688,7 @@ export async function handleMemoryRequest(request: Request, env: Env): Promise<R
   if (routeName === "health") return response({ status: "ok", service: "dw-memory-worker" }, 200, requestId);
   const submittedInstallationId = request.headers.get("x-dw-installation-id") || "";
   const validSubmittedInstallationId = /^[A-Za-z0-9_-]{1,96}$/.test(submittedInstallationId);
-  if (routeName === "ready" || routeName === "upload" || routeName === "download" || routeName === "state") {
+  if (routeName === "ready" || routeName === "upload" || routeName === "download" || routeName === "state" || routeName.startsWith("terminal_")) {
     if (!env.RATE_LIMITER || typeof env.RATE_LIMITER.limit !== "function") {
       return error(503, "rate_limiter_unavailable", requestId);
     }
@@ -582,7 +708,7 @@ export async function handleMemoryRequest(request: Request, env: Env): Promise<R
       const objects = await env.DB.prepare(
         "SELECT name FROM sqlite_master WHERE type IN ('table', 'trigger') AND name IN (" +
         "'dw_schema_migrations','dw_installations','dw_gateway_nonces','dw_memory_events','dw_memory_snapshots','dw_snapshot_heads'," +
-        "'dw_memory_tombstones','dw_sync_cursors','dw_integrity_checkpoints','dw_security_audit'," +
+        "'dw_memory_tombstones','dw_sync_cursors','dw_integrity_checkpoints','dw_security_audit','dw_terminal_messages'," +
         "'dw_memory_events_immutable_update','dw_memory_events_immutable_delete'," +
         "'dw_memory_snapshots_immutable_update','dw_memory_snapshots_immutable_delete'," +
         "'dw_memory_snapshots_version_guard','dw_memory_tombstones_immutable_update'," +
@@ -593,7 +719,7 @@ export async function handleMemoryRequest(request: Request, env: Env): Promise<R
       const required = [
         "dw_schema_migrations", "dw_installations", "dw_gateway_nonces", "dw_memory_events", "dw_memory_snapshots",
         "dw_snapshot_heads", "dw_memory_tombstones", "dw_sync_cursors", "dw_integrity_checkpoints",
-        "dw_security_audit", "dw_memory_events_immutable_update", "dw_memory_events_immutable_delete",
+        "dw_security_audit", "dw_terminal_messages", "dw_memory_events_immutable_update", "dw_memory_events_immutable_delete",
         "dw_memory_snapshots_immutable_update", "dw_memory_snapshots_immutable_delete",
         "dw_memory_snapshots_version_guard", "dw_memory_tombstones_immutable_update",
         "dw_memory_tombstones_immutable_delete", "dw_integrity_checkpoints_immutable_update",
@@ -602,9 +728,9 @@ export async function handleMemoryRequest(request: Request, env: Env): Promise<R
       ];
       if (!required.every((name) => names.has(name))) return error(503, "not_ready", requestId);
       const schema = await env.DB.prepare(
-        "SELECT schema_fingerprint FROM dw_schema_migrations WHERE version = '0001'"
+        "SELECT schema_fingerprint FROM dw_schema_migrations WHERE version = '0002'"
       ).first<{ schema_fingerprint: string }>();
-      if (schema?.schema_fingerprint !== "c4ce1b9ca9f6aa8457437bcb5d5e440389499fb570474fc8b68264167d9377c4") {
+      if (schema?.schema_fingerprint !== "a0c60012ebf7c98887cde38b5c8760f79463d1db6cb289bef7d1853b32709d16") {
         return error(503, "schema_version_mismatch", requestId);
       }
       return response({ status: "ready", service: "dw-memory-worker" }, 200, requestId);
@@ -613,8 +739,8 @@ export async function handleMemoryRequest(request: Request, env: Env): Promise<R
   let body: Uint8Array;
   try { body = await readBody(request); }
   catch (e) { return error(e instanceof ApiError ? e.status : 400, e instanceof ApiError ? e.code : "invalid_request", requestId); }
-  if (routeName !== "upload" && body.byteLength > 0) return error(400, "unexpected_request_body", requestId);
-  if (routeName === "upload" && request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+  if (routeName !== "upload" && routeName !== "terminal_send" && routeName !== "terminal_claim" && routeName !== "terminal_reply" && body.byteLength > 0) return error(400, "unexpected_request_body", requestId);
+  if ((routeName === "upload" || routeName.startsWith("terminal_")) && request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     return error(415, "invalid_content_type", requestId);
   }
   let identity: Identity;
@@ -627,6 +753,10 @@ export async function handleMemoryRequest(request: Request, env: Env): Promise<R
   } catch { return error(503, "rate_limiter_unavailable", requestId); }
   try {
     if (routeName === "upload") return await upload(request, body, identity, env, requestId);
+    if (routeName === "terminal_send") return await terminalSend(body, identity, env, requestId);
+    if (routeName === "terminal_history") return await terminalHistory(url, identity, env, requestId);
+    if (routeName === "terminal_claim") return await terminalClaim(body, identity, env, requestId);
+    if (routeName === "terminal_reply") return await terminalReply(body, identity, env, requestId);
     if (routeName === "download") return await download(url, identity, env, requestId);
     return await syncState(identity, env, requestId);
   } catch (e) {

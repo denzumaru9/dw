@@ -26,6 +26,14 @@ class Runtime:
         self.config=config
         self.memory=EngineeringMemory(config.memory_path)
         self.identity_fingerprint=record_identity(self.memory)
+        self._brain=None
+    @property
+    def brain(self):
+        """Lazily expose the Unified Brain as Runtime's control-plane facade."""
+        if self._brain is None:
+            from .brain import UnifiedBrain
+            self._brain=UnifiedBrain(self)
+        return self._brain
     @property
     def identity(self):
         """Return a defensive copy of the canonical identity contract."""
@@ -78,7 +86,7 @@ class Runtime:
         return result
     def recover(self,*,failure_kind:str,attempts:int,risk:str,validation_failed:bool=False):
         decision=classify_recovery(failure_kind=failure_kind,attempts=attempts,risk=risk,validation_failed=validation_failed)
-        result={"action":decision.action,"reason":decision.reason,"retry_allowed":decision.retry_allowed}
+        result={"action":decision.action,"reason":decision.reason,"retry_allowed":decision.retry_allowed,"owner_input_required":decision.owner_input_required}
         self.memory.append("recovery_decision",result)
         return result
     def transition(self,state:str,evidence:GateEvidence,*,risk:str="normal"):

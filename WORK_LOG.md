@@ -302,3 +302,106 @@
 - Eight acceptance cases cover feasible-route selection, objective tie-breaking, cost and risk constraints, Pareto-frontier preservation, zero-metric cycles, unreachable/infeasible routes, validation, and input immutability.
 - The Runtime exercise creates implementation and acceptance files only in a disposable Git repository through registered tasks, with a bounded subprocess timeout. It does not target DW source, project memory, production data, credentials, or external repositories.
 - Execution status: NOT RUN by design. The user requested adding the assessment, not running it; optional capability/algorithm assessments remain gated by explicit `uji` authorization. No claim of Elite-level capability or passing results is made.
+
+
+## Unified Brain control-plane completion stream (2026-12-22)
+- Owner explicitly authorized an integrated remediation of the Unified Brain audit findings. Work is performed externally on `feat/unified-brain-complete-control-plane`; DW worker self-modification remains prohibited.
+- Added a fail-closed authority policy for canonical DW identity, external-target isolation, zero-budget enforcement, high/critical risk denial, secret denial, and separately disabled merge/deployment/paid-resource operations.
+- Added an objective engine with duplicate/unknown dependency rejection, cycle detection, deterministic readiness, explicit activation, and evidence-backed acceptance.
+- Added a specialist orchestrator that requires both declared capability metadata and an explicitly bound trusted handler; every invocation passes through policy and records a bounded outcome in the Brain journal.
+- Reworked UnifiedBrain to expose objective selection, lifecycle, capability invocation, last observation/decision, consistent status mapping, and fail-closed error recording while retaining Runtime specialists as the implementation adapters.
+- Added focused regression coverage for policy denial, objective dependency lifecycle, adapter binding/invocation, and Brain audit journaling.
+- This is a bounded control-plane integration, not permission to enable unattended worker execution. Full workflow lifecycle, durable checkpoint restore, cross-process session recovery, resource telemetry, and end-to-end external-target lifecycle remain separate proof obligations until implemented and validated.
+- Validation: pending CI on the PR head. No capability benchmark, algorithm assessment, merge, deployment, paid resource, credential access, or production data mutation was performed.
+
+
+## Unified Brain control-plane integration follow-up (2026-12-22)
+- Extended the integrated PR with verified global task-state reconciliation from the append-only journal and bounded local checkpoint create/restore.
+- Checkpoint restoration now rehydrates objective definitions, dependency links, lifecycle states, acceptance evidence, prior decision, and Brain status; invalid checkpoint structures fail closed.
+- Corrected empty/ineligible mission handling so an empty or unresolved objective set reports NEEDS_OWNER rather than falsely claiming COMPLETE.
+- Tightened external execution policy to require an explicit target repository for write/patch/task operations; canonical DW self-target remains denied.
+- Added regression coverage for checkpoint rehydration and empty mission state. CI remains pending/not yet observed; optional capability and algorithm assessments remain unrun.
+
+
+- Added `run_cycle()` as a single bounded observe → reconcile → decide → checkpoint tick. It never starts worker execution automatically; task execution remains a separate explicit, policy-gated adapter call.
+- Hardened the policy further: DW budget is fixed at zero, non-finite cost values are denied, self-modification and secret access cannot be enabled through policy configuration, and merge/deployment require both explicit policy enablement and operation-scoped owner approval.
+- CI evidence for commit `27de6a7c515773548a98d24a67919b3259a2baa7`: DW Standalone Autonomous Engineering run `50880604929` completed successfully; runtime preflight, compile/diff validation, and complete standard-library test suite all passed. Autonomous job was skipped as designed. DW Memory Service run `50880604663` was still running when recorded; it is separate from Brain unit validation.
+
+
+- Replaced free-form objective acceptance strings with structured evidence records containing criterion, source, SHA-256 digest, verifier label and pass state. Checkpoint restoration revalidates evidence structure, acceptance-criterion coverage, and dependency acceptance. This is provenance metadata, not cryptographic proof of verifier identity.
+
+
+- Connected UnifiedBrain to the Runtime composition root through a lazy `runtime.brain` property. Workflow preflight now observes/reconciles via Brain, and the existing explicit-target generation entrypoint consults Brain's external-target policy before execution.
+- Bound trusted deterministic Runtime specialists behind the registry/orchestrator for repository discovery, dependency planning, quality assessment, bounded recovery, memory verification/evidence, and gated lifecycle transitions. Model generation, patch writing, GitHub writes, merge, and deployment remain outside the Brain handler registry.
+
+
+## Unified Brain integration validation checkpoint (2026-12-22)
+- Final code head before this log-only update: `86d8af97fa50397e82622a316b303b22004aa30b`.
+- DW Standalone Autonomous Engineering PR run `50881339166` passed: Runtime preflight, `git diff --check`/Python compile validation, and all 259 standard-library tests passed (1 pre-existing opt-in test skipped). Autonomous job was skipped as designed.
+- The Brain control-plane regression suite covers authority denials, objective DAG and evidence acceptance, checkpoint restoration, explicit handler binding, Runtime specialist adapters, bounded control cycle, workflow preflight integration, and high-risk transition denial.
+- No capability/algorithm benchmark, unattended worker cycle, merge, deployment, paid resource, secret access, or production data mutation was performed. PR #22 remains open; no merge is claimed.
+
+
+## Mission linkage and capability registry checkpoint (2026-12-22)
+- Objectives now support explicit task-ID links. Brain plans only the linked task set for an active objective and delegates dependency ordering to Runtime; missing task IDs fail closed.
+- Observation now includes policy state and per-capability handler-binding health. Health is deliberately limited to local registered handler completeness, not remote service or process health.
+- CI evidence for commit `1d85dcc35933554c4298de7a2274b7dfa3a9a9d7`: DW Standalone Autonomous Engineering run `50881640252` passed Runtime preflight, compile/diff validation, and all 261 standard-library tests (1 opt-in test skipped). Autonomous job skipped by design.
+
+
+## 2026-12-22 — Unified Brain hardening and DW Terminal Android
+
+- Hardened `AuthorityPolicy` with an explicit known-operation allowlist and fail-closed denial for unknown operations. Added the declared in-process Runtime adapter operation names to the safe allowlist; target, budget, risk, secret, self-modification, merge, and deployment restrictions remain in force.
+- Reworked EngineeringMemory verification to stream the complete journal; added bounded ascending/descending sequence-cursor pages. Learning context now retrieves the newest matching repair evidence across the full history.
+- Reworked global-state reconciliation and checkpoint restoration to scan every page of the verified journal instead of only the newest 1,000 events.
+- Added focused regression coverage for unknown-operation denial, more-than-1,000-event pagination, historical task reconciliation, old checkpoint restore, and old learning evidence.
+- Added the owner-authenticated DW Terminal WSGI mailbox using private SQLite WAL storage, bounded message payloads, token comparison, idempotent message IDs, and separate owner-to-DW / DW-to-owner directions. The bundled responder only handles `/help`, `/status`, `/memory verify`, and `/brain cycle`; free text is acknowledged without shell execution or repository modification.
+- Added native Kotlin Android app scaffolding with HTTPS-only API client, encrypted owner-token storage via Android Keystore, message send/inbox polling, and a GitHub Actions debug-APK build workflow. The workflow retains the debug APK for seven days; it does not sign or publish a release.
+- Documented local setup and deployment boundaries. No cloud resource, domain, production secret, paid service, merge, deployment, or production data write was performed.
+- Validation status: focused tests and the Android build workflow have been added but their latest-head CI results are pending. No optional capability/algorithm assessment was run. The debug app polls only while active; background notifications, remote HTTPS endpoint provisioning, trusted cryptographic verifier identities, and cross-host recovery remain open work.
+
+
+### Verification update — 2026-12-22
+
+- Added a trusted evidence-verifier callback to ObjectiveEngine and UnifiedBrain. Acceptance and restoration of accepted objectives now fail closed when no verifier is configured or when the verifier does not return an explicit `True`. The record digest and verifier label alone are not treated as proof of authenticity.
+- UnifiedBrain now attempts to restore its newest verified local checkpoint during initialization. A malformed or unverifiable checkpoint blocks startup rather than silently resetting the Brain. This is local SQLite restart recovery only, not cross-host recovery.
+- Latest DW Standalone Autonomous Engineering PR run `50886248915` passed Runtime preflight, standalone validation, and all 273 standard-library tests (1 opt-in capability/algorithm assessment skipped).
+- Latest DW Memory Service PR run `50886248898` passed schema tests, migration/schema validation, container build, and non-root runtime-user verification.
+- DW Terminal Android debug APK build run `50886248882` was still running at this checkpoint; no APK artifact is claimed until the build and upload steps complete.
+- No deployment, production secret setup, cloud resource creation, merge, optional capability assessment, or production data write was performed.
+
+
+### Additional control-plane and communication integration
+
+- Expanded the default UnifiedBrain registry with deterministic bindings for state reconciliation, checkpoint create/restore, objective decision/activation/planning/acceptance, one bounded control cycle, and review-coverage verification. Model generation, patch writing, arbitrary shell, GitHub writes, merge, deployment, and self-repository modification remain deliberately unbound.
+- Added persisted DW-to-owner notifications for task dispatch, accepted external-target generation, and generation blocked by validation/review. The Android app retrieves these from chronological mailbox history while active; this is not push/background delivery.
+- Hardened the mailbox further: private database directory required, 0600 database file, loopback-only HTTP bind, and 60-request-per-minute client throttling. Added regression tests for notification delivery, public-directory rejection, and rate limiting.
+- The most recent full Python CI before these final registry/notification changes passed 273 tests (1 opt-in test skipped); the latest head's rerun is pending. A debug APK artifact was successfully built and uploaded by run `50886538950` (artifact `dw-terminal-debug-apk`, approximately 9 MB, seven-day retention); a newer run is being built for the latest branch head.
+
+
+### Latest-head CI confirmation — 2026-12-22
+
+- PR #22 head `2941a5582f3d39d30ef6203a0f5ca63743aedbcf`: DW Standalone preflight and validation passed; **276 standard-library tests passed, 1 opt-in test skipped** (run `50887452517`). This includes the expanded capability registry, terminal notifications, mailbox privacy checks, and rate-limit regressions.
+- DW Memory Service run `50887452554` passed PostgreSQL schema/migration tests, container build, and non-root runtime-user verification.
+- DW Terminal Android run `50887452525` was still building the debug APK at the time of this entry; the earlier build `50886538950` succeeded and uploaded the installable debug APK artifact.
+- No deployment, resource provisioning, production secret creation, merge, optional capability assessment, or production data write occurred.
+
+
+### Final verification confirmation — 2026-12-22
+
+- Latest code head tested: `2941a5582f3d39d30ef6203a0f5ca63743aedbcf`; subsequent commit `04e675d3b1b1489d82a3240fcb2b48c3204ae51f` changed only this work log.
+- DW Standalone run `50887452517`: preflight and validation passed; 276 tests passed, one opt-in test skipped.
+- DW Memory Service run `50887452554`: schema/migration tests, container build, and non-root runtime-user verification passed.
+- DW Terminal Android run `50887452525`: Kotlin native debug APK build and artifact upload passed. Artifact ID `17476080418`, name `dw-terminal-debug-apk`, size 9,061,733 bytes, SHA-256 `1c3810c5784bc768f658890369accf80f364ff4f5c73a21bdbc938d1d99137b0`, expires 2026-12-28 20:06:41 UTC.
+- The APK is a debug build, not a signed release. No public HTTPS endpoint, Cloudflare Worker/D1 provisioning, production secret, merge, or deployment was performed.
+
+
+## 2026-12-22 — DW Terminal remote mailbox implementation (in progress)
+
+- Owner confirmed the architecture: reuse the dedicated DW Memory Worker + D1, with a short-lived GitHub Actions runner polling the mailbox every five minutes. No new paid service or ENCEP resource is involved.
+- Disabled Worker Preview URLs on the existing `dw-memory-worker`; re-read the subdomain settings and verified previews are disabled while the primary workers.dev endpoint remains enabled.
+- Read-only D1 inspection confirmed the dedicated `dw-memory-db` contains migration 0001 and the existing memory tables, with no owner installations or memory events. No owner data was written.
+- Added migration 0002 for an owner-scoped terminal mailbox, HMAC-authenticated send/history/claim/reply routes, bounded claims, ten-minute abandoned-claim recovery, and an Actions runner. Android client now signs gateway requests using the existing canonical HMAC contract.
+- Added route-boundary tests and extended the SQLite migration checker. Added setup documentation and a five-minute scheduled/manual GitHub Actions workflow with contents:read only.
+- Important remaining work: verify the latest PR-head CI; inspect and fix any compile/runtime issues; update Worker readiness to require migration 0002 (implemented in code); deploy/migrate only after all validation is green and only within the approved DW Worker/D1 resources; create owner enrollment locally and have the owner configure GitHub Actions secrets without exposing the raw token in chat.
+- No merge, deployment, remote D1 migration, owner enrollment, secret creation, or production message writes have occurred in this session. No ENCEP resource was accessed or changed. Billing Read remains unavailable; do not claim account-wide zero-cost status, and do not use paid resources.
+- The scheduled runner provides best-effort delivery about every five minutes, not instant or guaranteed background delivery. Android foreground history polling is every five seconds. No push notification or continuous hosted process is claimed.

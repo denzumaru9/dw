@@ -1,27 +1,86 @@
-"""Unified Brain control plane coordinating existing DW specialist modules."""
+"""Unified Brain: policy-governed coordination of DW specialist capabilities."""
 from __future__ import annotations
 
-from typing import Iterable
+from typing import Callable, Iterable
 
 from ..autonomy import GateEvidence
 from ..contracts import Task
 from ..runtime import Runtime
-from .contracts import BrainDecision, BrainStatus, CapabilityDescriptor, DecisionAction
+from .contracts import BrainDecision, BrainStatus, CapabilityDescriptor, DecisionAction, EvidenceRecord, Objective
+from .governance import AuthorityPolicy
+from .objectives import ObjectiveEngine
+from .orchestration import CapabilityOrchestrator, CapabilityResult
 from .registry import CapabilityRegistry
+from ..review import verify_review_coverage
+from .state import GlobalStateReconciler, create_checkpoint, restore_checkpoint
 
 
 class UnifiedBrain:
-    """Meta-controller over Runtime; reasoning and execution stay in specialist adapters.
+    """Central control-plane facade; execution remains behind explicit trusted adapters."""
 
-    This first slice deliberately coordinates existing deterministic capabilities rather
-    than introducing a second LLM/reasoning implementation.
-    """
-
-    def __init__(self, runtime: Runtime, registry: CapabilityRegistry | None = None) -> None:
+    def __init__(
+        self,
+        runtime: Runtime,
+        registry: CapabilityRegistry | None = None,
+        policy: AuthorityPolicy | None = None,
+        *,
+        evidence_verifier: Callable[[EvidenceRecord], bool] | None = None,
+    ) -> None:
         self.runtime = runtime
         self.registry = registry or self._default_registry()
+        self.policy = policy or AuthorityPolicy(repository_id="denzumaru9/dw")
+        self.orchestrator = CapabilityOrchestrator(self.registry, self.policy)
+        self._bind_runtime_capabilities()
+        self.objectives = ObjectiveEngine(evidence_verifier=evidence_verifier)
         self.status = BrainStatus.IDLE
         self._last_observation: dict | None = None
+        self._last_decision: BrainDecision | None = None
+        self.state_reconciler = GlobalStateReconciler()
+        self._reconciled_state: dict | None = None
+        # Restore the newest verified local checkpoint on startup. Invalid history
+        # must fail closed rather than silently starting from an empty Brain state.
+        self.restore_checkpoint()
+
+    def _bind_runtime_capabilities(self) -> None:
+        """Bind trusted deterministic Runtime adapters; never bind model or patch writers."""
+        bindings = {
+            ("repository_intelligence", "discover_repository"): lambda: self.runtime.discover(),
+            ("task_planning", "order_tasks"): lambda tasks, completed=None: tuple(self.runtime.plan(list(tasks), completed)),
+            ("quality_assurance", "assess_changes"): lambda changed_paths: self.runtime.quality(list(changed_paths)),
+            ("recovery_policy", "classify_failure"): lambda failure_kind, attempts, risk, validation_failed=False: self.runtime.recover(
+                failure_kind=failure_kind, attempts=attempts, risk=risk, validation_failed=validation_failed
+            ),
+            ("engineering_memory", "verify_history"): lambda: self.runtime.memory.verify(),
+            ("engineering_memory", "append_evidence"): self._append_evidence,
+            ("autonomy_governance", "evaluate_transition"): lambda state, evidence, risk="normal": self.runtime.transition(
+                state, evidence, risk=risk
+            ),
+            ("state_reconciliation", "reconcile_state"): self.reconcile,
+            ("checkpoint_management", "create_checkpoint"): self.checkpoint,
+            ("checkpoint_management", "restore_checkpoint"): self.restore_checkpoint,
+            ("objective_management", "decide_next_objective"): self.decide_next_objective,
+            ("objective_management", "activate_objective"): self.activate_objective,
+            ("objective_management", "plan_objective_tasks"): self.plan_objective_tasks,
+            ("objective_management", "accept_objective"): self.accept_objective,
+            ("control_cycle", "run_control_cycle"): self.run_cycle,
+            ("review_coverage", "verify_review_coverage"): verify_review_coverage,
+        }
+        for (capability, operation), handler in bindings.items():
+            try:
+                descriptor = self.registry.get(capability)
+            except KeyError:
+                continue
+            if operation in descriptor.operations:
+                self.orchestrator.bind(capability, operation, handler)
+
+    def _append_evidence(self, evidence: EvidenceRecord) -> str:
+        if not isinstance(evidence, EvidenceRecord):
+            raise TypeError("Only validated EvidenceRecord instances may be journaled.")
+        return self.runtime.memory.append("unified_brain_evidence", {
+            "criterion": evidence.criterion, "source": evidence.source,
+            "sha256": evidence.sha256, "verifier": evidence.verifier,
+            "passed": evidence.passed,
+        })
 
     @staticmethod
     def _default_registry() -> CapabilityRegistry:
@@ -33,6 +92,13 @@ class UnifiedBrain:
             CapabilityDescriptor("recovery_policy", "continuity", ("classify_failure",)),
             CapabilityDescriptor("engineering_memory", "continuity", ("append_evidence", "verify_history")),
             CapabilityDescriptor("autonomy_governance", "governance", ("evaluate_transition",)),
+            CapabilityDescriptor("state_reconciliation", "continuity", ("reconcile_state",)),
+            CapabilityDescriptor("checkpoint_management", "continuity", ("create_checkpoint", "restore_checkpoint")),
+            CapabilityDescriptor("objective_management", "strategy", (
+                "decide_next_objective", "activate_objective", "plan_objective_tasks", "accept_objective",
+            )),
+            CapabilityDescriptor("control_cycle", "governance", ("run_control_cycle",)),
+            CapabilityDescriptor("review_coverage", "assurance", ("verify_review_coverage",)),
         )
         for capability in capabilities:
             registry.register(capability)
@@ -42,82 +108,268 @@ class UnifiedBrain:
     def capabilities(self) -> tuple[dict[str, object], ...]:
         return self.registry.describe()
 
+    @property
+    def last_observation(self) -> dict | None:
+        return dict(self._last_observation) if self._last_observation is not None else None
+
+    @property
+    def last_decision(self) -> BrainDecision | None:
+        return self._last_decision
+
+    def add_objectives(self, objectives: Iterable[Objective]) -> None:
+        pending = list(objectives)
+        self.objectives.add_many(pending)
+        self.runtime.memory.append("unified_brain_objectives_registered",
+                                   {"objectives": [item.id for item in pending]})
+
     def observe(self) -> dict:
-        """Reconcile repository facts and memory integrity into one observation."""
+        """Collect repository, dependency graph, capability and memory facts."""
         self.status = BrainStatus.OBSERVING
-        discovered = self.runtime.discover()
-        memory_events = self.runtime.memory.verify()
-        observation = {
-            "inventory_files": len(discovered["inventory"].files),
-            "languages": dict(discovered["inventory"].languages),
-            "toolchains": discovered["toolchains"],
-            "graph_nodes": len(discovered["graph"]["nodes"]),
-            "graph_edges": len(discovered["graph"]["edges"]),
-            "graph_truncated": bool(discovered["graph"]["truncated"]),
-            "memory_events": memory_events,
-        }
-        self.runtime.memory.append("unified_brain_observation", observation)
-        self._last_observation = observation
-        self.status = BrainStatus.READY
-        return dict(observation)
+        try:
+            discovered = self.runtime.discover()
+            memory_events = self.runtime.memory.verify()
+            observation = {
+                "inventory_files": len(discovered["inventory"].files),
+                "languages": dict(discovered["inventory"].languages),
+                "toolchains": discovered["toolchains"],
+                "graph_nodes": len(discovered["graph"]["nodes"]),
+                "graph_edges": len(discovered["graph"]["edges"]),
+                "graph_truncated": bool(discovered["graph"]["truncated"]),
+                "memory_events": memory_events,
+                "capabilities": list(self.capabilities),
+                "capability_health": list(self.orchestrator.health_report()),
+                "policy": {"repository_id": self.policy.repository_id,
+                           "budget_limit": self.policy.budget_limit,
+                           "paid_resources_allowed": self.policy.allow_paid_resources,
+                           "self_modification_allowed": self.policy.allow_worker_self_modification},
+                "objectives": list(self.objectives.snapshot()),
+            }
+            self.runtime.memory.append("unified_brain_observation", observation)
+            self._last_observation = observation
+            self.status = BrainStatus.READY
+            return dict(observation)
+        except Exception as exc:
+            self.status = BrainStatus.BLOCKED
+            self.runtime.memory.append("unified_brain_observation_failed",
+                                       {"error": f"{type(exc).__name__}: {str(exc)[:300]}"})
+            raise
 
     def plan(self, tasks: Iterable[Task], completed: set[str] | None = None) -> tuple[Task, ...]:
-        """Delegate dependency ordering to the existing deterministic planner."""
+        """Delegate deterministic dependency ordering and fail closed on planner errors."""
         self.status = BrainStatus.PLANNING
-        ordered = tuple(self.runtime.plan(list(tasks), completed))
-        self.runtime.memory.append(
-            "unified_brain_plan",
-            {"task_ids": [task.id for task in ordered], "status": "planned"},
-        )
-        self.status = BrainStatus.READY if ordered else BrainStatus.COMPLETE
+        try:
+            ordered = tuple(self.runtime.plan(list(tasks), completed))
+            self.runtime.memory.append("unified_brain_plan",
+                                       {"task_ids": [task.id for task in ordered], "status": "planned"})
+            self.status = BrainStatus.READY if ordered else BrainStatus.NEEDS_OWNER
+            return ordered
+        except Exception as exc:
+            self.status = BrainStatus.BLOCKED
+            self.runtime.memory.append("unified_brain_plan_failed",
+                                       {"error": f"{type(exc).__name__}: {str(exc)[:300]}"})
+            raise
+
+    def decide_next_objective(self) -> BrainDecision:
+        ready = self.objectives.ready()
+        if not ready:
+            snapshot = self.objectives.snapshot()
+            if snapshot and all(item["state"] == "accepted" for item in snapshot):
+                decision = BrainDecision(DecisionAction.COMPLETE, "All registered objectives are accepted.")
+                self.status = BrainStatus.COMPLETE
+            else:
+                decision = BrainDecision(DecisionAction.NEEDS_OWNER,
+                                         "No objective is eligible; unresolved dependencies or active work remain.")
+                self.status = BrainStatus.NEEDS_OWNER
+        else:
+            selected = ready[0]
+            allowed, reason = self.policy.authorize("execute_objective", risk=selected.objective.risk)
+            if not allowed:
+                decision = BrainDecision(DecisionAction.BLOCK, reason, selected.objective.id)
+                self.status = BrainStatus.BLOCKED
+            else:
+                decision = BrainDecision(DecisionAction.CONTINUE,
+                                         "Objective is dependency-ready and within current policy.",
+                                         selected.objective.id)
+                self.status = BrainStatus.READY
+        self._last_decision = decision
+        self.runtime.memory.append("unified_brain_decision", {
+            "action": decision.action.value, "reason": decision.reason,
+            "objective_id": decision.objective_id,
+        })
+        return decision
+
+    def activate_objective(self, objective_id: str) -> None:
+        candidate = next((item for item in self.objectives.snapshot()
+                          if item["id"] == objective_id), None)
+        if candidate is None:
+            raise KeyError(objective_id)
+        objective = self.objectives.get(objective_id).objective
+        allowed, reason = self.policy.authorize("execute_objective", risk=objective.risk)
+        if not allowed:
+            self.status = BrainStatus.BLOCKED
+            self.runtime.memory.append("unified_brain_objective_activation_denied", {
+                "objective_id": objective_id, "reason": reason,
+            })
+            raise PermissionError(reason)
+        record = self.objectives.activate(objective_id)
+        self.runtime.memory.append("unified_brain_objective_activated", {"objective_id": objective_id})
+        self.status = BrainStatus.READY
+
+    def plan_objective_tasks(self, objective_id: str, tasks: Iterable[Task],
+                             completed: set[str] | None = None) -> tuple[Task, ...]:
+        """Plan only the task IDs explicitly linked to an active mission objective."""
+        record = self.objectives.get(objective_id)
+        if record.state.value != "active":
+            raise ValueError("Only an active objective can plan linked tasks.")
+        linked = set(record.objective.task_ids)
+        if not linked:
+            raise ValueError("Objective has no linked task IDs.")
+        supplied = {task.id: task for task in tasks}
+        missing = linked - supplied.keys()
+        if missing:
+            raise ValueError(f"Linked objective tasks are missing: {sorted(missing)}")
+        ordered = tuple(self.runtime.plan([supplied[key] for key in sorted(linked)], completed))
+        self.runtime.memory.append("unified_brain_objective_task_plan", {
+            "objective_id": objective_id, "task_ids": [task.id for task in ordered],
+        })
         return ordered
 
-    def assess(self, changed_paths: list[str]) -> dict:
-        """Delegate deterministic quality assessment; this is not final acceptance."""
-        result = self.runtime.quality(changed_paths)
-        action = DecisionAction.CONTINUE if result.get("passed") else DecisionAction.BLOCK
-        self.runtime.memory.append(
-            "unified_brain_assessment",
-            {"action": action.value, "changed_paths": sorted(set(changed_paths)),
-             "passed": bool(result.get("passed"))},
-        )
-        if action is DecisionAction.BLOCK:
+    def accept_objective(self, objective_id: str, evidence: Iterable[EvidenceRecord]) -> None:
+        record = self.objectives.accept(objective_id, evidence)
+        self.runtime.memory.append("unified_brain_objective_accepted", {
+            "objective_id": objective_id, "evidence": [item.__dict__ for item in record.evidence],
+        })
+        self.status = BrainStatus.READY
+
+    def invoke(self, capability: str, operation: str, **kwargs) -> CapabilityResult:
+        result = self.orchestrator.invoke(capability, operation, **kwargs)
+        self.runtime.memory.append("unified_brain_capability_invocation", {
+            "capability": result.capability, "operation": result.operation,
+            "success": result.success, "reason": result.reason,
+        })
+        if not result.success:
             self.status = BrainStatus.BLOCKED
         return result
 
-    def recover(
-        self, *, failure_kind: str, attempts: int, risk: str,
-        validation_failed: bool = False,
-    ) -> BrainDecision:
-        """Ask the existing bounded recovery policy; never bypass its decision."""
-        result = self.runtime.recover(
-            failure_kind=failure_kind,
-            attempts=attempts,
-            risk=risk,
-            validation_failed=validation_failed,
-        )
-        action = DecisionAction.CONTINUE if result["retry_allowed"] else DecisionAction.BLOCK
-        decision = BrainDecision(
-            action=action,
-            reason=str(result["reason"]),
-            evidence={"failure_kind": failure_kind, "attempts": attempts, "risk": risk},
-        )
-        self.runtime.memory.append(
-            "unified_brain_recovery_decision",
-            {"action": decision.action.value, "reason": decision.reason,
-             "evidence": decision.evidence},
-        )
-        if action is DecisionAction.BLOCK:
+    def reconcile(self) -> dict:
+        """Rebuild conservative global task state from verified engineering memory."""
+        try:
+            self._reconciled_state = self.state_reconciler.reconcile(self.runtime.memory).to_dict()
+            self.runtime.memory.append("unified_brain_state_reconciled", self._reconciled_state)
+            return dict(self._reconciled_state)
+        except Exception as exc:
             self.status = BrainStatus.BLOCKED
+            self.runtime.memory.append("unified_brain_reconciliation_failed",
+                                       {"error": f"{type(exc).__name__}: {str(exc)[:300]}"})
+            raise
+
+    def checkpoint(self) -> str:
+        state = {
+            "status": self.status.value,
+            "observation": self._last_observation or {},
+            "decision": ({
+                "action": self._last_decision.action.value,
+                "reason": self._last_decision.reason,
+                "objective_id": self._last_decision.objective_id,
+            } if self._last_decision else None),
+            "objectives": list(self.objectives.snapshot()),
+            "reconciled_state": self._reconciled_state or {},
+        }
+        return create_checkpoint(self.runtime.memory, state)
+
+    def restore_checkpoint(self) -> dict | None:
+        state = restore_checkpoint(self.runtime.memory)
+        if state is None:
+            return None
+        self.objectives.restore_snapshot(state.get("objectives", []))
+        self._last_observation = state.get("observation") or None
+        self._reconciled_state = state.get("reconciled_state") or None
+        decision = state.get("decision")
+        if isinstance(decision, dict):
+            try:
+                self._last_decision = BrainDecision(
+                    DecisionAction(decision.get("action")), str(decision.get("reason", "")),
+                    decision.get("objective_id"),
+                )
+            except (ValueError, TypeError):
+                self._last_decision = None
+        try:
+            self.status = BrainStatus(state.get("status", BrainStatus.IDLE.value))
+        except ValueError:
+            self.status = BrainStatus.BLOCKED
+        self.runtime.memory.append("unified_brain_checkpoint_restored", {
+            "status": self.status.value, "objective_count": len(state.get("objectives", [])),
+        })
+        return state
+
+    def run_cycle(self) -> dict:
+        """Run one bounded control tick; it never launches a worker task by itself."""
+        observation = self.observe()
+        reconciled = self.reconcile()
+        decision = self.decide_next_objective()
+        checkpoint_hash = self.checkpoint()
+        return {
+            "status": self.status.value,
+            "decision": {
+                "action": decision.action.value,
+                "reason": decision.reason,
+                "objective_id": decision.objective_id,
+            },
+            "observation": observation,
+            "reconciled_state": reconciled,
+            "checkpoint_hash": checkpoint_hash,
+            "execution_started": False,
+        }
+
+    def assess(self, changed_paths: list[str]) -> dict:
+        result = self.runtime.quality(changed_paths)
+        action = DecisionAction.CONTINUE if result.get("passed") else DecisionAction.BLOCK
+        self.runtime.memory.append("unified_brain_assessment", {
+            "action": action.value, "changed_paths": sorted(set(changed_paths)),
+            "passed": bool(result.get("passed")),
+        })
+        self.status = BrainStatus.READY if action is DecisionAction.CONTINUE else BrainStatus.BLOCKED
+        return result
+
+    def recover(self, *, failure_kind: str, attempts: int, risk: str,
+                validation_failed: bool = False) -> BrainDecision:
+        result = self.runtime.recover(failure_kind=failure_kind, attempts=attempts,
+                                      risk=risk, validation_failed=validation_failed)
+        if result["retry_allowed"]:
+            action = DecisionAction.CONTINUE
+        elif result.get("owner_input_required"):
+            action = DecisionAction.NEEDS_OWNER
+        else:
+            action = DecisionAction.BLOCK
+        decision = BrainDecision(action, str(result["reason"]),
+                                 evidence={"failure_kind": failure_kind, "attempts": attempts, "risk": risk})
+        self._last_decision = decision
+        self.runtime.memory.append("unified_brain_recovery_decision", {
+            "action": decision.action.value, "reason": decision.reason,
+            "evidence": dict(decision.evidence),
+        })
+        self.status = (BrainStatus.NEEDS_OWNER if action is DecisionAction.NEEDS_OWNER
+                       else BrainStatus.BLOCKED if action is DecisionAction.BLOCK
+                       else BrainStatus.READY)
         return decision
 
     def transition(self, state: str, evidence: GateEvidence, *, risk: str = "normal") -> str:
-        """Delegate lifecycle authorization to the existing fail-closed state machine."""
-        next_value = self.runtime.transition(state, evidence, risk=risk)
-        self.runtime.memory.append(
-            "unified_brain_control_transition",
-            {"from": state, "to": next_value, "risk": risk},
-        )
-        if next_value == "blocked":
+        allowed, reason = self.policy.authorize("transition", risk=risk)
+        if not allowed:
+            self.runtime.memory.append("unified_brain_control_transition_denied", {
+                "from": state, "risk": risk, "reason": reason,
+            })
             self.status = BrainStatus.BLOCKED
+            return "blocked"
+        next_value = self.runtime.transition(state, evidence, risk=risk)
+        self.runtime.memory.append("unified_brain_control_transition",
+                                   {"from": state, "to": next_value, "risk": risk})
+        if next_value in {"blocked", "failed"}:
+            self.status = BrainStatus.BLOCKED
+        elif next_value in {"deployed"}:
+            self.status = BrainStatus.COMPLETE
+        elif next_value in {"ready_to_merge", "ready_to_deploy"}:
+            self.status = BrainStatus.NEEDS_OWNER
+        elif next_value in {"planned", "executing", "validating", "reviewing"}:
+            self.status = BrainStatus.READY
         return next_value

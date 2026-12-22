@@ -11,6 +11,7 @@ def main() -> None:
     db = sqlite3.connect(":memory:", isolation_level=None)
     db.execute("PRAGMA foreign_keys = ON")
     db.executescript(SCHEMA)
+    db.executescript(Path(__file__).with_name("0002_terminal_mailbox.sql").read_text(encoding="utf-8"))
 
     tables = {
         row[0]
@@ -29,6 +30,9 @@ def main() -> None:
         "dw_security_audit",
     }
     assert required <= tables, required - tables
+    assert "dw_terminal_messages" in tables
+    assert db.execute("SELECT version FROM dw_schema_migrations ORDER BY version").fetchall() == [("0001",), ("0002",)]
+    assert db.execute("SELECT schema_fingerprint FROM dw_schema_migrations WHERE version=?", ("0002",)).fetchone() == ("a0c60012ebf7c98887cde38b5c8760f79463d1db6cb289bef7d1853b32709d16",)
     fingerprint = db.execute(
         "SELECT schema_fingerprint FROM dw_schema_migrations WHERE version='0001'"
     ).fetchone()

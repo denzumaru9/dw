@@ -59,4 +59,36 @@ describe("D1 memory Worker route boundary", () => {
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: "invalid_query" });
   });
+
+  it("requires authentication for owner terminal messages", async () => {
+    const limitedEnv = { RATE_LIMITER: { limit: async () => ({ success: true }) } } as unknown as Env;
+    const response = await handleMemoryRequest(
+      new Request("https://dw.example/v1/terminal/messages", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-dw-installation-id": "dw-owner" },
+        body: JSON.stringify({ message_id: "msg-1", text: "hello" }),
+      }),
+      limitedEnv,
+    );
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "gateway_auth_invalid" });
+  });
+
+  it("validates terminal history pagination before authentication", async () => {
+    const response = await handleMemoryRequest(
+      new Request("https://dw.example/v1/terminal/history?after=-1&limit=100"),
+      env,
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid_query" });
+  });
+
+  it("does not expose runner claim routes through GET", async () => {
+    const response = await handleMemoryRequest(
+      new Request("https://dw.example/v1/terminal/runner/claim"),
+      env,
+    );
+    expect(response.status).toBe(405);
+    expect(await response.json()).toEqual({ error: "method_not_allowed" });
+  });
 });

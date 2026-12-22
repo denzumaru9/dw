@@ -1,0 +1,127 @@
+from __future__ import annotations
+
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+from dw_engine.terminal import (
+    TerminalConfigurationError,
+    TerminalMailbox,
+    TerminalResponder,
+    create_app,
+    notify_owner,
+)
+
+
+class _FakeRuntime:
+    def __init__(self):
+        self.config = SimpleNamespace(repository=Path("/tmp/dw-fixture"))
+        self.memory = SimpleNamespace(verify=lambda: 7)
+        self.brain = SimpleNamespace(
+            status=SimpleNamespace(value="ready"),
+            run_cycle=lambda: {
+                "status": "ready",
+                "decision": {"action": "needs_owner", "reason": "No task."},
+                "reconciled_state": {"unresolved_tasks": [], "blocked_tasks": []},
+            },
+        )
+
+
+class TerminalTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.mailbox = TerminalMailbox(Path(self.temp.name) / "terminal.sqlite3")
+        self.token = "t" * 48
+        self.app = create_app(self.mailbox, self.token)
+
+    def request(self, method, path, *, token=None, payload=None):
+        raw = b"" if payload is None else json.dumps(payload).encode()
+        environ = {
+            "REQUEST_METHOD": method,
+            "PATH_INFO": path.split("?", 1)[0],
+            "QUERY_STRING": path.split("?", 1)[1] if "?" in path else "",
+            "CONTENT_LENGTH": str(len(raw)),
+            "wsgi.input": io.BytesIO(raw),
+        }
+        if token is not None:
+            environ["HTTP_AUTHORIZATION"] = f"Bearer {token}"
+        captured = {}
+        def start_response(status, headers):
+            captured["status"] = status
+            captured["headers"] = dict(headers)
+        body = b"".join(self.app(environ, start_response))
+        return captured["status"], json.loads(body.decode())
+
+    def test_mailbox_rejects_world_accessible_database_directory(self):
+        shared = Path(self.temp.name) / "shared"
+        shared.mkdir(mode=0o755)
+        shared.chmod(0o755)
+        with self.assertRaisesRegex(TerminalConfigurationError, "must be private"):
+            TerminalMailbox(shared / "unsafe.sqlite3")
+
+    def test_short_owner_token_is_rejected(self):
+        with self.assertRaises(TerminalConfigurationError):
+            create_app(self.mailbox, "too-short")
+
+    def test_health_is_minimal_and_owner_routes_require_auth(self):
+        status, payload = self.request("GET", "/health")
+        self.assertEqual(status, "200 OK")
+        self.assertEqual(payload, {"ok": True, "service": "dw-terminal"})
+        status, payload = self.request("GET", "/v1/terminal/inbox")
+        self.assertEqual(status, "401 Unauthorized")
+        self.assertEqual(payload["error"], "unauthorized")
+
+    def test_owner_api_rate_limit_blocks_repeated_requests(self):
+        for _ in range(60):
+            status, _ = self.request("GET", "/v1/terminal/history")
+            self.assertEqual(status, "401 Unauthorized")
+        status, payload = self.request("GET", "/v1/terminal/history")
+        self.assertEqual(status, "429 Too Many Requests")
+        self.assertEqual(payload["error"], "rate_limited")
+
+    def test_owner_message_is_processed_and_reply_is_pollable(self):
+        status, payload = self.request(
+            "POST", "/v1/terminal/messages", token=self.token,
+            payload={"message_id": "mobile-1", "text": "/status"},
+        )
+        self.assertEqual(status, "202 Accepted")
+        self.assertEqual(payload["message"]["status"], "pending")
+        responder = TerminalResponder(self.mailbox, _FakeRuntime())
+        self.assertEqual(responder.process_pending(), 1)
+        status, payload = self.request(
+            "GET", "/v1/terminal/history?after=0", token=self.token
+        )
+        self.assertEqual(status, "200 OK")
+        self.assertEqual(len(payload["messages"]), 2)
+        self.assertEqual(payload["messages"][0]["direction"], "owner_to_dw")
+        self.assertEqual(payload["messages"][1]["direction"], "dw_to_owner")
+        self.assertIn('"brain_status": "ready"', payload["messages"][1]["text"])
+        self.assertFalse(self.mailbox.pending())
+
+    def test_idempotency_rejects_reusing_id_for_different_body(self):
+        first = self.mailbox.send_from_owner("same-id", "hello")
+        second = self.mailbox.send_from_owner("same-id", "hello")
+        self.assertEqual(first["id"], second["id"])
+        with self.assertRaises(ValueError):
+            self.mailbox.send_from_owner("same-id", "different")
+
+    def test_dw_can_send_proactive_owner_notification(self):
+        self.assertTrue(notify_owner("DW status update", self.mailbox.path))
+        history = self.mailbox.list_history(after=0, limit=10)
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]["direction"], "dw_to_owner")
+        self.assertEqual(history[0]["text"], "DW status update")
+
+    def test_free_text_never_executes_shell(self):
+        responder = TerminalResponder(self.mailbox, _FakeRuntime())
+        answer = responder.handle("please run arbitrary command")
+        self.assertIn("tidak dieksekusi", answer.lower())
+        self.assertIn("shell", answer.lower())
+
+
+if __name__ == "__main__":
+    unittest.main()

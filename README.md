@@ -121,3 +121,28 @@ The repository intentionally remains **public during development**. Public visib
 Public visibility does not authorize publishing private data. SQLite databases, WAL/SHM files, memory snapshots, tokens, credentials, and user/private data must never be committed, uploaded as public artifacts, or placed in public branches. The standard GitHub Actions workflow uses runner-local ephemeral SQLite memory and does not require repository-private access.
 
 The optional GitHub-branch SQLite snapshot adapter is deliberately separate from the normal workflow and remains fail-closed on public repositories. This restriction applies only to that durable snapshot transport, not to DW engineering or GitHub Actions generally. Until a private or encrypted non-public persistence backend is deliberately configured, memory continuity across hosted workflow runs is not guaranteed. See [Public Development & Memory Privacy Policy](docs/PUBLIC_DEVELOPMENT_MEMORY_POLICY.md).
+
+
+## DW Terminal Android
+
+The repository now contains a native Kotlin Android client under `android/` and a zero-cost, owner-authenticated message mailbox in `dw_engine/terminal.py`. The initial client supports sending messages, polling DW replies while the app is active, and storing the owner token encrypted with Android Keystore.
+
+Build the debug APK locally with Gradle 8.9 and Android SDK 35:
+
+```bash
+gradle -p android :app:assembleDebug
+```
+
+The GitHub Actions workflow `.github/workflows/dw-terminal-android.yml` builds the debug APK and retains it as a seven-day workflow artifact. It does not sign a release APK or publish an app to a store.
+
+Start the local communication service:
+
+```bash
+python -m dw_engine.terminal token
+export DW_TERMINAL_OWNER_TOKEN="<paste the generated token>"
+python -m dw_engine.terminal serve --root . --db ~/.dw/terminal.sqlite3 --host 127.0.0.1 --port 8765
+```
+
+The token is generated once and must be kept private. Authenticated mailbox routes are throttled to 60 requests per client address per minute. Configure the Android app with the HTTPS origin of a trusted reverse proxy and the same owner token. The API refuses non-loopback binds and its SQLite mailbox requires a private database directory (0700 or stricter) plus a 0600 database file. Put a trusted HTTPS reverse proxy in front of the loopback listener; never expose its plain HTTP listener directly to the internet. The Android client rejects non-HTTPS URLs. No proxy, Worker, D1 database, domain, secret, or production service is provisioned by this repository change.
+
+The first responder supports only `/help`, `/status`, `/memory verify`, and `/brain cycle`. Other text is acknowledged and stored but does not execute shell commands, generate patches, or modify repositories. Workflow dispatch, accepted generation, and blocked generation outcomes can create persisted DW-to-owner notifications in the same local mailbox; the Android app retrieves them while active. Background notifications, a signed release APK, and deployment of a public HTTPS endpoint are not yet implemented. These are separate readiness items, not implied by a successful APK build.
