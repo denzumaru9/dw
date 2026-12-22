@@ -342,3 +342,19 @@ yang terikat pada Runtime adapter. Consent tetap wajib pada operasi remember;
 registrasi capability tidak memberi izin otomatis dan model tidak diberi akses
 tools. Retention pruning diproses dalam batch audit maksimal 500 item. Status
 Fase 2 dan Fase 5 tetap IN PROGRESS; semua pengujian NOT RUN.
+
+
+LANJUTAN FASE 7 — ANDROID ENCRYPTED OFFLINE OUTBOX (2026-12-23)
+----------------------------------------------------------------
+Ditambahkan antrean pesan offline native Android:
+- Maksimal 100 pesan, disimpan dalam app-private storage dan dienkripsi AES-GCM
+  dengan kunci khusus Android Keystore.
+- UUID stabil dibuat sebelum pengiriman pertama; retry memakai ID yang sama
+  agar gateway dapat melakukan deduplikasi saat respons jaringan hilang.
+- Pesan baru disimpan sebelum dikirim; hanya dihapus dari antrean setelah HTTP
+  success. Kegagalan tetap antre dan dicoba lagi pada siklus polling saat app aktif.
+- Logout mempertahankan antrean terenkripsi untuk sesi owner berikutnya.
+- Belum menjamin delivery saat Android menangguhkan/mematikan proses; WorkManager,
+  notifikasi, background lifecycle, dan device acceptance masih tersisa.
+- Detail: docs/adr-android-encrypted-outbox.md. Status Fase 7 tetap IN PROGRESS;
+  Android build/test/device acceptance tetap NOT RUN.
