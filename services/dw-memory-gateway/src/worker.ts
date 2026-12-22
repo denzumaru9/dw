@@ -33,7 +33,6 @@ interface WaitUntilContext {
 export interface Env {
   DB: D1Database;
   TERMINAL_HUB?: TerminalHubBinding;
-  DW_TERMINAL_GITHUB_TOKEN?: string;
   DW_MEMORY_ENCRYPTION_KEYS?: string;
   DW_MEMORY_ENCRYPTION_ACTIVE_KEY_ID?: string;
   RATE_LIMITER?: RateLimitBinding;
@@ -627,27 +626,6 @@ function notifyTerminal(
   else void delivery;
 }
 
-function triggerTerminalRunner(env: Env, executionCtx?: WaitUntilContext): void {
-  const token = env.DW_TERMINAL_GITHUB_TOKEN;
-  if (!token) return; // The five-minute schedule remains the recovery path.
-  const dispatch = fetch(
-    "https://api.github.com/repos/denzumaru9/dw/actions/workflows/dw-terminal-runner.yml/dispatches",
-    {
-      method: "POST",
-      headers: {
-        Accept: "application/vnd.github+json",
-        Authorization: "Bearer " + token,
-        "X-GitHub-Api-Version": "2022-11-28",
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ ref: "main" }),
-    },
-  ).then(async (result) => {
-    if (!result.ok) throw new Error("Terminal runner dispatch failed.");
-  }).catch(() => undefined);
-  if (executionCtx) executionCtx.waitUntil(dispatch);
-  else void dispatch;
-}
 async function parseTerminalBody(body: Uint8Array): Promise<Record<string, unknown>> {
   if (body.byteLength < 2 || body.byteLength > 8192) throw new ApiError(400, "invalid_terminal_body");
   let value: unknown;
@@ -672,7 +650,6 @@ async function terminalSend(body: Uint8Array, identity: Identity, env: Env, requ
   const inserted = await env.DB.prepare(
     "INSERT OR IGNORE INTO dw_terminal_messages (owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,status) VALUES (?,?,'owner_to_dw',?,?,?,?,?,'pending')"
   ).bind(identity.ownerId, identity.installationId, messageId, encrypted.ciphertext, encrypted.nonce, encrypted.keyId, encrypted.payloadDigest).run();
-  if (inserted.meta.changes > 0) triggerTerminalRunner(env, executionCtx);
   const row = await env.DB.prepare(
     "SELECT id,owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND installation_id=? AND direction='owner_to_dw' AND client_message_id=?"
   ).bind(identity.ownerId, identity.installationId, messageId).first<TerminalMessageRow>();
@@ -680,7 +657,7 @@ async function terminalSend(body: Uint8Array, identity: Identity, env: Env, requ
   const decrypted = await decryptPayload(row.body_ciphertext, row.body_nonce, row.encryption_key_id,
     aad, row.body_digest, await resolveKeyring(env));
   if (decrypted.text !== text) throw new ApiError(409, "message_id_conflict");
-  notifyTerminal(env, identity.ownerId, { type: "message_available", cursor: row.id }, executionCtx);
+  notifyTerminal(env, identity.ownerId, { type: "message_available", cursor: row.id, dispatchRunner: inserted.meta.changes > 0 }, executionCtx);
   return response({ message: { id: row.id, direction: row.direction, client_message_id: row.client_message_id, text, created_at: row.created_at, status: row.status } }, 202, requestId);
 }
 async function terminalHistory(url: URL, identity: Identity, env: Env, requestId: string): Promise<Response> {
