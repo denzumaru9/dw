@@ -437,3 +437,11 @@ byte length, SHA-256, UTF-8 strict, NUL/empty content, dan membatasi output
 PDF/image/audio masih PROCESSOR_UNAVAILABLE; video unsupported. Ini ekstraksi teks
 deterministik, bukan OCR atau multimodal model understanding. Belum diuji.
 Detail: docs/adr-verified-local-text-document-processing.md.
+
+
+FASE 2/8 — STATUS DIAGNOSTICS
+-----------------------------
+Owner-authenticated /status menampilkan jumlah objective, jumlah objective yang
+siap berdasarkan dependency, capability deklaratif, dan ringkasan health handler
+yang terikat. Health ini hanya mengukur binding lokal, bukan proses/provider
+eksternal. Status read-only; belum diuji.
