@@ -342,8 +342,15 @@ class TerminalResponder:
                 "blocked_tasks": result["reconciled_state"]["blocked_tasks"],
                 "execution_started": False,
             }, ensure_ascii=False)
+        # Retrieve only explicitly owner-consented local knowledge. Retrieval
+        # failures do not block ordinary conversation and never trigger a remote fallback.
+        knowledge = []
         try:
-            return self.conversation.reply(self.mailbox, text)
+            knowledge = self.runtime.recall(text, limit=3)
+        except (ValueError, PermissionError, OSError, RuntimeError):
+            knowledge = []
+        try:
+            return self.conversation.reply(self.mailbox, text, knowledge=knowledge)
         except ConversationUnavailable as exc:
             return str(exc)
 
