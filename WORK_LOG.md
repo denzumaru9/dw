@@ -741,3 +741,12 @@ Latest implementation commit at this entry: cf198f7ff1d4968a87d96d1647dfd124b1e9
 - `/status` now includes this inference configuration metadata so the owner can distinguish missing local model setup from other Brain/mailbox state without exposing endpoint details.
 - No tests/builds/CI or runtime network probes were run. Validation remains NOT RUN.
 - Commits: `ad6e81fc3e18f6da3306c85398b7628a5325ea96`, `96663e1731fc474f07f141933271a9518a403095`, `af6bc6e3be33dac44315732d974cd365189ef6ad`.
+
+
+## 2026-12-23 — Fase 6 verified local text document processing
+
+- Added `process_local_media_bytes` to the media intake module for locally supplied UTF-8 plain-text and Markdown documents.
+- It requires prior consent/metadata validation, checks exact byte length and SHA-256, strictly decodes UTF-8, rejects NUL/empty content, and caps extracted text at 100,000 characters.
+- It does not open paths, fetch URLs, upload or persist content, or claim OCR/image/audio understanding. PDF/image/audio currently return explicit processor-unavailable status after descriptor/digest checks; video remains unsupported.
+- Added `docs/adr-verified-local-text-document-processing.md`. No test/build/CI/media processing was executed. Validation remains NOT RUN.
+- Commits: `1d0521b16761689b428e8dbfd35ca01cb93300d5`, `2b63a76a5adcd1beda1c11c7712da2c8e9707e2e`.
