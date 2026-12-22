@@ -469,3 +469,10 @@
 - Updated the GitHub Actions runner request to send `User-Agent: DW-Terminal-Runner/1.0`, preserving the existing HMAC authentication, endpoint, and all security controls.
 - Added a regression assertion that the outbound request carries the descriptive User-Agent. CI is the next validation gate; no local tests or capability assessments were run in this session.
 - No Cloudflare security settings, secrets, D1 records, Worker deployment, paid services, or ENCEP resources were changed. No merge or deployment was performed.
+
+
+### CI confirmation for Cloudflare User-Agent fix — 2026-12-22
+
+- PR #24 head `ab083c506c9cf97e860ee3c7b2c03bc54ae29ce3` passed the DW Standalone Autonomous Engineering validation workflow (run `50962809077`): Runtime preflight, standalone validation, and **278 standard-library tests passed; 1 opt-in test skipped**. The new `test_terminal_runner` diagnostics tests passed, including the descriptive User-Agent assertion.
+- DW Memory Service workflow run `50962809038` passed PostgreSQL migration/schema tests, container build, and non-root runtime-user verification.
+- The live mailbox runner has not yet been manually dispatched against this PR branch, so the end-to-end Cloudflare request is still awaiting confirmation. PR #24 is mergeable with no reported base conflict; no merge or deployment is claimed.
