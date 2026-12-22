@@ -192,21 +192,27 @@ class KnowledgeStore:
 
     def prune_expired(self) -> int:
         now = time.time()
-        with self._connect() as db:
-            rows = db.execute(
-                "SELECT id,content_sha256 FROM knowledge_items WHERE expires_at IS NOT NULL AND expires_at <= ?",
-                (now,),
-            ).fetchall()
-            if rows:
-                self.journal.append("knowledge_retention_prune", {
-                    "count": len(rows),
-                    "items": [{"item_id": row[0], "content_sha256": row[1]} for row in rows[:1000]],
-                })
+        removed = 0
+        while True:
+            with self._connect() as db:
+                rows = db.execute(
+                    "SELECT id,content_sha256 FROM knowledge_items "
+                    "WHERE expires_at IS NOT NULL AND expires_at <= ? ORDER BY created_at LIMIT 500",
+                    (now,),
+                ).fetchall()
+            if not rows:
+                break
+            # Journal each bounded batch before deletion; no knowledge text is recorded.
+            self.journal.append("knowledge_retention_prune", {
+                "count": len(rows),
+                "items": [{"item_id": row[0], "content_sha256": row[1]} for row in rows],
+            })
+            with self._connect() as db:
                 db.executemany("DELETE FROM knowledge_items WHERE id=?", [(row[0],) for row in rows])
-        if rows:
             with self._connect() as db:
                 db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-        return len(rows)
+            removed += len(rows)
+        return removed
 
     def export(self, *, limit: int = 1000) -> list[dict]:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
