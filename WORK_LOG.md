@@ -586,3 +586,38 @@ Current limitations / not yet accepted:
   substantially from current main and could reintroduce superseded implementations.
 
 Branch implementation head at this log entry: 41394b85c06ca5a53326271289ffec9fc69a9b7f.
+
+
+### Integrated implementation continuation — same consolidated branch
+
+Additional implementation completed without running tests/builds/CI:
+- Hosted Terminal Runner now restores a bounded authenticated history page from the
+  gateway into its ephemeral private mailbox before responding. This gives the
+  ConversationEngine prior turns to assemble instead of treating each hosted run
+  as a context-free request. History is capped at 100 messages and no secrets or
+  message bodies are written to workflow logs.
+- Added `dw_engine/media.py`: privacy-first media descriptor contracts for image,
+  document, and audio inputs; MIME allowlists; per-kind byte limits; SHA-256 metadata
+  requirement; explicit owner-consent gate; and video disabled by default.
+  This is metadata validation only, not a claim that OCR, image understanding,
+  transcription, or TTS processors are available.
+- The single branch now contains the conversation integration, bounded hosted
+  history rehydration, deterministic goal coordinator, media intake contracts,
+  and architecture/work-log documentation.
+
+Important unresolved constraints:
+- The current hosted runner does not have the owner's local loopback model. Free-form
+  hosted replies therefore remain explicitly unavailable until a compliant local
+  runtime is deliberately provisioned; no paid/remote fallback is permitted.
+- The Terminal Runner remains disabled; no workflow enable/disable mutation was
+  attempted during this engineering stream.
+- No Android UI/offline outbox changes, actual media processors, local model install,
+  hosted brain execution, production infrastructure updates, or E2E acceptance have
+  been completed in this stream.
+- Testing remains NOT RUN by explicit owner instruction. Do not open a PR yet because
+  opening it would trigger repository CI before all roadmap implementation is complete.
+- No merge, deployment, production write, secret change, privilege expansion, paid
+  resource, or ENCEP resource change occurred.
+
+Implementation branch: `roadmap/integrated-implementation`.
+Latest implementation commit at this entry: cf198f7ff1d4968a87d96d1647dfd124b1e96934.
