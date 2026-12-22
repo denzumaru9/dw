@@ -29,10 +29,12 @@ ATURAN GLOBAL
    data memori privat ke commit, log, artefak publik, atau issue.
 6. ENCEP tetap sistem terpisah. Integrasi hanya melalui kontrak eksplisit; jangan
    menduplikasi intelligence core ENCEP di DW.
-7. Capability/algorithm benchmark hanya setelah pemilik secara eksplisit berkata
-   "uji". Validasi rutin CI dan tes regresi tetap berjalan sesuai kebijakan.
-8. PASS memerlukan acceptance evidence. Selain itu gunakan NOT RUN / BLOCKED /
-   IN PROGRESS. CI hijau bukan bukti operasi end-to-end.
+7. Jangan menjalankan test, build, CI, benchmark, capability evaluation, device
+   acceptance, atau validasi yang bersifat pengujian sampai implementasi seluruh
+   fase selesai. Setelah seluruh implementasi selesai, instruksi eksplisit pemilik
+   untuk target 100/100 menjadi otorisasi menjalankan kampanye validasi dan scoring.
+8. PASS memerlukan acceptance evidence. Sebelum kampanye validasi akhir gunakan
+   NOT RUN / BLOCKED / IN PROGRESS. CI hijau bukan bukti operasi end-to-end.
 9. Roadmap ini menggantikan reset sebelumnya. Tidak ada fase lama diwariskan.
 
 FASE 0 — BASELINE, INTEGRASI, DAN KOMUNIKASI TERBUKTI
@@ -241,3 +243,76 @@ LANJUTAN IMPLEMENTASI TERPADU — 2026-12-23
 Pekerjaan Fase 3, 5, 7, 8, dan 9 tetap berlanjut pada branch integrasi yang sama.
 Tidak ada fase yang dinyatakan PASS. Testing/build/CI tetap NOT RUN sampai seluruh
 implementasi roadmap selesai sesuai instruksi pemilik.
+
+
+TARGET PENYELESAIAN WAJIB — 100/100
+-----------------------------------
+Instruksi pemilik 2026-12-23: jangan berhenti pada fondasi atau implementasi
+parsial. Selesaikan implementasi semua Fase 0–9 sebagai satu program terpadu,
+kemudian jalankan validasi akhir dan perbaiki kegagalan sampai target 100/100
+tercapai berdasarkan rubrik yang dipublikasikan dan bukti yang dapat diulang.
+
+ATURAN PELAKSANAAN:
+1. Selama implementasi: tidak menjalankan test, build, CI, benchmark, capability
+   evaluation, device acceptance, atau validasi lain yang bersifat pengujian.
+   Lakukan inspeksi kode non-eksekusi dan dokumentasikan status NOT RUN.
+2. Maksimal satu PR aktif. Selama implementasi saat ini, gunakan satu branch
+   integrasi dan jangan membuka PR sebelum implementasi seluruh fase selesai
+   (agar CI tidak terpicu terlalu awal). Setelah implementasi selesai, satukan
+   pekerjaan ke satu PR; lanjutkan perbaikan dalam PR yang sama.
+3. Setelah implementasi semua fase selesai, instruksi pemilik untuk 100/100
+   memberi otorisasi eksplisit untuk menjalankan test, build, CI, security,
+   integration, recovery, Android/device acceptance, dan capability scoring
+   yang diperlukan. Lakukan bertahap, perbaiki kegagalan, lalu ulangi validasi
+   yang terdampak sampai semua kriteria lulus atau ada blocker eksternal nyata.
+4. Jangan mengklaim 100/100 jika ada kriteria belum lulus, belum diuji, atau
+   belum memiliki evidence independen yang dapat diulang. Jangan mengurangi
+   standar, mengubah bobot setelah melihat hasil, atau mengganti pengujian
+   dengan demo sintetis/self-rating.
+5. Jika hambatan eksternal mencegah skor penuh, laporkan skor aktual, kriteria
+   yang belum terpenuhi, bukti yang hilang, serta blocker. Jangan mengarang
+   skor dan jangan melewati batas otorisasi atau biaya untuk mengejar angka.
+6. Target 100/100 mengukur pemenuhan ruang lingkup DW pada roadmap ini, bukan
+   klaim kesetaraan ChatGPT, kecerdasan universal absolut, atau otonomi tanpa
+   batas. Keamanan, izin, Rp0/USD0, pemisahan ENCEP, dan larangan self-modification
+   tetap menjadi hard gates; pelanggaran salah satunya menggagalkan acceptance.
+7. Catat phase status, commit SHA, dependency, evidence, rubric version, hasil
+   setiap kriteria, perbaikan, dan acceptance owner dalam WORK_LOG.md.
+
+RUBRIK SKOR 100 POIN (ditetapkan sebelum validasi):
+- Fase 0 — komunikasi end-to-end dan exactly-once: 10 poin.
+- Fase 1 — reasoning/runtime dan percakapan multi-turn: 15 poin.
+- Fase 2 — Unified Brain, state, planning, scheduler, recovery: 10 poin.
+- Fase 3 — coding intelligence eksternal yang reproducible dan auditable: 12 poin.
+- Fase 4 — task execution terkendali, idempotency, approval: 10 poin.
+- Fase 5 — memory, provenance, privacy, retention, deletion, recovery: 10 poin.
+- Fase 6 — image/document/audio dan voice sesuai batas runtime: 8 poin.
+- Fase 7 — Android, offline/reconnect, notification, permission: 10 poin.
+- Fase 8 — security, reliability, operations, disaster recovery, cost guard: 10 poin.
+- Fase 9 — QA, regression corpus, evidence dashboard, evolution governance: 5 poin.
+Total: 100 poin.
+
+ATURAN PENILAIAN:
+- Setiap fase dipecah menjadi kriteria terukur sebelum test dijalankan; bobot
+  fase di atas tidak boleh diubah setelah hasil terlihat.
+- Full points hanya jika seluruh acceptance criteria fase memiliki bukti
+  independen, reproducible, dan terikat pada exact commit yang dinilai.
+- Partial points diberikan proporsional berdasarkan kriteria yang benar-benar
+  lulus; NOT RUN/BLOCKED/IN PROGRESS tidak dapat memperoleh full points.
+- Hard gate security/privacy/authorization/Rp0/self-modification harus lulus
+  seluruhnya. Pelanggaran hard gate membatalkan skor 100/100, berapa pun total
+  aritmetiknya.
+- Setiap nilai wajib menyertakan rubric version, commit SHA, bukti, hasil
+  per kriteria, dan catatan keterbatasan. Skor hanya boleh diumumkan setelah
+  independent review selesai.
+- Tidak ada klaim 100/100 tanpa pengulangan validasi relevan dan owner acceptance.
+
+STATUS DAN GERBANG:
+- Sekarang: IMPLEMENTATION ONLY; semua pengujian tetap NOT RUN.
+- Gerbang berikutnya: seluruh Fase 0–9 memiliki implementasi lengkap dan code
+  review non-eksekusi; baru setelah itu kampanye validasi 100/100 dimulai.
+- Kampanye validasi: remediasi dan pengulangan tes yang gagal sampai 100/100
+  atau blocker eksternal terdokumentasi.
+- Tidak ada merge, deploy, production write, secret mutation, privilege
+  expansion, paid resource, atau operasi destruktif yang otomatis diizinkan
+  oleh target 100/100; aturan otorisasi khusus tetap berlaku.
