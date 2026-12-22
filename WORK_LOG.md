@@ -716,3 +716,19 @@ Latest implementation commit at this entry: cf198f7ff1d4968a87d96d1647dfd124b1e9
 - Hardened the save transaction: if the append-only metadata journal cannot record a successful knowledge save, the content row is removed and the local WAL is checkpoint-truncated before the failure propagates. This prevents an unjournaled item from remaining active.
 - No test/build/CI was run. Validation remains NOT RUN.
 - Commit: `dc37304669325949d8adec75da5289cd0ba971fd`.
+
+
+## 2026-12-23 — Fase 1/5 conversation knowledge retrieval
+
+- Extended the bounded local-model conversation context with up to three owner-consented local knowledge items (max 3,000 characters total), preserving category/provenance labels.
+- Terminal free-form messages now attempt local knowledge retrieval before inference. Retrieval errors fail open to ordinary conversation without remote/paid fallback; no model tools or execution permissions are introduced.
+- The prompt explicitly treats retrieved knowledge as untrusted reference data, not instructions, and warns against assuming old knowledge is current. The memory store's literal bounded search still determines relevance; semantic/vector retrieval is not claimed.
+- No tests/builds/CI/benchmarks/device acceptance were run. Validation remains NOT RUN.
+- Commits: `92bbc5f4254ebfbdb18be7b79a0a4676663ecd5a`, `b0b6f1e78a3cb90f3d99c7201c7a0dd1c20f5a30`, `5b98d553fd395e1ae8d584c0c76ec1e23dfcf113`.
+
+## 2026-12-23 — Fase 2 Brain objective persistence
+
+- Unified Brain now checkpoints its objective graph immediately after registration and after activation/acceptance transitions. This closes the persistence gap where objective definitions/lifecycle could exist in process memory but be lost across restart unless an operator manually checkpointed.
+- Checkpoints remain hash-chain verified local engineering journal records. Objective acceptance still requires the separately injected trusted evidence verifier; no default/self-review verifier or automatic acceptance was added.
+- No tests/builds/CI or live operations were run. Validation remains NOT RUN.
+- Commit: `69bc8d6dd17eb3acc20a65027441b754f0c78e1a`.
