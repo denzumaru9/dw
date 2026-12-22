@@ -1,31 +1,199 @@
-DW — ROADMAP KOSONG / BASELINE AWAL
-======================================
+DW — ROADMAP TERPADU MENUJU ASISTEN UMUM YANG ANDAL
+========================================================
 Repository: https://github.com/denzumaru9/dw
-Owner: DW (Deterministic Worker)
-Status: RESET — BELUM ADA FASE YANG DITETAPKAN
+Owner: denzumaru9
+Status: DISETUJUI PEMILIK — IMPLEMENTASI BERTAHAP DALAM SATU PROGRAM
+Baseline: audit repository dan operasional 2026-12-22
+Target biaya: Rp0 / USD0
+Prinsip: bukti sebelum klaim; aman secara default; tidak ada layanan berbayar.
 
-ATURAN RESET
-------------
-- Seluruh roadmap lama dinyatakan tidak berlaku.
-- Tidak ada fase, milestone, task, atau klaim penyelesaian yang diwariskan.
-- Tidak ada fase yang dianggap selesai atau sedang berjalan.
-- Jangan membuat daftar fase baru secara otomatis sebelum fondasi dan tujuan inti DW dianalisis.
-- Roadmap baru harus disusun dari kebutuhan mesin DW itu sendiri, bukan menyalin roadmap dari proyek lain.
-- Setiap fase baru harus memiliki tujuan, ruang lingkup, dependensi, deliverable, pengujian, risiko, dan acceptance criteria yang terukur.
-- Penerimaan fase memerlukan bukti lokal, pengujian yang lulus, pemeriksaan keamanan yang relevan, dan audit independen.
-- Kegagalan atau bukti yang tidak tersedia berstatus BLOCKED / NOT RUN, bukan PASS.
+TUJUAN
+------
+Membangun DW sebagai asisten digital mandiri yang andal: mampu memahami
+permintaan, bernalar melalui model/runtime yang diizinkan, menggunakan memori
+dan alat dengan izin, menyelesaikan pekerjaan, berkomunikasi melalui Android,
+serta mengevaluasi hasilnya. DW bukan salinan ChatGPT dan tidak boleh mengklaim
+kesetaraan sebelum pengukuran yang sah membuktikannya.
 
-TITIK MULAI
+ATURAN GLOBAL
+-------------
+1. Semua fase dikerjakan melalui engineering eksternal yang diotorisasi pemilik.
+   Worker DW dilarang mengubah, memperbaiki, menulis, atau menyetujui kode DW
+   sendiri, termasuk proteksi, workflow, identitas, dan skrip.
+2. Satu PR aktif untuk satu rangkaian pekerjaan; lanjutkan PR yang ada.
+3. Tidak ada merge, deployment, perubahan produksi, perubahan secret, perluasan
+   privilege, operasi destruktif, atau layanan berbayar tanpa izin khusus.
+4. Anggaran Rp0/USD0. Jangan aktifkan trial, paid tier, auto-upgrade, atau
+   fallback eksternal berbayar. Jika opsi gratis tidak layak, tandai BLOCKED.
+5. Jangan membaca, mencetak, mengirim, atau meminta token/secret. Jangan masukkan
+   data memori privat ke commit, log, artefak publik, atau issue.
+6. ENCEP tetap sistem terpisah. Integrasi hanya melalui kontrak eksplisit; jangan
+   menduplikasi intelligence core ENCEP di DW.
+7. Capability/algorithm benchmark hanya setelah pemilik secara eksplisit berkata
+   "uji". Validasi rutin CI dan tes regresi tetap berjalan sesuai kebijakan.
+8. PASS memerlukan acceptance evidence. Selain itu gunakan NOT RUN / BLOCKED /
+   IN PROGRESS. CI hijau bukan bukti operasi end-to-end.
+9. Roadmap ini menggantikan reset sebelumnya. Tidak ada fase lama diwariskan.
+
+FASE 0 — BASELINE, INTEGRASI, DAN KOMUNIKASI TERBUKTI
+-----------------------------------------------------
+Tujuan: membuktikan Android ↔ Gateway ↔ queue/runner ↔ responder ↔ Android.
+Ruang lingkup: audit API/auth/enqueue/claim/reply/stream; telusuri pesan tanpa
+balasan dengan metadata aman; bedakan jalur lokal dan hosted; korelasi request
+dan message ID; error terstruktur.
+Deliverable: diagram sequence, kontrak API, root-cause report, perbaikan, dan
+prosedur round-trip tanpa pengungkapan secret.
+Dependensi: tidak ada.
+Validasi: CI, contract/regression/security tests; owner acceptance untuk satu
+pesan uji dan satu balasan nyata.
+Acceptance: pesan diproses tepat satu kali, reply tersimpan dan tampil di APK,
+dengan korelasi ID; kegagalan dapat ditindaklanjuti.
+Risiko: perubahan produksi/DO/D1; perlu izin khusus.
+Status awal: IN PROGRESS — login berhasil, balasan belum terbukti.
+
+FASE 1 — INTELLIGENCE DAN CORE CONVERSATION
+-------------------------------------------
+Tujuan: mengganti canned acknowledgement dengan penalaran umum memakai runtime
+yang disetujui dan memenuhi batas Rp0.
+Ruang lingkup: provider-neutral inference interface; context assembly/budget;
+structured output; streaming bila didukung; timeout/cancel; safe fallback;
+evaluasi opsi lokal/gratis dan supply-chain.
+Deliverable: ADR runtime, adapter, conversation orchestrator, konfigurasi aman,
+dan dokumentasi keterbatasan model.
+Dependensi: Fase 0.
+Validasi: regression rutin; capability assessment menunggu "uji".
+Acceptance: multi-turn conversation berjalan dengan konteks konsisten dan tanpa
+jalur berbayar tersembunyi.
+Risiko: biaya, RAM/CPU, supply-chain, model tidak memadai.
+Status awal: NOT STARTED — reasoning umum belum aktif secara default.
+
+FASE 2 — UNIFIED BRAIN DAN ORKESTRASI TUJUAN
+--------------------------------------------
+Tujuan: control plane untuk tujuan, state, prioritas, delegasi, kebijakan,
+lifecycle, dan evidence tanpa menduplikasi reasoning model.
+Ruang lingkup: goal/task graph, global state, scheduler, capability registry,
+policy gate, context handoff, cancellation, deadline, recovery checkpoint.
+Deliverable: Brain contracts/coordinator/state model/event journal/status API.
+Dependensi: Fase 1 dan kontrak Fase 0.
+Validasi: state-machine, determinism/idempotency, authorization, recovery tests.
+Acceptance: tujuan kompleks dapat dipecah, dijadwalkan, dihentikan, dilanjutkan,
+dan dilaporkan dengan state/evidence konsisten.
+Risiko: single point of failure dan state corruption.
+Status awal: NOT STARTED — runtime foundation ada; Unified Brain belum terbukti.
+
+FASE 3 — UNIVERSAL CODING INTELLIGENCE
+--------------------------------------
+Tujuan: rekayasa perangkat lunak untuk repository eksternal yang dipilih eksplisit.
+Ruang lingkup: dependency/symbol graph, code search, toolchain policy, patch
+generation terikat base SHA, path allowlist, transactional worktree, independent
+review, complete diff coverage, validation evidence, supply-chain checks.
+Deliverable: coding pipeline, repository map, patch/review evidence bundle.
+Dependensi: Fase 1 dan 2.
+Validasi: regression rutin dan disposable fixtures; capability challenge menunggu
+"uji".
+Acceptance: patch eksternal reproducible dan auditable; tidak menulis ke DW atau
+melampaui scope/risiko yang diizinkan.
+Risiko: destructive patch, prompt injection, tool execution.
+Status awal: IN PROGRESS — deterministic engineering foundation tersedia.
+
+FASE 4 — AUTONOMOUS TASK EXECUTION TERKENDALI
+---------------------------------------------
+Tujuan: menyelesaikan pekerjaan multi-langkah dengan checkpoint dan izin.
+Ruang lingkup: planner/executor/validator/reviewer; idempotent queue; bounded
+retries; failure classification; escalation; human approvals; isolated worktree.
+Deliverable: lifecycle engine, execution policies, task ledger, operator controls.
+Dependensi: Fase 2 dan 3.
+Validasi: crash/retry/idempotency/security regression dan sandbox lifecycle.
+Acceptance: task berakhir pada completed/blocked/needs-input dengan evidence;
+tidak mengarang sukses atau melakukan aksi terlarang.
+Risiko: loop tak terbatas, aksi duplikat, scope creep.
+Status awal: IN PROGRESS — coordinator/state machine parsial tersedia.
+
+FASE 5 — KNOWLEDGE DAN LONG-TERM MEMORY
+---------------------------------------
+Tujuan: memori persisten yang aman, dapat dicari, diverifikasi, dikoreksi/dihapus.
+Ruang lingkup: local/hosted adapter, retrieval/provenance/relevance, consent,
+retention, export/delete, encryption/integrity, sync/conflict resolution,
+quota/capacity controls, recovery.
+Deliverable: memory contract, retrieval/indexing, lifecycle controls, runbooks.
+Dependensi: Fase 1 dan 2; integrasi Fase 0.
+Validasi: integrity, isolation, retention/deletion, migration, quota/restore.
+Acceptance: lintas-sesi retrieval dengan izin, provenance, retensi, deletion,
+dan integrity yang terverifikasi.
+Risiko: data leak, memory poisoning, D1 capacity, same-provider backup.
+Status awal: IN PROGRESS — local/hosted primitives ada; operasi belum diterima.
+
+FASE 6 — MULTIMODAL INTELLIGENCE
+--------------------------------
+Tujuan: menambah pemahaman gambar/dokumen dan suara secara bertahap.
+Ruang lingkup: image/document ingestion dengan privacy/size limits; speech-to-text
+dan text-to-speech bahasa Indonesia; voice settings; media lifecycle/consent;
+video hanya setelah image/audio stabil dan runtime gratis tersedia.
+Deliverable: multimodal interfaces, Android UX, daftar format/batas dukungan.
+Dependensi: Fase 1, 2, 5.
+Validasi: parsing/security/privacy regression; capability assessment menunggu "uji".
+Acceptance: media diproses sesuai input dengan batas dan error yang jelas.
+Risiko: inference cost, data sensitif, runtime Rp0 tidak tersedia.
+Status awal: NOT STARTED.
+
+FASE 7 — ANDROID PRODUCT DAN DEVICE INTEGRATION
+-----------------------------------------------
+Tujuan: DW Terminal menjadi antarmuka Android yang stabil dan aman.
+Ruang lingkup: round-trip, streaming/polling, offline outbox, retry/deduplication,
+background lifecycle, notifications, reconnect, dashboard, history, audit,
+accessibility, signed release process, device actions dengan izin eksplisit.
+Deliverable: native Kotlin app, release procedure, diagnostics, operations guide.
+Dependensi: Fase 0, 1, 2, 5; voice bergantung Fase 6.
+Validasi: Android CI/build dan owner acceptance; device tests dengan izin.
+Acceptance: login, send/receive, offline recovery, notifications, dan device
+permissions bekerja konsisten pada perangkat target.
+Risiko: Android background restrictions, token loss, permission abuse.
+Status awal: IN PROGRESS — native APK/login ada; reply loop belum terbukti.
+
+FASE 8 — SECURITY, RELIABILITY, DAN OPERATIONS
+----------------------------------------------
+Tujuan: DW aman, dapat dipulihkan, terukur, dan dalam anggaran.
+Ruang lingkup: threat model, authn/authz, least privilege, rate limits, audit
+redaction, immutable workflow SHAs, branch protection evidence, health/readiness,
+privacy-reviewed monitoring, independent backup hanya bila ada tujuan Rp0,
+quota/capacity guard, rollback/incident procedures.
+Deliverable: security baseline, runbooks, provenance/health evidence, recovery plan.
+Dependensi: lintas fase; hardening berjalan terus.
+Validasi: security regression, permissions, safe restore drills.
+Acceptance: threat, recovery, operational state, dan cost ceiling ditinjau;
+unknowns tetap dinyatakan unknown.
+Risiko: monitoring cost, false confidence, recovery-data loss.
+Status awal: IN PROGRESS — sebagian controls ada; assurance belum lengkap.
+
+FASE 9 — CONTINUOUS EVOLUTION DAN QUALITY ASSURANCE
+---------------------------------------------------
+Tujuan: peningkatan kemampuan terukur tanpa self-modification liar.
+Ruang lingkup: quality gates, regression corpus, release evidence, scorecards,
+feedback-to-backlog, architecture fitness, dependency freshness, independent
+audit, reproducible comparison dengan task set asisten.
+Deliverable: evolution controller, evidence dashboard, periodic review/report.
+Dependensi: seluruh fase.
+Validasi: reproducible regressions; capability scoring hanya setelah "uji".
+Acceptance: setiap rilis punya before/after evidence, regression status, risk
+review, cost check, dan owner approval. Tidak ada klaim parity tanpa bukti.
+Risiko: metric gaming, regression, uncontrolled scope expansion.
+Status awal: NOT STARTED.
+
+DEFINISI SELESAI GLOBAL
+-----------------------
+Target 100/100 hanya dapat dinilai bila reasoning, conversation, memory, tools,
+coding, multimodal, Android, security, reliability, dan operations memiliki
+acceptance evidence berulang dan independen. Skor bukan hasil jumlah fitur.
+ChatGPT 100/100 adalah skala pembanding yang dinormalisasi, bukan klaim bahwa
+semua sistem memiliki fitur identik.
+
+Urutan utama: Fase 0 -> 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7. Fase 8 adalah hardening
+lintas fase; Fase 9 adalah quality/evolution lintas fase. Paralel hanya bila
+dependency dan acceptance tidak terganggu.
+
+STATUS AWAL
 -----------
-Fase belum ditentukan.
-
-Langkah pertama setelah reset:
-1. Audit kondisi aktual repository DW.
-2. Petakan kemampuan yang sudah ada tanpa menganggapnya benar atau selesai.
-3. Identifikasi tujuan inti, batas operasi, dan arsitektur minimum mesin mandiri.
-4. Susun rancangan roadmap baru dari hasil audit.
-5. Tetapkan Fase 0 hanya setelah rancangan disetujui dan kriteria penerimaannya jelas.
-
-CATATAN
--------
-File ini sengaja dikosongkan dari daftar fase. Jangan menambahkan fase placeholder atau menghidupkan kembali roadmap 31 fase sebelumnya.
+Fase 0 IN PROGRESS; Fase 1 NOT STARTED; Fase 2 NOT STARTED; Fase 3 IN PROGRESS;
+Fase 4 IN PROGRESS; Fase 5 IN PROGRESS; Fase 6 NOT STARTED; Fase 7 IN PROGRESS;
+Fase 8 IN PROGRESS; Fase 9 NOT STARTED.
+Perubahan status wajib didukung evidence dan dicatat di WORK_LOG.md.
