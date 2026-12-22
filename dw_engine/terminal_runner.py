@@ -25,7 +25,75 @@ def _request(base_url: str, installation_id: str, token: str, method: str, path:
             if not isinstance(result, dict): raise RuntimeError("Invalid DW gateway response.")
             return result
     except urllib.error.HTTPError as exc:
-        raise RuntimeError(f"DW gateway returned HTTP {exc.code}.") from None
+        # Log only allowlisted response metadata; never print response bodies or credentials.
+        headers = exc.headers
+        content_type = (headers.get("content-type", "unknown") if headers else "unknown").split(";", 1)[0].strip().lower()
+        content_type = content_type if content_type in {"application/json", "text/html", "text/plain"} else "other"
+        server = (headers.get("server", "unknown") if headers else "unknown").lower()
+        server = server if server in {"cloudflare", "nginx", "envoy"} else "other"
+        edge_ray = headers.get("cf-ray", "unavailable") if headers else "unavailable"
+        edge_ray = edge_ray[:80] if edge_ray and edge_ray.replace("-", "").replace("_", "").isalnum() else "unavailable"
+        request_id = headers.get("x-request-id", "unavailable") if headers else "unavailable"
+        gateway_code = "unavailable"
+        upstream_code = "unavailable"
+        response_bytes = 0
+        body_fingerprint = "unavailable"
+        json_shape = "unavailable"
+        json_keys = "unavailable"
+        error_type = "unavailable"
+        errors_type = "unavailable"
+        first_error_type = "unavailable"
+        first_error_keys = "unavailable"
+        try:
+            raw_error = exc.read(4096)
+            response_bytes = len(raw_error)
+            body_fingerprint = hashlib.sha256(raw_error).hexdigest()[:16]
+            error_payload = json.loads(raw_error.decode("utf-8"))
+            json_shape = "object" if isinstance(error_payload, dict) else "array" if isinstance(error_payload, list) else type(error_payload).__name__
+            if isinstance(error_payload, dict):
+                safe_keys = {"success", "errors", "messages", "error", "request_id", "result", "status", "code", "message", "detail", "title", "type", "ray_id"}
+                json_keys = ",".join(sorted(key for key in error_payload if key in safe_keys)) or "other"
+                error_type = type(error_payload.get("error")).__name__
+                errors = error_payload.get("errors")
+                errors_type = type(errors).__name__
+                # Cloudflare-generated errors commonly use {success, errors, messages},
+                # while the DW Worker uses {error, request_id}. Never log provider text.
+                if isinstance(errors, list) and errors:
+                    first_error = errors[0]
+                    first_error_type = type(first_error).__name__
+                    if isinstance(first_error, dict):
+                        first_error_keys = ",".join(sorted(key for key in first_error if key in safe_keys)) or "other"
+                        numeric_code = first_error.get("code")
+                        if isinstance(numeric_code, int) and not isinstance(numeric_code, bool) and 0 <= numeric_code <= 999999:
+                            upstream_code = str(numeric_code)
+                            gateway_code = f"cloudflare_error_{numeric_code}"
+                if gateway_code == "unavailable":
+                    candidate = error_payload.get("error")
+                    if isinstance(candidate, str) and candidate.replace("_", "").isalnum() and len(candidate) <= 64:
+                        gateway_code = candidate
+                    elif error_payload.get("success") is False and isinstance(errors, list):
+                        gateway_code = "cloudflare_error_envelope"
+                candidate_id = error_payload.get("request_id")
+                if isinstance(candidate_id, str) and len(candidate_id) <= 64 and all(ch.isalnum() or ch in "-_" for ch in candidate_id):
+                    request_id = candidate_id
+        except (OSError, UnicodeDecodeError, ValueError):
+            if content_type == "text/html":
+                gateway_code = "edge_html_response"
+            elif content_type == "text/plain":
+                gateway_code = "edge_text_response"
+            else:
+                gateway_code = "non_json_gateway_response"
+        if request_id == "unavailable" and edge_ray != "unavailable":
+            request_id = edge_ray
+        raise RuntimeError(
+            f"DW gateway returned HTTP {exc.code}; code={gateway_code}; "
+            f"upstream_code={upstream_code}; content_type={content_type}; "
+            f"server={server}; response_bytes={response_bytes}; "
+            f"json_shape={json_shape}; json_keys={json_keys}; "
+            f"error_type={error_type}; errors_type={errors_type}; "
+            f"first_error_type={first_error_type}; first_error_keys={first_error_keys}; "
+            f"body_fingerprint={body_fingerprint}; request_id={request_id}."
+        ) from None
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
         raise RuntimeError(f"DW gateway request failed ({type(exc).__name__}).") from None
 
@@ -41,7 +109,11 @@ def main() -> int:
     temp = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "dw-terminal"
     temp.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(temp, 0o700)
-    root = Path(os.environ.get("DW_TERMINAL_RUNTIME_ROOT", Path.cwd())).resolve()
+    # Never point the hosted responder at the checked-out DW engine repository.
+    # Its runtime context is an isolated, ephemeral directory under RUNNER_TEMP.
+    root = Path(os.environ.get("DW_TERMINAL_RUNTIME_ROOT", temp / "runtime-context")).resolve()
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(root, 0o700)
     runtime = Runtime(RuntimeConfig(root, temp / "dw-terminal-runtime.sqlite3"))
     responder = TerminalResponder(TerminalMailbox(temp / "dw-terminal-mailbox.sqlite3"), runtime)
     for item in messages:

@@ -405,3 +405,59 @@
 - Important remaining work: verify the latest PR-head CI; inspect and fix any compile/runtime issues; update Worker readiness to require migration 0002 (implemented in code); deploy/migrate only after all validation is green and only within the approved DW Worker/D1 resources; create owner enrollment locally and have the owner configure GitHub Actions secrets without exposing the raw token in chat.
 - No merge, deployment, remote D1 migration, owner enrollment, secret creation, or production message writes have occurred in this session. No ENCEP resource was accessed or changed. Billing Read remains unavailable; do not claim account-wide zero-cost status, and do not use paid resources.
 - The scheduled runner provides best-effort delivery about every five minutes, not instant or guaranteed background delivery. Android foreground history polling is every five seconds. No push notification or continuous hosted process is claimed.
+
+## 2026-12-22 — DW Terminal near-real-time transport (in progress)
+
+- Owner approved the near-real-time communication architecture. Work is isolated on branch `feat/dw-terminal-realtime`; no production deployment, D1 migration, secret creation, paid resource, merge, or DW self-modification by the DW runtime has occurred.
+- Added a SQLite-backed Durable Object class for owner-scoped, hibernatable WebSocket sessions. The channel is notification-only and carries message-history cursor hints; message bodies remain in the existing encrypted D1 mailbox.
+- Added an authenticated `GET /v1/terminal/stream` route. The Worker authenticates the existing installation HMAC contract and strips bearer/HMAC credentials before handing the WebSocket request to the Durable Object.
+- Added best-effort `workflow_dispatch` from the Worker after a new owner message is durably inserted. The dispatch uses optional Worker secret `DW_TERMINAL_GITHUB_TOKEN`; if unavailable or rejected, the five-minute scheduled runner remains the fallback.
+- Added owner reply notifications after the runner persists the encrypted reply. Android now opens an HMAC-authenticated WebSocket and fetches message bodies through the existing authenticated HTTP history API; the existing polling loop remains in place as fallback.
+- Added route-boundary tests for stream authentication and method restrictions, plus architecture/activation documentation.
+- Remaining before review: inspect all changed files, correct any compile/runtime defects, complete WebSocket/dispatch regression coverage, and obtain latest-head CI evidence. Android WebSocket reconnection behavior and deployment activation remain to be verified.
+- Activation still requires the owner to configure a repository-scoped GitHub token with Actions: write as Worker secret `DW_TERMINAL_GITHUB_TOKEN`, and separately approve deployment of the new SQLite Durable Object class. No token value is requested in chat. Cloudflare Free quotas apply; no paid usage is authorized.
+
+### Near-real-time follow-up
+
+- Android now retries the WebSocket connection after a close or connection failure, while its existing five-second HTTP history polling remains active.
+- Runner dispatch now goes through the owner-scoped Durable Object and is debounced to one dispatch attempt per owner per ten seconds. Failed dispatches release the cooldown; missing token or unavailable Durable Object leaves the scheduled runner as fallback.
+- The dispatch token is consumed only by the Durable Object runtime and is never sent to Android or included in WebSocket messages.
+- Current PR: #23, draft, branch `feat/dw-terminal-realtime`. CI was queued for the preceding head; the latest commits require fresh latest-head results. No test/build pass is claimed yet.
+
+## 2026-12-22 — Runner 403 diagnosis and isolation hardening
+
+- Inspected failed manual runner execution 50954288650 on commit 28c24c5: checkout and Python setup succeeded; failure occurred on the first authenticated POST to `/v1/terminal/runner/claim`.
+- The runner previously discarded the gateway response body, preventing distinction between Worker authorization errors and an upstream edge denial. Updated diagnostics to expose only a bounded stable error code and request ID; response bodies and credentials are never printed.
+- Read-only D1 inspection confirmed the `dw-owner` installation row is active and has a 64-character SHA-256 token hash. This does not prove that the GitHub Actions installation token matches the stored hash.
+- Main Worker source maps HTTP 403 on this claim path to `installation_revoked`; a token-hash mismatch maps to HTTP 401. The next runner attempt will capture the safe error code to resolve the remaining discrepancy.
+- Found a separate boundary defect: the hosted runner passed the checked-out DW repository as Runtime's repository root, contrary to PROJECT_RULES.md. Changed the runner to use a private ephemeral context directory under RUNNER_TEMP instead, preventing the terminal responder from treating DW's own source tree as its runtime target.
+- These fixes are committed to the existing PR #23 branch only. No deployment, merge, production D1 write, secret read, or paid resource use occurred.
+
+
+## 2026-12-22 — Latest PR #23 CI and runner diagnostic follow-up
+
+- Reviewed PR #23 head `451dacd180165e70579012226c7fce4e462b693a`; the branch is 24 commits ahead of main and has no base-branch divergence.
+- Latest-head GitHub Actions all completed successfully: DW Memory Service run 50956266345, DW Memory Worker run 50956266311, DW Terminal Android run 50956266536, and DW Standalone Autonomous Engineering run 50956266343. The standalone autonomous job was skipped by design because the roadmap remains empty and no task is authorized.
+- Android debug APK workflow completed successfully for this exact head. This is a CI artifact, not a signed release and not proof of a live Worker/WebSocket connection.
+- Reviewed the runner's new bounded HTTP error classification: it records only allowlisted content type, server family, stable error code, and request/cf-ray identifier; response bodies and credentials remain excluded. The runner runtime root is isolated under RUNNER_TEMP rather than the DW checkout.
+- Reviewed the new Durable Object notification channel and Android WebSocket transport. The channel carries cursor-only events; message bodies continue through the authenticated encrypted-history API. The five-minute HTTP/Actions fallback remains.
+- Remaining blocker: the prior manual mailbox runner attempt returned HTTP 403 with no useful response metadata. The latest diagnostic code has not yet been exercised by a new manual workflow run, so the edge-vs-Worker cause remains unresolved.
+- PR #23 remains open and draft. No merge, deployment, Durable Object activation, D1 write/migration, secret read/change, ENCEP resource change, or paid service was performed.
+
+
+## 2026-12-22 — Cloudflare 403 envelope diagnosis
+
+- Reviewed manual runner run 50956968430 on PR #23 head `1c41ab9`. The gateway returned HTTP 403 with `content-type=application/json`, `server=cloudflare`, and Cloudflare Ray ID `a6dbcb89fcc1a159-IAD`; the response did not match the DW Worker's `{error, request_id}` envelope.
+- Read-only Cloudflare Worker architecture inspection confirmed the deployed `dw-memory-worker` is still on the 2026-12-22 02:26 deployment, with observability logs/traces disabled and without the PR #23 Durable Object binding. This is a separate deployment-state finding; it does not by itself prove the source of the runner 403.
+- Updated the runner to recognize Cloudflare's standard `{success, errors, messages}` envelope and expose only a bounded numeric upstream error code, never provider message text or response body. Added unit coverage for both Cloudflare envelope errors and normal DW Worker errors.
+- Latest PR #23 branch now includes the diagnostic enhancement and tests. A new manual runner execution is still needed to obtain the numeric Cloudflare error code.
+- No Cloudflare settings, Worker deployment, D1 data, secrets, ENCEP resources, or paid services were changed. No merge or Durable Object migration was performed.
+
+
+## 2026-12-22 — Runner 403 response-shape diagnostics
+
+- Confirmed the latest PR-head CI completed successfully across DW Memory Service, DW Standalone Autonomous Engineering, DW Memory Worker, and DW Terminal Android; the Android debug APK was built and uploaded as artifact `dw-terminal-debug-apk` (artifact ID 17503374676, SHA-256 `d400f94f93a7b61ee8cd19c0719e07224177cfd9aeb5234602c358cf03beb7f9`).
+- The latest manual runner attempt on the diagnostic commit still returned HTTP 403 from Cloudflare with JSON content type, but the bounded parser could not identify a known error envelope. The response body and credentials were not logged or exposed.
+- Added redacted response-shape metadata only: bounded byte count, truncated SHA-256 fingerprint, JSON top-level shape, allowlisted key names, and allowlisted nested error-key names/types. No response values, provider message text, tokens, or request bodies are emitted.
+- Extended the runner regression test to assert the new safe shape metadata and continued non-disclosure of provider message text.
+- No production Worker, D1, secrets, Durable Object binding/migration, deployment, or merge was changed. PR remains draft; latest diagnostics CI is pending.

@@ -29,6 +29,6 @@ jobs:
           DW_TERMINAL_GATEWAY_URL: ${{ secrets.DW_TERMINAL_GATEWAY_URL }}
           DW_TERMINAL_INSTALLATION_ID: ${{ secrets.DW_TERMINAL_INSTALLATION_ID }}
           DW_TERMINAL_INSTALLATION_TOKEN: ${{ secrets.DW_TERMINAL_INSTALLATION_TOKEN }}
-          DW_TERMINAL_RUNTIME_ROOT: ${{ github.workspace }}
+          DW_TERMINAL_RUNTIME_ROOT: ${{ runner.temp }}/dw-terminal/runtime-context
           RUNNER_TEMP: ${{ runner.temp }}
         run: python -m dw_engine.terminal_runner

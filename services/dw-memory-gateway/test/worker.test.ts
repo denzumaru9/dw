@@ -74,6 +74,27 @@ describe("D1 memory Worker route boundary", () => {
     expect(await response.json()).toEqual({ error: "gateway_auth_invalid" });
   });
 
+  it("requires HMAC authentication for the real-time terminal stream", async () => {
+    const limitedEnv = { RATE_LIMITER: { limit: async () => ({ success: true }) } } as unknown as Env;
+    const response = await handleMemoryRequest(
+      new Request("https://dw.example/v1/terminal/stream", {
+        headers: { "x-dw-installation-id": "dw-owner" },
+      }),
+      limitedEnv,
+    );
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "gateway_auth_invalid" });
+  });
+
+  it("rejects non-GET terminal stream requests before authentication", async () => {
+    const response = await handleMemoryRequest(
+      new Request("https://dw.example/v1/terminal/stream", { method: "POST" }),
+      env,
+    );
+    expect(response.status).toBe(405);
+    expect(await response.json()).toEqual({ error: "method_not_allowed" });
+  });
+
   it("validates terminal history pagination before authentication", async () => {
     const response = await handleMemoryRequest(
       new Request("https://dw.example/v1/terminal/history?after=-1&limit=100"),
