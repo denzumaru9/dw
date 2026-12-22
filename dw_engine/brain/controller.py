@@ -71,6 +71,9 @@ class UnifiedBrain:
             ("knowledge_memory", "recall_knowledge"): lambda query, category=None, limit=10: self.runtime.recall(
                 query, category=category, limit=limit,
             ),
+            ("knowledge_memory", "recall_relevant_knowledge"): lambda query, category=None, limit=10: self.runtime.recall_relevant(
+                query, category=category, limit=limit,
+            ),
             ("knowledge_memory", "forget_knowledge"): lambda item_id: self.runtime.forget(item_id),
             ("knowledge_memory", "prune_knowledge"): lambda: self.runtime.prune_knowledge(),
         }
@@ -109,7 +112,8 @@ class UnifiedBrain:
             CapabilityDescriptor("control_cycle", "governance", ("run_control_cycle",)),
             CapabilityDescriptor("review_coverage", "assurance", ("verify_review_coverage",)),
             CapabilityDescriptor("knowledge_memory", "continuity", (
-                "remember_knowledge", "recall_knowledge", "forget_knowledge", "prune_knowledge",
+                "remember_knowledge", "recall_knowledge", "recall_relevant_knowledge",
+                "forget_knowledge", "prune_knowledge",
             )),
         )
         for capability in capabilities:
