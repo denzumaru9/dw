@@ -518,3 +518,6 @@
 - Android now attempts automatic authentication using the token already stored in Android Keystore. If the network is temporarily unavailable, the saved token remains available for a manual retry. The first successful login still verifies the gateway before storing the token.
 - Updated the owner-login guide and Worker README to document the one-command setup. No production D1 update, GitHub secret mutation, Worker/DO deployment, paid service, merge, or ENCEP resource change was performed by this implementation.
 - Latest implementation head: `eb622a8f5a42bf31b77ca5862023abef318eb783`. CI results and a fresh APK artifact are pending.
+
+
+- Enrollment ordering was hardened: GitHub runner secrets are configured before the D1 token-hash rotation, so a failed CLI setup does not invalidate the currently working Android token. D1 is rotated only after all three secret updates succeed, and the exact hash is then verified.
