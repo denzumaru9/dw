@@ -1,7 +1,7 @@
 # DW Hosted Memory Architecture
 
 **Current target:** Cloudflare Workers + D1.  
-**Status:** implementation and routine CI validation complete in PR #19; not provisioned or production-ready.  
+**Status:** Worker and D1 provisioned; routine CI passed; live owner login and end-to-end operational acceptance remain unverified.  
 **Cost ceiling:** Rp0 / USD 0.  
 **Detailed design:** [DW_CLOUDFLARE_D1_DESIGN.md](DW_CLOUDFLARE_D1_DESIGN.md).
 
@@ -16,7 +16,7 @@ Target deployment consists of:
 - per-installation HTTPS credentials and HMAC request signatures;
 - AES-256-GCM encryption keys stored only as Worker secrets.
 
-The previous FastAPI/PostgreSQL service is retained as a migration reference. Railway and PostgreSQL are no longer the target deployment. The D1 Worker and local client are implemented and routine CI/security review has passed; backup acceptance, billing verification, provisioning, and operational acceptance remain blocked.
+The previous FastAPI/PostgreSQL service is retained as a migration reference. Railway and PostgreSQL are no longer the target deployment. The D1 Worker and local client are implemented and routine CI/security review has passed; provisioning is complete, while backup acceptance, billing verification, and live operational acceptance remain open.
 
 ## API contract
 
@@ -26,6 +26,13 @@ The Worker exposes only:
 - POST /v1/memory/events:batch
 - GET /v1/memory/events?after=N&limit=N
 - GET /v1/memory/sync-state
+- POST /v1/terminal/messages
+- GET /v1/terminal/history?after=N&limit=N
+- POST /v1/terminal/runner/claim
+- POST /v1/terminal/runner/reply
+- GET /v1/terminal/stream
+
+Terminal routes use the owner installation's authenticated request contract. The WebSocket channel carries cursor notifications only; message bodies are fetched over the authenticated history endpoint.
 
 There are no public routes for installation enrollment/revocation, snapshots, restores, tombstone administration, arbitrary SQL, shell execution, repository writes, or DW self-modification.
 
