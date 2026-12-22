@@ -537,3 +537,22 @@ unsupported processor, conversation knowledge context dan budget, konfigurasi
 limits, serta responder idempotency setelah crash. Test ditulis untuk kampanye
 100/100 mendatang tetapi sengaja belum dijalankan sampai seluruh implementasi
 roadmap selesai.
+
+
+CHECKPOINT IMPLEMENTASI TERINTEGRASI — 2026-12-23
+--------------------------------------------------
+Pada kelanjutan P ini, branch integrasi bertambah dengan:
+- Persistensi lifecycle objective Unified Brain.
+- Ranked retrieval knowledge owner-consented ke context conversation.
+- Diagnostik inference loopback yang aman; error body model tidak diekspos.
+- Processor lokal terverifikasi untuk text/Markdown; multimodal lain tetap belum.
+- Android token vault commit sinkron dan outbox background.
+- Responder lokal crash-idempotent dan error yang actionable.
+- Regression tests baru telah disiapkan tetapi NOT RUN; source review menemukan
+  dan memperbaiki urutan bind parameter SQL retrieval.
+
+Branch integrasi: roadmap/integrated-implementation; 121 commits ahead dari main,
+0 behind, 25 files changed; main tidak diubah, PR terbuka 0.
+Semua test/build/CI/benchmark/device acceptance NOT RUN.
+Fase 0 IN PROGRESS; Fase 1 partial/NOT STARTED; Fase 2–8 IN PROGRESS; Fase 9
+NOT STARTED. Status ini bukan skor 100/100 atau klaim acceptance.
