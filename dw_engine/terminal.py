@@ -369,8 +369,13 @@ class TerminalResponder:
         for item in self.mailbox.pending():
             try:
                 reply = self.handle(item["text"])
-            except Exception:
-                reply = "DW menerima pesan, tetapi pemrosesan internal gagal. Tidak ada tugas yang dijalankan."
+            except Exception as exc:
+                # Return an actionable type-only diagnostic; never echo exception
+                # text that may contain owner input, file paths, or provider data.
+                reply = (
+                    f"DW pemrosesan internal gagal ({type(exc).__name__}). "
+                    "Tidak ada tugas yang dijalankan. Periksa /status dan coba lagi setelah kendala diperbaiki."
+                )
             self.mailbox.send_from_dw(f"reply:{item['id']}", reply)
             self.mailbox.mark_processed(item["id"])
             processed += 1
