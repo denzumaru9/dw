@@ -39,6 +39,10 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
         self.assertIn("code=cloudflare_error_1010", message)
         self.assertIn("upstream_code=1010", message)
         self.assertIn("request_id=aabbccddeeff0011-IAD", message)
+        self.assertIn("json_shape=object", message)
+        self.assertIn("json_keys=errors,messages,success", message)
+        self.assertIn("first_error_keys=code,message", message)
+        self.assertIn("body_fingerprint=", message)
         self.assertNotIn("Sensitive provider detail", message)
 
     def test_worker_error_code_is_preserved_without_body_text(self):
