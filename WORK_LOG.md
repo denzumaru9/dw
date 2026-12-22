@@ -822,3 +822,12 @@ Latest implementation commit at this entry: cf198f7ff1d4968a87d96d1647dfd124b1e9
 - This does not claim atomicity across the separate SQLite content store and engineering journal; that limitation remains documented.
 - Source review only; no tests or deletion drill were run. Validation remains NOT RUN.
 - Commit: `f3c7fa94cd5224d602583e21c3d71df4bfb39a3b`.
+
+
+### Fase 0/1 — Safe actionable terminal processing errors
+
+- Local responder and hosted terminal runner now return a concise failure reply containing only the exception type and a next action when unexpected processing fails.
+- They no longer silently reply with a generic acknowledgement; the message explicitly states no task was executed and directs the owner to `/status`/retry after remediation.
+- Exception text, message content, local paths, and model/provider response bodies are not echoed.
+- No tests, runner dispatch, gateway writes, or production operations were performed. Validation remains NOT RUN.
+- Commits: `b20f28b47134e134063c046977549351a4d068af`, `33023c0168fa69e3aa4e4f7f4e941f90e0fce418`.
