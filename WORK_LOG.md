@@ -543,3 +543,46 @@
 - Continued the sole active PR #26; no duplicate PR was opened. This commit changes roadmap/work-log documentation only; implementation work remains pending in the same approved program.
 - Capability/algorithm benchmarks remain NOT RUN until the owner explicitly says "uji". Routine CI and regression validation remain permitted.
 - Initial phase states are based on current audit evidence; no phase is declared complete.
+
+
+## 2026-12-23 — Integrated roadmap implementation stream
+
+Owner instruction: implement the integrated Fase 0–9 roadmap as one consolidated engineering
+stream, keep no more than one active PR, and defer all tests/builds/acceptance runs until
+implementation across the roadmap is complete. No PR is opened during this implementation
+stream, so no CI or test workflow is triggered. The work remains on the single branch
+`roadmap/integrated-implementation`.
+
+Implemented in this stream:
+- Added `dw_engine/conversation.py`, a bounded conversation engine using the existing
+  provider-neutral local inference adapter. Context is limited to the latest 12 messages
+  and 12,000 characters; output is limited to 4,000 characters.
+- The conversation prompt treats owner/history content as untrusted data and gives the
+  model no shell, browser, repository, database, device, or infrastructure tools.
+- Local inference remains loopback-only through the existing adapter. No hosted provider,
+  API key, paid fallback, or remote model endpoint is introduced.
+- Updated `dw_engine/terminal.py` so free-form owner messages route through the conversation
+  engine instead of returning a canned acknowledgement. If the local model is unavailable,
+  the owner receives an explicit explanation that inference is not configured; DW does not
+  claim a successful reasoning response.
+- Added `docs/adr-local-conversation-runtime.md` to record the runtime, trust, cost, and
+  operational boundaries.
+- Added `dw_engine/goals.py` with a bounded deterministic goal dependency graph, stable
+  topological planning, explicit lifecycle states, dependency gating, evidence-required
+  completion, and owner-approval checks for high/critical or explicitly gated work.
+  The coordinator journals transitions and never executes tools or grants authority.
+
+Current limitations / not yet accepted:
+- This implementation stream has NOT run tests, builds, CI, capability assessments, or
+  device acceptance, per owner instruction. No test result is claimed.
+- The local inference runtime is not provisioned by this code. Hosted runners without an
+  explicitly configured loopback model will return a clear unavailable response.
+- The GitHub Actions Terminal Runner remains disabled and is not re-enabled by this work.
+- No production D1/Worker/DO changes, secret changes, deployments, paid services, ENCEP
+  resource changes, or merges have been performed.
+- Android message/reply round-trip, streaming, notifications, offline recovery, multimodal
+  ingestion, hosted memory lifecycle, and full end-to-end orchestration remain in progress.
+- Existing detached feature branches were inspected but not merged because they diverge
+  substantially from current main and could reintroduce superseded implementations.
+
+Branch implementation head at this log entry: 41394b85c06ca5a53326271289ffec9fc69a9b7f.
