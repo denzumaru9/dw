@@ -682,3 +682,13 @@ Latest implementation commit at this entry: cf198f7ff1d4968a87d96d1647dfd124b1e9
 - This currently retries while the app is active and its polling coroutine is running. It does not yet guarantee delivery after Android suspends/kills the process; WorkManager/background lifecycle, notification UX, and device acceptance remain unfinished.
 - No Android build, test, CI, device acceptance, deployment, production write, secret change, merge, paid service, or ENCEP change was performed. Validation remains NOT RUN.
 - Relevant commits: `6e6bead0a260227e1b14dae864fe91ad0458c19a`, `adde6d486957f8c25bc1c5e30ab2dbe700ee1c94`, `065dcd65d695dc556e1fae3b7a57de827d4a39df`, `8cebfa82e9f34a030c142c90001893b1a4cd7ab7`, `26b2a6d768ea4f8841b918ae8d8b401dd282c0f3`.
+
+
+### Fase 7 — WorkManager background outbox continuation
+
+- Added WorkManager runtime dependency and `OutboxFlushWorker`, constrained to connected networks with exponential retry backoff. It loads the owner token from the existing Android Keystore vault, reuses each queued message's stable UUID, and removes the item only after the gateway accepts it.
+- The app schedules unique background delivery on successful saved-session authentication, manual login, and new message enqueue. Existing foreground polling remains as a fast path.
+- Outbox updates are serialized across UI/worker instances with a shared process lock. The gateway's idempotency key protects against duplicate submissions if both foreground and background delivery race.
+- Updated the Android outbox ADR with WorkManager lifecycle and limitations. No build or test has been run.
+- No tests/builds/CI/device acceptance, production changes, deployments, secrets, merge, paid resources, or ENCEP resource changes. Validation remains NOT RUN.
+- Additional commits: `50a383959349daccd1df14ae2564c7aeb28af0fd`, `042d25656389c76218984403ade5e2bf1da31a3c`, `9510f57b5cf22acc49386494663d1801d1077949`, `035afb8cdc9695c688976cbfea46646c6a776833`, `73905ed4ee8b54ae22335be329ebb4a032378cfd`, `c69bdcba7de798be321be6edf2bd6db8926ab42c`.
