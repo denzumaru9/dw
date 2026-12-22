@@ -750,3 +750,11 @@ Latest implementation commit at this entry: cf198f7ff1d4968a87d96d1647dfd124b1e9
 - It does not open paths, fetch URLs, upload or persist content, or claim OCR/image/audio understanding. PDF/image/audio currently return explicit processor-unavailable status after descriptor/digest checks; video remains unsupported.
 - Added `docs/adr-verified-local-text-document-processing.md`. No test/build/CI/media processing was executed. Validation remains NOT RUN.
 - Commits: `1d0521b16761689b428e8dbfd35ca01cb93300d5`, `2b63a76a5adcd1beda1c11c7712da2c8e9707e2e`.
+
+
+## 2026-12-23 — Fase 2/8 Terminal Brain diagnostics
+
+- Extended the owner-authenticated `/status` response with objective count, dependency-ready objective count, declared capability count, and bound-handler health summary.
+- Added no execution side effects: status only reads in-memory Brain state and verified local journal/inference configuration. It reports handler binding health, not external process or hosted service health.
+- No tests/builds/CI, live inference probes, production operations, or device acceptance were run. Validation remains NOT RUN.
+- Commits: `ee7968cc058443edfbbc75758770585bb074f454`, `854f0255828d5522b543a8c6ae8eb1078b7eebe7`.
