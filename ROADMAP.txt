@@ -316,3 +316,19 @@ STATUS DAN GERBANG:
 - Tidak ada merge, deploy, production write, secret mutation, privilege
   expansion, paid resource, atau operasi destruktif yang otomatis diizinkan
   oleh target 100/100; aturan otorisasi khusus tetap berlaku.
+
+
+LANJUTAN IMPLEMENTASI FASE 5 — 2026-12-23
+----------------------------------------
+Ditambahkan fondasi knowledge lokal owner-consented:
+- Penyimpanan SQLite terpisah dari engineering journal; journal hanya menyimpan
+  ID, provenance, metadata lifecycle, dan digest konten.
+- Perintah Terminal /remember, /recall, /forget; persetujuan eksplisit melalui
+  perintah /remember; pencarian literal berbatas; export Runtime berbatas.
+- Retensi 1–365 hari, pruning, penghapusan row aktif, secure-delete, dan WAL
+  truncation. Ini bukan enkripsi dan bukan jaminan penghapusan dari snapshot,
+  backup eksternal, atau remanensi media penyimpanan.
+- Belum ada encrypted-at-rest adapter, semantic/vector retrieval, atau durable
+  hosted memory. Jangan simpan secret atau data pribadi sangat sensitif.
+- Status Fase 5 tetap IN PROGRESS; acceptance dan validasi NOT RUN sampai semua
+  implementasi fase selesai. Detail: docs/adr-owner-consented-knowledge.md.
