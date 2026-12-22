@@ -133,6 +133,9 @@ class UnifiedBrain:
         self.objectives.add_many(pending)
         self.runtime.memory.append("unified_brain_objectives_registered",
                                    {"objectives": [item.id for item in pending]})
+        # Persist the new objective graph immediately so a process restart does
+        # not silently lose mission definitions or dependency structure.
+        self.checkpoint()
 
     def observe(self) -> dict:
         """Collect repository, dependency graph, capability and memory facts."""
@@ -226,6 +229,7 @@ class UnifiedBrain:
         record = self.objectives.activate(objective_id)
         self.runtime.memory.append("unified_brain_objective_activated", {"objective_id": objective_id})
         self.status = BrainStatus.READY
+        self.checkpoint()
 
     def plan_objective_tasks(self, objective_id: str, tasks: Iterable[Task],
                              completed: set[str] | None = None) -> tuple[Task, ...]:
@@ -252,6 +256,7 @@ class UnifiedBrain:
             "objective_id": objective_id, "evidence": [item.__dict__ for item in record.evidence],
         })
         self.status = BrainStatus.READY
+        self.checkpoint()
 
     def invoke(self, capability: str, operation: str, **kwargs) -> CapabilityResult:
         result = self.orchestrator.invoke(capability, operation, **kwargs)
