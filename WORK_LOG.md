@@ -491,3 +491,11 @@
 - Renamed the action to “Hubungkan & simpan” and updated owner setup documentation to explain the verification-first behavior.
 - Changes are in PR #25; latest branch head: 12a800ed453f5de783b147f44db45b49480d474a.
 - CI for this latest head has not yet been observed. No D1 writes, GitHub secret changes, Worker/DO deployment, merge, or paid resources were performed.
+
+
+### Verified owner-login APK build — 2026-12-22
+
+- Latest PR #25 head `0b81f0c9b8485294e2b47b518af93493b9a08881` completed CI successfully: DW Standalone Autonomous Engineering run `51017792587`, DW Memory Service run `51017792582`, and DW Terminal Android run `51017792861`.
+- Android job `build-debug-apk` completed both Build debug APK and Upload debug APK successfully. Artifact `dw-terminal-debug-apk`, ID `17530300581`, size 9,614,100 bytes, SHA-256 `4c0d167eb74f1214c399fbf8bda227167e09516ab6d8342b5d0a3bf00050e301`, expires 2026-12-29 09:07:36 UTC.
+- Downloaded and inspected the artifact archive; it contains `app-debug.apk` (10,027,601 bytes). This confirms the APK build artifact exists, not live owner authentication.
+- PR #25 remains open and mergeable. No D1 writes, GitHub Actions secret changes, Worker/DO deployment, merge, paid service, or production login verification occurred.
