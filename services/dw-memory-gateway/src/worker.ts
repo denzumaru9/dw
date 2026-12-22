@@ -25,7 +25,7 @@ export interface Env {
 }
 interface Installation { installation_id: string; owner_id: string; status: string; token_sha256: string; }
 interface Identity { installationId: string; ownerId: string; keyId: string; }
-interface TerminalMessageRow { id: number; direction: string; client_message_id: string; body_ciphertext: unknown; body_nonce: unknown; encryption_key_id: string; body_digest: string; created_at: number; status: string; }
+interface TerminalMessageRow { id: number; owner_id: string; installation_id: string; direction: string; client_message_id: string; body_ciphertext: unknown; body_nonce: unknown; encryption_key_id: string; body_digest: string; created_at: number; status: string; }
 export interface Keyring { keys: Map<string, CryptoKey>; activeKeyId: string; }
 
 const MAX_REQUEST_BYTES = 1_048_576;
@@ -589,10 +589,6 @@ function terminalText(value: unknown): string {
 function terminalAad(ownerId: string, installationId: string, direction: string, messageId: string): Record<string, unknown> {
   return { owner_id: ownerId, installation_id: installationId, direction, client_message_id: messageId, purpose: "dw-terminal-message-v1" };
 }
-async function decryptTerminalRow(row: TerminalMessageRow, ownerId: string, installationId: string): Promise<Record<string, unknown>> {
-  const keyring = await resolveKeyringForTerminal;
-  return keyring;
-}
 async function terminalSend(body: Uint8Array, identity: Identity, env: Env, requestId: string): Promise<Response> {
   const data = await parseTerminalBody(body);
   const messageId = data.message_id;
@@ -604,7 +600,7 @@ async function terminalSend(body: Uint8Array, identity: Identity, env: Env, requ
     "INSERT OR IGNORE INTO dw_terminal_messages (owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,status) VALUES (?,?,'owner_to_dw',?,?,?,?,?,'pending')"
   ).bind(identity.ownerId, identity.installationId, messageId, encrypted.ciphertext, encrypted.nonce, encrypted.keyId, encrypted.payloadDigest).run();
   const row = await env.DB.prepare(
-    "SELECT id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND installation_id=? AND direction='owner_to_dw' AND client_message_id=?"
+    "SELECT id,owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND installation_id=? AND direction='owner_to_dw' AND client_message_id=?"
   ).bind(identity.ownerId, identity.installationId, messageId).first<TerminalMessageRow>();
   if (!row) throw new ApiError(503, "terminal_message_unavailable");
   const decrypted = await decryptPayload(row.body_ciphertext, row.body_nonce, row.encryption_key_id,
@@ -616,11 +612,11 @@ async function terminalHistory(url: URL, identity: Identity, env: Env, requestId
   const after = Number(url.searchParams.get("after"));
   const limit = Number(url.searchParams.get("limit"));
   const result = await env.DB.prepare(
-    "SELECT id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND id>? ORDER BY id ASC LIMIT ?"
+    "SELECT id,owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND id>? ORDER BY id ASC LIMIT ?"
   ).bind(identity.ownerId, after, limit).all<TerminalMessageRow>();
   const keyring = await resolveKeyring(env);
   const messages = await Promise.all((result.results || []).map(async (row) => {
-    const aad = terminalAad(identity.ownerId, row.direction === "owner_to_dw" ? row.client_message_id.startsWith("reply:") ? identity.installationId : identity.installationId : identity.installationId, row.direction, row.client_message_id);
+    const aad = terminalAad(identity.ownerId, row.installation_id, row.direction, row.client_message_id);
     const decrypted = await decryptPayload(row.body_ciphertext, row.body_nonce, row.encryption_key_id, aad, row.body_digest, keyring);
     if (typeof decrypted.text !== "string") throw new ApiError(503, "terminal_message_integrity_failure");
     return { id: row.id, direction: row.direction, client_message_id: row.client_message_id, text: decrypted.text, created_at: row.created_at, status: row.status };
@@ -635,7 +631,7 @@ async function terminalClaim(body: Uint8Array, identity: Identity, env: Env, req
     "UPDATE dw_terminal_messages SET status='claimed', claimed_by=?, claimed_at=unixepoch(), updated_at=unixepoch() " +
     "WHERE id IN (SELECT id FROM dw_terminal_messages WHERE owner_id=? AND installation_id=? AND direction='owner_to_dw' " +
     "AND (status='pending' OR (status='claimed' AND claimed_at < unixepoch()-600)) ORDER BY id ASC LIMIT ?) " +
-    "RETURNING id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status"
+    "RETURNING id,owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status"
   ).bind(identity.installationId, identity.ownerId, identity.installationId, limit).all<TerminalMessageRow>();
   const keyring = await resolveKeyring(env);
   const messages = await Promise.all((rows.results || []).map(async (row) => {
@@ -670,7 +666,7 @@ async function terminalReply(body: Uint8Array, identity: Identity, env: Env, req
     ).bind(messageId, identity.ownerId, identity.installationId, identity.installationId),
   ]);
   const reply = await env.DB.prepare(
-    "SELECT id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND installation_id=? AND direction='dw_to_owner' AND client_message_id=?"
+    "SELECT id,owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND installation_id=? AND direction='dw_to_owner' AND client_message_id=?"
   ).bind(identity.ownerId, identity.installationId, replyId).first<TerminalMessageRow>();
   if (!reply) throw new ApiError(409, "reply_conflict");
   const decrypted = await decryptPayload(reply.body_ciphertext, reply.body_nonce, reply.encryption_key_id,
@@ -730,7 +726,7 @@ export async function handleMemoryRequest(request: Request, env: Env): Promise<R
       const schema = await env.DB.prepare(
         "SELECT schema_fingerprint FROM dw_schema_migrations WHERE version = '0002'"
       ).first<{ schema_fingerprint: string }>();
-      if (schema?.schema_fingerprint !== "13defd954fa8c636f7b99c020acd4ff6465b89d2805d02fff32a6cd02235bcec") {
+      if (schema?.schema_fingerprint !== "a0c60012ebf7c98887cde38b5c8760f79463d1db6cb289bef7d1853b32709d16") {
         return error(503, "schema_version_mismatch", requestId);
       }
       return response({ status: "ready", service: "dw-memory-worker" }, 200, requestId);
