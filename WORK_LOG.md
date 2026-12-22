@@ -461,3 +461,11 @@
 - Added redacted response-shape metadata only: bounded byte count, truncated SHA-256 fingerprint, JSON top-level shape, allowlisted key names, and allowlisted nested error-key names/types. No response values, provider message text, tokens, or request bodies are emitted.
 - Extended the runner regression test to assert the new safe shape metadata and continued non-disclosure of provider message text.
 - No production Worker, D1, secrets, Durable Object binding/migration, deployment, or merge was changed. PR remains draft; latest diagnostics CI is pending.
+
+
+## 2026-12-22 — Cloudflare workers.dev Error 1010 root-cause fix
+
+- Identified the exact 403 cause from Cloudflare documentation: Error 1010 Browser Integrity Check can block the default Python `urllib` User-Agent on `workers.dev` hostnames. Cloudflare's documented remedy is a descriptive application User-Agent; no Access policy, token rotation, or security bypass is needed.
+- Updated the GitHub Actions runner request to send `User-Agent: DW-Terminal-Runner/1.0`, preserving the existing HMAC authentication, endpoint, and all security controls.
+- Added a regression assertion that the outbound request carries the descriptive User-Agent. CI is the next validation gate; no local tests or capability assessments were run in this session.
+- No Cloudflare security settings, secrets, D1 records, Worker deployment, paid services, or ENCEP resources were changed. No merge or deployment was performed.
