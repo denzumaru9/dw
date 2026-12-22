@@ -63,6 +63,7 @@ class KnowledgeStore:
         db = sqlite3.connect(self.path, timeout=20)
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("PRAGMA synchronous=FULL")
+        db.execute("PRAGMA secure_delete=ON")
         try:
             os.chmod(self.path, 0o600)
             for suffix in ("-wal", "-shm"):
@@ -181,6 +182,9 @@ class KnowledgeStore:
         })
         with self._connect() as db:
             db.execute("DELETE FROM knowledge_items WHERE id=?", (item_id,))
+        # This truncates the local WAL; it cannot erase external snapshots or flash remanence.
+        with self._connect() as db:
+            db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         self.journal.append("knowledge_item_deleted", {
             "item_id": item_id, "content_sha256": row[0],
         })
@@ -199,6 +203,9 @@ class KnowledgeStore:
                     "items": [{"item_id": row[0], "content_sha256": row[1]} for row in rows[:1000]],
                 })
                 db.executemany("DELETE FROM knowledge_items WHERE id=?", [(row[0],) for row in rows])
+        if rows:
+            with self._connect() as db:
+                db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         return len(rows)
 
     def export(self, *, limit: int = 1000) -> list[dict]:
