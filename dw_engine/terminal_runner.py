@@ -35,6 +35,7 @@ def _request(base_url: str, installation_id: str, token: str, method: str, path:
         edge_ray = edge_ray[:80] if edge_ray and edge_ray.replace("-", "").replace("_", "").isalnum() else "unavailable"
         request_id = headers.get("x-request-id", "unavailable") if headers else "unavailable"
         gateway_code = "unavailable"
+        upstream_code = "unavailable"
         try:
             raw_error = exc.read(4096)
             error_payload = json.loads(raw_error.decode("utf-8"))
@@ -42,6 +43,18 @@ def _request(base_url: str, installation_id: str, token: str, method: str, path:
                 candidate = error_payload.get("error")
                 if isinstance(candidate, str) and candidate.replace("_", "").isalnum() and len(candidate) <= 64:
                     gateway_code = candidate
+                # Cloudflare-generated errors use the standard {success, errors, messages}
+                # envelope rather than the DW Worker's {error, request_id} response.
+                errors = error_payload.get("errors")
+                if gateway_code == "unavailable" and isinstance(errors, list) and errors:
+                    first_error = errors[0]
+                    if isinstance(first_error, dict):
+                        numeric_code = first_error.get("code")
+                        if isinstance(numeric_code, int) and not isinstance(numeric_code, bool) and 0 <= numeric_code <= 999999:
+                            upstream_code = str(numeric_code)
+                            gateway_code = f"cloudflare_error_{numeric_code}"
+                    if gateway_code == "unavailable" and error_payload.get("success") is False:
+                        gateway_code = "cloudflare_error_envelope"
                 candidate_id = error_payload.get("request_id")
                 if isinstance(candidate_id, str) and len(candidate_id) <= 64 and all(ch.isalnum() or ch in "-_" for ch in candidate_id):
                     request_id = candidate_id
@@ -56,7 +69,8 @@ def _request(base_url: str, installation_id: str, token: str, method: str, path:
             request_id = edge_ray
         raise RuntimeError(
             f"DW gateway returned HTTP {exc.code}; code={gateway_code}; "
-            f"content_type={content_type}; server={server}; request_id={request_id}."
+            f"upstream_code={upstream_code}; content_type={content_type}; "
+            f"server={server}; request_id={request_id}."
         ) from None
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
         raise RuntimeError(f"DW gateway request failed ({type(exc).__name__}).") from None
