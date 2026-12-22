@@ -732,3 +732,12 @@ Latest implementation commit at this entry: cf198f7ff1d4968a87d96d1647dfd124b1e9
 - Checkpoints remain hash-chain verified local engineering journal records. Objective acceptance still requires the separately injected trusted evidence verifier; no default/self-review verifier or automatic acceptance was added.
 - No tests/builds/CI or live operations were run. Validation remains NOT RUN.
 - Commit: `69bc8d6dd17eb3acc20a65027441b754f0c78e1a`.
+
+
+## 2026-12-23 — Fase 1 runtime privacy diagnostics
+
+- Local model HTTP error handling no longer reads/echoes response bodies, which could include prompt or private context from a faulty backend. It exposes only the HTTP status and retry classification.
+- Added a non-probing, privacy-safe local inference configuration report: backend remains loopback-only, endpoint is never disclosed, paid/remote fallback is explicitly false, and status distinguishes valid configuration from process health (which is not checked).
+- `/status` now includes this inference configuration metadata so the owner can distinguish missing local model setup from other Brain/mailbox state without exposing endpoint details.
+- No tests/builds/CI or runtime network probes were run. Validation remains NOT RUN.
+- Commits: `ad6e81fc3e18f6da3306c85398b7628a5325ea96`, `96663e1731fc474f07f141933271a9518a403095`, `af6bc6e3be33dac44315732d974cd365189ef6ad`.
