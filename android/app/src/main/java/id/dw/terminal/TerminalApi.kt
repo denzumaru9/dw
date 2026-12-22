@@ -45,10 +45,14 @@ internal class TerminalApi(baseUrl: String, private val token: String) {
         require(token.toByteArray(Charsets.UTF_8).size >= 32) { "Owner token is invalid." }
     }
 
-    fun send(text: String): TerminalMessage {
+    fun send(text: String, messageId: String = UUID.randomUUID().toString()): TerminalMessage {
         require(text.isNotBlank() && text.length <= 4000) { "Message must contain 1..4000 characters." }
+        require(
+            messageId.length in 1..80 &&
+                messageId.all { it.isLetterOrDigit() || it in "._:-" }
+        ) { "Message id is invalid." }
         val payload = JSONObject()
-            .put("message_id", UUID.randomUUID().toString())
+            .put("message_id", messageId)
             .put("text", text)
         val response = request("POST", "/v1/terminal/messages", payload.toString())
         return parseMessage(response.getJSONObject("message"))
