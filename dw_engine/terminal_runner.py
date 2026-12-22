@@ -27,7 +27,7 @@ def _request(base_url: str, installation_id: str, token: str, method: str, path:
     except urllib.error.HTTPError as exc:
         # Expose only a stable error code and request ID; never print raw bodies.
         gateway_code = "unavailable"
-        request_id = "unavailable"
+        request_id = exc.headers.get("x-request-id", "unavailable") if exc.headers else "unavailable"
         try:
             raw_error = exc.read(4096)
             error_payload = json.loads(raw_error.decode("utf-8"))
