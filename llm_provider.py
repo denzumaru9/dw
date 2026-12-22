@@ -131,9 +131,14 @@ def _openai_request(provider, prompt, model, env, json_mode):
         if len(raw) > 8_000_000:
             raise ProviderError("local", "response exceeded the 8 MB limit")
     except HTTPError as exc:
-        detail = exc.read(1000).decode("utf-8", "replace")
-        raise ProviderError("local", f"HTTP {exc.code}: {detail}", exc.code,
-                            exc.code in {408, 429, 500, 502, 503, 504}) from exc
+        # Never surface model-server response bodies: a local backend could echo
+        # prompt text or private conversation context in an error payload.
+        try:
+            exc.close()
+        except OSError:
+            pass
+        raise ProviderError("local", f"HTTP {exc.code}", exc.code,
+                            exc.code in {408, 429, 500, 502, 503, 504}) from None
     except (URLError, TimeoutError, OSError) as exc:
         raise ProviderError("local", f"loopback inference request failed: {type(exc).__name__}: {str(exc)[:500]}",
                             retryable=True) from exc
