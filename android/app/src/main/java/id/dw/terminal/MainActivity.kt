@@ -196,6 +196,7 @@ private fun TerminalScreen() {
                     value = ownerToken,
                     onValueChange = { ownerToken = it },
                     modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Owner Token", color = MatrixGreen.copy(alpha = 0.55f)) },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
                     shape = RoundedCornerShape(8.dp)
