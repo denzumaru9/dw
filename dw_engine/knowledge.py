@@ -179,7 +179,7 @@ class KnowledgeStore:
             "can", "please",
         }
         tokens = list(dict.fromkeys(
-            token for token in re.findall(r"[\w-]{2,}", query.lower())[:24]
+            token for token in re.findall(r"[\w-]{2,}", query.lower())
             if (len(token) >= 3 or token in {"ai", "dw", "api", "db", "ui"})
             and token not in stopwords
         ))[:12]
