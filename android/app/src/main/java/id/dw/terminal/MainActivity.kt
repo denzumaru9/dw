@@ -88,7 +88,9 @@ private fun TerminalScreen() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var serverUrl by rememberSaveable { mutableStateOf("https://dw-memory-worker.denzumaru.workers.dev") }
-    var ownerToken by remember { mutableStateOf(TokenVault.load(context).orEmpty()) }
+    val savedOwnerToken = remember(context) { TokenVault.load(context) }
+    var ownerToken by remember { mutableStateOf(savedOwnerToken.orEmpty()) }
+    var checkingSavedSession by remember { mutableStateOf(!savedOwnerToken.isNullOrBlank()) }
     var authenticated by rememberSaveable { mutableStateOf(false) }
     var draft by rememberSaveable { mutableStateOf("") }
     var status by rememberSaveable { mutableStateOf("Belum terhubung") }
@@ -103,6 +105,27 @@ private fun TerminalScreen() {
             }
             if (item.id > cursor) cursor = item.id
         }
+    }
+
+    LaunchedEffect(savedOwnerToken) {
+        val saved = savedOwnerToken?.takeIf { it.toByteArray(Charsets.UTF_8).size >= 32 }
+        if (saved != null) {
+            try {
+                val inbox = withContext(Dispatchers.IO) {
+                    TerminalApi(serverUrl, saved).inbox(0)
+                }
+                mergeMessages(inbox)
+                authenticated = true
+                status = "Terhubung · ${inbox.size} pesan"
+            } catch (error: Exception) {
+                Toast.makeText(
+                    context,
+                    "DW belum dapat dihubungi. Token tetap tersimpan; tekan tombol koneksi untuk mencoba lagi.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+        checkingSavedSession = false
     }
 
     fun refreshInbox() {
@@ -203,7 +226,7 @@ private fun TerminalScreen() {
                 )
                 Spacer(Modifier.height(22.dp))
                 Button(
-                    enabled = serverUrl.startsWith("https://") &&
+                    enabled = !checkingSavedSession && serverUrl.startsWith("https://") &&
                         ownerToken.toByteArray(Charsets.UTF_8).size >= 32,
                     onClick = {
                         scope.launch {
