@@ -661,3 +661,12 @@ Latest implementation commit at this entry: cf198f7ff1d4968a87d96d1647dfd124b1e9
 - No tests, builds, CI, benchmarks, device acceptance, production writes, D1/Worker/DO changes, secrets, deployments, merges, paid services, or ENCEP resources were touched. All validation remains NOT RUN.
 - Changes are on the single consolidated branch `roadmap/integrated-implementation`; no PR opened.
 - Relevant implementation commits: `78be490071d5d4fd89738201af2a6e7629633847`, `99c9afdfc3e517c6b60b1f95a1e24c3943980269`, `d36c1fe2073d26e13d32b7f115d5911152d0fa45`, `67336205e602563c87fd31941fc58a6850f6116f`, `4797a16222787bad25d326e2703cf3cd1146f1eb`, `7b70326ecb175f84519055428ee9c1718756be0b`.
+
+
+### Fase 2/5 — Unified Brain knowledge capability binding
+
+- Registered the knowledge lifecycle as a declared `knowledge_memory` capability in Unified Brain: `remember_knowledge`, `recall_knowledge`, `forget_knowledge`, and `prune_knowledge`.
+- Added explicit allowlist entries to the fail-closed authority policy and bound each operation to the Runtime knowledge adapter. The remember operation still defaults to `owner_consented=False`; the policy/registry declaration itself does not grant consent or expose these operations as model tools.
+- Improved retention pruning to process auditable batches of at most 500 items, journal only IDs/digests, physically delete rows, and truncate the local WAL after each batch.
+- No tests/builds/CI/benchmarks/device acceptance or live infrastructure operations were performed. Validation remains NOT RUN.
+- Additional implementation commits: `af1e2b45b35479bc9ce182c0fa015095d8b1f2fd`, `2bdae86ec41a525185267aed533f9d3c45c70da8`, `63aca8d6cba51462581ef96ee9ab0bb538437088`.
