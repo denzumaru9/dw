@@ -14,6 +14,8 @@ import java.util.concurrent.TimeUnit
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
+internal const val DW_TERMINAL_ORIGIN = "https://dw-memory-worker.denzumaru.workers.dev"
+
 internal data class TerminalMessage(
     val id: Long,
     val direction: String,
