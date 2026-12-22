@@ -14,8 +14,8 @@ The script:
 1. Confirms the active GitHub repository and authenticated GitHub CLI session.
 2. Performs a read-only check that the exact existing `dw-owner` row exists in the dedicated DW D1 database.
 3. Generates a fresh random owner token locally and writes temporary files with owner-only permissions.
-4. Updates only the SHA-256 token hash for the existing `dw-owner` row, then verifies the exact new hash.
-5. Sets the three required repository Actions secrets automatically using the GitHub CLI; the raw token is piped through stdin, never passed as a command-line argument.
+4. Sets the three required repository Actions secrets automatically using the GitHub CLI; the raw token is piped through stdin, never passed as a command-line argument.
+5. Updates only the SHA-256 token hash for the existing `dw-owner` row, then verifies the exact new hash. The existing Android token remains valid until this final D1 update.
 6. Removes temporary token files and prints the new raw owner token once.
 
 Copy the token shown at the end into the APK's **Owner Token** field and tap the green connect control. The app verifies access before saving the token in Android Keystore. On later launches, the app automatically reconnects with the saved token; no repeated login is needed.
