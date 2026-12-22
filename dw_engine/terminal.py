@@ -290,6 +290,7 @@ class TerminalResponder:
             )
         if command in {"/status", "status"}:
             brain = self.runtime.brain
+            capability_health = brain.orchestrator.health_report()
             return json.dumps({
                 "worker": "DW",
                 "brain_status": brain.status.value,
@@ -297,8 +298,8 @@ class TerminalResponder:
                 "ready_objectives": len(brain.objectives.ready()),
                 "capability_count": len(brain.capabilities),
                 "capability_health": {
-                    "healthy": sum(1 for item in brain.orchestrator.health_report() if item["healthy"]),
-                    "total": len(brain.orchestrator.health_report()),
+                    "healthy": sum(1 for item in capability_health if item["healthy"]),
+                    "total": len(capability_health),
                 },
                 "memory_events": self.runtime.memory.verify(),
                 "repository": self.runtime.config.repository.name,
