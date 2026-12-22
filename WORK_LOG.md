@@ -847,3 +847,7 @@ Latest implementation commit at this entry: cf198f7ff1d4968a87d96d1647dfd124b1e9
 - Tests are authored now to make the final 100/100 validation campaign reproducible; they remain deliberately NOT RUN until all roadmap implementation is complete.
 - No test, build, CI, benchmark, runtime query, or device acceptance was performed.
 - Commit: `7379a143467f58ba3d266bfa4b2f6448d0a954ae`.
+
+
+- Follow-up test authoring adds a regression for local inference configuration diagnostics: configured loopback endpoint remains undisclosed, external fallback stays false, and configuration status does not claim process health. Test remains NOT RUN.
+- Commit: `f1d3498fef24e62412e574e25618ef14517cd604`.
