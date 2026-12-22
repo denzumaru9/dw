@@ -1,11 +1,16 @@
 package id.dw.terminal
 
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
@@ -17,6 +22,9 @@ internal data class TerminalMessage(
 )
 
 internal class TerminalApi(baseUrl: String, private val token: String) {
+    private val webSocketClient = OkHttpClient.Builder()
+        .pingInterval(25, TimeUnit.SECONDS)
+        .build()
     private val origin: String
     private val installationId = "dw-owner"
     private val keyId = "installation-v1"
@@ -44,6 +52,32 @@ internal class TerminalApi(baseUrl: String, private val token: String) {
             .put("text", text)
         val response = request("POST", "/v1/terminal/messages", payload.toString())
         return parseMessage(response.getJSONObject("message"))
+    }
+
+    fun connect(listener: WebSocketListener): WebSocket {
+        val path = "/v1/terminal/stream"
+        val timestamp = (System.currentTimeMillis() / 1000L).toString()
+        val nonce = UUID.randomUUID().toString()
+        val digest = sha256(ByteArray(0))
+        val canonical = listOf("GET", path, timestamp, nonce, digest, installationId, keyId)
+            .joinToString("\n")
+        val signature = hmacSha256(
+            token.toByteArray(Charsets.UTF_8),
+            canonical.toByteArray(Charsets.UTF_8)
+        )
+        val socketUrl = origin.replaceFirst("https://", "wss://") + path
+        val request = Request.Builder()
+            .url(socketUrl)
+            .header("Authorization", "Bearer $token")
+            .header("Accept", "application/json")
+            .header("X-DW-Installation-Id", installationId)
+            .header("X-DW-Gateway-Timestamp", timestamp)
+            .header("X-DW-Gateway-Nonce", nonce)
+            .header("X-DW-Body-Sha256", digest)
+            .header("X-DW-Gateway-Key-Id", keyId)
+            .header("X-DW-Gateway-Signature", signature)
+            .build()
+        return webSocketClient.newWebSocket(request, listener)
     }
 
     fun inbox(after: Long): List<TerminalMessage> {
