@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
 private fun TerminalScreen() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
-    var serverUrl by rememberSaveable { mutableStateOf("https://dw-memory-worker.denzumaru.workers.dev") }
+    var serverUrl by rememberSaveable { mutableStateOf(DW_TERMINAL_ORIGIN) }
     val savedOwnerToken = remember(context) { TokenVault.load(context) }
     var ownerToken by remember { mutableStateOf(savedOwnerToken.orEmpty()) }
     var checkingSavedSession by remember { mutableStateOf(!savedOwnerToken.isNullOrBlank()) }
@@ -145,6 +145,7 @@ private fun TerminalScreen() {
                 }
                 mergeMessages(inbox)
                 authenticated = true
+                OutboxFlushWorker.enqueue(context)
                 status = "Terhubung · ${inbox.size} pesan"
             } catch (error: Exception) {
                 Toast.makeText(
@@ -267,6 +268,7 @@ private fun TerminalScreen() {
                                 TokenVault.save(context, ownerToken)
                                 mergeMessages(inbox)
                                 authenticated = true
+                                OutboxFlushWorker.enqueue(context)
                                 status = "Login berhasil · ${inbox.size} pesan dimuat"
                             } catch (error: Exception) {
                                 Toast.makeText(
@@ -367,6 +369,7 @@ private fun TerminalScreen() {
                     scope.launch {
                         try {
                             withContext(Dispatchers.IO) { outbox.enqueue(textToSend) }
+                            OutboxFlushWorker.enqueue(context)
                             status = "Pesan disimpan di antrean · mengirim ke DW…"
                             flushOutbox()
                         } catch (error: Exception) {
