@@ -831,3 +831,11 @@ Latest implementation commit at this entry: cf198f7ff1d4968a87d96d1647dfd124b1e9
 - Exception text, message content, local paths, and model/provider response bodies are not echoed.
 - No tests, runner dispatch, gateway writes, or production operations were performed. Validation remains NOT RUN.
 - Commits: `b20f28b47134e134063c046977549351a4d068af`, `33023c0168fa69e3aa4e4f7f4e941f90e0fce418`.
+
+
+### Fase 0/4 — Local responder crash idempotency
+
+- Added a persisted-reply lookup keyed by the original owner message ID. On restart, the local responder checks whether the deterministic reply ID already exists before running inference again.
+- If a reply was committed but the source message status update was interrupted, the responder marks the source processed without generating a second answer. This closes a local crash window between reply persistence and message acknowledgement.
+- No tests, runtime message dispatch, or live mailbox operations were run. Validation remains NOT RUN.
+- Commit: `42a0d3b54d121dd0ff3ff96c92c56ac498927ac5`.
