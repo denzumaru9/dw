@@ -292,11 +292,13 @@ function route(url: URL, method: string): "upload" | "download" | "state" | "hea
     return "terminal_history";
   }
   if (url.pathname === "/v1/terminal/runner/claim") {
-    if (method !== "POST" || url.search) throw new ApiError(method !== "POST" ? 405 : 400, "invalid_route_request");
+    if (method !== "POST") throw new ApiError(405, "method_not_allowed");
+    if (url.search) throw new ApiError(400, "unexpected_query");
     return "terminal_claim";
   }
   if (url.pathname === "/v1/terminal/runner/reply") {
-    if (method !== "POST" || url.search) throw new ApiError(method !== "POST" ? 405 : 400, "invalid_route_request");
+    if (method !== "POST") throw new ApiError(405, "method_not_allowed");
+    if (url.search) throw new ApiError(400, "unexpected_query");
     return "terminal_reply";
   }
   if (url.pathname === "/v1/memory/events") {
