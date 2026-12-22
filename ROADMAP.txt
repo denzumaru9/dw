@@ -527,3 +527,13 @@ Responder lokal kini mengecek reply yang sudah tersimpan berdasarkan ID pesan
 owner sebelum menjalankan inference ulang. Jika crash terjadi setelah reply
 persist tetapi sebelum status source diperbarui, source ditandai processed tanpa
 membuat balasan kedua. Ini menutup crash window lokal; belum diuji.
+
+
+TEST SUITE PREPARATION — VALIDASI FINAL (NOT RUN)
+------------------------------------------------
+Ditambahkan `tests/test_integrated_roadmap_additions.py` untuk regression
+knowledge consent/secret filter/relevance/audit rollback, media digest/consent/
+unsupported processor, conversation knowledge context dan budget, konfigurasi
+limits, serta responder idempotency setelah crash. Test ditulis untuk kampanye
+100/100 mendatang tetapi sengaja belum dijalankan sampai seluruh implementasi
+roadmap selesai.
