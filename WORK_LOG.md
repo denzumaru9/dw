@@ -814,3 +814,11 @@ Latest implementation commit at this entry: cf198f7ff1d4968a87d96d1647dfd124b1e9
 - Matching remains bounded, parameterized lexical OR retrieval, with no external service or semantic/vector claim.
 - Source review only; no retrieval tests or runtime query were executed. Validation remains NOT RUN.
 - Commits: `d9bb04955e7db37cfdd78564a4fc415cbd6b2c5b`, `eb72bf91c578ae1f05a7a9212ed04fad047bce35`.
+
+
+### Fase 5 — Explicit deletion/audit partial-failure reporting
+
+- If active knowledge deletion succeeds but the final audit-journal append fails, the store now raises a specific KnowledgeError stating the content was deleted and that the earlier delete-request record remains. It no longer emits an ambiguous failure that could imply the item is still present.
+- This does not claim atomicity across the separate SQLite content store and engineering journal; that limitation remains documented.
+- Source review only; no tests or deletion drill were run. Validation remains NOT RUN.
+- Commit: `f3c7fa94cd5224d602583e21c3d71df4bfb39a3b`.
