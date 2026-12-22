@@ -74,7 +74,8 @@ PY
 # Configure the runner first. Until D1 is updated, the current Android owner token remains valid.
 gh secret set DW_TERMINAL_GATEWAY_URL --repo "$REPO" --body "$GATEWAY_URL"
 gh secret set DW_TERMINAL_INSTALLATION_ID --repo "$REPO" --body "$INSTALLATION_ID"
-gh secret set DW_TERMINAL_INSTALLATION_TOKEN --repo "$REPO" < "$TOKEN_FILE"
+OWNER_TOKEN="$(cat "$TOKEN_FILE")"
+printf '%s' "$OWNER_TOKEN" | gh secret set DW_TERMINAL_INSTALLATION_TOKEN --repo "$REPO"
 
 # Apply only the existing owner-token hash update; no tables or other installations are changed.
 "${CF[@]}" d1 raw "$D1_DATABASE_ID" --sql "$(cat "$SQL_FILE")" >/dev/null
@@ -85,7 +86,6 @@ grep -q "DW_OWNER_TOKEN_ROTATION_OK" <<<"$VERIFY" || {
   exit 1
 }
 
-OWNER_TOKEN="$(cat "$TOKEN_FILE")"
 rm -f "$TOKEN_FILE" "$SETUP_DIR/dw-owner.env" "$SQL_FILE"
 rmdir "$SETUP_DIR" 2>/dev/null || true
 trap - EXIT
