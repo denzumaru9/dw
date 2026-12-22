@@ -25,9 +25,16 @@ def _request(base_url: str, installation_id: str, token: str, method: str, path:
             if not isinstance(result, dict): raise RuntimeError("Invalid DW gateway response.")
             return result
     except urllib.error.HTTPError as exc:
-        # Expose only a stable error code and request ID; never print raw bodies.
+        # Log only allowlisted response metadata; never print response bodies or credentials.
+        headers = exc.headers
+        content_type = (headers.get("content-type", "unknown") if headers else "unknown").split(";", 1)[0].strip().lower()
+        content_type = content_type if content_type in {"application/json", "text/html", "text/plain"} else "other"
+        server = (headers.get("server", "unknown") if headers else "unknown").lower()
+        server = server if server in {"cloudflare", "nginx", "envoy"} else "other"
+        edge_ray = headers.get("cf-ray", "unavailable") if headers else "unavailable"
+        edge_ray = edge_ray[:80] if edge_ray and edge_ray.replace("-", "").replace("_", "").isalnum() else "unavailable"
+        request_id = headers.get("x-request-id", "unavailable") if headers else "unavailable"
         gateway_code = "unavailable"
-        request_id = exc.headers.get("x-request-id", "unavailable") if exc.headers else "unavailable"
         try:
             raw_error = exc.read(4096)
             error_payload = json.loads(raw_error.decode("utf-8"))
@@ -39,10 +46,17 @@ def _request(base_url: str, installation_id: str, token: str, method: str, path:
                 if isinstance(candidate_id, str) and len(candidate_id) <= 64 and all(ch.isalnum() or ch in "-_" for ch in candidate_id):
                     request_id = candidate_id
         except (OSError, UnicodeDecodeError, ValueError):
-            pass
+            if content_type == "text/html":
+                gateway_code = "edge_html_response"
+            elif content_type == "text/plain":
+                gateway_code = "edge_text_response"
+            else:
+                gateway_code = "non_json_gateway_response"
+        if request_id == "unavailable" and edge_ray != "unavailable":
+            request_id = edge_ray
         raise RuntimeError(
-            f"DW gateway returned HTTP {exc.code}; "
-            f"code={gateway_code}; request_id={request_id}."
+            f"DW gateway returned HTTP {exc.code}; code={gateway_code}; "
+            f"content_type={content_type}; server={server}; request_id={request_id}."
         ) from None
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
         raise RuntimeError(f"DW gateway request failed ({type(exc).__name__}).") from None
