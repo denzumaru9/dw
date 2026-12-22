@@ -114,9 +114,27 @@ internal class TerminalApi(baseUrl: String, private val token: String) {
         try {
             if (body != null) connection.outputStream.use { it.write(bytes) }
             val code = connection.responseCode
-            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) throw IllegalStateException("DW Terminal request failed (HTTP $code).")
+            if (code !in 200..299) {
+                // Read only a small error prefix and expose allowlisted metadata.
+                // Never surface raw provider bodies or response headers to the UI.
+                val errorBody = connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                    val chars = CharArray(4096)
+                    val count = reader.read(chars, 0, chars.size)
+                    if (count > 0) String(chars, 0, count) else ""
+                }.orEmpty()
+                val safeCode = runCatching {
+                    JSONObject(errorBody).optString("error")
+                }.getOrNull()?.takeIf { it.matches(Regex("^[a-z0-9_]{1,64}$")) }
+                val requestId = connection.getHeaderField("x-request-id")
+                    ?.takeIf { it.matches(Regex("^[A-Fa-f0-9-]{16,64}$")) }
+                val diagnostic = listOfNotNull(
+                    safeCode,
+                    requestId?.let { "request $it" }
+                ).joinToString(" · ")
+                val suffix = if (diagnostic.isNotEmpty()) " · $diagnostic" else ""
+                throw IllegalStateException("DW Terminal request failed (HTTP $code$suffix).")
+            }
+            val raw = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             return JSONObject(raw)
         } finally {
             connection.disconnect()

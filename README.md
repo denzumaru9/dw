@@ -127,6 +127,8 @@ The optional GitHub-branch SQLite snapshot adapter is deliberately separate from
 
 The repository now contains a native Kotlin Android client under `android/` and a zero-cost, owner-authenticated message mailbox in `dw_engine/terminal.py`. The initial client supports sending messages, polling DW replies while the app is active, and storing the owner token encrypted with Android Keystore.
 
+**Deployment distinction:** the local loopback mailbox documented below is a development mode. The current hosted Android path uses the dedicated Cloudflare Worker/D1/TerminalHub resources and the GitHub Actions mailbox runner; owner enrollment is documented in [DW Terminal Owner Login](docs/DW_TERMINAL_OWNER_LOGIN.md). The hosted resources are not provisioned by a normal repository build, and a successful APK build does not prove live login or message delivery.
+
 Build the debug APK locally with Gradle 8.9 and Android SDK 35:
 
 ```bash

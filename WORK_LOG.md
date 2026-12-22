@@ -532,3 +532,14 @@
   - DW Terminal Android run `51022493561`: debug APK build and artifact upload passed.
 - Fresh APK artifact `dw-terminal-debug-apk`: ID `17530952687`, size 9,619,905 bytes, SHA-256 `d1872b41e61429dd379f017989d1db01b07a8dcd7dd8c783d6c9c97621b6d8cf`, expires 2026-12-29 09:31:10 UTC. Downloaded and verified as an Android APK; local path `/mnt/data/dw-terminal-matrix-owner-login-verified/app-debug.apk`, size 10,027,601 bytes, SHA-256 `acc11f1b4e061bb2eaf9f2752793f015432c496a3a124cdd1c2dced1b445d19a`.
 - PR #25 remains open and mergeable. The setup script has not been run against production; no D1 write, GitHub secret mutation, Worker/DO deployment, merge, paid service, or ENCEP resource change occurred. Live owner login therefore still awaits the owner running the single setup command and entering its one-time token in the APK.
+
+
+## 2026-12-23 — Owner-approved integrated DW roadmap
+
+- Owner explicitly approved a new integrated roadmap for general intelligence, Unified Brain, coding intelligence, controlled autonomous execution, knowledge/memory, multimodal, Android/device integration, security/reliability, and continuous evolution.
+- Replaced the intentionally empty reset baseline with an evidence-led roadmap (Fase 0–9). Every phase defines goal, scope, dependencies, deliverables, validation, acceptance criteria, risks, and initial status.
+- Fase 0 prioritizes the Android no-reply issue and requires owner-accepted end-to-end message/reply evidence. Login success and CI success are not proof of message delivery.
+- Preserved Rp0/USD0, secret non-disclosure, no unapproved production writes/deployments/merges/paid services, ENCEP resource separation, and external-only owner-authorized DW maintenance. DW worker may not modify its own repository.
+- Continued the sole active PR #26; no duplicate PR was opened. This commit changes roadmap/work-log documentation only; implementation work remains pending in the same approved program.
+- Capability/algorithm benchmarks remain NOT RUN until the owner explicitly says "uji". Routine CI and regression validation remain permitted.
+- Initial phase states are based on current audit evidence; no phase is declared complete.
