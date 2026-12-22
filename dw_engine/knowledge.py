@@ -204,15 +204,19 @@ class KnowledgeStore:
                 ).fetchall()
             if not rows:
                 break
-            # Journal each bounded batch before deletion; no knowledge text is recorded.
-            self.journal.append("knowledge_retention_prune", {
-                "count": len(rows),
-                "items": [{"item_id": row[0], "content_sha256": row[1]} for row in rows],
+            # Record intent first, then completion after the bounded delete.
+            # Journal payload contains identifiers/digests only, never content.
+            batch = [{"item_id": row[0], "content_sha256": row[1]} for row in rows]
+            self.journal.append("knowledge_retention_prune_started", {
+                "count": len(rows), "items": batch,
             })
             with self._connect() as db:
                 db.executemany("DELETE FROM knowledge_items WHERE id=?", [(row[0],) for row in rows])
             with self._connect() as db:
                 db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            self.journal.append("knowledge_retention_pruned", {
+                "count": len(rows), "items": batch,
+            })
             removed += len(rows)
         return removed
 
