@@ -293,6 +293,13 @@ class TerminalResponder:
             return json.dumps({
                 "worker": "DW",
                 "brain_status": brain.status.value,
+                "objective_count": len(brain.objectives.snapshot()),
+                "ready_objectives": len(brain.objectives.ready()),
+                "capability_count": len(brain.capabilities),
+                "capability_health": {
+                    "healthy": sum(1 for item in brain.orchestrator.health_report() if item["healthy"]),
+                    "total": len(brain.orchestrator.health_report()),
+                },
                 "memory_events": self.runtime.memory.verify(),
                 "repository": self.runtime.config.repository.name,
                 "inference_runtime": local_runtime_status(),
