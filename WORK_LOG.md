@@ -851,3 +851,15 @@ Latest implementation commit at this entry: cf198f7ff1d4968a87d96d1647dfd124b1e9
 
 - Follow-up test authoring adds a regression for local inference configuration diagnostics: configured loopback endpoint remains undisclosed, external fallback stays false, and configuration status does not claim process health. Test remains NOT RUN.
 - Commit: `f1d3498fef24e62412e574e25618ef14517cd604`.
+
+
+## 2026-12-23 — Integrated implementation checkpoint (P continuation)
+
+- Continued the existing single implementation branch after rereading `WORK_LOG.md`, `PROJECT_RULES.md`, and `ROADMAP.txt` from main.
+- Added Brain objective lifecycle checkpointing, owner-consented ranked knowledge retrieval into conversation, privacy-safe local inference status/error diagnostics, verified local text/Markdown document extraction, Android durable token-vault writes, and local terminal reply crash idempotency.
+- Prepared regression tests for the new knowledge, media, conversation, runtime status, and terminal recovery behavior. They are not run.
+- Code review caught and corrected knowledge retrieval SQL parameter ordering before validation.
+- Current integration branch at this checkpoint: `roadmap/integrated-implementation`. Comparison against main: 121 commits ahead, 0 behind, 25 changed files. Main remains unchanged. No open PR.
+- All tests/builds/CI/benchmarks/device acceptance remain NOT RUN. No production writes, D1/Worker/DO deployment, secret mutation, paid resource, merge, or ENCEP change.
+- Current phase status remains evidence-conservative: Fase 0 IN PROGRESS; Fase 1 NOT STARTED/partial local inference integration; Fase 2 IN PROGRESS; Fase 3 IN PROGRESS; Fase 4 IN PROGRESS; Fase 5 IN PROGRESS; Fase 6 IN PROGRESS (text-only local extraction; image/PDF/audio/video processors missing); Fase 7 IN PROGRESS; Fase 8 IN PROGRESS; Fase 9 NOT STARTED.
+- This is implementation progress, not a 100/100 score or acceptance claim.
