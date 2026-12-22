@@ -443,3 +443,12 @@
 - Reviewed the new Durable Object notification channel and Android WebSocket transport. The channel carries cursor-only events; message bodies continue through the authenticated encrypted-history API. The five-minute HTTP/Actions fallback remains.
 - Remaining blocker: the prior manual mailbox runner attempt returned HTTP 403 with no useful response metadata. The latest diagnostic code has not yet been exercised by a new manual workflow run, so the edge-vs-Worker cause remains unresolved.
 - PR #23 remains open and draft. No merge, deployment, Durable Object activation, D1 write/migration, secret read/change, ENCEP resource change, or paid service was performed.
+
+
+## 2026-12-22 — Cloudflare 403 envelope diagnosis
+
+- Reviewed manual runner run 50956968430 on PR #23 head `1c41ab9`. The gateway returned HTTP 403 with `content-type=application/json`, `server=cloudflare`, and Cloudflare Ray ID `a6dbcb89fcc1a159-IAD`; the response did not match the DW Worker's `{error, request_id}` envelope.
+- Read-only Cloudflare Worker architecture inspection confirmed the deployed `dw-memory-worker` is still on the 2026-12-22 02:26 deployment, with observability logs/traces disabled and without the PR #23 Durable Object binding. This is a separate deployment-state finding; it does not by itself prove the source of the runner 403.
+- Updated the runner to recognize Cloudflare's standard `{success, errors, messages}` envelope and expose only a bounded numeric upstream error code, never provider message text or response body. Added unit coverage for both Cloudflare envelope errors and normal DW Worker errors.
+- Latest PR #23 branch now includes the diagnostic enhancement and tests. A new manual runner execution is still needed to obtain the numeric Cloudflare error code.
+- No Cloudflare settings, Worker deployment, D1 data, secrets, ENCEP resources, or paid services were changed. No merge or Durable Object migration was performed.
