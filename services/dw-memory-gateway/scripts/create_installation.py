@@ -53,14 +53,14 @@ def main() -> int:
 
     if args.replace_existing:
         sql = (
-            "UPDATE dw_installations\\n"
-            f"SET token_sha256 = '{token_hash}', status = 'active', revoked_at = NULL\\n"
-            f"WHERE installation_id = '{installation_id}' AND owner_id = '{owner_id}';\\n"
+            "UPDATE dw_installations\n"
+            f"SET token_sha256 = '{token_hash}', status = 'active', revoked_at = NULL\n"
+            f"WHERE installation_id = '{installation_id}' AND owner_id = '{owner_id}';\n"
         )
     else:
         sql = (
-            "INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status)\\n"
-            f"VALUES ('{installation_id}', '{owner_id}', '{token_hash}', 'active');\\n"
+            "INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status)\n"
+            f"VALUES ('{installation_id}', '{owner_id}', '{token_hash}', 'active');\n"
         )
     env_file = (
         f"DW_MEMORY_INSTALLATION_ID={installation_id}\n"
