@@ -130,6 +130,8 @@ class KnowledgeStore:
         except Exception:
             with self._connect() as db:
                 db.execute("DELETE FROM knowledge_items WHERE id=?", (item_id,))
+            with self._connect() as db:
+                db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
             raise
         return item_id
 
