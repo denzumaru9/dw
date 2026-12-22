@@ -390,3 +390,11 @@ worker sebelumnya berjalan tetap memiliki pekerjaan flush berikutnya. Kode HTTP
 4xx permanen (selain 429) menghentikan retry otomatis dan menunggu tindakan owner;
 429, 5xx, dan gangguan transport menggunakan exponential backoff. Status tetap
 IN PROGRESS dan belum diuji.
+
+
+FASE 5 — KONSISTENSI SAVE
+------------------------
+Jika metadata journaling gagal setelah row knowledge tersimpan, implementasi
+menghapus row tersebut dan melakukan WAL checkpoint-truncate sebelum
+mengembalikan error. Ini menjaga agar knowledge aktif tidak tersimpan tanpa
+catatan provenance/lifecycle. Belum diuji.
