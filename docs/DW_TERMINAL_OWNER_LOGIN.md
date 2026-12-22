@@ -35,7 +35,7 @@ The D1 installation record stores only the SHA-256 hash of the owner token. The 
 
    Secret values must remain private. The workflow runner uses this token to authenticate with the Worker; the Worker stores only its hash.
 
-4. Open DW Terminal APK. The HTTPS gateway URL is prefilled. Paste the same raw `OWNER_TOKEN` into **Owner enrollment token**, press **Simpan akses**, and wait for the connection status. Android stores the token encrypted with Android Keystore. The app does not need your GitHub token.
+4. Open DW Terminal APK. The HTTPS gateway URL is prefilled. Paste the same raw `OWNER_TOKEN` into **Owner enrollment token**, press **Hubungkan & simpan**. The app first checks the gateway by requesting message history; it saves the token in Android Keystore only after the request succeeds. A failed check is shown as a login error, and the token is not saved. The app does not need your GitHub token.
 
 5. Verify that the app can load message history and send a harmless message such as `/help`. Replies may take up to five minutes when GitHub Actions dispatch is unavailable; near-real-time dispatch is best-effort and depends on the Worker Durable Object being deployed/configured.
 
