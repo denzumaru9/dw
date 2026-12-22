@@ -799,3 +799,10 @@ Latest implementation commit at this entry: cf198f7ff1d4968a87d96d1647dfd124b1e9
 - It delegates only to Runtime's bounded lexical ranking method. The capability registry remains descriptive and invocation still passes the operation allowlist, risk, target, and cost policy; no model tool access is exposed.
 - No tests/builds/CI were run. Validation remains NOT RUN.
 - Commits: `4f27e9f63a875b5e61923cc1ee68adf108b7df4d`, `b797ffa5ca4b5fb03c2b73ae2608ed5ed6f7c808`.
+
+
+### Fase 7 — Accurate partial-delivery outbox diagnostics
+
+- Foreground outbox retry status now reports the actual remaining queue count after any earlier messages in the same flush were accepted and removed, rather than the initial batch size.
+- No build/test/CI/device acceptance was run. Validation remains NOT RUN.
+- Commit: `b68d75f74bcda8bf54c89993f6b8c663fd969d32`.
