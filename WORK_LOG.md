@@ -670,3 +670,15 @@ Latest implementation commit at this entry: cf198f7ff1d4968a87d96d1647dfd124b1e9
 - Improved retention pruning to process auditable batches of at most 500 items, journal only IDs/digests, physically delete rows, and truncate the local WAL after each batch.
 - No tests/builds/CI/benchmarks/device acceptance or live infrastructure operations were performed. Validation remains NOT RUN.
 - Additional implementation commits: `af1e2b45b35479bc9ce182c0fa015095d8b1f2fd`, `2bdae86ec41a525185267aed533f9d3c45c70da8`, `63aca8d6cba51462581ef96ee9ab0bb538437088`.
+
+
+## 2026-12-23 — Fase 7 encrypted Android offline outbox
+
+- Added `android/app/src/main/java/id/dw/terminal/TerminalOutbox.kt`: bounded 100-message outbox persisted in app-private SharedPreferences and encrypted with AES-GCM using a dedicated Android Keystore key.
+- Updated `TerminalApi.send` to accept a caller-supplied stable message ID, validated against the gateway's supported character/length constraints. Existing callers can still omit it and receive a generated UUID.
+- Updated `MainActivity` to persist each message before network transmission, flush pending messages on the authenticated polling cycle, remove entries only after successful HTTP acceptance, and retain failed entries for retry. Retried messages reuse their original UUID to make gateway deduplication effective after an ambiguous network failure.
+- Logout preserves pending messages in encrypted app-private storage; a later successful owner login can resume delivery. Keystore/decryption failures fail closed and do not silently overwrite the queue.
+- Added `docs/adr-android-encrypted-outbox.md` documenting limits and recovery expectations.
+- This currently retries while the app is active and its polling coroutine is running. It does not yet guarantee delivery after Android suspends/kills the process; WorkManager/background lifecycle, notification UX, and device acceptance remain unfinished.
+- No Android build, test, CI, device acceptance, deployment, production write, secret change, merge, paid service, or ENCEP change was performed. Validation remains NOT RUN.
+- Relevant commits: `6e6bead0a260227e1b14dae864fe91ad0458c19a`, `adde6d486957f8c25bc1c5e30ab2dbe700ee1c94`, `065dcd65d695dc556e1fae3b7a57de827d4a39df`, `8cebfa82e9f34a030c142c90001893b1a4cd7ab7`, `26b2a6d768ea4f8841b918ae8d8b401dd282c0f3`.
