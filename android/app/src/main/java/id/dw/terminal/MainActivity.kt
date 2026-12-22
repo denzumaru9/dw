@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -31,6 +32,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,6 +60,62 @@ private fun TerminalScreen() {
     var cursor by remember { mutableStateOf(0L) }
     val messages = remember { mutableStateListOf<TerminalMessage>() }
 
+    fun mergeMessages(fresh: List<TerminalMessage>) {
+        fresh.forEach { item ->
+            if (messages.none { it.id == item.id }) {
+                messages.add(item)
+                if (messages.size > 500) messages.removeAt(0)
+            }
+            if (item.id > cursor) cursor = item.id
+        }
+    }
+
+    fun refreshInbox() {
+        if (serverUrl.isBlank() || ownerToken.length < 32) return
+        scope.launch {
+            try {
+                val fresh = withContext(Dispatchers.IO) {
+                    TerminalApi(serverUrl, ownerToken).inbox(cursor)
+                }
+                mergeMessages(fresh)
+            } catch (_: Exception) {
+                // The existing HTTP polling loop remains the recovery path.
+            }
+        }
+    }
+
+    DisposableEffect(serverUrl, ownerToken) {
+        if (serverUrl.isBlank() || ownerToken.length < 32) {
+            onDispose { }
+        } else {
+            val api = runCatching { TerminalApi(serverUrl, ownerToken) }.getOrNull()
+            val socket = api?.connect(object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
+                    scope.launch {
+                        status = "Real-time aktif · HTTP fallback tersedia"
+                        refreshInbox()
+                    }
+                }
+
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    // WebSocket carries only a notification cursor, never message bodies.
+                    refreshInbox()
+                }
+
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                    scope.launch { status = "Real-time terputus · HTTP fallback aktif" }
+                }
+
+                override fun onFailure(webSocket: WebSocket, error: Throwable, response: Response?) {
+                    scope.launch { status = "Real-time tidak tersedia · HTTP fallback aktif" }
+                }
+            })
+            onDispose {
+                socket?.close(1000, "DW Terminal screen closed")
+            }
+        }
+    }
+
     LaunchedEffect(serverUrl, ownerToken) {
         if (serverUrl.isBlank() || ownerToken.length < 32) return@LaunchedEffect
         while (true) {
@@ -63,14 +123,10 @@ private fun TerminalScreen() {
                 val fresh = withContext(Dispatchers.IO) {
                     TerminalApi(serverUrl, ownerToken).inbox(cursor)
                 }
-                fresh.forEach { item ->
-                    if (item.id > cursor) {
-                        messages.add(item)
-                        if (messages.size > 500) messages.removeAt(0)
-                        cursor = item.id
-                    }
+                mergeMessages(fresh)
+                if (!status.startsWith("Real-time aktif")) {
+                    status = "Terhubung · " + messages.size + " pesan"
                 }
-                status = "Terhubung · " + messages.size + " pesan"
             } catch (error: Exception) {
                 status = error.message ?: "Koneksi DW belum tersedia"
             }
