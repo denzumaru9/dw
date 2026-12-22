@@ -64,6 +64,15 @@ class UnifiedBrain:
             ("objective_management", "accept_objective"): self.accept_objective,
             ("control_cycle", "run_control_cycle"): self.run_cycle,
             ("review_coverage", "verify_review_coverage"): verify_review_coverage,
+            ("knowledge_memory", "remember_knowledge"): lambda content, category, provenance, owner_consented=False, tags=(), retention_days=90: self.runtime.remember(
+                content, category=category, provenance=provenance, owner_consented=owner_consented,
+                tags=tags, retention_days=retention_days,
+            ),
+            ("knowledge_memory", "recall_knowledge"): lambda query, category=None, limit=10: self.runtime.recall(
+                query, category=category, limit=limit,
+            ),
+            ("knowledge_memory", "forget_knowledge"): lambda item_id: self.runtime.forget(item_id),
+            ("knowledge_memory", "prune_knowledge"): lambda: self.runtime.prune_knowledge(),
         }
         for (capability, operation), handler in bindings.items():
             try:
@@ -99,6 +108,9 @@ class UnifiedBrain:
             )),
             CapabilityDescriptor("control_cycle", "governance", ("run_control_cycle",)),
             CapabilityDescriptor("review_coverage", "assurance", ("verify_review_coverage",)),
+            CapabilityDescriptor("knowledge_memory", "continuity", (
+                "remember_knowledge", "recall_knowledge", "forget_knowledge", "prune_knowledge",
+            )),
         )
         for capability in capabilities:
             registry.register(capability)
