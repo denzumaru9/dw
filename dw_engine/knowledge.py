@@ -173,7 +173,7 @@ class KnowledgeStore:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 20:
             raise ValueError("Relevance limit must be 1..20.")
         tokens = list(dict.fromkeys(
-            token for token in re.findall(r"[\\w-]{2,}", query.lower())[:12]
+            token for token in re.findall(r"[\w-]{2,}", query.lower())[:12]
         ))
         if not tokens:
             return []
