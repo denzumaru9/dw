@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs
 from .conversation import ConversationEngine, ConversationUnavailable
+from llm_provider import local_runtime_status
 from wsgiref.simple_server import WSGIServer, make_server
 from socketserver import ThreadingMixIn
 
@@ -294,6 +295,7 @@ class TerminalResponder:
                 "brain_status": brain.status.value,
                 "memory_events": self.runtime.memory.verify(),
                 "repository": self.runtime.config.repository.name,
+                "inference_runtime": local_runtime_status(),
                 "execution_started": False,
             }, ensure_ascii=False)
         if command in {"/memory verify", "memory verify"}:
