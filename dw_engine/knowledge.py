@@ -151,7 +151,7 @@ class KnowledgeStore:
         if not tokens:
             raise ValueError("Search query must contain at least one useful term.")
         for token in tokens:
-            clauses.append("instr(lower(content), ?) > 0")
+            clauses.append("instr(lower(content || ' ' || category || ' ' || tags_json || ' ' || provenance), ?) > 0")
             params.append(token)
         params.append(limit)
         with self._connect() as db:
@@ -172,9 +172,17 @@ class KnowledgeStore:
         query = self._validate_text(query, "Search query", 2000)
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 20:
             raise ValueError("Relevance limit must be 1..20.")
+        stopwords = {
+            "apa", "yang", "dan", "atau", "dari", "untuk", "dengan", "bagaimana",
+            "kenapa", "kapan", "dimana", "adalah", "the", "what", "how", "why",
+            "when", "where", "and", "or", "to", "of", "is", "are", "do", "does",
+            "can", "please",
+        }
         tokens = list(dict.fromkeys(
-            token for token in re.findall(r"[\w-]{2,}", query.lower())[:12]
-        ))
+            token for token in re.findall(r"[\w-]{2,}", query.lower())[:24]
+            if (len(token) >= 3 or token in {"ai", "dw", "api", "db", "ui"})
+            and token not in stopwords
+        ))[:12]
         if not tokens:
             return []
         now = time.time()
@@ -184,9 +192,9 @@ class KnowledgeStore:
             category = self._validate_text(category, "Category", 64)
             where.append("category = ?")
             where_params.append(category)
-        where.append("(" + " OR ".join("instr(lower(content), ?) > 0" for _ in tokens) + ")")
+        where.append("(" + " OR ".join("instr(lower(content || ' ' || category || ' ' || tags_json || ' ' || provenance), ?) > 0" for _ in tokens) + ")")
         where_params.extend(tokens)
-        score = " + ".join("CASE WHEN instr(lower(content), ?) > 0 THEN 1 ELSE 0 END" for _ in tokens)
+        score = " + ".join("CASE WHEN instr(lower(content || ' ' || category || ' ' || tags_json || ' ' || provenance), ?) > 0 THEN 1 ELSE 0 END" for _ in tokens)
         # SELECT score placeholders occur before WHERE placeholders in SQL order.
         params: list[object] = list(tokens) + where_params + [limit]
         with self._connect() as db:
