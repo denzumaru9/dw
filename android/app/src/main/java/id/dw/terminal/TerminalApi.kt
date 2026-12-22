@@ -116,21 +116,7 @@ internal class TerminalApi(baseUrl: String, private val token: String) {
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) {
-                // Surface only a bounded, machine-readable error code and request ID.
-                // Never include response bodies, headers, or credentials in diagnostics.
-                val errorCode = runCatching { JSONObject(raw).optString("error") }
-                    .getOrNull()
-                    ?.takeIf { it.matches(Regex("[a-z0-9_]{1,64}")) }
-                val requestId = connection.getHeaderField("x-request-id")
-                    ?.takeIf { it.matches(Regex("[A-Fa-f0-9-]{16,64}")) }
-                val detail = buildList {
-                    add("HTTP $code")
-                    errorCode?.let { add(it) }
-                    requestId?.let { add("request $it") }
-                }.joinToString(" · ")
-                throw IllegalStateException("DW Terminal request failed ($detail).")
-            }
+            if (code !in 200..299) throw IllegalStateException("DW Terminal request failed (HTTP $code).")
             return JSONObject(raw)
         } finally {
             connection.disconnect()
