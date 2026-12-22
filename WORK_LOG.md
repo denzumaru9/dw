@@ -791,3 +791,11 @@ Latest implementation commit at this entry: cf198f7ff1d4968a87d96d1647dfd124b1e9
 - Non-executing source review found SELECT scoring placeholders were bound after WHERE parameters, which would misbind the relevance query.
 - Corrected the bind order to match SQL statement order (score tokens, expiry/category/filter tokens, limit). This is a code-review correction only; no SQL or tests were executed.
 - Commit: `35dd3e0d801551a8e353a246e402d3aac7994b72`.
+
+
+### Fase 2/5 — Brain ranked knowledge retrieval capability
+
+- Added a separately declared and fail-closed-authorized `recall_relevant_knowledge` operation to the Unified Brain `knowledge_memory` capability.
+- It delegates only to Runtime's bounded lexical ranking method. The capability registry remains descriptive and invocation still passes the operation allowlist, risk, target, and cost policy; no model tool access is exposed.
+- No tests/builds/CI were run. Validation remains NOT RUN.
+- Commits: `4f27e9f63a875b5e61923cc1ee68adf108b7df4d`, `b797ffa5ca4b5fb03c2b73ae2608ed5ed6f7c808`.
