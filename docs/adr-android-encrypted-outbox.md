@@ -9,3 +9,5 @@
 - If the Keystore key becomes invalid or the ciphertext cannot be decrypted, the queue is not overwritten automatically; the app surfaces an actionable storage error. Recovery may require owner action and could require clearing app data, which would discard pending messages.
 - WorkManager persists its scheduled work across process restarts and device reboots, subject to Android scheduling and network constraints. This is not a real-time delivery guarantee; force-stop, OEM battery restrictions, invalidated Keystore keys, or permanent authorization failures can still prevent delivery. Notification behavior and device-specific acceptance remain future work.
 - Validation: Android build, instrumentation, offline/reconnect tests, duplicate-delivery tests, and device acceptance remain NOT RUN until all roadmap implementation is complete.
+
+- New DW replies trigger a generic local notification after the app obtains Android 13+ notification permission. Notification text does not expose message contents; existing history polling/WebSocket refresh remains the source of the message body.
