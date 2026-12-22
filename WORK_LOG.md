@@ -508,3 +508,13 @@
 - Applied a black/green Matrix palette to the authenticated terminal screen as well. Logout returns to the minimal login screen and clears the local token.
 - The HTTPS gateway remains preconfigured in code; the owner token remains protected by Android Keystore and is persisted only after authenticated inbox verification succeeds. Login errors are transient Android toasts rather than additional login-page text.
 - Android CI/build evidence for this UI revision is pending; no deployment, D1 write, secret change, or merge was performed.
+
+
+## 2026-12-22 — DW Terminal one-command owner enrollment
+
+- Added `scripts/setup-dw-terminal-owner.sh` to reduce owner provisioning to one Codespaces command. It verifies the active repository and exact existing `dw-owner` row, creates a replacement random token locally, updates only that row's SHA-256 token hash, verifies the hash, and configures the three existing GitHub Actions secrets through authenticated `gh` CLI calls.
+- The raw token is never included in SQL, passed as a command-line argument to `gh`, committed, or printed until all provisioning steps succeed. Temporary token/environment/SQL files use mode 0600 under ignored `.dw/enrollments/`; successful setup removes them and prints the token once for entry into the Android app. Failed setup retains private recovery files.
+- Extended `create_installation.py` with an explicit `--replace-existing` mode while preserving the default new-installation INSERT behavior. Added standard-library regression tests for the rotation SQL, token/hash separation, and private file permissions; CI now syntax-checks the setup shell script.
+- Android now attempts automatic authentication using the token already stored in Android Keystore. If the network is temporarily unavailable, the saved token remains available for a manual retry. The first successful login still verifies the gateway before storing the token.
+- Updated the owner-login guide and Worker README to document the one-command setup. No production D1 update, GitHub secret mutation, Worker/DO deployment, paid service, merge, or ENCEP resource change was performed by this implementation.
+- Latest implementation head: `eb622a8f5a42bf31b77ca5862023abef318eb783`. CI results and a fresh APK artifact are pending.
