@@ -372,3 +372,12 @@ Antrean offline kini juga memiliki WorkManager worker:
   menjamin real-time delivery atau mengatasi force-stop, OEM battery restrictions,
   invalidasi Keystore, maupun authorization failure permanen.
 - Status Fase 7 tetap IN PROGRESS; build, test, dan device acceptance NOT RUN.
+
+
+FASE 7 — NOTIFIKASI BALASAN
+---------------------------
+Ditambahkan notifikasi lokal generik saat pesan balasan DW baru terdeteksi
+melalui inbox. Android 13+ meminta izin POST_NOTIFICATIONS setelah autentikasi;
+konten pesan tidak ditampilkan di notifikasi. WebSocket tetap hanya memicu
+refresh inbox. Status implementasi IN PROGRESS; notifikasi/device acceptance
+belum diuji.
