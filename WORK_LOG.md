@@ -432,3 +432,14 @@
 - Main Worker source maps HTTP 403 on this claim path to `installation_revoked`; a token-hash mismatch maps to HTTP 401. The next runner attempt will capture the safe error code to resolve the remaining discrepancy.
 - Found a separate boundary defect: the hosted runner passed the checked-out DW repository as Runtime's repository root, contrary to PROJECT_RULES.md. Changed the runner to use a private ephemeral context directory under RUNNER_TEMP instead, preventing the terminal responder from treating DW's own source tree as its runtime target.
 - These fixes are committed to the existing PR #23 branch only. No deployment, merge, production D1 write, secret read, or paid resource use occurred.
+
+
+## 2026-12-22 — Latest PR #23 CI and runner diagnostic follow-up
+
+- Reviewed PR #23 head `451dacd180165e70579012226c7fce4e462b693a`; the branch is 24 commits ahead of main and has no base-branch divergence.
+- Latest-head GitHub Actions all completed successfully: DW Memory Service run 50956266345, DW Memory Worker run 50956266311, DW Terminal Android run 50956266536, and DW Standalone Autonomous Engineering run 50956266343. The standalone autonomous job was skipped by design because the roadmap remains empty and no task is authorized.
+- Android debug APK workflow completed successfully for this exact head. This is a CI artifact, not a signed release and not proof of a live Worker/WebSocket connection.
+- Reviewed the runner's new bounded HTTP error classification: it records only allowlisted content type, server family, stable error code, and request/cf-ray identifier; response bodies and credentials remain excluded. The runner runtime root is isolated under RUNNER_TEMP rather than the DW checkout.
+- Reviewed the new Durable Object notification channel and Android WebSocket transport. The channel carries cursor-only events; message bodies continue through the authenticated encrypted-history API. The five-minute HTTP/Actions fallback remains.
+- Remaining blocker: the prior manual mailbox runner attempt returned HTTP 403 with no useful response metadata. The latest diagnostic code has not yet been exercised by a new manual workflow run, so the edge-vs-Worker cause remains unresolved.
+- PR #23 remains open and draft. No merge, deployment, Durable Object activation, D1 write/migration, secret read/change, ENCEP resource change, or paid service was performed.
