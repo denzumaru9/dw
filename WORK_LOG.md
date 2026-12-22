@@ -701,3 +701,11 @@ Latest implementation commit at this entry: cf198f7ff1d4968a87d96d1647dfd124b1e9
 - Added a notification channel and activity pending intent. Notification behavior is permission-gated and remains subject to Android/OEM restrictions.
 - No build/test/CI/device acceptance or deployment was run. Validation remains NOT RUN.
 - Relevant commits: `18170daa67b811f43cd3ca6e2a83bb9dd1876f7b`, `0b82479ffcf6f0f75cb5ffe641f758f1aea61723`, `884a1cbc35a4c504cf3b09a1cf6e79b631863a18`, `9f3dbfd20add27f7d05fc29734335789d6d7c98b`.
+
+
+### Fase 7 — Background queue scheduling and retry classification
+
+- Changed unique WorkManager scheduling to `APPEND_OR_REPLACE`, so an enqueue arriving while a prior flush is running is not lost behind a `KEEP` no-op.
+- Added a safe typed HTTP exception carrying only the status code and bounded diagnostic. Worker policy now fails permanently on client/auth 4xx except 429, while 429, 5xx, and transport errors use WorkManager exponential backoff.
+- Updated the Android outbox ADR. No build/test/CI/device acceptance was run; validation remains NOT RUN.
+- Additional commits: `493ab3b9a68ed5f1979f37ea28fa51def1156da4`, `03fec5e8117f7a011296e197a3237deb6f1face4`, `7e362b737537023faf1a39b99cb72dbbb047c88f`, `805b704645c7f2660c78633befce3bd7fe602746`.
