@@ -96,6 +96,8 @@ private fun TerminalScreen() {
     var status by rememberSaveable { mutableStateOf("Belum terhubung") }
     var cursor by remember { mutableStateOf(0L) }
     val messages = remember { mutableStateListOf<TerminalMessage>() }
+    val outbox = remember(context) { TerminalOutbox(context) }
+    var flushingOutbox by remember { mutableStateOf(false) }
 
     fun mergeMessages(fresh: List<TerminalMessage>) {
         fresh.forEach { item ->
@@ -104,6 +106,31 @@ private fun TerminalScreen() {
                 if (messages.size > 500) messages.removeAt(0)
             }
             if (item.id > cursor) cursor = item.id
+        }
+    }
+
+    suspend fun flushOutbox() {
+        if (!authenticated || flushingOutbox || serverUrl.isBlank() || ownerToken.length < 32) return
+        flushingOutbox = true
+        try {
+            val pending = withContext(Dispatchers.IO) { outbox.pending() }
+            for (item in pending) {
+                try {
+                    val accepted = withContext(Dispatchers.IO) {
+                        TerminalApi(serverUrl, ownerToken).send(item.text, item.id)
+                    }
+                    withContext(Dispatchers.IO) { outbox.remove(item.id) }
+                    mergeMessages(listOf(accepted))
+                } catch (_: Exception) {
+                    status = "Antrean offline · ${pending.size} pesan menunggu pengiriman"
+                    break
+                }
+            }
+            if (pending.isEmpty() && status.startsWith("Antrean offline")) {
+                status = "Terhubung · antrean offline kosong"
+            }
+        } finally {
+            flushingOutbox = false
         }
     }
 
@@ -181,11 +208,12 @@ private fun TerminalScreen() {
         if (!authenticated || serverUrl.isBlank() || ownerToken.length < 32) return@LaunchedEffect
         while (isActive) {
             try {
+                flushOutbox()
                 val fresh = withContext(Dispatchers.IO) {
                     TerminalApi(serverUrl, ownerToken).inbox(cursor)
                 }
                 mergeMessages(fresh)
-                if (!status.startsWith("Real-time aktif")) {
+                if (!status.startsWith("Real-time aktif") && !status.startsWith("Antrean offline")) {
                     status = "Terhubung · " + messages.size + " pesan"
                 }
             } catch (error: Exception) {
@@ -336,13 +364,12 @@ private fun TerminalScreen() {
                     status = "Mengirim pesan…"
                     scope.launch {
                         try {
-                            withContext(Dispatchers.IO) {
-                                TerminalApi(serverUrl, ownerToken).send(textToSend)
-                            }
-                            status = "Pesan terkirim ke DW"
+                            withContext(Dispatchers.IO) { outbox.enqueue(textToSend) }
+                            status = "Pesan disimpan di antrean · mengirim ke DW…"
+                            flushOutbox()
                         } catch (error: Exception) {
                             draft = textToSend
-                            status = error.message ?: "Pesan gagal dikirim"
+                            status = error.message ?: "Pesan gagal disimpan"
                         }
                     }
                 },
