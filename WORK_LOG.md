@@ -416,3 +416,10 @@
 - Added route-boundary tests for stream authentication and method restrictions, plus architecture/activation documentation.
 - Remaining before review: inspect all changed files, correct any compile/runtime defects, complete WebSocket/dispatch regression coverage, and obtain latest-head CI evidence. Android WebSocket reconnection behavior and deployment activation remain to be verified.
 - Activation still requires the owner to configure a repository-scoped GitHub token with Actions: write as Worker secret `DW_TERMINAL_GITHUB_TOKEN`, and separately approve deployment of the new SQLite Durable Object class. No token value is requested in chat. Cloudflare Free quotas apply; no paid usage is authorized.
+
+### Near-real-time follow-up
+
+- Android now retries the WebSocket connection after a close or connection failure, while its existing five-second HTTP history polling remains active.
+- Runner dispatch now goes through the owner-scoped Durable Object and is debounced to one dispatch attempt per owner per ten seconds. Failed dispatches release the cooldown; missing token or unavailable Durable Object leaves the scheduled runner as fallback.
+- The dispatch token is consumed only by the Durable Object runtime and is never sent to Android or included in WebSocket messages.
+- Current PR: #23, draft, branch `feat/dw-terminal-realtime`. CI was queued for the preceding head; the latest commits require fresh latest-head results. No test/build pass is claimed yet.
