@@ -36,7 +36,7 @@ class KnowledgeStore:
         self.path = Path(path).expanduser()
         self.journal = journal
         self.max_items = max_items
-        if not 1 <= max_items <= 50000:
+        if isinstance(max_items, bool) or not isinstance(max_items, int) or not 1 <= max_items <= 50000:
             raise ValueError("Knowledge capacity must be 1..50000 items.")
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         if self.path.parent.is_symlink() or self.path.is_symlink():
@@ -109,22 +109,27 @@ class KnowledgeStore:
         expires = now + retention_days * 86400
         item_id = str(uuid.uuid4())
         digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
+        self.prune_expired()
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            db.execute("DELETE FROM knowledge_items WHERE expires_at IS NOT NULL AND expires_at <= ?", (now,))
             count = db.execute("SELECT COUNT(*) FROM knowledge_items").fetchone()[0]
             if count >= self.max_items:
-                raise KnowledgeError("Knowledge capacity reached; prune or delete items before storing more.")
+                raise KnowledgeError("Knowledge capacity reached; delete items before storing more.")
             db.execute(
                 "INSERT INTO knowledge_items VALUES(?,?,?,?,?,?,?,?)",
                 (item_id, category, content, json.dumps(clean_tags, ensure_ascii=False), provenance, digest, now, expires),
             )
-        # Only metadata and a digest enter the append-only journal, never content.
-        self.journal.append("knowledge_item_saved", {
-            "item_id": item_id, "category": category, "tags": clean_tags,
-            "provenance": provenance, "content_sha256": digest,
-            "retention_days": retention_days,
-        })
+        try:
+            # Only metadata and a digest enter the append-only journal, never content.
+            self.journal.append("knowledge_item_saved", {
+                "item_id": item_id, "category": category, "tags": clean_tags,
+                "provenance": provenance, "content_sha256": digest,
+                "retention_days": retention_days,
+            })
+        except Exception:
+            with self._connect() as db:
+                db.execute("DELETE FROM knowledge_items WHERE id=?", (item_id,))
+            raise
         return item_id
 
     def search(self, query: str, *, category: str | None = None, limit: int = 10) -> list[dict]:
@@ -138,13 +143,13 @@ class KnowledgeStore:
             category = self._validate_text(category, "Category", 64)
             clauses.append("category = ?")
             params.append(category)
-        # Tokenized AND search avoids interpreting user text as SQL syntax.
+        # instr() performs literal substring matching; query text cannot add SQL wildcards.
         tokens = [token for token in re.findall(r"[\w-]{2,}", query.lower())[:8]]
         if not tokens:
             raise ValueError("Search query must contain at least one useful term.")
         for token in tokens:
-            clauses.append("lower(content) LIKE ?")
-            params.append("%" + token.replace("%", "\\%").replace("_", "\\_") + "%")
+            clauses.append("instr(lower(content), ?) > 0")
+            params.append(token)
         params.append(limit)
         with self._connect() as db:
             rows = db.execute(
