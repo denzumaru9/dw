@@ -116,7 +116,26 @@ def main() -> int:
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(root, 0o700)
     runtime = Runtime(RuntimeConfig(root, temp / "dw-terminal-runtime.sqlite3"))
-    responder = TerminalResponder(TerminalMailbox(temp / "dw-terminal-mailbox.sqlite3"), runtime)
+    mailbox = TerminalMailbox(temp / "dw-terminal-mailbox.sqlite3")
+    responder = TerminalResponder(mailbox, runtime)
+    # Rehydrate a bounded, authenticated history window so the conversation
+    # engine can preserve multi-turn context across ephemeral hosted runners.
+    history = _request(base, installation, token, "GET", "/v1/terminal/history?after=0&limit=100")
+    history_messages = history.get("messages", [])
+    if not isinstance(history_messages, list) or len(history_messages) > 100:
+        raise SystemExit("Invalid conversation history response.")
+    for prior in history_messages:
+        if not isinstance(prior, dict):
+            continue
+        direction = prior.get("direction")
+        client_id = prior.get("client_message_id")
+        text = prior.get("text")
+        if not isinstance(client_id, str) or not isinstance(text, str):
+            continue
+        if direction == "owner_to_dw":
+            mailbox.send_from_owner(client_id, text)
+        elif direction == "dw_to_owner":
+            mailbox.send_from_dw(client_id, text)
     for item in messages:
         if not isinstance(item, dict) or not isinstance(item.get("id"), int): continue
         message = item.get("text")
