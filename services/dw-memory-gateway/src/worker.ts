@@ -602,9 +602,15 @@ async function terminalStream(request: Request, identity: Identity, env: Env): P
   if (!env.TERMINAL_HUB) throw new ApiError(503, "terminal_stream_unavailable");
   const id = env.TERMINAL_HUB.idFromName(identity.ownerId);
   const stub = env.TERMINAL_HUB.get(id);
-  return stub.fetch(new Request("https://dw-terminal-hub/connect", {
-    headers: { Upgrade: "websocket" },
-  }));
+  const headers = new Headers(request.headers);
+  headers.delete("authorization");
+  headers.delete("x-dw-installation-id");
+  headers.delete("x-dw-gateway-timestamp");
+  headers.delete("x-dw-gateway-nonce");
+  headers.delete("x-dw-body-sha256");
+  headers.delete("x-dw-gateway-key-id");
+  headers.delete("x-dw-gateway-signature");
+  return stub.fetch(new Request(request, { headers }));
 }
 
 function notifyTerminal(
