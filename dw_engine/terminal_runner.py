@@ -25,7 +25,25 @@ def _request(base_url: str, installation_id: str, token: str, method: str, path:
             if not isinstance(result, dict): raise RuntimeError("Invalid DW gateway response.")
             return result
     except urllib.error.HTTPError as exc:
-        raise RuntimeError(f"DW gateway returned HTTP {exc.code}.") from None
+        # Expose only a stable error code and request ID; never print raw bodies.
+        gateway_code = "unavailable"
+        request_id = "unavailable"
+        try:
+            raw_error = exc.read(4096)
+            error_payload = json.loads(raw_error.decode("utf-8"))
+            if isinstance(error_payload, dict):
+                candidate = error_payload.get("error")
+                if isinstance(candidate, str) and candidate.replace("_", "").isalnum() and len(candidate) <= 64:
+                    gateway_code = candidate
+                candidate_id = error_payload.get("request_id")
+                if isinstance(candidate_id, str) and len(candidate_id) <= 64 and all(ch.isalnum() or ch in "-_" for ch in candidate_id):
+                    request_id = candidate_id
+        except (OSError, UnicodeDecodeError, ValueError):
+            pass
+        raise RuntimeError(
+            f"DW gateway returned HTTP {exc.code}; "
+            f"code={gateway_code}; request_id={request_id}."
+        ) from None
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
         raise RuntimeError(f"DW gateway request failed ({type(exc).__name__}).") from None
 
@@ -41,7 +59,11 @@ def main() -> int:
     temp = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "dw-terminal"
     temp.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(temp, 0o700)
-    root = Path(os.environ.get("DW_TERMINAL_RUNTIME_ROOT", Path.cwd())).resolve()
+    # Never point the hosted responder at the checked-out DW engine repository.
+    # Its runtime context is an isolated, ephemeral directory under RUNNER_TEMP.
+    root = Path(os.environ.get("DW_TERMINAL_RUNTIME_ROOT", temp / "runtime-context")).resolve()
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(root, 0o700)
     runtime = Runtime(RuntimeConfig(root, temp / "dw-terminal-runtime.sqlite3"))
     responder = TerminalResponder(TerminalMailbox(temp / "dw-terminal-mailbox.sqlite3"), runtime)
     for item in messages:
