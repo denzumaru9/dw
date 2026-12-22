@@ -416,3 +416,13 @@ ketika objective diaktifkan/diterima, sehingga state tidak hilang hanya karena
 operator lupa checkpoint manual. Acceptance tetap membutuhkan trusted independent
 evidence verifier; tidak ada self-approval. Status Fase 2/5 IN PROGRESS; semua
 validasi NOT RUN.
+
+
+FASE 1 — DIAGNOSTIK RUNTIME LOKAL
+---------------------------------
+Provider inference lokal kini tidak membaca atau mengembalikan body error HTTP
+yang berpotensi mengandung prompt/konteks privat; hanya status code aman yang
+ditampilkan. Fungsi status konfigurasi tidak melakukan probe jaringan dan tidak
+membocorkan endpoint. Perintah terminal /status menampilkan apakah konfigurasi
+loopback valid, tanpa menyamakan konfigurasi dengan proses model yang benar-benar
+sehat. Tidak ada test atau network probe yang dilakukan.
