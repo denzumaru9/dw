@@ -405,3 +405,14 @@
 - Important remaining work: verify the latest PR-head CI; inspect and fix any compile/runtime issues; update Worker readiness to require migration 0002 (implemented in code); deploy/migrate only after all validation is green and only within the approved DW Worker/D1 resources; create owner enrollment locally and have the owner configure GitHub Actions secrets without exposing the raw token in chat.
 - No merge, deployment, remote D1 migration, owner enrollment, secret creation, or production message writes have occurred in this session. No ENCEP resource was accessed or changed. Billing Read remains unavailable; do not claim account-wide zero-cost status, and do not use paid resources.
 - The scheduled runner provides best-effort delivery about every five minutes, not instant or guaranteed background delivery. Android foreground history polling is every five seconds. No push notification or continuous hosted process is claimed.
+
+## 2026-12-22 — DW Terminal near-real-time transport (in progress)
+
+- Owner approved the near-real-time communication architecture. Work is isolated on branch `feat/dw-terminal-realtime`; no production deployment, D1 migration, secret creation, paid resource, merge, or DW self-modification by the DW runtime has occurred.
+- Added a SQLite-backed Durable Object class for owner-scoped, hibernatable WebSocket sessions. The channel is notification-only and carries message-history cursor hints; message bodies remain in the existing encrypted D1 mailbox.
+- Added an authenticated `GET /v1/terminal/stream` route. The Worker authenticates the existing installation HMAC contract and strips bearer/HMAC credentials before handing the WebSocket request to the Durable Object.
+- Added best-effort `workflow_dispatch` from the Worker after a new owner message is durably inserted. The dispatch uses optional Worker secret `DW_TERMINAL_GITHUB_TOKEN`; if unavailable or rejected, the five-minute scheduled runner remains the fallback.
+- Added owner reply notifications after the runner persists the encrypted reply. Android now opens an HMAC-authenticated WebSocket and fetches message bodies through the existing authenticated HTTP history API; the existing polling loop remains in place as fallback.
+- Added route-boundary tests for stream authentication and method restrictions, plus architecture/activation documentation.
+- Remaining before review: inspect all changed files, correct any compile/runtime defects, complete WebSocket/dispatch regression coverage, and obtain latest-head CI evidence. Android WebSocket reconnection behavior and deployment activation remain to be verified.
+- Activation still requires the owner to configure a repository-scoped GitHub token with Actions: write as Worker secret `DW_TERMINAL_GITHUB_TOKEN`, and separately approve deployment of the new SQLite Durable Object class. No token value is requested in chat. Cloudflare Free quotas apply; no paid usage is authorized.
