@@ -163,14 +163,24 @@ private fun TerminalScreen() {
             singleLine = true
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = {
-                try {
-                    TokenVault.save(context, ownerToken)
-                    status = "Token tersimpan aman di Android Keystore"
-                } catch (error: Exception) {
-                    status = error.message ?: "Token tidak valid"
+            Button(
+                enabled = serverUrl.startsWith("https://") && ownerToken.toByteArray(Charsets.UTF_8).size >= 32,
+                onClick = {
+                    status = "Memeriksa akses ke DW…"
+                    scope.launch {
+                        try {
+                            val inbox = withContext(Dispatchers.IO) {
+                                TerminalApi(serverUrl, ownerToken).inbox(0)
+                            }
+                            TokenVault.save(context, ownerToken)
+                            mergeMessages(inbox)
+                            status = "Login berhasil · token tersimpan aman · ${inbox.size} pesan dimuat"
+                        } catch (error: Exception) {
+                            status = error.message ?: "Login gagal. Periksa URL dan owner token."
+                        }
+                    }
                 }
-            }) { Text("Simpan akses") }
+            ) { Text("Hubungkan & simpan") }
             Button(onClick = {
                 TokenVault.clear(context)
                 ownerToken = ""
