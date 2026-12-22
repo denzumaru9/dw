@@ -445,3 +445,11 @@ Owner-authenticated /status menampilkan jumlah objective, jumlah objective yang
 siap berdasarkan dependency, capability deklaratif, dan ringkasan health handler
 yang terikat. Health ini hanya mengukur binding lokal, bukan proses/provider
 eksternal. Status read-only; belum diuji.
+
+
+FASE 7/8 — DURABLE TOKEN VAULT
+------------------------------
+Android owner token save/clear kini memakai SharedPreferences commit sinkron
+dengan pemeriksaan hasil, bukan apply asinkron. Aplikasi mengetahui apakah
+penyimpanan/clear berhasil sebelum menjadwalkan background worker atau mengklaim
+logout selesai. Token tetap encrypted via Android Keystore. Belum diuji.
