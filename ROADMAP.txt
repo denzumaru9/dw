@@ -486,3 +486,10 @@ Unified Brain knowledge_memory capability menambahkan operasi
 recall_relevant_knowledge, yang terikat ke Runtime lexical ranking. Tetap melalui
 allowlist policy fail-closed, batas risiko, target, dan budget; registry tidak
 membuka model tools atau izin eksekusi. Belum diuji.
+
+
+FASE 7 — DIAGNOSTIK PARTIAL DELIVERY
+------------------------------------
+Status antrean foreground kini menghitung jumlah item yang benar-benar masih
+tersisa setelah sebagian pesan berhasil dikirim, sehingga laporan retry tidak
+menampilkan jumlah awal batch secara keliru. Belum diuji.
