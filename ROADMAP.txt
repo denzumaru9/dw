@@ -453,3 +453,12 @@ Android owner token save/clear kini memakai SharedPreferences commit sinkron
 dengan pemeriksaan hasil, bukan apply asinkron. Aplikasi mengetahui apakah
 penyimpanan/clear berhasil sebelum menjadwalkan background worker atau mengklaim
 logout selesai. Token tetap encrypted via Android Keystore. Belum diuji.
+
+
+FASE 5/1 — RANKED LEXICAL RETRIEVAL
+----------------------------------
+Conversation memakai retrieval lokal dengan ranking lexical: maksimal 12 token
+query, OR matching, skor kemunculan, expiry filter, kategori opsional, dan batas
+20 hasil. Semua input SQL parameterized. Ini bukan vector/semantic retrieval.
+Perintah /recall exact tetap dipertahankan; conversation tidak lagi mensyaratkan
+semua token query cocok dengan satu item. Belum diuji.
