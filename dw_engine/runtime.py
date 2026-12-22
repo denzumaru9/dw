@@ -51,6 +51,9 @@ class Runtime:
         return self.knowledge.remember(content,category=category,provenance=provenance,tags=tags,owner_consented=owner_consented,retention_days=retention_days)
     def recall(self,query:str,*,category:str|None=None,limit:int=10):
         return self.knowledge.search(query,category=category,limit=limit)
+    def recall_relevant(self,query:str,*,category:str|None=None,limit:int=10):
+        """Return bounded lexical relevance-ranked owner-consented knowledge."""
+        return self.knowledge.search_relevant(query,category=category,limit=limit)
     def forget(self,item_id:str):
         """Physically remove an item from the knowledge database and journal metadata only."""
         return self.knowledge.delete(item_id)
