@@ -167,6 +167,42 @@ class KnowledgeStore:
             "content_sha256": row[5], "created_at": row[6], "expires_at": row[7],
         } for row in rows]
 
+    def search_relevant(self, query: str, *, category: str | None = None, limit: int = 10) -> list[dict]:
+        """Bounded lexical relevance ranking; all terms are data, never SQL syntax."""
+        query = self._validate_text(query, "Search query", 2000)
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 20:
+            raise ValueError("Relevance limit must be 1..20.")
+        tokens = list(dict.fromkeys(
+            token for token in re.findall(r"[\\w-]{2,}", query.lower())[:12]
+        ))
+        if not tokens:
+            return []
+        now = time.time()
+        where = ["(expires_at IS NULL OR expires_at > ?)"]
+        params: list[object] = [now]
+        if category is not None:
+            category = self._validate_text(category, "Category", 64)
+            where.append("category = ?")
+            params.append(category)
+        where.append("(" + " OR ".join("instr(lower(content), ?) > 0" for _ in tokens) + ")")
+        params.extend(tokens)
+        score = " + ".join("CASE WHEN instr(lower(content), ?) > 0 THEN 1 ELSE 0 END" for _ in tokens)
+        params.extend(tokens)
+        params.append(limit)
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,("
+                + score + ") AS relevance FROM knowledge_items WHERE "
+                + " AND ".join(where) + " ORDER BY relevance DESC,created_at DESC LIMIT ?",
+                params,
+            ).fetchall()
+        return [{
+            "id": row[0], "category": row[1], "content": row[2],
+            "tags": json.loads(row[3]), "provenance": row[4],
+            "content_sha256": row[5], "created_at": row[6], "expires_at": row[7],
+            "relevance": row[8],
+        } for row in rows]
+
     def delete(self, item_id: str) -> bool:
         try:
             item_id = str(uuid.UUID(item_id))
