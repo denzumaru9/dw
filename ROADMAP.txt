@@ -358,3 +358,17 @@ Ditambahkan antrean pesan offline native Android:
   notifikasi, background lifecycle, dan device acceptance masih tersisa.
 - Detail: docs/adr-android-encrypted-outbox.md. Status Fase 7 tetap IN PROGRESS;
   Android build/test/device acceptance tetap NOT RUN.
+
+
+FASE 7 — BACKGROUND DELIVERY CONTINUATION
+-----------------------------------------
+Antrean offline kini juga memiliki WorkManager worker:
+- Worker hanya berjalan saat jaringan tersedia, memakai exponential backoff,
+  membaca token dari Android Keystore, dan mengirim ulang dengan UUID stabil.
+- Work dijadwalkan setelah login, pemulihan sesi tersimpan, dan enqueue pesan.
+  Foreground polling tetap menjadi jalur cepat; operasi queue diserialisasi
+  lintas instance UI/worker.
+- WorkManager membantu melanjutkan setelah process restart/reboot, tetapi tidak
+  menjamin real-time delivery atau mengatasi force-stop, OEM battery restrictions,
+  invalidasi Keystore, maupun authorization failure permanen.
+- Status Fase 7 tetap IN PROGRESS; build, test, dan device acceptance NOT RUN.
