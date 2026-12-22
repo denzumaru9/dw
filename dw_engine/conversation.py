@@ -17,6 +17,15 @@ class ConversationConfig:
     max_context_chars: int = 12_000
     max_output_chars: int = 4_000
 
+    def __post_init__(self) -> None:
+        for name, value, minimum, maximum in (
+            ("max_history_messages", self.max_history_messages, 1, 100),
+            ("max_context_chars", self.max_context_chars, 1000, 100_000),
+            ("max_output_chars", self.max_output_chars, 100, 4000),
+        ):
+            if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+                raise ValueError(f"{name} must be between {minimum} and {maximum}.")
+
 
 class ConversationUnavailable(RuntimeError):
     """Raised when the explicitly configured zero-cost inference runtime is absent."""
