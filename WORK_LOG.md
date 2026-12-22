@@ -766,3 +766,12 @@ Latest implementation commit at this entry: cf198f7ff1d4968a87d96d1647dfd124b1e9
 - This ensures the app receives a persistence result before scheduling authenticated background outbox work or reporting logout cleanup success. Token bytes remain encrypted with the existing Android Keystore key; no token value is logged or exposed.
 - No build/test/CI/device acceptance was run. Validation remains NOT RUN.
 - Commit: `6f0174643c6e1b5d4fccdbf0db347f3678bcffcc`.
+
+
+### Fase 5/1 — Ranked local knowledge retrieval
+
+- Added a bounded lexical relevance retrieval method using up to 12 normalized query tokens, OR matching, occurrence scoring, expiry filtering, optional category, and a 20-result maximum. SQL inputs remain parameterized; no vector/semantic model is claimed.
+- Exposed it through Runtime and switched the conversation context retrieval to this ranked path so a long natural-language question does not require every token to match the same stored item.
+- Existing exact `/recall` search behavior remains available for deterministic owner queries.
+- No tests/builds/CI/retrieval runtime evaluation were run. Validation remains NOT RUN.
+- Commits: `563bf0b6e6b70ac1839a895d29356b40205b5fd5`, `68b62a7c6c2fe9eefcadd1ae087dfc9cc79da531`, `e2ea1b061ddc8dd095d11fae581cbd8a2faf3779`, `44c0182181c79e03ee0fd744ec25d2542f270d03`.
