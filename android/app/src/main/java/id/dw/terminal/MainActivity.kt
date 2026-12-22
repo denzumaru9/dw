@@ -114,6 +114,7 @@ private fun TerminalScreen() {
         flushingOutbox = true
         try {
             val pending = withContext(Dispatchers.IO) { outbox.pending() }
+            var deliveryFailed = false
             for (item in pending) {
                 try {
                     val accepted = withContext(Dispatchers.IO) {
@@ -122,12 +123,13 @@ private fun TerminalScreen() {
                     withContext(Dispatchers.IO) { outbox.remove(item.id) }
                     mergeMessages(listOf(accepted))
                 } catch (_: Exception) {
+                    deliveryFailed = true
                     status = "Antrean offline · ${pending.size} pesan menunggu pengiriman"
                     break
                 }
             }
-            if (pending.isEmpty() && status.startsWith("Antrean offline")) {
-                status = "Terhubung · antrean offline kosong"
+            if (!deliveryFailed && pending.isNotEmpty()) {
+                status = "Pesan terkirim · antrean offline kosong"
             }
         } finally {
             flushingOutbox = false
