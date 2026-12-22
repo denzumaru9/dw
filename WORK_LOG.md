@@ -692,3 +692,12 @@ Latest implementation commit at this entry: cf198f7ff1d4968a87d96d1647dfd124b1e9
 - Updated the Android outbox ADR with WorkManager lifecycle and limitations. No build or test has been run.
 - No tests/builds/CI/device acceptance, production changes, deployments, secrets, merge, paid resources, or ENCEP resource changes. Validation remains NOT RUN.
 - Additional commits: `50a383959349daccd1df14ae2564c7aeb28af0fd`, `042d25656389c76218984403ade5e2bf1da31a3c`, `9510f57b5cf22acc49386494663d1801d1077949`, `035afb8cdc9695c688976cbfea46646c6a776833`, `73905ed4ee8b54ae22335be329ebb4a032378cfd`, `c69bdcba7de798be321be6edf2bd6db8926ab42c`.
+
+
+### Fase 7 — Permission-gated reply notifications
+
+- Added Android 13+ `POST_NOTIFICATIONS` permission declaration and requests it after owner authentication. Earlier supported Android versions use the notification channel without a runtime permission prompt.
+- New DW replies discovered through the existing authenticated inbox polling path trigger a generic local notification; notification text does not expose message contents. Existing WebSocket notifications still only trigger inbox refresh, which remains the source of message data.
+- Added a notification channel and activity pending intent. Notification behavior is permission-gated and remains subject to Android/OEM restrictions.
+- No build/test/CI/device acceptance or deployment was run. Validation remains NOT RUN.
+- Relevant commits: `18170daa67b811f43cd3ca6e2a83bb9dd1876f7b`, `0b82479ffcf6f0f75cb5ffe641f758f1aea61723`, `884a1cbc35a4c504cf3b09a1cf6e79b631863a18`, `9f3dbfd20add27f7d05fc29734335789d6d7c98b`.
