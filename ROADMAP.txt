@@ -462,3 +462,12 @@ query, OR matching, skor kemunculan, expiry filter, kategori opsional, dan batas
 20 hasil. Semua input SQL parameterized. Ini bukan vector/semantic retrieval.
 Perintah /recall exact tetap dipertahankan; conversation tidak lagi mensyaratkan
 semua token query cocok dengan satu item. Belum diuji.
+
+
+FASE 1/5 — CONTEXT BUDGET DAN RESILIENCE
+----------------------------------------
+Batas 12.000 karakter kini berlaku pada gabungan history retrieval, knowledge,
+dan pesan owner dengan margin prompt; bukan history saja. Config history/context/
+output divalidasi pada konstruksi. Jika SQLite knowledge sedang unavailable,
+conversation tetap dapat lanjut tanpa memory context dan tanpa remote fallback.
+Belum diuji.
