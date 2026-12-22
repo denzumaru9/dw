@@ -357,7 +357,7 @@ class TerminalResponder:
         knowledge = []
         try:
             knowledge = self.runtime.recall_relevant(text, limit=3)
-        except (ValueError, PermissionError, OSError, RuntimeError):
+        except (ValueError, PermissionError, OSError, RuntimeError, sqlite3.Error):
             knowledge = []
         try:
             return self.conversation.reply(self.mailbox, text, knowledge=knowledge)
