@@ -231,9 +231,17 @@ class KnowledgeStore:
         # This truncates the local WAL; it cannot erase external snapshots or flash remanence.
         with self._connect() as db:
             db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-        self.journal.append("knowledge_item_deleted", {
-            "item_id": item_id, "content_sha256": row[0],
-        })
+        try:
+            self.journal.append("knowledge_item_deleted", {
+                "item_id": item_id, "content_sha256": row[0],
+            })
+        except Exception as exc:
+            # Deletion is already committed; be explicit about partial audit
+            # failure instead of reporting that the item was not deleted.
+            raise KnowledgeError(
+                "Knowledge item was deleted from active storage, but the completion journal write failed; "
+                "the prior delete-request event remains in the audit trail."
+            ) from exc
         return True
 
     def prune_expired(self) -> int:
