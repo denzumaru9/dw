@@ -1,6 +1,7 @@
 import { validateEventEnvelope, canonicalJson, ContractError } from "./contracts";
 import { sha256Hex } from "./auth";
 import { bodySha256, verifyGatewaySignature } from "./signing";
+import type { TerminalHubEvent } from "./terminal-hub";
 
 interface D1Meta { changes: number; last_row_id?: number; }
 export interface D1Result<T = Record<string, unknown>> { success: boolean; results?: T[] | null; meta: D1Meta; }
@@ -17,8 +18,21 @@ export interface D1Database {
 export interface RateLimitBinding {
   limit(input: { key: string; delta?: number }): Promise<{ success: boolean }>;
 }
+interface TerminalHubStub {
+  fetch(request: Request): Promise<Response>;
+  notify(event: TerminalHubEvent): Promise<void>;
+}
+interface TerminalHubBinding {
+  idFromName(name: string): unknown;
+  get(id: unknown): TerminalHubStub;
+}
+interface WaitUntilContext {
+  waitUntil(promise: Promise<unknown>): void;
+}
 export interface Env {
   DB: D1Database;
+  TERMINAL_HUB?: TerminalHubBinding;
+  DW_TERMINAL_GITHUB_TOKEN?: string;
   DW_MEMORY_ENCRYPTION_KEYS?: string;
   DW_MEMORY_ENCRYPTION_ACTIVE_KEY_ID?: string;
   RATE_LIMITER?: RateLimitBinding;
@@ -255,7 +269,7 @@ async function authenticate(request: Request, body: Uint8Array, env: Env, reques
   if (reservation[0]?.results?.length !== 1) throw new ApiError(409, "gateway_nonce_replayed");
   return { installationId, ownerId: installation.owner_id, keyId };
 }
-function route(url: URL, method: string): "upload" | "download" | "state" | "health" | "ready" | "terminal_send" | "terminal_history" | "terminal_claim" | "terminal_reply" | null {
+function route(url: URL, method: string): "upload" | "download" | "state" | "health" | "ready" | "terminal_send" | "terminal_history" | "terminal_claim" | "terminal_reply" | "terminal_stream" | null {
   if (url.pathname === "/v1/health") {
     if (method !== "GET") throw new ApiError(405, "method_not_allowed");
     if (url.search) throw new ApiError(400, "unexpected_query");
@@ -295,6 +309,11 @@ function route(url: URL, method: string): "upload" | "download" | "state" | "hea
     if (method !== "POST") throw new ApiError(405, "method_not_allowed");
     if (url.search) throw new ApiError(400, "unexpected_query");
     return "terminal_claim";
+  }
+  if (url.pathname === "/v1/terminal/stream") {
+    if (method !== "GET") throw new ApiError(405, "method_not_allowed");
+    if (url.search) throw new ApiError(400, "unexpected_query");
+    return "terminal_stream";
   }
   if (url.pathname === "/v1/terminal/runner/reply") {
     if (method !== "POST") throw new ApiError(405, "method_not_allowed");
@@ -579,6 +598,49 @@ async function syncState(identity: Identity, env: Env, requestId: string): Promi
   }, 200, requestId);
 }
 // Terminal messages are encrypted with owner/install/direction/message-bound AES-GCM AAD. The mailbox is independent of memory-event sync.
+async function terminalStream(request: Request, identity: Identity, env: Env): Promise<Response> {
+  if (!env.TERMINAL_HUB) throw new ApiError(503, "terminal_stream_unavailable");
+  const id = env.TERMINAL_HUB.idFromName(identity.ownerId);
+  const stub = env.TERMINAL_HUB.get(id);
+  return stub.fetch(new Request("https://dw-terminal-hub/connect", {
+    headers: { Upgrade: "websocket" },
+  }));
+}
+
+function notifyTerminal(
+  env: Env,
+  ownerId: string,
+  event: TerminalHubEvent,
+  executionCtx?: WaitUntilContext,
+): void {
+  if (!env.TERMINAL_HUB) return;
+  const id = env.TERMINAL_HUB.idFromName(ownerId);
+  const delivery = env.TERMINAL_HUB.get(id).notify(event).catch(() => undefined);
+  if (executionCtx) executionCtx.waitUntil(delivery);
+  else void delivery;
+}
+
+function triggerTerminalRunner(env: Env, executionCtx?: WaitUntilContext): void {
+  const token = env.DW_TERMINAL_GITHUB_TOKEN;
+  if (!token) return; // The five-minute schedule remains the recovery path.
+  const dispatch = fetch(
+    "https://api.github.com/repos/denzumaru9/dw/actions/workflows/dw-terminal-runner.yml/dispatches",
+    {
+      method: "POST",
+      headers: {
+        Accept: "application/vnd.github+json",
+        Authorization: "Bearer " + token,
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ ref: "main" }),
+    },
+  ).then(async (result) => {
+    if (!result.ok) throw new Error("Terminal runner dispatch failed.");
+  }).catch(() => undefined);
+  if (executionCtx) executionCtx.waitUntil(dispatch);
+  else void dispatch;
+}
 async function parseTerminalBody(body: Uint8Array): Promise<Record<string, unknown>> {
   if (body.byteLength < 2 || body.byteLength > 8192) throw new ApiError(400, "invalid_terminal_body");
   let value: unknown;
@@ -593,16 +655,17 @@ function terminalText(value: unknown): string {
 function terminalAad(ownerId: string, installationId: string, direction: string, messageId: string): Record<string, unknown> {
   return { owner_id: ownerId, installation_id: installationId, direction, client_message_id: messageId, purpose: "dw-terminal-message-v1" };
 }
-async function terminalSend(body: Uint8Array, identity: Identity, env: Env, requestId: string): Promise<Response> {
+async function terminalSend(body: Uint8Array, identity: Identity, env: Env, requestId: string, executionCtx?: WaitUntilContext): Promise<Response> {
   const data = await parseTerminalBody(body);
   const messageId = data.message_id;
   if (typeof messageId !== "string" || !/^[A-Za-z0-9._:-]{1,80}$/.test(messageId)) throw new ApiError(400, "invalid_message_id");
   const text = terminalText(data.text);
   const aad = terminalAad(identity.ownerId, identity.installationId, "owner_to_dw", messageId);
   const encrypted = await encryptPayload({ text }, aad, await resolveKeyring(env));
-  await env.DB.prepare(
+  const inserted = await env.DB.prepare(
     "INSERT OR IGNORE INTO dw_terminal_messages (owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,status) VALUES (?,?,'owner_to_dw',?,?,?,?,?,'pending')"
   ).bind(identity.ownerId, identity.installationId, messageId, encrypted.ciphertext, encrypted.nonce, encrypted.keyId, encrypted.payloadDigest).run();
+  if (inserted.meta.changes > 0) triggerTerminalRunner(env, executionCtx);
   const row = await env.DB.prepare(
     "SELECT id,owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND installation_id=? AND direction='owner_to_dw' AND client_message_id=?"
   ).bind(identity.ownerId, identity.installationId, messageId).first<TerminalMessageRow>();
@@ -646,7 +709,7 @@ async function terminalClaim(body: Uint8Array, identity: Identity, env: Env, req
   }));
   return response({ messages }, 200, requestId);
 }
-async function terminalReply(body: Uint8Array, identity: Identity, env: Env, requestId: string): Promise<Response> {
+async function terminalReply(body: Uint8Array, identity: Identity, env: Env, requestId: string, executionCtx?: WaitUntilContext): Promise<Response> {
   const data = await parseTerminalBody(body);
   const messageId = data.message_id;
   if (typeof messageId !== "number" || !Number.isSafeInteger(messageId) || messageId < 1) throw new ApiError(400, "invalid_message_id");
@@ -676,9 +739,10 @@ async function terminalReply(body: Uint8Array, identity: Identity, env: Env, req
   const decrypted = await decryptPayload(reply.body_ciphertext, reply.body_nonce, reply.encryption_key_id,
     terminalAad(identity.ownerId, identity.installationId, "dw_to_owner", replyId), reply.body_digest, await resolveKeyring(env));
   if (decrypted.text !== text) throw new ApiError(409, "reply_conflict");
+  notifyTerminal(env, identity.ownerId, { type: "reply_available", cursor: reply.id }, executionCtx);
   return response({ message: { id: reply.id, direction: reply.direction, client_message_id: reply.client_message_id, text, created_at: reply.created_at, status: reply.status } }, 201, requestId);
 }
-export async function handleMemoryRequest(request: Request, env: Env): Promise<Response> {
+export async function handleMemoryRequest(request: Request, env: Env, executionCtx?: WaitUntilContext): Promise<Response> {
   const requestId = crypto.randomUUID();
   const url = new URL(request.url);
   let routeName: ReturnType<typeof route>;
@@ -740,7 +804,7 @@ export async function handleMemoryRequest(request: Request, env: Env): Promise<R
   try { body = await readBody(request); }
   catch (e) { return error(e instanceof ApiError ? e.status : 400, e instanceof ApiError ? e.code : "invalid_request", requestId); }
   if (routeName !== "upload" && routeName !== "terminal_send" && routeName !== "terminal_claim" && routeName !== "terminal_reply" && body.byteLength > 0) return error(400, "unexpected_request_body", requestId);
-  if ((routeName === "upload" || routeName.startsWith("terminal_")) && request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+  if ((routeName === "upload" || routeName === "terminal_send" || routeName === "terminal_claim" || routeName === "terminal_reply") && request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     return error(415, "invalid_content_type", requestId);
   }
   let identity: Identity;
@@ -753,10 +817,11 @@ export async function handleMemoryRequest(request: Request, env: Env): Promise<R
   } catch { return error(503, "rate_limiter_unavailable", requestId); }
   try {
     if (routeName === "upload") return await upload(request, body, identity, env, requestId);
-    if (routeName === "terminal_send") return await terminalSend(body, identity, env, requestId);
+    if (routeName === "terminal_send") return await terminalSend(body, identity, env, requestId, executionCtx);
     if (routeName === "terminal_history") return await terminalHistory(url, identity, env, requestId);
     if (routeName === "terminal_claim") return await terminalClaim(body, identity, env, requestId);
-    if (routeName === "terminal_reply") return await terminalReply(body, identity, env, requestId);
+    if (routeName === "terminal_reply") return await terminalReply(body, identity, env, requestId, executionCtx);
+    if (routeName === "terminal_stream") return await terminalStream(request, identity, env);
     if (routeName === "download") return await download(url, identity, env, requestId);
     return await syncState(identity, env, requestId);
   } catch (e) {
@@ -765,8 +830,8 @@ export async function handleMemoryRequest(request: Request, env: Env): Promise<R
   }
 }
 const worker = {
-  fetch(request: Request, env: Env): Promise<Response> {
-    return handleMemoryRequest(request, env);
+  fetch(request: Request, env: Env, executionCtx: WaitUntilContext): Promise<Response> {
+    return handleMemoryRequest(request, env, executionCtx);
   },
 };
 export default worker;
