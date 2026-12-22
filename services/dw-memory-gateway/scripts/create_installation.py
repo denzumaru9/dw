@@ -34,6 +34,7 @@ def main() -> int:
     parser.add_argument("--owner-id", required=True, help="Stable owner identifier already assigned to this DW owner.")
     parser.add_argument("--installation-id", help="Optional installation identifier; generated if omitted.")
     parser.add_argument("--output-dir", type=Path, default=Path(".dw/enrollments"))
+    parser.add_argument("--replace-existing", action="store_true", help="Rotate the token hash for an existing installation instead of inserting a new row.")
     args = parser.parse_args()
 
     owner_id = args.owner_id
