@@ -82,12 +82,8 @@ private fun showDwReplyNotification(context: android.content.Context, messageId:
         context, 0, intent,
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
-    val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        android.app.Notification.Builder(context, DW_REPLY_CHANNEL)
-    } else {
-        @Suppress("DEPRECATION")
-        android.app.Notification.Builder(context)
-    }.setSmallIcon(android.R.drawable.stat_notify_chat)
+    val notification = android.app.Notification.Builder(context, DW_REPLY_CHANNEL)
+        .setSmallIcon(android.R.drawable.stat_notify_chat)
         .setContentTitle("DW Terminal")
         .setContentText("DW mengirim balasan baru.")
         .setContentIntent(pendingIntent)
