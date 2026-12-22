@@ -96,34 +96,31 @@ internal class TerminalOutbox(context: Context) {
         check(saved) { "Antrean offline gagal disimpan secara persisten." }
     }
 
-    @Synchronized
-    fun enqueue(text: String): PendingTerminalMessage {
+    fun enqueue(text: String): PendingTerminalMessage = synchronized(LOCK) {
         require(text.isNotBlank() && text.length <= MAX_MESSAGE_CHARS)
         val items = read()
         require(items.size < MAX_ITEMS) { "Antrean offline penuh; kirim pesan tertunda sebelum menambah pesan." }
         val item = PendingTerminalMessage(UUID.randomUUID().toString(), text, System.currentTimeMillis())
         items.add(item)
         write(items)
-        return item
+        item
     }
 
-    @Synchronized
-    fun pending(): List<PendingTerminalMessage> = read().toList()
+    fun pending(): List<PendingTerminalMessage> = synchronized(LOCK) { read().toList() }
 
-    @Synchronized
-    fun remove(id: String) {
+    fun remove(id: String) = synchronized(LOCK) {
         val items = read()
         if (items.removeAll { it.id == id }) write(items)
     }
 
-    @Synchronized
-    fun clear() {
+    fun clear() = synchronized(LOCK) {
         check(preferences.edit().remove(OUTBOX_KEY).commit()) {
             "Antrean offline gagal dibersihkan."
         }
     }
 
     private companion object {
+        val LOCK = Any()
         const val KEY_ALIAS = "dw_terminal_outbox_aes_v1"
         const val OUTBOX_KEY = "encrypted_pending_messages"
         const val IV_BYTES = 12
