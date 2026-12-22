@@ -775,3 +775,12 @@ Latest implementation commit at this entry: cf198f7ff1d4968a87d96d1647dfd124b1e9
 - Existing exact `/recall` search behavior remains available for deterministic owner queries.
 - No tests/builds/CI/retrieval runtime evaluation were run. Validation remains NOT RUN.
 - Commits: `563bf0b6e6b70ac1839a895d29356b40205b5fd5`, `68b62a7c6c2fe9eefcadd1ae087dfc9cc79da531`, `e2ea1b061ddc8dd095d11fae581cbd8a2faf3779`, `44c0182181c79e03ee0fd744ec25d2542f270d03`.
+
+
+### Fase 1/5 — Context budget and retrieval resilience
+
+- Conversation context now applies the 12,000-character limit to the combined retrieved history, knowledge snippets, and current owner message (with a reserved prompt margin), rather than truncating only history and then appending unbounded additional context.
+- Conversation configuration limits are validated at construction to prevent invalid/negative or excessive context/history/output settings.
+- Local knowledge retrieval now degrades to no-memory context when its SQLite store is temporarily unavailable, rather than aborting the whole conversation. It still does not use any remote fallback.
+- No tests/builds/CI/runtime inference or device acceptance were run. Validation remains NOT RUN.
+- Commits: `946bb416b8c84ffa446c1b37bf5ba186bf6f7a8b`, `13aa8f6ccca2915fe8a7d602c4d3b2a4d2e6c08d`, `80867c2b01fe5cb852c49d4e06a542977d345955`.
