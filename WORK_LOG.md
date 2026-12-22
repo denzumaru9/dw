@@ -483,3 +483,11 @@
 - Android login screen now pre-fills the dedicated DW Worker HTTPS origin and labels the credential as an Owner enrollment token, explicitly distinguishing it from a GitHub PAT. The token remains password-masked and is saved only through the existing Android Keystore-backed vault.
 - Added `docs/DW_TERMINAL_OWNER_LOGIN.md` describing safe owner-token recovery: generate a replacement token/hash in a trusted local terminal, update only the existing `dw-owner` D1 token hash, set the three runner GitHub Actions secrets, then enter the same raw owner token in Android. It warns not to paste secrets in chat or repository content and requires exactly one D1 row to be updated.
 - This change does not reveal or recover the existing raw token, does not write production D1, alter GitHub secrets, deploy Worker/DO, or claim end-to-end login. Owner must perform the secure token reset/configuration steps. CI and a fresh Android APK artifact remain pending.
+
+
+### Owner login verification follow-up — 2026-12-22
+
+- Corrected the Android access action: it now performs an authenticated inbox request before saving the owner token to Android Keystore. A failed authentication is displayed as a login failure and the token is not persisted.
+- Renamed the action to “Hubungkan & simpan” and updated owner setup documentation to explain the verification-first behavior.
+- Changes are in PR #25; latest branch head: 12a800ed453f5de783b147f44db45b49480d474a.
+- CI for this latest head has not yet been observed. No D1 writes, GitHub secret changes, Worker/DO deployment, merge, or paid resources were performed.
