@@ -3,6 +3,11 @@ import { DurableObject } from "cloudflare:workers";
 export interface TerminalHubEvent {
   type: "message_available" | "reply_available";
   cursor: number;
+  dispatchRunner?: boolean;
+}
+
+interface TerminalHubEnv {
+  DW_TERMINAL_GITHUB_TOKEN?: string;
 }
 
 /**
@@ -10,7 +15,7 @@ export interface TerminalHubEvent {
  * clients receive only a cursor hint and fetch authenticated, encrypted-history
  * records through the existing HTTP API.
  */
-export class TerminalHub extends DurableObject {
+export class TerminalHub extends DurableObject<TerminalHubEnv> {
   async fetch(request: Request): Promise<Response> {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return new Response("WebSocket upgrade required.", { status: 426 });
@@ -36,7 +41,8 @@ export class TerminalHub extends DurableObject {
       throw new Error("Invalid terminal notification.");
     }
 
-    const payload = JSON.stringify(event);
+    const { dispatchRunner = false, ...notification } = event;
+    const payload = JSON.stringify(notification);
     for (const socket of this.ctx.getWebSockets()) {
       try {
         socket.send(payload);
@@ -47,6 +53,38 @@ export class TerminalHub extends DurableObject {
           // A concurrently closed socket needs no further action.
         }
       }
+    }
+    if (dispatchRunner) await this.dispatchRunner();
+  }
+
+  private async dispatchRunner(): Promise<void> {
+    const token = this.env.DW_TERMINAL_GITHUB_TOKEN;
+    if (!token) return; // Scheduled processing remains the recovery path.
+
+    const now = Date.now();
+    const lastDispatch = await this.ctx.storage.get<number>("runner-dispatch-at");
+    if (typeof lastDispatch === "number" && now - lastDispatch < 10_000) return;
+
+    await this.ctx.storage.put("runner-dispatch-at", now);
+    try {
+      const result = await fetch(
+        "https://api.github.com/repos/denzumaru9/dw/actions/workflows/dw-terminal-runner.yml/dispatches",
+        {
+          method: "POST",
+          headers: {
+            Accept: "application/vnd.github+json",
+            Authorization: "Bearer " + token,
+            "X-GitHub-Api-Version": "2022-11-28",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ ref: "main" }),
+        },
+      );
+      if (!result.ok) {
+        await this.ctx.storage.put("runner-dispatch-at", now - 10_000);
+      }
+    } catch {
+      await this.ctx.storage.put("runner-dispatch-at", now - 10_000);
     }
   }
 
