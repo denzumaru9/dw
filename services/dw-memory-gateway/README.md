@@ -91,11 +91,16 @@ All four routes use the existing installation HMAC contract (Bearer installation
 
 The `DW Terminal Runner` GitHub Actions workflow polls every five minutes and can also be started manually. It is a short-lived, bounded job, not a persistent server. It processes only `/help`, `/status`, `/memory verify`, and `/brain cycle`; arbitrary owner text is acknowledged and never executed as shell or used to modify the DW repository. The runner has read-only repository permissions and does not persist runner-local SQLite memory between runs.
 
-### Owner enrollment (after the Worker schema migration is deployed)
+### Owner enrollment
 
-1. Generate a one-time installation locally: `python services/dw-memory-gateway/scripts/create_installation.py --owner-id dw-owner --installation-id dw-owner`. Keep the generated `.token`, `.env`, and `.sql` files private; they are mode 0600 and must never be committed or pasted into chat.
-2. Apply the generated SQL seed to the dedicated `dw-memory-db` D1 database. The SQL contains only the token SHA-256 digest, not the raw token.
-3. Add these repository Actions secrets: `DW_TERMINAL_GATEWAY_URL` (the exact HTTPS workers.dev origin), `DW_TERMINAL_INSTALLATION_ID` (`dw-owner`), and `DW_TERMINAL_INSTALLATION_TOKEN` (the raw token from the private local file).
-4. Enter the same HTTPS origin and raw token in the Android app. The app signs requests locally; the raw token is protected by Android Keystore.
+The owner setup is automated as one local command from the root of `denzumaru9/dw`:
 
-The five-minute schedule is a free, bounded polling compromise: delivery is not instant and GitHub Actions scheduling can be delayed. Android foreground polling checks the mailbox every five seconds. Background push delivery is not provided. Do not add paid services or expose secrets to obtain lower latency.
+```bash
+bash scripts/setup-dw-terminal-owner.sh
+```
+
+The script verifies the exact existing `dw-owner` row in the dedicated DW D1 database, generates a replacement token locally, updates and verifies only that row's token hash, and sets the three existing GitHub Actions secrets through the authenticated GitHub CLI. It never displays existing secrets and never places the raw token in SQL or Git. Temporary credential files are mode 0600 under ignored `.dw/enrollments/` and are removed after success; on failure they are retained privately for recovery.
+
+After the script prints the new token, paste it once into the Android app and tap the icon-only connect control. The app saves it in Android Keystore only after successful authentication and automatically reconnects on later launches. No manual SQL editing or GitHub Secrets page changes are needed.
+
+Prerequisites: Python 3, authenticated GitHub CLI with Actions-secret write access to `denzumaru9/dw`, and authenticated Cloudflare `cf` CLI access to the dedicated DW D1 database. The script refuses to continue if the repository or exact owner row is not found. It does not deploy the Worker, migrate Durable Objects, touch ENCEP resources, or use paid services.
