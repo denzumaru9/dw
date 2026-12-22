@@ -423,3 +423,12 @@
 - Runner dispatch now goes through the owner-scoped Durable Object and is debounced to one dispatch attempt per owner per ten seconds. Failed dispatches release the cooldown; missing token or unavailable Durable Object leaves the scheduled runner as fallback.
 - The dispatch token is consumed only by the Durable Object runtime and is never sent to Android or included in WebSocket messages.
 - Current PR: #23, draft, branch `feat/dw-terminal-realtime`. CI was queued for the preceding head; the latest commits require fresh latest-head results. No test/build pass is claimed yet.
+
+## 2026-12-22 — Runner 403 diagnosis and isolation hardening
+
+- Inspected failed manual runner execution 50954288650 on commit 28c24c5: checkout and Python setup succeeded; failure occurred on the first authenticated POST to `/v1/terminal/runner/claim`.
+- The runner previously discarded the gateway response body, preventing distinction between Worker authorization errors and an upstream edge denial. Updated diagnostics to expose only a bounded stable error code and request ID; response bodies and credentials are never printed.
+- Read-only D1 inspection confirmed the `dw-owner` installation row is active and has a 64-character SHA-256 token hash. This does not prove that the GitHub Actions installation token matches the stored hash.
+- Main Worker source maps HTTP 403 on this claim path to `installation_revoked`; a token-hash mismatch maps to HTTP 401. The next runner attempt will capture the safe error code to resolve the remaining discrepancy.
+- Found a separate boundary defect: the hosted runner passed the checked-out DW repository as Runtime's repository root, contrary to PROJECT_RULES.md. Changed the runner to use a private ephemeral context directory under RUNNER_TEMP instead, preventing the terminal responder from treating DW's own source tree as its runtime target.
+- These fixes are committed to the existing PR #23 branch only. No deployment, merge, production D1 write, secret read, or paid resource use occurred.
