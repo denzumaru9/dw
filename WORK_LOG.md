@@ -758,3 +758,11 @@ Latest implementation commit at this entry: cf198f7ff1d4968a87d96d1647dfd124b1e9
 - Added no execution side effects: status only reads in-memory Brain state and verified local journal/inference configuration. It reports handler binding health, not external process or hosted service health.
 - No tests/builds/CI, live inference probes, production operations, or device acceptance were run. Validation remains NOT RUN.
 - Commits: `ee7968cc058443edfbbc75758770585bb074f454`, `854f0255828d5522b543a8c6ae8eb1078b7eebe7`.
+
+
+### Fase 7/8 — Durable Android owner-token vault writes
+
+- Changed Android Keystore-backed owner token persistence and clearing from asynchronous SharedPreferences `apply()` to synchronous `commit()` with explicit failure checks.
+- This ensures the app receives a persistence result before scheduling authenticated background outbox work or reporting logout cleanup success. Token bytes remain encrypted with the existing Android Keystore key; no token value is logged or exposed.
+- No build/test/CI/device acceptance was run. Validation remains NOT RUN.
+- Commit: `6f0174643c6e1b5d4fccdbf0db347f3678bcffcc`.
