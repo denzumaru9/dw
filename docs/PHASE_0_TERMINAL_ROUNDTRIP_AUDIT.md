@@ -1,6 +1,6 @@
 # Phase 0 — Terminal Round-trip Audit
 
-**Status:** Phase 0 continuation is **IN PROGRESS**. The current branch has implementation and isolated Codespaces contract/integration evidence. Owner-device acceptance and operational reconnect evidence remain pending.
+**Status:** Phase 0 continuation is **IN PROGRESS**. The current branch has real loopback Codespaces HTTP runtime evidence and isolated D1/Worker contract/integration evidence. Owner-device acceptance remains pending.
 
 ## Intended message path
 
@@ -50,7 +50,7 @@ The hosted runner claimed messages, then requested history using `limit=100`, wh
 
 ## PR #39 correction
 
-Current branch: `phase-0/terminal-history-pagination-contract`. The exact current head and CI evidence are tracked in the PR.
+Current branch: `phase/0-runtime-roundtrip-continuation`. The exact current head and local evidence are recorded below.
 
 - Runner requests pages of 50 and rehydrates up to 500 history rows using the returned cursor.
 - Android history retrieval pages through up to 500 rows, bounded to ten pages.
@@ -77,23 +77,36 @@ Current branch: `phase-0/terminal-history-pagination-contract`. The exact curren
 
 ## GitHub state re-verification — 2026-12-23
 
-- Current branch head at this verification: `6b42ec94d13ecf645fe3675e382103f0b1a9a12c`; comparison against approved base `4903f3a2d0a711790be17420c63b1f46f576b34a` reports 6 commits ahead and 0 behind.
+- A prior GitHub state verification used head `6b42ec94d13ecf645fe3675e382103f0b1a9a12c`; it was not a runtime or test result for the later code/test commit.
 - The exact current head has no GitHub Actions `push` workflow runs. This branch has no pull request, so the pull-request validation workflows have not run on this head.
 - Four unrelated/open PRs remain in the repository (#58–#61). In keeping with the one-active-PR rule and prior instruction not to create another PR before resolving the existing work, no new PR was opened.
 - GitHub Actions API currently reports DW Terminal Runner as `disabled_manually`. Its YAML still contains the five-minute schedule, but the workflow is disabled; it was not enabled or dispatched.
 - The previous local Python/Gateway test counts are reported by the Copilot Codespaces session, not independently reproduced through GitHub Actions on this exact head.
-- The current GitHub checks establish branch/ref and workflow configuration state only. They do not establish that a live Codespaces runtime accepted and completed an HTTP task. That runtime proof remains outstanding.
+- GitHub checks establish branch/ref and workflow configuration state only. The real loopback runtime proof below is a separate Codespaces process/HTTP result.
+
+## Real Codespaces loopback runtime evidence
+
+- Exact code/test commit: `676151cc31de64f85b1805f1ddade2b1aaa78ac2`.
+- Environment: Python `3.14.2`, loopback-only HTTP server started by `python -m dw_engine.terminal serve`, isolated temporary `HOME`, root, and SQLite database.
+- Runtime command: `python -m unittest tests.test_terminal.TerminalHttpRuntimeIntegrationTests.test_codespaces_http_runtime_round_trip_and_reconnect` passed.
+- A separate inline Python HTTP harness invoked the same CLI server and performed real `urllib` requests over loopback.
+- Send request ID prefix `7f6aea82…`, duplicate request ID prefix `3d3cce28…`, and conflict request ID prefix `84ab84a0…`; full UUIDs are intentionally omitted.
+- Source message ID `1`, client message ID `codespaces-evidence-1`, correlation ID `reply:1`, reply ID `4`.
+- HTTP results: send `202`, duplicate send `202`, conflicting same-ID request `400 invalid_request`, history `200`, reconnect history `200`.
+- Source status became `processed`; reply status became `delivered`; duplicate request reused source ID; exactly one reply existed.
+- Reconnect page after source ID returned reply ID `4` and `next_cursor=4`.
+- Runtime unavailable and responder failure tests persist safe type-only diagnostics; timeout tests prove the responder deadline aborts without leaking exception text.
+- This is a local loopback runtime proof, not live production operation, live model inference, or Android device acceptance.
 
 ## Acceptance still required
 
 1. Owner-device acceptance: send one permitted test message and observe the actual reply in Android history with matching source/reply correlation.
-2. Operational evidence for reconnect/history fallback, duplicate retry behavior, and actionable diagnostics beyond automated tests.
-3. Record observations against the exact tested commit.
+2. Live production operation remains outside scope; no deployment or production D1 write is authorized.
 
 No auth/authz, secrets, D1 schema, production configuration, deployment, paid service, or ENCEP changes are included. CI success alone does not establish end-to-end operational readiness. Do not merge until Operationally Ready is independently demonstrated and every readiness gate is fulfilled.
 
 ## Updated execution boundary — 2026-12-23
 
-The current owner-directed order is GitHub/Codespaces runtime proof first and Android/device acceptance last. The device acceptance items listed above remain pending and are deferred to the single consolidated final integration campaign; they are not a reason to ask for interim APK installation or GGUF import now. Phase 0 work before that campaign must use approved non-device evidence and must not dispatch/enable the scheduled Terminal Runner without separate approval. CI evidence remains CI evidence only; it does not prove a live runner, live model inference, or Android round-trip.
+The current owner-directed order is GitHub/Codespaces runtime proof first and Android/device acceptance last. The device acceptance item listed above remains pending and is deferred to the single consolidated final integration campaign; it is not a reason to ask for interim APK installation or GGUF import now. Phase 0 work before that campaign uses approved non-device evidence and must not dispatch/enable the scheduled Terminal Runner without separate approval. CI evidence remains CI evidence only; it does not prove a live runner, live model inference, or Android round-trip.
 
 Runner status verified: read-only GitHub API on 2026-12-23 returned workflow state `disabled_manually`. The YAML retains a five-minute schedule, but the GitHub Actions workflow is disabled. Do not enable or dispatch it without separate owner approval. Scheduled mailbox processing is unavailable while disabled.

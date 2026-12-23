@@ -140,6 +140,13 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual([], execution["accepted_phases"])
         self.assertEqual([], evidence["verified_existing_tasks"])
         self.assertEqual([], evidence["phase_acceptance"])
+        phase_evidence = evidence["phase_evidence"][0]
+        self.assertEqual(0, phase_evidence["phase"])
+        self.assertEqual("IN_PROGRESS", phase_evidence["status"])
+        self.assertEqual(
+            "676151cc31de64f85b1805f1ddade2b1aaa78ac2",
+            phase_evidence["commit_sha"],
+        )
 
     def test_real_repository_phase_zero_status_is_not_marked_complete(self):
         root = Path(__file__).resolve().parents[1]

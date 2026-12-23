@@ -744,6 +744,20 @@
 - Owner acceptance remains gated by the explicit `uji` command. PR #56 remains open and unmerged; no deployment, paid service, production configuration, or security privilege change was performed.
 
 
+## Phase 0 — real Codespaces HTTP runtime round-trip (2026-12-23)
+
+- Exact code/test commit: `676151cc31de64f85b1805f1ddade2b1aaa78ac2`.
+- Started the actual `python -m dw_engine.terminal serve` process on loopback with Python `3.14.2`, an isolated temporary `HOME`, repository root, and SQLite database.
+- Sent real HTTP requests through `urllib`: owner send `202`, duplicate same-ID send `202`, conflicting same-ID content `400 invalid_request`, history `200`, and reconnect history `200`.
+- Actual redacted evidence: send request ID `7f6aea82…`, duplicate request ID `3d3cce28…`, conflict request ID `84ab84a0…`; source message ID `1`; client message ID `codespaces-evidence-1`; correlation ID `reply:1`; reply ID `4`.
+- Source status became `processed`; reply status became `delivered`; duplicate request reused the source ID; exactly one correlated reply existed.
+- Reconnect after source ID returned reply ID `4` with `next_cursor=4`.
+- Added automated runtime tests for real loopback HTTP, request IDs, source/reply correlation, duplicate idempotency, conflicting content, reconnect history, persisted-reply crash recovery, runtime unavailable, responder failure redaction, and timeout behavior.
+- Final validation on exact commit: `python -m unittest discover -s tests -p 'test_*.py'` — 355 tests, OK, 1 skipped; `cd services/dw-memory-gateway && npm test` — 41 tests passed; `npm run typecheck` — passed.
+- No live DW Terminal Runner workflow was dispatched or enabled, no scheduled workflow was triggered, no production/D1 write, secret/auth/privilege change, deployment, merge, paid service, or ENCEP change occurred.
+- This proves local loopback runtime request-response and recovery, not live production operation, model inference, or Android device acceptance.
+
+
 ## Phase 0 — runtime round-trip continuation (2026-12-23)
 
 - Checked out branch `phase/0-runtime-roundtrip-continuation` from the owner-specified main base `4903f3a2d0a711790be17420c63b1f46f576b34a`; verified HEAD at that base before implementation.

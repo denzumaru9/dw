@@ -2,5 +2,66 @@
   "schema": 2,
   "roadmap_status": "approved",
   "verified_existing_tasks": [],
-  "phase_acceptance": []
+  "phase_acceptance": [],
+  "phase_evidence": [
+    {
+      "phase": 0,
+      "status": "IN_PROGRESS",
+      "commit_sha": "676151cc31de64f85b1805f1ddade2b1aaa78ac2",
+      "tested_at": "2026-12-23T11:47:41Z",
+      "environment": {
+        "runtime": "Python 3.14.2",
+        "location": "Codespaces local loopback",
+        "network": "loopback only"
+      },
+      "commands": [
+        "python -m unittest discover -s tests -p 'test_*.py'",
+        "cd services/dw-memory-gateway && npm test",
+        "cd services/dw-memory-gateway && npm run typecheck",
+        "python -m unittest tests.test_terminal.TerminalHttpRuntimeIntegrationTests.test_codespaces_http_runtime_round_trip_and_reconnect",
+        "python - <<'PY' (inline HTTP harness invoking python -m dw_engine.terminal serve)"
+      ],
+      "results": {
+        "python_tests": {
+          "ran": 355,
+          "passed": 354,
+          "skipped": 1
+        },
+        "gateway_tests": {
+          "files": 7,
+          "passed": 41
+        },
+        "gateway_typecheck": "passed"
+      },
+      "runtime_round_trip": {
+        "send_status": 202,
+        "duplicate_send_status": 202,
+        "conflict_status": 400,
+        "conflict_error": "invalid_request",
+        "history_status": 200,
+        "reconnect_status": 200,
+        "request_ids": {
+          "send": "7f6aea82...",
+          "duplicate": "3d3cce28...",
+          "conflict": "84ab84a0..."
+        },
+        "source_id": 1,
+        "client_message_id": "codespaces-evidence-1",
+        "correlation_id": "reply:1",
+        "reply_id": 4,
+        "source_status": "processed",
+        "reply_status": "delivered",
+        "duplicate_reused_source_id": true,
+        "reply_count": 1,
+        "reconnect_reply_id": 4,
+        "reconnect_next_cursor": 4
+      },
+      "limitations": [
+        "No live production operation",
+        "No live model inference",
+        "No Android device acceptance",
+        "No DW Terminal Runner dispatch"
+      ]
+    }
+  ]
 }
