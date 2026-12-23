@@ -271,6 +271,31 @@ private fun LocalConversationDialog(
                         }
                     ) { Text("Kirim") }
                     Button(
+                        enabled = !busy && draft.isNotBlank(),
+                        onClick = {
+                            val current = draft
+                            draft = ""
+                            messages.add(LocalChatMessage(true, current))
+                            busy = true
+                            status = "DW sedang menyusun objek JSON lokal…"
+                            scope.launch {
+                                try {
+                                    val answer = session.replyStructured(engine, current)
+                                    messages.add(LocalChatMessage(false, answer))
+                                    status = "Objek JSON valid dihasilkan secara lokal."
+                                } catch (error: Exception) {
+                                    messages.removeLastOrNull()
+                                    draft = current
+                                    status = error.message ?: "Structured inference gagal."
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
+                    ) { Text("JSON") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
                         enabled = busy,
                         onClick = { engine.cancel() }
                     ) { Text("Batal") }
