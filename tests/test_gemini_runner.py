@@ -25,16 +25,21 @@ class LocalRuntimeWorkflowContractTests(unittest.TestCase):
 
         workflow = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "autonomous-dev.yml").read_text(encoding="utf-8")
         self.assertIn("pull_request:", workflow)
-        self.assertIn("all DW self-modification remain blocked", workflow)
-        self.assertIn("No unpinned model installer", workflow)
+        self.assertIn("DW Engine Validation", workflow)
+        self.assertIn("workflow_dispatch:", workflow)
+        self.assertIn("no schedule or hosted autonomous-generation job", workflow)
+        self.assertIn("Codespaces loopback model", workflow)
+        self.assertNotIn("schedule:", workflow)
         self.assertNotIn("ollama pull", workflow)
 
     def test_hosted_provider_fallback_remains_disabled(self):
         from pathlib import Path
 
         workflow = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "autonomous-dev.yml").read_text(encoding="utf-8")
-        self.assertIn("No unpinned model installer", workflow)
-        self.assertIn("High/critical-risk changes", workflow)
+        self.assertIn("permissions:", workflow)
+        self.assertIn("contents: read", workflow)
+        self.assertIn("no schedule or hosted autonomous-generation job", workflow)
+        self.assertNotIn("autonomous:", workflow)
         self.assertNotIn("GEMINI_API_KEY", workflow)
 
 class StructuredPatchTests(unittest.TestCase):
