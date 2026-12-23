@@ -31,16 +31,17 @@ These rules govern day-to-day engineering work in this repository.
 - Local SQLite memory is persistent and hash-chain verified. Hosted-runner memory is ephemeral; do not claim cross-run hosted continuity without a configured private persistence backend.
 - Never upload local memory, artifacts, or reviewer reports as public workflow artifacts.
 
-## Pull request policy
+## Pull request and phase-by-phase merge policy
 
-1. **Keep one active PR for the same body of work.** Do not create multiple parallel or overlapping PRs for a single project objective or rebuild stream.
-2. **Continue in the existing PR.** Add related implementation, fixes, tests, and documentation to the current PR branch so review and integration stay consolidated.
-3. **Create another PR only when technically necessary.** Examples include a genuinely independent change that must ship separately or a platform constraint that makes consolidation unsafe. Record the reason before opening it.
-4. **A PR may be merged when it is judged successful.** Do not hold a successful PR open merely because unrelated roadmap items or non-blocking follow-up work remain.
-5. **Use evidence for the merge decision.** Check the latest head commit's required CI, relevant tests and validation, mergeability, and changed code for critical defects, security regressions, or destructive behavior. Resolve genuine blockers before merging.
-6. **Merge method.** Prefer squash merge when it preserves a clear, consolidated project history, unless the repository's technical needs call for another method.
-7. **After merge, continue remaining work from the updated main branch.** Reuse the existing PR until it is merged; then open a new PR only for the next distinct work stream, keeping no more than one active project-work PR at a time.
-8. **Do not treat merge permission as permission for unrelated risky actions.** Production deployment, paid services, secret changes, privilege expansion, destructive operations, and history rewrites remain separately controlled.
+1. **One roadmap phase = one PR.** Each phase must have its own branch and PR containing only that phase's implementation, documentation, and relevant regression tests. Do not combine multiple roadmap phases into one PR.
+2. **Sequential phase delivery.** Finish the current phase's implementation and non-executing source review, open its PR, and wait for the owner's merge instruction. Do not begin implementation of the next phase until the current phase PR has been merged and the resulting commit on `main` has been verified.
+3. **At most one active roadmap PR.** Never create overlapping or parallel phase PRs. A new phase PR may be opened only after the previous phase PR is merged.
+4. **PR creation is allowed when the phase implementation is ready for review.** Opening a PR does not itself authorize tests, builds, CI, benchmarks, capability evaluations, device acceptance, deployment, or production changes. Follow the separate roadmap validation gate and current owner instructions.
+5. **Merge requires an explicit owner command.** ChatGPT may merge a PR only when the owner directly instructs it to merge that specific PR (or unambiguously identifies the currently discussed PR). Creating a PR, requesting review, saying the phase is ready, or using the general `p/P` work command is not merge authorization. Never merge automatically.
+6. **Before executing an owner-authorized merge,** inspect the exact PR head SHA, base, changed-file scope, mergeability, required checks and available review evidence; resolve known critical defects and security regressions. If the owner explicitly orders a merge despite a non-critical pending check, clearly disclose the risk before proceeding; never bypass repository protections.
+7. **After an authorized merge,** verify the merge commit is on `main`, update the work log and roadmap, then start the next phase from the updated `main`.
+8. **Merge method.** Prefer squash merge unless the phase's technical history requires another method or the owner specifies one.
+9. **Merge authorization is narrowly scoped.** It does not authorize deployment, production writes, D1/DO changes, secret changes, privilege expansion, paid services, destructive operations, or history rewrites. Those still require their own explicit approval.
 
 ## Work tracking
 
