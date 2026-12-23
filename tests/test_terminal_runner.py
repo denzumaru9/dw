@@ -116,6 +116,8 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
                 responder.return_value.handle.return_value = "hello back"
                 self.assertEqual(0, terminal_runner.main())
 
+        claim_call = next(call for call in calls if call[1] == "/v1/terminal/runner/claim")
+        self.assertEqual({"limit": 1}, claim_call[2])
         history_calls = [call for call in calls if call[1].startswith("/v1/terminal/history?")]
         self.assertEqual(
             ["/v1/terminal/history?after=0&limit=50",
