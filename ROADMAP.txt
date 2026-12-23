@@ -20,12 +20,15 @@ ATURAN GLOBAL
 1. Semua fase dikerjakan melalui engineering eksternal yang diotorisasi pemilik.
    Worker DW dilarang mengubah, memperbaiki, menulis, atau menyetujui kode DW
    sendiri, termasuk proteksi, workflow, identitas, dan skrip.
-2. Satu fase roadmap = satu PR tersendiri. Kerjakan fase secara berurutan; PR
-   fase berjalan harus di-merge sebelum implementasi fase berikutnya dimulai.
-   Maksimal satu PR fase aktif; jangan gabungkan beberapa fase dalam satu PR.
-3. Merge hanya boleh dilakukan setelah perintah eksplisit pemilik untuk PR yang
-   dimaksud. Pembuatan PR, status siap review, atau perintah P/P bukan izin merge.
-   Setelah merge, verifikasi commit pada main sebelum mulai fase berikutnya.
+2. Satu fase roadmap = satu PR tersendiri. Kerjakan fase secara berurutan;
+   selesaikan dan verifikasi PR fase aktif sebelum memulai fase berikutnya.
+   Maksimal satu PR aktif; jangan menumpuk atau menggabungkan beberapa fase.
+3. PR boleh di-merge setelah gerbang fase PR terpenuhi: implementasi selesai,
+   tes/regresi lulus, dependensi aman, dan tidak ada blocker kritis. Independent
+   review bukan gerbang wajib. Setelah merge, verifikasi commit pada main.
+   Operationally Ready tetap gerbang terpisah sebelum DW dinyatakan siap
+   operasional atau digunakan mandiri. P/P mengizinkan pengerjaan, bukan
+   deployment, perubahan produksi, atau tindakan lain yang memerlukan izin khusus.
 4. Tidak ada deployment, perubahan produksi, perubahan secret, perluasan
    privilege, operasi destruktif, atau layanan berbayar tanpa izin khusus.
 5. Anggaran Rp0/USD0. Jangan aktifkan trial, paid tier, auto-upgrade, atau
@@ -76,7 +79,7 @@ Validasi: regression rutin; capability assessment menunggu "uji".
 Acceptance: multi-turn conversation berjalan dengan konteks konsisten dan tanpa
 jalur berbayar tersembunyi.
 Risiko: biaya, RAM/CPU, supply-chain, model tidak memadai.
-Status: IN PROGRESS — local conversation engine dan loopback-only adapter tersedia; context budget total telah diperbaiki; konfigurasi output token divalidasi; tersedia perintah status/probe lokal yang tidak membocorkan endpoint atau respons; SSE streaming dan cancellation tersedia pada Python provider/conversation layer. Model lokal belum dipilih, dipasang, atau dibuktikan berjalan. Loopback Python pada hosted runner bukan akses ke Android localhost. DW Terminal kini memiliki laporan kemampuan perangkat lokal yang hanya menampilkan ABI, Android API, RAM, heap aplikasi, storage aplikasi, core CPU, dan low-memory state; laporan dibuat on-demand dan tidak dikirim/disimpan. Integrasi streaming/cancellation Android↔Gateway↔runner, pemilihan/pemasangan model, model availability pada perangkat, dan acceptance multi-turn tetap belum diverifikasi. Tidak ada hosted/paid fallback.
+Status: IN PROGRESS — local conversation engine dan loopback-only adapter tersedia; context budget total telah diperbaiki; konfigurasi output token divalidasi; tersedia perintah status/probe lokal yang tidak membocorkan endpoint atau respons; SSE streaming dan cancellation tersedia pada Python provider/conversation layer; structured JSON output kini memiliki helper provider dan ConversationEngine yang memvalidasi objek JSON serta menolak output malformed/non-object (PR #51, CI lulus). Model lokal belum dipilih, dipasang, atau dibuktikan berjalan. Loopback Python pada hosted runner bukan akses ke Android localhost. DW Terminal kini memiliki laporan kemampuan perangkat lokal yang hanya menampilkan ABI, Android API, RAM, heap aplikasi, storage aplikasi, core CPU, dan low-memory state; laporan dibuat on-demand dan tidak dikirim/disimpan. Integrasi streaming/cancellation Android↔Gateway↔runner, pemilihan/pemasangan model, model availability pada perangkat, dan acceptance multi-turn tetap belum diverifikasi. Tidak ada hosted/paid fallback.
 
 FASE 2 — UNIFIED BRAIN DAN ORKESTRASI TUJUAN
 --------------------------------------------
