@@ -8,7 +8,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
-from llm_provider import ProviderError, generate_text
+from llm_provider import (
+    InferenceCancelled,
+    ProviderError,
+    generate_text,
+    generate_text_stream,
+)
 
 
 @dataclass(frozen=True)
@@ -34,9 +39,16 @@ class ConversationUnavailable(RuntimeError):
 class ConversationEngine:
     """Build a small, provenance-preserving context and request one text response."""
 
-    def __init__(self, *, config: ConversationConfig | None = None, infer: Callable = generate_text):
+    def __init__(
+        self,
+        *,
+        config: ConversationConfig | None = None,
+        infer: Callable = generate_text,
+        stream_infer: Callable = generate_text_stream,
+    ):
         self.config = config or ConversationConfig()
         self._infer = infer
+        self._stream_infer = stream_infer
 
     def _history(self, mailbox, current_text: str) -> list[dict[str, str]]:
         messages: list[dict[str, str]] = []
@@ -70,7 +82,9 @@ class ConversationEngine:
                 break
         return messages[-self.config.max_history_messages :]
 
-    def reply(self, mailbox, user_text: str, *, knowledge: list[dict] | None = None) -> str:
+    def _build_prompt(self, mailbox, user_text: str, knowledge: list[dict] | None):
+        if not isinstance(user_text, str):
+            raise ValueError("Conversation input must be text.")
         text = user_text.strip()
         if not text:
             raise ValueError("Conversation input cannot be empty.")
@@ -118,6 +132,10 @@ class ConversationEngine:
             f"Riwayat percakapan terbaru:\n{history_text or '(belum ada)'}\n\n"
             f"Pesan pemilik saat ini:\n{text}\n\nBalasan DW:"
         )
+        return text, prompt
+
+    def reply(self, mailbox, user_text: str, *, knowledge: list[dict] | None = None) -> str:
+        _text, prompt = self._build_prompt(mailbox, user_text, knowledge)
         try:
             answer, _provider, _model = self._infer(prompt, json_mode=False)
         except ProviderError as exc:
@@ -128,3 +146,43 @@ class ConversationEngine:
         if not isinstance(answer, str) or not answer.strip():
             raise ConversationUnavailable("Runtime penalaran lokal menghasilkan balasan kosong.")
         return answer.strip()[: self.config.max_output_chars]
+
+    def stream_reply(
+        self,
+        mailbox,
+        user_text: str,
+        *,
+        knowledge: list[dict] | None = None,
+        cancel_event=None,
+    ):
+        """Yield bounded text chunks; an explicit cancellation interrupts local streaming."""
+        _text, prompt = self._build_prompt(mailbox, user_text, knowledge)
+        emitted = 0
+        try:
+            for chunk in self._stream_infer(
+                prompt,
+                cancel_event=cancel_event,
+                max_output_chars=self.config.max_output_chars,
+            ):
+                if not isinstance(chunk, str):
+                    raise ConversationUnavailable("Runtime penalaran lokal menghasilkan potongan balasan yang tidak valid.")
+                if not chunk:
+                    continue
+                remaining = self.config.max_output_chars - emitted
+                if remaining <= 0:
+                    break
+                chunk = chunk[:remaining]
+                emitted += len(chunk)
+                yield chunk
+                if emitted >= self.config.max_output_chars:
+                    break
+        except InferenceCancelled:
+            raise
+        except ProviderError as exc:
+            raise ConversationUnavailable(
+                "Runtime penalaran lokal gagal saat mengalirkan balasan; tidak ada fallback eksternal."
+            ) from exc
+        if emitted == 0:
+            raise ConversationUnavailable("Runtime penalaran lokal tidak menghasilkan potongan balasan.")
+
+
