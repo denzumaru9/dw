@@ -98,6 +98,10 @@ def _request(base_url: str, installation_id: str, token: str, method: str, path:
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
         raise RuntimeError(f"DW gateway request failed ({type(exc).__name__}).") from None
 
+class _ResponderDeadlineExceeded(BaseException):
+    """Uncatchable by ordinary application exception handlers; abort the run."""
+
+
 def _handle_with_timeout(responder: TerminalResponder, message: str, timeout_seconds: int = 45) -> str:
     """Run one response with a hard wall-clock deadline on the hosted Linux runner."""
     if timeout_seconds <= 0:
@@ -107,7 +111,7 @@ def _handle_with_timeout(responder: TerminalResponder, message: str, timeout_sec
     previous_handler = signal.getsignal(signal.SIGALRM)
 
     def expired(_signum, _frame):
-        raise TimeoutError("DW responder exceeded its execution deadline.")
+        raise _ResponderDeadlineExceeded("DW responder exceeded its execution deadline.")
 
     signal.signal(signal.SIGALRM, expired)
     signal.setitimer(signal.ITIMER_REAL, timeout_seconds)
@@ -190,7 +194,7 @@ def main() -> int:
                 reply = _handle_with_timeout(responder, message)
             else:
                 reply = "DW menolak pesan dengan format tidak valid."
-        except TimeoutError:
+        except _ResponderDeadlineExceeded:
             # Abort the whole run without replying; the claim lease allows a later retry.
             raise SystemExit("DW responder exceeded the 45-second deadline; runner stopped safely.") from None
         except Exception as exc:
