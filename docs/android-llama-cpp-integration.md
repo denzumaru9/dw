@@ -9,7 +9,7 @@ Date: 2026-12-23
 - Exposes a Kotlin `LocalInferenceEngine` interface and a JNI-backed `LlamaCppLocalInferenceEngine`.
 - CPU-only baseline, arm64-v8a ABI, Android minSdk 26, bounded context/output, and explicit cancellation between generated tokens.
 - The owner can explicitly import a selected GGUF through Android's document picker; the app copies it into app-private `files/models` without broad storage permission.
-- Import is bounded to 450 MiB and preserves 64 MiB free-space reserve; temporary copy is synced then renamed, and existing models are never overwritten.
+- Import is bounded to 450 MiB and preserves 64 MiB free-space reserve; temporary copy is synced then renamed, existing models are never overwritten, and the GGUF magic header is checked before import/load.
 - Before loading, a conservative preflight checks API 26+, arm64-v8a, Android low-memory state, and available RAM against 2.5× model file size + 256 MiB. This estimate is a guardrail, not a compatibility guarantee.
 - A separate local chat UI provides bounded in-memory multi-turn context and explicit cancellation. It is accessible before Gateway login and does not use network or hosted inference.
 - No model file, model download URL, hosted inference endpoint, or remote fallback is included.
