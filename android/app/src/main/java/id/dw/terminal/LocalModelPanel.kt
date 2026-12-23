@@ -135,7 +135,12 @@ internal fun LocalModelPanel(context: Context) {
                             val candidate = LlamaCppLocalInferenceEngine(context)
                             try {
                                 withContext(Dispatchers.IO) {
-                                    candidate.loadModel(File(modelDirectory, selectedModelName))
+                                    val selectedFile = File(modelDirectory, selectedModelName)
+                                    LocalModelLoadPolicy.validate(
+                                        selectedFile,
+                                        DeviceCapabilities.capture(context)
+                                    )
+                                    candidate.loadModel(selectedFile)
                                 }
                                 engine = candidate
                                 status = "Model dimuat · inferensi berlangsung lokal di perangkat."
