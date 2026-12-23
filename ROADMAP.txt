@@ -54,7 +54,7 @@ Urutan wajib sebelum acceptance Android:
 6. Kerjakan fase sesuai dependensi dan gerbang acceptance individual; target 100/100 berlaku per fase, bukan skor gabungan yang menutupi kekurangan fase.
 7. Pengujian Android/perangkat fisik ditunda sampai rangkaian final integration/acceptance setelah fase-fase terkait siap. Jangan meminta instal APK interim atau impor model selama tahap GitHub-first.
 
-Status fase harus evidence-based. Label historis "Status awal" pada uraian fase bukan bukti status saat ini. Jangan menyimpulkan active_phase dari urutan fase atau PR terbuka. Per 2026-12-23, ROADMAP.txt mendefinisikan Fase 0–9, tetapi `roadmap_execution.json` masih menyatakan `roadmap_status=reset_empty` dan `active_phase=null`; WORK_LOG.md juga memuat catatan historis bahwa roadmap kosong. Ini konflik source-of-truth yang harus direkonsiliasi sebelum DW atau operator menyatakan fase aktif/authorized. Jangan mengubah metadata runtime/otorisasi hanya untuk menyamakan dokumen tanpa audit dan persetujuan yang sesuai.
+Status fase harus evidence-based. Label historis "Status awal" pada uraian fase bukan bukti status saat ini. Jangan menyimpulkan active_phase dari urutan fase atau PR terbuka. Per 2026-12-23, pemilik menyetujui Fase 0 dan metadata eksekusi menetapkan `active_phase=0` serta `authorized_phases=[0]`. `accepted_phases=[]` tetap berlaku karena acceptance evidence Fase 0 belum dinyatakan sebagai penerimaan fase. Catatan historis roadmap kosong tetap dibaca sebagai sejarah, bukan status saat ini.
 
 Runner guard: pemilik meminta DW Terminal Runner tetap nonaktif/tidak dijalankan sementara. Audit read-only 2026-12-23 mendapatkan workflow API state `active` dan YAML masih memuat schedule `*/5 * * * *`. Ini hanya membuktikan workflow terdaftar/enabled dan jadwal masih tertulis; bukan bukti job sedang berjalan. Namun hal tersebut bertentangan dengan instruksi pemilik dan tidak boleh diabaikan. Jangan dispatch atau mengaktifkan workflow. Verifikasi status disabled yang dimaksud sebelum mengandalkan scheduled mailbox execution.
 
@@ -104,7 +104,7 @@ Dependensi: tidak ada.
 Validasi: CI, contract/regression/security tests, serta bukti runtime/request-response di GitHub/Codespaces. Owner-device acceptance ditunda ke final campaign.
 Acceptance tahap ini: runtime dan kontrak komunikasi terbukti melalui bukti non-device yang diizinkan; pesan diproses tepat satu kali dengan korelasi ID dan kegagalan dapat ditindaklanjuti. Reply yang tampil di APK dan round-trip perangkat menjadi acceptance final-only.
 Risiko: perubahan produksi/DO/D1; perlu izin khusus.
-Status awal: IN PROGRESS — login berhasil, balasan belum terbukti.
+Status saat ini: IN PROGRESS — Fase 0 diotorisasi; implementasi dan bukti kontrak/integrasi dilanjutkan, tetapi penerimaan fase belum dinyatakan.
 Implementasi tambahan pada PR fase 0: responder lokal memulihkan balasan yang
 sudah tersimpan sebelum memproses ulang pesan sumber, sehingga crash setelah
 persist reply tidak memicu inference/balasan duplikat. Jalur lokal dan hosted

@@ -130,27 +130,22 @@ class RoadmapDispatcherTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_official_phases("A. GRAFIK ROADMAP RESMI\nFase 0 — Zero\nFase 2 — Gap\nSTATUS ROADMAP")
 
-    def test_real_repository_does_not_inherit_external_completion_evidence(self):
+    def test_real_repository_approves_phase_zero_without_acceptance(self):
         root = Path(__file__).resolve().parents[1]
-        roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
         execution = json.loads((root / "roadmap_execution.json").read_text(encoding="utf-8"))
         evidence = json.loads((root / "roadmap_evidence.json").read_text(encoding="utf-8"))
-        self.assertEqual("reset_empty", execution["roadmap_status"])
+        self.assertEqual("approved", execution["roadmap_status"])
+        self.assertEqual(0, execution["active_phase"])
+        self.assertEqual([0], execution["authorized_phases"])
+        self.assertEqual([], execution["accepted_phases"])
         self.assertEqual([], evidence["verified_existing_tasks"])
-        result = select_next_task(roadmap, execution, {"records": []}, evidence, root)
-        self.assertEqual("roadmap_uninitialized", result["status"])
-        self.assertIsNone(result["phase"])
-        self.assertEqual("", result["task"])
+        self.assertEqual([], evidence["phase_acceptance"])
 
-    def test_real_repository_roadmap_dispatches_its_first_unaccepted_phase(self):
-        from pathlib import Path
+    def test_real_repository_phase_zero_status_is_not_marked_complete(self):
         root = Path(__file__).resolve().parents[1]
         roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
-        execution = json.loads((root / "roadmap_execution.json").read_text(encoding="utf-8"))
-        result = select_next_task(roadmap, execution, {"records": []})
-        self.assertEqual("roadmap_uninitialized", result["status"])
-        self.assertIsNone(result["phase"])
-        self.assertEqual("", result["task"])
+        self.assertIn("Status saat ini: IN PROGRESS", roadmap)
+        self.assertNotIn("Status awal: IN PROGRESS — login berhasil", roadmap)
 
     def test_does_not_skip_blocker_without_explicit_independence(self):
         memory = {

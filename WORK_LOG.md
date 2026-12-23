@@ -742,3 +742,16 @@
 - Final APK artifact: `dw-terminal-debug-apk`, artifact ID `17640572885`, size 15,067,627 bytes, expires 2026-12-30, SHA-256 `39f51253dce8449711fd1137ed87caaf57639d57f86b58a77f2adc12b944e316`. Download from [GitHub Actions run 51282343664](https://github.com/denzumaru9/dw/actions/runs/51282343664).
 - No interim APK was installed. The selected model binary is still absent from the app/device; no inference, memory fit, latency, cancellation-on-device, or offline acceptance is claimed.
 - Owner acceptance remains gated by the explicit `uji` command. PR #56 remains open and unmerged; no deployment, paid service, production configuration, or security privilege change was performed.
+
+
+## Phase 0 — runtime round-trip continuation (2026-12-23)
+
+- Checked out branch `phase/0-runtime-roundtrip-continuation` from the owner-specified main base `4903f3a2d0a711790be17420c63b1f46f576b34a`; verified HEAD at that base before implementation.
+- Added a real reply-conflict regression to the isolated D1/Worker runtime: a conflicting reply cannot mark a freshly claimed source message processed. The source lease remains claimed, and a retry with the persisted reply text recovers it idempotently.
+- Hardened the hosted runner to validate the reply response's source correlation (`reply:<source-id>`), direction, and exact bounded reply text before reporting success.
+- Replaced exception-text diagnostics in `/remember`, `/recall`, and `/forget` with safe exception-type and next-step messages; private paths/provider details are not echoed.
+- Code/test commit: `85162264f3402d89558d0b33cb575d75c99dab3b`.
+- Local Codespaces validation: 19 Python terminal tests passed, 18 Gateway D1/Worker tests passed, and Gateway TypeScript typecheck passed.
+- The isolated D1/Worker test exercises signed request-response, queue claim, reply persistence, history pagination, duplicate idempotency, conflicting-content rejection, and stale-claim recovery. It does not prove live production operation or Android device behavior.
+- Fase 0 remains IN PROGRESS and is not marked accepted. Roadmap execution metadata now records owner-approved Fase 0 as active/authorized with `accepted_phases=[]`; acceptance evidence remains separate from authorization.
+- No DW Terminal Runner workflow was dispatched or enabled, no scheduled workflow was triggered, no production/D1 write, secret/auth/privilege change, deployment, merge, paid service, or ENCEP change occurred.

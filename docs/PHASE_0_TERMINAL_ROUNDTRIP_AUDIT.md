@@ -1,6 +1,6 @@
 # Phase 0 — Terminal Round-trip Audit
 
-**Status:** Source-level correction and regression coverage are implemented on PR #39. CI must be rerun for the latest code changes. Owner-device acceptance and operational reconnect evidence remain pending; Phase 0 is **IN PROGRESS**.
+**Status:** Phase 0 continuation is **IN PROGRESS**. The current branch has implementation and isolated Codespaces contract/integration evidence. Owner-device acceptance and operational reconnect evidence remain pending.
 
 ## Intended message path
 
@@ -67,6 +67,13 @@ Current branch: `phase-0/terminal-history-pagination-contract`. The exact curren
 - Memory Worker: [run 51249343964](https://github.com/denzumaru9/dw/actions/runs/51249343964) — success.
 - Memory Service: [run 51249343989](https://github.com/denzumaru9/dw/actions/runs/51249343989) — success.
 - Standalone Autonomous Engineering: [run 51249344025](https://github.com/denzumaru9/dw/actions/runs/51249344025) — validation success; autonomous job skipped by workflow design.
+
+## Current continuation evidence
+
+- Code/test commit `85162264f3402d89558d0b33cb575d75c99dab3b` hardens reply conflict atomicity, runner reply correlation, and safe terminal diagnostics.
+- Local Codespaces validation: 19 Python terminal tests passed; 18 Gateway D1/Worker tests passed; Gateway TypeScript typecheck passed.
+- The Gateway D1 test executes signed Worker requests against an isolated D1 runtime and proves send, claim, reply, history, duplicate idempotency, conflicting-content rejection, and stale-claim recovery.
+- No live terminal runner workflow was dispatched or enabled, no production/D1 write occurred, no Android device was used, and no deployment or secret change occurred.
 
 ## Acceptance still required
 

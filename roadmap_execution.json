@@ -1,14 +1,17 @@
 {
   "schema": 2,
-  "roadmap_status": "reset_empty",
+  "roadmap_status": "approved",
   "accepted_phases": [],
-  "active_phase": null,
-  "authorized_phases": [],
+  "active_phase": 0,
+  "authorized_phases": [
+    0
+  ],
   "authorization": {
     "granted": true,
-    "scope": "Continue repository-local discovery and audit to design a new standalone DW roadmap from zero.",
+    "granted_on": "2026-12-23",
+    "scope": "Implement and verify the owner-approved Fase 0 GitHub/Codespaces runtime, contracts, queue, responder, correlation, idempotency, and failure diagnostics without Android device acceptance.",
     "merge_permission": "No automatic merge. Merge only after independent review, mandatory exact-head checks, security gates, and mergeability checks.",
-    "acceptance_policy": "No phase exists or is accepted until explicitly defined with measurable acceptance criteria and verified evidence.",
+    "acceptance_policy": "Fase 0 is active and authorized, but it is not accepted until its measured acceptance evidence is verified. No phase is marked accepted from CI or code presence alone.",
     "security_scope_authorized_phases": [],
     "security_scope": "No blanket authorization for critical security changes, secret access or rotation, credential changes, dependency lockfile changes, CI privilege expansion, production deployment, paid services, or external repository access."
   }
