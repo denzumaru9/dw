@@ -205,6 +205,11 @@ class RoadmapDispatcherTests(unittest.TestCase):
         phases = parse_official_phases(roadmap)
         self.assertEqual(list(range(10)), sorted(phases))
         self.assertEqual("BASELINE, INTEGRASI, DAN KOMUNIKASI TERBUKTI", phases[0])
+        work_items = parse_phase_work_items(roadmap)
+        self.assertIn(0, work_items)
+        self.assertGreaterEqual(len(work_items[0]), 3)
+        self.assertTrue(any(item.lower().startswith("ruang lingkup:") for item in work_items[0]))
+        self.assertIn(9, work_items)
 
     def test_explicitly_authorized_phase_zero_selects_its_first_work_item(self):
         root = Path(__file__).resolve().parents[1]
