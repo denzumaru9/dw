@@ -79,4 +79,22 @@ class LocalModelFilePolicyTest {
             root.deleteRecursively()
         }
     }
+
+    @Test
+    fun rejectsSymbolicLinksThatEscapePrivateModelDirectory() {
+        val root = Files.createTempDirectory("dw-model-symlink-root").toFile()
+        val outside = Files.createTempDirectory("dw-model-symlink-outside").toFile()
+        try {
+            val target = File(outside, "external.gguf").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+            val link = File(root, "linked-model.gguf")
+            Files.createSymbolicLink(link.toPath(), target.toPath())
+
+            assertThrows(IllegalArgumentException::class.java) {
+                LocalModelFilePolicy.validate(link, root)
+            }
+        } finally {
+            root.deleteRecursively()
+            outside.deleteRecursively()
+        }
+    }
 }
