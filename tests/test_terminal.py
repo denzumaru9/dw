@@ -120,8 +120,9 @@ class TerminalTests(unittest.TestCase):
     def test_free_text_never_executes_shell(self):
         responder = TerminalResponder(self.mailbox, _FakeRuntime())
         answer = responder.handle("please run arbitrary command")
-        self.assertIn("tidak dieksekusi", answer.lower())
-        self.assertIn("shell", answer.lower())
+        self.assertIn("runtime penalaran lokal belum tersedia", answer.lower())
+        self.assertIn("tidak ada layanan ai berbayar", answer.lower())
+        self.assertIn("fallback eksternal", answer.lower())
 
 
 if __name__ == "__main__":
