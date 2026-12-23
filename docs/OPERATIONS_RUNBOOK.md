@@ -40,3 +40,19 @@
 
 ## Operational readiness
 DW may self-declare Operationally Ready only with evidence for roadmap acceptance, functioning integrated components, required tests/no critical blockers, security/access, backup/recovery, monitoring, protected audit log, stable Android communication, independence from ChatGPT/Codespaces, current docs/runbooks, retrievable evidence/SHAs, Rp0, DW/ENCEP isolation, and honest capability status. Readiness does not authorize deployment.
+
+## GitHub/Codespaces-first verification sequence
+
+This is the current operating order. Do not start with Android/device testing.
+
+1. Read `PROJECT_RULES.md`, `ROADMAP.txt`, `roadmap_execution.json`, and the latest relevant `WORK_LOG.md` entry. If phase definitions and execution metadata conflict, stop phase selection and record the mismatch; do not guess the active phase.
+2. Record repository default branch, exact HEAD SHA, open PRs, changed paths, required checks, and relevant workflow metadata. An open PR is not automatically the active phase.
+3. Inspect workflow enabled/disabled metadata separately from YAML triggers and run history. Do not dispatch or enable DW Terminal Runner while the owner instruction is to keep it disabled. A workflow reported `active` means enabled/registered, not that a job is currently executing.
+4. Start DW only through an already-approved, zero-cost GitHub/Codespaces procedure. Confirm the process is actually running, then exercise a real request/response and verify correlation/persistence. CI green alone is insufficient.
+5. Verify DW reads the roadmap and correctly resolves the authorized objective, dependencies, task status, and evidence. Do not alter execution authorization metadata just to make the status appear consistent.
+6. Verify actual model inference in the available GitHub/Codespaces runtime. Record provider/model identity and actual output. Evaluate reasoning/coding quality, instruction following, consistency, error handling, latency, and resource use. Mark mock/canned/fixture output explicitly; it cannot pass the model-quality gate.
+7. Verify Memory Service and engineering pipeline behavior. Keep local/hosted persistence claims separate and disclose ephemeral storage.
+8. Continue the authorized phase until its acceptance gates are met. Android/device acceptance is deferred to one consolidated final campaign.
+
+## Runner discrepancy recorded 2026-12-23
+The owner says DW Terminal Runner was disabled. The read-only GitHub workflow endpoint returned state `active`, and the workflow YAML still declares a five-minute schedule plus manual dispatch. This is a discrepancy between owner intent and repository workflow metadata, not proof of an executing job. Do not dispatch, enable, or modify the workflow as a workaround. Confirm the intended disabled mechanism before relying on it or claiming it is disabled in GitHub.
