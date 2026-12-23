@@ -695,7 +695,7 @@
 - Added CI toolchain setup so Android tests and debug APK build compile the pinned native library. Actual target-device inference, model fit, offline behavior, and UI streaming remain unverified.
 
 
-## Phase 1 implementation continuation (2026-12-23; final validation pending)
+## Phase 1 implementation continuation (2026-12-23; implementation notes before consolidated validation)
 - Exposed constrained JSON-object generation as a separate action in the standalone local chat UI; the GBNF grammar is derived from the exact pinned llama.cpp source revision. Caller-provided schemas remain unsupported.
 - Added a constrained local structured-output API using the pinned llama.cpp GBNF JSON-object grammar and top-level JSONObject validation; caller-defined JSON schemas are not yet supported.
 - Added a 120-second native generation deadline in addition to token/output bounds; model load and prompt prefill remain non-interruptible and are documented as limitations.
@@ -721,3 +721,14 @@
 - The current container has no DNS/network access to Hugging Face, so the binary could not be downloaded into the workspace in this run. No binary was added to Git, APK, or any app storage. The owner must obtain the exact pinned file, verify the stated SHA-256, and import it through the explicit Android document picker.
 - Based on the existing preflight heuristic, the estimated free-memory requirement is around 1.1 GiB. The previously reported 1.20 GB available RAM gives little headroom; never bypass preflight if current free memory is insufficient.
 - Final Android CI run `51276766980` failed one unit test because the test expected uppercase `.GGUF`, while importer normalizes the extension to lowercase. Corrected the test expectation on this PR branch in commit `7d466f6b48b4ebbfbffa7d4259a92163a06e6f42`; the test and consolidated Android validation must be rerun on the updated head.
+
+ 
+## Phase 1 — consolidated validation result (2026-12-23)
+
+- Final tested PR head: `dfb1c37c0e8c8d3a3f13e0cc65400e2035b0710f`.
+- Android workflow run `51282343664`: all unit tests passed; native llama.cpp Android debug APK build passed; artifact upload passed.
+- Standalone Autonomous Engineering run `51282343674`: success.
+- Memory Service run `51282343644`: success.
+- Final APK artifact: `dw-terminal-debug-apk`, artifact ID `17640572885`, size 15,067,627 bytes, expires 2026-12-30, SHA-256 `39f51253dce8449711fd1137ed87caaf57639d57f86b58a77f2adc12b944e316`. Download from [GitHub Actions run 51282343664](https://github.com/denzumaru9/dw/actions/runs/51282343664).
+- No interim APK was installed. The selected model binary is still absent from the app/device; no inference, memory fit, latency, cancellation-on-device, or offline acceptance is claimed.
+- Owner acceptance remains gated by the explicit `uji` command. PR #56 remains open and unmerged; no deployment, paid service, production configuration, or security privilege change was performed.
