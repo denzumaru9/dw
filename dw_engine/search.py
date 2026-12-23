@@ -14,6 +14,7 @@ SOURCE_SUFFIXES = {
 }
 SENSITIVE_SUFFIXES = {".pem", ".key", ".p12", ".pfx"}
 SENSITIVE_NAMES = {"id_rsa", "id_ed25519", "id_ecdsa", "id_dsa"}
+SENSITIVE_DIRS = {"secret", "secrets", "credential", "credentials", "private_keys", ".ssh"}
 SECRET_PATTERNS = (
     re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}\b"),
@@ -59,8 +60,11 @@ def search_repository(
     prefix = _valid_prefix(path_prefix)
     if prefix is not None:
         prefix_path = root.joinpath(*prefix)
-        if prefix_path.is_symlink():
-            raise ValueError("path_prefix cannot traverse a symbolic link.")
+        cursor = root
+        for part in prefix:
+            cursor = cursor / part
+            if cursor.is_symlink():
+                raise ValueError("path_prefix cannot traverse a symbolic link.")
         try:
             resolved_prefix = prefix_path.resolve(strict=True)
         except OSError as exc:
@@ -93,7 +97,9 @@ def search_repository(
                                            or rel.startswith(PurePosixPath(*prefix).as_posix() + "/")):
                 continue
             low_name = name.lower()
-            if low_name in SENSITIVE_NAMES or low_name == ".env" or low_name.startswith(".env.") or path.suffix.lower() in SENSITIVE_SUFFIXES:
+            relative_parts = {part.lower() for part in path.relative_to(root).parts}
+            if (low_name in SENSITIVE_NAMES or low_name == ".env" or low_name.startswith(".env.")
+                    or path.suffix.lower() in SENSITIVE_SUFFIXES or relative_parts & SENSITIVE_DIRS):
                 continue
             if files_scanned >= max_files:
                 truncated = True
