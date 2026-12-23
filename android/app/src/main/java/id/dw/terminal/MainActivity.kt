@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -295,7 +297,7 @@ private fun TerminalScreen() {
             contentAlignment = Alignment.Center
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -352,6 +354,8 @@ private fun TerminalScreen() {
                 ) {
                     Text("›", fontSize = 30.sp, fontWeight = FontWeight.Bold)
                 }
+                Spacer(Modifier.height(24.dp))
+                LocalModelPanel(context)
             }
         }
     } else {
@@ -403,6 +407,7 @@ private fun TerminalScreen() {
                 }
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MatrixGreen)
+            LocalModelPanel(context)
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)

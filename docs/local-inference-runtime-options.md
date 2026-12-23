@@ -1,6 +1,6 @@
 # Local Inference Runtime Options
 
-Status: architecture evaluation only; no native runtime or model has been selected or installed.  
+Status: llama.cpp Android runtime integration is implemented in code; model selection, installation, and on-device inference remain unverified.  
 Date: 2026-12-23
 
 ## Required constraints
@@ -18,11 +18,11 @@ The Python `llm_provider.py` adapter accepts only an HTTP loopback endpoint. `dw
 
 A loopback address such as `127.0.0.1` always refers to that same host. Therefore, when the Python responder runs on a GitHub-hosted runner, its loopback endpoint is on the hosted runner—not on the owner's Android phone. The hosted runner cannot reach an Android phone's localhost through this setting. The current probe does not prove Android-side model availability.
 
-The current Android app has no native inference dependency or NDK/CMake configuration. It targets Android API 35 with minSdk 26 and uses Kotlin/JVM 17. This means the Python adapter and Android app are not yet one integrated on-device inference runtime.
+The Android app now builds a pinned llama.cpp CPU runtime through NDK/CMake and exposes it behind a Kotlin LocalInferenceEngine/JNI boundary. The Python loopback adapter and Android native runtime remain separate inference paths; the Android/Gateway/runner transport is deferred to final integration.
 
 ## Candidate evaluation
 
-### 1. llama.cpp Android binding — preferred candidate, not yet approved
+### 1. llama.cpp Android binding — owner-approved native runtime
 
 Official Android documentation describes:
 - An Android example under `examples/llama.android`.
@@ -57,8 +57,8 @@ Google describes LiteRT as an on-device Android inference runtime, including GPU
 
 1. A local, read-only device-capability report is implemented in DW Terminal. It displays supported ABIs, Android API level, memory class, available/total memory, app-private available storage, CPU core count, and Android low-memory status. The report is generated on demand, stays on-device, and is not persisted or uploaded. It does not collect serial numbers, account identifiers, or location.
 2. Select a model only after the owner has reviewed the device report and model license/size requirements. No model is selected by this document.
-3. If the device is compatible, integrate a pinned llama.cpp Android binding behind a Kotlin `LocalInferenceEngine` interface. Load a user-selected GGUF file into app-private storage; do not silently download or bundle weights.
-4. Use Kotlin Flow for generated text and coroutine cancellation for the in-app path. The current Python SSE implementation remains a separate local-host adapter; it does not make the Android app stream or cancel yet.
+3. The owner approved a pinned llama.cpp Android CPU integration behind a Kotlin `LocalInferenceEngine` interface. The implementation now imports a user-selected GGUF into app-private storage, validates its signature/path, and requires a separate manual load action; do not silently download or bundle weights.
+4. The current Android JNI path returns a bounded completed response and supports explicit cancellation between generated tokens. Kotlin Flow/token streaming and Android/Gateway/runner transport remain deferred to final integration. The Python SSE implementation remains a separate local-host adapter.
 5. Keep the existing remote Gateway/runner path separate. Do not assume a hosted GitHub runner can call an Android loopback endpoint. Any later remote/local handoff needs an explicit architecture and owner approval.
 
 ## Supply-chain and model gates
@@ -75,13 +75,13 @@ Before adding a native runtime or model:
 
 ## Current decision and limitations
 
-- Preferred candidate for further device-specific evaluation: **llama.cpp Android binding**.
-- Approved native dependency: **none**.
-- Approved model: **none**.
-- Verified Android inference: **no**.
+- Approved native dependency: **llama.cpp** at pinned commit `b580dc116e822c85138c7dfcfc396ec60645cb23`.
+- Android implementation includes private GGUF import, signature/path checks, explicit model load, conservative memory preflight, and a local multi-turn chat panel.
+- Initial model candidate selected for owner-device validation: **Qwen2.5-0.5B-Instruct Q3_K_M GGUF** (TensorBlock revision `dea6c577a1aff1bea433f30987cc7926c07b5ede`; expected SHA-256 recorded in `docs/android-llama-cpp-integration.md`). The binary is not yet imported or loaded; device compatibility is not verified.
+- Verified Android inference on the owner's device: **no**.
 - Verified device performance or memory headroom: **no**.
 - Python loopback probe: verifies only the host where the Python command runs.
-- Android/Gateway/runner streaming transport and user-interface cancellation remain part of final integration, not this runtime evaluation.
+- Android/Gateway/runner token-stream transport and incremental UI rendering remain part of final integration. The standalone local chat UI already supports cancellation but currently receives completed responses.
 - No device benchmark or final owner-authorized `uji` has been performed.
 
 ## Official references

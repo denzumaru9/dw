@@ -9,5 +9,6 @@ import java.io.File
 interface LocalInferenceEngine : Closeable {
     suspend fun loadModel(modelFile: File)
     suspend fun generate(prompt: String, maxTokens: Int = 64): String
+    suspend fun generateStructured(prompt: String, maxTokens: Int = 64): String
     fun cancel()
 }

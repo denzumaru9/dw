@@ -62,6 +62,36 @@ FASE 0 — GitHub/Codespaces runtime, kontrak, dan fondasi komunikasi
 --------------------------------------------------------------------
 Prioritas fase ini adalah audit dan pembuktian jalur runtime/komunikasi di lingkungan GitHub/Codespaces dengan bukti proses, request-response nyata, kontrak, korelasi ID, idempotensi, dan diagnostics. CI hanya bukti tes yang dijalankan. Acceptance Android/device round-trip tidak dilakukan pada fase ini; dipindahkan ke rangkaian final acceptance setelah seluruh fondasi siap. Jangan mengaktifkan runner terjadwal untuk menghasilkan bukti. Gunakan hanya prosedur manual/read-only atau lingkungan terisolasi yang secara eksplisit diizinkan dan tidak menimbulkan biaya.
 
+11. Target implementasi 100/100 berlaku untuk setiap fase yang sedang dikerjakan
+    secara individual; bukan target gabungan seluruh fase atau seluruh roadmap.
+    Ikuti ALUR IMPLEMENTASI PER FASE di bawah.
+
+ALUR IMPLEMENTASI PER FASE (WAJIB)
+----------------------------------
+1. Fokus pada implementasi nyata seluruh ruang lingkup fase aktif sampai
+   kelengkapan implementasi fase tersebut mencapai 100/100. Penilaian 100/100
+   ini khusus untuk fase aktif, bukan skor kemampuan seluruh roadmap dan bukan
+   benchmark akhir DW.
+2. Jangan menjalankan siklus build APK, rangkaian pengujian akhir, atau menunggu
+   CI berulang kali untuk setiap perubahan kecil selama implementasi. Hindari
+   siklus validasi yang memutus fokus implementasi.
+3. Selama implementasi, pemeriksaan kode dan tes terarah boleh dilakukan bila
+   diperlukan untuk mencegah kesalahan; jangan menganggapnya sebagai gerbang
+   validasi akhir fase dan jangan mengklaim fase selesai karenanya.
+4. Setelah implementasi fase aktif mencapai 100/100, jalankan satu rangkaian
+   validasi akhir yang terpadu: seluruh tes/regresi yang relevan, build APK
+   Android bila fase menyentuh aplikasi Android atau memerlukannya, serta CI
+   pada hasil akhir fase.
+5. Jika validasi akhir gagal, perbaiki akar masalah pada fase yang sama lalu
+   ulangi hanya validasi yang diperlukan sampai semua gerbang fase terpenuhi.
+6. Setelah gerbang fase lulus, selesaikan PR fase itu, merge sesuai kebijakan
+   merge per fase, verifikasi main, lalu lanjut ke fase berikutnya. Tetap
+   maksimal satu PR aktif.
+7. Jangan mengirim laporan progres, laporan implementasi parsial, atau laporan
+   menunggu build/CI. Laporkan hanya setelah fase benar-benar selesai. Pengecualian
+   hanya blocker nyata yang memerlukan keputusan atau persetujuan pemilik.
+
+
 FASE 0 — BASELINE, INTEGRASI, DAN KOMUNIKASI TERBUKTI
 -----------------------------------------------------
 Tujuan: membuktikan Android ↔ Gateway ↔ queue/runner ↔ responder ↔ Android.
@@ -96,7 +126,7 @@ Validasi: regression rutin; capability assessment menunggu "uji".
 Acceptance: multi-turn conversation berjalan dengan konteks konsisten dan tanpa
 jalur berbayar tersembunyi.
 Risiko: biaya, RAM/CPU, supply-chain, model tidak memadai.
-Status: IN PROGRESS — local conversation engine dan loopback-only adapter tersedia; context budget total, konfigurasi output token, status/probe lokal, SSE/cancellation Python, dan structured JSON output telah diimplementasikan dengan regresi. Android kini memiliki integrasi native llama.cpp CPU melalui JNI, source upstream dipin pada commit `b580dc116e822c85138c7dfcfc396ec60645cb23`, NDK `27.2.12479018`, CMake `3.22.1`, ABI `arm64-v8a`, serta batas awal context 512/token output 128. Model tetap belum dipilih/dipasang; tidak ada model diunduh atau dibundel. File GGUF harus disediakan secara eksplisit di app-private `files/models`. Native build/CI harus lulus dan inferensi pada perangkat nyata masih belum diverifikasi. Integrasi streaming UI dan Android↔Gateway↔runner tetap ditunda ke tahap integrasi akhir. Tidak ada hosted/paid fallback.
+Status: IN PROGRESS — local conversation engine dan loopback-only adapter tersedia; context budget total, konfigurasi output token, status/probe lokal, SSE/cancellation Python, dan structured JSON output telah diimplementasikan dengan regresi. Android kini memiliki integrasi native llama.cpp CPU melalui JNI, source upstream dipin pada commit `b580dc116e822c85138c7dfcfc396ec60645cb23`, NDK `27.2.12479018`, CMake `3.22.1`, ABI `arm64-v8a`, serta batas awal context 512/token output 128. UI Android sekarang menyediakan impor GGUF pilihan pemilik melalui document picker ke penyimpanan privat (batas 450 MiB, cadangan ruang 64 MiB, tanpa permission penyimpanan luas, tanpa overwrite), preflight kompatibilitas API/ABI/low-memory dan estimasi headroom RAM, pemuatan model manual, serta dialog percakapan lokal multi-turn dengan konteks in-memory terbatas dan pembatalan. Panel lokal dapat digunakan sebelum login Gateway dan tidak menggunakan jaringan. Kandidat Qwen2.5-0.5B-Instruct Q3_K_M telah dipilih dan dipin untuk uji kompatibilitas; file model belum diunduh/diimpor/dimuat. Tidak ada model yang dibundel atau diunduh otomatis. Validasi akhir terpadu pada PR #56 head `dfb1c37c0e8c8d3a3f13e0cc65400e2035b0710f` lulus: Android unit tests dan native APK build, Standalone Engineering, serta Memory Service (run `51282343664`, `51282343674`, `51282343644`). APK kandidat final tersedia sebagai artifact `17640572885` (SHA-256 `39f51253dce8449711fd1137ed87caaf57639d57f86b58a77f2adc12b944e316`). Acceptance perangkat/inferensi tetap menunggu perintah `uji`; fase belum COMPLETE dan PR belum di-merge. Native build/CI lulus pada PR #53 (run 51268381447) dan PR #55 (run 51270397968); validasi batas file GGUF juga diuji termasuk penolakan symlink yang keluar dari direktori privat. Inferensi pada perangkat nyata masih belum diverifikasi. Integrasi streaming UI dan Android↔Gateway↔runner tetap ditunda ke tahap integrasi akhir. Tidak ada hosted/paid fallback.
 
 FASE 2 — UNIFIED BRAIN DAN ORKESTRASI TUJUAN
 --------------------------------------------

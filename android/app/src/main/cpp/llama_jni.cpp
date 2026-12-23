@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <chrono>
 #include <atomic>
 #include <cstdint>
 #include <mutex>
@@ -12,6 +13,28 @@
 namespace {
 std::mutex g_mutex;
 std::atomic<bool> g_cancelled{false};
+// Derived from grammars/json.gbnf at the pinned llama.cpp source commit.
+constexpr const char * JSON_OBJECT_GRAMMAR = R"GBNF(
+root   ::= object
+value  ::= object | array | string | number | ("true" | "false" | "null") ws
+object ::=
+  "{" ws (
+            string ":" ws value
+    ("," ws string ":" ws value)*
+  )? "}" ws
+array  ::=
+  "[" ws (
+            value
+    ("," ws value)*
+  )? "]" ws
+string ::=
+  "\"" (
+    [^"\\\x7F\x00-\x1F] |
+    "\\" (["\\bfnrt] | "u" [0-9a-fA-F]{4})
+  )* "\"" ws
+number ::= ("-"? ([0-9] | [1-9] [0-9]{0,15})) ("." [0-9]+)? ([eE] [-+]? [0-9] [0-9]{0,15})? ws
+ws ::= [ \t\n]{0,20}
+)GBNF";
 bool g_backend_initialized = false;
 llama_model * g_model = nullptr;
 llama_context * g_context = nullptr;
@@ -177,7 +200,7 @@ Java_id_dw_terminal_LlamaCppNative_nativeLoadModel(
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_id_dw_terminal_LlamaCppNative_nativeGenerate(
-    JNIEnv * env, jobject, jstring prompt_text, jint max_tokens) {
+    JNIEnv * env, jobject, jstring prompt_text, jint max_tokens, jboolean json_mode) {
     if (prompt_text == nullptr || max_tokens < 1 || max_tokens > 128) {
         throw_state(env, "Prompt atau batas token tidak valid.");
         return nullptr;
@@ -197,8 +220,6 @@ Java_id_dw_terminal_LlamaCppNative_nativeGenerate(
         throw_state(env, "Model lokal belum dimuat.");
         return nullptr;
     }
-    g_cancelled.store(false);
-
     // Each call starts a fresh single-turn KV state; DW history is assembled by the caller.
     llama_memory_clear(llama_get_memory(g_context), true);
     const llama_vocab * vocab = llama_model_get_vocab(g_model);
@@ -247,13 +268,26 @@ Java_id_dw_terminal_LlamaCppNative_nativeGenerate(
         throw_state(env, "Sampler runtime tidak dapat dibuat.");
         return nullptr;
     }
+    if (json_mode == JNI_TRUE) {
+        llama_sampler * grammar = llama_sampler_init_grammar(vocab, JSON_OBJECT_GRAMMAR, "root");
+        if (grammar == nullptr) {
+            llama_sampler_free(sampler);
+            throw_state(env, "Grammar JSON tidak dapat dibuat.");
+            return nullptr;
+        }
+        llama_sampler_chain_add(sampler, grammar);
+    }
     llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.7f));
     llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
     std::string output;
     output.reserve(static_cast<size_t>(max_tokens) * 8);
     llama_pos position = token_count;
-    for (int32_t i = 0; i < max_tokens && !g_cancelled.load(); ++i) {
+    constexpr auto generation_timeout = std::chrono::seconds(120);
+    const auto generation_deadline = std::chrono::steady_clock::now() + generation_timeout;
+    bool output_limit_reached = false;
+    for (int32_t i = 0; i < max_tokens && !g_cancelled.load() &&
+         std::chrono::steady_clock::now() < generation_deadline; ++i) {
         const llama_token next = llama_sampler_sample(sampler, g_context, -1);
         if (llama_vocab_is_eog(vocab, next)) break;
 
@@ -263,6 +297,11 @@ Java_id_dw_terminal_LlamaCppNative_nativeGenerate(
             llama_sampler_free(sampler);
             throw_state(env, "Token hasil tidak dapat dikonversi ke teks.");
             return nullptr;
+        }
+        constexpr size_t max_output_bytes = 8192;
+        if (output.size() + static_cast<size_t>(piece_size) > max_output_bytes) {
+            output_limit_reached = true;
+            break;
         }
         output.append(piece, static_cast<size_t>(piece_size));
 
@@ -284,11 +323,28 @@ Java_id_dw_terminal_LlamaCppNative_nativeGenerate(
         ++position;
     }
     llama_sampler_free(sampler);
+    if (g_cancelled.load()) {
+        throw_state(env, "Inferensi lokal dibatalkan.");
+        return nullptr;
+    }
+    if (output_limit_reached) {
+        throw_state(env, "Balasan model lokal melewati batas ukuran 8192 byte.");
+        return nullptr;
+    }
+    if (std::chrono::steady_clock::now() >= generation_deadline) {
+        throw_state(env, "Inferensi lokal melewati batas waktu 120 detik.");
+        return nullptr;
+    }
     const std::u16string utf16 = utf8_to_utf16(output);
     return env->NewString(
         reinterpret_cast<const jchar *>(utf16.data()),
         static_cast<jsize>(utf16.size())
     );
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_id_dw_terminal_LlamaCppNative_nativeResetCancellation(JNIEnv *, jobject) {
+    g_cancelled.store(false);
 }
 
 extern "C" JNIEXPORT void JNICALL

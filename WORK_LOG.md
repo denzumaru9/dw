@@ -703,3 +703,42 @@
 - Source-of-truth conflict: `ROADMAP.txt` contains an approved Fase 0–9 plan, while `roadmap_execution.json` reports `roadmap_status=reset_empty`, `active_phase=null`, and `accepted_phases=[]`; older WORK_LOG text also says the roadmap is empty. Do not infer or authorize an active phase until this is reconciled. This documentation update does not modify runtime execution/authorization metadata.
 - Current repository main SHA at audit start: `3f2903d3d9f0c35e043c745052971087275930dd`. Open PR observed: #56 from `test/android-model-symlink-boundary` to `main`; it is not automatically the active phase or authorization source. No PR was merged, no deployment performed, no paid resource used, and no ENCEP resource touched.
 - This entry records a documentation alignment proposal on branch `docs/github-first-operating-order`; it does not claim runtime, model quality, memory continuity, Android acceptance, or operational readiness has passed.
+
+
+## Phase 1 implementation continuation (2026-12-23; implementation notes before consolidated validation)
+- Exposed constrained JSON-object generation as a separate action in the standalone local chat UI; the GBNF grammar is derived from the exact pinned llama.cpp source revision. Caller-provided schemas remain unsupported.
+- Added a constrained local structured-output API using the pinned llama.cpp GBNF JSON-object grammar and top-level JSONObject validation; caller-defined JSON schemas are not yet supported.
+- Added a 120-second native generation deadline in addition to token/output bounds; model load and prompt prefill remain non-interruptible and are documented as limitations.
+- Added deterministic SHA-256 fingerprinting for imported/selected GGUF files and a copyable digest in the Android model panel to support owner-side model provenance checks.
+- Native response output is capped at 8,192 UTF-8 bytes in addition to the token ceiling; a user cancellation is surfaced as cancellation rather than a successful partial answer.
+- Import and load both validate the GGUF magic signature; cancelled native generations now return an explicit cancellation error instead of presenting partial output as a successful answer. Local prompt budget is 1,400 UTF-8 bytes with a 500-byte current-message limit and up to two prior turns.
+- Added an owner-initiated Android GGUF import path using the Storage Access Framework document picker. The app copies into private `files/models`, caps import at 450 MiB, preserves a 64 MiB free-space reserve, writes to a temporary file with fsync before rename, avoids overwriting existing model names, and does not request broad storage permission or use a network source.
+- Added a pre-load compatibility guard for Android API 26+, arm64-v8a, Android low-memory state, and a conservative working-set estimate (2.5× model file size + 256 MiB free RAM). This is explicitly a heuristic, not proof of compatibility.
+- Added an explicit local model panel and manual load/unload controls. The local panel is available before Gateway login; loading is never automatic.
+- Added a separate local multi-turn chat path with a bounded UTF-8 prompt budget, up to two prior turns, a 64-token output request, and cancellation. The model has no tools or network access. Local chat history is currently in-memory and not persisted.
+- Added focused JVM regression cases for importer naming/collision/size/storage bounds, load preflight, and multi-turn context. These tests have not yet been run; no APK build or CI was triggered during implementation, in accordance with the phase-first workflow.
+- Remaining Phase 1 blockers: select/authorize an actual GGUF model and verify it on the owner device; finish any remaining implementation scope; only then run the consolidated phase validation (Android tests, APK build, and CI). Android/Gateway/runner stream transport remains deferred to final integration as directed by the owner.
+
+- Repository history correction: the new `LocalModelFingerprint.kt` helper and its unit test were accidentally created on `main` because the GitHub Contents calls omitted the explicit PR branch. The two commits are `3b935a053f3b9f154fe1e4ad5c6c71fd18eb032b` and `3f2903d3d9f0c35e043c745052971087275930dd`. They contain only the local SHA-256 helper and its deterministic test; no model data, secrets, deployment, or runtime configuration was changed. Remaining Phase 1 work continues on PR #56. This is recorded as a workflow deviation, not phase completion.
+- Follow-up correction: the fingerprint helper and deterministic JVM test were copied onto the active PR #56 branch in commits `d1623a25eecd2ae142f4805916dd0d04ebba5924` and `75db383ee5953a858cf3649b68daf47bb536d3a3`, so the panel dependency and test now travel with the phase PR.
+- Additional hardening on PR #56: importer now reserves a fresh destination filename before atomically replacing only its own placeholder with the synced temporary file; existing model files are not eligible for overwrite. The visible local transcript is capped at 16 messages. Native output-limit overflow now fails closed instead of returning truncated text as a successful response.
+- The branch still needs final consolidated Android unit tests/native APK build and CI after implementation completion. The selected model binary is not present; actual model loading/inference remains reserved for the owner's explicit `uji` acceptance step.
+
+## Fase 1 — owner-authorized initial model selection (2026-12-23)
+
+- Owner explicitly authorized selecting and downloading an initial GGUF model for device validation.
+- Selected a small Qwen2.5-0.5B-Instruct Q3_K_M GGUF from TensorBlock, pinned to repository revision `dea6c577a1aff1bea433f30987cc7926c07b5ede`; expected SHA-256 `b8cd24438ac853e76935965776bd974730cedbee06b2982a0e584c38e9ef7762`. Source metadata lists approximately 355 MB and Apache-2.0. The file is a third-party quantization; llama.cpp compatibility with DW's pinned revision remains to be verified on device.
+- The current container has no DNS/network access to Hugging Face, so the binary could not be downloaded into the workspace in this run. No binary was added to Git, APK, or any app storage. The owner must obtain the exact pinned file, verify the stated SHA-256, and import it through the explicit Android document picker.
+- Based on the existing preflight heuristic, the estimated free-memory requirement is around 1.1 GiB. The previously reported 1.20 GB available RAM gives little headroom; never bypass preflight if current free memory is insufficient.
+- Final Android CI run `51276766980` failed one unit test because the test expected uppercase `.GGUF`, while importer normalizes the extension to lowercase. Corrected the test expectation on this PR branch in commit `7d466f6b48b4ebbfbffa7d4259a92163a06e6f42`; the test and consolidated Android validation must be rerun on the updated head.
+
+ 
+## Phase 1 — consolidated validation result (2026-12-23)
+
+- Final tested PR head: `dfb1c37c0e8c8d3a3f13e0cc65400e2035b0710f`.
+- Android workflow run `51282343664`: all unit tests passed; native llama.cpp Android debug APK build passed; artifact upload passed.
+- Standalone Autonomous Engineering run `51282343674`: success.
+- Memory Service run `51282343644`: success.
+- Final APK artifact: `dw-terminal-debug-apk`, artifact ID `17640572885`, size 15,067,627 bytes, expires 2026-12-30, SHA-256 `39f51253dce8449711fd1137ed87caaf57639d57f86b58a77f2adc12b944e316`. Download from [GitHub Actions run 51282343664](https://github.com/denzumaru9/dw/actions/runs/51282343664).
+- No interim APK was installed. The selected model binary is still absent from the app/device; no inference, memory fit, latency, cancellation-on-device, or offline acceptance is claimed.
+- Owner acceptance remains gated by the explicit `uji` command. PR #56 remains open and unmerged; no deployment, paid service, production configuration, or security privilege change was performed.
