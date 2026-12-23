@@ -7,6 +7,8 @@ import ipaddress
 import json
 import os
 import time
+from http.client import HTTPConnection, HTTPException
+from socket import timeout as SocketTimeout
 from urllib.parse import urlparse
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -18,6 +20,10 @@ class ProviderError(RuntimeError):
         self.provider = provider
         self.status = status
         self.retryable = retryable
+
+
+class InferenceCancelled(RuntimeError):
+    """Raised when an explicit owner cancellation interrupts local inference."""
 
 
 class _RejectRedirects(HTTPRedirectHandler):
@@ -66,6 +72,19 @@ def provider_timeout_seconds(provider="local", env=None):
     except (TypeError, ValueError) as exc:
         raise ProviderError("local", "DW_LOCAL_TIMEOUT_SECONDS must be an integer") from exc
     return max(1, min(configured, 300))
+
+
+def max_output_tokens(env=None):
+    """Return a validated output-token limit bounded to the supported range."""
+    env = os.environ if env is None else env
+    raw = env.get("DW_MAX_OUTPUT_TOKENS", "12000")
+    if isinstance(raw, bool) or not isinstance(raw, (str, int)):
+        raise ProviderError("local", "DW_MAX_OUTPUT_TOKENS must be an integer")
+    try:
+        configured = int(raw)
+    except (TypeError, ValueError) as exc:
+        raise ProviderError("local", "DW_MAX_OUTPUT_TOKENS must be an integer") from exc
+    return max(1, min(configured, 32000))
 
 
 def extract_text(provider, payload):
@@ -117,7 +136,7 @@ def _openai_request(provider, prompt, model, env, json_mode):
         "model": model,
         "messages": [{"role": "user", "content": str(prompt)}],
         "temperature": 0.1,
-        "max_tokens": max(1, min(int(env.get("DW_MAX_OUTPUT_TOKENS", "12000")), 32000)),
+        "max_tokens": max_output_tokens(env),
     }
     if json_mode:
         body["response_format"] = {"type": "json_object"}
@@ -131,9 +150,14 @@ def _openai_request(provider, prompt, model, env, json_mode):
         if len(raw) > 8_000_000:
             raise ProviderError("local", "response exceeded the 8 MB limit")
     except HTTPError as exc:
-        detail = exc.read(1000).decode("utf-8", "replace")
-        raise ProviderError("local", f"HTTP {exc.code}: {detail}", exc.code,
-                            exc.code in {408, 429, 500, 502, 503, 504}) from exc
+        # Never surface model-server response bodies: a local backend could echo
+        # prompt text or private conversation context in an error payload.
+        try:
+            exc.close()
+        except OSError:
+            pass
+        raise ProviderError("local", f"HTTP {exc.code}", exc.code,
+                            exc.code in {408, 429, 500, 502, 503, 504}) from None
     except (URLError, TimeoutError, OSError) as exc:
         raise ProviderError("local", f"loopback inference request failed: {type(exc).__name__}: {str(exc)[:500]}",
                             retryable=True) from exc
@@ -141,6 +165,40 @@ def _openai_request(provider, prompt, model, env, json_mode):
         return extract_text("local", json.loads(raw.decode("utf-8")))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ProviderError("local", "response was not valid UTF-8 JSON") from exc
+
+
+def local_runtime_status(env=None):
+    """Return safe configuration metadata without probing or exposing the local endpoint."""
+    env = os.environ if env is None else env
+    if configured_providers(env) != ["local"]:
+        return {
+            "backend": "loopback_only",
+            "configured": False,
+            "model_configured": bool(str(env.get("DW_LOCAL_MODEL", "")).strip()),
+            "endpoint_disclosed": False,
+            "external_fallback": False,
+            "detail": "Local inference endpoint is not configured.",
+        }
+    try:
+        _local_endpoint(env)
+        model = model_for("local", env)
+    except ProviderError as exc:
+        return {
+            "backend": "loopback_only",
+            "configured": False,
+            "model_configured": False,
+            "endpoint_disclosed": False,
+            "external_fallback": False,
+            "detail": str(exc)[:180],
+        }
+    return {
+        "backend": "loopback_only",
+        "configured": True,
+        "model_configured": bool(model),
+        "endpoint_disclosed": False,
+        "external_fallback": False,
+        "detail": "Local endpoint configuration is valid; process health has not been probed.",
+    }
 
 
 def generate_text(prompt, *, json_mode=False, review=False, env=None, sleep=time.sleep,
@@ -158,3 +216,214 @@ def generate_text(prompt, *, json_mode=False, review=False, env=None, sleep=time
         raise
     print(f"LLM backend=local model={model} elapsed={time.monotonic()-started:.1f}s", flush=True)
     return result, "local", model
+
+
+
+def generate_json(prompt, *, review=False, env=None):
+    """Return one validated JSON object from the explicitly configured local model."""
+    answer, backend, model = generate_text(
+        prompt, json_mode=True, review=review, env=env
+    )
+    try:
+        payload = json.loads(answer)
+    except (TypeError, json.JSONDecodeError):
+        raise ProviderError("local", "local model returned invalid JSON output") from None
+    if not isinstance(payload, dict):
+        raise ProviderError("local", "structured inference must return a JSON object")
+    return payload, backend, model
+
+
+def _openai_stream_request(provider, prompt, model, env, json_mode=False, *,
+                           cancel_event=None, max_output_chars=100000):
+    """Yield bounded OpenAI-compatible SSE text from the loopback model only."""
+    if provider != "local":
+        raise ProviderError(provider, "external inference backends have been removed")
+    if cancel_event is not None and not callable(getattr(cancel_event, "is_set", None)):
+        raise ProviderError("local", "cancel_event must expose an is_set() method")
+    if cancel_event is not None and cancel_event.is_set():
+        raise InferenceCancelled("Local inference was cancelled before the request started.")
+    if (isinstance(max_output_chars, bool) or not isinstance(max_output_chars, int)
+            or not 1 <= max_output_chars <= 1_000_000):
+        raise ProviderError("local", "stream output limit must be between 1 and 1000000 characters")
+
+    url = _local_endpoint(env)
+    parsed = urlparse(url)
+    timeout = provider_timeout_seconds("local", env)
+    body = {
+        "model": model,
+        "messages": [{"role": "user", "content": str(prompt)}],
+        "temperature": 0.1,
+        "max_tokens": max_output_tokens(env),
+        "stream": True,
+    }
+    if json_mode:
+        body["response_format"] = {"type": "json_object"}
+    connection = HTTPConnection(parsed.hostname, parsed.port, timeout=timeout)
+    response = None
+    total_bytes = 0
+    total_chars = 0
+    try:
+        connection.request(
+            "POST",
+            parsed.path or "/",
+            body=json.dumps(body).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Accept": "text/event-stream"},
+        )
+        response = connection.getresponse()
+        if not 200 <= response.status < 300:
+            raise ProviderError(
+                "local", f"HTTP {response.status}", response.status,
+                response.status in {408, 429, 500, 502, 503, 504},
+            )
+        # A short read timeout makes cancellation responsive after headers arrive;
+        # the monotonic deadline still enforces the configured total stream limit.
+        if connection.sock is not None:
+            connection.sock.settimeout(1.0)
+        deadline = time.monotonic() + timeout
+        while True:
+            if cancel_event is not None and cancel_event.is_set():
+                raise InferenceCancelled("Local inference was cancelled.")
+            if time.monotonic() >= deadline:
+                raise ProviderError("local", "inference stream timed out", retryable=True) from None
+            try:
+                line = response.readline(65537)
+            except SocketTimeout:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise InferenceCancelled("Local inference was cancelled.")
+                if time.monotonic() >= deadline:
+                    raise ProviderError("local", "inference stream timed out", retryable=True) from None
+                continue
+            if not line:
+                break
+            total_bytes += len(line)
+            if total_bytes > 8_000_000 or len(line) > 65536:
+                raise ProviderError("local", "stream response exceeded its size limit")
+            try:
+                event_line = line.decode("utf-8").strip()
+            except UnicodeDecodeError:
+                raise ProviderError("local", "stream event was not valid UTF-8") from None
+            if not event_line or event_line.startswith(":") or not event_line.startswith("data:"):
+                continue
+            data = event_line[5:].strip()
+            if data == "[DONE]":
+                break
+            try:
+                payload = json.loads(data)
+            except json.JSONDecodeError:
+                raise ProviderError("local", "stream event was not valid JSON") from None
+            if not isinstance(payload, dict):
+                raise ProviderError("local", "stream event was not a JSON object")
+            choices = payload.get("choices")
+            if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+                continue
+            choice = choices[0]
+            delta = choice.get("delta")
+            chunk = delta.get("content") if isinstance(delta, dict) else None
+            if not isinstance(chunk, str):
+                chunk = choice.get("text")
+            if not isinstance(chunk, str) or not chunk:
+                continue
+            remaining = max_output_chars - total_chars
+            if remaining <= 0:
+                break
+            chunk = chunk[:remaining]
+            total_chars += len(chunk)
+            yield chunk
+            if total_chars >= max_output_chars:
+                break
+        if total_chars == 0:
+            raise ProviderError("local", "local model returned an empty streamed response")
+    except InferenceCancelled:
+        raise
+    except ProviderError:
+        raise
+    except (OSError, HTTPException, TimeoutError) as exc:
+        if cancel_event is not None and cancel_event.is_set():
+            raise InferenceCancelled("Local inference was cancelled.") from None
+        raise ProviderError(
+            "local", f"loopback inference stream failed: {type(exc).__name__}", retryable=True
+        ) from None
+    finally:
+        if response is not None:
+            try:
+                response.close()
+            except OSError:
+                pass
+        try:
+            connection.close()
+        except OSError:
+            pass
+
+
+def generate_text_stream(prompt, *, json_mode=False, review=False, env=None,
+                         cancel_event=None, max_output_chars=100000):
+    """Stream local model text; cancellation is checked between incoming events."""
+    env = os.environ if env is None else env
+    providers = configured_providers(env, review=review)
+    if providers != ["local"]:
+        role = "reviewer" if review else "coder"
+        raise ProviderError("local", f"loopback model is not configured or is unavailable for {role}")
+    model = model_for("local", env, review=review)
+    started = time.monotonic()
+    yield from _openai_stream_request(
+        "local", prompt, model, env, json_mode,
+        cancel_event=cancel_event, max_output_chars=max_output_chars,
+    )
+    print(f"LLM stream backend=local model={model} elapsed={time.monotonic()-started:.1f}s", flush=True)
+
+
+def probe_local_runtime(env=None):
+    """Explicitly run one tiny loopback inference request; never expose its response."""
+    env = os.environ if env is None else env
+    status = local_runtime_status(env)
+    result = {
+        "backend": "loopback_only",
+        "configured": status.get("configured") is True,
+        "endpoint_disclosed": False,
+        "external_fallback": False,
+        "probe": "not_run",
+        "process_health": "not_configured",
+        "response_disclosed": False,
+    }
+    if not result["configured"]:
+        result["detail"] = "Local inference is not configured; no network request was made."
+        return result
+
+    probe_env = dict(env)
+    try:
+        model = model_for("local", probe_env)
+        tokens = max_output_tokens(probe_env)
+        timeout = provider_timeout_seconds("local", probe_env)
+        probe_env["DW_MAX_OUTPUT_TOKENS"] = str(min(tokens, 8))
+        probe_env["DW_LOCAL_TIMEOUT_SECONDS"] = str(min(timeout, 15))
+        started = time.monotonic()
+        answer = _openai_request(
+            "local", "Respond with the single word OK.", model, probe_env, False
+        )
+        elapsed_ms = max(0, int((time.monotonic() - started) * 1000))
+    except ProviderError as exc:
+        result.update({
+            "probe": "failed",
+            "process_health": "failed",
+            "error": type(exc).__name__,
+            "detail": "The configured local inference probe failed; inspect the local runtime configuration and server logs.",
+        })
+        return result
+
+    if not isinstance(answer, str) or not answer.strip():
+        result.update({
+            "probe": "failed",
+            "process_health": "failed",
+            "error": "EmptyResponse",
+            "detail": "The local inference endpoint returned no generated text.",
+        })
+        return result
+
+    result.update({
+        "probe": "passed",
+        "process_health": "pass",
+        "model_configured": True,
+        "latency_ms": elapsed_ms,
+        "detail": "A bounded loopback inference request completed successfully.",
+    })
+    return result
