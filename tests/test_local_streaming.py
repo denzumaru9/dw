@@ -200,6 +200,22 @@ class ConversationStreamingTests(unittest.TestCase):
         with self.assertRaises(ConversationUnavailable):
             list(engine.stream_reply(EmptyMailbox(), "pesan"))
 
+    def test_closing_conversation_stream_closes_provider_generator(self):
+        state = {"closed": False}
+
+        def stream_infer(prompt, *, cancel_event=None, max_output_chars=100000):
+            try:
+                yield "first"
+                yield "second"
+            finally:
+                state["closed"] = True
+
+        engine = ConversationEngine(stream_infer=stream_infer)
+        stream = engine.stream_reply(EmptyMailbox(), "pesan")
+        self.assertEqual(next(stream), "first")
+        stream.close()
+        self.assertTrue(state["closed"])
+
 
 if __name__ == "__main__":
     unittest.main()
