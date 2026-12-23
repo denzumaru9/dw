@@ -55,6 +55,7 @@ The hosted runner claimed messages, then attempted to rehydrate conversation his
 - Change the runner history request from `limit=100` to `limit=50`.
 - Add a runner regression test proving it uses the gateway-supported limit and posts the generated reply.
 - Add a Worker route regression test proving `limit=100` is rejected.
+- Add a D1-backed integration test for send → claim → reply → history, including duplicate send/reply idempotency and conflicting-content rejection.
 - No auth, authorization, secret, deployment, D1 schema, or production configuration changes.
 
 ## Acceptance still required
