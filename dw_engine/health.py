@@ -1,7 +1,6 @@
 """Local-only security and readiness diagnostics; never probes remote services."""
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 
@@ -53,11 +52,20 @@ def build_local_health_report(repository: Path, memory, *, inference_status: dic
         "supported": ["text/plain", "text/markdown"],
         "unavailable": ["application/pdf", "image/*", "audio/*", "video/*"],
     }
-    failed = any(
-        value.startswith("failed_") if isinstance(value, str)
-        else isinstance(value, dict) and str(value.get("status", "")).startswith("failed_")
-        for value in checks.values()
-    )
+    failed = False
+    for key, value in checks.items():
+        if isinstance(value, str) and value.startswith("failed_"):
+            failed = True
+            break
+        if isinstance(value, dict):
+            if str(value.get("status", "")).startswith("failed_"):
+                failed = True
+                break
+            if key == "state_files_permissions" and any(
+                isinstance(item, str) and item.startswith("failed_") for item in value.values()
+            ):
+                failed = True
+                break
     if failed:
         overall = "degraded"
     elif not configured:
