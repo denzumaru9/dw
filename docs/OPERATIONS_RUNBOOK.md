@@ -17,7 +17,7 @@
 ## Queue and message recovery
 
 - Android outbox messages have stable IDs; retry uses the same ID for gateway deduplication.
-- HTTP 429 and transient server/network errors may retry with bounded backoff.
+- HTTP 429 and transient server/network errors may retry with WorkManager exponential backoff; retry count is platform-managed, not a fixed application cap.
 - Permanent 4xx, invalid token, invalidated Keystore key, or unreadable ciphertext require owner intervention.
 - Do not clear app data or encrypted outbox before the owner understands that pending messages may be lost.
 
