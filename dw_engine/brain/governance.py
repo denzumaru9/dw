@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 from typing import FrozenSet
+import os
 
 # Unknown capability operations must never inherit permission by omission.
 # Capability registration remains descriptive; each executable operation must
@@ -47,13 +48,25 @@ class AuthorityPolicy:
             raise ValueError("Budget limit must be a finite number.")
         if self.budget_limit != 0 or self.allow_paid_resources:
             raise ValueError("DW project budget is fixed at zero; paid resources are prohibited.")
-        if self.allow_worker_self_modification:
-            raise ValueError("Worker self-modification is a non-overridable system boundary.")
         if self.allow_secret_access:
             raise ValueError("Secret access is a non-overridable system boundary.")
         object.__setattr__(self, "owner_approvals", frozenset(self.owner_approvals))
 
+    @classmethod
+    def from_environment(cls, repository_id: str) -> "AuthorityPolicy":
+        """Load narrowly owner-approved self-edit capability; fail closed."""
+        from ..execution import dw_self_modification_paths
+        approved = os.environ.get("DW_SELF_MODIFICATION_APPROVAL") == "OWNER_APPROVED"
+        paths = dw_self_modification_paths() if approved else frozenset()
+        key = f"write_worker_repository:{repository_id}"
+        return cls(
+            repository_id=repository_id,
+            allow_worker_self_modification=bool(approved and paths),
+            owner_approvals=frozenset({key}) if approved and paths else frozenset(),
+        )
+
     def authorize(self, operation: str, *, target_repository: str | None = None,
+                  target_paths: tuple[str, ...] | list[str] = (),
                   risk: str = "normal", estimated_cost: float = 0.0) -> tuple[bool, str]:
         if not isinstance(operation, str) or not operation.strip():
             return False, "Operation is required."
@@ -79,12 +92,30 @@ class AuthorityPolicy:
             return False, "Deployment requires policy enablement and operation-scoped owner approval."
         if operation == "paid_resource" and not self.allow_paid_resources:
             return False, "Paid resources are prohibited."
-        if operation in {"modify_worker", "write_worker_repository"} and not self.allow_worker_self_modification:
-            return False, "Worker self-modification is prohibited."
+        if operation in {"modify_worker", "write_worker_repository"}:
+            if operation != "write_worker_repository" or not self.allow_worker_self_modification:
+                return False, "Worker self-modification is prohibited."
+            if not target_repository or target_repository.strip().lower() != self.repository_id.strip().lower():
+                return False, "Self-modification must target the canonical DW repository."
+            if not target_paths or not all(isinstance(path, str) and path.strip() for path in target_paths):
+                return False, "Self-modification requires explicit target paths."
+            from ..execution import dw_self_modification_paths
+            approved_paths = dw_self_modification_paths()
+            if not approved_paths or not frozenset(path.strip() for path in target_paths).issubset(approved_paths):
+                return False, "Self-modification paths exceed the owner-configured allowlist."
+            if f"write_worker_repository:{self.repository_id}" not in self.owner_approvals:
+                return False, "Self-modification requires operation-scoped owner approval."
         if self.allowed_external_targets_only and operation in _EXTERNAL_WRITE_OPERATIONS and not target_repository:
             return False, "An explicit external repository target is required."
         if self.allowed_external_targets_only and target_repository:
-            if target_repository.strip().lower() == self.repository_id.strip().lower():
+            is_authorized_self_edit = (
+                operation == "write_worker_repository"
+                and self.allow_worker_self_modification
+                and target_repository.strip().lower() == self.repository_id.strip().lower()
+                and bool(target_paths)
+                and f"write_worker_repository:{self.repository_id}" in self.owner_approvals
+            )
+            if target_repository.strip().lower() == self.repository_id.strip().lower() and not is_authorized_self_edit:
                 return False, "DW cannot execute worker tasks against its own repository."
         if risk in {"high", "critical"}:
             return False, "High/critical-risk operations are blocked by worker policy."
