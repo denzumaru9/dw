@@ -1,37 +1,42 @@
 # DW Operations Runbook
+**Status: Aturan disetujui; perubahan dokumentasi berada di PR dan belum merge.**
 
 ## Readiness versus health
-
-- /health reports local repository boundary, journal integrity, filesystem permissions, local inference configuration, and known processor limits.
-- A configured model URL is not proof that the model process is healthy.
-- Remote Worker/D1/DO/Actions status is unknown unless separately checked through an approved, cost-safe procedure.
-- Never use Cloudflare logs/traces as a default diagnostic.
+- /health reports only checks actually implemented locally (repository boundary, journal integrity, filesystem permissions, local inference config, processor limits as applicable).
+- A configured model URL does not prove the model process is healthy.
+- Remote Worker/D1/DO/Actions status is unknown unless checked through an approved, cost-safe procedure.
+- Never use Cloudflare logs/traces as default diagnostics.
+- Capability status must be Implemented, Partially Implemented, or Planned / Blocked based on evidence; never infer function from code/docs alone.
 
 ## Safe startup
-
-1. Use the repository's documented local start procedure.
-2. Confirm the owner-authenticated Terminal connection without exposing token values.
+1. Follow the repository's documented local start procedure.
+2. Confirm owner-authenticated Terminal connection without exposing token values.
 3. Check /health and /status; retain only non-secret output.
-4. Do not enable external inference fallback or paid services to clear a readiness warning.
+4. Do not enable external inference fallback or paid services to clear readiness warnings.
+5. Stop and report if a step requires an unapproved security, data, production, cost, or ENCEP action.
 
 ## Queue and message recovery
-
-- Android outbox messages have stable IDs; retry uses the same ID for gateway deduplication.
-- HTTP 429 and transient server/network errors may retry with WorkManager exponential backoff; retry count is platform-managed, not a fixed application cap.
+- Android outbox messages have stable IDs; retry the same ID for gateway deduplication.
+- HTTP 429 and transient server/network errors may retry using WorkManager exponential backoff; do not invent a fixed retry cap if platform-managed.
 - Permanent 4xx, invalid token, invalidated Keystore key, or unreadable ciphertext require owner intervention.
-- Do not clear app data or encrypted outbox before the owner understands that pending messages may be lost.
+- Do not clear app data or encrypted outbox before the owner understands pending-message loss risk.
 
 ## Memory and recovery
+- Report actual storage and encryption state; do not overstate protections.
+- /forget may remove active knowledge rows and truncate local WAL but cannot guarantee erasure from backups/snapshots or storage remanence.
+- Accepted D1 recovery retention is seven days; it is not independent off-provider backup.
+- Never perform restore, migration, D1/DO write, rollback, or destructive cleanup without specific owner approval.
+- Prepare recovery plan/evidence first; apply only after approval, then verify integrity and service function.
 
-- Knowledge content is local, permission-protected, and not encrypted at rest.
-- /forget removes active knowledge rows and truncates the local WAL, but cannot guarantee erasure from backups/snapshots or storage remanence.
-- The accepted D1 recovery retention is seven days; this is not an independent off-provider backup.
-- Never perform a restore, migration, D1/DO write, or destructive cleanup without specific owner approval.
+## Change, test, and merge controls
+- All roadmap phases/lanes may proceed in parallel where contracts, dependencies, ownership and approved scope allow.
+- Critical paths get automated tests on each relevant change; noncritical paths use staged risk-based tests. Integration/regression/E2E are required at relevant integration and acceptance gates.
+- Integration coordinator reviews every lane result; critical work also requires second-specialist cross-check.
+- DW self-code changes require approved scope; P is not blanket permission. Iterative fixes/retests are allowed inside approved scope only.
+- PR preparation/review may be parallel. Merge one PR at a time after its acceptance gates and required authorization; verify main after every merge and rebase/check next PR against current main.
+- Merge never authorizes production deployment, security response, destructive actions, paid services, secret changes, or ENCEP resource changes.
+- Repository remains public during development, but sensitive data/secrets must be protected from the start. Privatisation only after readiness evidence and specific authorization.
+- Record exact SHA, evidence, status, blockers, approvals and unresolved limitations.
 
-## Change and release controls
-
-- One roadmap phase per PR; keep phase PRs sequential and allow at most one active roadmap PR.
-- **Merge gate:** merge is pre-authorized only after DW is demonstrably ready for operational use. Verify reproducible evidence for security, stability, recovery, Android communication, memory/privacy, and operational procedures; also verify zero-cost compliance, DW/ENCEP isolation, exact PR scope, required checks, and repository protections. A green CI or implementation-complete status alone is insufficient. If any hard gate is failed or unknown, do not merge.
-- Keep repository visibility public during development. Once operational readiness is established, privatization is a required readiness checklist action; do not change visibility before that point.
-- Merge permission does not authorize deployment, production writes, D1/DO changes, secret changes, privilege expansion, paid services, destructive operations, or ENCEP resource changes. Each remains subject to its own authorization.
-- Record the exact commit SHA, readiness evidence, unresolved limitations, and merge result for any accepted operational change.
+## Operational readiness
+DW may self-declare Operationally Ready only with evidence for roadmap acceptance, functioning integrated components, required tests/no critical blockers, security/access, backup/recovery, monitoring, protected audit log, stable Android communication, independence from ChatGPT/Codespaces, current docs/runbooks, retrievable evidence/SHAs, Rp0, DW/ENCEP isolation, and honest capability status. Readiness does not authorize deployment.
