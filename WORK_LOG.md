@@ -543,3 +543,12 @@
 - Continued the sole active PR #26; no duplicate PR was opened. This commit changes roadmap/work-log documentation only; implementation work remains pending in the same approved program.
 - Capability/algorithm benchmarks remain NOT RUN until the owner explicitly says "uji". Routine CI and regression validation remain permitted.
 - Initial phase states are based on current audit evidence; no phase is declared complete.
+
+
+## 2026-12-23 — Owner update: sequential one-phase/one-PR policy
+
+- Owner instructed that each roadmap phase must be delivered in its own PR.
+- The current phase PR must be explicitly merged by owner command before implementation of the next phase begins; verify the merge commit on main before continuing.
+- Keep at most one active phase PR and do not combine multiple roadmap phases in one PR.
+- PR creation/review readiness and the general P/P command are not merge authorization. Merge only the specific PR the owner explicitly orders.
+- This governance-only change is isolated on branch `docs/phase-by-phase-pr-policy`; no phase implementation, tests, builds, CI, deployment, production writes, secret changes, or merge were performed.
