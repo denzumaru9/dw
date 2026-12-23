@@ -130,7 +130,20 @@ def main() -> int:
         raise SystemExit("DW Terminal gateway configuration is incomplete.")
     batch = _request(base, installation, token, "POST", "/v1/terminal/runner/claim", {"limit": 1})
     messages = batch.get("messages", [])
-    if not isinstance(messages, list) or len(messages) > 1: raise SystemExit("Invalid queue batch.")
+    if not isinstance(messages, list) or len(messages) > 1:
+        raise SystemExit("Invalid queue batch.")
+    # Never silently skip a claimed row: that would report a successful run
+    # while leaving the message leased until the gateway claim timeout.
+    if messages:
+        claimed = messages[0]
+        if not isinstance(claimed, dict):
+            raise SystemExit("Invalid claimed message.")
+        message_id = claimed.get("id")
+        message_text = claimed.get("text")
+        if (isinstance(message_id, bool) or not isinstance(message_id, int)
+                or message_id <= 0 or not isinstance(message_text, str)
+                or not message_text or len(message_text) > 4000):
+            raise SystemExit("Invalid claimed message.")
     temp = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "dw-terminal"
     temp.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(temp, 0o700)
@@ -187,13 +200,9 @@ def main() -> int:
         if len(history_messages) < 50 or history_count >= 500:
             break
     for item in messages:
-        if not isinstance(item, dict) or not isinstance(item.get("id"), int): continue
-        message = item.get("text")
+        message = item["text"]
         try:
-            if isinstance(message, str) and len(message) <= 4000:
-                reply = _handle_with_timeout(responder, message)
-            else:
-                reply = "DW menolak pesan dengan format tidak valid."
+            reply = _handle_with_timeout(responder, message)
         except _ResponderDeadlineExceeded:
             # Abort the whole run without replying; the claim lease allows a later retry.
             raise SystemExit("DW responder exceeded the 45-second deadline; runner stopped safely.") from None
