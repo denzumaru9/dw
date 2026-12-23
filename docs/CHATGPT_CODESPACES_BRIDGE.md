@@ -10,7 +10,7 @@ DW will not expose a shell, local model endpoint, Codespaces port, or general-pu
 
 The intended integration is a narrowly scoped Model Context Protocol (MCP) adapter in front of DW's existing owner-authenticated communication/runtime interfaces. The preferred private-network transport is OpenAI Secure MCP Tunnel where the selected ChatGPT/API surface supports it. A public HTTPS MCP endpoint is not the default and must not be created as a workaround.
 
-**Current hard blocker:** OpenAI's current ChatGPT Help Center says custom MCP server connections are available for ChatGPT Business and Enterprise/Edu, and that custom MCP connections are configured on ChatGPT web, not mobile. This owner currently uses ChatGPT Free on Android. Therefore, a custom MCP app cannot currently be installed and used directly from this ChatGPT account/device. Building an MCP server alone would not connect this chat to Codespaces.
+**Current hard blocker:** OpenAI's current ChatGPT Help Center says custom MCP server connections are available for ChatGPT Business and Enterprise/Edu, and that custom MCP connections are configured on ChatGPT web, not mobile. Therefore, a user on ChatGPT Free or using only the mobile app cannot currently install a custom MCP app directly. Building an MCP server alone would not connect this chat to Codespaces.
 
 References:
 - [Connecting custom MCP servers in ChatGPT](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
@@ -148,11 +148,11 @@ If any item is unavailable, the bridge remains unconnected and no public fallbac
 | Capability | Status |
 |---|---|
 | Existing DW mailbox/runtime surfaces inspected | Implemented (existing repository code; not an MCP integration) |
-| ChatGPT Free + Android custom MCP setup | Not available per current OpenAI documentation |
+| ChatGPT Free or mobile-only custom MCP setup | Not available per current OpenAI documentation |
 | MCP adapter | Not implemented |
 | Secure MCP Tunnel | Not configured or tested |
 | Live ChatGPT ↔ Codespaces request | Not tested; no direct terminal access in this session |
 | Public terminal/model exposure | Prohibited |
 | DW Terminal Runner | Must remain untouched and not run |
 
-**Conclusion:** The safe design is defined, but the owner's current ChatGPT Free/Android surface is a hard product limitation for direct custom MCP installation. Do not build a dormant remote-control service, create public endpoints, or claim connectivity until the client eligibility and private transport gates are resolved.
+**Conclusion:** The safe design is defined, but a ChatGPT Free or mobile-only client surface is a hard product limitation for direct custom MCP installation. Do not build a dormant remote-control service, create public endpoints, or claim connectivity until the client eligibility and private transport gates are resolved.
