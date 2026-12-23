@@ -16,6 +16,31 @@ from llm_provider import (
 )
 
 
+def _bounded_lines(lines: list[str], budget: int, *, preserve_newest: bool) -> str:
+    """Fit rendered lines within a character budget, counting labels and separators."""
+    if budget <= 0 or not lines:
+        return ""
+
+    ordered = reversed(lines) if preserve_newest else iter(lines)
+    selected: list[str] = []
+    used = 0
+    for line in ordered:
+        separator = 1 if selected else 0
+        available = budget - used - separator
+        if available <= 0:
+            break
+        if len(line) > available:
+            line = line[-available:] if preserve_newest else line[:available]
+        selected.append(line)
+        used += separator + len(line)
+        if used >= budget:
+            break
+
+    if preserve_newest:
+        selected.reverse()
+    return "\n".join(selected)
+
+
 @dataclass(frozen=True)
 class ConversationConfig:
     max_history_messages: int = 12
@@ -92,10 +117,10 @@ class ConversationEngine:
             raise ValueError("Conversation input exceeds the configured context budget.")
 
         history = self._history(mailbox, text)
-        history_text = "\n".join(
+        history_lines = [
             f"{'Pemilik' if item['role'] == 'user' else 'DW'}: {item['content']}"
             for item in history
-        )
+        ]
         knowledge_items = []
         for item in (knowledge or [])[:3]:
             if not isinstance(item, dict) or not isinstance(item.get("content"), str):
@@ -106,15 +131,18 @@ class ConversationEngine:
                 f"{item['content'][:1200]}"
             )
 
-        # The budget applies to dynamic owner/history/knowledge text. Reserve
-        # the current request first, then share the remainder with knowledge
-        # (at most one third) and the newest conversation history. Fixed system
-        # instructions are intentionally outside this dynamic-content budget.
+        # Count the rendered labels and line separators as dynamic context too.
+        # Reserve the current request first, then allocate at most one third of
+        # the remainder to knowledge and give the rest to the newest history.
         remaining_budget = self.config.max_context_chars - len(text)
         knowledge_budget = min(3000, remaining_budget // 3)
-        knowledge_text = "\n".join(knowledge_items)[:knowledge_budget]
-        history_budget = max(0, remaining_budget - len(knowledge_text))
-        history_text = history_text[-history_budget:] if history_budget else ""
+        knowledge_text = _bounded_lines(
+            knowledge_items, knowledge_budget, preserve_newest=False
+        )
+        history_budget = remaining_budget - len(knowledge_text)
+        history_text = _bounded_lines(
+            history_lines, history_budget, preserve_newest=True
+        )
 
         prompt = (
             "Anda adalah DW, asisten digital mandiri berbahasa Indonesia. "
@@ -190,5 +218,3 @@ class ConversationEngine:
                 close_stream()
         if emitted == 0:
             raise ConversationUnavailable("Runtime penalaran lokal tidak menghasilkan potongan balasan.")
-
-

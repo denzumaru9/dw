@@ -84,6 +84,27 @@ class ConversationContextBudgetTests(unittest.TestCase):
 
         self.assertNotIn("prompt", captured)
 
+    def test_rendered_labels_and_separators_are_included_in_budget(self):
+        rows = [
+            {"id": 1, "direction": "owner_to_dw", "text": "H" * 500, "status": "processed"},
+            {"id": 2, "direction": "dw_to_owner", "text": "R" * 500, "status": "delivered"},
+        ]
+        engine, captured = self.capture_engine(ConversationConfig(max_context_chars=1000))
+        current = "C" * 200
+        knowledge = [
+            {"category": "category-" + "a" * 60, "provenance": "source-" + "b" * 110, "content": "K" * 1200},
+            {"category": "second", "provenance": "fixture", "content": "Q" * 100},
+        ]
+
+        engine.reply(FakeMailbox(rows), current, knowledge=knowledge)
+
+        knowledge_text, history_text, current_text = self.dynamic_sections(captured["prompt"])
+        self.assertLessEqual(len(current_text) + len(knowledge_text) + len(history_text), 1000)
+        self.assertLessEqual(len(knowledge_text), (1000 - len(current_text)) // 3)
+        self.assertIn("[Kategori:", knowledge_text)
+        self.assertIn("DW: ", history_text)
+        self.assertIn("R" * 100, history_text)
+
 
 if __name__ == "__main__":
     unittest.main()
