@@ -110,3 +110,11 @@ Each lane submits output/docs/test evidence. Integration coordinator checks API 
 
 ## 35. Approval and status
 These rules are approved by the owner for documentation application. This does not authorize implementation work, self-modification, deployment, production, security-critical operations, destructive actions, paid services, ENCEP resource changes, or merge of unrelated work. Such actions retain their individual approval gates. Implementation status is reported truthfully; repository change/PR evidence is recorded.
+
+## 36. Perintah kerja berkelanjutan dan alur APK/model
+- Perintah pengguna `p` diberikan satu kali untuk memulai atau melanjutkan pekerjaan pada fase aktif. Setelah menerimanya, koordinator wajib melanjutkan pekerjaan secara berkesinambungan sampai fase tersebut selesai dan seluruh gerbang fase terpenuhi; jangan meminta pengguna mengulang perintah `p`.
+- Jangan mengirim laporan progres rutin atau laporan setengah fase. Laporkan hasil setelah fase selesai. Jika ada blocker nyata yang membutuhkan input/persetujuan pengguna, berhenti pada batas aman dan jelaskan blocker spesifik beserta keputusan yang diperlukan; jangan meminta pengulangan perintah yang sudah diberikan.
+- Target implementasi adalah 100/100 untuk fase aktif secara individual. Selesaikan implementasi fase terlebih dahulu, kemudian jalankan satu rangkaian validasi akhir terpadu yang mencakup pengujian/regresi, pemeriksaan keamanan yang relevan, CI, dan build APK kandidat final.
+- Jangan meminta pengguna memasang atau menguji APK interim dan jangan mengulang build APK/CI untuk perubahan kecil selama implementasi, kecuali ada kebutuhan teknis atau risiko nyata yang mengharuskannya.
+- Pengujian model melalui APK dan acceptance test langsung di perangkat ditunda sampai pengguna secara eksplisit memberikan perintah `uji`. Sebelum itu, lakukan pengujian otomatis, unit, integrasi, kontrak, kompatibilitas, dan pemeriksaan statis yang dapat dijalankan tanpa pemasangan APK berulang. Hasil pengujian otomatis tidak boleh diklaim sebagai bukti inferensi model berhasil di perangkat.
+- Setelah validasi akhir lulus, siapkan satu APK final untuk acceptance test pengguna. Gerbang merge fase tetap mengikuti §5 dan kriteria penerimaan yang berlaku; perintah `uji` memicu acceptance test perangkat, bukan izin otomatis untuk deployment atau tindakan kritis lainnya.
