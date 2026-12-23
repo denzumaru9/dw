@@ -45,3 +45,9 @@ Before DW is declared ready to run operationally:
 2. Confirm no sensitive memory artifacts or credentials are present in public repository history; history cleanup, if needed, is an owner-controlled operation.
 3. Change repository visibility from public to private.
 4. Preserve the prohibition on DW self-modification unless the owner separately authorizes a specific change.
+
+## Temporary GitHub runner hold and execution order (2026-12-23)
+
+The owner has instructed that DW Terminal Runner remain disabled/not run during the current GitHub-first foundation work. Do not dispatch it or enable scheduled processing without separate explicit approval. A read-only GitHub API check currently reports the workflow as `active` and its YAML still contains a five-minute schedule; this means the workflow appears enabled/configured, not that a job is executing. Treat the mismatch as unresolved and do not claim the workflow is disabled at the GitHub level until verified.
+
+Before Android/device testing, prove the DW runtime, real request/response, roadmap/task orchestration, actual model inference quality, Memory Service, and engineering pipeline in GitHub/Codespaces. Android/device acceptance is one consolidated final-stage campaign. Hosted runner memory must not be described as durable unless a private/encrypted persistence backend has been explicitly configured and verified.

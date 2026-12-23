@@ -110,3 +110,23 @@ Each lane submits output/docs/test evidence. Integration coordinator checks API 
 
 ## 35. Approval and status
 These rules are approved by the owner for documentation application. This does not authorize implementation work, self-modification, deployment, production, security-critical operations, destructive actions, paid services, ENCEP resource changes, or merge of unrelated work. Such actions retain their individual approval gates. Implementation status is reported truthfully; repository change/PR evidence is recorded.
+
+## 36. Urutan kerja operasional saat ini — GitHub/Codespaces terlebih dahulu
+Prioritas eksekusi yang berlaku sampai pemilik mengubahnya:
+1. Audit dokumen aturan, roadmap, status repository/branch/PR, workflow, dependensi, dan bukti aktual.
+2. Buktikan DW benar-benar dapat dijalankan dan digunakan di GitHub/Codespaces. Keberhasilan GitHub Actions CI saja tidak membuktikan runtime DW hidup.
+3. Buktikan DW membaca ROADMAP.txt, mengenali objective/fase yang sah, menghubungkan dependensi, dan menjalankan alur tugas yang diizinkan.
+4. Uji model/inference nyata di lingkungan GitHub/Codespaces yang tersedia tanpa biaya; ukur mutu jawaban, instruction-following, reasoning, coding, konsistensi, error handling, latency, dan batas resource. Model berhasil dimuat atau endpoint merespons saja bukan bukti kualitas memadai. Mock, canned response, stub, atau deterministic fixture harus dilabeli dan tidak boleh dihitung sebagai inference nyata.
+5. Buktikan Memory Service dan pipeline engineering sesuai kontrak serta izin.
+6. Lanjutkan fase roadmap menurut dependensi dan acceptance gate yang terukur.
+7. Semua pengujian Android/perangkat fisik, termasuk round-trip end-to-end, dilakukan hanya pada satu rangkaian acceptance/integrasi akhir setelah fondasi GitHub dan fase-fase terkait siap. Android CI/build rutin tidak sama dengan device acceptance.
+Jangan melompati urutan ini demi mengejar build APK atau status CI.
+
+## 37. Runner dan bukti status
+Instruksi pemilik saat ini: DW Terminal Runner harus tetap tidak dijalankan/dinonaktifkan sementara. Jangan dispatch, mengaktifkan, atau mengubah workflow runner tanpa izin eksplisit. Bedakan (a) workflow enabled/disabled di GitHub, (b) jadwal yang tertulis di YAML, (c) job/run yang sedang atau pernah berjalan, dan (d) self-hosted runner service. Status satu kategori tidak membuktikan kategori lain. Jika metadata GitHub bertentangan dengan instruksi pemilik, catat sebagai konflik/blocker, jangan menebak dan jangan memicu workflow. Pemeriksaan read-only pada 2026-12-23 menemukan workflow `.github/workflows/dw-terminal-runner.yml` berstatus API `active` dan YAML berisi jadwal lima menit; ini menunjukkan workflow terdaftar/enabled, bukan bukti job sedang berjalan. Status ini belum konsisten dengan instruksi pemilik bahwa runner telah dinonaktifkan dan wajib diverifikasi/dibereskan oleh pemilik atau melalui izin khusus. Tidak ada run yang dipicu oleh audit dokumentasi ini.
+
+## 38. Kriteria bukti runtime dan kualitas model
+Catat terpisah: CI/build, runtime process/health, request-response nyata, inference provider/model identity, model output quality, memory persistence, task execution, dan end-to-end integration. Untuk setiap klaim sertakan commit SHA, environment, command/test, hasil aktual, timestamp, dan keterbatasan. Jangan menyebut DW "berjalan", "aktif", "autonomous", atau "siap" hanya dari workflow enabled, file konfigurasi, desain, atau CI hijau.
+
+## 39. Gate Android final
+Tidak ada permintaan instalasi APK interim, impor GGUF, atau uji perangkat selama fondasi GitHub/Codespaces dan fase non-Android belum selesai. Siapkan satu daftar acceptance Android final dan jalankan sekali secara terkonsolidasi setelah seluruh prasyarat siap serta pemilik mengizinkan. Hasil Android tidak boleh dipakai untuk menutupi kegagalan runtime/model di GitHub.

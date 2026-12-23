@@ -43,6 +43,25 @@ ATURAN GLOBAL
    IN PROGRESS. CI hijau bukan bukti operasi end-to-end.
 10. Roadmap ini menggantikan reset sebelumnya. Tidak ada fase lama diwariskan.
 
+URUTAN EKSEKUSI DAN STATUS TERKINI (ATURAN OPERASIONAL 2026-12-23)
+-------------------------------------------------------------------
+Urutan wajib sebelum acceptance Android:
+1. Audit PROJECT_RULES.md, ROADMAP.txt, README, worklog, branch/PR, workflow, dan dependensi; selesaikan konflik dokumentasi/status sebelum menganggap suatu fase aktif.
+2. Buktikan runtime DW benar-benar hidup dan dapat menerima serta menyelesaikan tugas di GitHub/Codespaces. CI hijau atau workflow enabled tidak cukup.
+3. Buktikan pembacaan roadmap, pemilihan objective/fase, dependency resolution, task lifecycle, dan pelaporan evidence.
+4. Buktikan inference model nyata di GitHub/Codespaces dan evaluasi kualitas output (instruction-following, reasoning, coding, konsistensi, error handling, resource/latency). Pisahkan hasil model nyata dari mock, canned output, stub, dan fixture. Tidak boleh ada paid service/fallback; jika model gratis yang layak tidak tersedia, statusnya BLOCKED, bukan dipalsukan dengan mock.
+5. Verifikasi Memory Service dan pipeline engineering dengan tes kontrak/integrasi yang relevan.
+6. Kerjakan fase sesuai dependensi dan gerbang acceptance individual; target 100/100 berlaku per fase, bukan skor gabungan yang menutupi kekurangan fase.
+7. Pengujian Android/perangkat fisik ditunda sampai rangkaian final integration/acceptance setelah fase-fase terkait siap. Jangan meminta instal APK interim atau impor model selama tahap GitHub-first.
+
+Status fase harus evidence-based. Label historis "Status awal" pada uraian fase bukan bukti status saat ini. Jangan menyimpulkan active_phase dari urutan fase atau PR terbuka. Per 2026-12-23, ROADMAP.txt mendefinisikan Fase 0–9, tetapi `roadmap_execution.json` masih menyatakan `roadmap_status=reset_empty` dan `active_phase=null`; WORK_LOG.md juga memuat catatan historis bahwa roadmap kosong. Ini konflik source-of-truth yang harus direkonsiliasi sebelum DW atau operator menyatakan fase aktif/authorized. Jangan mengubah metadata runtime/otorisasi hanya untuk menyamakan dokumen tanpa audit dan persetujuan yang sesuai.
+
+Runner guard: pemilik meminta DW Terminal Runner tetap nonaktif/tidak dijalankan sementara. Audit read-only 2026-12-23 mendapatkan workflow API state `active` dan YAML masih memuat schedule `*/5 * * * *`. Ini hanya membuktikan workflow terdaftar/enabled dan jadwal masih tertulis; bukan bukti job sedang berjalan. Namun hal tersebut bertentangan dengan instruksi pemilik dan tidak boleh diabaikan. Jangan dispatch atau mengaktifkan workflow. Verifikasi status disabled yang dimaksud sebelum mengandalkan scheduled mailbox execution.
+
+FASE 0 — GitHub/Codespaces runtime, kontrak, dan fondasi komunikasi
+--------------------------------------------------------------------
+Prioritas fase ini adalah audit dan pembuktian jalur runtime/komunikasi di lingkungan GitHub/Codespaces dengan bukti proses, request-response nyata, kontrak, korelasi ID, idempotensi, dan diagnostics. CI hanya bukti tes yang dijalankan. Acceptance Android/device round-trip tidak dilakukan pada fase ini; dipindahkan ke rangkaian final acceptance setelah seluruh fondasi siap. Jangan mengaktifkan runner terjadwal untuk menghasilkan bukti. Gunakan hanya prosedur manual/read-only atau lingkungan terisolasi yang secara eksplisit diizinkan dan tidak menimbulkan biaya.
+
 FASE 0 — BASELINE, INTEGRASI, DAN KOMUNIKASI TERBUKTI
 -----------------------------------------------------
 Tujuan: membuktikan Android ↔ Gateway ↔ queue/runner ↔ responder ↔ Android.
@@ -52,10 +71,8 @@ dan message ID; error terstruktur.
 Deliverable: diagram sequence, kontrak API, root-cause report, perbaikan, dan
 prosedur round-trip tanpa pengungkapan secret.
 Dependensi: tidak ada.
-Validasi: CI, contract/regression/security tests; owner acceptance untuk satu
-pesan uji dan satu balasan nyata.
-Acceptance: pesan diproses tepat satu kali, reply tersimpan dan tampil di APK,
-dengan korelasi ID; kegagalan dapat ditindaklanjuti.
+Validasi: CI, contract/regression/security tests, serta bukti runtime/request-response di GitHub/Codespaces. Owner-device acceptance ditunda ke final campaign.
+Acceptance tahap ini: runtime dan kontrak komunikasi terbukti melalui bukti non-device yang diizinkan; pesan diproses tepat satu kali dengan korelasi ID dan kegagalan dapat ditindaklanjuti. Reply yang tampil di APK dan round-trip perangkat menjadi acceptance final-only.
 Risiko: perubahan produksi/DO/D1; perlu izin khusus.
 Status awal: IN PROGRESS — login berhasil, balasan belum terbukti.
 Implementasi tambahan pada PR fase 0: responder lokal memulihkan balasan yang
@@ -158,9 +175,8 @@ background lifecycle, notifications, reconnect, dashboard, history, audit,
 accessibility, signed release process, device actions dengan izin eksplisit.
 Deliverable: native Kotlin app, release procedure, diagnostics, operations guide.
 Dependensi: Fase 0, 1, 2, 5; voice bergantung Fase 6.
-Validasi: Android CI/build dan owner acceptance; device tests dengan izin.
-Acceptance: login, send/receive, offline recovery, notifications, dan device
-permissions bekerja konsisten pada perangkat target.
+Validasi implementasi: Android CI/build dan regression otomatis. Semua owner-device acceptance/device tests ditunda ke satu final campaign setelah fondasi GitHub/Codespaces dan fase terkait selesai.
+Acceptance implementasi fase: kontrak, UI, penyimpanan, permission, dan recovery memiliki tes otomatis yang relevan; keberhasilan pada perangkat target hanya dapat dinyatakan setelah final device campaign.
 Risiko: Android background restrictions, token loss, permission abuse.
 Status awal: IN PROGRESS — PR fase 7 menambahkan encrypted offline outbox AES-GCM/Android Keystore, stable message IDs, bounded queue, WorkManager network-constrained retry, generic reply notifications, serta persistence token/outbox yang synchronous. Android build, offline recovery, notification behavior, dan device round-trip belum diuji.
 

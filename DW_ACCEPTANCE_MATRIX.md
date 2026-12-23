@@ -50,3 +50,19 @@ Commit/PR SHA, test logs/toolchain, build/device artifact, health check, backup/
 
 ## G. Capability status
 Implemented = available and verified working. Partially Implemented = only partly available. Planned / Blocked = not available or dependency-blocked. Code/mock/stub/design/docs alone do not prove implemented. Each claim cites evidence appropriate to risk.
+
+## H. GitHub/Codespaces runtime proof — mandatory before Android acceptance
+- [ ] Exact commit SHA, branch, environment, and runtime launch procedure recorded.
+- [ ] DW process/service is observed running; health/readiness reflects real checks and unknowns.
+- [ ] A real request is accepted, processed, and answered; correlation IDs and persisted result are verified.
+- [ ] DW reads the canonical roadmap and resolves the permitted objective/phase and dependencies correctly.
+- [ ] Task lifecycle is exercised through completion or an evidence-backed blocked/needs-owner result.
+- [ ] Model/provider identity is recorded and a real inference (not mock/canned/fixture) produces output.
+- [ ] Output quality is evaluated against a fixed task set for instruction-following, reasoning, coding correctness, consistency, and error handling; latency/resource limits are recorded.
+- [ ] Memory Service and engineering pipeline contracts/integrations are verified with relevant tests.
+- [ ] Runner/workflow state is reconciled with owner instruction without dispatching or enabling an unapproved workflow.
+
+CI success, a configured endpoint, a model load event, a source file, or an enabled workflow does not satisfy these items by itself.
+
+## I. Android/device acceptance is final-only
+Android build/unit CI may be used as implementation checks where relevant, but no owner-device, GGUF import, APK install, offline/reconnect, notification, or end-to-end device acceptance is performed during the GitHub-first stage. Run one consolidated device acceptance campaign only after the required roadmap foundations are complete and the owner authorizes it. Do not request interim APK installation.
