@@ -1,5 +1,24 @@
 # DW — Standalone Engineering Engine
 
+
+## Current execution order (2026-12-23)
+
+**GitHub/Codespaces first; Android device acceptance last.** The current work order is:
+
+1. Audit project rules, roadmap, repository/branch/PR state, workflow state, and dependencies.
+2. Prove the DW runtime actually starts and handles real requests/tasks in GitHub/Codespaces. Green CI alone is not runtime evidence.
+3. Prove roadmap reading, phase/objective selection, dependency handling, task lifecycle, and evidence reporting.
+4. Evaluate real model inference and output quality in the available zero-cost GitHub/Codespaces environment. Record model/provider identity, environment, test prompts/tasks, actual outputs, reasoning/coding quality, consistency, errors, latency/resources, and limitations. Mock/canned responses are not model-quality evidence.
+5. Verify Memory Service and engineering pipeline integration.
+6. Complete roadmap phases against their individual acceptance gates.
+7. Perform Android/device tests only once in the consolidated final integration/acceptance campaign. No interim APK installation or GGUF import is requested during the GitHub-first stage.
+
+### Runner status caution
+The owner instructed that DW Terminal Runner remain disabled/not run for now. A read-only GitHub API check on 2026-12-23 returned workflow state `active`, while its YAML still contains a five-minute schedule. This means the workflow is registered/enabled; it does **not** prove a job is currently running. It conflicts with the owner's stated disabled state and must be reconciled without dispatching or enabling the workflow. Do not assume scheduled mailbox processing is available.
+
+### Roadmap state caution
+`ROADMAP.txt` defines Fase 0–9, but `roadmap_execution.json` currently says `reset_empty` with no active phase, and `WORK_LOG.md` contains an older reset-empty statement. Treat active/authorized phase as unresolved until these sources are reconciled. See [Project Rules](PROJECT_RULES.md), [Roadmap](ROADMAP.txt), and [Operations Runbook](docs/OPERATIONS_RUNBOOK.md).
+
 DW (Deterministic Worker) is an independent, repository-agnostic engineering engine. Its deterministic foundation is implemented in the `dw_engine/` package and is designed to keep discovery, planning, execution, validation, review, memory, recovery, GitHub coordination, and autonomous state transitions behind explicit contracts.
 
 ## Independence and safety contract
