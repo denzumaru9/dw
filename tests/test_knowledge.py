@@ -67,7 +67,7 @@ class KnowledgeStoreTests(unittest.TestCase):
 class ConversationKnowledgeContextTests(unittest.TestCase):
     class Mailbox:
         def list_history(self, after=0, limit=50):
-            return [{"direction": "owner_to_dw", "status": "processed", "text": "prior context"}]
+            return [{"id": 1, "direction": "owner_to_dw", "status": "processed", "text": "prior context"}]
 
     def test_owner_consented_knowledge_is_context_not_instruction(self):
         captured = {}

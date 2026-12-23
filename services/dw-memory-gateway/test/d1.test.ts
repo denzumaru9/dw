@@ -334,6 +334,199 @@ describe("D1 memory Worker persistence", () => {
     expect(revokedResponse.status).toBe(403);
   });
 
+  it("delivers terminal messages idempotently through claim, reply, and history", async () => {
+    const db = runtimeEnv.DB as D1Database;
+    const installationId = "terminal-" + uuid().replaceAll("-", "");
+    const ownerId = "terminal-owner-" + uuid().replaceAll("-", "");
+    const token = "dw-terminal-integration-token-0123456789";
+    await db.prepare(
+      "INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status) VALUES (?, ?, ?, 'active')"
+    ).bind(installationId, ownerId, await sha256Hex(token)).run();
+
+    const signedRequest = async (method: string, path: string, payload?: Record<string, unknown>) => {
+      const body = payload === undefined ? "" : JSON.stringify(payload);
+      const bodyDigest = await sha256Hex(new TextEncoder().encode(body));
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      const nonce = uuid();
+      const keyId = "installation-v1";
+      const signature = await signGatewayRequest({
+        method,
+        pathAndQuery: path,
+        timestamp,
+        nonce,
+        bodyDigest,
+        installationId,
+        keyId,
+        secret: token,
+      });
+      const headers: Record<string, string> = {
+        authorization: "Bearer " + token,
+        accept: "application/json",
+        "x-dw-installation-id": installationId,
+        "x-dw-gateway-key-id": keyId,
+        "x-dw-gateway-timestamp": timestamp,
+        "x-dw-gateway-nonce": nonce,
+        "x-dw-body-sha256": bodyDigest,
+        "x-dw-gateway-signature": signature,
+      };
+      if (payload !== undefined) headers["content-type"] = "application/json";
+      return new Request("https://dw.example" + path, {
+        method,
+        headers,
+        ...(payload === undefined ? {} : { body }),
+      });
+    };
+
+    const clientMessageId = "terminal-" + uuid();
+    const ownerText = "Phase 0 integration message";
+    const sendPath = "/v1/terminal/messages";
+    const send = () => signedRequest("POST", sendPath, {
+      message_id: clientMessageId,
+      text: ownerText,
+    });
+    const accepted = await handleMemoryRequest(await send(), runtimeEnv);
+    expect(accepted.status).toBe(202);
+    const acceptedMessage = (await accepted.json() as {
+      message: { id: number; client_message_id: string; text: string };
+    }).message;
+    expect(acceptedMessage.client_message_id).toBe(clientMessageId);
+    expect(acceptedMessage.text).toBe(ownerText);
+
+    const duplicate = await handleMemoryRequest(await send(), runtimeEnv);
+    expect(duplicate.status).toBe(202);
+    const duplicateMessage = (await duplicate.json() as { message: { id: number } }).message;
+    expect(duplicateMessage.id).toBe(acceptedMessage.id);
+
+    const conflict = await handleMemoryRequest(
+      await signedRequest("POST", sendPath, {
+        message_id: clientMessageId,
+        text: "different content with the same id",
+      }),
+      runtimeEnv,
+    );
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toEqual({ error: "message_id_conflict" });
+
+    const claimPath = "/v1/terminal/runner/claim";
+    const claim = await handleMemoryRequest(
+      await signedRequest("POST", claimPath, { limit: 10 }),
+      runtimeEnv,
+    );
+    expect(claim.status).toBe(200);
+    const claimed = (await claim.json() as {
+      messages: Array<{ id: number; text: string; status: string }>;
+    }).messages;
+    expect(claimed).toHaveLength(1);
+    expect(claimed[0]).toMatchObject({
+      id: acceptedMessage.id,
+      text: ownerText,
+      status: "claimed",
+    });
+
+    const secondClaim = await handleMemoryRequest(
+      await signedRequest("POST", claimPath, { limit: 10 }),
+      runtimeEnv,
+    );
+    expect(secondClaim.status).toBe(200);
+    expect((await secondClaim.json() as { messages: unknown[] }).messages).toHaveLength(0);
+
+    // A runner crash after claiming must not strand the message permanently.
+    await db.prepare(
+      "UPDATE dw_terminal_messages SET claimed_at = unixepoch() - 601 WHERE id = ? AND status = 'claimed'"
+    ).bind(acceptedMessage.id).run();
+    const reclaimedResponse = await handleMemoryRequest(
+      await signedRequest("POST", claimPath, { limit: 10 }),
+      runtimeEnv,
+    );
+    expect(reclaimedResponse.status).toBe(200);
+    const reclaimed = (await reclaimedResponse.json() as {
+      messages: Array<{ id: number; status: string; text: string }>;
+    }).messages;
+    expect(reclaimed).toHaveLength(1);
+    expect(reclaimed[0]).toMatchObject({
+      id: acceptedMessage.id,
+      status: "claimed",
+      text: ownerText,
+    });
+
+    const replyPath = "/v1/terminal/runner/reply";
+    const replyText = "Phase 0 integration reply";
+    const replyRequest = () => signedRequest("POST", replyPath, {
+      message_id: acceptedMessage.id,
+      text: replyText,
+    });
+    const reply = await handleMemoryRequest(await replyRequest(), runtimeEnv);
+    expect(reply.status).toBe(201);
+    const replyMessage = (await reply.json() as {
+      message: { id: number; direction: string; client_message_id: string; text: string };
+    }).message;
+    expect(replyMessage).toMatchObject({
+      direction: "dw_to_owner",
+      client_message_id: "reply:" + acceptedMessage.id,
+      text: replyText,
+    });
+
+    const duplicateReply = await handleMemoryRequest(await replyRequest(), runtimeEnv);
+    expect(duplicateReply.status).toBe(201);
+    const duplicateReplyMessage = (await duplicateReply.json() as {
+      message: { id: number };
+    }).message;
+    expect(duplicateReplyMessage.id).toBe(replyMessage.id);
+
+    const conflictingReply = await handleMemoryRequest(
+      await signedRequest("POST", replyPath, {
+        message_id: acceptedMessage.id,
+        text: "conflicting reply",
+      }),
+      runtimeEnv,
+    );
+    expect(conflictingReply.status).toBe(409);
+    expect(await conflictingReply.json()).toEqual({ error: "reply_conflict" });
+
+    const firstHistoryPage = await handleMemoryRequest(
+      await signedRequest("GET", "/v1/terminal/history?after=0&limit=1"),
+      runtimeEnv,
+    );
+    expect(firstHistoryPage.status).toBe(200);
+    const firstMessages = (await firstHistoryPage.json() as {
+      messages: Array<{ id: number; direction: string; client_message_id: string; text: string; status: string }>;
+      next_cursor: number;
+    });
+    expect(firstMessages.messages).toHaveLength(1);
+    expect(firstMessages.messages[0]).toMatchObject({
+      id: acceptedMessage.id,
+      direction: "owner_to_dw",
+      client_message_id: clientMessageId,
+      text: ownerText,
+      status: "processed",
+    });
+    expect(firstMessages.next_cursor).toBe(acceptedMessage.id);
+
+    const secondHistoryPage = await handleMemoryRequest(
+      await signedRequest("GET", "/v1/terminal/history?after=" + firstMessages.next_cursor + "&limit=1"),
+      runtimeEnv,
+    );
+    expect(secondHistoryPage.status).toBe(200);
+    const secondMessages = (await secondHistoryPage.json() as {
+      messages: Array<{ id: number; direction: string; client_message_id: string; text: string; status: string }>;
+      next_cursor: number;
+    });
+    expect(secondMessages.messages).toHaveLength(1);
+    expect(secondMessages.messages[0]).toMatchObject({
+      id: replyMessage.id,
+      direction: "dw_to_owner",
+      client_message_id: "reply:" + acceptedMessage.id,
+      text: replyText,
+      status: "delivered",
+    });
+    expect(secondMessages.next_cursor).toBe(replyMessage.id);
+
+    const count = await db.prepare(
+      "SELECT COUNT(*) AS count FROM dw_terminal_messages WHERE owner_id = ?"
+    ).bind(ownerId).first<{ count: number }>();
+    expect(Number(count?.count)).toBe(2);
+  });
+
   it("rejects snapshot version reuse when the head has advanced", async () => {
     const db = runtimeEnv.DB as D1Database;
     const installationId = "snapshot-" + uuid().replaceAll("-", "");

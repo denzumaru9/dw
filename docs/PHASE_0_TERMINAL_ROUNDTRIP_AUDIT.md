@@ -1,0 +1,77 @@
+# Phase 0 — Terminal Round-trip Audit
+
+**Status:** Source-level correction and regression coverage are implemented on PR #39. CI must be rerun for the latest code changes. Owner-device acceptance and operational reconnect evidence remain pending; Phase 0 is **IN PROGRESS**.
+
+## Intended message path
+
+```mermaid
+sequenceDiagram
+    participant A as Android DW Terminal
+    participant G as DW Gateway Worker
+    participant D as D1 Mailbox
+    participant H as Terminal Hub
+    participant R as GitHub Actions Runner
+    participant C as Local Conversation Runtime
+
+    A->>G: POST /v1/terminal/messages (signed, stable message_id)
+    G->>D: Persist owner message
+    G-->>A: 202 Accepted + message ID
+    G->>H: Cursor-only notification
+    H-->>A: WebSocket cursor hint
+    H->>R: Best-effort workflow_dispatch
+    R->>G: POST /v1/terminal/runner/claim (signed)
+    G->>D: Atomically claim pending message
+    G-->>R: Claimed message
+    R->>G: GET /v1/terminal/history?after=N&limit=50 (paged)
+    G-->>R: Bounded history pages
+    R->>C: Rehydrate isolated runtime mailbox
+    C-->>R: Reply
+    R->>G: POST /v1/terminal/runner/reply (signed)
+    G->>D: Persist reply and mark source processed
+    G->>H: Cursor-only reply notification
+    H-->>A: WebSocket cursor hint
+    A->>G: GET /v1/terminal/history?after=N&limit=50 (paged)
+    G-->>A: Authenticated reply
+```
+
+## API contract
+
+| Endpoint | Method | Contract |
+|---|---|---|
+| `/v1/terminal/messages` | POST | Authenticated owner message; stable client message ID; returns 202 |
+| `/v1/terminal/runner/claim` | POST | Authenticated runner claim; batch limit 1–10 |
+| `/v1/terminal/history?after=N&limit=L` | GET | Authenticated history; integer cursor >= 0; page limit 1–50 |
+| `/v1/terminal/runner/reply` | POST | Authenticated runner reply for a claimed source message |
+| `/v1/terminal/stream` | GET | Authenticated server-push WebSocket; cursor hints only |
+
+## Root cause
+
+The hosted runner claimed messages, then requested history using `limit=100`, while the Worker rejects limits above 50. Rehydration happens before the message-processing loop, so HTTP 400 `invalid_query` prevents reply generation and persistence. This is a deterministic source-level failure path, not proof that it was the only cause of every observed no-reply incident.
+
+## PR #39 correction
+
+Current branch: `phase-0/terminal-history-pagination-contract`. The exact current head and CI evidence are tracked in the PR.
+
+- Runner requests pages of 50 and rehydrates up to 500 history rows using the returned cursor.
+- Android history retrieval pages through up to 500 rows, bounded to ten pages.
+- Conversation context reads a bounded 500-row local window and selects the newest configured turns rather than the first page.
+- Runner regression covers two pages (50 + 1) and the reply sequence.
+- Conversation regression covers a 120-message history and verifies the latest turns are selected.
+- Worker tests cover the 50-row limit and D1-backed send → claim → reply → history, idempotency/conflicting content, expired-claim recovery, and cursor pagination.
+- Runner diagnostics expose allowlisted metadata only; raw provider response bodies, message bodies, credentials, and exception text are not logged.
+- Hosted responder uses an isolated ephemeral runtime directory, not the checked-out DW repository.
+
+## CI evidence for exact head
+
+- Android debug build: [run 51249343951](https://github.com/denzumaru9/dw/actions/runs/51249343951) — success.
+- Memory Worker: [run 51249343964](https://github.com/denzumaru9/dw/actions/runs/51249343964) — success.
+- Memory Service: [run 51249343989](https://github.com/denzumaru9/dw/actions/runs/51249343989) — success.
+- Standalone Autonomous Engineering: [run 51249344025](https://github.com/denzumaru9/dw/actions/runs/51249344025) — validation success; autonomous job skipped by workflow design.
+
+## Acceptance still required
+
+1. Owner-device acceptance: send one permitted test message and observe the actual reply in Android history with matching source/reply correlation.
+2. Operational evidence for reconnect/history fallback, duplicate retry behavior, and actionable diagnostics beyond automated tests.
+3. Record observations against the exact tested commit.
+
+No auth/authz, secrets, D1 schema, production configuration, deployment, paid service, or ENCEP changes are included. CI success alone does not establish end-to-end operational readiness. Do not merge until Operationally Ready is independently demonstrated and every readiness gate is fulfilled.

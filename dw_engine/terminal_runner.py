@@ -1,6 +1,6 @@
 """One-shot GitHub Actions runner for the authenticated DW Terminal mailbox."""
 from __future__ import annotations
-import hashlib, hmac, json, os, time, urllib.error, urllib.request, uuid
+import hashlib, hmac, json, os, signal, time, urllib.error, urllib.request, uuid
 from pathlib import Path
 from .runtime import Runtime, RuntimeConfig
 from .terminal import TerminalMailbox, TerminalResponder
@@ -98,15 +98,39 @@ def _request(base_url: str, installation_id: str, token: str, method: str, path:
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
         raise RuntimeError(f"DW gateway request failed ({type(exc).__name__}).") from None
 
+class _ResponderDeadlineExceeded(BaseException):
+    """Uncatchable by ordinary application exception handlers; abort the run."""
+
+
+def _handle_with_timeout(responder: TerminalResponder, message: str, timeout_seconds: int = 45) -> str:
+    """Run one response with a hard wall-clock deadline on the hosted Linux runner."""
+    if timeout_seconds <= 0:
+        raise ValueError("Responder timeout must be positive.")
+    if not hasattr(signal, "setitimer") or not hasattr(signal, "ITIMER_REAL"):
+        raise RuntimeError("DW runner requires a platform with interruptible wall-clock timers.")
+    previous_handler = signal.getsignal(signal.SIGALRM)
+
+    def expired(_signum, _frame):
+        raise _ResponderDeadlineExceeded("DW responder exceeded its execution deadline.")
+
+    signal.signal(signal.SIGALRM, expired)
+    signal.setitimer(signal.ITIMER_REAL, timeout_seconds)
+    try:
+        return responder.handle(message)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous_handler)
+
+
 def main() -> int:
     base = os.environ.get("DW_TERMINAL_GATEWAY_URL", "").strip()
     installation = os.environ.get("DW_TERMINAL_INSTALLATION_ID", "").strip()
     token = os.environ.get("DW_TERMINAL_INSTALLATION_TOKEN", "")
     if not base.startswith("https://") or not installation or len(token.encode()) < 32:
         raise SystemExit("DW Terminal gateway configuration is incomplete.")
-    batch = _request(base, installation, token, "POST", "/v1/terminal/runner/claim", {"limit": 10})
+    batch = _request(base, installation, token, "POST", "/v1/terminal/runner/claim", {"limit": 1})
     messages = batch.get("messages", [])
-    if not isinstance(messages, list) or len(messages) > 10: raise SystemExit("Invalid queue batch.")
+    if not isinstance(messages, list) or len(messages) > 1: raise SystemExit("Invalid queue batch.")
     temp = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "dw-terminal"
     temp.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(temp, 0o700)
@@ -119,27 +143,60 @@ def main() -> int:
     mailbox = TerminalMailbox(temp / "dw-terminal-mailbox.sqlite3")
     responder = TerminalResponder(mailbox, runtime)
     # Rehydrate a bounded authenticated history window for multi-turn context.
-    history = _request(base, installation, token, "GET", "/v1/terminal/history?after=0&limit=100")
-    history_messages = history.get("messages", [])
-    if not isinstance(history_messages, list) or len(history_messages) > 100:
-        raise SystemExit("Invalid conversation history response.")
-    for prior in history_messages:
-        if not isinstance(prior, dict):
-            continue
-        direction = prior.get("direction")
-        client_id = prior.get("client_message_id")
-        prior_text = prior.get("text")
-        if not isinstance(client_id, str) or not isinstance(prior_text, str):
-            continue
-        if direction == "owner_to_dw":
-            mailbox.send_from_owner(client_id, prior_text)
-        elif direction == "dw_to_owner":
-            mailbox.send_from_dw(client_id, prior_text)
+    history_cursor = 0
+    history_count = 0
+    # Rehydrate a bounded latest-window-sized history in ascending cursor pages.
+    for _ in range(10):
+        history = _request(
+            base, installation, token, "GET",
+            f"/v1/terminal/history?after={history_cursor}&limit=50",
+        )
+        history_messages = history.get("messages", [])
+        if not isinstance(history_messages, list) or len(history_messages) > 50:
+            raise SystemExit("Invalid conversation history response.")
+        if not history_messages:
+            next_cursor = history.get("next_cursor")
+            if isinstance(next_cursor, bool) or not isinstance(next_cursor, int) or next_cursor != history_cursor:
+                raise SystemExit("Invalid conversation history cursor.")
+            break
+        previous_cursor = history_cursor
+        for prior in history_messages:
+            if not isinstance(prior, dict):
+                raise SystemExit("Invalid conversation history row.")
+            message_id = prior.get("id")
+            if (isinstance(message_id, bool) or not isinstance(message_id, int)
+                    or message_id <= history_cursor):
+                raise SystemExit("Invalid conversation history row id.")
+            history_cursor = message_id
+            direction = prior.get("direction")
+            client_id = prior.get("client_message_id")
+            prior_text = prior.get("text")
+            if not isinstance(client_id, str) or not isinstance(prior_text, str):
+                raise SystemExit("Invalid conversation history row.")
+            if direction == "owner_to_dw":
+                mailbox.send_from_owner(client_id, prior_text)
+            elif direction == "dw_to_owner":
+                mailbox.send_from_dw(client_id, prior_text)
+            else:
+                raise SystemExit("Invalid conversation history direction.")
+        next_cursor = history.get("next_cursor")
+        if (isinstance(next_cursor, bool) or not isinstance(next_cursor, int)
+                or next_cursor != history_cursor or history_cursor <= previous_cursor):
+            raise SystemExit("Invalid conversation history cursor.")
+        history_count += len(history_messages)
+        if len(history_messages) < 50 or history_count >= 500:
+            break
     for item in messages:
         if not isinstance(item, dict) or not isinstance(item.get("id"), int): continue
         message = item.get("text")
         try:
-            reply = responder.handle(message) if isinstance(message, str) and len(message) <= 4000 else "DW menolak pesan dengan format tidak valid."
+            if isinstance(message, str) and len(message) <= 4000:
+                reply = _handle_with_timeout(responder, message)
+            else:
+                reply = "DW menolak pesan dengan format tidak valid."
+        except _ResponderDeadlineExceeded:
+            # Abort the whole run without replying; the claim lease allows a later retry.
+            raise SystemExit("DW responder exceeded the 45-second deadline; runner stopped safely.") from None
         except Exception as exc:
             # Keep the owner-visible failure actionable without echoing exception
             # contents, user text, paths, or provider/server response bodies.

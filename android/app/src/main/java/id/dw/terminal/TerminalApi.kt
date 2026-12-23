@@ -92,9 +92,36 @@ internal class TerminalApi(baseUrl: String, private val token: String) {
     }
 
     fun inbox(after: Long): List<TerminalMessage> {
-        val response = request("GET", "/v1/terminal/history?after=$after&limit=50")
-        val items = response.getJSONArray("messages")
-        return (0 until items.length()).map { parseMessage(items.getJSONObject(it)) }
+        val messages = mutableListOf<TerminalMessage>()
+        var cursor = after
+        // The UI retains at most 500 rows. Walk the authenticated cursor in
+        // bounded 50-row pages so reconnect/startup does not silently skip
+        // messages when the mailbox contains more than one page.
+        repeat(10) {
+            val response = request("GET", "/v1/terminal/history?after=$cursor&limit=50")
+            val items = response.getJSONArray("messages")
+            val page = (0 until items.length()).map { parseMessage(items.getJSONObject(it)) }
+            require(response.has("next_cursor")) {
+                "DW Terminal omitted the history cursor."
+            }
+            val nextCursor = response.getLong("next_cursor")
+            if (page.isEmpty()) {
+                require(nextCursor == cursor) {
+                    "DW Terminal returned an invalid empty-page cursor."
+                }
+                return messages
+            }
+            require(page.all { it.id > cursor } && page.zipWithNext().all { (a, b) -> b.id > a.id }) {
+                "DW Terminal returned unordered history messages."
+            }
+            require(nextCursor > cursor && nextCursor == page.last().id) {
+                "DW Terminal returned an invalid history cursor."
+            }
+            messages += page
+            cursor = nextCursor
+            if (page.size < 50) return messages
+        }
+        return messages
     }
 
     private fun request(method: String, path: String, body: String? = null): JSONObject {
