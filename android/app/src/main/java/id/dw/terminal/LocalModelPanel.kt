@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +52,7 @@ internal fun LocalModelPanel(context: Context) {
     var busy by remember { mutableStateOf(false) }
     var showChat by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Model lokal belum dimuat. Tidak ada model yang diunduh otomatis.") }
+    var modelFingerprint by remember { mutableStateOf<String?>(null) }
     val session = remember { LocalConversationSession() }
     val chatMessages = remember { mutableStateListOf<LocalChatMessage>() }
 
@@ -75,14 +77,16 @@ internal fun LocalModelPanel(context: Context) {
                         val input = context.contentResolver.openInputStream(uri)
                             ?: throw IllegalStateException("File model tidak dapat dibuka.")
                         input.use {
-                            LocalModelImporter.importModel(it, name, modelDirectory)
+                            val file = LocalModelImporter.importModel(it, name, modelDirectory)
+                            file to LocalModelFingerprint.sha256(file)
                         }
                     }
                     modelFiles = scanLocalModels(modelDirectory)
-                    selectedModelName = imported.name
+                    selectedModelName = imported.first.name
+                    modelFingerprint = imported.second
                     session.clear()
                     chatMessages.clear()
-                    status = "Model tersimpan secara privat: ${imported.name}. Muat secara manual untuk memulai inferensi."
+                    status = "Model tersimpan secara privat: ${imported.first.name}. SHA-256 tersedia di bawah. Muat secara manual untuk memulai inferensi."
                 } catch (error: Exception) {
                     status = error.message ?: "Impor model gagal."
                 } finally {
@@ -103,6 +107,11 @@ internal fun LocalModelPanel(context: Context) {
         ) {
             Text("INFERENSI LOKAL", style = MaterialTheme.typography.labelLarge)
             Text(status, style = MaterialTheme.typography.bodySmall)
+            modelFingerprint?.let { digest ->
+                SelectionContainer {
+                    Text("SHA-256: $digest", style = MaterialTheme.typography.labelSmall)
+                }
+            }
             if (modelFiles.isEmpty()) {
                 Text("Belum ada file GGUF di penyimpanan privat.", style = MaterialTheme.typography.bodySmall)
             } else {
@@ -122,6 +131,7 @@ internal fun LocalModelPanel(context: Context) {
                                 if (selectedModelName != file.name) {
                                     session.clear()
                                     chatMessages.clear()
+                                    modelFingerprint = null
                                 }
                                 selectedModelName = file.name
                             }
@@ -143,11 +153,14 @@ internal fun LocalModelPanel(context: Context) {
                             status = "Memuat model lokal ke memori perangkat…"
                             val candidate = LlamaCppLocalInferenceEngine(context)
                             try {
-                                withContext(Dispatchers.IO) {
+                                val digest = withContext(Dispatchers.IO) {
                                     val selectedFile = File(modelDirectory, selectedModelName)
+                                    val sha256 = LocalModelFingerprint.sha256(selectedFile)
                                     candidate.loadModel(selectedFile)
+                                    sha256
                                 }
                                 engine = candidate
+                                modelFingerprint = digest
                                 status = "Model dimuat · inferensi berlangsung lokal di perangkat."
                             } catch (error: Exception) {
                                 candidate.close()
