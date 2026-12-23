@@ -50,17 +50,24 @@ class LlamaCppLocalInferenceEngine(context: Context) : LocalInferenceEngine {
         }
         check(loaded) { "Muat model GGUF lokal sebelum memulai inferensi." }
 
-        cancellationRequested = false
+        if (cancellationRequested) {
+            cancellationRequested = false
+            throw IllegalStateException("Inferensi lokal dibatalkan.")
+        }
         return withContext(Dispatchers.Default) {
-            LlamaCppNative.nativeResetCancellation()
-            if (cancellationRequested) {
-                LlamaCppNative.nativeCancel()
-                throw IllegalStateException("Inferensi lokal dibatalkan.")
-            }
-            LlamaCppNative.nativeGenerate(prompt, maxTokens).also { output ->
-                require(output.toByteArray(Charsets.UTF_8).size <= MAX_OUTPUT_BYTES) {
-                    "Balasan model lokal melewati batas ukuran."
+            try {
+                LlamaCppNative.nativeResetCancellation()
+                if (cancellationRequested) {
+                    LlamaCppNative.nativeCancel()
+                    throw IllegalStateException("Inferensi lokal dibatalkan.")
                 }
+                LlamaCppNative.nativeGenerate(prompt, maxTokens).also { output ->
+                    require(output.toByteArray(Charsets.UTF_8).size <= MAX_OUTPUT_BYTES) {
+                        "Balasan model lokal melewati batas ukuran."
+                    }
+                }
+            } finally {
+                cancellationRequested = false
             }
         }
     }
