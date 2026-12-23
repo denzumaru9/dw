@@ -696,6 +696,7 @@
 
 
 ## Phase 1 implementation continuation (2026-12-23; final validation pending)
+- Added a 120-second native generation deadline in addition to token/output bounds; model load and prompt prefill remain non-interruptible and are documented as limitations.
 - Added deterministic SHA-256 fingerprinting for imported/selected GGUF files and a copyable digest in the Android model panel to support owner-side model provenance checks.
 - Native response output is capped at 8,192 UTF-8 bytes in addition to the token ceiling; a user cancellation is surfaced as cancellation rather than a successful partial answer.
 - Import and load both validate the GGUF magic signature; cancelled native generations now return an explicit cancellation error instead of presenting partial output as a successful answer. Local prompt budget is 1,400 UTF-8 bytes with a 500-byte current-message limit and up to two prior turns.
