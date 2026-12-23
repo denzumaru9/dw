@@ -9,7 +9,7 @@ _SAFE_WORKER_ENV = {
     "PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "WINDIR", "TMP", "TEMP",
     "LANG", "LC_ALL", "PYTHONIOENCODING", "DW_LOCAL_MODEL_URL", "DW_LOCAL_MODEL",
     "DW_REVIEW_LOCAL_MODEL", "DW_LOCAL_TIMEOUT_SECONDS", "DW_MAX_OUTPUT_TOKENS",
-    "DW_LOCAL_CONTEXT_CHARS", "DW_LOCAL_FEEDBACK_CHARS", "DW_CODING_PROVIDER",
+    "DW_LOCAL_CONTEXT_CHARS", "DW_LOCAL_FEEDBACK_CHARS", "DW_LOCAL_MEMORY_CHARS", "DW_LOCAL_REJECTION_SOURCE_CHARS", "DW_CODING_PROVIDER",
     "DW_LOCAL_MODEL_KEEP_ALIVE", "DW_LOCAL_NUM_CTX", "DW_LOCAL_NUM_PREDICT",
     "DW_SELF_MODIFICATION_APPROVAL", "DW_SELF_MODIFICATION_PATHS",
 }
@@ -30,7 +30,7 @@ def _runtime(root:Path,memory:Path|None)->Runtime:
     memory_path=resolve_memory_path(repository,memory)
     return Runtime(RuntimeConfig(repository,memory_path))
 
-def _run_local_generator_adapter(runtime:Runtime,task:str|None=None)->None:
+def _run_local_generator_adapter(runtime:Runtime,task:str|None=None,validation_feedback:str|None=None)->None:
     """Run trusted DW generator code against the explicitly selected target checkout."""
     engine_root=Path(__file__).resolve().parents[1]
     script=engine_root/"gemini_runner.py"
@@ -39,7 +39,7 @@ def _run_local_generator_adapter(runtime:Runtime,task:str|None=None)->None:
     env=_worker_environment()
     if task is not None: env["USER_TASK"]=task
     elif os.getenv("USER_TASK"): env["USER_TASK"]=os.environ["USER_TASK"][:4000]
-    if os.getenv("VALIDATION_FEEDBACK"): env["VALIDATION_FEEDBACK"]=os.environ["VALIDATION_FEEDBACK"][:16000]
+    feedback=validation_feedback if validation_feedback is not None else os.getenv("VALIDATION_FEEDBACK","")\n    if feedback: env["VALIDATION_FEEDBACK"]=feedback[:16000]
     env["DW_RUNTIME_MEMORY_CONTEXT"]=runtime.memory.learning_context()
     env["DW_LEGACY_MEMORY_PATH"]=str(runtime.config.memory_path.parent/"engineering-memory.json")
     env["DW_STATE_DIR"]=str(runtime.config.memory_path.parent)
@@ -84,14 +84,55 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
     active_task=(task if task is not None else os.getenv("USER_TASK",""))[:4000]
     if not active_task.strip(): raise RuntimeError("A non-empty USER_TASK or --task is required for generation.")
     runtime.memory.append("workflow_generation_started",{"task":active_task[:500]})
-    _run_local_generator_adapter(runtime,active_task)
-    changed=subprocess.run(["git","ls-files","--modified","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
-    if not changed: raise RuntimeError("Coder completed without tracked or untracked file changes.")
-    untracked=subprocess.run(["git","ls-files","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
-    if untracked: subprocess.run(["git","add","-N","--",*untracked],cwd=root,check=True)
     from .pipeline import EngineeringPipeline
     from .contracts import ReviewResult
+    from .validation import ValidationCommand
     pipeline=EngineeringPipeline(root,runtime.memory)
+    validation_commands=None
+    if self_modification:
+        # DW must pass its real regression suite before a self-change can be accepted.
+        validation_commands=[
+            ValidationCommand("git-diff-check",("git","diff","--check"),timeout_seconds=60),
+            ValidationCommand("python-source-compilation",(sys.executable,"-m","compileall","-q","."),timeout_seconds=180),
+            ValidationCommand("dw-unit-tests",(sys.executable,"-m","unittest","discover","-s","tests","-v"),timeout_seconds=300),
+        ]
+    max_repairs=2
+    feedback=""
+    assessment=None
+    for generation_round in range(max_repairs+1):
+        _run_local_generator_adapter(runtime,active_task,feedback or None)
+        changed=subprocess.run(["git","ls-files","--modified","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
+        if not changed: raise RuntimeError("Coder completed without tracked or untracked file changes.")
+        untracked=subprocess.run(["git","ls-files","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
+        if untracked: subprocess.run(["git","add","-N","--",*untracked],cwd=root,check=True)
+        assessment=pipeline.assess_worktree(reviewer=independent_review,validation_commands=validation_commands)
+        if assessment.get("state")=="accepted":
+            break
+        validation=assessment.get("validation",{})
+        quality=assessment.get("quality",{})
+        retryable=bool(
+            isinstance(validation,dict) and not validation.get("passed",True)
+            or isinstance(quality,dict) and not quality.get("passed",True)
+        )
+        runtime.memory.append("workflow_generation_repair_feedback",{
+            "attempt":generation_round+1,
+            "reason":str(assessment.get("reason","validation failed"))[:500],
+            "failed_checks":[item.get("name") for item in validation.get("checks",[]) if isinstance(item,dict) and not item.get("passed")],
+            "quality_findings":[{"path":item.get("path"),"rule":item.get("rule"),"detail":item.get("detail")} for item in quality.get("findings",[]) if isinstance(item,dict)][:12],
+        })
+        if not retryable or generation_round>=max_repairs:
+            break
+        feedback=json.dumps({
+            "instruction":"Repair the current implementation against these exact validation failures. Preserve passing behavior. Change strategy if the prior fix failed. Do not edit tests or widen the authorized paths.",
+            "attempt":generation_round+1,
+            "validation":validation,
+            "quality":quality,
+        },ensure_ascii=False,sort_keys=True)[:12000]
+    if assessment is None or assessment.get("state")!="accepted":
+        runtime.memory.append("workflow_generation_blocked",assessment or {"reason":"no assessment evidence"})
+        from .terminal import notify_owner
+        notify_owner("DW generation blocked by validation/review gates: "+str((assessment or {}).get("reason","unknown"))[:500])
+        raise RuntimeError("Unified EngineeringPipeline blocked generated changes after bounded repair: "+str((assessment or {}).get("reason","unknown")))
 
     def independent_review(paths,validation=None,quality=None,diff_sha256=None):
         review_result=review(root,memory_path,task=active_task,run_id=run_id,validation_evidence={"validation":validation or {},"quality":quality or {},"diff_sha256":diff_sha256})
