@@ -33,3 +33,11 @@
 3. Rotate credentials only through trusted provider interfaces and explicit owner authorization.
 4. Restore only from an owner-approved recovery point; verify integrity before resuming.
 5. Record impact, containment, recovery evidence, and remaining unknowns in WORK_LOG.md.
+
+## GitHub workflow and runtime-state distinction (2026-12-23)
+
+- Workflow `state=active` is GitHub's enabled/registered state; it is not evidence that a runner job is currently executing or that DW runtime is healthy.
+- YAML schedule/manual-dispatch declarations describe possible triggers, not a current job. Run history is a separate evidence source. A self-hosted runner service is also distinct from a GitHub-hosted workflow.
+- Owner instruction is to keep DW Terminal Runner disabled/not run for now. A read-only API result currently reports the workflow as `active`, so the disabled state is not verified at the workflow level. Do not dispatch, enable, or alter it without explicit approval; report the conflict.
+- Do not claim live mailbox processing, model inference, memory continuity, or operational readiness from workflow metadata or CI results.
+- All Android/device acceptance is deferred to one consolidated final campaign after GitHub/Codespaces runtime and model-quality gates pass.

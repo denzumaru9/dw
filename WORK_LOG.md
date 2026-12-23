@@ -695,6 +695,16 @@
 - Added CI toolchain setup so Android tests and debug APK build compile the pinned native library. Actual target-device inference, model fit, offline behavior, and UI streaming remain unverified.
 
 
+## 2026-12-23 — GitHub-first execution and documentation alignment audit
+
+- Owner direction reaffirmed: audit rules/roadmap first; prove DW runtime and actual task operation in GitHub/Codespaces before Android/device testing. Android/device acceptance is deferred to one consolidated final integration campaign. No interim APK install, GGUF import, or device test is part of this stage.
+- Required evidence is separated into CI/build, runtime process/health, real request-response, roadmap/task orchestration, real model inference identity/output quality, memory continuity, and engineering pipeline. A green CI run, enabled workflow, loaded model, mock response, or code presence cannot substitute for these proofs.
+- Read-only GitHub workflow metadata on 2026-12-23 reports `.github/workflows/dw-terminal-runner.yml` state `active`; its YAML contains a five-minute schedule and `workflow_dispatch`. This indicates the workflow is enabled/configured, not that a job is currently running. It conflicts with the owner's instruction that the runner was disabled. No workflow was dispatched or enabled during this documentation update. Treat scheduled runner operation as unavailable/unverified until the discrepancy is reconciled.
+- Source-of-truth conflict: `ROADMAP.txt` contains an approved Fase 0–9 plan, while `roadmap_execution.json` reports `roadmap_status=reset_empty`, `active_phase=null`, and `accepted_phases=[]`; older WORK_LOG text also says the roadmap is empty. Do not infer or authorize an active phase until this is reconciled. This documentation update does not modify runtime execution/authorization metadata.
+- Current repository main SHA at audit start: `3f2903d3d9f0c35e043c745052971087275930dd`. Open PR observed: #56 from `test/android-model-symlink-boundary` to `main`; it is not automatically the active phase or authorization source. No PR was merged, no deployment performed, no paid resource used, and no ENCEP resource touched.
+- This entry records a documentation alignment proposal on branch `docs/github-first-operating-order`; it does not claim runtime, model quality, memory continuity, Android acceptance, or operational readiness has passed.
+
+
 ## Phase 1 implementation continuation (2026-12-23; implementation notes before consolidated validation)
 - Exposed constrained JSON-object generation as a separate action in the standalone local chat UI; the GBNF grammar is derived from the exact pinned llama.cpp source revision. Caller-provided schemas remain unsupported.
 - Added a constrained local structured-output API using the pinned llama.cpp GBNF JSON-object grammar and top-level JSONObject validation; caller-defined JSON schemas are not yet supported.
