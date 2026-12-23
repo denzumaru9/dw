@@ -68,6 +68,19 @@ def provider_timeout_seconds(provider="local", env=None):
     return max(1, min(configured, 300))
 
 
+def max_output_tokens(env=None):
+    """Return a validated output-token limit bounded to the supported range."""
+    env = os.environ if env is None else env
+    raw = env.get("DW_MAX_OUTPUT_TOKENS", "12000")
+    if isinstance(raw, bool) or not isinstance(raw, (str, int)):
+        raise ProviderError("local", "DW_MAX_OUTPUT_TOKENS must be an integer")
+    try:
+        configured = int(raw)
+    except (TypeError, ValueError) as exc:
+        raise ProviderError("local", "DW_MAX_OUTPUT_TOKENS must be an integer") from exc
+    return max(1, min(configured, 32000))
+
+
 def extract_text(provider, payload):
     if not isinstance(payload, dict):
         raise ProviderError(provider, "response was not a JSON object")
@@ -117,7 +130,7 @@ def _openai_request(provider, prompt, model, env, json_mode):
         "model": model,
         "messages": [{"role": "user", "content": str(prompt)}],
         "temperature": 0.1,
-        "max_tokens": max(1, min(int(env.get("DW_MAX_OUTPUT_TOKENS", "12000")), 32000)),
+        "max_tokens": max_output_tokens(env),
     }
     if json_mode:
         body["response_format"] = {"type": "json_object"}
