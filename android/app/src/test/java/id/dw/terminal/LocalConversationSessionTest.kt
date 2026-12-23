@@ -2,6 +2,7 @@ package id.dw.terminal
 
 import java.io.File
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
@@ -32,6 +33,15 @@ class LocalConversationSessionTest {
         assertTrue(nextPrompt.contains("Pemilik: Pertanyaan pertama"))
         assertTrue(nextPrompt.contains("DW: Jawaban pertama"))
         assertTrue(nextPrompt.contains("Pemilik: Pertanyaan kedua"))
+    }
+
+    @Test
+    fun structuredReplyUsesJsonInferenceAndJoinsConversationHistory() = runBlocking {
+        val session = LocalConversationSession()
+        val result = session.replyStructured(FakeEngine(), "Buat objek ringkas")
+        assertEquals("{}", result)
+        val nextPrompt = session.buildPrompt("Lanjutkan")
+        assertTrue(nextPrompt.contains("DW: {}"))
     }
 
     @Test
