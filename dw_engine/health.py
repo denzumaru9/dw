@@ -6,10 +6,10 @@ from pathlib import Path
 
 def _private_path(path: Path) -> str:
     path = Path(path)
-    if not path.exists():
-        return "not_created"
     if path.is_symlink():
         return "failed_symlink"
+    if not path.exists():
+        return "not_created"
     try:
         mode = path.stat().st_mode
     except OSError as exc:
