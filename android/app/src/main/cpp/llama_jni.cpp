@@ -13,6 +13,15 @@
 namespace {
 std::mutex g_mutex;
 std::atomic<bool> g_cancelled{false};
+constexpr const char * JSON_OBJECT_GRAMMAR = R"GBNF(
+root   ::= object
+value  ::= object | array | string | number | ("true" | "false" | "null") ws
+object ::= "{" ws (string ":" ws value ("," ws string ":" ws value)*)? "}" ws
+array  ::= "[" ws (value ("," ws value)*)? "]" ws
+string ::= "\"" ([^"\\\\\\x7F\\x00-\\x1F] | "\\" (["\\\\bfnrt] | "u" [0-9a-fA-F]{4}))* "\"" ws
+number ::= ("-"? ([0-9] | [1-9] [0-9]{0,15})) ("." [0-9]+)? ([eE] [-+]? [0-9] [1-9]{0,15})? ws
+ws     ::= | " " | "\\n" [ \\t]{0,20}
+)GBNF";
 bool g_backend_initialized = false;
 llama_model * g_model = nullptr;
 llama_context * g_context = nullptr;
@@ -178,7 +187,7 @@ Java_id_dw_terminal_LlamaCppNative_nativeLoadModel(
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_id_dw_terminal_LlamaCppNative_nativeGenerate(
-    JNIEnv * env, jobject, jstring prompt_text, jint max_tokens) {
+    JNIEnv * env, jobject, jstring prompt_text, jint max_tokens, jboolean json_mode) {
     if (prompt_text == nullptr || max_tokens < 1 || max_tokens > 128) {
         throw_state(env, "Prompt atau batas token tidak valid.");
         return nullptr;
@@ -245,6 +254,15 @@ Java_id_dw_terminal_LlamaCppNative_nativeGenerate(
     if (sampler == nullptr) {
         throw_state(env, "Sampler runtime tidak dapat dibuat.");
         return nullptr;
+    }
+    if (json_mode == JNI_TRUE) {
+        llama_sampler * grammar = llama_sampler_init_grammar(vocab, JSON_OBJECT_GRAMMAR, "root");
+        if (grammar == nullptr) {
+            llama_sampler_free(sampler);
+            throw_state(env, "Grammar JSON tidak dapat dibuat.");
+            return nullptr;
+        }
+        llama_sampler_chain_add(sampler, grammar);
     }
     llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.7f));
     llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
