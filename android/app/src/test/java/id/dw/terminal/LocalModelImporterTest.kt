@@ -18,6 +18,7 @@ class LocalModelImporterTest {
                 ByteArrayInputStream(byteArrayOf(0x47, 0x47, 0x55, 0x46, 1, 2, 3)),
                 "owner model.GGUF",
                 root,
+                reserveBytes = 0L,
                 availableBytes = 1024L
             )
             assertEquals("owner_model.GGUF", result.name)
@@ -70,6 +71,7 @@ class LocalModelImporterTest {
                     ByteArrayInputStream(byteArrayOf(1, 2, 3, 4)),
                     "invalid.gguf",
                     root,
+                    reserveBytes = 0L,
                     availableBytes = 1024L
                 )
             }
@@ -84,7 +86,7 @@ class LocalModelImporterTest {
         val root = Files.createTempDirectory("dw-model-import-size").toFile()
         try {
             assertThrows(IllegalArgumentException::class.java) {
-                LocalModelImporter.importModel(ByteArrayInputStream(byteArrayOf()), "empty.gguf", root, availableBytes = 1024L)
+                LocalModelImporter.importModel(ByteArrayInputStream(byteArrayOf()), "empty.gguf", root, reserveBytes = 0L, availableBytes = 1024L)
             }
             assertThrows(IllegalArgumentException::class.java) {
                 LocalModelImporter.importModel(
