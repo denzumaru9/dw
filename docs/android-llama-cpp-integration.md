@@ -58,3 +58,12 @@ The owner explicitly chooses a local GGUF in the Android document picker. DW val
 - Android overview: https://github.com/ggml-org/llama.cpp/blob/b580dc116e822c85138c7dfcfc396ec60645cb23/docs/android.md
 - Pinned source: https://github.com/ggml-org/llama.cpp/tree/b580dc116e822c85138c7dfcfc396ec60645cb23
 - License: https://github.com/ggml-org/llama.cpp/blob/b580dc116e822c85138c7dfcfc396ec60645cb23/LICENSE
+
+## Owner-authorized initial model candidate
+
+- Selected for the first device compatibility trial: `tensorblock/Qwen2.5-0.5B-Instruct-GGUF`, file `Qwen2.5-0.5B-Instruct-Q3_K_M.gguf` (approximately 355 MB), repository revision `dea6c577a1aff1bea433f30987cc7926c07b5ede`.
+- Source file: https://huggingface.co/tensorblock/Qwen2.5-0.5B-Instruct-GGUF/resolve/dea6c577a1aff1bea433f30987cc7926c07b5ede/Qwen2.5-0.5B-Instruct-Q3_K_M.gguf
+- Expected SHA-256: `b8cd24438ac853e76935965776bd974730cedbee06b2982a0e584c38e9ef7762` (published on the source file page; verify the downloaded bytes before import).
+- Model card declares Apache-2.0. The GGUF is a third-party quantization of Qwen2.5-0.5B-Instruct; the quantization repository states llama.cpp compatibility from commit `ec7f3ac`. DW's own pinned llama.cpp revision differs, so compatibility must be proven by the Android load/inference test rather than assumed.
+- This Q3_K_M file is chosen over larger Q4 variants to reduce storage and working-set pressure. The source lists it at approximately 355 MB. With the current 2.5× file-size + 256 MiB preflight heuristic, expected free-memory demand is roughly 1.1 GiB. The owner's previously reported 1.20 GB available RAM leaves only a narrow margin; the preflight may correctly refuse if current free RAM is lower. Close other apps and re-check live memory before attempting load; never bypass the guard.
+- The model is not bundled in the APK or repository. The app does not download it. Owner downloads the pinned file, verifies SHA-256, then imports it through the in-app document picker. A successful import or APK build is not proof of inference; load, generation, cancellation, and offline behavior still require device verification.
