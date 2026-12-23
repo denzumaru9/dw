@@ -1,0 +1,44 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from dw_engine.health import build_local_health_report
+
+
+class MemoryStub:
+    def __init__(self, path, fail=False):
+        self.path = path
+        self.fail = fail
+
+    def verify(self):
+        if self.fail:
+            raise ValueError("integrity")
+        return 7
+
+
+class LocalHealthTests(unittest.TestCase):
+    def test_unconfigured_inference_is_not_ready(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            root.chmod(0o700)
+            memory_path = root / "memory.sqlite3"
+            memory_path.write_text("fixture", encoding="utf-8")
+            memory_path.chmod(0o600)
+            report = build_local_health_report(
+                root, MemoryStub(memory_path),
+                inference_status={"configured": False, "endpoint_disclosed": False, "external_fallback": False},
+                state_paths=(memory_path,),
+            )
+            self.assertEqual("not_ready", report["overall_status"])
+            self.assertEqual("not_probed", report["checks"]["local_inference_process_health"])
+            self.assertEqual("local_only_no_network_or_cloudflare_observability", report["scope"])
+
+    def test_journal_integrity_failure_degrades_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            root.chmod(0o700)
+            report = build_local_health_report(
+                root, MemoryStub(root / "memory.sqlite3", fail=True),
+                inference_status={"configured": True, "endpoint_disclosed": False, "external_fallback": False},
+            )
+            self.assertEqual("degraded", report["overall_status"])
