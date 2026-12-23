@@ -75,3 +75,9 @@ Current branch: `phase-0/terminal-history-pagination-contract`. The exact curren
 3. Record observations against the exact tested commit.
 
 No auth/authz, secrets, D1 schema, production configuration, deployment, paid service, or ENCEP changes are included. CI success alone does not establish end-to-end operational readiness. Do not merge until Operationally Ready is independently demonstrated and every readiness gate is fulfilled.
+
+## Updated execution boundary — 2026-12-23
+
+The current owner-directed order is GitHub/Codespaces runtime proof first and Android/device acceptance last. The device acceptance items listed above remain pending and are deferred to the single consolidated final integration campaign; they are not a reason to ask for interim APK installation or GGUF import now. Phase 0 work before that campaign must use approved non-device evidence and must not dispatch/enable the scheduled Terminal Runner without separate approval. CI evidence remains CI evidence only; it does not prove a live runner, live model inference, or Android round-trip.
+
+Runner status caution: read-only GitHub metadata on 2026-12-23 returned workflow `state=active`, while the YAML retains a five-minute schedule. The owner has instructed that the runner be disabled. Treat the mismatch as unresolved; do not claim it is disabled at the GitHub workflow level and do not trigger it.
