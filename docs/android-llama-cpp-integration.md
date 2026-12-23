@@ -35,7 +35,7 @@ The upstream sample app currently declares minSdk 33, so it cannot be adopted di
 - Threads: 2.
 - Native prompt input hard limit: 12,000 UTF-8 bytes; local chat applies a tighter 1,400-byte total prompt budget and 500-byte current-message limit.
 - Generated output: at most 128 tokens (default 64) and 8,192 UTF-8 bytes.
-- Cancellation is checked between generated tokens; prompt prefill and native model loading are not currently interruptible.
+- Generation has a 120-second deadline and checks cancellation between generated tokens; prompt prefill and native model loading are not currently interruptible.
 - Only one native context is supported per process.
 
 These are conservative starting limits, not a claim that any particular GGUF model fits the target device. The owner device has 3.72 GB total RAM, 1.20 GB available at report time, 256 MB app heap, and 613 MB app-private storage. Native allocations are outside the Java heap limit, but still consume process/device memory. Model choice and load remain explicit owner actions. The import UI never downloads or selects a model automatically.
