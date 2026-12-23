@@ -56,7 +56,7 @@ Urutan wajib sebelum acceptance Android:
 
 Status fase harus evidence-based. Label historis "Status awal" pada uraian fase bukan bukti status saat ini. Jangan menyimpulkan active_phase dari urutan fase atau PR terbuka. Per 2026-12-23, pemilik menyetujui Fase 0 dan metadata eksekusi menetapkan `active_phase=0` serta `authorized_phases=[0]`. `accepted_phases=[]` tetap berlaku karena acceptance evidence Fase 0 belum dinyatakan sebagai penerimaan fase. Catatan historis roadmap kosong tetap dibaca sebagai sejarah, bukan status saat ini.
 
-Runner guard: pemilik meminta DW Terminal Runner tetap nonaktif/tidak dijalankan sementara. Audit read-only 2026-12-23 mendapatkan workflow API state `active` dan YAML masih memuat schedule `*/5 * * * *`. Ini hanya membuktikan workflow terdaftar/enabled dan jadwal masih tertulis; bukan bukti job sedang berjalan. Namun hal tersebut bertentangan dengan instruksi pemilik dan tidak boleh diabaikan. Jangan dispatch atau mengaktifkan workflow. Verifikasi status disabled yang dimaksud sebelum mengandalkan scheduled mailbox execution.
+Runner guard: pemilik meminta DW Terminal Runner tetap nonaktif/tidak dijalankan sementara. Verifikasi read-only GitHub API pada 2026-12-23 mendapatkan workflow state `disabled_manually`. YAML masih memuat schedule `*/5 * * * *`, tetapi workflow dinonaktifkan pada GitHub Actions sehingga jadwal tidak berjalan. Jangan mengaktifkan atau dispatch workflow tanpa persetujuan pemilik yang terpisah; scheduled mailbox processing tidak tersedia selama workflow disabled.
 
 FASE 0 — GitHub/Codespaces runtime, kontrak, dan fondasi komunikasi
 --------------------------------------------------------------------
