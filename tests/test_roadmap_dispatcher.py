@@ -204,7 +204,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
         roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
         phases = parse_official_phases(roadmap)
         self.assertEqual(list(range(10)), sorted(phases))
-        self.assertEqual("GitHub/Codespaces runtime, kontrak, dan fondasi komunikasi", phases[0])
+        self.assertEqual("BASELINE, INTEGRASI, DAN KOMUNIKASI TERBUKTI", phases[0])
 
     def test_explicitly_authorized_phase_zero_selects_its_first_work_item(self):
         root = Path(__file__).resolve().parents[1]
