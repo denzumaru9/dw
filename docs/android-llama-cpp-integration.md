@@ -34,7 +34,7 @@ The upstream sample app currently declares minSdk 33, so it cannot be adopted di
 - Batch: at most 128 tokens.
 - Threads: 2.
 - Native prompt input hard limit: 12,000 UTF-8 bytes; local chat applies a tighter 2,000-byte total prompt budget and 800-byte current-message limit.
-- Generated output: at most 128 tokens (default 64).
+- Generated output: at most 128 tokens (default 64) and 8,192 UTF-8 bytes.
 - Cancellation is checked between generated tokens; prompt prefill and native model loading are not currently interruptible.
 - Only one native context is supported per process.
 
