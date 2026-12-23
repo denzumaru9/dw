@@ -352,14 +352,20 @@ class TerminalResponder:
                     owner_consented=True,
                 )
             except (ValueError, PermissionError, OSError, RuntimeError) as exc:
-                return f"Memori tidak disimpan: {str(exc)[:240]}"
+                return (
+                    f"Memori tidak disimpan ({type(exc).__name__}). "
+                    "Periksa /status dan coba lagi setelah kendala diperbaiki."
+                )
             return f"Memori tersimpan. ID: {item_id}"
         if command.startswith("/recall "):
             query = text.strip()[len("/recall "):].strip()
             try:
                 items = self.runtime.recall(query, limit=5)
             except (ValueError, PermissionError, OSError, RuntimeError, sqlite3.Error) as exc:
-                return f"Pencarian memori gagal: {str(exc)[:240]}"
+                return (
+                    f"Pencarian memori gagal ({type(exc).__name__}). "
+                    "Periksa /status dan coba lagi setelah kendala diperbaiki."
+                )
             if not items:
                 return "Tidak ada memori yang cocok."
             return "\n\n".join(
@@ -371,7 +377,10 @@ class TerminalResponder:
             try:
                 deleted = self.runtime.forget(item_id)
             except (ValueError, PermissionError, OSError, RuntimeError) as exc:
-                return f"Penghapusan memori gagal: {str(exc)[:240]}"
+                return (
+                    f"Penghapusan memori gagal ({type(exc).__name__}). "
+                    "Periksa /status dan coba lagi setelah kendala diperbaiki."
+                )
             return "Memori dihapus dari penyimpanan aktif." if deleted else "ID memori tidak ditemukan."
         # Retrieve only explicitly owner-consented local knowledge; failures do not
         # block conversation and never trigger a remote fallback.

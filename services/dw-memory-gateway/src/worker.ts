@@ -714,8 +714,13 @@ async function terminalReply(body: Uint8Array, identity: Identity, env: Env, req
     ).bind(replyId, encrypted.ciphertext, encrypted.nonce, encrypted.keyId, encrypted.payloadDigest, messageId, identity.installationId),
     env.DB.prepare(
       "UPDATE dw_terminal_messages SET status='processed',claimed_by=NULL,claimed_at=NULL,updated_at=unixepoch() " +
-      "WHERE id=? AND owner_id=? AND installation_id=? AND direction='owner_to_dw' AND status='claimed' AND claimed_by=?"
-    ).bind(messageId, identity.ownerId, identity.installationId, identity.installationId),
+      "WHERE id=? AND owner_id=? AND installation_id=? AND direction='owner_to_dw' AND status='claimed' AND claimed_by=? " +
+      "AND EXISTS (SELECT 1 FROM dw_terminal_messages WHERE owner_id=? AND installation_id=? AND direction='dw_to_owner' " +
+      "AND client_message_id=? AND body_digest=?)"
+    ).bind(
+      messageId, identity.ownerId, identity.installationId, identity.installationId,
+      identity.ownerId, identity.installationId, replyId, encrypted.payloadDigest,
+    ),
   ]);
   const reply = await env.DB.prepare(
     "SELECT id,owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND installation_id=? AND direction='dw_to_owner' AND client_message_id=?"

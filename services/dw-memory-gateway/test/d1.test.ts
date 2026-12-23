@@ -527,6 +527,130 @@ describe("D1 memory Worker persistence", () => {
     expect(Number(count?.count)).toBe(2);
   });
 
+  it("keeps a claimed source message when a reply id conflicts", async () => {
+    const db = runtimeEnv.DB as D1Database;
+    const installationId = "terminal-" + uuid().replaceAll("-", "");
+    const ownerId = "terminal-owner-" + uuid().replaceAll("-", "");
+    const token = "dw-terminal-conflict-token-0123456789";
+    await db.prepare(
+      "INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status) VALUES (?, ?, ?, 'active')"
+    ).bind(installationId, ownerId, await sha256Hex(token)).run();
+
+    const signedRequest = async (method: string, path: string, payload?: Record<string, unknown>) => {
+      const body = payload === undefined ? "" : JSON.stringify(payload);
+      const bodyDigest = await sha256Hex(new TextEncoder().encode(body));
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      const nonce = uuid();
+      const keyId = "installation-v1";
+      const signature = await signGatewayRequest({
+        method,
+        pathAndQuery: path,
+        timestamp,
+        nonce,
+        bodyDigest,
+        installationId,
+        keyId,
+        secret: token,
+      });
+      const headers: Record<string, string> = {
+        authorization: "Bearer " + token,
+        accept: "application/json",
+        "x-dw-installation-id": installationId,
+        "x-dw-gateway-key-id": keyId,
+        "x-dw-gateway-timestamp": timestamp,
+        "x-dw-gateway-nonce": nonce,
+        "x-dw-body-sha256": bodyDigest,
+        "x-dw-gateway-signature": signature,
+      };
+      if (payload !== undefined) headers["content-type"] = "application/json";
+      return new Request("https://dw.example" + path, {
+        method,
+        headers,
+        ...(payload === undefined ? {} : { body }),
+      });
+    };
+
+    const clientMessageId = "terminal-" + uuid();
+    const send = await handleMemoryRequest(
+      await signedRequest("POST", "/v1/terminal/messages", {
+        message_id: clientMessageId,
+        text: "source message",
+      }),
+      runtimeEnv,
+    );
+    expect(send.status).toBe(202);
+    const source = (await send.json() as { message: { id: number } }).message;
+
+    const claim = await handleMemoryRequest(
+      await signedRequest("POST", "/v1/terminal/runner/claim", { limit: 10 }),
+      runtimeEnv,
+    );
+    expect(claim.status).toBe(200);
+    expect((await claim.json() as { messages: Array<{ id: number }> }).messages[0].id).toBe(source.id);
+
+    const replyId = "reply:" + source.id;
+    const existingText = "existing reply";
+    const keyring = await resolveKeyring(runtimeEnv);
+    const encrypted = await encryptPayload(
+      { text: existingText },
+      {
+        owner_id: ownerId,
+        installation_id: installationId,
+        direction: "dw_to_owner",
+        client_message_id: replyId,
+        purpose: "dw-terminal-message-v1",
+      },
+      keyring,
+    );
+    await db.prepare(
+      "INSERT INTO dw_terminal_messages " +
+      "(owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,status) " +
+      "VALUES (?,?,'dw_to_owner',?,?,?,?,?,'delivered')"
+    ).bind(
+      ownerId,
+      installationId,
+      replyId,
+      encrypted.ciphertext,
+      encrypted.nonce,
+      encrypted.keyId,
+      encrypted.payloadDigest,
+    ).run();
+
+    const conflict = await handleMemoryRequest(
+      await signedRequest("POST", "/v1/terminal/runner/reply", {
+        message_id: source.id,
+        text: "conflicting reply",
+      }),
+      runtimeEnv,
+    );
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toEqual({ error: "reply_conflict" });
+
+    const claimedSource = await db.prepare(
+      "SELECT status, claimed_by FROM dw_terminal_messages WHERE id = ?"
+    ).bind(source.id).first<{ status: string; claimed_by: string }>();
+    expect(claimedSource).toMatchObject({
+      status: "claimed",
+      claimed_by: installationId,
+    });
+
+    const recovered = await handleMemoryRequest(
+      await signedRequest("POST", "/v1/terminal/runner/reply", {
+        message_id: source.id,
+        text: existingText,
+      }),
+      runtimeEnv,
+    );
+    expect(recovered.status).toBe(201);
+    const recoveredSource = await db.prepare(
+      "SELECT status, claimed_by FROM dw_terminal_messages WHERE id = ?"
+    ).bind(source.id).first<{ status: string; claimed_by: string | null }>();
+    expect(recoveredSource).toMatchObject({
+      status: "processed",
+      claimed_by: null,
+    });
+  });
+
   it("rejects snapshot version reuse when the head has advanced", async () => {
     const db = runtimeEnv.DB as D1Database;
     const installationId = "snapshot-" + uuid().replaceAll("-", "");

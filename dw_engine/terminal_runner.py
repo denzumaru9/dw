@@ -121,6 +121,17 @@ def _handle_with_timeout(responder: TerminalResponder, message: str, timeout_sec
         signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, previous_handler)
 
+def _validate_reply_response(response: dict, source_message_id: int, reply: str) -> None:
+    message = response.get("message")
+    if not isinstance(message, dict):
+        raise SystemExit("Invalid reply response.")
+    reply_id = message.get("id")
+    if (isinstance(reply_id, bool) or not isinstance(reply_id, int) or reply_id <= 0
+            or message.get("direction") != "dw_to_owner"
+            or message.get("client_message_id") != f"reply:{source_message_id}"
+            or message.get("text") != reply):
+        raise SystemExit("Invalid reply response correlation.")
+
 
 def main() -> int:
     base = os.environ.get("DW_TERMINAL_GATEWAY_URL", "").strip()
@@ -216,7 +227,12 @@ def main() -> int:
                 f"DW pemrosesan internal gagal ({type(exc).__name__}). "
                 "Tidak ada tugas yang dijalankan. Periksa /status dan coba lagi setelah kendala diperbaiki."
             )
-        _request(base, installation, token, "POST", "/v1/terminal/runner/reply", {"message_id": item["id"], "text": reply[:4000]})
+        reply_text = reply[:4000]
+        reply_response = _request(
+            base, installation, token, "POST", "/v1/terminal/runner/reply",
+            {"message_id": item["id"], "text": reply_text},
+        )
+        _validate_reply_response(reply_response, item["id"], reply_text)
     print(f"DW Terminal runner completed; processed={len(messages)}")
     return 0
 

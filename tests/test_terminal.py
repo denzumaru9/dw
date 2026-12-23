@@ -127,6 +127,32 @@ class TerminalTests(unittest.TestCase):
         self.assertEqual(history[0]["direction"], "dw_to_owner")
         self.assertEqual(history[0]["text"], "DW status update")
 
+    def test_memory_command_failures_do_not_echo_exception_text(self):
+        class FailingRuntime:
+            def remember(self, *_args, **_kwargs):
+                raise RuntimeError("private path /owner/secret")
+
+            def recall(self, *_args, **_kwargs):
+                raise RuntimeError("private provider detail")
+
+            def forget(self, *_args, **_kwargs):
+                raise RuntimeError("private database path")
+
+        responder = TerminalResponder(self.mailbox, FailingRuntime())
+        cases = [
+            ("remember", "/remember project | owner | note"),
+            ("recall", "/recall note"),
+            ("forget", "/forget item-1"),
+        ]
+        for label, command in cases:
+            with self.subTest(command=label):
+                result = responder.handle(command)
+                self.assertIn("RuntimeError", result)
+                self.assertNotIn("private", result)
+                self.assertNotIn("secret", result)
+                self.assertNotIn("provider", result)
+                self.assertNotIn("database", result)
+
     def test_free_text_never_executes_shell(self):
         responder = TerminalResponder(self.mailbox, _FakeRuntime())
         answer = responder.handle("please run arbitrary command")

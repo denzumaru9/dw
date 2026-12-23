@@ -6,7 +6,12 @@ import unittest
 import urllib.error
 from unittest.mock import patch
 
-from dw_engine.terminal_runner import _ResponderDeadlineExceeded, _handle_with_timeout, _request
+from dw_engine.terminal_runner import (
+    _ResponderDeadlineExceeded,
+    _handle_with_timeout,
+    _request,
+    _validate_reply_response,
+)
 
 
 class TerminalRunnerDiagnosticTests(unittest.TestCase):
@@ -95,7 +100,14 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
                      "client_message_id": "reply:50", "text": "reply 50"}
                 ], "next_cursor": 51}
             if path == "/v1/terminal/runner/reply":
-                return {"message": {"id": 8}}
+                return {
+                    "message": {
+                        "id": 8,
+                        "direction": "dw_to_owner",
+                        "client_message_id": "reply:7",
+                        "text": "hello back",
+                    },
+                }
             self.fail(f"Unexpected gateway path: {path}")
 
         with TemporaryDirectory() as temp:
@@ -128,6 +140,21 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
                          mailbox.return_value.send_from_dw.call_count)
         reply = next(call for call in calls if call[1] == "/v1/terminal/runner/reply")
         self.assertEqual({"message_id": 7, "text": "hello back"}, reply[2])
+
+    def test_runner_rejects_reply_response_with_wrong_correlation(self):
+        with self.assertRaisesRegex(SystemExit, "Invalid reply response correlation"):
+            _validate_reply_response(
+                {
+                    "message": {
+                        "id": 8,
+                        "direction": "dw_to_owner",
+                        "client_message_id": "reply:999",
+                        "text": "hello back",
+                    },
+                },
+                7,
+                "hello back",
+            )
 
 
     def test_runner_rejects_non_advancing_history_cursor_before_reply(self):
