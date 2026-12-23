@@ -11,6 +11,7 @@ internal object LlamaCppNative {
 
     external fun nativeLoadModel(path: String, contextSize: Int, threadCount: Int): Boolean
     external fun nativeGenerate(prompt: String, maxTokens: Int): String
+    external fun nativeResetCancellation()
     external fun nativeCancel()
     external fun nativeRelease()
 }
