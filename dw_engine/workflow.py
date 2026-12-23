@@ -8,7 +8,7 @@ from .runner import resolve_memory_path,state_directory
 _SAFE_WORKER_ENV = {
     "PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "WINDIR", "TMP", "TEMP",
     "LANG", "LC_ALL", "PYTHONIOENCODING", "DW_LOCAL_MODEL_URL", "DW_LOCAL_MODEL",
-    "DW_REVIEW_LOCAL_MODEL", "DW_LOCAL_TIMEOUT_SECONDS", "DW_MAX_OUTPUT_TOKENS",
+    "DW_REVIEW_LOCAL_MODEL", "DW_SELF_MODIFICATION_APPROVAL", "DW_SELF_MODIFICATION_PATHS", "DW_LOCAL_TIMEOUT_SECONDS", "DW_MAX_OUTPUT_TOKENS",
     "DW_LOCAL_CONTEXT_CHARS", "DW_LOCAL_FEEDBACK_CHARS", "DW_LOCAL_MEMORY_CHARS", "DW_LOCAL_REJECTION_SOURCE_CHARS", "DW_CODING_PROVIDER",
     "DW_LOCAL_MODEL_KEEP_ALIVE", "DW_LOCAL_NUM_CTX", "DW_LOCAL_NUM_PREDICT",
     "DW_SELF_MODIFICATION_APPROVAL", "DW_SELF_MODIFICATION_PATHS",
@@ -71,14 +71,6 @@ def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
     notify_owner(f"DW task dispatch: status={result.get('status')}; task_id={str(result.get('task_id') or '')[:100]}; phase={phase}.")
     if github_output: write_github_output(github_output,result)
     return result
-
-def _authorize_generation_target(policy, root:Path, self_modification:bool, approved_paths)->tuple[bool,str]:
-    """Bind self-edit authorization to the canonical repo and exact owner path set."""
-    if self_modification:
-        paths=tuple(sorted(set(approved_paths)))
-        return policy.authorize("write_worker_repository", target_repository=policy.repository_id, target_paths=paths, risk="normal")
-    return policy.authorize("run_task", target_repository=str(root), risk="normal")
-
 
 def _authorize_generation_target(policy, root:Path, self_modification:bool, approved_paths)->tuple[bool,str]:
     """Bind self-edit authorization to the canonical repo and exact owner path set."""
