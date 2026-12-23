@@ -645,3 +645,14 @@
 - Added a security baseline and operations runbook describing trust boundaries, owner approval, recovery limits, cost controls, incident handling, and explicit unknowns.
 - Fase 8 remains IN PROGRESS: threat review, restore drills, branch-protection/permissions evidence, incident exercise, and operational acceptance remain NOT RUN. No production writes, deployment, observability calls, secret changes, paid services, or ENCEP changes.
 - This PR is limited to health diagnostics, Runtime/Brain/Terminal integration, security/operations docs, tests, ROADMAP, and WORK_LOG.
+
+
+## 2026-12-23 — Fase 9 PR: append-only release evidence and scorecard gate
+
+- Added an append-only release evidence record for phases 0–9, bound to a full commit SHA and before/after/artifact SHA-256 digests. The raw owner approval reference is hashed; artifact bodies and secrets are never stored.
+- Added a bounded-paged evidence completeness evaluator that checks validation run/pass, independent review, risk review, cost review, owner approval, and artifact digests for every phase at the exact target commit.
+- The evaluator returns NOT_READY or EVIDENCE_COMPLETE_AWAITING_OWNER_FINAL_VALIDATION. It never runs tests/build/CI/benchmarks/device acceptance and never computes a capability score. The score remains null/NOT_EVALUATED until the owner-authorized final validation campaign.
+- Added the fixed 100-point phase weights and hard-gate rule to the roadmap; weights are rubric metadata, not a current score.
+- Exposed a read-only Unified Brain release gate and Terminal /evolution status command. Feedback/evidence references do not authorize self-modification, merge, deployment, or paid services.
+- Fase 9 remains IN PROGRESS: no regression campaign, independent audit, architecture fitness, dependency freshness check, reproducible comparison, or capability scoring was run. No production writes, deployment, observability calls, secrets, paid services, or ENCEP changes.
+- This PR is limited to `dw_engine/evolution.py`, Runtime/Brain/Terminal integration, `tests/test_evolution.py`, ROADMAP, WORK_LOG, and release-evidence/validation documentation.
