@@ -624,3 +624,14 @@
 - Integrated metadata validation and local byte processing into Runtime and a declared read-only Unified Brain media capability.
 - Fase 6 remains IN PROGRESS. Tests/build/CI/privacy/security/media acceptance remain NOT RUN under the owner gate. No production writes, deployment, D1/DO changes, secret changes, paid services, or ENCEP changes.
 - This PR is limited to `dw_engine/media.py`, `dw_engine/runtime.py`, `dw_engine/brain/controller.py`, `dw_engine/brain/governance.py`, `docs/adr-verified-local-text-document-processing.md`, `tests/test_media.py`, `ROADMAP.txt`, and `WORK_LOG.md`.
+
+
+## 2026-12-23 — Fase 7 PR: native Android offline delivery foundation
+
+- Added WorkManager dependency and a network-constrained unique outbox flush worker with exponential backoff. Permanent 4xx errors require owner action; rate-limit/transient failures retry.
+- Added a bounded (100 messages, 4,000 characters each) AES-GCM encrypted local outbox backed by an Android Keystore key. Stable UUID message IDs are reused across retries for gateway deduplication.
+- Integrated enqueue-before-send, foreground flush, periodic retry, and worker scheduling into the native Kotlin Terminal UI. Pending messages remain queued across logout; successful sends are removed only after HTTP success.
+- TokenVault and outbox writes/clears use synchronous commit with checked persistence results. Outbox decryption failure preserves data and fails closed rather than overwriting it.
+- Added generic notifications for new replies with Android 13+ permission request. Notification body does not reveal message content; message bodies remain in authenticated history.
+- Fase 7 remains IN PROGRESS: no Android build, offline/reconnect, WorkManager reboot, duplicate delivery, notification, accessibility, or target-device acceptance was run. No production writes, deployment, secret changes, paid services, or ENCEP changes.
+- This PR is limited to Android build/manifest/MainActivity/TerminalApi/TokenVault/TerminalOutbox/OutboxFlushWorker, the Android outbox ADR, ROADMAP, and WORK_LOG.

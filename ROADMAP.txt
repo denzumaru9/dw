@@ -160,7 +160,7 @@ Validasi: Android CI/build dan owner acceptance; device tests dengan izin.
 Acceptance: login, send/receive, offline recovery, notifications, dan device
 permissions bekerja konsisten pada perangkat target.
 Risiko: Android background restrictions, token loss, permission abuse.
-Status awal: IN PROGRESS — native APK/login ada; reply loop belum terbukti.
+Status awal: IN PROGRESS — PR fase 7 menambahkan encrypted offline outbox AES-GCM/Android Keystore, stable message IDs, bounded queue, WorkManager network-constrained retry, generic reply notifications, serta persistence token/outbox yang synchronous. Android build, offline recovery, notification behavior, dan device round-trip belum diuji.
 
 FASE 8 — SECURITY, RELIABILITY, DAN OPERATIONS
 ----------------------------------------------
