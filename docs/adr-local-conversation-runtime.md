@@ -22,7 +22,7 @@ Neither adapter may silently fall back to a hosted model, API-key lookup, provid
 - CPU-only, 512-token context, two threads, 12,000-byte prompt limit, and maximum 128 generated tokens and 8,192 UTF-8 response bytes are conservative integration defaults, not measured device recommendations.
 - Owner-selected GGUF import UI is implemented with Android's document picker, bounded private copy, no broad storage permission, no overwrite, GGUF signature validation, and no download.
 - Model load is a separate explicit action guarded by API/ABI, low-memory, and conservative available-RAM preflight.
-- A local chat panel is available before Gateway login; it keeps a bounded in-memory multi-turn history (2,000-byte prompt budget, 800-byte current message, up to two prior turns), offers explicit cancellation with a distinct cancelled result, clears context when the model changes/unloads, and has no network/tool access. The history is not yet persisted.
+- A local chat panel is available before Gateway login; it keeps a bounded in-memory multi-turn history (1,400-byte prompt budget, 500-byte current message, up to two prior turns), offers explicit cancellation with a distinct cancelled result, clears context when the model changes/unloads, and has no network/tool access. The history is not yet persisted.
 - Native source retrieval during build is pinned; no model weights are fetched or bundled.
 
 ## Conversation boundary
