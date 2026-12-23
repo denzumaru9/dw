@@ -20,20 +20,25 @@ ATURAN GLOBAL
 1. Semua fase dikerjakan melalui engineering eksternal yang diotorisasi pemilik.
    Worker DW dilarang mengubah, memperbaiki, menulis, atau menyetujui kode DW
    sendiri, termasuk proteksi, workflow, identitas, dan skrip.
-2. Satu PR aktif untuk satu rangkaian pekerjaan; lanjutkan PR yang ada.
-3. Tidak ada merge, deployment, perubahan produksi, perubahan secret, perluasan
+2. Satu fase roadmap = satu PR tersendiri. Kerjakan fase secara berurutan; PR
+   fase berjalan harus di-merge sebelum implementasi fase berikutnya dimulai.
+   Maksimal satu PR fase aktif; jangan gabungkan beberapa fase dalam satu PR.
+3. Merge hanya boleh dilakukan setelah perintah eksplisit pemilik untuk PR yang
+   dimaksud. Pembuatan PR, status siap review, atau perintah P/P bukan izin merge.
+   Setelah merge, verifikasi commit pada main sebelum mulai fase berikutnya.
+4. Tidak ada deployment, perubahan produksi, perubahan secret, perluasan
    privilege, operasi destruktif, atau layanan berbayar tanpa izin khusus.
-4. Anggaran Rp0/USD0. Jangan aktifkan trial, paid tier, auto-upgrade, atau
+5. Anggaran Rp0/USD0. Jangan aktifkan trial, paid tier, auto-upgrade, atau
    fallback eksternal berbayar. Jika opsi gratis tidak layak, tandai BLOCKED.
-5. Jangan membaca, mencetak, mengirim, atau meminta token/secret. Jangan masukkan
+6. Jangan membaca, mencetak, mengirim, atau meminta token/secret. Jangan masukkan
    data memori privat ke commit, log, artefak publik, atau issue.
-6. ENCEP tetap sistem terpisah. Integrasi hanya melalui kontrak eksplisit; jangan
+7. ENCEP tetap sistem terpisah. Integrasi hanya melalui kontrak eksplisit; jangan
    menduplikasi intelligence core ENCEP di DW.
-7. Capability/algorithm benchmark hanya setelah pemilik secara eksplisit berkata
+8. Capability/algorithm benchmark hanya setelah pemilik secara eksplisit berkata
    "uji". Validasi rutin CI dan tes regresi tetap berjalan sesuai kebijakan.
-8. PASS memerlukan acceptance evidence. Selain itu gunakan NOT RUN / BLOCKED /
+9. PASS memerlukan acceptance evidence. Selain itu gunakan NOT RUN / BLOCKED /
    IN PROGRESS. CI hijau bukan bukti operasi end-to-end.
-9. Roadmap ini menggantikan reset sebelumnya. Tidak ada fase lama diwariskan.
+10. Roadmap ini menggantikan reset sebelumnya. Tidak ada fase lama diwariskan.
 
 FASE 0 — BASELINE, INTEGRASI, DAN KOMUNIKASI TERBUKTI
 -----------------------------------------------------
