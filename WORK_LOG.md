@@ -667,3 +667,11 @@
 - Added a D1-backed Worker integration test covering owner send, runner claim, reply persistence, history retrieval, duplicate send/reply idempotency, and conflicting-content rejection (40 Worker tests passed in run `51246427217`).
 - Added `docs/PHASE_0_TERMINAL_ROUNDTRIP_AUDIT.md` with the sequence, API contract, root-cause evidence, and remaining acceptance gates.
 - Current branch: `phase-0/terminal-history-pagination-contract`. CI passed for PR head `4de2898f5ed3d11f514af650b873afe2e2618b6b` (standalone suite, Worker typecheck/build/tests, and memory-service tests/container build; latest run IDs are recorded in the PR description). Independent review and owner-device round-trip acceptance remain pending. No production deployment, configuration, secrets, D1 schema, or auth changes were made.
+
+
+## Phase 0 continuation — bounded history pagination and current evidence (2026-12-23)
+
+- Extended hosted runner rehydration to cursor-page up to 500 authenticated history rows (50 per page); Android startup/reconnect now fetches up to 500 rows in bounded pages.
+- Conversation context now selects the newest configured turns from a bounded 500-row local history window. Added regressions for 50+1 runner history pages and newest-turn selection after 120 messages.
+- CI passed on code/test commit `5b41a07705e9b0fda5508f9fc552a00c15432f22`: Android debug build, Memory Worker, Memory Service, and Standalone validation (autonomous job skipped by workflow design).
+- Refreshed the Phase 0 audit and roadmap to record the current head/evidence. Documentation-only follow-up commits do not change tested code. Independent review, owner-device round-trip, and operational reconnect/fallback evidence remain pending. Phase 0 remains IN PROGRESS; no merge, deployment, production config, secrets, auth changes, paid services, or ENCEP changes.
