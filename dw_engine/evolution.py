@@ -86,6 +86,19 @@ def evaluate_release_gate(memory, *, expected_commit_sha: str) -> dict:
     """Check evidence completeness only; never execute tests or award a capability score."""
     if not isinstance(expected_commit_sha, str) or not _SHA40.fullmatch(expected_commit_sha):
         raise EvolutionEvidenceError("A full expected commit SHA is required.")
+    try:
+        verified_events = memory.verify()
+    except Exception as exc:
+        return {
+            "commit_sha": expected_commit_sha,
+            "status": "journal_integrity_failed",
+            "journal_integrity": f"failed_{type(exc).__name__}",
+            "phases": {},
+            "missing_phases": list(PHASES),
+            "score": None,
+            "score_status": "not_evaluated",
+            "limitations": ["Evidence journal integrity failed; no release readiness or score may be inferred."],
+        }
     latest: dict[int, dict] = {}
     cursor = 0
     while True:
@@ -124,6 +137,8 @@ def evaluate_release_gate(memory, *, expected_commit_sha: str) -> dict:
     return {
         "commit_sha": expected_commit_sha,
         "status": "evidence_complete_awaiting_owner_final_validation" if ready else "not_ready",
+        "journal_integrity": "pass",
+        "journal_events_verified": verified_events,
         "phases": phase_results,
         "missing_phases": missing,
         "score": None,
