@@ -164,6 +164,37 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
         responder.return_value.handle.assert_not_called()
 
 
+    def test_runner_rejects_malformed_claim_instead_of_reporting_success(self):
+        from tempfile import TemporaryDirectory
+        from dw_engine import terminal_runner
+
+        malformed_messages = [
+            {"id": True, "text": "hello"},
+            {"id": 7, "text": ""},
+            {"id": 7, "text": "x" * 4001},
+        ]
+        for malformed in malformed_messages:
+            with self.subTest(message=malformed):
+                with TemporaryDirectory() as temp:
+                    environment = {
+                        "DW_TERMINAL_GATEWAY_URL": "https://dw.example",
+                        "DW_TERMINAL_INSTALLATION_ID": "dw-owner",
+                        "DW_TERMINAL_INSTALLATION_TOKEN": "t" * 48,
+                        "RUNNER_TEMP": temp,
+                    }
+                    with (
+                        patch.dict("os.environ", environment),
+                        patch("dw_engine.terminal_runner._request",
+                              return_value={"messages": [malformed]}) as request,
+                        patch("dw_engine.terminal_runner.Runtime"),
+                        patch("dw_engine.terminal_runner.TerminalMailbox"),
+                        patch("dw_engine.terminal_runner.TerminalResponder") as responder,
+                    ):
+                        with self.assertRaisesRegex(SystemExit, "Invalid claimed message"):
+                            terminal_runner.main()
+                    self.assertEqual(1, request.call_count)
+                    responder.return_value.handle.assert_not_called()
+
     def test_responder_is_interrupted_when_it_exceeds_deadline(self):
         class StalledResponder:
             def handle(self, _message):
