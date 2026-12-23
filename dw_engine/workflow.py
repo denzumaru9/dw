@@ -71,7 +71,13 @@ def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
     return result
 
 def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:str|None=None)->dict:
+    import hashlib
     from .execution import is_dw_repository,is_repository_root,dw_self_modification_paths
+    from .pipeline import EngineeringPipeline
+    from .contracts import ReviewResult
+    from .validation import ValidationCommand,run_validation
+    from .quality import run_quality_gate
+    from .review import verify_review_coverage
     root=root.resolve(strict=True)
     if not is_repository_root(root):
         raise RuntimeError("The selected target must be the root of an existing Git repository; nested paths and non-repository directories are denied.")
@@ -84,18 +90,55 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
     active_task=(task if task is not None else os.getenv("USER_TASK",""))[:4000]
     if not active_task.strip(): raise RuntimeError("A non-empty USER_TASK or --task is required for generation.")
     runtime.memory.append("workflow_generation_started",{"task":active_task[:500]})
-    from .pipeline import EngineeringPipeline
-    from .contracts import ReviewResult
-    from .validation import ValidationCommand
     pipeline=EngineeringPipeline(root,runtime.memory)
     validation_commands=None
     if self_modification:
-        # DW must pass its real regression suite before a self-change can be accepted.
+        # The approved self-edit scope excludes tests; therefore run the full,
+        # unchanged DW suite as validation evidence instead of requiring test-file edits.
         validation_commands=[
             ValidationCommand("git-diff-check",("git","diff","--check"),timeout_seconds=60),
             ValidationCommand("python-source-compilation",(sys.executable,"-m","compileall","-q","."),timeout_seconds=180),
             ValidationCommand("dw-unit-tests",(sys.executable,"-m","unittest","discover","-s","tests","-v"),timeout_seconds=300),
         ]
+
+    def independent_review(paths,validation=None,quality=None,diff_sha256=None):
+        review_result=review(root,memory_path,task=active_task,run_id=run_id,validation_evidence={"validation":validation or {},"quality":quality or {},"diff_sha256":diff_sha256})
+        report_path=_review_report_path(root,run_id)
+        report=json.loads(report_path.read_text(encoding="utf-8")) if report_path.is_file() and not report_path.is_symlink() else {}
+        findings=tuple(
+            str(item.get("title","finding"))+": "+str(item.get("detail",""))
+            for item in report.get("findings",[]) if isinstance(item,dict)
+        )
+        approved=review_result.get("status")=="passed" and report.get("gate_result")=="PASS"
+        reviewed=tuple(report.get("actual_changed_paths",report.get("changed_paths",[])))
+        return ReviewResult(
+            complete=bool(reviewed) and set(reviewed)==set(paths),
+            approved=approved,
+            reviewed_paths=reviewed,
+            findings=findings,
+            reason=str(report.get("gate_message",review_result.get("status","review unavailable"))),
+        )
+
+    def assess_self_change():
+        diff=subprocess.run(["git","diff","--binary","HEAD","--"],cwd=root,capture_output=True,check=True).stdout
+        paths=sorted(set(subprocess.run(["git","diff","--name-only","HEAD","--"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()))
+        digest=hashlib.sha256(diff).hexdigest()
+        if not diff or not paths:
+            return {"state":"blocked","changed_paths":paths,"reason":"No actual HEAD-relative source diff."}
+        validation=run_validation(root,validation_commands)
+        if not validation.get("passed"):
+            return {"state":"blocked","changed_paths":paths,"diff_sha256":digest,"validation":validation,"reason":"DW regression validation failed."}
+        # Regression evidence is supplied by the complete test suite above. Keep
+        # every other deterministic quality/security check enabled.
+        quality=run_quality_gate(root,paths,require_tests_for_source=False)
+        if not quality.get("passed"):
+            return {"state":"blocked","changed_paths":paths,"diff_sha256":digest,"validation":validation,"quality":quality,"reason":"Deterministic quality gate rejected the self-change."}
+        result=independent_review(paths,validation,quality,digest)
+        coverage=verify_review_coverage(paths,list(result.reviewed_paths),list(result.findings))
+        if not result.complete or not result.approved or not coverage.complete or not coverage.approved:
+            return {"state":"blocked","changed_paths":paths,"diff_sha256":digest,"validation":validation,"quality":quality,"reason":"Diff-bound independent review did not approve."}
+        return {"state":"accepted","changed_paths":paths,"diff_sha256":digest,"validation":validation,"quality":quality,"reviewed_paths":list(result.reviewed_paths),"reason":"Full DW regression suite, deterministic quality checks and independent diff review passed."}
+
     max_repairs=2
     feedback=""
     assessment=None
@@ -105,7 +148,7 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
         if not changed: raise RuntimeError("Coder completed without tracked or untracked file changes.")
         untracked=subprocess.run(["git","ls-files","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
         if untracked: subprocess.run(["git","add","-N","--",*untracked],cwd=root,check=True)
-        assessment=pipeline.assess_worktree(reviewer=independent_review,validation_commands=validation_commands)
+        assessment=assess_self_change() if self_modification else pipeline.assess_worktree(reviewer=independent_review)
         if assessment.get("state")=="accepted":
             break
         validation=assessment.get("validation",{})
@@ -133,41 +176,18 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
         from .terminal import notify_owner
         notify_owner("DW generation blocked by validation/review gates: "+str((assessment or {}).get("reason","unknown"))[:500])
         raise RuntimeError("Unified EngineeringPipeline blocked generated changes after bounded repair: "+str((assessment or {}).get("reason","unknown")))
-
-    def independent_review(paths,validation=None,quality=None,diff_sha256=None):
-        review_result=review(root,memory_path,task=active_task,run_id=run_id,validation_evidence={"validation":validation or {},"quality":quality or {},"diff_sha256":diff_sha256})
-        report_path=_review_report_path(root,run_id)
-        report=json.loads(report_path.read_text(encoding="utf-8")) if report_path.is_file() and not report_path.is_symlink() else {}
-        findings=tuple(
-            str(item.get("title","finding"))+": "+str(item.get("detail",""))
-            for item in report.get("findings",[]) if isinstance(item,dict)
-        )
-        approved=review_result.get("status")=="passed" and report.get("gate_result")=="PASS"
-        reviewed=tuple(report.get("actual_changed_paths",report.get("changed_paths",[])))
-        return ReviewResult(
-            complete=bool(reviewed) and set(reviewed)==set(paths),
-            approved=approved,
-            reviewed_paths=reviewed,
-            findings=findings,
-            reason=str(report.get("gate_message",review_result.get("status","review unavailable"))),
-        )
-
-    assessment=pipeline.assess_worktree(reviewer=independent_review)
-    if assessment.get("state")!="accepted":
-        runtime.memory.append("workflow_generation_blocked",assessment)
-        from .terminal import notify_owner
-        notify_owner("DW generation blocked by validation/review gates: "+str(assessment.get("reason","unknown"))[:500])
-        raise RuntimeError("Unified EngineeringPipeline blocked generated changes: "+str(assessment.get("reason","unknown")))
     runtime.memory.append("workflow_generation_accepted",{
         "changed_paths":assessment["changed_paths"],"diff_sha256":assessment["diff_sha256"],
         "quality_passed":True,"reviewed_paths":assessment["reviewed_paths"],
+        "validation_checks":[{"name":item.get("name"),"passed":item.get("passed")} for item in assessment.get("validation",{}).get("checks",[]) if isinstance(item,dict)],
     })
     runtime.record_development("generation_accepted",{"files":assessment["changed_paths"],"status":"accepted"})
     from .terminal import notify_owner
-    notify_owner("DW external-target generation accepted after validation and independent review. Changed paths: "+", ".join(assessment["changed_paths"][:20]))
+    notify_owner("DW generation accepted after validation and independent review. Changed paths: "+", ".join(assessment["changed_paths"][:20]))
     return {"status":"generated","changed_paths":assessment["changed_paths"],
             "diff_sha256":assessment["diff_sha256"],"quality":assessment["quality"],
-            "reviewed_paths":assessment["reviewed_paths"],"pipeline":"unified"}
+            "validation":assessment.get("validation",{}),"reviewed_paths":assessment["reviewed_paths"],
+            "pipeline":"unified","repair_attempts":generation_round}
 
 def repair(root:Path,memory_path:Path,feedback_file:Path)->dict:
     """Retry through the same validation/quality/reviewer pipeline using captured evidence."""
