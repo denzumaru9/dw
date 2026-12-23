@@ -145,10 +145,6 @@ internal fun LocalModelPanel(context: Context) {
                             try {
                                 withContext(Dispatchers.IO) {
                                     val selectedFile = File(modelDirectory, selectedModelName)
-                                    LocalModelLoadPolicy.validate(
-                                        selectedFile,
-                                        DeviceCapabilities.capture(context)
-                                    )
                                     candidate.loadModel(selectedFile)
                                 }
                                 engine = candidate
