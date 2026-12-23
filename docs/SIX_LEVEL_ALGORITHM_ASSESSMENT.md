@@ -1,43 +1,45 @@
-# DW Six-Level Algorithm Capability Assessment
+# DW Six-Tier Model-Driven Algorithm Capability Assessment
 
-This assessment restores the six-tier structure without treating deterministic fixtures as proof of model intelligence.
+The restored assessment is the original six-tier, local-model-only test harness at `tests/test_dw_algorithm_levels.py`. Each tier gets its own disposable Git repository, a protected acceptance fixture, and a hard 120-second generation limit.
 
-| Level | Tier | Challenge | Execution |
-|---|---|---|---|
-| 1 | Basic | Run-length encoding and binary search | Registered Runtime task in disposable Git repository |
-| 2 | Intermediate | Dijkstra shortest path | Registered Runtime task in disposable Git repository |
-| 3 | Advanced | Deterministic topological ordering | Registered Runtime task in disposable Git repository |
-| 4 | Expert | Minimum-cost flow | Registered Runtime task in disposable Git repository |
-| 5 | High | Natural-language design and implementation of minimum-cost maximum-flow | Real local-model test; opt-in |
-| 6 | Elite | Natural-language design and implementation of multi-objective constrained path search with Pareto frontiers | Real local-model test; opt-in |
+| Tier | Challenge | Core capability |
+|---|---|---|
+| Very Low | Count even integers | Basic iteration, empty inputs, generators |
+| Low | Stable merge sort | Sorting, stability, key functions, input preservation |
+| Mid | Dijkstra shortest paths | Graph traversal, distance relaxation, validation |
+| Upper | Weighted interval scheduling | Dynamic programming and compatibility boundaries |
+| High | Minimum-cost maximum-flow | Residual networks, reverse edges, negative edge costs |
+| Very High | 8-puzzle shortest solution | A* / informed optimal search, admissibility, solvability |
 
-## Safety and evidence boundaries
+## Execution and evidence
 
-- All coding exercises use disposable temporary Git repositories. They do not target DW source, identity, security policy, workflows, memory, credentials, or production data.
-- Levels 1–4 and the existing Elite Runtime fixture are deterministic Runtime-path checks. They verify task application and acceptance behavior, not model reasoning quality.
-- Levels 5–6 invoke the actual DW model-driven generator. Both require an explicitly configured local loopback model; cloud providers are not enabled by this assessment.
-- Model-driven levels are skipped unless explicitly opted in. No model download, provider fallback, hosted paid inference, or network endpoint outside the configured local provider is introduced.
-- A skipped model level is NOT_RUN, never PASS. Hosted CI can validate the harness and deterministic tiers but cannot claim model-quality acceptance without a real local inference run.
-- Each model-driven level protects its acceptance tests by SHA-256 and asserts that DW changed only the designated implementation file.
-- Level 5 retains its bounded repair flow. Level 6 fails with the actual protected-suite evidence rather than silently accepting an incomplete solution.
+- Every level uses a separate temporary Git repository and only permits edits to `src/solution.py`.
+- Each generated implementation is executed against protected deterministic acceptance cases.
+- If acceptance fails, the harness feeds the real failure output back for one bounded repair attempt. It does not retry indefinitely.
+- Every generation attempt is limited to 120 seconds.
+- The assessment is opt-in through `DW_RUN_SIX_TIER_ALGORITHM_TEST=1`; ordinary unit-test discovery skips it.
+- A skipped assessment is NOT_RUN, never PASS.
+- The model is local Ollama only. External AI/cloud fallback is disabled. Hosted CI provisions a temporary local Ollama process and a pinned model for the PR validation job; it does not use a paid inference API.
+- This measures performance on these six defined algorithm tasks. It is not proof of unrestricted general intelligence.
 
-## Run
+## Run locally
 
-Run the deterministic Runtime assessment suite:
-
-```bash
-python -m unittest discover -s tests -p 'test_four_level_algorithm_coding.py' -v
-python -m unittest discover -s tests -p 'test_elite_level_algorithm_coding.py' -v
-python -m unittest discover -s tests -p 'test_dw_six_level_algorithm.py' -v
-```
-
-For actual model-driven High and Elite assessment, configure a local Ollama loopback endpoint and the local-only provider settings required by DW, then run:
+Configure a loopback Ollama endpoint and local-only provider settings, then run:
 
 ```bash
-DW_RUN_HIGH_LEVEL_ALGORITHM_TEST=1 python tests/test_dw_high_level_algorithm.py
-DW_RUN_SIX_LEVEL_ALGORITHM_TEST=1 python tests/test_dw_six_level_algorithm.py
+DW_EXTERNAL_AI_ENABLED=false \
+DW_PROVIDER_ORDER=local \
+DW_LOCAL_MODEL_URL=http://127.0.0.1:11434/v1/chat/completions \
+DW_LOCAL_MODEL=qwen2.5-coder:3b \
+DW_LOCAL_TIMEOUT_SECONDS=120 \
+DW_MAX_OUTPUT_TOKENS=4000 \
+DW_CAPABILITY_ASSESSMENT=1 \
+DW_LOCAL_CONTEXT_CHARS=6000 \
+DW_LOCAL_MEMORY_CHARS=1000 \
+DW_RUN_SIX_TIER_ALGORITHM_TEST=1 \
+python tests/test_dw_algorithm_levels.py
 ```
 
-The Level 5 and Level 6 runs are intentionally explicit. They must not be enabled in hosted CI unless a verified local inference service is deliberately provided. Results must record model identity, actual outputs, test outcomes, latency, resource use, and any skips or limitations.
+## CI boundary
 
-A pass applies only to these defined algorithm challenges. It is not proof of unrestricted algorithmic competence or general intelligence.
+The PR validation job provisions Ollama only inside the ephemeral GitHub-hosted runner, binds it to loopback, disables cloud mode, pulls the configured local model, and runs this opt-in suite. The separate DW Terminal Runner/autonomous job is not dispatched or enabled by this assessment. No model files, credentials, memory databases, or generated artifacts are committed.
