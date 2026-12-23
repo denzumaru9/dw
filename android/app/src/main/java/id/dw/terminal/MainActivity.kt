@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -135,6 +136,7 @@ private fun TerminalScreen() {
     var authenticated by rememberSaveable { mutableStateOf(false) }
     var draft by rememberSaveable { mutableStateOf("") }
     var status by rememberSaveable { mutableStateOf("Belum terhubung") }
+    var deviceReport by remember { mutableStateOf<String?>(null) }
     var cursor by remember { mutableStateOf(0L) }
     val messages = remember { mutableStateListOf<TerminalMessage>() }
     val outbox = remember(context) { TerminalOutbox(context) }
@@ -369,20 +371,35 @@ private fun TerminalScreen() {
                     fontSize = 28.sp,
                     letterSpacing = 4.sp
                 )
-                Button(
-                    onClick = {
-                        TokenVault.clear(context)
-                        ownerToken = ""
-                        authenticated = false
-                        messages.clear()
-                        cursor = 0L
-                        status = "Akses dihapus dari perangkat"
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MatrixDarkGreen,
-                        contentColor = MatrixGreen
-                    )
-                ) { Text("Keluar") }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Button(
+                        onClick = {
+                            deviceReport = try {
+                                DeviceCapabilities.capture(context).toDisplayText()
+                            } catch (_: Exception) {
+                                "Informasi kemampuan perangkat tidak dapat dibaca."
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MatrixDarkGreen,
+                            contentColor = MatrixGreen
+                        )
+                    ) { Text("Perangkat") }
+                    Button(
+                        onClick = {
+                            TokenVault.clear(context)
+                            ownerToken = ""
+                            authenticated = false
+                            messages.clear()
+                            cursor = 0L
+                            status = "Akses dihapus dari perangkat"
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MatrixDarkGreen,
+                            contentColor = MatrixGreen
+                        )
+                    ) { Text("Keluar") }
+                }
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MatrixGreen)
             LazyColumn(
@@ -444,5 +461,19 @@ private fun TerminalScreen() {
                 )
             ) { Text("Kirim ke DW") }
         }
+    }
+
+    deviceReport?.let { report ->
+        AlertDialog(
+            onDismissRequest = { deviceReport = null },
+            title = { Text("Kemampuan Perangkat") },
+            text = { Text(report) },
+            confirmButton = {
+                Button(onClick = { deviceReport = null }) { Text("Tutup") }
+            },
+            containerColor = Color(0xFF050805),
+            titleContentColor = MatrixGreen,
+            textContentColor = MatrixGreen
+        )
     }
 }
