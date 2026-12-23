@@ -62,6 +62,10 @@ def record_phase_evidence(
     owner_approval_ref = _ref(owner_approval_ref, "owner_approval_ref")
     if validation_passed is True and not validation_run_id:
         raise EvolutionEvidenceError("A passing validation requires a run reference.")
+    try:
+        memory.verify()
+    except Exception as exc:
+        raise EvolutionEvidenceError("Cannot append release evidence to a journal that fails integrity verification.") from exc
     evidence_id = str(uuid.uuid4())
     approval_hash = hashlib.sha256(owner_approval_ref.encode()).hexdigest() if owner_approval_ref else None
     memory.append("release_phase_evidence", {
