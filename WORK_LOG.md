@@ -696,6 +696,7 @@
 
 
 ## Phase 1 implementation continuation (2026-12-23; final validation pending)
+- Exposed constrained JSON-object generation as a separate action in the standalone local chat UI; the GBNF grammar is derived from the exact pinned llama.cpp source revision. Caller-provided schemas remain unsupported.
 - Added a constrained local structured-output API using the pinned llama.cpp GBNF JSON-object grammar and top-level JSONObject validation; caller-defined JSON schemas are not yet supported.
 - Added a 120-second native generation deadline in addition to token/output bounds; model load and prompt prefill remain non-interruptible and are documented as limitations.
 - Added deterministic SHA-256 fingerprinting for imported/selected GGUF files and a copyable digest in the Android model panel to support owner-side model provenance checks.
