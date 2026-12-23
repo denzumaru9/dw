@@ -675,3 +675,12 @@
 - Conversation context now selects the newest configured turns from a bounded 500-row local history window. Added regressions for 50+1 runner history pages and newest-turn selection after 120 messages.
 - CI passed on code/test commit `5b41a07705e9b0fda5508f9fc552a00c15432f22`: Android debug build, Memory Worker, Memory Service, and Standalone validation (autonomous job skipped by workflow design).
 - Refreshed the Phase 0 audit and roadmap to record the current head/evidence. Documentation-only follow-up commits do not change tested code. Owner-device round-trip and operational reconnect/fallback evidence remain pending; independent review is not a phase gate. Phase 0 remains IN PROGRESS; no merge, deployment, production config, secrets, auth changes, paid services, or ENCEP changes.
+
+
+## Fase 1 continuation — validated structured output (2026-12-23)
+
+- Added `generate_json()` to the loopback-only provider. It explicitly requests JSON mode, parses the response, and rejects malformed JSON or any top-level value other than an object.
+- Added `ConversationEngine.reply_structured()` using the same bounded context assembly as freeform conversation. Provider failures are mapped to a safe unavailable message; no external or paid fallback exists.
+- Added regression tests for JSON-mode activation, valid object parsing, malformed/non-object rejection, context assembly, and provider-error redaction.
+- PR #51 merged after the complete standard-library test workflow passed: run `51266162829`; repository preflight, standalone validation, and all tests succeeded. Merge commit on main: `90b4dd8b9f409bf9277b9b3e1d64e61a8095989d`.
+- This is a code-level capability only. Actual model support for JSON mode and device inference remain unverified until a local runtime/model is selected and exercised on the target device.
