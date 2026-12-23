@@ -430,6 +430,25 @@ describe("D1 memory Worker persistence", () => {
     expect(secondClaim.status).toBe(200);
     expect((await secondClaim.json() as { messages: unknown[] }).messages).toHaveLength(0);
 
+    // A runner crash after claiming must not strand the message permanently.
+    await db.prepare(
+      "UPDATE dw_terminal_messages SET claimed_at = unixepoch() - 601 WHERE id = ? AND status = 'claimed'"
+    ).bind(acceptedMessage.id).run();
+    const reclaimedResponse = await handleMemoryRequest(
+      await signedRequest("POST", claimPath, { limit: 10 }),
+      runtimeEnv,
+    );
+    expect(reclaimedResponse.status).toBe(200);
+    const reclaimed = (await reclaimedResponse.json() as {
+      messages: Array<{ id: number; status: string; text: string }>;
+    }).messages;
+    expect(reclaimed).toHaveLength(1);
+    expect(reclaimed[0]).toMatchObject({
+      id: acceptedMessage.id,
+      status: "claimed",
+      text: ownerText,
+    });
+
     const replyPath = "/v1/terminal/runner/reply";
     const replyText = "Phase 0 integration reply";
     const replyRequest = () => signedRequest("POST", replyPath, {
