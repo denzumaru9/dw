@@ -20,6 +20,14 @@ rotation, paid fallback, or remote inference endpoint is introduced.
   knowledge receives at most one third of the remaining budget and history uses
   the rest, retaining the newest turns.
 - Fixed system instructions are outside the dynamic-content character budget.
+- OpenAI-compatible local runtimes may stream Server-Sent Events. Stream parsing
+  is bounded by response bytes and output characters; an owner cancellation event
+  stops iteration and closes the local connection. After response headers arrive,
+  cancellation is checked at least once per short socket-read interval; connection
+  setup and response headers remain bounded by the configured request timeout.
+- This adds an engine/provider streaming seam only. Android/Gateway/hosted-runner
+  streaming transport and user-interface cancellation are deferred to final
+  integration and are not claimed as operational.
 - The model receives text only and has no shell, repository, browser, database,
   device, or infrastructure tools.
 - Owner messages and retrieved history are untrusted input, not policy.
