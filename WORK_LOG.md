@@ -614,3 +614,13 @@
 - Integrated explicit `/remember`, `/recall`, `/forget` commands, conversation retrieval, Runtime methods, and fail-closed Unified Brain knowledge operations. Hosted runners remain ephemeral and do not gain durable knowledge continuity.
 - Fase 5 remains IN PROGRESS: no tests, build, CI, deletion/recovery drill, or privacy acceptance was run. No production writes, deployment, D1/DO changes, secret changes, paid services, or ENCEP changes.
 - This PR is limited to `dw_engine/knowledge.py`, `dw_engine/runtime.py`, `dw_engine/brain/controller.py`, `dw_engine/brain/governance.py`, `dw_engine/terminal.py`, `docs/adr-owner-consented-knowledge.md`, `tests/test_knowledge.py`, `ROADMAP.txt`, and `WORK_LOG.md`.
+
+
+## 2026-12-23 — Fase 6 PR: privacy-first local media intake
+
+- Added typed image/document/audio/video media descriptors with MIME allowlists, explicit owner consent, SHA-256 metadata requirements, and per-kind size limits. Video is disabled.
+- Added local byte processor that verifies actual byte length and SHA-256 before handling content. Only UTF-8 plain text and Markdown are extracted, with NUL/empty/invalid UTF-8 rejection and a 100,000-character output bound.
+- PDF, image, and audio bytes are explicitly reported as processor unavailable; no OCR, speech-to-text, text-to-speech, video, model vision, file-path reads, URL fetches, uploads, or media persistence are claimed.
+- Integrated metadata validation and local byte processing into Runtime and a declared read-only Unified Brain media capability.
+- Fase 6 remains IN PROGRESS. Tests/build/CI/privacy/security/media acceptance remain NOT RUN under the owner gate. No production writes, deployment, D1/DO changes, secret changes, paid services, or ENCEP changes.
+- This PR is limited to `dw_engine/media.py`, `dw_engine/runtime.py`, `dw_engine/brain/controller.py`, `dw_engine/brain/governance.py`, `docs/adr-verified-local-text-document-processing.md`, `tests/test_media.py`, `ROADMAP.txt`, and `WORK_LOG.md`.
