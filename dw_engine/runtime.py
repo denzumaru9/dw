@@ -29,6 +29,7 @@ class Runtime:
         self.identity_fingerprint=record_identity(self.memory)
         self._brain=None
         self._task_ledger=None
+        self._knowledge=None
     @property
     def brain(self):
         """Lazily expose the Unified Brain as Runtime's control-plane facade."""
@@ -36,6 +37,28 @@ class Runtime:
             from .brain import UnifiedBrain
             self._brain=UnifiedBrain(self)
         return self._brain
+    @property
+    def knowledge(self):
+        """Lazily expose owner-consented local knowledge storage."""
+        if self._knowledge is None:
+            from .knowledge import KnowledgeStore
+            path=self.config.memory_path.with_name("knowledge.sqlite3")
+            self._knowledge=KnowledgeStore(path,self.memory)
+        return self._knowledge
+    def remember(self,content:str,*,category:str,provenance:str,tags=(),owner_consented:bool=False,retention_days:int=90):
+        return self.knowledge.remember(content,category=category,provenance=provenance,tags=tags,owner_consented=owner_consented,retention_days=retention_days)
+    def recall(self,query:str,*,category:str|None=None,limit:int=10):
+        return self.knowledge.search(query,category=category,limit=limit)
+    def recall_relevant(self,query:str,*,category:str|None=None,limit:int=10):
+        """Return bounded lexical relevance-ranked owner-consented knowledge."""
+        return self.knowledge.search_relevant(query,category=category,limit=limit)
+    def forget(self,item_id:str):
+        """Physically remove an item from the knowledge database and journal metadata only."""
+        return self.knowledge.delete(item_id)
+    def export_knowledge(self,*,limit:int=1000):
+        return self.knowledge.export(limit=limit)
+    def prune_knowledge(self):
+        return self.knowledge.prune_expired()
     @property
     def task_ledger(self):
         """Lazily expose the private durable task lifecycle ledger."""

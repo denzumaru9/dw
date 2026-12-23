@@ -45,6 +45,18 @@ class UnifiedBrain:
         """Bind trusted deterministic Runtime adapters; never bind model or patch writers."""
         bindings = {
             ("repository_intelligence", "discover_repository"): lambda: self.runtime.discover(),
+            ("knowledge_memory", "remember_knowledge"): lambda content, category, provenance, owner_consented=False, tags=(), retention_days=90: self.runtime.remember(
+                content, category=category, provenance=provenance, owner_consented=owner_consented,
+                tags=tags, retention_days=retention_days,
+            ),
+            ("knowledge_memory", "recall_knowledge"): lambda query, category=None, limit=10: self.runtime.recall(
+                query, category=category, limit=limit,
+            ),
+            ("knowledge_memory", "recall_relevant_knowledge"): lambda query, category=None, limit=10: self.runtime.recall_relevant(
+                query, category=category, limit=limit,
+            ),
+            ("knowledge_memory", "forget_knowledge"): lambda item_id: self.runtime.forget(item_id),
+            ("knowledge_memory", "prune_knowledge"): lambda: self.runtime.prune_knowledge(),
             ("task_lifecycle", "register_task"): lambda task_id, idempotency_key, risk="normal", approval_required=False, max_attempts=2: self.runtime.task_ledger.register(task_id, idempotency_key, risk=risk, approval_required=approval_required, max_attempts=max_attempts),
             ("task_lifecycle", "start_task"): lambda task_id, approval_ref=None: self.runtime.task_ledger.start(task_id, approval_ref=approval_ref),
             ("task_lifecycle", "complete_task"): lambda task_id, evidence_ref: self.runtime.task_ledger.complete(task_id, evidence_ref),
@@ -96,6 +108,10 @@ class UnifiedBrain:
         capabilities = (
             CapabilityDescriptor("repository_intelligence", "awareness", ("discover_repository", "search_code")),
             CapabilityDescriptor("task_lifecycle", "execution_governance", ("register_task", "start_task", "complete_task", "fail_task", "retry_task", "cancel_task", "get_task")),
+            CapabilityDescriptor("knowledge_memory", "continuity", (
+                "remember_knowledge", "recall_knowledge", "recall_relevant_knowledge",
+                "forget_knowledge", "prune_knowledge",
+            )),
             CapabilityDescriptor("task_planning", "strategy", ("order_tasks",)),
             CapabilityDescriptor("quality_assurance", "assurance", ("assess_changes",)),
             CapabilityDescriptor("recovery_policy", "continuity", ("classify_failure",)),

@@ -133,7 +133,7 @@ Validasi: integrity, isolation, retention/deletion, migration, quota/restore.
 Acceptance: lintas-sesi retrieval dengan izin, provenance, retensi, deletion,
 dan integrity yang terverifikasi.
 Risiko: data leak, memory poisoning, D1 capacity, same-provider backup.
-Status awal: IN PROGRESS — local/hosted primitives ada; operasi belum diterima.
+Status awal: IN PROGRESS — PR fase 5 menambahkan penyimpanan knowledge lokal owner-consented, provenance, retention, exact/relevance retrieval, deletion audit, Runtime/Brain/Terminal integration. Storage bukan encryption at rest; deletion tidak menjamin penghapusan dari backup/snapshot. Acceptance dan deletion drills belum dijalankan.
 
 FASE 6 — MULTIMODAL INTELLIGENCE
 --------------------------------
