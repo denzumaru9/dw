@@ -119,7 +119,7 @@ Validasi: crash/retry/idempotency/security regression dan sandbox lifecycle.
 Acceptance: task berakhir pada completed/blocked/needs-input dengan evidence;
 tidak mengarang sukses atau melakukan aksi terlarang.
 Risiko: loop tak terbatas, aksi duplikat, scope creep.
-Status awal: IN PROGRESS — coordinator/state machine parsial tersedia.
+Status awal: IN PROGRESS — planner/executor/validator/reviewer dan recovery policy sudah tersedia; PR fase 4 menambahkan task ledger SQLite privat yang idempotent, retry budget terbatas, approval verifier fail-closed, serta evidence-bound completion. Tidak ada task execution otomatis dalam ledger ini; lifecycle dan crash/retry acceptance belum diuji.
 
 FASE 5 — KNOWLEDGE DAN LONG-TERM MEMORY
 ---------------------------------------

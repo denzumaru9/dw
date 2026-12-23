@@ -28,6 +28,7 @@ class Runtime:
         self.memory=EngineeringMemory(config.memory_path)
         self.identity_fingerprint=record_identity(self.memory)
         self._brain=None
+        self._task_ledger=None
     @property
     def brain(self):
         """Lazily expose the Unified Brain as Runtime's control-plane facade."""
@@ -35,6 +36,13 @@ class Runtime:
             from .brain import UnifiedBrain
             self._brain=UnifiedBrain(self)
         return self._brain
+    @property
+    def task_ledger(self):
+        """Lazily expose the private durable task lifecycle ledger."""
+        if self._task_ledger is None:
+            from .task_ledger import TaskLedger
+            self._task_ledger=TaskLedger(self.config.memory_path.with_name("task-ledger.sqlite3"))
+        return self._task_ledger
     @property
     def identity(self):
         """Return a defensive copy of the canonical identity contract."""

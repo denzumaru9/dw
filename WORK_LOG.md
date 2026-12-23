@@ -593,3 +593,13 @@
 - Existing dependency/symbol graph, external disposable-worktree runner, patch preconditions, path/risk gates, and independent-review pipeline remain the prior foundation already on main.
 - Fase 3 remains IN PROGRESS: no tests/build/CI, independent acceptance, external target execution, or supply-chain evaluation was run. No DW self-modification by the worker, production writes, deployment, secrets, paid services, or ENCEP changes.
 - This PR is limited to `dw_engine/search.py`, `dw_engine/runtime.py`, `dw_engine/brain/controller.py`, `dw_engine/brain/governance.py`, `ROADMAP.txt`, `WORK_LOG.md`, and `tests/test_repository_search.py`.
+
+
+## 2026-12-23 — Fase 4 PR: durable idempotent task lifecycle ledger
+
+- Added a private SQLite task ledger with unique task IDs/idempotency keys, bounded retry budgets, explicit queued/running/failed/blocked/needs-input/completed states, and evidence-required completion.
+- Duplicate registration by the same idempotency key returns the existing record; conflicting reuse of a task ID is rejected.
+- High/critical risk tasks fail closed to `needs_input`; approval-required tasks remain `needs_input` unless a trusted injected approval verifier confirms a non-secret owner-approval reference. The ledger records a hash, not the raw reference.
+- Added bounded Runtime and Unified Brain lifecycle operations. The ledger records lifecycle only and never executes tasks or bypasses existing worker risk/path gates.
+- Fase 4 remains IN PROGRESS: no crash/retry/concurrency/security acceptance was run. Tests/build/CI/benchmarks/device acceptance remain NOT RUN under the owner gate. No production writes, deployment, secrets, paid services, or ENCEP changes.
+- This PR is limited to `dw_engine/task_ledger.py`, `dw_engine/runtime.py`, `dw_engine/brain/controller.py`, `dw_engine/brain/governance.py`, `ROADMAP.txt`, `WORK_LOG.md`, and `tests/test_task_ledger.py`.
