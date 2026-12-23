@@ -56,3 +56,19 @@ class LocalHealthTests(unittest.TestCase):
                 state_paths=(state_file,),
             )
             self.assertEqual("degraded", report["overall_status"])
+
+    def test_symlink_state_path_is_reported_as_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            root.chmod(0o700)
+            target = root / "target"
+            target.write_text("fixture", encoding="utf-8")
+            link = root / "memory-link.sqlite3"
+            link.symlink_to(root / "missing-target")
+            report = build_local_health_report(
+                root, MemoryStub(target),
+                inference_status={"configured": True, "endpoint_disclosed": False, "external_fallback": False},
+                state_paths=(link,),
+            )
+            self.assertEqual("degraded", report["overall_status"])
+            self.assertEqual("failed_symlink", report["checks"]["state_files_permissions"]["memory-link.sqlite3"])
