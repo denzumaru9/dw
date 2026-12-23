@@ -77,7 +77,7 @@ Validasi: regression rutin; capability assessment menunggu "uji".
 Acceptance: multi-turn conversation berjalan dengan konteks konsisten dan tanpa
 jalur berbayar tersembunyi.
 Risiko: biaya, RAM/CPU, supply-chain, model tidak memadai.
-Status awal: NOT STARTED — reasoning umum belum aktif secara default.
+Status awal: IN PROGRESS — local conversation engine terintegrasi, tetapi runtime model lokal belum dikonfigurasi/dibuktikan aktif dan acceptance multi-turn belum dijalankan. PR fase 1 menambahkan adapter loopback-only, context assembly berbatas, balasan percakapan nyata (bukan canned acknowledgement), status konfigurasi inference yang tidak mengungkap endpoint, serta pemulihan history terbatas pada hosted runner. Tidak ada hosted/paid fallback. Streaming, cancellation propagation, model availability, dan acceptance tetap belum terbukti.
 
 FASE 2 — UNIFIED BRAIN DAN ORKESTRASI TUJUAN
 --------------------------------------------

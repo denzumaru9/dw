@@ -562,3 +562,14 @@
 - Fase 0 remains IN PROGRESS: these changes do not prove the unresolved no-reply root cause or Android end-to-end round-trip.
 - Regression tests/build/CI/device acceptance remain NOT RUN per owner validation gate. No production writes, D1/DO changes, deployment, secret mutation, paid service, or ENCEP changes.
 - This branch contains only `dw_engine/terminal.py`, `dw_engine/terminal_runner.py`, `ROADMAP.txt`, and `WORK_LOG.md` for Fase 0.
+
+
+## 2026-12-23 — Fase 1 PR: local inference conversation foundation
+
+- Added a provider-neutral conversation engine with bounded chronological mailbox history, bounded context assembly, bounded output, and explicit unavailable behavior.
+- Integrated only the configured loopback local inference backend; no hosted provider, API-key discovery, provider rotation, or paid/external fallback.
+- Replaced the canned freeform terminal acknowledgement with a real conversation-engine call. `/status` reports safe local inference configuration metadata without disclosing the endpoint or claiming process health.
+- Hosted runner restores a bounded authenticated history window into its ephemeral mailbox so multi-turn context can persist across jobs.
+- Fase 1 remains IN PROGRESS: no local model availability, multi-turn acceptance, streaming, or cancellation behavior is proven.
+- Tests/build/CI/benchmarks/device acceptance remain NOT RUN under the owner gate. No production writes, D1/DO changes, deployment, secret changes, paid services, or ENCEP changes.
+- This PR is limited to Fase 1 files: `dw_engine/conversation.py`, `llm_provider.py`, `dw_engine/terminal.py`, `dw_engine/terminal_runner.py`, `docs/adr-local-conversation-runtime.md`, `ROADMAP.txt`, and `WORK_LOG.md`.

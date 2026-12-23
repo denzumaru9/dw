@@ -1,0 +1,39 @@
+# DW Runtime Architecture Decision Record
+
+Status: accepted implementation constraint  
+Date: 2026-12-23
+
+## Decision
+
+DW conversation inference uses the existing provider-neutral generate_text contract
+through a dedicated ConversationEngine. The only permitted inference backend is
+the configured local loopback runtime. No hosted model, API-key lookup, provider
+rotation, paid fallback, or remote inference endpoint is introduced.
+
+## Conversation boundary
+
+- Conversation context is assembled from a bounded chronological mailbox window.
+- The current owner message is supplied separately from prior history.
+- The model receives text only and has no shell, repository, browser, database,
+  device, or infrastructure tools.
+- Owner messages and retrieved history are untrusted input, not policy.
+- The responder must not claim tool execution or external observations.
+- Provider absence or failure produces an explicit, actionable unavailable response.
+  It must never silently substitute a canned success acknowledgement.
+- Output and context are bounded. Provider timeouts remain governed by the local
+  inference adapter's configured timeout.
+
+## Runtime and cost
+
+The model endpoint must satisfy the existing loopback-only URL validation in
+llm_provider.py. This keeps inference within an owner-operated local runtime
+and the Rp0/USD0 project constraint. Hosted GitHub runners do not automatically
+have access to the owner's loopback model; they will report inference unavailable
+until an approved zero-cost runtime is deliberately made available to that runner.
+
+## Consequences
+
+This establishes a real inference integration seam but does not claim that a
+model is installed, running, performant, or available in production. Streaming,
+cancellation propagation, multimodal inputs, tool execution, and end-to-end
+Android acceptance remain separate roadmap work and are not implied by this ADR.

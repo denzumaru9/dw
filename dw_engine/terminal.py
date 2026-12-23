@@ -19,6 +19,8 @@ from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs
+from .conversation import ConversationEngine, ConversationUnavailable
+from llm_provider import local_runtime_status
 from wsgiref.simple_server import WSGIServer, make_server
 from socketserver import ThreadingMixIn
 
@@ -289,6 +291,7 @@ class TerminalResponder:
     def __init__(self, mailbox: TerminalMailbox, runtime):
         self.mailbox = mailbox
         self.runtime = runtime
+        self.conversation = ConversationEngine()
         self._stop = threading.Event()
 
     def handle(self, text: str) -> str:
@@ -305,6 +308,7 @@ class TerminalResponder:
                 "brain_status": brain.status.value,
                 "memory_events": self.runtime.memory.verify(),
                 "repository": self.runtime.config.repository.name,
+                "inference_runtime": local_runtime_status(),
                 "execution_started": False,
             }, ensure_ascii=False)
         if command in {"/memory verify", "memory verify"}:
@@ -321,10 +325,10 @@ class TerminalResponder:
                 "blocked_tasks": result["reconciled_state"]["blocked_tasks"],
                 "execution_started": False,
             }, ensure_ascii=False)
-        return (
-            "Pesan diterima oleh DW dan tersimpan. Pesan bebas tidak dieksekusi sebagai perintah shell. "
-            "Untuk melihat perintah yang tersedia, kirim /help. Operasi repository tetap melalui gerbang otorisasi."
-        )
+        try:
+            return self.conversation.reply(self.mailbox, text)
+        except ConversationUnavailable as exc:
+            return str(exc)
 
     def process_pending(self) -> int:
         processed = 0
