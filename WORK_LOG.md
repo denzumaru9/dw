@@ -684,3 +684,12 @@
 - Added regression tests for JSON-mode activation, valid object parsing, malformed/non-object rejection, context assembly, and provider-error redaction.
 - PR #51 merged after the complete standard-library test workflow passed: run `51266162829`; repository preflight, standalone validation, and all tests succeeded. Merge commit on main: `90b4dd8b9f409bf9277b9b3e1d64e61a8095989d`.
 - This is a code-level capability only. Actual model support for JSON mode and device inference remain unverified until a local runtime/model is selected and exercised on the target device.
+
+
+## Fase 1 continuation — pinned Android llama.cpp runtime bridge (2026-12-23)
+
+- Added a Kotlin `LocalInferenceEngine` contract and JNI-backed `LlamaCppLocalInferenceEngine` for explicit GGUF model loading, bounded CPU generation, cancellation, and release.
+- Android native build fetches llama.cpp from immutable commit `b580dc116e822c85138c7dfcfc396ec60645cb23`; NDK `27.2.12479018`, CMake `3.22.1`, arm64-v8a only, minSdk 26 (Android API 31 remains supported).
+- Conservative integration defaults: CPU-only, context 512, two threads, 12,000-byte prompt limit, and maximum 128 generated tokens. Native allocations are outside the Java heap limit; device memory/performance remain unverified.
+- No GGUF model was selected, downloaded, bundled, or loaded. The engine accepts only an explicitly provided non-empty GGUF file inside app-private `files/models`; model picker/import UI is not part of this change.
+- Added CI toolchain setup so Android tests and debug APK build compile the pinned native library. Actual target-device inference, model fit, offline behavior, and UI streaming remain unverified.

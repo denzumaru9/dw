@@ -2,6 +2,7 @@
 #include <llama.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <atomic>
 #include <cstdint>
 #include <mutex>
@@ -29,6 +30,43 @@ void release_locked() {
         llama_model_free(g_model);
         g_model = nullptr;
     }
+}
+
+std::u16string utf8_to_utf16(const std::string & input) {
+    std::u16string output;
+    for (size_t i = 0; i < input.size();) {
+        const uint8_t first = static_cast<uint8_t>(input[i]);
+        uint32_t codepoint = 0xfffd;
+        size_t count = 1;
+        if (first < 0x80) {
+            codepoint = first;
+        } else if ((first & 0xe0) == 0xc0 && i + 1 < input.size()) {
+            codepoint = ((first & 0x1f) << 6) | (static_cast<uint8_t>(input[i + 1]) & 0x3f);
+            count = 2;
+        } else if ((first & 0xf0) == 0xe0 && i + 2 < input.size()) {
+            codepoint = ((first & 0x0f) << 12) |
+                ((static_cast<uint8_t>(input[i + 1]) & 0x3f) << 6) |
+                (static_cast<uint8_t>(input[i + 2]) & 0x3f);
+            count = 3;
+        } else if ((first & 0xf8) == 0xf0 && i + 3 < input.size()) {
+            codepoint = ((first & 0x07) << 18) |
+                ((static_cast<uint8_t>(input[i + 1]) & 0x3f) << 12) |
+                ((static_cast<uint8_t>(input[i + 2]) & 0x3f) << 6) |
+                (static_cast<uint8_t>(input[i + 3]) & 0x3f);
+            count = 4;
+        }
+        if (codepoint <= 0xffff) {
+            output.push_back(static_cast<char16_t>(codepoint));
+        } else if (codepoint <= 0x10ffff) {
+            codepoint -= 0x10000;
+            output.push_back(static_cast<char16_t>(0xd800 + (codepoint >> 10)));
+            output.push_back(static_cast<char16_t>(0xdc00 + (codepoint & 0x3ff)));
+        } else {
+            output.push_back(static_cast<char16_t>(0xfffd));
+        }
+        i += count;
+    }
+    return output;
 }
 
 bool set_batch_token(llama_batch & batch, int32_t index, llama_token token, llama_pos position, bool output) {
@@ -199,7 +237,11 @@ Java_id_dw_terminal_LlamaCppNative_nativeGenerate(
         ++position;
     }
     llama_sampler_free(sampler);
-    return env->NewStringUTF(output.c_str());
+    const std::u16string utf16 = utf8_to_utf16(output);
+    return env->NewString(
+        reinterpret_cast<const jchar *>(utf16.data()),
+        static_cast<jsize>(utf16.size())
+    );
 }
 
 extern "C" JNIEXPORT void JNICALL
