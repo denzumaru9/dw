@@ -82,8 +82,17 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
             calls.append((method, path, payload))
             if path == "/v1/terminal/runner/claim":
                 return {"messages": [{"id": 7, "text": "hello"}]}
-            if path.startswith("/v1/terminal/history?"):
-                return {"messages": []}
+            if path == "/v1/terminal/history?after=0&limit=50":
+                return {"messages": [
+                    {"id": index, "direction": "owner_to_dw",
+                     "client_message_id": f"owner-{index}", "text": f"message {index}"}
+                    for index in range(1, 51)
+                ]}
+            if path == "/v1/terminal/history?after=50&limit=50":
+                return {"messages": [
+                    {"id": 51, "direction": "dw_to_owner",
+                     "client_message_id": "reply:50", "text": "reply 50"}
+                ]}
             if path == "/v1/terminal/runner/reply":
                 return {"message": {"id": 8}}
             self.fail(f"Unexpected gateway path: {path}")
@@ -100,15 +109,20 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
                 patch.dict("os.environ", environment),
                 patch("dw_engine.terminal_runner._request", side_effect=fake_request),
                 patch("dw_engine.terminal_runner.Runtime"),
-                patch("dw_engine.terminal_runner.TerminalMailbox"),
+                patch("dw_engine.terminal_runner.TerminalMailbox") as mailbox,
                 patch("dw_engine.terminal_runner.TerminalResponder") as responder,
             ):
                 responder.return_value.handle.return_value = "hello back"
                 self.assertEqual(0, terminal_runner.main())
 
-        history = next(call for call in calls if call[1].startswith("/v1/terminal/history?"))
-        self.assertEqual("GET", history[0])
-        self.assertEqual("/v1/terminal/history?after=0&limit=50", history[1])
+        history_calls = [call for call in calls if call[1].startswith("/v1/terminal/history?")]
+        self.assertEqual(
+            ["/v1/terminal/history?after=0&limit=50",
+             "/v1/terminal/history?after=50&limit=50"],
+            [call[1] for call in history_calls],
+        )
+        self.assertEqual(51, mailbox.return_value.send_from_owner.call_count +
+                         mailbox.return_value.send_from_dw.call_count)
         reply = next(call for call in calls if call[1] == "/v1/terminal/runner/reply")
         self.assertEqual({"message_id": 7, "text": "hello back"}, reply[2])
 
