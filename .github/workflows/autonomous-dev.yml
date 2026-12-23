@@ -43,6 +43,12 @@ jobs:
           python -m compileall -q .
       - name: Run complete standard-library test suite
         run: python -m unittest discover -s tests -v
+      - name: Verify six-level algorithm assessment registry
+        run: python -m unittest discover -s tests -p 'test_dw_six_level_algorithm.py' -v
+      - name: Report model-driven algorithm levels as opt-in
+        run: |
+          echo "Levels 5 (High) and 6 (Elite) require an explicitly configured local model."
+          echo "Hosted CI does not download models, call cloud providers, or claim model-quality PASS."
 
 
   autonomous:
