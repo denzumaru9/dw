@@ -1,6 +1,6 @@
 # Android llama.cpp integration
 
-Status: native runtime, explicit model import/load UI, and local chat path implemented; final Android validation and device inference not yet verified.  
+Status: native runtime, explicit model import/load UI, and local chat path implemented; final Android unit tests/native APK build/CI passed; device inference not yet verified.  
 Date: 2026-12-23
 
 ## Scope
@@ -47,7 +47,7 @@ The owner explicitly chooses a local GGUF in the Android document picker. DW val
 
 ## Remaining verification
 
-- The newly added model import, load preflight, local conversation UI, and regressions require one final Android CI/build after Fase 1 implementation is complete.
+- Final consolidated validation passed on PR #56 head `dfb1c37c0e8c8d3a3f13e0cc65400e2035b0710f`: Android unit tests and native APK build succeeded (run `51282343664`), with Standalone Engineering (`51282343674`) and Memory Service (`51282343644`) also successful. Artifact `17640572885` is the single candidate APK for owner acceptance.
 - The target device must separately verify model import, model loading, first-token latency, sustained generation, memory pressure, cancellation, multi-turn context, and offline operation after an owner-selected model is present.
 - No device inference, model compatibility, performance, or offline acceptance is claimed by source implementation or a successful APK build. Local chat history is currently in-memory for the active session only.
 - Streaming token delivery into the DW Terminal UI and Android/Gateway transport remain separate integration work.
