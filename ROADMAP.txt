@@ -60,8 +60,7 @@ sudah tersimpan sebelum memproses ulang pesan sumber, sehingga crash setelah
 persist reply tidak memicu inference/balasan duplikat. Jalur lokal dan hosted
 memberikan diagnostik kegagalan yang aman dan actionable (hanya tipe exception
 serta langkah berikutnya; tanpa membocorkan exception text, isi pesan, path,
-atau response body). Belum diuji; root cause no-reply dan round-trip Android
-tetap belum terbukti.
+atau response body). Audit statis 2026-12-23 menemukan mismatch kontrak: runner meminta history limit=100, sedangkan Worker membatasi maksimum 50; mismatch ini menghentikan runner sebelum pemrosesan pesan. Perbaikan limit=50 dan regresi ada pada branch Fase 0; CI, review independen, dan round-trip perangkat masih menunggu.
 
 FASE 1 — INTELLIGENCE DAN CORE CONVERSATION
 -------------------------------------------
