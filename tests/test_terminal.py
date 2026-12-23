@@ -2,8 +2,16 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import socket
+import subprocess
+import sys
 import tempfile
+import time
 import unittest
+import urllib.error
+import urllib.request
+from unittest.mock import patch
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -159,6 +167,201 @@ class TerminalTests(unittest.TestCase):
         self.assertIn("runtime penalaran lokal belum tersedia", answer.lower())
         self.assertIn("tidak ada layanan ai berbayar", answer.lower())
         self.assertIn("fallback eksternal", answer.lower())
+
+    def test_process_pending_recovers_persisted_reply_without_reprocessing(self):
+        owner = self.mailbox.send_from_owner("owner-crash", "/status")
+        self.mailbox.send_from_dw(f"reply:{owner['id']}", "persisted reply")
+        responder = TerminalResponder(self.mailbox, _FakeRuntime())
+        with patch.object(responder, "handle") as handle:
+            self.assertEqual(responder.process_pending(), 1)
+        handle.assert_not_called()
+        self.assertFalse(self.mailbox.pending())
+        self.assertEqual(
+            self.mailbox.existing_reply(owner["id"])["text"],
+            "persisted reply",
+        )
+
+    def test_process_pending_runtime_failure_returns_safe_diagnostic(self):
+        self.mailbox.send_from_owner("owner-failure", "free text")
+        responder = TerminalResponder(self.mailbox, None)
+        self.assertEqual(responder.process_pending(), 1)
+        reply = self.mailbox.existing_reply(1)
+        self.assertIsNotNone(reply)
+        self.assertIn("AttributeError", reply["text"])
+        self.assertNotIn("private", reply["text"])
+        self.assertNotIn("secret", reply["text"])
+
+    def test_process_pending_responder_failure_redacts_exception_detail(self):
+        owner = self.mailbox.send_from_owner("owner-responder-failure", "free text")
+        responder = TerminalResponder(self.mailbox, _FakeRuntime())
+        with patch.object(
+            responder,
+            "handle",
+            side_effect=RuntimeError("private /owner/secret path"),
+        ):
+            self.assertEqual(responder.process_pending(), 1)
+        reply = self.mailbox.existing_reply(owner["id"])
+        self.assertIn("RuntimeError", reply["text"])
+        self.assertNotIn("private", reply["text"])
+        self.assertNotIn("secret", reply["text"])
+        self.assertNotIn("/owner", reply["text"])
+
+
+class TerminalHttpRuntimeIntegrationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.home = self.root / "home"
+        self.home.mkdir(mode=0o700)
+        self.db = self.root / "terminal.sqlite3"
+        self.token = "codespaces-test-token-" + "t" * 48
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            self.port = probe.getsockname()[1]
+        environment = os.environ.copy()
+        environment.update({
+            "HOME": str(self.home),
+            "DW_TERMINAL_OWNER_TOKEN": self.token,
+            "PYTHONPATH": str(Path(__file__).resolve().parents[1]),
+        })
+        self.process = subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                "dw_engine.terminal",
+                "serve",
+                "--root",
+                str(self.root),
+                "--db",
+                str(self.db),
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(self.port),
+            ],
+            cwd=Path(__file__).resolve().parents[1],
+            env=environment,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        self.addCleanup(self._stop_server)
+
+    def _stop_server(self):
+        if self.process.poll() is None:
+            self.process.terminate()
+            try:
+                self.process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+                self.process.wait(timeout=5)
+
+    def _request(self, method, path, *, payload=None):
+        raw = b"" if payload is None else json.dumps(payload).encode("utf-8")
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}{path}",
+            data=raw if method != "GET" else None,
+            method=method,
+            headers={
+                "Authorization": "Bearer " + self.token,
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+        )
+        try:
+            response = urllib.request.urlopen(request, timeout=5)
+        except urllib.error.HTTPError as error:
+            response = error
+        body = json.loads(response.read().decode("utf-8"))
+        return response.status, response.headers.get("X-DW-Request-Id"), body
+
+    def _wait_for_server(self):
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            if self.process.poll() is not None:
+                stdout = self.process.stdout.read() if self.process.stdout else ""
+                stderr = self.process.stderr.read() if self.process.stderr else ""
+                self.fail(f"Terminal server exited: stdout={stdout!r} stderr={stderr!r}")
+            try:
+                status, request_id, payload = self._request("GET", "/health")
+                if status == 200 and request_id and payload["ok"]:
+                    return request_id
+            except (OSError, urllib.error.URLError, json.JSONDecodeError):
+                time.sleep(0.1)
+        self.fail("Terminal server did not become healthy.")
+
+    def test_codespaces_http_runtime_round_trip_and_reconnect(self):
+        health_request_id = self._wait_for_server()
+        self.assertRegex(health_request_id, r"^[0-9a-f-]{36}$")
+
+        message_id = "codespaces-roundtrip-1"
+        send = lambda: self._request(
+            "POST",
+            "/v1/terminal/messages",
+            payload={"message_id": message_id, "text": "/status"},
+        )
+        status, send_request_id, accepted = send()
+        self.assertEqual(status, 202)
+        self.assertRegex(send_request_id, r"^[0-9a-f-]{36}$")
+        source_id = accepted["message"]["id"]
+        self.assertEqual(accepted["message"]["client_message_id"], message_id)
+
+        duplicate_status, duplicate_request_id, duplicate = send()
+        self.assertEqual(duplicate_status, 202)
+        self.assertNotEqual(duplicate_request_id, send_request_id)
+        self.assertEqual(duplicate["message"]["id"], source_id)
+
+        conflict_status, conflict_request_id, conflict = self._request(
+            "POST",
+            "/v1/terminal/messages",
+            payload={"message_id": message_id, "text": "/health"},
+        )
+        self.assertEqual(conflict_status, 400)
+        self.assertRegex(conflict_request_id, r"^[0-9a-f-]{36}$")
+        self.assertEqual(conflict["error"], "invalid_request")
+
+        deadline = time.monotonic() + 10
+        history = None
+        while time.monotonic() < deadline:
+            status, history_request_id, history = self._request(
+                "GET", "/v1/terminal/history?after=0&limit=50"
+            )
+            self.assertEqual(status, 200)
+            self.assertRegex(history_request_id, r"^[0-9a-f-]{36}$")
+            replies = [
+                item for item in history["messages"]
+                if item["client_message_id"] == f"reply:{source_id}"
+            ]
+            if len(replies) == 1 and replies[0]["status"] == "delivered":
+                break
+            time.sleep(0.1)
+        self.assertIsNotNone(history)
+        owner = next(item for item in history["messages"] if item["id"] == source_id)
+        reply = next(
+            item for item in history["messages"]
+            if item["client_message_id"] == f"reply:{source_id}"
+        )
+        self.assertEqual(owner["status"], "processed")
+        self.assertEqual(reply["direction"], "dw_to_owner")
+        self.assertEqual(reply["text"], history["messages"][1]["text"])
+        self.assertIn('"worker": "DW"', reply["text"])
+
+        reconnect_status, reconnect_request_id, reconnect = self._request(
+            "GET", f"/v1/terminal/history?after={source_id}&limit=1"
+        )
+        self.assertEqual(reconnect_status, 200)
+        self.assertRegex(reconnect_request_id, r"^[0-9a-f-]{36}$")
+        self.assertEqual(reconnect["next_cursor"], reply["id"])
+        self.assertEqual(len(reconnect["messages"]), 1)
+        self.assertEqual(reconnect["messages"][0]["client_message_id"], f"reply:{source_id}")
+        self.assertEqual(
+            len([
+                item for item in history["messages"]
+                if item["client_message_id"] == f"reply:{source_id}"
+            ]),
+            1,
+        )
 
 
 if __name__ == "__main__":

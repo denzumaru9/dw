@@ -233,11 +233,13 @@ def create_app(mailbox: TerminalMailbox, owner_token: str):
 
     def response(start_response, status: str, payload: dict):
         raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        request_id = str(uuid.uuid4())
         start_response(status, [
             ("Content-Type", "application/json; charset=utf-8"),
             ("Content-Length", str(len(raw))),
             ("Cache-Control", "no-store"),
             ("X-Content-Type-Options", "nosniff"),
+            ("X-DW-Request-Id", request_id),
         ])
         return [raw]
 
@@ -460,7 +462,10 @@ def main(argv=None) -> int:
         raise SystemExit("Refusing a non-loopback HTTP bind. Use a trusted local HTTPS reverse proxy.")
     try:
         with make_server(args.host, args.port, app, server_class=_ThreadingWSGIServer) as server:
-            print(f"DW Terminal API listening on {args.host}:{args.port}")
+            print(
+                f"DW Terminal API listening on {args.host}:{server.server_address[1]}",
+                flush=True,
+            )
             server.serve_forever()
     except KeyboardInterrupt:
         pass
