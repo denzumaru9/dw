@@ -201,3 +201,31 @@ class RoadmapDispatcherTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_official_roadmap_format_is_consumable_by_dispatcher(self):
+        root = Path(__file__).resolve().parents[1]
+        roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
+        phases = parse_official_phases(roadmap)
+        self.assertEqual(list(range(10)), sorted(phases))
+        self.assertEqual("GitHub/Codespaces runtime, kontrak, dan fondasi komunikasi", phases[0])
+
+    def test_explicitly_authorized_phase_zero_selects_its_first_work_item(self):
+        root = Path(__file__).resolve().parents[1]
+        roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
+        execution = {
+            "schema": 1,
+            "roadmap_status": "initialized",
+            "accepted_phases": [],
+            "active_phase": 0,
+            "authorized_phases": [0],
+            "authorization": {
+                "granted": True,
+                "scope": "test fixture only: phase 0 task selection",
+            },
+        }
+        result = select_next_task(roadmap, execution, {"records": []}, {"schema": 1, "verified_existing_tasks": []}, root)
+        self.assertEqual("task_assigned", result["status"])
+        self.assertEqual(0, result["phase"])
+        self.assertEqual("phase-00-task-01", result["task_id"])
+        self.assertIn("Fase 0", result["task"])
