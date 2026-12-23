@@ -6,7 +6,7 @@ import unittest
 import urllib.error
 from unittest.mock import patch
 
-from dw_engine.terminal_runner import _handle_with_timeout, _request
+from dw_engine.terminal_runner import _ResponderDeadlineExceeded, _handle_with_timeout, _request
 
 
 class TerminalRunnerDiagnosticTests(unittest.TestCase):
@@ -168,7 +168,7 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
                 time.sleep(1)
 
         started = time.monotonic()
-        with self.assertRaisesRegex(TimeoutError, "execution deadline"):
+        with self.assertRaisesRegex(_ResponderDeadlineExceeded, "execution deadline"):
             _handle_with_timeout(StalledResponder(), "test", timeout_seconds=0.05)
         self.assertLess(time.monotonic() - started, 0.5)
 
