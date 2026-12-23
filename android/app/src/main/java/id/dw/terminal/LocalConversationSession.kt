@@ -53,6 +53,17 @@ internal class LocalConversationSession(
         return answer
     }
 
+    suspend fun replyStructured(engine: LocalInferenceEngine, currentMessage: String): String {
+        val prompt = buildPrompt(currentMessage)
+        val structuredPrompt = prompt.removeSuffix("DW:") +
+            "Keluarkan hanya satu objek JSON valid sebagai balasan. Jangan tambahkan markdown atau teks di luar JSON.\\nDW:"
+        val answer = engine.generateStructured(structuredPrompt, 96).trim()
+        require(answer.isNotEmpty()) { "Model lokal tidak menghasilkan objek JSON." }
+        turns.add(Turn(currentMessage.trim(), answer))
+        while (turns.size > maxHistoryMessages / 2) turns.removeAt(0)
+        return answer
+    }
+
     fun clear() {
         turns.clear()
     }
