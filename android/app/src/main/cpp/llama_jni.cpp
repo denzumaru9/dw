@@ -16,12 +16,24 @@ std::atomic<bool> g_cancelled{false};
 constexpr const char * JSON_OBJECT_GRAMMAR = R"GBNF(
 root   ::= object
 value  ::= object | array | string | number | ("true" | "false" | "null") ws
-object ::= "{" ws (string ":" ws value ("," ws string ":" ws value)*)? "}" ws
-array  ::= "[" ws (value ("," ws value)*)? "]" ws
-string ::= "\"" ([^"\\\\\\x7F\\x00-\\x1F] | "\\" (["\\\\bfnrt] | "u" [0-9a-fA-F]{4}))* "\"" ws
+object ::=
+  "{" ws (
+            string ":" ws value
+    ("," ws string ":" ws value)*
+  )? "}" ws
+array  ::=
+  "[" ws (
+            value
+    ("," ws value)*
+  )? "]" ws
+string ::=
+  "\"" (
+    [^"\\\x7F\x00-\x1F] |
+    "\\" (["\\bfnrt] | "u" [0-9a-fA-F]{4})
+  )* "\"" ws
 number ::= ("-"? ([0-9] | [1-9] [0-9]{0,15})) ("." [0-9]+)? ([eE] [-+]? [0-9] [1-9]{0,15})? ws
-ws     ::= | " " | "\\n" [ \\t]{0,20}
-)GBNF";
+ws ::= | " " | "\n" [ \t]{0,20}
+)GBNF";;
 bool g_backend_initialized = false;
 llama_model * g_model = nullptr;
 llama_context * g_context = nullptr;
