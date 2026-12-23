@@ -1,6 +1,6 @@
 # Phase 0 — Terminal Round-trip Audit
 
-**Status:** Source-level correction and regression coverage are implemented on PR #39. CI passed for the exact current head. Independent review and owner-device acceptance remain pending; Phase 0 is **IN PROGRESS**.
+**Status:** Source-level correction and regression coverage are implemented on PR #39. CI must be rerun for the latest code changes. Owner-device acceptance and operational reconnect evidence remain pending; Phase 0 is **IN PROGRESS**.
 
 ## Intended message path
 
@@ -50,8 +50,7 @@ The hosted runner claimed messages, then requested history using `limit=100`, wh
 
 ## PR #39 correction
 
-Current branch: `phase-0/terminal-history-pagination-contract`  
-Exact head: `5b41a07705e9b0fda5508f9fc552a00c15432f22`
+Current branch: `phase-0/terminal-history-pagination-contract`. The exact current head and CI evidence are tracked in the PR.
 
 - Runner requests pages of 50 and rehydrates up to 500 history rows using the returned cursor.
 - Android history retrieval pages through up to 500 rows, bounded to ten pages.
@@ -71,9 +70,8 @@ Exact head: `5b41a07705e9b0fda5508f9fc552a00c15432f22`
 
 ## Acceptance still required
 
-1. Independent review of all ten changed paths, including history pagination and diagnostics behavior.
-2. Owner-device acceptance: send one permitted test message and observe the actual reply in Android history with matching source/reply correlation.
-3. Operational evidence for reconnect/history fallback, duplicate retry behavior, and actionable diagnostics beyond automated tests.
-4. Record observations against the exact tested commit.
+1. Owner-device acceptance: send one permitted test message and observe the actual reply in Android history with matching source/reply correlation.
+2. Operational evidence for reconnect/history fallback, duplicate retry behavior, and actionable diagnostics beyond automated tests.
+3. Record observations against the exact tested commit.
 
 No auth/authz, secrets, D1 schema, production configuration, deployment, paid service, or ENCEP changes are included. CI success alone does not establish end-to-end operational readiness. Do not merge until Operationally Ready is independently demonstrated and every readiness gate is fulfilled.
