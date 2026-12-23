@@ -12,6 +12,8 @@ BREAKDOWN_START = "WORK BREAKDOWN PER FASE"
 BREAKDOWN_END = "ATURAN DEPENDENCY DAN ANTI-DEVIASI"
 PHASE_RE = re.compile(r"^Fase\s+(\d+)\s+[—-]\s+(.+?)\s*$", re.IGNORECASE)
 BREAKDOWN_RE = re.compile(r"^FASE\s+(\d+)\s+[—-]\s+(.+?)\s*$", re.IGNORECASE)
+OFFICIAL_HEADING_RE = re.compile(r"^FASE\s+(\d+)\s+[—-]\s+(.+?)\s*$", re.IGNORECASE)
+ROADMAP_FIELD_RE = re.compile(r"^(Tujuan|Ruang lingkup|Deliverable|Dependensi|Validasi|Acceptance(?: tahap ini)?|Risiko|Status awal):\s*(.*)$", re.IGNORECASE)
 
 
 class RoadmapError(ValueError):
