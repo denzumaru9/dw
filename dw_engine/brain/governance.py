@@ -15,7 +15,7 @@ _KNOWN_OPERATIONS = frozenset({
     "sum", "execute_objective", "transition", "reconcile_state",
     "create_checkpoint", "restore_checkpoint", "decide_next_objective",
     "activate_objective", "plan_objective_tasks", "accept_objective",
-    "run_control_cycle", "verify_review_coverage", "register_task", "start_task", "complete_task", "fail_task", "retry_task", "cancel_task", "get_task", "remember_knowledge", "recall_knowledge", "recall_relevant_knowledge", "forget_knowledge", "prune_knowledge", "validate_media_input", "process_local_media_bytes", "get_local_health",
+    "run_control_cycle", "verify_review_coverage", "register_task", "start_task", "complete_task", "fail_task", "retry_task", "cancel_task", "get_task", "remember_knowledge", "recall_knowledge", "recall_relevant_knowledge", "forget_knowledge", "prune_knowledge", "validate_media_input", "process_local_media_bytes", "get_local_health", "evaluate_release_gate",
     "write", "apply_patch", "run_task", "execute", "execute_task",
     "write_repository", "merge", "deploy", "paid_resource",
     "read_secret", "export_secret", "modify_worker",

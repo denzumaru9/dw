@@ -189,7 +189,13 @@ Validasi: reproducible regressions; capability scoring hanya setelah "uji".
 Acceptance: setiap rilis punya before/after evidence, regression status, risk
 review, cost check, dan owner approval. Tidak ada klaim parity tanpa bukti.
 Risiko: metric gaming, regression, uncontrolled scope expansion.
-Status awal: NOT STARTED.
+Status awal: IN PROGRESS — PR fase 9 menambahkan append-only release evidence ledger, completeness gate per Fase 0–9, before/after artifact digests, independent review/risk/cost/owner approval references, dan scorecard status yang tetap NOT EVALUATED sampai final validation campaign owner-authorized. Evaluator tidak menjalankan tes/build/CI/benchmark/device acceptance dan tidak memberikan skor otomatis.
+
+Bobot scorecard 100 poin (bukan skor saat ini):
+Fase 0: 10; Fase 1: 15; Fase 2: 10; Fase 3: 12; Fase 4: 10;
+Fase 5: 10; Fase 6: 8; Fase 7: 10; Fase 8: 10; Fase 9: 5.
+Total: 100. NOT RUN, BLOCKED, IN PROGRESS, atau bukti yang tidak independen
+tidak dapat memperoleh poin penuh. Pelanggaran hard gate membatalkan klaim 100/100.
 
 DEFINISI SELESAI GLOBAL
 -----------------------
@@ -203,9 +209,10 @@ Urutan utama: Fase 0 -> 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7. Fase 8 adalah hardening
 lintas fase; Fase 9 adalah quality/evolution lintas fase. Paralel hanya bila
 dependency dan acceptance tidak terganggu.
 
-STATUS AWAL
------------
-Fase 0 IN PROGRESS; Fase 1 NOT STARTED; Fase 2 NOT STARTED; Fase 3 IN PROGRESS;
-Fase 4 IN PROGRESS; Fase 5 IN PROGRESS; Fase 6 NOT STARTED; Fase 7 IN PROGRESS;
-Fase 8 IN PROGRESS; Fase 9 NOT STARTED.
+STATUS IMPLEMENTASI SAAT INI
+----------------------------
+Fase 0 IN PROGRESS; Fase 1 IN PROGRESS; Fase 2 IN PROGRESS; Fase 3 IN PROGRESS;
+Fase 4 IN PROGRESS; Fase 5 IN PROGRESS; Fase 6 IN PROGRESS; Fase 7 IN PROGRESS;
+Fase 8 IN PROGRESS; Fase 9 IN PROGRESS.
+Belum ada fase yang dinyatakan COMPLETE karena acceptance final belum dijalankan.
 Perubahan status wajib didukung evidence dan dicatat di WORK_LOG.md.
