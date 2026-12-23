@@ -746,10 +746,10 @@
 
 ## Phase 0 — real Codespaces HTTP runtime round-trip (2026-12-23)
 
-- Exact code/test commit: `676151cc31de64f85b1805f1ddade2b1aaa78ac2`.
+- Exact code/test commit: `00f28f9e8db5a2d604dc564ed07e0edebd72f10b`.
 - Started the actual `python -m dw_engine.terminal serve` process on loopback with Python `3.14.2`, an isolated temporary `HOME`, repository root, and SQLite database.
 - Sent real HTTP requests through `urllib`: owner send `202`, duplicate same-ID send `202`, conflicting same-ID content `400 invalid_request`, history `200`, and reconnect history `200`.
-- Actual redacted evidence: send request ID `7f6aea82…`, duplicate request ID `3d3cce28…`, conflict request ID `84ab84a0…`; source message ID `1`; client message ID `codespaces-evidence-1`; correlation ID `reply:1`; reply ID `4`.
+- Actual redacted evidence: send request ID `e04fd6ad…`, duplicate request ID `dd286295…`, conflict request ID `15528211…`; source message ID `1`; client message ID `codespaces-evidence-1`; correlation ID `reply:1`; reply ID `4`.
 - Source status became `processed`; reply status became `delivered`; duplicate request reused the source ID; exactly one correlated reply existed.
 - Reconnect after source ID returned reply ID `4` with `next_cursor=4`.
 - Added automated runtime tests for real loopback HTTP, request IDs, source/reply correlation, duplicate idempotency, conflicting content, reconnect history, persisted-reply crash recovery, runtime unavailable, responder failure redaction, and timeout behavior.

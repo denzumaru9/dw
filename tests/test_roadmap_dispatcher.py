@@ -144,7 +144,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual(0, phase_evidence["phase"])
         self.assertEqual("IN_PROGRESS", phase_evidence["status"])
         self.assertEqual(
-            "676151cc31de64f85b1805f1ddade2b1aaa78ac2",
+            "00f28f9e8db5a2d604dc564ed07e0edebd72f10b",
             phase_evidence["commit_sha"],
         )
 

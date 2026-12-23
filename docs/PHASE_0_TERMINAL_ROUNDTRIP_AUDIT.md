@@ -86,11 +86,11 @@ Current branch: `phase/0-runtime-roundtrip-continuation`. The exact current head
 
 ## Real Codespaces loopback runtime evidence
 
-- Exact code/test commit: `676151cc31de64f85b1805f1ddade2b1aaa78ac2`.
+- Exact code/test commit: `00f28f9e8db5a2d604dc564ed07e0edebd72f10b`.
 - Environment: Python `3.14.2`, loopback-only HTTP server started by `python -m dw_engine.terminal serve`, isolated temporary `HOME`, root, and SQLite database.
 - Runtime command: `python -m unittest tests.test_terminal.TerminalHttpRuntimeIntegrationTests.test_codespaces_http_runtime_round_trip_and_reconnect` passed.
 - A separate inline Python HTTP harness invoked the same CLI server and performed real `urllib` requests over loopback.
-- Send request ID prefix `7f6aea82…`, duplicate request ID prefix `3d3cce28…`, and conflict request ID prefix `84ab84a0…`; full UUIDs are intentionally omitted.
+- Send request ID prefix `e04fd6ad…`, duplicate request ID prefix `dd286295…`, and conflict request ID prefix `15528211…`; full UUIDs are intentionally omitted.
 - Source message ID `1`, client message ID `codespaces-evidence-1`, correlation ID `reply:1`, reply ID `4`.
 - HTTP results: send `202`, duplicate send `202`, conflicting same-ID request `400 invalid_request`, history `200`, reconnect history `200`.
 - Source status became `processed`; reply status became `delivered`; duplicate request reused source ID; exactly one reply existed.
