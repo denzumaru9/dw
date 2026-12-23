@@ -72,5 +72,46 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
         self.assertNotIn("installation_revoked", message.split("request_id=")[-1])
 
 
+    def test_runner_uses_gateway_supported_history_page_size_and_returns_reply(self):
+        from tempfile import TemporaryDirectory
+        from dw_engine import terminal_runner
+
+        calls = []
+
+        def fake_request(base, installation, token, method, path, payload=None):
+            calls.append((method, path, payload))
+            if path == "/v1/terminal/runner/claim":
+                return {"messages": [{"id": 7, "text": "hello"}]}
+            if path.startswith("/v1/terminal/history?"):
+                return {"messages": []}
+            if path == "/v1/terminal/runner/reply":
+                return {"message": {"id": 8}}
+            self.fail(f"Unexpected gateway path: {path}")
+
+        with TemporaryDirectory() as temp:
+            environment = {
+                "DW_TERMINAL_GATEWAY_URL": "https://dw.example",
+                "DW_TERMINAL_INSTALLATION_ID": "dw-owner",
+                "DW_TERMINAL_INSTALLATION_TOKEN": "t" * 48,
+                "RUNNER_TEMP": temp,
+                "DW_TERMINAL_RUNTIME_ROOT": str(__import__("pathlib").Path(temp) / "runtime-context"),
+            }
+            with (
+                patch.dict("os.environ", environment),
+                patch("dw_engine.terminal_runner._request", side_effect=fake_request),
+                patch("dw_engine.terminal_runner.Runtime"),
+                patch("dw_engine.terminal_runner.TerminalMailbox"),
+                patch("dw_engine.terminal_runner.TerminalResponder") as responder,
+            ):
+                responder.return_value.handle.return_value = "hello back"
+                self.assertEqual(0, terminal_runner.main())
+
+        history = next(call for call in calls if call[1].startswith("/v1/terminal/history?"))
+        self.assertEqual("GET", history[0])
+        self.assertEqual("/v1/terminal/history?after=0&limit=50", history[1])
+        reply = next(call for call in calls if call[1] == "/v1/terminal/runner/reply")
+        self.assertEqual({"message_id": 7, "text": "hello back"}, reply[2])
+
+
 if __name__ == "__main__":
     unittest.main()
