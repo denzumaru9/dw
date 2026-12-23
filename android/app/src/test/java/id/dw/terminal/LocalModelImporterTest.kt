@@ -62,6 +62,24 @@ class LocalModelImporterTest {
     }
 
     @Test
+    fun rejectsNonGgufContentBeforeImport() {
+        val root = Files.createTempDirectory("dw-model-import-signature").toFile()
+        try {
+            assertThrows(IllegalArgumentException::class.java) {
+                LocalModelImporter.importModel(
+                    ByteArrayInputStream(byteArrayOf(1, 2, 3, 4)),
+                    "invalid.gguf",
+                    root,
+                    availableBytes = 1024L
+                )
+            }
+            assertTrue(root.listFiles().orEmpty().isEmpty())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun rejectsEmptyAndOversizedStreamsAndCleansTemporaryFiles() {
         val root = Files.createTempDirectory("dw-model-import-size").toFile()
         try {
