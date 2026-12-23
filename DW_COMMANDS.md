@@ -23,3 +23,12 @@ Laporkan task/lane dan status, penyebab dengan evidence, dampak/dependencies, al
 
 ## Command lain
 Perintah lain belum ditetapkan di aturan ini. Tambahkan hanya setelah owner menyetujui nama, format, dan efeknya.
+
+## Aturan kelanjutan dan urutan GitHub-first (berlaku untuk P/p)
+- P/p berarti lanjutkan pekerjaan yang telah diizinkan sampai fase aktif benar-benar memenuhi seluruh acceptance gate; pengguna tidak perlu mengulang perintah.
+- Sebelum coding, audit aturan, roadmap, status branch/PR, workflow, dependensi, dan source-of-truth. Jangan menebak fase aktif ketika roadmap dan execution metadata berbeda.
+- Urutan: GitHub/Codespaces runtime nyata → roadmap/task orchestration → inference model nyata dan kualitas output → Memory Service/pipeline engineering → fase roadmap → satu rangkaian Android/device acceptance pada tahap final.
+- Jangan menyamakan CI hijau dengan runtime hidup; workflow enabled dengan job berjalan; model loaded dengan kualitas memadai; atau fitur tertulis dengan fitur teruji.
+- Runner yang diminta pemilik untuk dinonaktifkan tidak boleh di-dispatch/diaktifkan. Jika status workflow GitHub menunjukkan enabled/active, catat konflik dan hentikan aksi yang dapat memicu workflow; jangan mengklaim runner sedang berjalan.
+- Tidak ada APK interim, impor GGUF, atau pengujian perangkat sebelum tahap final. Jangan kirim laporan progres rutin/setengah fase; laporkan fase selesai atau blocker nyata yang memerlukan keputusan/akses pemilik.
+- Tes mutu model di GitHub/Codespaces harus memakai inference nyata dan menyimpan prompt/task set, output, model/provider identity, environment, metrik, commit SHA, dan hasil. Mock/canned/fixture hanya tes deterministik, bukan bukti kemampuan model.
