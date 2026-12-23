@@ -14,6 +14,7 @@ from dw_engine.terminal import (
     create_app,
     notify_owner,
 )
+from dw_engine.conversation import ConversationEngine
 
 
 class _FakeRuntime:
@@ -102,6 +103,15 @@ class TerminalTests(unittest.TestCase):
         self.assertEqual(payload["messages"][1]["direction"], "dw_to_owner")
         self.assertIn('"brain_status": "ready"', payload["messages"][1]["text"])
         self.assertFalse(self.mailbox.pending())
+
+    def test_conversation_context_uses_latest_turns_after_multiple_pages(self):
+        for index in range(120):
+            self.mailbox.send_from_owner(f"owner-{index}", f"owner message {index}")
+        engine = ConversationEngine(infer=lambda *_args, **_kwargs: ("ok", "mock", "test"))
+        history = engine._history(self.mailbox, "current message")
+        self.assertEqual(len(history), 12)
+        self.assertEqual(history[0]["content"], "owner message 108")
+        self.assertEqual(history[-1]["content"], "owner message 119")
 
     def test_idempotency_rejects_reusing_id_for_different_body(self):
         first = self.mailbox.send_from_owner("same-id", "hello")
