@@ -11,6 +11,7 @@ class LocalConversationSessionTest {
     private class FakeEngine : LocalInferenceEngine {
         override suspend fun loadModel(modelFile: File) = Unit
         override suspend fun generate(prompt: String, maxTokens: Int): String = "Jawaban pertama"
+        override suspend fun generateStructured(prompt: String, maxTokens: Int): String = "{}"
         override fun cancel() = Unit
         override fun close() = Unit
     }
