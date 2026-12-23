@@ -47,6 +47,7 @@ def _run_local_generator_adapter(runtime:Runtime,task:str|None=None,validation_f
     subprocess.run([sys.executable,str(script)],cwd=runtime.config.repository,env=env,check=True)
 
 def preflight(root:Path,memory_path:Path)->dict:
+    from llm_provider import local_runtime_status
     runtime=_runtime(root,memory_path)
     observation=runtime.brain.observe()
     reconciled=runtime.brain.reconcile()
@@ -55,7 +56,7 @@ def preflight(root:Path,memory_path:Path)->dict:
             "graph_nodes":observation["graph_nodes"],"graph_edges":observation["graph_edges"],
             "graph_truncated":observation["graph_truncated"],"toolchains":observation["toolchains"],
             "memory_events":runtime.memory.verify(),"brain_status":runtime.brain.status.value,
-            "brain_state":reconciled}
+            "inference":local_runtime_status(),"brain_state":reconciled}
 
 def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
     from roadmap_dispatcher import select_next_task,load_json,write_github_output
@@ -70,6 +71,14 @@ def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
     notify_owner(f"DW task dispatch: status={result.get('status')}; task_id={str(result.get('task_id') or '')[:100]}; phase={phase}.")
     if github_output: write_github_output(github_output,result)
     return result
+
+def _authorize_generation_target(policy, root:Path, self_modification:bool, approved_paths)->tuple[bool,str]:
+    """Bind self-edit authorization to the canonical repo and exact owner path set."""
+    if self_modification:
+        paths=tuple(sorted(set(approved_paths)))
+        return policy.authorize("write_worker_repository", target_repository=policy.repository_id, target_paths=paths, risk="normal")
+    return policy.authorize("run_task", target_repository=str(root), risk="normal")
+
 
 def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:str|None=None)->dict:
     import hashlib
@@ -86,7 +95,7 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
     if self_modification and not dw_self_modification_paths():
         raise RuntimeError("DW self-modification denied: set explicit owner approval and a comma-separated allowlist containing only approved DW engineering files.")
     runtime=_runtime(root,memory_path)
-    allowed,reason=runtime.brain.policy.authorize("run_task",target_repository=str(root),risk="normal")
+    allowed,reason=_authorize_generation_target(runtime.brain.policy,root,self_modification,dw_self_modification_paths())
     if not allowed: raise RuntimeError("Unified Brain policy denied selected target: "+reason)
     active_task=(task if task is not None else os.getenv("USER_TASK",""))[:4000]
     if not active_task.strip(): raise RuntimeError("A non-empty USER_TASK or --task is required for generation.")
