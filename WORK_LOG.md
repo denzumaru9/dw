@@ -696,6 +696,7 @@
 
 
 ## Phase 1 implementation continuation (2026-12-23; final validation pending)
+- Added a constrained local structured-output API using the pinned llama.cpp GBNF JSON-object grammar and top-level JSONObject validation; caller-defined JSON schemas are not yet supported.
 - Added a 120-second native generation deadline in addition to token/output bounds; model load and prompt prefill remain non-interruptible and are documented as limitations.
 - Added deterministic SHA-256 fingerprinting for imported/selected GGUF files and a copyable digest in the Android model panel to support owner-side model provenance checks.
 - Native response output is capped at 8,192 UTF-8 bytes in addition to the token ceiling; a user cancellation is surfaced as cancellation rather than a successful partial answer.
