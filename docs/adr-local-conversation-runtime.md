@@ -20,7 +20,9 @@ Neither adapter may silently fall back to a hosted model, API-key lookup, provid
 - JNI exposes explicit model load, bounded generation, cancellation, and release.
 - The Kotlin engine accepts only a non-empty GGUF file located directly inside the app-private `files/models` directory.
 - CPU-only, 512-token context, two threads, 12,000-byte prompt limit, and maximum 128 generated tokens are conservative integration defaults, not measured device recommendations.
-- Model selection, model import UI, model downloads, and automatic model discovery are not included.
+- Owner-selected GGUF import UI is implemented with Android's document picker, bounded private copy, no broad storage permission, no overwrite, and no download.
+- Model load is a separate explicit action guarded by API/ABI, low-memory, and conservative available-RAM preflight.
+- A local chat panel is available before Gateway login; it keeps a bounded in-memory multi-turn history, offers cancellation, and has no network/tool access. The history is not yet persisted.
 - Native source retrieval during build is pinned; no model weights are fetched or bundled.
 
 ## Conversation boundary
@@ -31,7 +33,7 @@ Neither adapter may silently fall back to a hosted model, API-key lookup, provid
 - The configured dynamic context budget includes the current owner message, retrieved knowledge, and conversation history together. The current request is preserved in full or rejected before inference when it exceeds the budget; knowledge receives at most one third of the remaining budget and history uses the rest, retaining the newest turns.
 - Fixed system instructions are outside the dynamic-content character budget.
 - OpenAI-compatible local runtimes may stream Server-Sent Events. Stream parsing is bounded by response bytes and output characters; an owner cancellation event stops iteration and closes the local connection. After response headers arrive, cancellation is checked at least once per short socket-read interval; connection setup and response headers remain bounded by the configured request timeout.
-- Android JNI generation currently returns a bounded completed string rather than streaming tokens to the UI. Cancellation is checked between generated tokens; native model load and prompt prefill are not interruptible yet.
+- Android JNI generation currently returns a bounded completed string rather than streaming tokens to the UI. The local chat UI exposes cancellation; cancellation is checked between generated tokens, while native model load and prompt prefill are not interruptible yet.
 - Android/Gateway/runner streaming transport and user-interface cancellation remain deferred to final integration.
 - The model receives text only and has no shell, repository, browser, database, device, or infrastructure tools.
 - Owner messages and retrieved history are untrusted input, not policy.
@@ -44,4 +46,4 @@ The project remains Rp0/USD0. The pinned native source is fetched at build time 
 
 ## Consequences
 
-The Android app now has a build-time native runtime integration seam, but model load, generation, performance, memory headroom, cancellation on-device, and offline behavior remain unverified until tested on the actual device with an owner-selected model. See `docs/android-llama-cpp-integration.md`.
+The Android app now has an explicit owner-driven model import/load and local chat path. The new Android UI/import/preflight changes have not yet passed the final phase validation; model load, generation, performance, memory headroom, cancellation on-device, and offline behavior remain unverified until tested on the actual device with an owner-selected model. See `docs/android-llama-cpp-integration.md`.
