@@ -104,6 +104,15 @@ describe("D1 memory Worker route boundary", () => {
     expect(await response.json()).toEqual({ error: "invalid_query" });
   });
 
+  it("rejects history pages larger than the supported gateway limit", async () => {
+    const response = await handleMemoryRequest(
+      new Request("https://dw.example/v1/terminal/history?after=0&limit=100"),
+      env,
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid_query" });
+  });
+
   it("does not expose runner claim routes through GET", async () => {
     const response = await handleMemoryRequest(
       new Request("https://dw.example/v1/terminal/runner/claim"),
