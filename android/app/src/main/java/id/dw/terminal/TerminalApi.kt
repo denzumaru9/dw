@@ -14,6 +14,13 @@ import java.util.concurrent.TimeUnit
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
+internal const val DW_TERMINAL_ORIGIN = "https://dw-memory-worker.denzumaru.workers.dev"
+
+internal class TerminalHttpException(
+    val statusCode: Int,
+    message: String
+) : IllegalStateException(message)
+
 internal data class TerminalMessage(
     val id: Long,
     val direction: String,
@@ -45,10 +52,14 @@ internal class TerminalApi(baseUrl: String, private val token: String) {
         require(token.toByteArray(Charsets.UTF_8).size >= 32) { "Owner token is invalid." }
     }
 
-    fun send(text: String): TerminalMessage {
+    fun send(text: String, messageId: String = UUID.randomUUID().toString()): TerminalMessage {
         require(text.isNotBlank() && text.length <= 4000) { "Message must contain 1..4000 characters." }
+        require(
+            messageId.length in 1..80 &&
+                messageId.all { it.isLetterOrDigit() || it in "._:-" }
+        ) { "Message id is invalid." }
         val payload = JSONObject()
-            .put("message_id", UUID.randomUUID().toString())
+            .put("message_id", messageId)
             .put("text", text)
         val response = request("POST", "/v1/terminal/messages", payload.toString())
         return parseMessage(response.getJSONObject("message"))
@@ -132,7 +143,7 @@ internal class TerminalApi(baseUrl: String, private val token: String) {
                     requestId?.let { "request $it" }
                 ).joinToString(" · ")
                 val suffix = if (diagnostic.isNotEmpty()) " · $diagnostic" else ""
-                throw IllegalStateException("DW Terminal request failed (HTTP $code$suffix).")
+                throw TerminalHttpException(code, "DW Terminal request failed (HTTP $code$suffix).")
             }
             val raw = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             return JSONObject(raw)
