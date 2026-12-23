@@ -121,7 +121,7 @@ def main() -> int:
     # Rehydrate a bounded authenticated history window for multi-turn context.
     history = _request(base, installation, token, "GET", "/v1/terminal/history?after=0&limit=50")
     history_messages = history.get("messages", [])
-    if not isinstance(history_messages, list) or len(history_messages) > 100:
+    if not isinstance(history_messages, list) or len(history_messages) > 50:
         raise SystemExit("Invalid conversation history response.")
     for prior in history_messages:
         if not isinstance(prior, dict):
