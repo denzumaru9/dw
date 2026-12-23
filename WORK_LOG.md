@@ -696,6 +696,7 @@
 
 
 ## Phase 1 implementation continuation (2026-12-23; final validation pending)
+- Import and load both validate the GGUF magic signature; cancelled native generations now return an explicit cancellation error instead of presenting partial output as a successful answer. Local prompt budget is 2,000 UTF-8 bytes with an 800-byte current-message limit and up to two prior turns.
 - Added an owner-initiated Android GGUF import path using the Storage Access Framework document picker. The app copies into private `files/models`, caps import at 450 MiB, preserves a 64 MiB free-space reserve, writes to a temporary file with fsync before rename, avoids overwriting existing model names, and does not request broad storage permission or use a network source.
 - Added a pre-load compatibility guard for Android API 26+, arm64-v8a, Android low-memory state, and a conservative working-set estimate (2.5× model file size + 256 MiB free RAM). This is explicitly a heuristic, not proof of compatibility.
 - Added an explicit local model panel and manual load/unload controls. The local panel is available before Gateway login; loading is never automatic.
