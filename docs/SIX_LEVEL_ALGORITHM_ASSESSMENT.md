@@ -13,18 +13,19 @@ The restored assessment is the original six-tier, local-model-only test harness 
 
 ## Execution and evidence
 
-- Every level uses a separate temporary Git repository and only permits edits to `src/solution.py`.
+- Every level gets a separate temporary Git repository and only permits edits to `src/solution.py`.
 - Each generated implementation is executed against protected deterministic acceptance cases.
 - If acceptance fails, the harness feeds the real failure output back for one bounded repair attempt. It does not retry indefinitely.
-- Every generation attempt is limited to 120 seconds.
+- Each generation attempt is limited to 120 seconds.
 - The assessment is opt-in through `DW_RUN_SIX_TIER_ALGORITHM_TEST=1`; ordinary unit-test discovery skips it.
 - A skipped assessment is NOT_RUN, never PASS.
-- The model is local Ollama only. External AI/cloud fallback is disabled. Hosted CI provisions a temporary local Ollama process and a pinned model for the PR validation job; it does not use a paid inference API.
-- This measures performance on these six defined algorithm tasks. It is not proof of unrestricted general intelligence.
+- The model backend is local Ollama only. The provider rejects non-loopback endpoints and has no cloud fallback.
+- Hosted CI validates that the assessment harness imports and remains opt-in. It does not install Ollama, download a model, or claim model-quality acceptance. The actual six-tier model run must occur in an explicitly configured local environment.
+- A pass measures performance on these six defined algorithm tasks. It is not proof of unrestricted general intelligence.
 
 ## Run locally
 
-Configure a loopback Ollama endpoint and local-only provider settings, then run:
+Start a local Ollama instance with the chosen model already available, then run:
 
 ```bash
 DW_EXTERNAL_AI_ENABLED=false \
@@ -42,4 +43,4 @@ python tests/test_dw_algorithm_levels.py
 
 ## CI boundary
 
-The PR validation job provisions Ollama only inside the ephemeral GitHub-hosted runner, binds it to loopback, disables cloud mode, pulls the configured local model, and runs this opt-in suite. The separate DW Terminal Runner/autonomous job is not dispatched or enabled by this assessment. No model files, credentials, memory databases, or generated artifacts are committed.
+The pull-request validation workflow runs the ordinary test suite and separately verifies the six-tier harness in its default skipped/opt-in state. It does not provision Ollama, download model weights, or call a paid/cloud inference service. The separate DW Terminal Runner/autonomous workflow is not dispatched or enabled by this assessment. No model files, credentials, memory databases, or generated artifacts are committed.
