@@ -80,6 +80,8 @@ internal fun LocalModelPanel(context: Context) {
                     }
                     modelFiles = scanLocalModels(modelDirectory)
                     selectedModelName = imported.name
+                    session.clear()
+                    chatMessages.clear()
                     status = "Model tersimpan secara privat: ${imported.name}. Muat secara manual untuk memulai inferensi."
                 } catch (error: Exception) {
                     status = error.message ?: "Impor model gagal."
@@ -116,7 +118,13 @@ internal fun LocalModelPanel(context: Context) {
                         )
                         Button(
                             enabled = !busy && engine == null,
-                            onClick = { selectedModelName = file.name }
+                            onClick = {
+                                if (selectedModelName != file.name) {
+                                    session.clear()
+                                    chatMessages.clear()
+                                }
+                                selectedModelName = file.name
+                            }
                         ) { Text(if (selectedModelName == file.name) "Dipilih" else "Pilih") }
                     }
                 }
