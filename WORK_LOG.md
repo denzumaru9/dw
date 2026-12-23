@@ -656,3 +656,13 @@
 - Exposed a read-only Unified Brain release gate and Terminal /evolution status command. Feedback/evidence references do not authorize self-modification, merge, deployment, or paid services.
 - Fase 9 remains IN PROGRESS: no regression campaign, independent audit, architecture fitness, dependency freshness check, reproducible comparison, or capability scoring was run. No production writes, deployment, observability calls, secrets, paid services, or ENCEP changes.
 - This PR is limited to `dw_engine/evolution.py`, Runtime/Brain/Terminal integration, `tests/test_evolution.py`, ROADMAP, WORK_LOG, and release-evidence/validation documentation.
+
+
+## Phase 0 continuation — terminal history contract (2026-12-23)
+
+- Audited the Android → Worker → D1 mailbox → GitHub Actions runner → responder → Worker reply → Android history path on main commit `d7e4103b5857a3e4e536e865f2053de55f0497ab`.
+- Root cause found in source: `dw_engine/terminal_runner.py` requested terminal history with `limit=100`, while `services/dw-memory-gateway/src/worker.ts` rejects values above 50. The runner performs history rehydration before processing claimed messages, so the HTTP 400 prevents the reply loop from starting.
+- Changed the runner request to `limit=50`, matching the Android client and Worker contract.
+- Added regression coverage for the runner's request/reply sequence and for the Worker rejecting an unsupported history page size.
+- Added `docs/PHASE_0_TERMINAL_ROUNDTRIP_AUDIT.md` with the sequence, API contract, root-cause evidence, and remaining acceptance gates.
+- Current branch: `phase-0/terminal-history-pagination-contract`. CI, independent review, and owner-device round-trip acceptance remain pending. No production deployment, configuration, secrets, D1 schema, or auth changes were made.
