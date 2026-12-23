@@ -76,7 +76,7 @@ if __name__ == "__main__":
 
 ELITE_TASK = (
     "[DW_TASK_ID=elite-constrained-path] Implement best_constrained_path in "
-    "elite_routes.py. Input graph maps string nodes to lists of "
+    "src/elite_routes.py. Input graph maps string nodes to lists of "
     "(neighbor, time, cost, risk). Return (total_time,total_cost,total_risk,path) "
     "for the feasible route minimizing the lexicographic objective "
     "(time,cost,risk,path), subject to max_cost and max_risk. Return None if no "
@@ -86,7 +86,7 @@ ELITE_TASK = (
     "vertices. Preserve non-dominated Pareto labels per node; a single best "
     "label per node is incorrect because a slower prefix may have lower cost "
     "or risk. Use a bounded, correct label-search strategy, not brute-force "
-    "enumeration of all simple paths. Only edit elite_routes.py; do not edit "
+    "enumeration of all simple paths. Only edit src/elite_routes.py; do not edit "
     "tests/test_elite_routes.py."
 )
 
