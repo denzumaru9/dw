@@ -4,7 +4,7 @@ import java.io.File
 import java.io.FileInputStream
 
 /**
- * Validates an explicitly selected model without opening it or loading native code.
+ * Validates an explicitly selected model without loading native code.
  * Model files must be direct children of the app-private models directory.
  */
 internal object LocalModelFilePolicy {
