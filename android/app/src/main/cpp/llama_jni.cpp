@@ -264,6 +264,10 @@ Java_id_dw_terminal_LlamaCppNative_nativeGenerate(
             throw_state(env, "Token hasil tidak dapat dikonversi ke teks.");
             return nullptr;
         }
+        constexpr size_t max_output_bytes = 8192;
+        if (output.size() + static_cast<size_t>(piece_size) > max_output_bytes) {
+            break;
+        }
         output.append(piece, static_cast<size_t>(piece_size));
 
         llama_batch next_batch = llama_batch_init(1, 0, 1);
