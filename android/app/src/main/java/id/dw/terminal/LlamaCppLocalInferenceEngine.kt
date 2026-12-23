@@ -46,7 +46,11 @@ class LlamaCppLocalInferenceEngine(context: Context) : LocalInferenceEngine {
         check(loaded) { "Muat model GGUF lokal sebelum memulai inferensi." }
 
         return withContext(Dispatchers.Default) {
-            LlamaCppNative.nativeGenerate(prompt, maxTokens)
+            LlamaCppNative.nativeGenerate(prompt, maxTokens).also { output ->
+                require(output.toByteArray(Charsets.UTF_8).size <= MAX_OUTPUT_BYTES) {
+                    "Balasan model lokal melewati batas ukuran."
+                }
+            }
         }
     }
 
@@ -65,6 +69,7 @@ class LlamaCppLocalInferenceEngine(context: Context) : LocalInferenceEngine {
         const val DEFAULT_CONTEXT_TOKENS = 512
         const val DEFAULT_THREADS = 2
         const val MAX_OUTPUT_TOKENS = 128
+        const val MAX_OUTPUT_BYTES = 8_192
         const val MAX_PROMPT_BYTES = 12_000
     }
 }
