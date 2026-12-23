@@ -583,3 +583,13 @@
 - Fase 2 remains IN PROGRESS: no runtime persistence/recovery validation, scheduler integration, or autonomous execution is claimed.
 - Tests/build/CI/benchmarks/device acceptance remain NOT RUN under the owner gate. No production writes, D1/DO changes, deployment, secret changes, paid services, or ENCEP changes.
 - This PR is limited to `dw_engine/goals.py`, `dw_engine/brain/controller.py`, `ROADMAP.txt`, and `WORK_LOG.md`.
+
+
+## 2026-12-23 — Fase 3 PR: bounded repository source search
+
+- Added deterministic UTF-8 source search over explicitly selected repository roots, with path-prefix confinement, symlink avoidance, ignored-directory filtering, bounded file/result/size limits, and sensitive filename exclusions.
+- Credential-like matches in source lines are redacted rather than returned verbatim.
+- Exposed search as a read-only Runtime method and a fail-closed Unified Brain `repository_intelligence.search_code` capability operation.
+- Existing dependency/symbol graph, external disposable-worktree runner, patch preconditions, path/risk gates, and independent-review pipeline remain the prior foundation already on main.
+- Fase 3 remains IN PROGRESS: no tests/build/CI, independent acceptance, external target execution, or supply-chain evaluation was run. No DW self-modification by the worker, production writes, deployment, secrets, paid services, or ENCEP changes.
+- This PR is limited to `dw_engine/search.py`, `dw_engine/runtime.py`, `dw_engine/brain/controller.py`, `dw_engine/brain/governance.py`, `ROADMAP.txt`, `WORK_LOG.md`, and `tests/test_repository_search.py`.
