@@ -12,7 +12,8 @@ import java.io.File
  * files/models directory and then explicitly call loadModel().
  */
 class LlamaCppLocalInferenceEngine(context: Context) : LocalInferenceEngine {
-    private val modelDirectory = File(context.applicationContext.filesDir, "models").canonicalFile
+    private val appContext = context.applicationContext
+    private val modelDirectory = File(appContext.filesDir, "models").canonicalFile
     @Volatile
     private var loaded = false
 
@@ -24,6 +25,8 @@ class LlamaCppLocalInferenceEngine(context: Context) : LocalInferenceEngine {
 
     override suspend fun loadModel(modelFile: File) {
         val canonical = LocalModelFilePolicy.validate(modelFile, modelDirectory)
+        val device = withContext(Dispatchers.IO) { DeviceCapabilities.capture(appContext) }
+        LocalModelLoadPolicy.validate(canonical, device)
 
         withContext(Dispatchers.IO) {
             loaded = LlamaCppNative.nativeLoadModel(
