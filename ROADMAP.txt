@@ -175,7 +175,7 @@ Validasi: security regression, permissions, safe restore drills.
 Acceptance: threat, recovery, operational state, dan cost ceiling ditinjau;
 unknowns tetap dinyatakan unknown.
 Risiko: monitoring cost, false confidence, recovery-data loss.
-Status awal: IN PROGRESS — sebagian controls ada; assurance belum lengkap.
+Status awal: IN PROGRESS — PR fase 8 menambahkan local-only health/readiness diagnostics untuk repository boundary, journal integrity, state permissions, inference configuration, endpoint disclosure, external fallback, dan keterbatasan media. Tidak melakukan network probe atau Cloudflare observability. Threat/recovery review, restore drill, permissions evidence, dan operational acceptance belum dijalankan.
 
 FASE 9 — CONTINUOUS EVOLUTION DAN QUALITY ASSURANCE
 ---------------------------------------------------

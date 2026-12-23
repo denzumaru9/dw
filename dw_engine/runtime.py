@@ -15,6 +15,8 @@ from .graph import build_repository_graph
 from .identity import get_identity, record_identity
 from .search import search_repository
 from .media import MediaInput, MediaIntakeResult, MediaProcessingResult, process_local_media_bytes, validate_media_input
+from .health import build_local_health_report
+from llm_provider import local_runtime_status
 
 @dataclass(frozen=True)
 class RuntimeConfig:
@@ -100,6 +102,17 @@ class Runtime:
             "graph_truncated":graph.truncated,
         })
         return {"inventory":inv,"toolchains":toolchains,"graph":graph_data}
+    def health_report(self):
+        return build_local_health_report(
+            self.config.repository,
+            self.memory,
+            inference_status=local_runtime_status(),
+            state_paths=(
+                self.config.memory_path,
+                self.config.memory_path.with_name("knowledge.sqlite3"),
+                self.config.memory_path.with_name("task-ledger.sqlite3"),
+            ),
+        )
     def validate_media(self,item:MediaInput)->MediaIntakeResult:
         return validate_media_input(item)
     def process_media(self,item:MediaInput,content:bytes)->MediaProcessingResult:
