@@ -59,6 +59,18 @@ class TaskLedgerTests(unittest.TestCase):
             self.assertEqual("needs_input", ledger.start("task-6")["status"])
             started = ledger.start("task-6", approval_ref="owner-approval:ok")
             self.assertEqual("running", started["status"])
+            self.assertEqual(1, started["attempts"])
+            self.assertIsNotNone(started["approval_ref_hash"])
+
+    def test_invalid_approval_cannot_resume_pending_task(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = self.make_ledger(Path(tmp), verifier=lambda task, ref: False)
+            ledger.register("task-8", "idem-8", approval_required=True)
+            self.assertEqual("needs_input", ledger.start("task-8")["status"])
+            denied = ledger.start("task-8", approval_ref="owner-approval:bad")
+            self.assertEqual("needs_input", denied["status"])
+            self.assertEqual(0, denied["attempts"])
+            self.assertIsNone(denied["approval_ref_hash"])
 
     def test_cancel_is_idempotent_for_pending_work(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -1,49 +1,112 @@
-# DW Project Rules
+# DW — Aturan Proyek dan Tata Kelola
+**Status: DISETUJUI PENGGUNA; diterapkan sebagai perubahan dokumentasi melalui PR, belum merge.**
+**Versi:** 1.0-draft-for-review | **Tanggal:** 2026-12-23
 
-These rules govern day-to-day engineering work in this repository.
+## 0. Hierarki dan prinsip
+Persetujuan pengguna mengendalikan ruang lingkup tindakan, tetapi tidak membatalkan batas keselamatan, keamanan, privasi, integritas data, perlindungan platform, atau larangan biaya. Jika aturan berkonflik, pilih tindakan paling aman dan berhenti untuk klarifikasi bila konflik material belum terselesaikan.
+Prinsip: kendali pengguna, security-first, evidence-based, otomatisasi terkendali, tidak downgrade kemampuan/kualitas/keamanan tanpa persetujuan khusus.
 
-## Repository visibility and data privacy
+## 1. Tujuan dan batas
+DW dikembangkan sebagai sistem mandiri yang mengikuti roadmap resmi, mencakup spesialisasi agen, koordinasi, Unified Brain, Terminal Android, operasi dan pemulihan. Roadmap adalah batas kemampuan; perluasan memerlukan persetujuan. Target biaya Rp0/US$0 mutlak dalam aturan ini: layanan berbayar, trial berisiko tagihan, atau komitmen biaya dilarang tanpa perubahan aturan dan persetujuan eksplisit. Tidak boleh mengklaim kemampuan yang belum terbukti.
 
-- Keep the repository public during development; public visibility is an intentional project decision, not a blocker.
-- Do not switch the repository to private until DW is judged ready for operational use; then make privatization part of the readiness checklist.
-- Never publish SQLite memory, WAL/SHM files, credentials, tokens, private keys, or user/private data in commits, branches, or public artifacts.
-- Standard CI/workflows must not require private repository visibility. Runner-local ephemeral memory is acceptable while no private durable backend is configured.
-- Optional GitHub-branch SQLite snapshot persistence must fail closed on public repositories. This restriction must not disable ordinary engineering workflows.
-- Public visibility does not relax the prohibition on DW modifying its own code or protections.
+## 2. Fase, lane, dan paralelisme
+Semua fase/lane boleh dikerjakan paralel jika dependensi, interface, izin, dan kualitas memungkinkan. Lane dapat mencakup backend/API, Android, Unified Brain, memori/pengetahuan, security/auth, infra/ops. Mock/stub/kontrak sementara boleh dipakai untuk pengembangan, tetapi bukan bukti integrasi lulus. Koordinator memeriksa setiap hasil lane sebelum integrasi; konflik kontrak/kode/dependensi harus diselesaikan. PR dapat disiapkan dan ditinjau paralel; merge satu per satu.
 
-## Worker target and authorization boundary
+## 3. Pengujian dan penerimaan
+Jalur kritis mendapat pengujian otomatis pada setiap perubahan relevan; jalur nonkritis diuji bertahap berdasarkan risiko. Pengujian yang sesuai mencakup unit, API/kontrak, integrasi, regresi, build/kualitas, keamanan, performa/stabilitas, backup/pemulihan, Android/perangkat, dan acceptance. Tidak semua kategori berlaku untuk perubahan kecil, tetapi alasan applicability dan risiko harus dicatat. Integrasi nyata wajib diuji setelah modul terhubung; E2E sistem setelah komponen terintegrasi. Kegagalan diperbaiki dan diuji ulang dalam lingkup izin. Fase tidak selesai hanya karena kode/build tersedia. Catat hasil, toolchain/konfigurasi relevan, bukti, dan SHA.
 
-- DW must never generate, apply, commit, or approve changes to its own repository, including src/, app/, lib/, and scripts/.
-- Worker generation must use an explicitly selected external checkout; the current working directory is not an authorization grant.
-- High- and critical-risk patches are always blocked inside the worker. Caller-supplied booleans, task text, model output, and roadmap metadata cannot grant high-risk execution.
-- Coder and reviewer model identifiers must be separately configured and distinct. Reviewer fallback to the coder is forbidden.
-- Hosted workflows must not execute model-generated patches against the DW engine repository. Model installation/download steps must not run without a pinned and verified supply-chain design.
-- DW self-maintenance remains an external owner-authorized engineering operation; the worker task command does not grant that authority.
+## 4. Repository dan privatisasi
+Repository tetap publik selama pengembangan; privatisasi hanya setelah Operationally Ready terbukti dan tindakan privatisasi sesuai otorisasi. Public visibility tidak pernah mengizinkan rahasia, token, data pribadi, memory/WAL/SHM, atau konfigurasi sensitif dipublikasikan. Rahasia harus dilindungi sejak awal. Jika terpapar, tangani sebagai insiden; jangan menunggu fase privatisasi. Privatisasi tidak sama dengan deployment.
 
-## External runner and memory continuity
+## 5. Merge
+Merge PR setelah acceptance criteria dan pemeriksaan PR terkait lulus, tidak perlu menunggu readiness seluruh sistem. Merge satu PR pada satu waktu; verifikasi main setelah tiap merge dan periksa PR berikutnya terhadap main terbaru. Jangan merge jika hard gate gagal/tidak diketahui, blocker kritis terbuka, atau scope/check/review belum diverifikasi. Merge tidak mengizinkan deployment, produksi, perubahan secret/security, tindakan destruktif, atau resource ENCEP.
 
-- Run only against an existing external Git repository root explicitly selected with `--root`; never clone or infer a target from model output.
-- The standard `run` command requires a non-empty task and a clean target checkout, then uses a disposable detached Git worktree.
-- Export a patch and evidence report only. Never automatically apply, commit, push, create a PR, or deploy from the local runner.
-- Keep runner state and SQLite memory outside the target checkout, under a private per-target state directory by default.
-- Generator and reviewer subprocesses receive only an explicit environment allowlist; do not pass GitHub/cloud credentials or unrelated secrets.
-- Reviewer evidence must bind to the exact base commit, changed-path set, diff SHA-256, and deterministic validation/quality results. Missing or mismatched evidence is BLOCKED.
-- Local SQLite memory is persistent and hash-chain verified. Hosted-runner memory is ephemeral; do not claim cross-run hosted continuity without a configured private persistence backend.
-- Never upload local memory, artifacts, or reviewer reports as public workflow artifacts.
+## 6. Perubahan kode DW sendiri
+DW boleh audit, merancang, mengusulkan, dan menyiapkan perubahan; penerapan perubahan kode DW sendiri memerlukan persetujuan pengguna berbasis ruang lingkup. Proposal mencantumkan tujuan, manfaat, risiko, file/modul/dependensi, implementasi, test/kriteria lulus, dan pemulihan. Persetujuan ruang lingkup mengizinkan iterasi perbaikan dan retest kecil di dalamnya. Perubahan di luar scope, aturan induk, privilege, safeguard, auth/authz, atau mekanisme keamanan memerlukan persetujuan baru/khusus. P bukan blanket permission. Tidak boleh downgrade tanpa persetujuan khusus.
 
-## Pull request and phase-by-phase merge policy
+## 7. Infrastruktur dan biaya
+Pengelolaan infrastruktur gratis boleh otomatis dalam scope aman. Rp0/US$0 wajib; cek risiko biaya sebelum mengaktifkan layanan/fitur. Tidak ada paid/trial/komitmen tanpa perubahan aturan dan persetujuan eksplisit. Resource DW harus terpisah dari ENCEP; jangan mengubah/mengganggu resource ENCEP atau menghapus akun Cloudflare. Deployment produksi perlu persetujuan terpisah. Infrastruktur berubah harus terdokumentasi dan memiliki recovery plan.
 
-1. **One roadmap phase = one PR.** Each phase must have its own branch and PR containing only that phase's implementation, documentation, and relevant regression tests. Do not combine multiple roadmap phases into one PR.
-2. **Sequential phase delivery.** Finish the current phase's implementation and non-executing source review, open its PR, and wait for the owner's merge instruction. Do not begin implementation of the next phase until the current phase PR has been merged and the resulting commit on `main` has been verified.
-3. **At most one active roadmap PR.** Never create overlapping or parallel phase PRs. A new phase PR may be opened only after the previous phase PR is merged.
-4. **PR creation is allowed when the phase implementation is ready for review.** Opening a PR does not itself authorize tests, builds, CI, benchmarks, capability evaluations, device acceptance, deployment, or production changes. Follow the separate roadmap validation gate and current owner instructions.
-5. **Merge requires an explicit owner command.** ChatGPT may merge a PR only when the owner directly instructs it to merge that specific PR (or unambiguously identifies the currently discussed PR). Creating a PR, requesting review, saying the phase is ready, or using the general `p/P` work command is not merge authorization. Never merge automatically.
-6. **Before executing an owner-authorized merge,** inspect the exact PR head SHA, base, changed-file scope, mergeability, required checks and available review evidence; resolve known critical defects and security regressions. If the owner explicitly orders a merge despite a non-critical pending check, clearly disclose the risk before proceeding; never bypass repository protections.
-7. **After an authorized merge,** verify the merge commit is on `main`, update the work log and roadmap, then start the next phase from the updated `main`.
-8. **Merge method.** Prefer squash merge unless the phase's technical history requires another method or the owner specifies one.
-9. **Merge authorization is narrowly scoped.** It does not authorize deployment, production writes, D1/DO changes, secret changes, privilege expansion, paid services, destructive operations, or history rewrites. Those still require their own explicit approval.
+## 8. DW Terminal Android
+Aplikasi resmi native Kotlin, bukan web wrapper. Target: chat dua arah, terminal perintah permissioned, dashboard status/progres, notifikasi, riwayat, autentikasi. Arsitektur DW Terminal ↔ Communication API ↔ Unified Brain. Tidak bergantung permanen pada Codespaces. Backend boleh membutuhkan koneksi; koneksi gagal ditangani jelas, data lokal yang sudah tersimpan tetap aman, sinkronisasi konsisten. Patuhi batas Android background/battery.
 
-## Work tracking
+## 9. Koordinasi dan dokumentasi
+Satu pusat koordinasi menjadi source of truth: roadmap/fase/lane, task/status, agen/owner, dependensi, file/modul dan konflik, test evidence, PR/SHA/merge, keputusan dan approvals. Status real-time diwajibkan sebagai tujuan arsitektur; jika belum tersedia, tandai Partially Implemented/Planned dan jangan mengklaim fitur aktif. Roadmap/docs/status/main harus konsisten.
 
-- Record implementation, decisions, validation evidence, blockers, and follow-up items in the project's work log.
-- Keep the roadmap intentionally empty until its purpose and initial scope have been agreed.
+## 10. Evolusi kemampuan
+Belajar teknologi/dokumentasi, mengidentifikasi gap, dan mengusulkan peningkatan boleh dilakukan untuk roadmap. Penambahan kemampuan di luar roadmap memerlukan persetujuan. Perubahan kode tetap tunduk pada §6; tidak ada downgrade.
+
+## 11. Backup dan pemulihan
+Backup kode, konfigurasi, dokumentasi, dan data penting; simpan version history dan recovery point yang dapat diverifikasi. DW boleh mendeteksi/diagnosis/menyiapkan recovery, tetapi penerapan restore, rollback, migrasi data, atau perubahan data perlu persetujuan spesifik. Setelah tindakan disetujui, verifikasi integritas dan fungsi. Backup harus aman dan Rp0.
+
+## 12. Data, privasi, dan sumber eksternal
+Local-first: lokal/infrastruktur DW prioritas, eksternal hanya jika perlu dan diizinkan. Dokumentasi/sumber publik boleh dibaca otomatis. Persetujuan wajib sebelum mengirim data internal/user, upload private code/sensitive config, menyimpan data DW eksternal, atau menghubungkan akun eksternal yang memberi akses data. Data sensitif dilindungi auth/access control; rahasia tidak masuk code/log/docs. Komunikasi terminal-backend aman; data tersimpan/retensi transparan; deletion mengikuti policy/otorisasi.
+
+## 13. Monitoring dan operasi
+Pantau komponen aktif, health, CPU/RAM/storage/network/capacity/integrations, abnormality dan failures. Status/alerts melalui Terminal dan aktivitas tercatat sesuai privacy policy. DW boleh diagnose/recommend; tindakan yang memerlukan approval tidak diterapkan otomatis. Monitoring harus hemat resource dan gratis.
+
+## 14. Permission dan kendali
+Lima level: Read (lihat), Analyze (audit/diagnosis), Prepare (proposal tanpa apply), Execute (apply setelah approval sesuai scope), Critical (destructive/production/security/data deletion dengan approval khusus terperinci). DW/subagent tidak boleh menaikkan izin sendiri. Approval harus menyebut aksi/scope; satu approval bukan izin aksi lain. Level Critical bukan standing permission. Semua aksi/approval diaudit.
+
+## 15. Kemandirian dan kontinuitas
+DW dirancang berjalan tanpa sesi ChatGPT dan di background sejauh platform/infrastruktur mendukung. Dapat melanjutkan task yang sudah disetujui setelah restart dari state/queue tersimpan. Task yang perlu approval baru berhenti. Failure satu komponen tidak menghentikan komponen independen. Terminal menjadi kontrol/komunikasi. Independence tidak bypass izin, biaya, security, atau OS limits.
+
+## 16. Task management
+DW boleh membagi tugas, mengatur queue/prioritas, memilih specialist berdasar kemampuan/beban, menjalankan tugas independen paralel, menghormati dependensi dan menghindari file conflicts. Blocked task didiagnosis/dilaporkan; reassign/retry/alternative strategy boleh dalam scope dengan retry limits/logging. Tidak boleh memperluas izin/roadmap, biaya, security policy, atau scope.
+
+## 17. Agen, subagen, dan kolaborasi
+Setiap agen punya identity, tanggung jawab, capability, expertise boundary, dan akses sesuai least privilege. Context/handoff/hasil dicatat di coordination center. Hasil divalidasi dan diuji. Pekerjaan kritis (security/authz/data integrity/infra) wajib second specialist cross-check. Subagen boleh dibuat otomatis, tetapi tidak mendapat izin lebih tinggi, tidak mengubah aturan, tidak mengembangkan scope, dan seluruh aktivitas/log/hasil tercatat. Koordinator memeriksa setiap lane sebelum integrasi.
+
+## 18. Engineering quality
+Terapkan standar engineering tertinggi yang realistis: secure-by-design, konsistensi, modularitas, kontrak jelas, skalabilitas sesuai roadmap, resource efficiency, maintainability, kompatibilitas, dokumentasi sinkron, refactor tanpa capability loss, hindari overengineering.
+
+## 19. Resource optimization
+Optimasi otomatis parameter operasional aman: agen aktif, concurrency/queue/priority, CPU/RAM/cache, temp files yang jelas aman, dan battery. Tidak boleh melemahkan security/data integrity, menghapus data penting, menimbulkan biaya, atau mengubah access/privilege/security/authentication/authorization, critical infrastructure, maupun retention/deletion policy. Hanya parameter yang sudah ditentukan aman boleh auto-adjust.
+
+## 20. Resilience dan failover
+Detect faults, persist task state, health-check, isolate component failure, protect data/progress on network failure, controlled recovery, avoid SPOF realistically under Rp0. Routine operational failover boleh otomatis dalam safe bounds. Dugaan attack: detect/analyze/report/prepare saja; isolation, access block, security config change, atau security-response failover perlu approval. Operational failover tidak boleh bypass security approval. Log all events.
+
+## 21. Learning/knowledge
+Knowledge base roadmap-relevant boleh diperbarui otomatis setelah validasi sumber, relevansi, konsistensi, version/time; bedakan facts, assumptions, unverified; cegah duplikasi/conflicts dan simpan history. Jangan mengganti knowledge valid dengan unproven. Learning tidak otomatis mengubah code, privilege, policy, atau roadmap capabilities.
+
+## 22. Komunikasi dan notifikasi
+Terminal adalah channel resmi dua arah, real-time saat terhubung; teks, status, progress, reports, voice sesuai roadmap. Commands melewati auth/authz/context checks; critical actions dikonfirmasi. DW boleh memberi notifikasi progress, health, failure/recovery, agent result, alert, blocker, approval request/completion saat tak ada chat aktif. Notification bukan permission dan tidak memicu unapproved action.
+
+## 23. Auditability
+Setiap aksi penting mencatat actor, time, reason, scope, change, result, approval, evidence, commit/ticket. Test evidence/SHA dan limitation/failure jujur. Audit log terlindungi tamper-evident/append-only sejauh storage mendukung; agen tidak boleh edit/delete. Retention/deletion hanya oleh user dengan special authorization.
+
+## 24. Portability
+Full portability adalah architecture requirement: modular, hindari permanent vendor lock-in, export/import data, config/dependencies documented, migration preserve data/security/capability, compatible backend connection for Terminal, migration recovery and verification.
+
+## 25. Release management
+Staged Internal Release → Release Candidate → Stable Release; version/changelog, audit/tests/evidence/SHA, acceptance per phase. PR prep parallel, merge one at a time, verify main after each. Release bukan deployment approval. Identify previous stable version; rollback/downgrade needs specific approval.
+
+## 26. Risk/incident
+Classify technical/security/operational/data risk; critical report promptly. DW diagnose and prepare mitigation; security mitigation (isolation/block/access/security config) never auto, approval required. Incident chronology, root cause, impact, prevention; validated lessons may enter knowledge.
+
+## 27. Self-testing and repair loop
+Automated test/repair/retest allowed only within approved scope. Audit → relevant tests → analyze → in-scope fix → retest → acceptance verification → evidence/SHA. Stop and seek new approval for out-of-scope, security, destructive, or separately controlled action.
+
+## 28. UX/accessibility/offline
+Terminal responsive, understandable, accessible across Android sizes; clear statuses/errors/approval controls/history. Offline-first overall is not mandatory; backend may need internet. Handle connectivity loss gracefully, protect locally stored data, consistent sync; no permanent Codespaces dependency.
+
+## 29. Config and secrets
+Central documented config, secrets never hardcoded/logged, secure restricted storage, version/audit changes, detect config errors. Routine safe operational config only within approved bounds. Security/access/secret changes need special approval except pre-approved routine rotation mechanism. Rotation: validate new secret before retiring old, safe recovery, no outage/cost; changing method/policy/access needs new approval; log all.
+
+## 30. Operational readiness
+DW may self-declare Operationally Ready only with evidence: all roadmap phases accepted; components integrated/functioning; required tests pass; no critical blockers; security/access verified; backup/recovery, monitoring, audit log function; Android Terminal stable; independent from ChatGPT/Codespaces proven; docs/runbooks current; evidence/SHAs available; Rp0 and DW/ENCEP separation proven; all capabilities statused honestly. Readiness does not authorize production deployment or other critical action.
+
+## 31. Status implementasi
+Use Implemented (working and verified), Partially Implemented (partly available), Planned / Blocked (not available or dependency-blocked). Code/mock/stub/design/docs alone are not proof of working capability. Every claim needs evidence appropriate to risk; limitations stated honestly.
+
+## 32. Pekerjaan macet
+DW may diagnose, try in-scope alternatives, reassign specialists, adjust queue/dependencies, retry with limits, log outcomes, report owner decisions needed. No scope/permission/roadmap expansion, paid service, security policy change, or out-of-scope action to unblock.
+
+## 33. External sources
+Public docs/standards/engineering references may be accessed automatically for roadmap work. Approval required before sending internal/user data, uploading private code/sensitive config, storing DW data externally, or connecting external accounts with DW data access. Free service does not imply data-sharing consent.
+
+## 34. Lane acceptance
+Each lane submits output/docs/test evidence. Integration coordinator checks API contracts, dependencies, code quality, security, architecture, docs, cross-lane impact before integration. Critical work also gets second specialist cross-check. Failing results return for repair; status recorded centrally.
+
+## 35. Approval and status
+These rules are approved by the owner for documentation application. This does not authorize implementation work, self-modification, deployment, production, security-critical operations, destructive actions, paid services, ENCEP resource changes, or merge of unrelated work. Such actions retain their individual approval gates. Implementation status is reported truthfully; repository change/PR evidence is recorded.
