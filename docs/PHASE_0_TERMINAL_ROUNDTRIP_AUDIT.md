@@ -1,6 +1,6 @@
 # Phase 0 — Terminal Round-trip Audit
 
-**Status:** Root cause identified; source fix and regression coverage are on the phase branch. CI and owner-device acceptance are pending.
+**Status:** Root cause identified; source fix and regression coverage are on the phase branch. CI passed for PR head `d9f5b2c61ae3a9795c95ea1c32000fc6d497743e`; independent review and owner-device acceptance are pending.
 
 ## Intended message path
 
