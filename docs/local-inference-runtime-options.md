@@ -55,8 +55,8 @@ Google describes LiteRT as an on-device Android inference runtime, including GPU
 
 ## Recommended architecture direction
 
-1. Add a local device-capability report in DW Terminal. Report only non-identifying facts needed for compatibility: supported ABIs, Android API level, memory class, available memory, available app storage, and CPU core count. Do not collect serial numbers, account identifiers, or location.
-2. Select a model only after the device report and model license/size requirements are known. No model is selected by this document.
+1. A local, read-only device-capability report is implemented in DW Terminal. It displays supported ABIs, Android API level, memory class, available/total memory, app-private available storage, CPU core count, and Android low-memory status. The report is generated on demand, stays on-device, and is not persisted or uploaded. It does not collect serial numbers, account identifiers, or location.
+2. Select a model only after the owner has reviewed the device report and model license/size requirements. No model is selected by this document.
 3. If the device is compatible, integrate a pinned llama.cpp Android binding behind a Kotlin `LocalInferenceEngine` interface. Load a user-selected GGUF file into app-private storage; do not silently download or bundle weights.
 4. Use Kotlin Flow for generated text and coroutine cancellation for the in-app path. The current Python SSE implementation remains a separate local-host adapter; it does not make the Android app stream or cancel yet.
 5. Keep the existing remote Gateway/runner path separate. Do not assume a hosted GitHub runner can call an Android loopback endpoint. Any later remote/local handoff needs an explicit architecture and owner approval.
