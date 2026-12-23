@@ -5,8 +5,8 @@ package id.dw.terminal
  * The model has no tools and each JNI generation starts with a fresh KV state.
  */
 internal class LocalConversationSession(
-    private val maxPromptBytes: Int = 2_000,
-    private val maxCurrentMessageBytes: Int = 800,
+    private val maxPromptBytes: Int = 1_400,
+    private val maxCurrentMessageBytes: Int = 500,
     private val maxHistoryMessages: Int = 4
 ) {
     private data class Turn(val owner: String, val dw: String)
