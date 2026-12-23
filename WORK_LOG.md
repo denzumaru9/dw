@@ -635,3 +635,13 @@
 - Added generic notifications for new replies with Android 13+ permission request. Notification body does not reveal message content; message bodies remain in authenticated history.
 - Fase 7 remains IN PROGRESS: no Android build, offline/reconnect, WorkManager reboot, duplicate delivery, notification, accessibility, or target-device acceptance was run. No production writes, deployment, secret changes, paid services, or ENCEP changes.
 - This PR is limited to Android build/manifest/MainActivity/TerminalApi/TokenVault/TerminalOutbox/OutboxFlushWorker, the Android outbox ADR, ROADMAP, and WORK_LOG.
+
+
+## 2026-12-23 — Fase 8 PR: local security and readiness diagnostics
+
+- Added local-only health reporting for repository boundary, append-only journal integrity, state directory/file permissions, local inference configuration, endpoint-disclosure and external-fallback posture, and declared media processor limits.
+- Added /health Terminal command, Runtime adapter, and fail-closed Unified Brain operations_readiness capability.
+- The report never probes remote Worker/D1/DO/hosted runner services, never uses Cloudflare logs/traces, and never claims a configured local model process is healthy. Overall status remains not_ready/not_verified/degraded based on local evidence only.
+- Added a security baseline and operations runbook describing trust boundaries, owner approval, recovery limits, cost controls, incident handling, and explicit unknowns.
+- Fase 8 remains IN PROGRESS: threat review, restore drills, branch-protection/permissions evidence, incident exercise, and operational acceptance remain NOT RUN. No production writes, deployment, observability calls, secret changes, paid services, or ENCEP changes.
+- This PR is limited to health diagnostics, Runtime/Brain/Terminal integration, security/operations docs, tests, ROADMAP, and WORK_LOG.
