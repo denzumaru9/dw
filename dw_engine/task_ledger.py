@@ -103,11 +103,20 @@ class TaskLedger:
             db.execute("BEGIN IMMEDIATE")
             existing_key = db.execute("SELECT task_id FROM tasks WHERE idempotency_key=?", (idempotency_key,)).fetchone()
             if existing_key:
-                return self._record(self._select(db, existing_key[0]))
+                if existing_key[0] != task_id:
+                    raise TaskLedgerError("Idempotency key is already bound to a different task.")
+                existing_task = self._select(db, task_id)
+                if (existing_task[2] != risk or bool(existing_task[3]) != approval_required
+                        or existing_task[7] != max_attempts):
+                    raise TaskLedgerError("Idempotent task registration cannot change its risk or retry policy.")
+                return self._record(existing_task)
             existing_task = self._select(db, task_id)
             if existing_task:
                 if existing_task[1] != idempotency_key:
                     raise TaskLedgerError("Task id is already registered with a different idempotency key.")
+                if (existing_task[2] != risk or bool(existing_task[3]) != approval_required
+                        or existing_task[7] != max_attempts):
+                    raise TaskLedgerError("Idempotent task registration cannot change its risk or retry policy.")
                 return self._record(existing_task)
             db.execute(
                 "INSERT INTO tasks(task_id,idempotency_key,risk,approval_required,status,attempts,"
@@ -130,8 +139,8 @@ class TaskLedger:
             record = self._record(row)
             if record["status"] in {"running", "completed"}:
                 return record
-            if record["status"] != "queued":
-                raise TaskLedgerError("Only queued tasks can be started.")
+            if record["status"] not in {"queued", "needs_input"}:
+                raise TaskLedgerError("Only queued or approval-pending tasks can be started.")
             if record["risk"] in {"high", "critical"}:
                 db.execute("UPDATE tasks SET status='needs_input',last_error_kind='owner_controlled_risk',updated_at=? WHERE task_id=?",
                            (self._now(), task_id))
@@ -198,6 +207,21 @@ class TaskLedger:
             if row[5] != "failed" or row[6] >= row[7]:
                 raise TaskLedgerError("Retry budget is exhausted or task is not retryable.")
             db.execute("UPDATE tasks SET status='queued',updated_at=? WHERE task_id=?",
+                       (self._now(), task_id))
+            return self._record(self._select(db, task_id))
+
+    def cancel(self, task_id: str) -> dict:
+        task_id = self._validate_id(task_id, "task_id")
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = self._select(db, task_id)
+            if row is None:
+                raise KeyError("Unknown task.")
+            if row[5] == "cancelled":
+                return self._record(row)
+            if row[5] not in {"queued", "needs_input", "failed"}:
+                raise TaskLedgerError("Only queued, approval-pending, or failed tasks can be cancelled.")
+            db.execute("UPDATE tasks SET status='cancelled',updated_at=? WHERE task_id=?",
                        (self._now(), task_id))
             return self._record(self._select(db, task_id))
 
