@@ -16,6 +16,7 @@ from .memory_sync_client import MemorySyncClient, SyncClientError, SyncHTTPError
 from .repository import inspect_repository
 from .runtime import Runtime, RuntimeConfig
 from .toolchains import toolchains_as_dict
+from llm_provider import local_runtime_status, probe_local_runtime
 
 
 def _read_only_memory_sync_status(
@@ -124,6 +125,11 @@ def main(argv=None, *, client_factory=MemorySyncClient):
     identity.add_argument("--root", type=Path, default=Path.cwd())
     identity.add_argument("--db", type=Path, default=Path(".dw/engineering-memory.sqlite"))
 
+    inference = sub.add_parser("inference", help="Inspect or explicitly probe the local loopback inference runtime.")
+    inference_sub = inference.add_subparsers(dest="inference_command", required=True)
+    inference_sub.add_parser("status", help="Read configuration only; do not make a network request.")
+    inference_sub.add_parser("probe", help="Send one bounded test prompt to the configured loopback model.")
+
     memory_sync = sub.add_parser("memory-sync")
     sync_sub = memory_sync.add_subparsers(dest="memory_sync_command", required=True)
 
@@ -145,6 +151,13 @@ def main(argv=None, *, client_factory=MemorySyncClient):
     sync_reconcile.add_argument("--confirm-cutoff", type=int, required=True)
 
     args = parser.parse_args(argv)
+
+    if args.command == "inference":
+        result = local_runtime_status() if args.inference_command == "status" else probe_local_runtime()
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        if args.inference_command == "status":
+            return 0
+        return 0 if result.get("process_health") == "pass" else 2
 
     if args.command == "memory-sync":
         endpoint, token, installation_id = _sync_configuration(args.installation_id)

@@ -26,6 +26,11 @@ rotation, paid fallback, or remote inference endpoint is introduced.
 - The responder must not claim tool execution or external observations.
 - Provider absence or failure produces an explicit, actionable unavailable response.
   It must never silently substitute a canned success acknowledgement.
+- Runtime configuration status is read-only and makes no network request. An
+  explicit `dw inference probe` command may send one bounded, non-sensitive
+  prompt to the validated loopback endpoint (maximum 8 output tokens and 15 seconds).
+  The probe reports only pass/fail and latency; generated response text and the
+  endpoint are never included in its output.
 - Output and context are bounded. Provider timeouts remain governed by the local
   inference adapter's configured timeout.
 

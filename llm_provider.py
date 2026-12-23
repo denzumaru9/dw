@@ -210,3 +210,60 @@ def generate_text(prompt, *, json_mode=False, review=False, env=None, sleep=time
         raise
     print(f"LLM backend=local model={model} elapsed={time.monotonic()-started:.1f}s", flush=True)
     return result, "local", model
+
+
+def probe_local_runtime(env=None):
+    """Explicitly run one tiny loopback inference request; never expose its response."""
+    env = os.environ if env is None else env
+    status = local_runtime_status(env)
+    result = {
+        "backend": "loopback_only",
+        "configured": status.get("configured") is True,
+        "endpoint_disclosed": False,
+        "external_fallback": False,
+        "probe": "not_run",
+        "process_health": "not_configured",
+        "response_disclosed": False,
+    }
+    if not result["configured"]:
+        result["detail"] = "Local inference is not configured; no network request was made."
+        return result
+
+    probe_env = dict(env)
+    try:
+        model = model_for("local", probe_env)
+        tokens = max_output_tokens(probe_env)
+        timeout = provider_timeout_seconds("local", probe_env)
+        probe_env["DW_MAX_OUTPUT_TOKENS"] = str(min(tokens, 8))
+        probe_env["DW_LOCAL_TIMEOUT_SECONDS"] = str(min(timeout, 15))
+        started = time.monotonic()
+        answer = _openai_request(
+            "local", "Respond with the single word OK.", model, probe_env, False
+        )
+        elapsed_ms = max(0, int((time.monotonic() - started) * 1000))
+    except ProviderError as exc:
+        result.update({
+            "probe": "failed",
+            "process_health": "failed",
+            "error": type(exc).__name__,
+            "detail": "The configured local inference probe failed; inspect the local runtime configuration and server logs.",
+        })
+        return result
+
+    if not isinstance(answer, str) or not answer.strip():
+        result.update({
+            "probe": "failed",
+            "process_health": "failed",
+            "error": "EmptyResponse",
+            "detail": "The local inference endpoint returned no generated text.",
+        })
+        return result
+
+    result.update({
+        "probe": "passed",
+        "process_health": "pass",
+        "model_configured": True,
+        "latency_ms": elapsed_ms,
+        "detail": "A bounded loopback inference request completed successfully.",
+    })
+    return result
