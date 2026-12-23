@@ -122,8 +122,13 @@ def main() -> int:
         message = item.get("text")
         try:
             reply = responder.handle(message) if isinstance(message, str) and len(message) <= 4000 else "DW menolak pesan dengan format tidak valid."
-        except Exception:
-            reply = "DW menerima pesan, tetapi pemrosesan internal gagal. Tidak ada tugas yang dijalankan."
+        except Exception as exc:
+            # Keep the owner-visible failure actionable without echoing exception
+            # contents, user text, paths, or provider/server response bodies.
+            reply = (
+                f"DW pemrosesan internal gagal ({type(exc).__name__}). "
+                "Tidak ada tugas yang dijalankan. Periksa /status dan coba lagi setelah kendala diperbaiki."
+            )
         _request(base, installation, token, "POST", "/v1/terminal/runner/reply", {"message_id": item["id"], "text": reply[:4000]})
     print(f"DW Terminal runner completed; processed={len(messages)}")
     return 0
