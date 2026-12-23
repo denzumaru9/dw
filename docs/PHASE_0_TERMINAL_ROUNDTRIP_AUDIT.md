@@ -75,6 +75,15 @@ Current branch: `phase-0/terminal-history-pagination-contract`. The exact curren
 - The Gateway D1 test executes signed Worker requests against an isolated D1 runtime and proves send, claim, reply, history, duplicate idempotency, conflicting-content rejection, and stale-claim recovery.
 - No live terminal runner workflow was dispatched or enabled, no production/D1 write occurred, no Android device was used, and no deployment or secret change occurred.
 
+## GitHub state re-verification — 2026-12-23
+
+- Current branch head at this verification: `6b42ec94d13ecf645fe3675e382103f0b1a9a12c`; comparison against approved base `4903f3a2d0a711790be17420c63b1f46f576b34a` reports 6 commits ahead and 0 behind.
+- The exact current head has no GitHub Actions `push` workflow runs. This branch has no pull request, so the pull-request validation workflows have not run on this head.
+- Four unrelated/open PRs remain in the repository (#58–#61). In keeping with the one-active-PR rule and prior instruction not to create another PR before resolving the existing work, no new PR was opened.
+- GitHub Actions API currently reports DW Terminal Runner as `disabled_manually`. Its YAML still contains the five-minute schedule, but the workflow is disabled; it was not enabled or dispatched.
+- The previous local Python/Gateway test counts are reported by the Copilot Codespaces session, not independently reproduced through GitHub Actions on this exact head.
+- The current GitHub checks establish branch/ref and workflow configuration state only. They do not establish that a live Codespaces runtime accepted and completed an HTTP task. That runtime proof remains outstanding.
+
 ## Acceptance still required
 
 1. Owner-device acceptance: send one permitted test message and observe the actual reply in Android history with matching source/reply correlation.
