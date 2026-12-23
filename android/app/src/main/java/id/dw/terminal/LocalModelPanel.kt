@@ -168,6 +168,8 @@ internal fun LocalModelPanel(context: Context) {
                         engine?.close()
                         engine = null
                         showChat = false
+                        session.clear()
+                        chatMessages.clear()
                         status = "Model dilepas dari memori perangkat."
                     }
                 ) { Text("Lepas") }
