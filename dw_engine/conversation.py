@@ -30,7 +30,18 @@ def _bounded_lines(lines: list[str], budget: int, *, preserve_newest: bool) -> s
         if available <= 0:
             break
         if len(line) > available:
-            line = line[-available:] if preserve_newest else line[:available]
+            if preserve_newest:
+                # Keep the speaker label intact; truncating from the left must
+                # never turn "DW: ..." into unlabeled text that looks like a
+                # system or owner instruction.
+                label, marker, content = line.partition(": ")
+                prefix = f"{label}{marker}" if marker else ""
+                if prefix and len(prefix) >= available:
+                    break
+                content_budget = available - len(prefix)
+                line = prefix + (content[-content_budget:] if content_budget else "")
+            else:
+                line = line[:available]
         selected.append(line)
         used += separator + len(line)
         if used >= budget:
