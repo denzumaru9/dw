@@ -160,7 +160,7 @@ class TaskLedger:
                 approval_hash = hashlib.sha256(approval_ref.encode("utf-8")).hexdigest()
             db.execute(
                 "UPDATE tasks SET status='running',attempts=attempts+1,approval_ref_hash=?,"
-                "last_error_kind=NULL,updated_at=? WHERE task_id=? AND status='queued'",
+                "last_error_kind=NULL,updated_at=? WHERE task_id=? AND status IN ('queued','needs_input')",
                 (approval_hash, self._now(), task_id),
             )
             return self._record(self._select(db, task_id))
