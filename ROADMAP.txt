@@ -91,7 +91,7 @@ Validasi: state-machine, determinism/idempotency, authorization, recovery tests.
 Acceptance: tujuan kompleks dapat dipecah, dijadwalkan, dihentikan, dilanjutkan,
 dan dilaporkan dengan state/evidence konsisten.
 Risiko: single point of failure dan state corruption.
-Status awal: NOT STARTED — runtime foundation ada; Unified Brain belum terbukti.
+Status awal: IN PROGRESS — Unified Brain control plane dan checkpoint dasar telah tersedia; PR fase 2 menambahkan goal dependency graph deterministik serta checkpoint otomatis setelah registrasi, aktivasi, dan penerimaan objective. Persistensi dan lifecycle belum diuji; scheduler produksi dan autonomous execution tidak diklaim.
 
 FASE 3 — UNIVERSAL CODING INTELLIGENCE
 --------------------------------------
