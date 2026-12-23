@@ -39,7 +39,8 @@ def _run_local_generator_adapter(runtime:Runtime,task:str|None=None,validation_f
     env=_worker_environment()
     if task is not None: env["USER_TASK"]=task
     elif os.getenv("USER_TASK"): env["USER_TASK"]=os.environ["USER_TASK"][:4000]
-    feedback=validation_feedback if validation_feedback is not None else os.getenv("VALIDATION_FEEDBACK","")\n    if feedback: env["VALIDATION_FEEDBACK"]=feedback[:16000]
+    feedback=validation_feedback if validation_feedback is not None else os.getenv("VALIDATION_FEEDBACK","")
+    if feedback: env["VALIDATION_FEEDBACK"]=feedback[:16000]
     env["DW_RUNTIME_MEMORY_CONTEXT"]=runtime.memory.learning_context()
     env["DW_LEGACY_MEMORY_PATH"]=str(runtime.config.memory_path.parent/"engineering-memory.json")
     env["DW_STATE_DIR"]=str(runtime.config.memory_path.parent)
