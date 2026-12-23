@@ -16,8 +16,8 @@
 ### Runner status caution
 The owner instructed that DW Terminal Runner remain disabled/not run for now. A read-only GitHub API check on 2026-12-23 returned workflow state `active`, while its YAML still contains a five-minute schedule. This means the workflow is registered/enabled; it does **not** prove a job is currently running. It conflicts with the owner's stated disabled state and must be reconciled without dispatching or enabling the workflow. Do not assume scheduled mailbox processing is available.
 
-### Roadmap state caution
-`ROADMAP.txt` defines Fase 0–9, but `roadmap_execution.json` currently says `reset_empty` with no active phase, and `WORK_LOG.md` contains an older reset-empty statement. Treat active/authorized phase as unresolved until these sources are reconciled. See [Project Rules](PROJECT_RULES.md), [Roadmap](ROADMAP.txt), and [Operations Runbook](docs/OPERATIONS_RUNBOOK.md).
+### Roadmap state
+The owner approved Fase 0 on 2026-12-23. On the active continuation branch, `roadmap_execution.json` records `active_phase: 0`, `authorized_phases: [0]`, and `accepted_phases: []`. Fase 0 is authorized and in progress, not accepted. Older reset-empty notes in the work log are historical and do not override the current execution metadata. See [Project Rules](PROJECT_RULES.md), [Roadmap](ROADMAP.txt), and [Operations Runbook](docs/OPERATIONS_RUNBOOK.md).
 
 DW (Deterministic Worker) is an independent, repository-agnostic engineering engine. Its deterministic foundation is implemented in the `dw_engine/` package and is designed to keep discovery, planning, execution, validation, review, memory, recovery, GitHub coordination, and autonomous state transitions behind explicit contracts.
 
@@ -113,7 +113,7 @@ DW has a canonical, versioned identity and operating charter distinct from ENCEP
 - `memory.py` and `recovery.py`: hash-chained SQLite evidence and bounded recovery decisions.
 - `github.py` and `autonomy.py`: PR planning and explicit operational gates.
 
-See [Standalone Architecture](docs/LOCAL_CODING_ARCHITECTURE.md), [DW Roadmap](ROADMAP.txt), and [WORK_LOG.md](WORK_LOG.md). The roadmap intentionally remains empty pending owner acceptance of a new plan.
+See [Standalone Architecture](docs/LOCAL_CODING_ARCHITECTURE.md), [DW Roadmap](ROADMAP.txt), and [WORK_LOG.md](WORK_LOG.md). The current owner-approved roadmap is active at Fase 0; phase acceptance remains evidence-gated.
 
 ## External target runner
 
