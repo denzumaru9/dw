@@ -54,6 +54,7 @@ internal object LocalModelImporter {
 
         val temporary = File(directory, ".dw-model-${UUID.randomUUID()}.part")
         var imported: File? = null
+        var reservedDestination: File? = null
         try {
             var copied = 0L
             FileOutputStream(temporary).use { output ->
@@ -92,26 +93,40 @@ internal object LocalModelImporter {
             while (true) {
                 val candidateName = if (suffix == 0) "$stem.gguf" else "$stem-$suffix.gguf"
                 val candidate = File(directory, candidateName)
-                if (Files.exists(candidate.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                if (!candidate.createNewFile()) {
                     suffix += 1
                     continue
                 }
+                reservedDestination = candidate
                 try {
                     try {
-                        Files.move(temporary.toPath(), candidate.toPath(), StandardCopyOption.ATOMIC_MOVE)
+                        Files.move(
+                            temporary.toPath(),
+                            candidate.toPath(),
+                            StandardCopyOption.ATOMIC_MOVE,
+                            StandardCopyOption.REPLACE_EXISTING
+                        )
                     } catch (_: AtomicMoveNotSupportedException) {
-                        Files.move(temporary.toPath(), candidate.toPath())
+                        Files.move(
+                            temporary.toPath(),
+                            candidate.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING
+                        )
                     }
                     imported = candidate
+                    reservedDestination = null
                     break
-                } catch (_: java.nio.file.FileAlreadyExistsException) {
-                    suffix += 1
+                } catch (error: Exception) {
+                    candidate.delete()
+                    reservedDestination = null
+                    throw error
                 }
             }
 
             return LocalModelFilePolicy.validate(imported!!, directory)
         } catch (error: Exception) {
             imported?.delete()
+            reservedDestination?.delete()
             throw error
         } finally {
             temporary.delete()
