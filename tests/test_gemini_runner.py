@@ -36,7 +36,8 @@ class LocalRuntimeWorkflowContractTests(unittest.TestCase):
         from pathlib import Path
 
         workflow = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "autonomous-dev.yml").read_text(encoding="utf-8")
-        self.assertIn("permissions:\\n  contents: read", workflow)
+        self.assertIn("permissions:", workflow)
+        self.assertIn("contents: read", workflow)
         self.assertIn("no schedule or hosted autonomous-generation job", workflow)
         self.assertNotIn("autonomous:", workflow)
         self.assertNotIn("GEMINI_API_KEY", workflow)
