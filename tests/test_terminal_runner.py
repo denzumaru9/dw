@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import io
+import time
 import unittest
 import urllib.error
 from unittest.mock import patch
 
-from dw_engine.terminal_runner import _request
+from dw_engine.terminal_runner import _handle_with_timeout, _request
 
 
 class TerminalRunnerDiagnosticTests(unittest.TestCase):
@@ -159,6 +160,18 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "Invalid conversation history cursor"):
                     terminal_runner.main()
         responder.return_value.handle.assert_not_called()
+
+
+    def test_responder_is_interrupted_when_it_exceeds_deadline(self):
+        class StalledResponder:
+            def handle(self, _message):
+                time.sleep(1)
+
+        started = time.monotonic()
+        with self.assertRaisesRegex(TimeoutError, "execution deadline"):
+            _handle_with_timeout(StalledResponder(), "test", timeout_seconds=0.05)
+        self.assertLess(time.monotonic() - started, 0.5)
+
 
 
 if __name__ == "__main__":
