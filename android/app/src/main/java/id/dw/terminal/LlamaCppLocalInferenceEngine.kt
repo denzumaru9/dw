@@ -16,6 +16,8 @@ class LlamaCppLocalInferenceEngine(context: Context) : LocalInferenceEngine {
     private val modelDirectory = File(appContext.filesDir, "models").canonicalFile
     @Volatile
     private var loaded = false
+    @Volatile
+    private var cancellationRequested = false
 
     init {
         if (!modelDirectory.exists() && !modelDirectory.mkdirs()) {
@@ -48,7 +50,13 @@ class LlamaCppLocalInferenceEngine(context: Context) : LocalInferenceEngine {
         }
         check(loaded) { "Muat model GGUF lokal sebelum memulai inferensi." }
 
+        cancellationRequested = false
         return withContext(Dispatchers.Default) {
+            LlamaCppNative.nativeResetCancellation()
+            if (cancellationRequested) {
+                LlamaCppNative.nativeCancel()
+                throw IllegalStateException("Inferensi lokal dibatalkan.")
+            }
             LlamaCppNative.nativeGenerate(prompt, maxTokens).also { output ->
                 require(output.toByteArray(Charsets.UTF_8).size <= MAX_OUTPUT_BYTES) {
                     "Balasan model lokal melewati batas ukuran."
@@ -58,6 +66,7 @@ class LlamaCppLocalInferenceEngine(context: Context) : LocalInferenceEngine {
     }
 
     override fun cancel() {
+        cancellationRequested = true
         if (loaded) LlamaCppNative.nativeCancel()
     }
 
