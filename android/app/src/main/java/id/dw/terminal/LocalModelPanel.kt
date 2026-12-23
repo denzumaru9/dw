@@ -250,6 +250,10 @@ private fun LocalConversationDialog(
                         }
                     ) { Text("Kirim") }
                     Button(
+                        enabled = busy,
+                        onClick = { engine.cancel() }
+                    ) { Text("Batal") }
+                    Button(
                         enabled = !busy,
                         onClick = {
                             session.clear()
