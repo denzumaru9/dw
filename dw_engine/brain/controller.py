@@ -50,6 +50,7 @@ class UnifiedBrain:
             ("task_lifecycle", "complete_task"): lambda task_id, evidence_ref: self.runtime.task_ledger.complete(task_id, evidence_ref),
             ("task_lifecycle", "fail_task"): lambda task_id, error_kind: self.runtime.task_ledger.fail(task_id, error_kind),
             ("task_lifecycle", "retry_task"): lambda task_id: self.runtime.task_ledger.retry(task_id),
+            ("task_lifecycle", "cancel_task"): lambda task_id: self.runtime.task_ledger.cancel(task_id),
             ("task_lifecycle", "get_task"): lambda task_id: self.runtime.task_ledger.get(task_id),
             ("repository_intelligence", "search_code"): lambda query, path_prefix=None, limit=50: self.runtime.search_code(query, path_prefix=path_prefix, limit=limit),
             ("task_planning", "order_tasks"): lambda tasks, completed=None: tuple(self.runtime.plan(list(tasks), completed)),
@@ -94,7 +95,7 @@ class UnifiedBrain:
         registry = CapabilityRegistry()
         capabilities = (
             CapabilityDescriptor("repository_intelligence", "awareness", ("discover_repository", "search_code")),
-            CapabilityDescriptor("task_lifecycle", "execution_governance", ("register_task", "start_task", "complete_task", "fail_task", "retry_task", "get_task")),
+            CapabilityDescriptor("task_lifecycle", "execution_governance", ("register_task", "start_task", "complete_task", "fail_task", "retry_task", "cancel_task", "get_task")),
             CapabilityDescriptor("task_planning", "strategy", ("order_tasks",)),
             CapabilityDescriptor("quality_assurance", "assurance", ("assess_changes",)),
             CapabilityDescriptor("recovery_policy", "continuity", ("classify_failure",)),
