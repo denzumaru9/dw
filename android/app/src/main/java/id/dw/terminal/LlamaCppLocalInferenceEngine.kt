@@ -1,6 +1,8 @@
 package id.dw.terminal
 
 import android.content.Context
+import org.json.JSONException
+import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -40,7 +42,23 @@ class LlamaCppLocalInferenceEngine(context: Context) : LocalInferenceEngine {
         }
     }
 
-    override suspend fun generate(prompt: String, maxTokens: Int): String {
+    override suspend fun generate(prompt: String, maxTokens: Int): String =
+        generateInternal(prompt, maxTokens, jsonMode = false)
+
+    override suspend fun generateStructured(prompt: String, maxTokens: Int): String {
+        val output = generateInternal(prompt, maxTokens, jsonMode = true)
+        return try {
+            JSONObject(output).toString()
+        } catch (_: JSONException) {
+            throw IllegalStateException("Model lokal tidak menghasilkan objek JSON yang valid.")
+        }
+    }
+
+    private suspend fun generateInternal(
+        prompt: String,
+        maxTokens: Int,
+        jsonMode: Boolean
+    ): String {
         require(prompt.isNotBlank()) { "Prompt tidak boleh kosong." }
         require(prompt.toByteArray(Charsets.UTF_8).size <= MAX_PROMPT_BYTES) {
             "Prompt melewati batas 12000 byte."
@@ -49,7 +67,6 @@ class LlamaCppLocalInferenceEngine(context: Context) : LocalInferenceEngine {
             "Batas output harus 1–$MAX_OUTPUT_TOKENS token."
         }
         check(loaded) { "Muat model GGUF lokal sebelum memulai inferensi." }
-
         if (cancellationRequested) {
             cancellationRequested = false
             throw IllegalStateException("Inferensi lokal dibatalkan.")
@@ -61,7 +78,7 @@ class LlamaCppLocalInferenceEngine(context: Context) : LocalInferenceEngine {
                     LlamaCppNative.nativeCancel()
                     throw IllegalStateException("Inferensi lokal dibatalkan.")
                 }
-                LlamaCppNative.nativeGenerate(prompt, maxTokens).also { output ->
+                LlamaCppNative.nativeGenerate(prompt, maxTokens, jsonMode).also { output ->
                     require(output.toByteArray(Charsets.UTF_8).size <= MAX_OUTPUT_BYTES) {
                         "Balasan model lokal melewati batas ukuran."
                     }
