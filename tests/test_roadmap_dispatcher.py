@@ -199,10 +199,6 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual(["phase-03-acceptance-review"], result["blocked_task_ids"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_official_roadmap_format_is_consumable_by_dispatcher(self):
         root = Path(__file__).resolve().parents[1]
         roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
@@ -229,3 +225,7 @@ if __name__ == "__main__":
         self.assertEqual(0, result["phase"])
         self.assertEqual("phase-00-task-01", result["task_id"])
         self.assertIn("Fase 0", result["task"])
+
+
+if __name__ == "__main__":
+    unittest.main()
