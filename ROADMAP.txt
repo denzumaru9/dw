@@ -76,7 +76,7 @@ Validasi: regression rutin; capability assessment menunggu "uji".
 Acceptance: multi-turn conversation berjalan dengan konteks konsisten dan tanpa
 jalur berbayar tersembunyi.
 Risiko: biaya, RAM/CPU, supply-chain, model tidak memadai.
-Status awal: IN PROGRESS — local conversation engine terintegrasi, tetapi runtime model lokal belum dikonfigurasi/dibuktikan aktif dan acceptance multi-turn belum dijalankan. PR fase 1 menambahkan adapter loopback-only, context assembly berbatas, balasan percakapan nyata (bukan canned acknowledgement), status konfigurasi inference yang tidak mengungkap endpoint, serta pemulihan history terbatas pada hosted runner. Tidak ada hosted/paid fallback. Streaming, cancellation propagation, model availability, dan acceptance tetap belum terbukti.
+Status: IN PROGRESS — local conversation engine dan loopback-only adapter tersedia; context budget total telah diperbaiki; konfigurasi output token divalidasi; tersedia perintah status/probe lokal yang tidak membocorkan endpoint atau respons; SSE streaming dan cancellation tersedia pada Python provider/conversation layer. Model lokal belum dipilih, dipasang, atau dibuktikan berjalan. Loopback Python pada hosted runner bukan akses ke Android localhost. Integrasi streaming/cancellation Android↔Gateway↔runner, model availability pada perangkat, dan acceptance multi-turn tetap belum diverifikasi. Tidak ada hosted/paid fallback.
 
 FASE 2 — UNIFIED BRAIN DAN ORKESTRASI TUJUAN
 --------------------------------------------
