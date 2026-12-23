@@ -710,6 +710,9 @@
 - Remaining Phase 1 blockers: select/authorize an actual GGUF model and verify it on the owner device; finish any remaining implementation scope; only then run the consolidated phase validation (Android tests, APK build, and CI). Android/Gateway/runner stream transport remains deferred to final integration as directed by the owner.
 
 - Repository history correction: the new `LocalModelFingerprint.kt` helper and its unit test were accidentally created on `main` because the GitHub Contents calls omitted the explicit PR branch. The two commits are `3b935a053f3b9f154fe1e4ad5c6c71fd18eb032b` and `3f2903d3d9f0c35e043c745052971087275930dd`. They contain only the local SHA-256 helper and its deterministic test; no model data, secrets, deployment, or runtime configuration was changed. Remaining Phase 1 work continues on PR #56. This is recorded as a workflow deviation, not phase completion.
+- Follow-up correction: the fingerprint helper and deterministic JVM test were copied onto the active PR #56 branch in commits `d1623a25eecd2ae142f4805916dd0d04ebba5924` and `75db383ee5953a858cf3649b68daf47bb536d3a3`, so the panel dependency and test now travel with the phase PR.
+- Additional hardening on PR #56: importer now reserves a fresh destination filename before atomically replacing only its own placeholder with the synced temporary file; existing model files are not eligible for overwrite. The visible local transcript is capped at 16 messages. Native output-limit overflow now fails closed instead of returning truncated text as a successful response.
+- The branch still needs final consolidated Android unit tests/native APK build and CI after implementation completion. The selected model binary is not present; actual model loading/inference remains reserved for the owner's explicit `uji` acceptance step.
 
 ## Fase 1 — owner-authorized initial model selection (2026-12-23)
 
