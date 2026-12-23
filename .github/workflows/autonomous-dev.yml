@@ -36,8 +36,8 @@ jobs:
           python -m compileall -q .
       - name: Run complete standard-library test suite
         run: python -m unittest discover -s tests -v
-      - name: Verify six-tier model assessment harness (opt-in; no model download)
-        run: python -m unittest discover -s tests -p 'test_dw_algorithm_levels.py' -v
+      - name: Verify opt-in high-level algorithm assessment harness (no model download)
+        run: python -m unittest discover -s tests -p 'test_dw_high_level_algorithm.py' -v
 
 # Deliberately no schedule or hosted autonomous-generation job: GitHub-hosted
 # runners cannot reach a Codespaces loopback model and must not fake model output.
