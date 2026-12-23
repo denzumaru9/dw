@@ -28,7 +28,7 @@ class UnifiedBrain:
     ) -> None:
         self.runtime = runtime
         self.registry = registry or self._default_registry()
-        self.policy = policy or AuthorityPolicy(repository_id="denzumaru9/dw")
+        self.policy = policy or AuthorityPolicy.from_environment(repository_id="denzumaru9/dw")
         self.orchestrator = CapabilityOrchestrator(self.registry, self.policy)
         self._bind_runtime_capabilities()
         self.objectives = ObjectiveEngine(evidence_verifier=evidence_verifier)
