@@ -158,12 +158,14 @@ class ConversationEngine:
         """Yield bounded text chunks; an explicit cancellation interrupts local streaming."""
         _text, prompt = self._build_prompt(mailbox, user_text, knowledge)
         emitted = 0
+        stream = None
         try:
-            for chunk in self._stream_infer(
+            stream = iter(self._stream_infer(
                 prompt,
                 cancel_event=cancel_event,
                 max_output_chars=self.config.max_output_chars,
-            ):
+            ))
+            for chunk in stream:
                 if not isinstance(chunk, str):
                     raise ConversationUnavailable("Runtime penalaran lokal menghasilkan potongan balasan yang tidak valid.")
                 if not chunk:
@@ -182,6 +184,10 @@ class ConversationEngine:
             raise ConversationUnavailable(
                 "Runtime penalaran lokal gagal saat mengalirkan balasan; tidak ada fallback eksternal."
             ) from exc
+        finally:
+            close_stream = getattr(stream, "close", None)
+            if callable(close_stream):
+                close_stream()
         if emitted == 0:
             raise ConversationUnavailable("Runtime penalaran lokal tidak menghasilkan potongan balasan.")
 
