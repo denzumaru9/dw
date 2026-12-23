@@ -5,7 +5,6 @@ import os
 import re
 from pathlib import Path, PurePosixPath
 
-from .paths import confined_path, UnsafePath
 from .repository import IGNORED
 
 SOURCE_SUFFIXES = {
@@ -60,12 +59,14 @@ def search_repository(
     prefix = _valid_prefix(path_prefix)
     if prefix is not None:
         prefix_path = root.joinpath(*prefix)
+        if prefix_path.is_symlink():
+            raise ValueError("path_prefix cannot traverse a symbolic link.")
         try:
-            confined_path(root, PurePosixPath(*prefix).as_posix(), must_exist=True)
-        except (UnsafePath, OSError) as exc:
-            raise ValueError("path_prefix must identify an existing confined path.") from exc
-        if not prefix_path.is_dir():
-            raise ValueError("path_prefix must identify a directory.")
+            resolved_prefix = prefix_path.resolve(strict=True)
+        except OSError as exc:
+            raise ValueError("path_prefix must identify an existing directory.") from exc
+        if root not in resolved_prefix.parents or not resolved_prefix.is_dir():
+            raise ValueError("path_prefix must identify a confined directory.")
 
     needle = query.strip().casefold()
     matches = []
@@ -77,8 +78,9 @@ def search_repository(
         dirs[:] = sorted(
             name for name in dirs
             if name not in IGNORED and not (base / name).is_symlink()
-            and (prefix is None or tuple((base / name).relative_to(root).parts[:len(prefix)]) == prefix
-                 or tuple((base / name).relative_to(root).parts) == prefix)
+            and (prefix is None or
+                 tuple((base / name).relative_to(root).parts[:len(prefix)]) == prefix
+                 or prefix[:len((base / name).relative_to(root).parts)] == (base / name).relative_to(root).parts)
         )
         if prefix is not None and rel_dir[:len(prefix)] != prefix[:len(rel_dir)]:
             continue
