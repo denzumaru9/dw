@@ -1,6 +1,6 @@
 """One-shot GitHub Actions runner for the authenticated DW Terminal mailbox."""
 from __future__ import annotations
-import hashlib, hmac, json, os, time, urllib.error, urllib.request, uuid
+import hashlib, hmac, json, os, signal, time, urllib.error, urllib.request, uuid
 from pathlib import Path
 from .runtime import Runtime, RuntimeConfig
 from .terminal import TerminalMailbox, TerminalResponder
@@ -98,6 +98,26 @@ def _request(base_url: str, installation_id: str, token: str, method: str, path:
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
         raise RuntimeError(f"DW gateway request failed ({type(exc).__name__}).") from None
 
+def _handle_with_timeout(responder: TerminalResponder, message: str, timeout_seconds: int = 45) -> str:
+    """Run one response with a hard wall-clock deadline on the hosted Linux runner."""
+    if timeout_seconds <= 0:
+        raise ValueError("Responder timeout must be positive.")
+    if not hasattr(signal, "setitimer") or not hasattr(signal, "ITIMER_REAL"):
+        raise RuntimeError("DW runner requires a platform with interruptible wall-clock timers.")
+    previous_handler = signal.getsignal(signal.SIGALRM)
+
+    def expired(_signum, _frame):
+        raise TimeoutError("DW responder exceeded its execution deadline.")
+
+    signal.signal(signal.SIGALRM, expired)
+    signal.setitimer(signal.ITIMER_REAL, timeout_seconds)
+    try:
+        return responder.handle(message)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous_handler)
+
+
 def main() -> int:
     base = os.environ.get("DW_TERMINAL_GATEWAY_URL", "").strip()
     installation = os.environ.get("DW_TERMINAL_INSTALLATION_ID", "").strip()
@@ -166,7 +186,13 @@ def main() -> int:
         if not isinstance(item, dict) or not isinstance(item.get("id"), int): continue
         message = item.get("text")
         try:
-            reply = responder.handle(message) if isinstance(message, str) and len(message) <= 4000 else "DW menolak pesan dengan format tidak valid."
+            if isinstance(message, str) and len(message) <= 4000:
+                reply = _handle_with_timeout(responder, message)
+            else:
+                reply = "DW menolak pesan dengan format tidak valid."
+        except TimeoutError:
+            # Abort the whole run without replying; the claim lease allows a later retry.
+            raise SystemExit("DW responder exceeded the 45-second deadline; runner stopped safely.") from None
         except Exception as exc:
             # Keep the owner-visible failure actionable without echoing exception
             # contents, user text, paths, or provider/server response bodies.
