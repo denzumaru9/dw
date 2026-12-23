@@ -18,6 +18,7 @@ internal object LocalModelImporter {
     const val MAX_MODEL_BYTES = 450L * 1024L * 1024L
     const val RESERVED_STORAGE_BYTES = 64L * 1024L * 1024L
 
+    @Synchronized
     fun importModel(
         source: InputStream,
         displayName: String,
