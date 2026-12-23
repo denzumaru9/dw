@@ -60,7 +60,7 @@ sudah tersimpan sebelum memproses ulang pesan sumber, sehingga crash setelah
 persist reply tidak memicu inference/balasan duplikat. Jalur lokal dan hosted
 memberikan diagnostik kegagalan yang aman dan actionable (hanya tipe exception
 serta langkah berikutnya; tanpa membocorkan exception text, isi pesan, path,
-atau response body). Audit statis 2026-12-23 menemukan mismatch kontrak: runner meminta history limit=100, sedangkan Worker membatasi maksimum 50; mismatch ini menghentikan runner sebelum pemrosesan pesan. Perbaikan limit=50 dan regresi ada pada branch Fase 0; CI lulus pada head PR `4de2898f5ed3d11f514af650b873afe2e2618b6b`; review independen dan round-trip perangkat masih menunggu.
+atau response body). Audit statis 2026-12-23 menemukan mismatch kontrak: runner meminta history limit=100, sedangkan Worker membatasi maksimum 50; mismatch ini menghentikan runner sebelum pemrosesan pesan. Perbaikan limit=50 dan regresi ada pada branch Fase 0; CI lulus pada code/test commit `5b41a07705e9b0fda5508f9fc552a00c15432f22` (Android, Worker, Memory Service, dan Standalone validation); audit diperbarui pada docs-only head `d476b320c4b80531e0d41a8c908fc73adcb35455`. Review independen, round-trip perangkat, dan bukti operasional reconnect masih menunggu.
 
 FASE 1 — INTELLIGENCE DAN CORE CONVERSATION
 -------------------------------------------
