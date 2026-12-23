@@ -20,6 +20,8 @@ class TaskLedgerTests(unittest.TestCase):
             self.assertEqual(0, second["attempts"])
             with self.assertRaises(TaskLedgerError):
                 ledger.register("task-1", "different-key")
+            with self.assertRaises(TaskLedgerError):
+                ledger.register("task-other", "idem-1")
 
     def test_start_and_completion_are_idempotent_and_evidence_bound(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -49,3 +51,18 @@ class TaskLedgerTests(unittest.TestCase):
             self.assertEqual("needs_input", ledger.start("task-4")["status"])
             ledger.register("task-5", "idem-5", approval_required=True)
             self.assertEqual("needs_input", ledger.start("task-5", approval_ref="owner-approval:abc")["status"])
+
+    def test_verified_approval_can_resume_pending_task(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = self.make_ledger(Path(tmp), verifier=lambda task, ref: task == "task-6" and ref == "owner-approval:ok")
+            ledger.register("task-6", "idem-6", approval_required=True)
+            self.assertEqual("needs_input", ledger.start("task-6")["status"])
+            started = ledger.start("task-6", approval_ref="owner-approval:ok")
+            self.assertEqual("running", started["status"])
+
+    def test_cancel_is_idempotent_for_pending_work(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = self.make_ledger(Path(tmp))
+            ledger.register("task-7", "idem-7")
+            self.assertEqual("cancelled", ledger.cancel("task-7")["status"])
+            self.assertEqual("cancelled", ledger.cancel("task-7")["status"])
