@@ -30,7 +30,7 @@ internal class LocalConversationSession(
         }
 
         val historyLines = turns.takeLast(maxHistoryMessages).flatMap {
-            listOf("Pemilik: \${it.owner}", "DW: \${it.dw}")
+            listOf("Pemilik: ${it.owner}", "DW: ${it.dw}")
         }
         val selected = mutableListOf<String>()
         var used = fixedBytes
