@@ -18,7 +18,7 @@ Neither adapter may silently fall back to a hosted model, API-key lookup, provid
 - The Android build compiles the upstream native core with NDK `27.2.12479018` and CMake `3.22.1`.
 - The initial packaged ABI is `arm64-v8a`; the app minSdk remains 26, including Android API 31.
 - JNI exposes explicit model load, bounded generation, cancellation, and release.
-- The Kotlin engine accepts only a non-empty GGUF file located directly inside the app-private `files/models` directory.
+- The Kotlin engine accepts only a non-empty GGUF file with a valid magic signature located directly inside the app-private `files/models` directory.
 - CPU-only, 512-token context, two threads, 12,000-byte prompt limit, and maximum 128 generated tokens and 8,192 UTF-8 response bytes are conservative integration defaults, not measured device recommendations.
 - Owner-selected GGUF import UI is implemented with Android's document picker, bounded private copy, no broad storage permission, no overwrite, GGUF signature validation, a displayed SHA-256 fingerprint, and no download.
 - Model load is a separate explicit action guarded by API/ABI, low-memory, and conservative available-RAM preflight.
@@ -34,7 +34,7 @@ Neither adapter may silently fall back to a hosted model, API-key lookup, provid
 - Fixed system instructions are outside the dynamic-content character budget.
 - OpenAI-compatible local runtimes may stream Server-Sent Events. Stream parsing is bounded by response bytes and output characters; an owner cancellation event stops iteration and closes the local connection. After response headers arrive, cancellation is checked at least once per short socket-read interval; connection setup and response headers remain bounded by the configured request timeout.
 - Android JNI generation currently returns a bounded completed string rather than streaming tokens to the UI. The local chat UI exposes cancellation; cancellation is checked between generated tokens, while native model load and prompt prefill are not interruptible yet.
-- Android/Gateway/runner streaming transport and user-interface cancellation remain deferred to final integration.
+- Android/Gateway/runner token-stream transport remains deferred to final integration. The standalone local chat UI supports cancellation but currently receives completed responses rather than incremental token streaming.
 - The model receives text only and has no shell, repository, browser, database, device, or infrastructure tools.
 - Owner messages and retrieved history are untrusted input, not policy.
 - The responder must not claim tool execution or external observations.
