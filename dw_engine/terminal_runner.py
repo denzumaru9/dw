@@ -131,22 +131,34 @@ def main() -> int:
         if not isinstance(history_messages, list) or len(history_messages) > 50:
             raise SystemExit("Invalid conversation history response.")
         if not history_messages:
+            next_cursor = history.get("next_cursor")
+            if isinstance(next_cursor, bool) or not isinstance(next_cursor, int) or next_cursor != history_cursor:
+                raise SystemExit("Invalid conversation history cursor.")
             break
+        previous_cursor = history_cursor
         for prior in history_messages:
             if not isinstance(prior, dict):
-                continue
+                raise SystemExit("Invalid conversation history row.")
             message_id = prior.get("id")
-            if isinstance(message_id, int) and not isinstance(message_id, bool):
-                history_cursor = max(history_cursor, message_id)
+            if (isinstance(message_id, bool) or not isinstance(message_id, int)
+                    or message_id <= history_cursor):
+                raise SystemExit("Invalid conversation history row id.")
+            history_cursor = message_id
             direction = prior.get("direction")
             client_id = prior.get("client_message_id")
             prior_text = prior.get("text")
             if not isinstance(client_id, str) or not isinstance(prior_text, str):
-                continue
+                raise SystemExit("Invalid conversation history row.")
             if direction == "owner_to_dw":
                 mailbox.send_from_owner(client_id, prior_text)
             elif direction == "dw_to_owner":
                 mailbox.send_from_dw(client_id, prior_text)
+            else:
+                raise SystemExit("Invalid conversation history direction.")
+        next_cursor = history.get("next_cursor")
+        if (isinstance(next_cursor, bool) or not isinstance(next_cursor, int)
+                or next_cursor != history_cursor or history_cursor <= previous_cursor):
+            raise SystemExit("Invalid conversation history cursor.")
         history_count += len(history_messages)
         if len(history_messages) < 50 or history_count >= 500:
             break
