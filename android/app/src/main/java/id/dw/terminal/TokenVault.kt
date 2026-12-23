@@ -38,10 +38,12 @@ internal object TokenVault {
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val encrypted = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
         val packed = cipher.iv + encrypted
-        context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
-            .edit()
-            .putString(TOKEN_KEY, Base64.encodeToString(packed, Base64.NO_WRAP))
-            .apply()
+        check(
+            context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+                .edit()
+                .putString(TOKEN_KEY, Base64.encodeToString(packed, Base64.NO_WRAP))
+                .commit()
+        ) { "Owner token could not be persisted securely." }
     }
 
     fun load(context: Context): String? {
@@ -61,9 +63,11 @@ internal object TokenVault {
     }
 
     fun clear(context: Context) {
-        context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
-            .edit()
-            .remove(TOKEN_KEY)
-            .apply()
+        check(
+            context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+                .edit()
+                .remove(TOKEN_KEY)
+                .commit()
+        ) { "Owner token could not be cleared from local storage." }
     }
 }
