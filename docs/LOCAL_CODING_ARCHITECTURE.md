@@ -58,3 +58,9 @@ A deterministic PASS proves only the commands actually executed. It is not a cla
 ## Memory and public development
 
 The DW repository remains public during development. SQLite, WAL/SHM, credentials, tokens, and private user data must never be committed or uploaded as public artifacts. Hosted workflow memory is ephemeral; cross-run continuity is not claimed. The optional GitHub snapshot adapter remains disabled on public repositories. Repository privatization is a readiness action only after DW is judged ready for operational use.
+
+## GitHub CI versus live DW runtime
+
+A GitHub Actions workflow that validates the DW repository is not the DW application/runtime itself. A passing test suite proves only the tests executed against that commit. A workflow's API state `active` indicates it is enabled/registered, not that a job is currently running, that the mailbox runner is processing messages, or that a model is serving inference. Verify process/health, real request/response, task lifecycle, provider/model identity, and actual output quality separately. Do not use mock/canned/fixture output as evidence of real model quality.
+
+The current owner-directed sequence is GitHub/Codespaces runtime and model-quality proof first; Android/device acceptance only in one consolidated final campaign. The owner has asked that DW Terminal Runner remain disabled/not run for now. If GitHub workflow metadata conflicts with that instruction, record the conflict and do not dispatch/enable it.
