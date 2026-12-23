@@ -17,6 +17,7 @@ from .search import search_repository
 from .media import MediaInput, MediaIntakeResult, MediaProcessingResult, process_local_media_bytes, validate_media_input
 from .health import build_local_health_report
 from llm_provider import local_runtime_status
+from .evolution import evaluate_release_gate, record_phase_evidence
 
 @dataclass(frozen=True)
 class RuntimeConfig:
@@ -102,6 +103,10 @@ class Runtime:
             "graph_truncated":graph.truncated,
         })
         return {"inventory":inv,"toolchains":toolchains,"graph":graph_data}
+    def record_release_phase_evidence(self, **evidence):
+        return record_phase_evidence(self.memory, **evidence)
+    def evaluate_release_gate(self, *, expected_commit_sha: str):
+        return evaluate_release_gate(self.memory, expected_commit_sha=expected_commit_sha)
     def health_report(self):
         return build_local_health_report(
             self.config.repository,
