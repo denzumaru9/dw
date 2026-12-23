@@ -195,6 +195,39 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
                     self.assertEqual(1, request.call_count)
                     responder.return_value.handle.assert_not_called()
 
+    def test_deadline_aborts_full_run_without_sending_failure_reply(self):
+        from tempfile import TemporaryDirectory
+        from dw_engine import terminal_runner
+
+        def fake_request(base, installation, token, method, path, payload=None):
+            if path == "/v1/terminal/runner/claim":
+                return {"messages": [{"id": 7, "text": "hello"}]}
+            if path == "/v1/terminal/history?after=0&limit=50":
+                return {"messages": [], "next_cursor": 0}
+            self.fail(f"Unexpected gateway path: {path}")
+
+        with TemporaryDirectory() as temp:
+            environment = {
+                "DW_TERMINAL_GATEWAY_URL": "https://dw.example",
+                "DW_TERMINAL_INSTALLATION_ID": "dw-owner",
+                "DW_TERMINAL_INSTALLATION_TOKEN": "t" * 48,
+                "RUNNER_TEMP": temp,
+            }
+            with (
+                patch.dict("os.environ", environment),
+                patch("dw_engine.terminal_runner._request", side_effect=fake_request) as request,
+                patch("dw_engine.terminal_runner.Runtime"),
+                patch("dw_engine.terminal_runner.TerminalMailbox"),
+                patch("dw_engine.terminal_runner.TerminalResponder") as responder,
+                patch("dw_engine.terminal_runner._handle_with_timeout",
+                      side_effect=_ResponderDeadlineExceeded("deadline")),
+            ):
+                with self.assertRaisesRegex(SystemExit, "runner stopped safely"):
+                    terminal_runner.main()
+
+        self.assertEqual(2, request.call_count)
+        responder.return_value.handle.assert_not_called()
+
     def test_responder_is_interrupted_when_it_exceeds_deadline(self):
         class StalledResponder:
             def handle(self, _message):
