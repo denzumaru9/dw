@@ -98,7 +98,7 @@ DW classifies validator evidence into concrete failure families (output contract
 
 ## Coding and Algorithm Capability Assessment
 
-The restored six-tier **model-driven** algorithm assessment is `tests/test_dw_algorithm_levels.py`, documented in [Six-Tier Algorithm Capability Assessment](docs/SIX_LEVEL_ALGORITHM_ASSESSMENT.md). It evaluates Very Low, Low, Mid, Upper, High, and Very High using a local-only model in six isolated repositories, protected acceptance tests, a 120-second per-level generation limit, and one bounded repair attempt. It is opt-in locally; the PR validation workflow provisions a temporary loopback-only Ollama model and runs it. Skipped assessments are NOT_RUN, never PASS.
+The restored six-tier **model-driven** algorithm assessment is `tests/test_dw_algorithm_levels.py`, documented in [Six-Tier Algorithm Capability Assessment](docs/SIX_LEVEL_ALGORITHM_ASSESSMENT.md). It evaluates Very Low, Low, Mid, Upper, High, and Very High using a local-only model in six isolated repositories, protected acceptance tests, a 120-second per-level generation limit, and one bounded repair attempt. It is opt-in; PR CI verifies the harness remains safely skipped without downloading model weights. A skipped assessment is NOT_RUN, never PASS.
 
 ## Identity
 
