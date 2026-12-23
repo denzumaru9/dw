@@ -11,6 +11,16 @@ class LocalProviderTests(unittest.TestCase):
         self.assertEqual(provider.configured_providers({}), [])
         self.assertEqual(provider.configured_providers(self.env()), ["local"])
 
+    def test_coder_requires_an_explicit_model_name(self):
+        env={"DW_LOCAL_MODEL_URL":"http://127.0.0.1:11434/v1/chat/completions"}
+        self.assertEqual(provider.configured_providers(env),[])
+        with self.assertRaises(provider.ProviderError):
+            provider.model_for("local",env)
+        status=provider.local_runtime_status(env)
+        self.assertFalse(status["configured"])
+        self.assertFalse(status["model_configured"])
+        self.assertIn("coder model",status["detail"])
+
     def test_reviewer_requires_distinct_explicit_model(self):
         with self.assertRaises(provider.ProviderError):
             provider.model_for("local", self.env(), review=True)
