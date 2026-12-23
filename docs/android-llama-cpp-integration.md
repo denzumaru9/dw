@@ -8,7 +8,10 @@ Date: 2026-12-23
 - Builds llama.cpp from a pinned upstream source commit during the Android native build.
 - Exposes a Kotlin `LocalInferenceEngine` interface and a JNI-backed `LlamaCppLocalInferenceEngine`.
 - CPU-only baseline, arm64-v8a ABI, Android minSdk 26, bounded context/output, and explicit cancellation between generated tokens.
-- Model loading is explicit and accepts only a non-empty GGUF file in the app-private `files/models` directory.
+- The owner can explicitly import a selected GGUF through Android's document picker; the app copies it into app-private `files/models` without broad storage permission.
+- Import is bounded to 450 MiB and preserves 64 MiB free-space reserve; temporary copy is synced then renamed, and existing models are never overwritten.
+- Before loading, a conservative preflight checks API 26+, arm64-v8a, Android low-memory state, and available RAM against 2.5× model file size + 256 MiB. This estimate is a guardrail, not a compatibility guarantee.
+- A separate local chat UI provides bounded in-memory multi-turn context and explicit cancellation. It is accessible before Gateway login and does not use network or hosted inference.
 - No model file, model download URL, hosted inference endpoint, or remote fallback is included.
 
 ## Pinned native source
@@ -35,17 +38,17 @@ The upstream sample app currently declares minSdk 33, so it cannot be adopted di
 - Cancellation is checked between generated tokens; prompt prefill and native model loading are not currently interruptible.
 - Only one native context is supported per process.
 
-These are conservative starting limits, not a claim that any particular GGUF model fits the target device. The owner device has 3.72 GB total RAM, 1.20 GB available at report time, 256 MB app heap, and 613 MB app-private storage. Native allocations are outside the Java heap limit, but still consume process/device memory. Model choice and load are intentionally not automated.
+These are conservative starting limits, not a claim that any particular GGUF model fits the target device. The owner device has 3.72 GB total RAM, 1.20 GB available at report time, 256 MB app heap, and 613 MB app-private storage. Native allocations are outside the Java heap limit, but still consume process/device memory. Model choice and load remain explicit owner actions. The import UI never downloads or selects a model automatically.
 
 ## Use boundary
 
-A caller must explicitly instantiate `LlamaCppLocalInferenceEngine`, place an owner-selected GGUF file under the app-private `files/models` directory, and call `loadModel(file)`. This PR does not add a model picker/import UI and does not download, bundle, or select a model. Do not copy a model into the APK.
+The owner explicitly chooses a local GGUF in the Android document picker. DW validates its extension, copies it into app-private storage, then requires a separate explicit `Muat` action. The app never downloads, bundles, auto-selects, or auto-loads model weights. Model import and local conversation are available before Gateway login. Do not copy a model into the APK.
 
 ## Remaining verification
 
-- Android CI must compile the pinned native source and package the arm64 JNI library.
-- The target device must separately verify model loading, first-token latency, sustained generation, memory pressure, cancellation, and offline operation after an owner-selected model is present.
-- No device inference, model compatibility, performance, or offline acceptance is claimed by a successful APK build.
+- The newly added model import, load preflight, local conversation UI, and regressions require one final Android CI/build after Fase 1 implementation is complete.
+- The target device must separately verify model import, model loading, first-token latency, sustained generation, memory pressure, cancellation, multi-turn context, and offline operation after an owner-selected model is present.
+- No device inference, model compatibility, performance, or offline acceptance is claimed by source implementation or a successful APK build. Local chat history is currently in-memory for the active session only.
 - Streaming token delivery into the DW Terminal UI and Android/Gateway transport remain separate integration work.
 - No final capability benchmark has been performed.
 
