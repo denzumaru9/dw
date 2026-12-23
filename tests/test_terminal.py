@@ -28,6 +28,7 @@ class _FakeRuntime:
                 "reconciled_state": {"unresolved_tasks": [], "blocked_tasks": []},
             },
         )
+        self.recall_relevant = lambda query, limit=3: []
 
 
 class TerminalTests(unittest.TestCase):
