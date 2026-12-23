@@ -21,7 +21,7 @@ class LocalModelImporterTest {
                 reserveBytes = 0L,
                 availableBytes = 1024L
             )
-            assertEquals("owner_model.GGUF", result.name)
+            assertEquals("owner_model.gguf", result.name)
             assertEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46, 1, 2, 3).toList(), result.readBytes().toList())
             assertEquals(root.canonicalFile, result.parentFile)
         } finally {
