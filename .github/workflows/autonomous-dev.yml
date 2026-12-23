@@ -1,16 +1,9 @@
-name: DW Standalone Autonomous Engineering
+name: DW Engine Validation
 
 on:
   pull_request:
     branches: [main]
-  schedule:
-    - cron: "*/15 * * * *"
   workflow_dispatch:
-    inputs:
-      task:
-        description: "Optional bounded DW engineering task; blank selects the next DW roadmap item"
-        required: false
-        type: string
 
 permissions:
   contents: read
@@ -21,7 +14,7 @@ concurrency:
 
 jobs:
   validate:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 50
     permissions:
@@ -46,19 +39,5 @@ jobs:
       - name: Verify six-tier model assessment harness (opt-in; no model download)
         run: python -m unittest discover -s tests -p 'test_dw_algorithm_levels.py' -v
 
-  autonomous:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          persist-credentials: false
-      - name: Explain safe external-target execution boundary
-        run: |
-          echo "DW autonomous patch generation is disabled inside the DW engine repository."
-          echo "Select an existing external checkout explicitly with the local workflow CLI --root option."
-          echo "No unpinned model installer or model download is executed by this hosted workflow."
-          echo "High/critical-risk changes and all DW self-modification remain blocked."
+# Deliberately no schedule or hosted autonomous-generation job: GitHub-hosted
+# runners cannot reach a Codespaces loopback model and must not fake model output.
