@@ -16,6 +16,49 @@ bool g_backend_initialized = false;
 llama_model * g_model = nullptr;
 llama_context * g_context = nullptr;
 
+void append_utf8(std::string & output, uint32_t codepoint) {
+    if (codepoint <= 0x7f) {
+        output.push_back(static_cast<char>(codepoint));
+    } else if (codepoint <= 0x7ff) {
+        output.push_back(static_cast<char>(0xc0 | (codepoint >> 6)));
+        output.push_back(static_cast<char>(0x80 | (codepoint & 0x3f)));
+    } else if (codepoint <= 0xffff) {
+        output.push_back(static_cast<char>(0xe0 | (codepoint >> 12)));
+        output.push_back(static_cast<char>(0x80 | ((codepoint >> 6) & 0x3f)));
+        output.push_back(static_cast<char>(0x80 | (codepoint & 0x3f)));
+    } else {
+        output.push_back(static_cast<char>(0xf0 | (codepoint >> 18)));
+        output.push_back(static_cast<char>(0x80 | ((codepoint >> 12) & 0x3f)));
+        output.push_back(static_cast<char>(0x80 | ((codepoint >> 6) & 0x3f)));
+        output.push_back(static_cast<char>(0x80 | (codepoint & 0x3f)));
+    }
+}
+
+std::string jstring_to_utf8(JNIEnv * env, jstring value) {
+    const jchar * chars = env->GetStringChars(value, nullptr);
+    if (chars == nullptr) return {};
+    const jsize length = env->GetStringLength(value);
+    std::string output;
+    output.reserve(static_cast<size_t>(length) * 3);
+    for (jsize i = 0; i < length; ++i) {
+        uint32_t codepoint = chars[i];
+        if (codepoint >= 0xd800 && codepoint <= 0xdbff && i + 1 < length) {
+            const uint32_t low = chars[i + 1];
+            if (low >= 0xdc00 && low <= 0xdfff) {
+                codepoint = 0x10000 + ((codepoint - 0xd800) << 10) + (low - 0xdc00);
+                ++i;
+            } else {
+                codepoint = 0xfffd;
+            }
+        } else if (codepoint >= 0xdc00 && codepoint <= 0xdfff) {
+            codepoint = 0xfffd;
+        }
+        append_utf8(output, codepoint);
+    }
+    env->ReleaseStringChars(value, chars);
+    return output;
+}
+
 void throw_state(JNIEnv * env, const char * message) {
     jclass type = env->FindClass("java/lang/IllegalStateException");
     if (type != nullptr) env->ThrowNew(type, message);
@@ -93,10 +136,11 @@ Java_id_dw_terminal_LlamaCppNative_nativeLoadModel(
         return JNI_FALSE;
     }
 
-    const char * path = env->GetStringUTFChars(model_path, nullptr);
-    if (path == nullptr) return JNI_FALSE;
-    const std::string path_value(path);
-    env->ReleaseStringUTFChars(model_path, path);
+    const std::string path_value = jstring_to_utf8(env, model_path);
+    if (path_value.empty()) {
+        throw_state(env, "Path model tidak valid.");
+        return JNI_FALSE;
+    }
 
     std::lock_guard<std::mutex> lock(g_mutex);
     g_cancelled.store(false);
@@ -138,10 +182,11 @@ Java_id_dw_terminal_LlamaCppNative_nativeGenerate(
         throw_state(env, "Prompt atau batas token tidak valid.");
         return nullptr;
     }
-    const char * prompt_chars = env->GetStringUTFChars(prompt_text, nullptr);
-    if (prompt_chars == nullptr) return nullptr;
-    const std::string prompt(prompt_chars);
-    env->ReleaseStringUTFChars(prompt_text, prompt_chars);
+    const std::string prompt = jstring_to_utf8(env, prompt_text);
+    if (prompt.empty()) {
+        throw_state(env, "Prompt tidak dapat dikonversi ke UTF-8.");
+        return nullptr;
+    }
     if (prompt.empty() || prompt.size() > 12000) {
         throw_state(env, "Prompt harus berisi 1–12000 byte UTF-8.");
         return nullptr;
@@ -154,6 +199,8 @@ Java_id_dw_terminal_LlamaCppNative_nativeGenerate(
     }
     g_cancelled.store(false);
 
+    // Each call starts a fresh single-turn KV state; DW history is assembled by the caller.
+    llama_memory_clear(llama_get_memory(g_context), true);
     const llama_vocab * vocab = llama_model_get_vocab(g_model);
     int32_t token_count = llama_tokenize(
         vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()), nullptr, 0, true, false);
