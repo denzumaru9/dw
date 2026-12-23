@@ -47,4 +47,4 @@ The project remains Rp0/USD0. The pinned native source is fetched at build time 
 
 ## Consequences
 
-The Android app now has an explicit owner-driven model import/load and local chat path. The new Android UI/import/preflight changes have not yet passed the final phase validation; model load, generation, performance, memory headroom, cancellation on-device, and offline behavior remain unverified until tested on the actual device with an owner-selected model. See `docs/android-llama-cpp-integration.md`.
+The Android app now has an explicit owner-driven model import/load and local chat path. The final consolidated validation on PR #56 head `dfb1c37c0e8c8d3a3f13e0cc65400e2035b0710f` passed Android unit tests, native APK build, Standalone Engineering, and Memory Service CI. This validates source/build/test integration only; model load, generation, performance, memory headroom, cancellation on-device, and offline behavior remain unverified until owner-device acceptance with the selected model after the explicit `uji` command. See `docs/android-llama-cpp-integration.md`.
