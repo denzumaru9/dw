@@ -1,6 +1,7 @@
 # DW — Standalone Engineering Engine
 
 
+
 ## Current execution order (2026-12-23)
 
 **GitHub/Codespaces first; Android device acceptance last.** The current work order is:
@@ -95,9 +96,9 @@ The answer is bound to the exact request ID. On the next DW generation run, a ma
 
 DW classifies validator evidence into concrete failure families (output contract, patch/source mismatch, scope, locality, source contracts, tests, runtime, timeout, environment, and authorization). The engineering protocol then directs repair at the failed invariant rather than repeating prompts or changing unrelated code. Mechanical metadata issues are normalized deterministically, and generation uses five distinct recovery strategies with exact-source re-anchoring. If the task remains blocked after those strategies, DW asks a task-specific question requesting the missing expected behavior and a verifiable example; it does not treat exhausted retries alone as proof that owner input is needed.
 
-## Low-Level Coding Assessment
+## Coding and Algorithm Capability Assessment
 
-The focused pull-request assessment runs `python tests/test_dw_basic_coding.py`, which exercises DW's registered-task Runtime path by creating a Decimal-based calculator and five protected unit cases. It does not require a local model download. The opt-in High-Level algorithm design assessment remains a separate, manually enabled test and is not invoked by this workflow.
+The focused low-level coding assessment runs `python tests/test_dw_basic_coding.py`. The restored six-tier algorithm assessment is documented in [Six-Level Algorithm Capability Assessment](docs/SIX_LEVEL_ALGORITHM_ASSESSMENT.md): Basic, Intermediate, Advanced, Expert, High, and Elite. The deterministic Runtime tiers run in disposable repositories; High and Elite model-driven challenges are opt-in and skipped unless a local model is explicitly configured. A skipped model tier is NOT_RUN, never PASS.
 
 ## Identity
 
@@ -140,7 +141,6 @@ The repository intentionally remains **public during development**. Public visib
 Public visibility does not authorize publishing private data. SQLite databases, WAL/SHM files, memory snapshots, tokens, credentials, and user/private data must never be committed, uploaded as public artifacts, or placed in public branches. The standard GitHub Actions workflow uses runner-local ephemeral SQLite memory and does not require repository-private access.
 
 The optional GitHub-branch SQLite snapshot adapter is deliberately separate from the normal workflow and remains fail-closed on public repositories. This restriction applies only to that durable snapshot transport, not to DW engineering or GitHub Actions generally. Until a private or encrypted non-public persistence backend is deliberately configured, memory continuity across hosted workflow runs is not guaranteed. See [Public Development & Memory Privacy Policy](docs/PUBLIC_DEVELOPMENT_MEMORY_POLICY.md).
-
 
 ## DW Terminal Android
 
