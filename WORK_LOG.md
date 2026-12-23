@@ -665,4 +665,4 @@
 - Changed the runner request to `limit=50`, matching the Android client and Worker contract.
 - Added regression coverage for the runner's request/reply sequence and for the Worker rejecting an unsupported history page size.
 - Added `docs/PHASE_0_TERMINAL_ROUNDTRIP_AUDIT.md` with the sequence, API contract, root-cause evidence, and remaining acceptance gates.
-- Current branch: `phase-0/terminal-history-pagination-contract`. CI, independent review, and owner-device round-trip acceptance remain pending. No production deployment, configuration, secrets, D1 schema, or auth changes were made.
+- Current branch: `phase-0/terminal-history-pagination-contract`. CI passed for PR head `d9f5b2c61ae3a9795c95ea1c32000fc6d497743e` (standalone suite, Worker typecheck/build/tests, and memory-service tests/container build). Independent review and owner-device round-trip acceptance remain pending. No production deployment, configuration, secrets, D1 schema, or auth changes were made.
