@@ -14,7 +14,7 @@
 7. Perform Android/device tests only once in the consolidated final integration/acceptance campaign. No interim APK installation or GGUF import is requested during the GitHub-first stage.
 
 ### Runner status caution
-The owner instructed that DW Terminal Runner remain disabled/not run for now. A read-only GitHub API check on 2026-12-23 returned workflow state `active`, while its YAML still contains a five-minute schedule. This means the workflow is registered/enabled; it does **not** prove a job is currently running. It conflicts with the owner's stated disabled state and must be reconciled without dispatching or enabling the workflow. Do not assume scheduled mailbox processing is available.
+The owner instructed that DW Terminal Runner remain disabled/not run for now. A read-only GitHub API check on 2026-12-23 verified workflow state `disabled_manually`. The workflow YAML still contains a five-minute schedule, but the disabled GitHub Actions state prevents scheduled execution. Do not enable or dispatch this workflow without separate owner approval; scheduled mailbox processing is unavailable while disabled.
 
 ### Roadmap state
 The owner approved Fase 0 on 2026-12-23. On the active continuation branch, `roadmap_execution.json` records `active_phase: 0`, `authorized_phases: [0]`, and `accepted_phases: []`. Fase 0 is authorized and in progress, not accepted. Older reset-empty notes in the work log are historical and do not override the current execution metadata. See [Project Rules](PROJECT_RULES.md), [Roadmap](ROADMAP.txt), and [Operations Runbook](docs/OPERATIONS_RUNBOOK.md).
