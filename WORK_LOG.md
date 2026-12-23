@@ -603,3 +603,14 @@
 - Added bounded Runtime and Unified Brain lifecycle operations. The ledger records lifecycle only and never executes tasks or bypasses existing worker risk/path gates.
 - Fase 4 remains IN PROGRESS: no crash/retry/concurrency/security acceptance was run. Tests/build/CI/benchmarks/device acceptance remain NOT RUN under the owner gate. No production writes, deployment, secrets, paid services, or ENCEP changes.
 - This PR is limited to `dw_engine/task_ledger.py`, `dw_engine/runtime.py`, `dw_engine/brain/controller.py`, `dw_engine/brain/governance.py`, `ROADMAP.txt`, `WORK_LOG.md`, and `tests/test_task_ledger.py`.
+
+
+## 2026-12-23 — Fase 5 PR: owner-consented local knowledge lifecycle
+
+- Added a separate private SQLite knowledge store with explicit owner consent, bounded content/category/provenance/tags, secret-like content rejection, retention expiry, and bounded capacity.
+- Knowledge content is not copied into the append-only engineering journal; only IDs, metadata, retention information, and SHA-256 digests are recorded.
+- Added exact bounded recall and lexical relevance ranking across content/category/tags/provenance, with expiry and result limits.
+- Added deletion journaling, SQLite secure-delete, WAL truncation, and explicit partial-audit-failure reporting. This is not a guarantee of erasure from backups/snapshots or storage remanence; the store is permission-protected, not encrypted at rest.
+- Integrated explicit `/remember`, `/recall`, `/forget` commands, conversation retrieval, Runtime methods, and fail-closed Unified Brain knowledge operations. Hosted runners remain ephemeral and do not gain durable knowledge continuity.
+- Fase 5 remains IN PROGRESS: no tests, build, CI, deletion/recovery drill, or privacy acceptance was run. No production writes, deployment, D1/DO changes, secret changes, paid services, or ENCEP changes.
+- This PR is limited to `dw_engine/knowledge.py`, `dw_engine/runtime.py`, `dw_engine/brain/controller.py`, `dw_engine/brain/governance.py`, `dw_engine/terminal.py`, `docs/adr-owner-consented-knowledge.md`, `tests/test_knowledge.py`, `ROADMAP.txt`, and `WORK_LOG.md`.
