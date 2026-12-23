@@ -144,6 +144,9 @@ def main() -> int:
                 or message_id <= 0 or not isinstance(message_text, str)
                 or not message_text or len(message_text) > 4000):
             raise SystemExit("Invalid claimed message.")
+    if not messages:
+        print("DW Terminal runner completed; processed=0")
+        return 0
     temp = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "dw-terminal"
     temp.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(temp, 0o700)
