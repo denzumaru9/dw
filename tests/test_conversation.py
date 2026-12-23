@@ -133,13 +133,22 @@ class ConversationHistoryPaginationTests(unittest.TestCase):
         self.assertEqual(history[-1]["content"], "message-250")
 
     def test_history_rejects_non_integer_or_non_advancing_cursor(self):
+        class MalformedMailbox:
+            def __init__(self, row_id):
+                self.row_id = row_id
+
+            def list_history(self, *, after=0, limit=100):
+                return [{
+                    "id": self.row_id,
+                    "direction": "dw_to_owner",
+                    "text": "bad",
+                    "status": "delivered",
+                }]
+
         for row_id in (True, 0, -1, "1"):
             with self.subTest(row_id=row_id):
-                mailbox = FakeMailbox([
-                    {"id": row_id, "direction": "dw_to_owner", "text": "bad", "status": "delivered"}
-                ])
                 with self.assertRaisesRegex(RuntimeError, "cursor is invalid"):
-                    ConversationEngine()._history(mailbox, "current message")
+                    ConversationEngine()._history(MalformedMailbox(row_id), "current message")
 
 
 if __name__ == "__main__":
