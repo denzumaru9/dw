@@ -164,6 +164,26 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
         responder.return_value.handle.assert_not_called()
 
 
+    def test_empty_queue_exits_without_initializing_runtime_or_loading_history(self):
+        from dw_engine import terminal_runner
+
+        with (
+            patch.dict("os.environ", {
+                "DW_TERMINAL_GATEWAY_URL": "https://dw.example",
+                "DW_TERMINAL_INSTALLATION_ID": "dw-owner",
+                "DW_TERMINAL_INSTALLATION_TOKEN": "t" * 48,
+            }),
+            patch("dw_engine.terminal_runner._request",
+                  return_value={"messages": []}) as request,
+            patch("dw_engine.terminal_runner.Runtime") as runtime,
+            patch("dw_engine.terminal_runner.TerminalMailbox") as mailbox,
+        ):
+            self.assertEqual(0, terminal_runner.main())
+
+        request.assert_called_once()
+        runtime.assert_not_called()
+        mailbox.assert_not_called()
+
     def test_runner_rejects_malformed_claim_instead_of_reporting_success(self):
         from tempfile import TemporaryDirectory
         from dw_engine import terminal_runner
