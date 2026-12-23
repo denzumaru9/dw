@@ -573,3 +573,13 @@
 - Fase 1 remains IN PROGRESS: no local model availability, multi-turn acceptance, streaming, or cancellation behavior is proven.
 - Tests/build/CI/benchmarks/device acceptance remain NOT RUN under the owner gate. No production writes, D1/DO changes, deployment, secret changes, paid services, or ENCEP changes.
 - This PR is limited to Fase 1 files: `dw_engine/conversation.py`, `llm_provider.py`, `dw_engine/terminal.py`, `dw_engine/terminal_runner.py`, `docs/adr-local-conversation-runtime.md`, `ROADMAP.txt`, and `WORK_LOG.md`.
+
+
+## 2026-12-23 — Fase 2 PR: deterministic goal graph and objective continuity
+
+- Added a bounded deterministic goal dependency graph with duplicate/missing dependency and cycle rejection, stable topological ordering, and ready-task selection.
+- Added explicit state transition rules and durable transition journaling. Starting high/critical or owner-approval-required tasks requires an explicit approval flag; the module itself does not execute tasks or grant permissions.
+- Unified Brain now checkpoints immediately after objective registration, activation, and acceptance so those lifecycle changes are not silently lost on process restart.
+- Fase 2 remains IN PROGRESS: no runtime persistence/recovery validation, scheduler integration, or autonomous execution is claimed.
+- Tests/build/CI/benchmarks/device acceptance remain NOT RUN under the owner gate. No production writes, D1/DO changes, deployment, secret changes, paid services, or ENCEP changes.
+- This PR is limited to `dw_engine/goals.py`, `dw_engine/brain/controller.py`, `ROADMAP.txt`, and `WORK_LOG.md`.
