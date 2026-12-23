@@ -81,7 +81,7 @@ Before adding a native runtime or model:
 - Verified Android inference on the owner's device: **no**.
 - Verified device performance or memory headroom: **no**.
 - Python loopback probe: verifies only the host where the Python command runs.
-- Android/Gateway/runner streaming transport and user-interface cancellation remain part of final integration, not this runtime evaluation.
+- Android/Gateway/runner token-stream transport and incremental UI rendering remain part of final integration. The standalone local chat UI already supports cancellation but currently receives completed responses.
 - No device benchmark or final owner-authorized `uji` has been performed.
 
 ## Official references
