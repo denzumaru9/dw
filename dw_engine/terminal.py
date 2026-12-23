@@ -298,9 +298,20 @@ class TerminalResponder:
         command = text.strip().lower()
         if command in {"/help", "help"}:
             return (
-                "DW Terminal siap. Perintah aman: /status, /health, /memory verify, /remember kategori | sumber | isi, /recall kata kunci, /forget ID, /brain cycle, /help. "
+                "DW Terminal siap. Perintah aman: /status, /health, /evolution status, /memory verify, /remember kategori | sumber | isi, /recall kata kunci, /forget ID, /brain cycle, /help. "
                 "Pesan bebas diterima sebagai komunikasi; pesan tersebut tidak mengeksekusi shell atau mengubah repository."
             )
+        if command in {"/evolution status", "evolution status"}:
+            try:
+                expected = self.runtime.config.repository.resolve(strict=True)
+                import subprocess
+                commit = subprocess.run(
+                    ["git", "rev-parse", "HEAD"], cwd=expected,
+                    capture_output=True, text=True, timeout=5, check=True, shell=False,
+                ).stdout.strip()
+                return json.dumps(self.runtime.evaluate_release_gate(expected_commit_sha=commit), ensure_ascii=False)
+            except Exception as exc:
+                return json.dumps({"status": "not_ready", "reason": type(exc).__name__}, ensure_ascii=False)
         if command in {"/health", "health"}:
             try:
                 return json.dumps(self.runtime.health_report(), ensure_ascii=False)
