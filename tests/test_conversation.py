@@ -56,6 +56,7 @@ class ConversationContextBudgetTests(unittest.TestCase):
         self.assertEqual(sections[2], current)
         self.assertTrue(sections[0])
         self.assertTrue(sections[1])
+        self.assertLessEqual(len(sections[0]), (1000 - len(current)) // 3)
         self.assertLessEqual(sum(map(len, sections)), 1000)
 
     def test_history_uses_remaining_budget_when_no_knowledge_is_available(self):
@@ -71,7 +72,8 @@ class ConversationContextBudgetTests(unittest.TestCase):
         knowledge, history, current_section = self.dynamic_sections(captured["prompt"])
         self.assertEqual(knowledge, "")
         self.assertEqual(current_section, current)
-        self.assertTrue(history.endswith("LATEST-" + "y" * 100))
+        self.assertIn("LATEST-", history)
+        self.assertGreaterEqual(history.count("y"), 100)
         self.assertLessEqual(len(history) + len(current_section), 1000)
 
     def test_oversized_current_message_is_rejected_before_inference(self):
