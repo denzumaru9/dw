@@ -2,8 +2,8 @@
 #include <llama.h>
 
 #include <algorithm>
-#include <chrono>
 #include <cstddef>
+#include <chrono>
 #include <atomic>
 #include <cstdint>
 #include <mutex>
@@ -29,11 +29,11 @@ array  ::=
   )? "]" ws
 string ::=
   "\"" (
-    [^"\\\\\\x7F\\x00-\\x1F] |
-    "\\\\" (["\\\\bfnrt] | "u" [0-9a-fA-F]{4})
-  )* "\\"" ws
+    [^"\\\x7F\x00-\x1F] |
+    "\\" (["\\bfnrt] | "u" [0-9a-fA-F]{4})
+  )* "\"" ws
 number ::= ("-"? ([0-9] | [1-9] [0-9]{0,15})) ("." [0-9]+)? ([eE] [-+]? [0-9] [1-9]{0,15})? ws
-ws ::= [ \\t\\n]{0,20}
+ws ::= [ \t\n]{0,20}
 )GBNF";
 bool g_backend_initialized = false;
 llama_model * g_model = nullptr;
@@ -57,6 +57,36 @@ void append_utf8(std::string & output, uint32_t codepoint) {
     }
 }
 
+std::string jstring_to_utf8(JNIEnv * env, jstring value) {
+    const jchar * chars = env->GetStringChars(value, nullptr);
+    if (chars == nullptr) return {};
+    const jsize length = env->GetStringLength(value);
+    std::string output;
+    output.reserve(static_cast<size_t>(length) * 3);
+    for (jsize i = 0; i < length; ++i) {
+        uint32_t codepoint = chars[i];
+        if (codepoint >= 0xd800 && codepoint <= 0xdbff && i + 1 < length) {
+            const uint32_t low = chars[i + 1];
+            if (low >= 0xdc00 && low <= 0xdfff) {
+                codepoint = 0x10000 + ((codepoint - 0xd800) << 10) + (low - 0xdc00);
+                ++i;
+            } else {
+                codepoint = 0xfffd;
+            }
+        } else if (codepoint >= 0xdc00 && codepoint <= 0xdfff) {
+            codepoint = 0xfffd;
+        }
+        append_utf8(output, codepoint);
+    }
+    env->ReleaseStringChars(value, chars);
+    return output;
+}
+
+void throw_state(JNIEnv * env, const char * message) {
+    jclass type = env->FindClass("java/lang/IllegalStateException");
+    if (type != nullptr) env->ThrowNew(type, message);
+}
+
 void release_locked() {
     if (g_context != nullptr) {
         llama_free(g_context);
@@ -68,49 +98,28 @@ void release_locked() {
     }
 }
 
-void throw_state(JNIEnv * env, const char * message) {
-    jclass exception = env->FindClass("java/lang/IllegalStateException");
-    if (exception != nullptr) env->ThrowNew(exception, message);
-}
-
-std::string jstring_to_utf8(JNIEnv * env, jstring value) {
-    if (value == nullptr) return {};
-    const jsize length = env->GetStringUTFLength(value);
-    const char * chars = env->GetStringUTFChars(value, nullptr);
-    if (chars == nullptr) return {};
-    std::string result(chars, static_cast<size_t>(length));
-    env->ReleaseStringUTFChars(value, chars);
-    return result;
-}
-
 std::u16string utf8_to_utf16(const std::string & input) {
     std::u16string output;
-    size_t index = 0;
-    while (index < input.size()) {
-        const uint8_t first = static_cast<uint8_t>(input[index++]);
-        uint32_t codepoint = 0;
-        size_t continuation = 0;
-        if ((first & 0x80) == 0) {
+    for (size_t i = 0; i < input.size();) {
+        const uint8_t first = static_cast<uint8_t>(input[i]);
+        uint32_t codepoint = 0xfffd;
+        size_t count = 1;
+        if (first < 0x80) {
             codepoint = first;
-        } else if ((first & 0xe0) == 0xc0) {
-            codepoint = first & 0x1f;
-            continuation = 1;
-        } else if ((first & 0xf0) == 0xe0) {
-            codepoint = first & 0x0f;
-            continuation = 2;
-        } else if ((first & 0xf8) == 0xf0) {
-            codepoint = first & 0x07;
-            continuation = 3;
-        } else {
-            codepoint = 0xfffd;
-        }
-        for (size_t i = 0; i < continuation && index < input.size(); ++i) {
-            const uint8_t next = static_cast<uint8_t>(input[index++]);
-            if ((next & 0xc0) != 0x80) {
-                codepoint = 0xfffd;
-                break;
-            }
-            codepoint = (codepoint << 6) | (next & 0x3f);
+        } else if ((first & 0xe0) == 0xc0 && i + 1 < input.size()) {
+            codepoint = ((first & 0x1f) << 6) | (static_cast<uint8_t>(input[i + 1]) & 0x3f);
+            count = 2;
+        } else if ((first & 0xf0) == 0xe0 && i + 2 < input.size()) {
+            codepoint = ((first & 0x0f) << 12) |
+                ((static_cast<uint8_t>(input[i + 1]) & 0x3f) << 6) |
+                (static_cast<uint8_t>(input[i + 2]) & 0x3f);
+            count = 3;
+        } else if ((first & 0xf8) == 0xf0 && i + 3 < input.size()) {
+            codepoint = ((first & 0x07) << 18) |
+                ((static_cast<uint8_t>(input[i + 1]) & 0x3f) << 12) |
+                ((static_cast<uint8_t>(input[i + 2]) & 0x3f) << 6) |
+                (static_cast<uint8_t>(input[i + 3]) & 0x3f);
+            count = 4;
         }
         if (codepoint <= 0xffff) {
             output.push_back(static_cast<char16_t>(codepoint));
@@ -121,52 +130,62 @@ std::u16string utf8_to_utf16(const std::string & input) {
         } else {
             output.push_back(static_cast<char16_t>(0xfffd));
         }
+        i += count;
     }
     return output;
 }
 
-bool set_batch_token(llama_batch & batch, int32_t index, llama_token token, llama_pos position, bool logits) {
+bool set_batch_token(llama_batch & batch, int32_t index, llama_token token, llama_pos position, bool output) {
     if (batch.token == nullptr || batch.pos == nullptr || batch.n_seq_id == nullptr ||
         batch.seq_id == nullptr || batch.logits == nullptr) return false;
     batch.token[index] = token;
     batch.pos[index] = position;
     batch.n_seq_id[index] = 1;
     batch.seq_id[index][0] = 0;
-    batch.logits[index] = logits ? 1 : 0;
+    batch.logits[index] = output ? 1 : 0;
     return true;
 }
-}  // namespace
+} // namespace
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_id_dw_terminal_LlamaCppNative_nativeLoadModel(
-    JNIEnv * env, jobject, jstring model_path, jint context_tokens, jint thread_count) {
-    if (model_path == nullptr || context_tokens < 128 || context_tokens > 2048 ||
-        thread_count < 1 || thread_count > 8) {
-        throw_state(env, "Konfigurasi model lokal tidak valid.");
+    JNIEnv * env, jobject, jstring model_path, jint context_size, jint thread_count) {
+    if (model_path == nullptr) {
+        throw_state(env, "Path model kosong.");
         return JNI_FALSE;
     }
-    const std::string path = jstring_to_utf8(env, model_path);
-    if (path.empty()) {
-        throw_state(env, "Path model lokal tidak valid.");
+    if (context_size < 128 || context_size > 1024 || thread_count < 1 || thread_count > 4) {
+        throw_state(env, "Konfigurasi runtime di luar batas aman.");
         return JNI_FALSE;
     }
+
+    const std::string path_value = jstring_to_utf8(env, model_path);
+    if (path_value.empty()) {
+        throw_state(env, "Path model tidak valid.");
+        return JNI_FALSE;
+    }
+
     std::lock_guard<std::mutex> lock(g_mutex);
-    release_locked();
     g_cancelled.store(false);
+    release_locked();
+
     if (!g_backend_initialized) {
         llama_backend_init();
         g_backend_initialized = true;
     }
-    llama_model_params model_params = llama_model_default_params();
-    model_params.n_gpu_layers = 0;
-    g_model = llama_model_load_from_file(path.c_str(), model_params);
+
+    auto model_params = llama_model_default_params();
+    model_params.n_gpu_layers = 0; // CPU-only baseline for broad Android compatibility.
+    g_model = llama_model_load_from_file(path_value.c_str(), model_params);
     if (g_model == nullptr) {
-        throw_state(env, "File GGUF tidak kompatibel atau model gagal dimuat.");
+        throw_state(env, "Model GGUF tidak dapat dibuka oleh llama.cpp.");
         return JNI_FALSE;
     }
-    llama_context_params context_params = llama_context_default_params();
-    context_params.n_ctx = static_cast<uint32_t>(context_tokens);
-    context_params.n_batch = 128;
+
+    auto context_params = llama_context_default_params();
+    context_params.n_ctx = static_cast<uint32_t>(context_size);
+    context_params.n_batch = static_cast<uint32_t>(std::min(context_size, 128));
+    context_params.n_ubatch = static_cast<uint32_t>(std::min(context_size, 128));
     context_params.n_threads = thread_count;
     context_params.n_threads_batch = thread_count;
     context_params.offload_kqv = false;
@@ -201,6 +220,7 @@ Java_id_dw_terminal_LlamaCppNative_nativeGenerate(
         throw_state(env, "Model lokal belum dimuat.");
         return nullptr;
     }
+    // Each call starts a fresh single-turn KV state; DW history is assembled by the caller.
     llama_memory_clear(llama_get_memory(g_context), true);
     const llama_vocab * vocab = llama_model_get_vocab(g_model);
     int32_t token_count = llama_tokenize(
