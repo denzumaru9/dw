@@ -38,5 +38,12 @@ class RepositorySearchTests(unittest.TestCase):
             self.assertEqual(0, result["match_count"])
 
 
-if __test__ if False else False:  # pragma: no cover
-    pass
+    def test_path_prefix_limits_search_to_subtree(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src").mkdir()
+            (root / "docs").mkdir()
+            (root / "src" / "app.py").write_text("NEEDLE = 1\n", encoding="utf-8")
+            (root / "docs" / "notes.py").write_text("NEEDLE = 2\n", encoding="utf-8")
+            result = search_repository(root, "NEEDLE", path_prefix="src")
+            self.assertEqual(["src/app.py"], [item["path"] for item in result["matches"]])
