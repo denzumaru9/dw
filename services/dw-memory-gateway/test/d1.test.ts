@@ -483,30 +483,43 @@ describe("D1 memory Worker persistence", () => {
     expect(conflictingReply.status).toBe(409);
     expect(await conflictingReply.json()).toEqual({ error: "reply_conflict" });
 
-    const historyPath = "/v1/terminal/history?after=0&limit=50";
-    const history = await handleMemoryRequest(
-      await signedRequest("GET", historyPath),
+    const firstHistoryPage = await handleMemoryRequest(
+      await signedRequest("GET", "/v1/terminal/history?after=0&limit=1"),
       runtimeEnv,
     );
-    expect(history.status).toBe(200);
-    const messages = (await history.json() as {
+    expect(firstHistoryPage.status).toBe(200);
+    const firstMessages = (await firstHistoryPage.json() as {
       messages: Array<{ id: number; direction: string; client_message_id: string; text: string; status: string }>;
-    }).messages;
-    expect(messages).toHaveLength(2);
-    expect(messages[0]).toMatchObject({
+      next_cursor: number;
+    });
+    expect(firstMessages.messages).toHaveLength(1);
+    expect(firstMessages.messages[0]).toMatchObject({
       id: acceptedMessage.id,
       direction: "owner_to_dw",
       client_message_id: clientMessageId,
       text: ownerText,
       status: "processed",
     });
-    expect(messages[1]).toMatchObject({
+    expect(firstMessages.next_cursor).toBe(acceptedMessage.id);
+
+    const secondHistoryPage = await handleMemoryRequest(
+      await signedRequest("GET", "/v1/terminal/history?after=" + firstMessages.next_cursor + "&limit=1"),
+      runtimeEnv,
+    );
+    expect(secondHistoryPage.status).toBe(200);
+    const secondMessages = (await secondHistoryPage.json() as {
+      messages: Array<{ id: number; direction: string; client_message_id: string; text: string; status: string }>;
+      next_cursor: number;
+    });
+    expect(secondMessages.messages).toHaveLength(1);
+    expect(secondMessages.messages[0]).toMatchObject({
       id: replyMessage.id,
       direction: "dw_to_owner",
       client_message_id: "reply:" + acceptedMessage.id,
       text: replyText,
       status: "delivered",
     });
+    expect(secondMessages.next_cursor).toBe(replyMessage.id);
 
     const count = await db.prepare(
       "SELECT COUNT(*) AS count FROM dw_terminal_messages WHERE owner_id = ?"
