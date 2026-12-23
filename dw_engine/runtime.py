@@ -14,6 +14,7 @@ from .recovery import classify_recovery
 from .graph import build_repository_graph
 from .identity import get_identity, record_identity
 from .search import search_repository
+from .media import MediaInput, MediaIntakeResult, MediaProcessingResult, process_local_media_bytes, validate_media_input
 
 @dataclass(frozen=True)
 class RuntimeConfig:
@@ -99,6 +100,10 @@ class Runtime:
             "graph_truncated":graph.truncated,
         })
         return {"inventory":inv,"toolchains":toolchains,"graph":graph_data}
+    def validate_media(self,item:MediaInput)->MediaIntakeResult:
+        return validate_media_input(item)
+    def process_media(self,item:MediaInput,content:bytes)->MediaProcessingResult:
+        return process_local_media_bytes(item,content)
     def search_code(self,query:str,*,path_prefix:str|None=None,limit:int=50):
         return search_repository(self.config.repository,query,path_prefix=path_prefix,max_results=limit)
     def plan(self,tasks:list[Task],completed:set[str]|None=None):
