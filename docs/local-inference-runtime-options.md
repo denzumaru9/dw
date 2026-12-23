@@ -77,7 +77,7 @@ Before adding a native runtime or model:
 
 - Approved native dependency: **llama.cpp** at pinned commit `b580dc116e822c85138c7dfcfc396ec60645cb23`.
 - Android implementation includes private GGUF import, signature/path checks, explicit model load, conservative memory preflight, and a local multi-turn chat panel.
-- Approved model: **none**.
+- Initial model candidate selected for owner-device validation: **Qwen2.5-0.5B-Instruct Q3_K_M GGUF** (TensorBlock revision `dea6c577a1aff1bea433f30987cc7926c07b5ede`; expected SHA-256 recorded in `docs/android-llama-cpp-integration.md`). The binary is not yet imported or loaded; device compatibility is not verified.
 - Verified Android inference on the owner's device: **no**.
 - Verified device performance or memory headroom: **no**.
 - Python loopback probe: verifies only the host where the Python command runs.
