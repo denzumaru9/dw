@@ -54,6 +54,22 @@ internal object LocalModelImporter {
         try {
             var copied = 0L
             FileOutputStream(temporary).use { output ->
+                val header = ByteArray(4)
+                var headerBytes = 0
+                while (headerBytes < header.size) {
+                    val count = source.read(header, headerBytes, header.size - headerBytes)
+                    require(count > 0) { "File terlalu kecil untuk menjadi model GGUF." }
+                    headerBytes += count
+                }
+                require(header.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))) {
+                    "File tidak memiliki signature GGUF yang valid."
+                }
+                require(byteLimit >= header.size.toLong()) {
+                    "File model melewati batas ukuran atau ruang penyimpanan yang tersedia."
+                }
+                output.write(header)
+                copied = header.size.toLong()
+
                 val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                 while (true) {
                     val count = source.read(buffer)
@@ -68,7 +84,6 @@ internal object LocalModelImporter {
                 output.flush()
                 output.fd.sync()
             }
-            require(copied > 0L) { "File model kosong." }
 
             var suffix = 0
             while (true) {
