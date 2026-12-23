@@ -12,7 +12,7 @@ class LocalModelFilePolicyTest {
         val root = Files.createTempDirectory("dw-model-policy").toFile()
         try {
             val model = File(root, "local-model.GGUF")
-            model.writeBytes(byteArrayOf(1, 2, 3))
+            model.writeBytes(byteArrayOf(0x47, 0x47, 0x55, 0x46, 1, 2, 3))
             assertEquals(model.canonicalFile, LocalModelFilePolicy.validate(model, root))
         } finally {
             root.deleteRecursively()
