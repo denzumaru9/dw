@@ -1,6 +1,7 @@
 import json
 import unittest
 from threading import Event
+from socket import timeout as SocketTimeout
 from unittest.mock import patch
 
 from dw_engine.conversation import (
@@ -106,6 +107,24 @@ class LocalInferenceStreamingTests(unittest.TestCase):
             self.assertEqual(next(stream), "partial")
             with self.assertRaises(InferenceCancelled):
                 next(stream)
+
+        self.assertTrue(response.closed)
+        self.assertTrue(connection.closed)
+
+
+    def test_cancellation_during_idle_socket_read_is_detected(self):
+        cancel = Event()
+
+        class IdleResponse(FakeResponse):
+            def readline(self, limit):
+                cancel.set()
+                raise SocketTimeout()
+
+        response = IdleResponse([])
+        connection = FakeConnection(response)
+        with patch("llm_provider.HTTPConnection", return_value=connection):
+            with self.assertRaises(InferenceCancelled):
+                list(generate_text_stream("prompt", env=configured_env(), cancel_event=cancel))
 
         self.assertTrue(response.closed)
         self.assertTrue(connection.closed)
