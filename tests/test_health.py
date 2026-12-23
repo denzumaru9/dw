@@ -42,3 +42,17 @@ class LocalHealthTests(unittest.TestCase):
                 inference_status={"configured": True, "endpoint_disclosed": False, "external_fallback": False},
             )
             self.assertEqual("degraded", report["overall_status"])
+
+    def test_insecure_state_file_degrades_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            root.chmod(0o700)
+            state_file = root / "memory.sqlite3"
+            state_file.write_text("fixture", encoding="utf-8")
+            state_file.chmod(0o644)
+            report = build_local_health_report(
+                root, MemoryStub(state_file),
+                inference_status={"configured": True, "endpoint_disclosed": False, "external_fallback": False},
+                state_paths=(state_file,),
+            )
+            self.assertEqual("degraded", report["overall_status"])
