@@ -40,6 +40,17 @@ class LocalModelLoadPolicyTest {
     }
 
     @Test
+    fun acceptsModelWhenConservativeMemoryHeadroomIsAvailable() {
+        val root = Files.createTempDirectory("dw-load-policy-accepted").toFile()
+        try {
+            val model = File(root, "model.gguf").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+            LocalModelLoadPolicy.validate(model, device())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun rejectsLowMemoryAndInsufficientHeadroom() {
         val root = Files.createTempDirectory("dw-load-policy-memory").toFile()
         try {
