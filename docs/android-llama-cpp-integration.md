@@ -1,6 +1,6 @@
 # Android llama.cpp integration
 
-Status: native integration scaffold added; model/device inference not yet verified.  
+Status: native runtime, explicit model import/load UI, and local chat path implemented; final Android validation and device inference not yet verified.  
 Date: 2026-12-23
 
 ## Scope
