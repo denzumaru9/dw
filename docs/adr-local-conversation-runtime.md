@@ -46,13 +46,17 @@ rotation, paid fallback, or remote inference endpoint is introduced.
 
 The model endpoint must satisfy the existing loopback-only URL validation in
 llm_provider.py. This keeps inference within an owner-operated local runtime
-and the Rp0/USD0 project constraint. Hosted GitHub runners do not automatically
-have access to the owner's loopback model; they will report inference unavailable
-until an approved zero-cost runtime is deliberately made available to that runner.
+and the Rp0/USD0 project constraint. A loopback address resolves on the same host
+where the Python process runs. A hosted GitHub runner's `127.0.0.1` is the hosted
+runner, not the owner's Android phone. The explicit Python probe verifies only the
+host where it runs and does not prove Android-side model availability. See
+`docs/local-inference-runtime-options.md` for the Android runtime evaluation.
 
 ## Consequences
 
 This establishes a real inference integration seam but does not claim that a
-model is installed, running, performant, or available in production. Streaming,
-cancellation propagation, multimodal inputs, tool execution, and end-to-end
-Android acceptance remain separate roadmap work and are not implied by this ADR.
+model is installed, running, performant, or available in production. Streaming
+and cancellation are implemented at the Python provider/conversation layer only;
+Android/Gateway/runner transport and user-interface cancellation remain unintegrated.
+Multimodal inputs, tool execution, and end-to-end Android acceptance remain
+separate roadmap work and are not implied by this ADR.
