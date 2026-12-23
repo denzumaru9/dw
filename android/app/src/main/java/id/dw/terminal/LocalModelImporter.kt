@@ -25,9 +25,9 @@ internal object LocalModelImporter {
         modelDirectory: File,
         maxBytes: Long = MAX_MODEL_BYTES,
         reserveBytes: Long = RESERVED_STORAGE_BYTES,
-        availableBytes: Long = modelDirectory.usableSpace
+        availableBytes: Long? = null
     ): File {
-        require(maxBytes > 0L && reserveBytes >= 0L && availableBytes >= 0L) {
+        require(maxBytes > 0L && reserveBytes >= 0L) {
             "Batas penyimpanan model tidak valid."
         }
         val directory = modelDirectory.canonicalFile
@@ -42,10 +42,13 @@ internal object LocalModelImporter {
         }
         val stem = leafName.dropLast(5)
             .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .take(96)
             .trim('.', '_')
         require(stem.isNotBlank()) { "Nama file model tidak valid." }
 
-        val storageAllowance = availableBytes - reserveBytes
+        val currentAvailableBytes = availableBytes ?: directory.usableSpace
+        require(currentAvailableBytes >= 0L) { "Ruang penyimpanan model tidak dapat diperiksa." }
+        val storageAllowance = currentAvailableBytes - reserveBytes
         val byteLimit = min(maxBytes, storageAllowance)
         require(byteLimit > 0L) { "Penyimpanan kosong tidak mencukupi untuk mengimpor model." }
 
