@@ -106,5 +106,50 @@ class ConversationContextBudgetTests(unittest.TestCase):
         self.assertIn("R" * 100, history_text)
 
 
+class ConversationHistoryPaginationTests(unittest.TestCase):
+    def test_history_reads_multiple_cursor_pages_and_keeps_newest_messages(self):
+        rows = [
+            {"id": index, "direction": "dw_to_owner", "text": f"message-{index}", "status": "delivered"}
+            for index in range(1, 251)
+        ]
+
+        class RecordingMailbox(FakeMailbox):
+            def __init__(self, items):
+                super().__init__(items)
+                self.calls = []
+
+            def list_history(self, *, after=0, limit=100):
+                self.calls.append((after, limit))
+                return super().list_history(after=after, limit=limit)
+
+        mailbox = RecordingMailbox(rows)
+        engine = ConversationEngine(config=ConversationConfig(max_history_messages=12))
+
+        history = engine._history(mailbox, "current message")
+
+        self.assertEqual(mailbox.calls, [(0, 100), (100, 100), (200, 100)])
+        self.assertEqual(len(history), 12)
+        self.assertEqual(history[0]["content"], "message-239")
+        self.assertEqual(history[-1]["content"], "message-250")
+
+    def test_history_rejects_non_integer_or_non_advancing_cursor(self):
+        class MalformedMailbox:
+            def __init__(self, row_id):
+                self.row_id = row_id
+
+            def list_history(self, *, after=0, limit=100):
+                return [{
+                    "id": self.row_id,
+                    "direction": "dw_to_owner",
+                    "text": "bad",
+                    "status": "delivered",
+                }]
+
+        for row_id in (True, 0, -1, "1"):
+            with self.subTest(row_id=row_id):
+                with self.assertRaisesRegex(RuntimeError, "cursor is invalid"):
+                    ConversationEngine()._history(MalformedMailbox(row_id), "current message")
+
+
 if __name__ == "__main__":
     unittest.main()
