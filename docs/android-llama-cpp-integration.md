@@ -35,7 +35,7 @@ The upstream sample app currently declares minSdk 33, so it cannot be adopted di
 - Threads: 2.
 - Native prompt input hard limit: 12,000 UTF-8 bytes; local chat applies a tighter 1,400-byte total prompt budget and 500-byte current-message limit.
 - Generated output: at most 128 tokens (default 64) and 8,192 UTF-8 bytes.
-- Structured output: native GBNF-constrained JSON object generation with a top-level object parser; arbitrary JSON schemas are not yet supported.
+- Structured output: the local chat UI offers a JSON action backed by the pinned upstream GBNF JSON-object grammar and a top-level object parser; arbitrary JSON schemas are not yet supported.
 - Generation has a 120-second deadline and checks cancellation between generated tokens; prompt prefill and native model loading are not currently interruptible.
 - Only one native context is supported per process.
 
