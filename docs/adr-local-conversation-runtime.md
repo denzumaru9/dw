@@ -14,6 +14,12 @@ rotation, paid fallback, or remote inference endpoint is introduced.
 
 - Conversation context is assembled from a bounded chronological mailbox window.
 - The current owner message is supplied separately from prior history.
+- The configured dynamic context budget includes the current owner message,
+  retrieved knowledge, and conversation history together. The current request
+  is preserved in full or rejected before inference when it exceeds the budget;
+  knowledge receives at most one third of the remaining budget and history uses
+  the rest, retaining the newest turns.
+- Fixed system instructions are outside the dynamic-content character budget.
 - The model receives text only and has no shell, repository, browser, database,
   device, or infrastructure tools.
 - Owner messages and retrieved history are untrusted input, not policy.
