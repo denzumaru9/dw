@@ -1,6 +1,6 @@
 import unittest
 
-from dw_engine.conversation import ConversationConfig, ConversationEngine
+from dw_engine.conversation import ConversationConfig, ConversationEngine, ConversationUnavailable
 
 
 class FakeMailbox:

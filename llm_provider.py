@@ -218,6 +218,21 @@ def generate_text(prompt, *, json_mode=False, review=False, env=None, sleep=time
     return result, "local", model
 
 
+
+def generate_json(prompt, *, review=False, env=None):
+    """Return one validated JSON object from the explicitly configured local model."""
+    answer, backend, model = generate_text(
+        prompt, json_mode=True, review=review, env=env
+    )
+    try:
+        payload = json.loads(answer)
+    except (TypeError, json.JSONDecodeError):
+        raise ProviderError("local", "local model returned invalid JSON output") from None
+    if not isinstance(payload, dict):
+        raise ProviderError("local", "structured inference must return a JSON object")
+    return payload, backend, model
+
+
 def _openai_stream_request(provider, prompt, model, env, json_mode=False, *,
                            cancel_event=None, max_output_chars=100000):
     """Yield bounded OpenAI-compatible SSE text from the loopback model only."""
