@@ -664,5 +664,6 @@
 - Root cause found in source: `dw_engine/terminal_runner.py` requested terminal history with `limit=100`, while `services/dw-memory-gateway/src/worker.ts` rejects values above 50. The runner performs history rehydration before processing claimed messages, so the HTTP 400 prevents the reply loop from starting.
 - Changed the runner request to `limit=50`, matching the Android client and Worker contract.
 - Added regression coverage for the runner's request/reply sequence and for the Worker rejecting an unsupported history page size.
+- Added a D1-backed Worker integration test covering owner send, runner claim, reply persistence, history retrieval, duplicate send/reply idempotency, and conflicting-content rejection (40 Worker tests passed in run `51246427217`).
 - Added `docs/PHASE_0_TERMINAL_ROUNDTRIP_AUDIT.md` with the sequence, API contract, root-cause evidence, and remaining acceptance gates.
 - Current branch: `phase-0/terminal-history-pagination-contract`. CI passed for PR head `d9f5b2c61ae3a9795c95ea1c32000fc6d497743e` (standalone suite, Worker typecheck/build/tests, and memory-service tests/container build). Independent review and owner-device round-trip acceptance remain pending. No production deployment, configuration, secrets, D1 schema, or auth changes were made.
