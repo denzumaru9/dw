@@ -87,12 +87,12 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
                     {"id": index, "direction": "owner_to_dw",
                      "client_message_id": f"owner-{index}", "text": f"message {index}"}
                     for index in range(1, 51)
-                ]}
+                ], "next_cursor": 50}
             if path == "/v1/terminal/history?after=50&limit=50":
                 return {"messages": [
                     {"id": 51, "direction": "dw_to_owner",
                      "client_message_id": "reply:50", "text": "reply 50"}
-                ]}
+                ], "next_cursor": 51}
             if path == "/v1/terminal/runner/reply":
                 return {"message": {"id": 8}}
             self.fail(f"Unexpected gateway path: {path}")
@@ -125,6 +125,40 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
                          mailbox.return_value.send_from_dw.call_count)
         reply = next(call for call in calls if call[1] == "/v1/terminal/runner/reply")
         self.assertEqual({"message_id": 7, "text": "hello back"}, reply[2])
+
+
+    def test_runner_rejects_non_advancing_history_cursor_before_reply(self):
+        from tempfile import TemporaryDirectory
+        from dw_engine import terminal_runner
+
+        def fake_request(base, installation, token, method, path, payload=None):
+            if path == "/v1/terminal/runner/claim":
+                return {"messages": [{"id": 7, "text": "hello"}]}
+            if path == "/v1/terminal/history?after=0&limit=50":
+                return {
+                    "messages": [{"id": 1, "direction": "owner_to_dw",
+                                  "client_message_id": "owner-1", "text": "hello"}],
+                    "next_cursor": 0,
+                }
+            self.fail(f"Unexpected gateway path: {path}")
+
+        with TemporaryDirectory() as temp:
+            environment = {
+                "DW_TERMINAL_GATEWAY_URL": "https://dw.example",
+                "DW_TERMINAL_INSTALLATION_ID": "dw-owner",
+                "DW_TERMINAL_INSTALLATION_TOKEN": "t" * 48,
+                "RUNNER_TEMP": temp,
+            }
+            with (
+                patch.dict("os.environ", environment),
+                patch("dw_engine.terminal_runner._request", side_effect=fake_request),
+                patch("dw_engine.terminal_runner.Runtime"),
+                patch("dw_engine.terminal_runner.TerminalMailbox"),
+                patch("dw_engine.terminal_runner.TerminalResponder") as responder,
+            ):
+                with self.assertRaisesRegex(SystemExit, "Invalid conversation history cursor"):
+                    terminal_runner.main()
+        responder.return_value.handle.assert_not_called()
 
 
 if __name__ == "__main__":
