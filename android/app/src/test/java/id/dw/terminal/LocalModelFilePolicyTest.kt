@@ -68,6 +68,19 @@ class LocalModelFilePolicyTest {
     }
 
     @Test
+    fun rejectsFilesWithoutGgufSignature() {
+        val root = Files.createTempDirectory("dw-model-invalid-signature").toFile()
+        try {
+            val model = File(root, "not-really-a-model.gguf").apply { writeBytes(byteArrayOf(1, 2, 3, 4)) }
+            assertThrows(IllegalArgumentException::class.java) {
+                LocalModelFilePolicy.validate(model, root)
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun rejectsDirectoriesNamedGguf() {
         val root = Files.createTempDirectory("dw-model-directory").toFile()
         try {
