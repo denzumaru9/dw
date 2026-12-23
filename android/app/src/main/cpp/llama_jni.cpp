@@ -197,8 +197,6 @@ Java_id_dw_terminal_LlamaCppNative_nativeGenerate(
         throw_state(env, "Model lokal belum dimuat.");
         return nullptr;
     }
-    g_cancelled.store(false);
-
     // Each call starts a fresh single-turn KV state; DW history is assembled by the caller.
     llama_memory_clear(llama_get_memory(g_context), true);
     const llama_vocab * vocab = llama_model_get_vocab(g_model);
@@ -297,6 +295,11 @@ Java_id_dw_terminal_LlamaCppNative_nativeGenerate(
         reinterpret_cast<const jchar *>(utf16.data()),
         static_cast<jsize>(utf16.size())
     );
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_id_dw_terminal_LlamaCppNative_nativeResetCancellation(JNIEnv *, jobject) {
+    g_cancelled.store(false);
 }
 
 extern "C" JNIEXPORT void JNICALL
