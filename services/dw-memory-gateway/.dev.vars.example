@@ -1,5 +1,0 @@
-# Local-only template. Generate a fresh random 32-byte AES key and Base64-encode it before use.
-# This placeholder is intentionally invalid so readiness fails until a real local key is configured.
-# Never use local keys in production and never commit a real .dev.vars file.
-DW_MEMORY_ENCRYPTION_KEYS='{"replace-with-local-key-id":"REPLACE_WITH_BASE64_OF_32_RANDOM_BYTES"}'
-DW_MEMORY_ENCRYPTION_ACTIVE_KEY_ID="replace-with-local-key-id"

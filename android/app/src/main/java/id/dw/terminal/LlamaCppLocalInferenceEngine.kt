@@ -23,14 +23,7 @@ class LlamaCppLocalInferenceEngine(context: Context) : LocalInferenceEngine {
     }
 
     override suspend fun loadModel(modelFile: File) {
-        val canonical = modelFile.canonicalFile
-        require(canonical.parentFile == modelDirectory) {
-            "Model harus berada di direktori privat aplikasi files/models."
-        }
-        require(canonical.isFile && canonical.extension.equals("gguf", ignoreCase = true)) {
-            "Pilih file GGUF lokal yang valid."
-        }
-        require(canonical.length() > 0L) { "File model kosong." }
+        val canonical = LocalModelFilePolicy.validate(modelFile, modelDirectory)
 
         withContext(Dispatchers.IO) {
             loaded = LlamaCppNative.nativeLoadModel(
