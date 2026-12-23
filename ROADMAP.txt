@@ -146,7 +146,7 @@ Dependensi: Fase 1, 2, 5.
 Validasi: parsing/security/privacy regression; capability assessment menunggu "uji".
 Acceptance: media diproses sesuai input dengan batas dan error yang jelas.
 Risiko: inference cost, data sensitif, runtime Rp0 tidak tersedia.
-Status awal: NOT STARTED.
+Status awal: IN PROGRESS — PR fase 6 menambahkan metadata intake dengan consent/MIME/size/digest bounds dan ekstraksi lokal UTF-8 untuk text/plain serta text/markdown. PDF, image, audio belum memiliki processor; video tetap unsupported. Belum ada OCR, speech-to-text, text-to-speech, atau multimodal model understanding.
 
 FASE 7 — ANDROID PRODUCT DAN DEVICE INTEGRATION
 -----------------------------------------------
