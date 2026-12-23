@@ -17,18 +17,32 @@ kesetaraan sebelum pengukuran yang sah membuktikannya.
 
 ATURAN GLOBAL
 -------------
+Hierarki tata kelola: `PROJECT_RULES.md` mengatur izin, lane, review, keselamatan,
+privasi, dan operasi; `ROADMAP.txt` menetapkan urutan fase, dependensi, ruang
+lingkup, dan acceptance gate; `roadmap_execution.json` serta
+`roadmap_evidence.json` adalah state runtime/otorisasi dan bukti yang menentukan
+apakah fase benar-benar aktif/diterima. README dan WORK_LOG bersifat indeks/catatan,
+bukan pemberi otorisasi. Jika ada konflik, jangan menebak atau mengubah metadata
+otorisasi untuk menyamakan dokumen; catat blocker dan minta keputusan yang tepat.
 1. Semua fase dikerjakan melalui engineering eksternal yang diotorisasi pemilik.
    Worker DW dilarang mengubah, memperbaiki, menulis, atau menyetujui kode DW
    sendiri, termasuk proteksi, workflow, identitas, dan skrip.
-2. Satu fase roadmap = satu PR tersendiri. Kerjakan fase secara berurutan;
-   selesaikan dan verifikasi PR fase aktif sebelum memulai fase berikutnya.
-   Maksimal satu PR aktif; jangan menumpuk atau menggabungkan beberapa fase.
-3. PR boleh di-merge setelah gerbang fase PR terpenuhi: implementasi selesai,
-   tes/regresi lulus, dependensi aman, dan tidak ada blocker kritis. Independent
-   review bukan gerbang wajib. Setelah merge, verifikasi commit pada main.
-   Operationally Ready tetap gerbang terpisah sebelum DW dinyatakan siap
-   operasional atau digunakan mandiri. P/P mengizinkan pengerjaan, bukan
-   deployment, perubahan produksi, atau tindakan lain yang memerlukan izin khusus.
+2. Fase roadmap diselesaikan berurutan menurut dependensi dan acceptance gate;
+   fase berikutnya tidak dimulai sebelum fase sebelumnya diterima. Di dalam fase
+   yang sedang diotorisasi, lane independen (mis. backend/API, Android, memori,
+   dokumentasi, dan pengujian) boleh dikerjakan paralel bila interface, dependensi,
+   izin, dan kualitas memungkinkan. Koordinator wajib memeriksa hasil tiap lane
+   sebelum integrasi. Satu fase = satu PR tersendiri; maksimal satu PR aktif;
+   PR fase berbeda tidak boleh ditumpuk atau digabung.
+3. PR boleh di-merge setelah acceptance criteria fase dan pemeriksaan PR yang
+   relevan terverifikasi: implementasi selesai, tes/regresi yang berlaku lulus,
+   dependensi aman, tidak ada blocker kritis, seluruh changed paths tercakup dalam
+   review, dan mergeability/checks terverifikasi. Independent review tambahan
+   bukan gerbang universal, tetapi pekerjaan kritis mengikuti cross-check §17
+   PROJECT_RULES.md. Merge satu PR pada satu waktu; setelah merge verifikasi main
+   terbaru sebelum memproses PR berikutnya. Operationally Ready tetap gerbang
+   terpisah. P/P mengizinkan pengerjaan dalam scope, bukan deployment, produksi,
+   atau tindakan lain yang memerlukan izin khusus.
 4. Tidak ada deployment, perubahan produksi, perubahan secret, perluasan
    privilege, operasi destruktif, atau layanan berbayar tanpa izin khusus.
 5. Anggaran Rp0/USD0. Jangan aktifkan trial, paid tier, auto-upgrade, atau
