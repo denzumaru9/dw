@@ -47,10 +47,13 @@ class ConversationEngine:
             rows = mailbox.list_history(after=cursor, limit=100)
             if not rows:
                 break
+            previous_cursor = cursor
             for row in rows:
                 row_id = row.get("id")
-                if isinstance(row_id, int) and not isinstance(row_id, bool):
-                    cursor = max(cursor, row_id)
+                if (isinstance(row_id, bool) or not isinstance(row_id, int)
+                        or row_id <= cursor):
+                    raise RuntimeError("Local terminal history cursor is invalid.")
+                cursor = row_id
                 direction = row.get("direction")
                 text = row.get("text")
                 if direction not in {"owner_to_dw", "dw_to_owner"} or not isinstance(text, str):
@@ -61,6 +64,8 @@ class ConversationEngine:
                     "role": "user" if direction == "owner_to_dw" else "assistant",
                     "content": text.strip()[: self.config.max_output_chars],
                 })
+            if cursor <= previous_cursor:
+                raise RuntimeError("Local terminal history cursor did not advance.")
             if len(rows) < 100:
                 break
         return messages[-self.config.max_history_messages :]
