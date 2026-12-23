@@ -11,6 +11,7 @@ _SAFE_WORKER_ENV = {
     "DW_REVIEW_LOCAL_MODEL", "DW_LOCAL_TIMEOUT_SECONDS", "DW_MAX_OUTPUT_TOKENS",
     "DW_LOCAL_CONTEXT_CHARS", "DW_LOCAL_FEEDBACK_CHARS", "DW_CODING_PROVIDER",
     "DW_LOCAL_MODEL_KEEP_ALIVE", "DW_LOCAL_NUM_CTX", "DW_LOCAL_NUM_PREDICT",
+    "DW_SELF_MODIFICATION_APPROVAL", "DW_SELF_MODIFICATION_PATHS",
 }
 
 def _worker_environment() -> dict:
@@ -70,12 +71,13 @@ def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
     return result
 
 def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:str|None=None)->dict:
-    from .execution import is_dw_repository,is_repository_root
+    from .execution import is_dw_repository,is_repository_root,dw_self_modification_paths
     root=root.resolve(strict=True)
     if not is_repository_root(root):
         raise RuntimeError("The selected target must be the root of an existing Git repository; nested paths and non-repository directories are denied.")
-    if is_dw_repository(root):
-        raise RuntimeError("Refusing to generate patches inside DW own repository. Select an external target with --root; self-modification is disabled.")
+    self_modification=is_dw_repository(root)
+    if self_modification and not dw_self_modification_paths():
+        raise RuntimeError("DW self-modification denied: set explicit owner approval and a comma-separated allowlist containing only approved DW engineering files.")
     runtime=_runtime(root,memory_path)
     allowed,reason=runtime.brain.policy.authorize("run_task",target_repository=str(root),risk="normal")
     if not allowed: raise RuntimeError("Unified Brain policy denied selected target: "+reason)
