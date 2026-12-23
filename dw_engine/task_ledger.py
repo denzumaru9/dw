@@ -1,0 +1,221 @@
+"""Durable idempotent task lifecycle ledger; it records state but never executes work."""
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Callable
+
+
+class TaskLedgerError(RuntimeError):
+    pass
+
+
+class TaskLedger:
+    """Persist bounded task state, retries, evidence, and verified approval references."""
+
+    def __init__(self, path: Path, *, approval_verifier: Callable[[str, str], bool] | None = None):
+        self.path = Path(path).expanduser()
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if self.path.parent.is_symlink() or self.path.is_symlink():
+            raise TaskLedgerError("Task ledger path cannot be a symbolic link.")
+        if self.path.parent.stat().st_mode & 0o077:
+            raise TaskLedgerError("Task ledger directory must be private (0700 or stricter).")
+        self._approval_verifier = approval_verifier
+        with self._connect() as db:
+            db.execute(
+                """CREATE TABLE IF NOT EXISTS tasks (
+                    task_id TEXT PRIMARY KEY,
+                    idempotency_key TEXT NOT NULL UNIQUE,
+                    risk TEXT NOT NULL,
+                    approval_required INTEGER NOT NULL,
+                    approval_ref_hash TEXT,
+                    status TEXT NOT NULL,
+                    attempts INTEGER NOT NULL,
+                    max_attempts INTEGER NOT NULL,
+                    last_error_kind TEXT,
+                    evidence_ref TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )"""
+            )
+            db.execute("CREATE INDEX IF NOT EXISTS idx_task_status_updated ON tasks(status, updated_at)")
+
+    def _connect(self):
+        db = sqlite3.connect(self.path, timeout=15)
+        db.execute("PRAGMA journal_mode=WAL")
+        db.execute("PRAGMA synchronous=FULL")
+        try:
+            os.chmod(self.path, 0o600)
+            for suffix in ("-wal", "-shm"):
+                sidecar = Path(str(self.path) + suffix)
+                if sidecar.exists() and not sidecar.is_symlink():
+                    os.chmod(sidecar, 0o600)
+        except OSError:
+            db.close()
+            raise
+        return db
+
+    @staticmethod
+    def _validate_id(value: str, label: str, maximum: int = 96) -> str:
+        if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1," + str(maximum) + r"}", value):
+            raise ValueError(f"{label} must be a bounded identifier.")
+        return value
+
+    @staticmethod
+    def _now() -> str:
+        return datetime.now(timezone.utc).isoformat()
+
+    @staticmethod
+    def _record(row) -> dict:
+        return {
+            "task_id": row[0], "idempotency_key": row[1], "risk": row[2],
+            "approval_required": bool(row[3]), "approval_ref_hash": row[4],
+            "status": row[5], "attempts": row[6], "max_attempts": row[7],
+            "last_error_kind": row[8], "evidence_ref": row[9],
+            "created_at": row[10], "updated_at": row[11],
+        }
+
+    @staticmethod
+    def _select(db, task_id: str):
+        return db.execute(
+            "SELECT task_id,idempotency_key,risk,approval_required,approval_ref_hash,status,"
+            "attempts,max_attempts,last_error_kind,evidence_ref,created_at,updated_at "
+            "FROM tasks WHERE task_id=?",
+            (task_id,),
+        ).fetchone()
+
+    def register(self, task_id: str, idempotency_key: str, *, risk: str = "normal",
+                 approval_required: bool = False, max_attempts: int = 2) -> dict:
+        task_id = self._validate_id(task_id, "task_id")
+        idempotency_key = self._validate_id(idempotency_key, "idempotency_key", 128)
+        if risk not in {"low", "normal", "high", "critical"}:
+            raise ValueError("Unknown task risk.")
+        if not isinstance(approval_required, bool):
+            raise ValueError("approval_required must be boolean.")
+        if isinstance(max_attempts, bool) or not isinstance(max_attempts, int) or not 1 <= max_attempts <= 3:
+            raise ValueError("max_attempts must be 1..3.")
+        now = self._now()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            existing_key = db.execute("SELECT task_id FROM tasks WHERE idempotency_key=?", (idempotency_key,)).fetchone()
+            if existing_key:
+                return self._record(self._select(db, existing_key[0]))
+            existing_task = self._select(db, task_id)
+            if existing_task:
+                if existing_task[1] != idempotency_key:
+                    raise TaskLedgerError("Task id is already registered with a different idempotency key.")
+                return self._record(existing_task)
+            db.execute(
+                "INSERT INTO tasks(task_id,idempotency_key,risk,approval_required,status,attempts,"
+                "max_attempts,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
+                (task_id, idempotency_key, risk, int(approval_required), "queued", 0, max_attempts, now, now),
+            )
+            return self._record(self._select(db, task_id))
+
+    def start(self, task_id: str, *, approval_ref: str | None = None) -> dict:
+        task_id = self._validate_id(task_id, "task_id")
+        if approval_ref is not None and (
+            not isinstance(approval_ref, str) or not re.fullmatch(r"owner-approval:[A-Za-z0-9_.:-]{1,96}", approval_ref)
+        ):
+            raise ValueError("Approval reference must be a non-secret owner-approval identifier.")
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = self._select(db, task_id)
+            if row is None:
+                raise KeyError("Unknown task.")
+            record = self._record(row)
+            if record["status"] in {"running", "completed"}:
+                return record
+            if record["status"] != "queued":
+                raise TaskLedgerError("Only queued tasks can be started.")
+            if record["risk"] in {"high", "critical"}:
+                db.execute("UPDATE tasks SET status='needs_input',last_error_kind='owner_controlled_risk',updated_at=? WHERE task_id=?",
+                           (self._now(), task_id))
+                return self._record(self._select(db, task_id))
+            approval_hash = None
+            if record["approval_required"]:
+                approved = False
+                if approval_ref and self._approval_verifier:
+                    try:
+                        approved = bool(self._approval_verifier(task_id, approval_ref))
+                    except Exception:
+                        approved = False
+                if not approved:
+                    db.execute("UPDATE tasks SET status='needs_input',last_error_kind='verified_owner_approval_required',updated_at=? WHERE task_id=?",
+                               (self._now(), task_id))
+                    return self._record(self._select(db, task_id))
+                approval_hash = hashlib.sha256(approval_ref.encode("utf-8")).hexdigest()
+            db.execute(
+                "UPDATE tasks SET status='running',attempts=attempts+1,approval_ref_hash=?,"
+                "last_error_kind=NULL,updated_at=? WHERE task_id=? AND status='queued'",
+                (approval_hash, self._now(), task_id),
+            )
+            return self._record(self._select(db, task_id))
+
+    def complete(self, task_id: str, evidence_ref: str) -> dict:
+        task_id = self._validate_id(task_id, "task_id")
+        if not isinstance(evidence_ref, str) or not evidence_ref.strip() or len(evidence_ref) > 300 or "\n" in evidence_ref:
+            raise ValueError("A bounded single-line evidence reference is required.")
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = self._select(db, task_id)
+            if row is None:
+                raise KeyError("Unknown task.")
+            if row[5] == "completed":
+                return self._record(row)
+            if row[5] != "running":
+                raise TaskLedgerError("Only running tasks can be completed.")
+            db.execute("UPDATE tasks SET status='completed',evidence_ref=?,updated_at=? WHERE task_id=?",
+                       (evidence_ref.strip(), self._now(), task_id))
+            return self._record(self._select(db, task_id))
+
+    def fail(self, task_id: str, error_kind: str) -> dict:
+        task_id = self._validate_id(task_id, "task_id")
+        error_kind = self._validate_id(error_kind, "error_kind", 64)
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = self._select(db, task_id)
+            if row is None:
+                raise KeyError("Unknown task.")
+            if row[5] != "running":
+                raise TaskLedgerError("Only running tasks can be failed.")
+            status = "blocked" if row[6] >= row[7] else "failed"
+            db.execute("UPDATE tasks SET status=?,last_error_kind=?,updated_at=? WHERE task_id=?",
+                       (status, error_kind, self._now(), task_id))
+            return self._record(self._select(db, task_id))
+
+    def retry(self, task_id: str) -> dict:
+        task_id = self._validate_id(task_id, "task_id")
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = self._select(db, task_id)
+            if row is None:
+                raise KeyError("Unknown task.")
+            if row[5] != "failed" or row[6] >= row[7]:
+                raise TaskLedgerError("Retry budget is exhausted or task is not retryable.")
+            db.execute("UPDATE tasks SET status='queued',updated_at=? WHERE task_id=?",
+                       (self._now(), task_id))
+            return self._record(self._select(db, task_id))
+
+    def get(self, task_id: str) -> dict | None:
+        task_id = self._validate_id(task_id, "task_id")
+        with self._connect() as db:
+            row = self._select(db, task_id)
+        return self._record(row) if row else None
+
+    def list(self, *, status: str | None = None, limit: int = 100) -> list[dict]:
+        if status is not None and status not in {"queued", "running", "needs_input", "failed", "blocked", "completed", "cancelled"}:
+            raise ValueError("Unknown task status.")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise ValueError("Task list limit must be 1..500.")
+        with self._connect() as db:
+            query = "SELECT task_id,idempotency_key,risk,approval_required,approval_ref_hash,status,attempts,max_attempts,last_error_kind,evidence_ref,created_at,updated_at FROM tasks"
+            if status is None:
+                rows = db.execute(query + " ORDER BY updated_at DESC LIMIT ?", (limit,)).fetchall()
+            else:
+                rows = db.execute(query + " WHERE status=? ORDER BY updated_at DESC LIMIT ?", (status, limit)).fetchall()
+        return [self._record(row) for row in rows]
