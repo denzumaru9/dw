@@ -1,0 +1,56 @@
+# Android llama.cpp integration
+
+Status: native integration scaffold added; model/device inference not yet verified.  
+Date: 2026-12-23
+
+## Scope
+
+- Builds llama.cpp from a pinned upstream source commit during the Android native build.
+- Exposes a Kotlin `LocalInferenceEngine` interface and a JNI-backed `LlamaCppLocalInferenceEngine`.
+- CPU-only baseline, arm64-v8a ABI, Android minSdk 26, bounded context/output, and explicit cancellation between generated tokens.
+- Model loading is explicit and accepts only a non-empty GGUF file in the app-private `files/models` directory.
+- No model file, model download URL, hosted inference endpoint, or remote fallback is included.
+
+## Pinned native source
+
+- Project: https://github.com/ggml-org/llama.cpp
+- Commit: `b580dc116e822c85138c7dfcfc396ec60645cb23`
+- License: MIT; upstream notice must remain available with distributed binaries.
+- CMake fetches this exact commit. It does not fetch model weights.
+- NDK: `27.2.12479018`
+- CMake: `3.22.1`
+- ABI: `arm64-v8a`
+- Android minSdk remains 26 so Android 12 / API 31 devices are supported by the app-level configuration.
+
+The upstream sample app currently declares minSdk 33, so it cannot be adopted directly for the owner's Android API 31 device. This integration builds the upstream llama.cpp core for Android and supplies a small DW-owned JNI bridge instead.
+
+## Runtime bounds
+
+- CPU-only (`n_gpu_layers = 0`); no GPU delegate is enabled.
+- Context: 512 tokens.
+- Batch: at most 128 tokens.
+- Threads: 2.
+- Prompt input: at most 12,000 UTF-8 bytes.
+- Generated output: at most 128 tokens (default 64).
+- Cancellation is checked between generated tokens; prompt prefill and native model loading are not currently interruptible.
+- Only one native context is supported per process.
+
+These are conservative starting limits, not a claim that any particular GGUF model fits the target device. The owner device has 3.72 GB total RAM, 1.20 GB available at report time, 256 MB app heap, and 613 MB app-private storage. Native allocations are outside the Java heap limit, but still consume process/device memory. Model choice and load are intentionally not automated.
+
+## Use boundary
+
+A caller must explicitly instantiate `LlamaCppLocalInferenceEngine`, place an owner-selected GGUF file under the app-private `files/models` directory, and call `loadModel(file)`. This PR does not add a model picker/import UI and does not download, bundle, or select a model. Do not copy a model into the APK.
+
+## Remaining verification
+
+- Android CI must compile the pinned native source and package the arm64 JNI library.
+- The target device must separately verify model loading, first-token latency, sustained generation, memory pressure, cancellation, and offline operation after an owner-selected model is present.
+- No device inference, model compatibility, performance, or offline acceptance is claimed by a successful APK build.
+- Streaming token delivery into the DW Terminal UI and Android/Gateway transport remain separate integration work.
+- No final capability benchmark has been performed.
+
+## Upstream references
+
+- Android overview: https://github.com/ggml-org/llama.cpp/blob/b580dc116e822c85138c7dfcfc396ec60645cb23/docs/android.md
+- Pinned source: https://github.com/ggml-org/llama.cpp/tree/b580dc116e822c85138c7dfcfc396ec60645cb23
+- License: https://github.com/ggml-org/llama.cpp/blob/b580dc116e822c85138c7dfcfc396ec60645cb23/LICENSE

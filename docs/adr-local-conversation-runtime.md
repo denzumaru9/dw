@@ -5,65 +5,43 @@ Date: 2026-12-23
 
 ## Decision
 
-DW conversation inference uses the existing provider-neutral generate_text contract
-through a dedicated ConversationEngine. The only permitted inference backend is
-the configured local loopback runtime. No hosted model, API-key lookup, provider
-rotation, paid fallback, or remote inference endpoint is introduced.
+DW conversation inference has two explicitly separate adapters:
+
+1. The existing Python provider may connect only to a configured local loopback runtime on the same host where the Python process runs.
+2. Android now has a native, CPU-only llama.cpp integration boundary behind Kotlin `LocalInferenceEngine`, built from a pinned upstream commit and called through JNI.
+
+Neither adapter may silently fall back to a hosted model, API-key lookup, provider rotation, paid service, or remote inference endpoint. The Android engine does not contact the Python loopback provider.
+
+## Android runtime boundary
+
+- llama.cpp source is pinned to commit `b580dc116e822c85138c7dfcfc396ec60645cb23`.
+- The Android build compiles the upstream native core with NDK `27.2.12479018` and CMake `3.22.1`.
+- The initial packaged ABI is `arm64-v8a`; the app minSdk remains 26, including Android API 31.
+- JNI exposes explicit model load, bounded generation, cancellation, and release.
+- The Kotlin engine accepts only a non-empty GGUF file located directly inside the app-private `files/models` directory.
+- CPU-only, 512-token context, two threads, 12,000-byte prompt limit, and maximum 128 generated tokens are conservative integration defaults, not measured device recommendations.
+- Model selection, model import UI, model downloads, and automatic model discovery are not included.
+- Native source retrieval during build is pinned; no model weights are fetched or bundled.
 
 ## Conversation boundary
 
 - Conversation context is assembled from a bounded chronological mailbox window.
 - The current owner message is supplied separately from prior history.
-- Structured responses are available through `generate_json()` and
-  `ConversationEngine.reply_structured()`. The provider explicitly requests
-  JSON mode and validates a top-level JSON object; malformed JSON and scalar/
-  array outputs fail closed. Runtime/model compatibility with JSON mode remains
-  unverified until exercised against the selected on-device model.
-- The configured dynamic context budget includes the current owner message,
-  retrieved knowledge, and conversation history together. The current request
-  is preserved in full or rejected before inference when it exceeds the budget;
-  knowledge receives at most one third of the remaining budget and history uses
-  the rest, retaining the newest turns.
+- Structured responses are available through `generate_json()` and `ConversationEngine.reply_structured()`. The provider explicitly requests JSON mode and validates a top-level JSON object; malformed JSON and scalar/array outputs fail closed. Runtime/model compatibility with JSON mode remains unverified until exercised against the selected on-device model.
+- The configured dynamic context budget includes the current owner message, retrieved knowledge, and conversation history together. The current request is preserved in full or rejected before inference when it exceeds the budget; knowledge receives at most one third of the remaining budget and history uses the rest, retaining the newest turns.
 - Fixed system instructions are outside the dynamic-content character budget.
-- OpenAI-compatible local runtimes may stream Server-Sent Events. Stream parsing
-  is bounded by response bytes and output characters; an owner cancellation event
-  stops iteration and closes the local connection. After response headers arrive,
-  cancellation is checked at least once per short socket-read interval; connection
-  setup and response headers remain bounded by the configured request timeout.
-- This adds an engine/provider streaming seam only. Android/Gateway/hosted-runner
-  streaming transport and user-interface cancellation are deferred to final
-  integration and are not claimed as operational.
-- The model receives text only and has no shell, repository, browser, database,
-  device, or infrastructure tools.
+- OpenAI-compatible local runtimes may stream Server-Sent Events. Stream parsing is bounded by response bytes and output characters; an owner cancellation event stops iteration and closes the local connection. After response headers arrive, cancellation is checked at least once per short socket-read interval; connection setup and response headers remain bounded by the configured request timeout.
+- Android JNI generation currently returns a bounded completed string rather than streaming tokens to the UI. Cancellation is checked between generated tokens; native model load and prompt prefill are not interruptible yet.
+- Android/Gateway/runner streaming transport and user-interface cancellation remain deferred to final integration.
+- The model receives text only and has no shell, repository, browser, database, device, or infrastructure tools.
 - Owner messages and retrieved history are untrusted input, not policy.
 - The responder must not claim tool execution or external observations.
-- Provider absence or failure produces an explicit, actionable unavailable response.
-  It must never silently substitute a canned success acknowledgement.
-- Runtime configuration status is read-only and makes no network request. An
-  explicit `dw inference probe` command may send one bounded, non-sensitive
-  prompt to the validated loopback endpoint (maximum 8 output tokens and 15 seconds).
-  The probe reports only pass/fail and latency; generated response text and the
-  endpoint are never included in its output.
-- Output and context are bounded. Provider timeouts remain governed by the local
-  inference adapter's configured timeout.
+- Provider absence or failure produces an explicit, actionable unavailable response. It must never silently substitute a canned success acknowledgement.
 
 ## Runtime and cost
 
-The model endpoint must satisfy the existing loopback-only URL validation in
-llm_provider.py. This keeps inference within an owner-operated local runtime
-and the Rp0/USD0 project constraint. A loopback address resolves on the same host
-where the Python process runs. A hosted GitHub runner's `127.0.0.1` is the hosted
-runner, not the owner's Android phone. The explicit Python probe verifies only the
-host where it runs and does not prove Android-side model availability. See
-`docs/local-inference-runtime-options.md` for the Android runtime evaluation.
+The project remains Rp0/USD0. The pinned native source is fetched at build time from its upstream Git repository; model weights are never fetched by the build. A loopback address resolves on the same host where the Python process runs. A hosted GitHub runner's `127.0.0.1` is the hosted runner, not the owner's Android phone. The explicit Python probe verifies only the host where it runs and does not prove Android-side model availability.
 
 ## Consequences
 
-A read-only Android device-capability report exposes non-identifying ABI, API,
-memory, app-storage, and CPU facts locally. It is generated on demand and is not
-uploaded or persisted. This establishes a real inference integration seam but
-does not claim that a model is installed, running, performant, or available in production. Streaming
-and cancellation are implemented at the Python provider/conversation layer only;
-Android/Gateway/runner transport and user-interface cancellation remain unintegrated.
-Multimodal inputs, tool execution, and end-to-end Android acceptance remain
-separate roadmap work and are not implied by this ADR.
+The Android app now has a build-time native runtime integration seam, but model load, generation, performance, memory headroom, cancellation on-device, and offline behavior remain unverified until tested on the actual device with an owner-selected model. See `docs/android-llama-cpp-integration.md`.
