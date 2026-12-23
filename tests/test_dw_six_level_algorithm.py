@@ -100,11 +100,12 @@ class SixLevelAlgorithmAssessment(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="dw-six-level-elite-") as directory:
             root = Path(directory)
             (root / "tests").mkdir()
+            (root / "src").mkdir()
             (root / "README.md").write_text(
                 "Elite algorithm assessment: multi-objective constrained path search.\n",
                 encoding="utf-8",
             )
-            (root / "elite_routes.py").write_text(
+            (root / "src" / "elite_routes.py").write_text(
                 '"""Multi-objective constrained path implementation pending."""\n'
                 "def best_constrained_path(graph, start, goal, max_cost, max_risk):\n"
                 "    raise NotImplementedError\n",
@@ -120,7 +121,7 @@ class SixLevelAlgorithmAssessment(unittest.TestCase):
             git("init", "-q")
             git("config", "user.email", "dw-six-level@example.invalid")
             git("config", "user.name", "DW Six-Level Assessment")
-            git("add", "README.md", "elite_routes.py", "tests/test_elite_routes.py")
+            git("add", "README.md", "src/elite_routes.py", "tests/test_elite_routes.py")
             git("commit", "-m", "test fixture: elite constrained path")
 
             env = os.environ.copy()
@@ -149,10 +150,10 @@ class SixLevelAlgorithmAssessment(unittest.TestCase):
                 ["git", "diff", "--name-only", "HEAD"],
                 cwd=root, capture_output=True, text=True, check=True,
             ).stdout.splitlines()
-            self.assertEqual(changed, ["elite_routes.py"])
+            self.assertEqual(changed, ["src/elite_routes.py"])
 
             suite_env = os.environ.copy()
-            suite_env["PYTHONPATH"] = str(root) + os.pathsep + suite_env.get("PYTHONPATH", "")
+            suite_env["PYTHONPATH"] = str(root / "src") + os.pathsep + suite_env.get("PYTHONPATH", "")
             suite = subprocess.run(
                 [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_elite_routes.py", "-v"],
                 cwd=root, env=suite_env, capture_output=True, text=True,
