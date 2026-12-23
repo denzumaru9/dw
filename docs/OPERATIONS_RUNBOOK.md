@@ -30,7 +30,8 @@
 
 ## Change and release controls
 
-- One roadmap phase per PR; merge sequentially only after the owner's explicit authorization.
-- Keep repository visibility public during development; do not change it until operational readiness and explicit approval.
-- No merge authorization implies deployment authorization.
-- Record the exact commit SHA and evidence for any accepted operational change.
+- One roadmap phase per PR; keep phase PRs sequential and allow at most one active roadmap PR.
+- **Merge gate:** merge is pre-authorized only after DW is demonstrably ready for operational use. Verify reproducible evidence for security, stability, recovery, Android communication, memory/privacy, and operational procedures; also verify zero-cost compliance, DW/ENCEP isolation, exact PR scope, required checks, and repository protections. A green CI or implementation-complete status alone is insufficient. If any hard gate is failed or unknown, do not merge.
+- Keep repository visibility public during development. Once operational readiness is established, privatization is a required readiness checklist action; do not change visibility before that point.
+- Merge permission does not authorize deployment, production writes, D1/DO changes, secret changes, privilege expansion, paid services, destructive operations, or ENCEP resource changes. Each remains subject to its own authorization.
+- Record the exact commit SHA, readiness evidence, unresolved limitations, and merge result for any accepted operational change.
