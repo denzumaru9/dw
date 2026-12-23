@@ -1,6 +1,6 @@
 # DW — Aturan Proyek dan Tata Kelola
-**Status: DISETUJUI PENGGUNA; diterapkan sebagai perubahan dokumentasi melalui PR, belum merge.**
-**Versi:** 1.0-draft-for-review | **Tanggal:** 2026-12-23
+**Status: ATURAN PROYEK YANG DISETUJUI PEMILIK; salinan ini sudah tersedia pada branch `main`.**
+**Versi:** 1.0 | **Tanggal:** 2026-12-23
 
 ## 0. Hierarki dan prinsip
 Persetujuan pengguna mengendalikan ruang lingkup tindakan, tetapi tidak membatalkan batas keselamatan, keamanan, privasi, integritas data, perlindungan platform, atau larangan biaya. Jika aturan berkonflik, pilih tindakan paling aman dan berhenti untuk klarifikasi bila konflik material belum terselesaikan.
@@ -10,13 +10,13 @@ Prinsip: kendali pengguna, security-first, evidence-based, otomatisasi terkendal
 DW dikembangkan sebagai sistem mandiri yang mengikuti roadmap resmi, mencakup spesialisasi agen, koordinasi, Unified Brain, Terminal Android, operasi dan pemulihan. Roadmap adalah batas kemampuan; perluasan memerlukan persetujuan. Target biaya Rp0/US$0 mutlak dalam aturan ini: layanan berbayar, trial berisiko tagihan, atau komitmen biaya dilarang tanpa perubahan aturan dan persetujuan eksplisit. Tidak boleh mengklaim kemampuan yang belum terbukti.
 
 ## 2. Fase, lane, dan paralelisme
-Semua fase/lane boleh dikerjakan paralel jika dependensi, interface, izin, dan kualitas memungkinkan. Lane dapat mencakup backend/API, Android, Unified Brain, memori/pengetahuan, security/auth, infra/ops. Mock/stub/kontrak sementara boleh dipakai untuk pengembangan, tetapi bukan bukti integrasi lulus. Koordinator memeriksa setiap hasil lane sebelum integrasi; konflik kontrak/kode/dependensi harus diselesaikan. PR dapat disiapkan dan ditinjau paralel; merge satu per satu.
+Fase roadmap dikerjakan berurutan menurut dependensi dan acceptance gate; fase berikutnya tidak dimulai sebelum fase sebelumnya diterima. Di dalam fase yang sedang diotorisasi, lane independen boleh dikerjakan paralel bila dependensi, interface, izin, dan kualitas memungkinkan. Lane dapat mencakup backend/API, Android, Unified Brain, memori/pengetahuan, dokumentasi, pengujian, security/auth, dan infra/ops. Paralelisme tidak mengizinkan perluasan scope atau melewati dependency/approval gate. Mock/stub/kontrak sementara boleh dipakai untuk pengembangan, tetapi bukan bukti integrasi lulus. Koordinator memeriksa setiap hasil lane sebelum integrasi; konflik kontrak/kode/dependensi harus diselesaikan. Satu fase = satu PR; maksimal satu PR aktif; merge satu per satu.
 
 ## 3. Pengujian dan penerimaan
 Jalur kritis mendapat pengujian otomatis pada setiap perubahan relevan; jalur nonkritis diuji bertahap berdasarkan risiko. Pengujian yang sesuai mencakup unit, API/kontrak, integrasi, regresi, build/kualitas, keamanan, performa/stabilitas, backup/pemulihan, Android/perangkat, dan acceptance. Tidak semua kategori berlaku untuk perubahan kecil, tetapi alasan applicability dan risiko harus dicatat. Integrasi nyata wajib diuji setelah modul terhubung; E2E sistem setelah komponen terintegrasi. Kegagalan diperbaiki dan diuji ulang dalam lingkup izin. Fase tidak selesai hanya karena kode/build tersedia. Catat hasil, toolchain/konfigurasi relevan, bukti, dan SHA.
 
-## 4. Repository dan privatisasi
-Repository tetap publik selama pengembangan; privatisasi hanya setelah Operationally Ready terbukti dan tindakan privatisasi sesuai otorisasi. Public visibility tidak pernah mengizinkan rahasia, token, data pribadi, memory/WAL/SHM, atau konfigurasi sensitif dipublikasikan. Rahasia harus dilindungi sejak awal. Jika terpapar, tangani sebagai insiden; jangan menunggu fase privatisasi. Privatisasi tidak sama dengan deployment.
+## 4. Repository dan visibilitas
+Visibilitas repository ditetapkan oleh pemilik dan dapat private selama pengembangan; status visibilitas bukan bukti Operationally Ready maupun izin deployment. Perlakukan kode dan data internal sesuai batas akses repository. Jangan pernah memasukkan rahasia, token, data pribadi, memory/WAL/SHM, atau konfigurasi sensitif ke commit, issue, log, atau artefak. Jika terpapar, tangani sebagai insiden; privatisasi tidak menggantikan penanganan insiden dan tidak sama dengan deployment.
 
 ## 5. Merge
 Merge PR setelah acceptance criteria dan pemeriksaan PR terkait lulus, tidak perlu menunggu readiness seluruh sistem. Merge satu PR pada satu waktu; verifikasi main setelah tiap merge dan periksa PR berikutnya terhadap main terbaru. Jangan merge jika hard gate gagal/tidak diketahui, blocker kritis terbuka, atau scope/check/review belum diverifikasi. Merge tidak mengizinkan deployment, produksi, perubahan secret/security, tindakan destruktif, atau resource ENCEP.
@@ -109,7 +109,7 @@ Public docs/standards/engineering references may be accessed automatically for r
 Each lane submits output/docs/test evidence. Integration coordinator checks API contracts, dependencies, code quality, security, architecture, docs, cross-lane impact before integration. Critical work also gets second specialist cross-check. Failing results return for repair; status recorded centrally.
 
 ## 35. Approval and status
-These rules are approved by the owner for documentation application. This does not authorize implementation work, self-modification, deployment, production, security-critical operations, destructive actions, paid services, ENCEP resource changes, or merge of unrelated work. Such actions retain their individual approval gates. Implementation status is reported truthfully; repository change/PR evidence is recorded.
+Aturan ini disetujui pemilik sebagai tata kelola proyek dan menjadi rujukan izin operasional. Persetujuan aturan/dokumentasi tidak otomatis mengotorisasi implementasi kode, self-modification DW, deployment, produksi, operasi security-critical, tindakan destruktif, layanan berbayar, perubahan resource ENCEP, atau merge PR; tindakan tersebut tetap memerlukan approval sesuai scope masing-masing. Status implementasi harus dilaporkan jujur; perubahan repository dan bukti PR/SHA dicatat.
 
 ## 36. Urutan kerja operasional saat ini — GitHub/Codespaces terlebih dahulu
 Prioritas eksekusi yang berlaku sampai pemilik mengubahnya:
