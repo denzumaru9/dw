@@ -284,6 +284,10 @@ Java_id_dw_terminal_LlamaCppNative_nativeGenerate(
         ++position;
     }
     llama_sampler_free(sampler);
+    if (g_cancelled.load()) {
+        throw_state(env, "Inferensi lokal dibatalkan.");
+        return nullptr;
+    }
     const std::u16string utf16 = utf8_to_utf16(output);
     return env->NewString(
         reinterpret_cast<const jchar *>(utf16.data()),
