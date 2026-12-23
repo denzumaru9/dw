@@ -693,3 +693,12 @@
 - Conservative integration defaults: CPU-only, context 512, two threads, 12,000-byte prompt limit, and maximum 128 generated tokens. Native allocations are outside the Java heap limit; device memory/performance remain unverified.
 - No GGUF model was selected, downloaded, bundled, or loaded. The engine accepts only an explicitly provided non-empty GGUF file inside app-private `files/models`; model picker/import UI is not part of this change.
 - Added CI toolchain setup so Android tests and debug APK build compile the pinned native library. Actual target-device inference, model fit, offline behavior, and UI streaming remain unverified.
+
+
+## Phase 1 implementation continuation (2026-12-23; final validation pending)
+- Added an owner-initiated Android GGUF import path using the Storage Access Framework document picker. The app copies into private `files/models`, caps import at 450 MiB, preserves a 64 MiB free-space reserve, writes to a temporary file with fsync before rename, avoids overwriting existing model names, and does not request broad storage permission or use a network source.
+- Added a pre-load compatibility guard for Android API 26+, arm64-v8a, Android low-memory state, and a conservative working-set estimate (2.5× model file size + 256 MiB free RAM). This is explicitly a heuristic, not proof of compatibility.
+- Added an explicit local model panel and manual load/unload controls. The local panel is available before Gateway login; loading is never automatic.
+- Added a separate local multi-turn chat path with a bounded UTF-8 prompt budget, up to two prior turns, a 64-token output request, and cancellation. The model has no tools or network access. Local chat history is currently in-memory and not persisted.
+- Added focused JVM regression cases for importer naming/collision/size/storage bounds, load preflight, and multi-turn context. These tests have not yet been run; no APK build or CI was triggered during implementation, in accordance with the phase-first workflow.
+- Remaining Phase 1 blockers: select/authorize an actual GGUF model and verify it on the owner device; finish any remaining implementation scope; only then run the consolidated phase validation (Android tests, APK build, and CI). Android/Gateway/runner stream transport remains deferred to final integration as directed by the owner.
