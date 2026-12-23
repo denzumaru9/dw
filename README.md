@@ -116,6 +116,34 @@ DW has a canonical, versioned identity and operating charter distinct from ENCEP
 
 See [Standalone Architecture](docs/LOCAL_CODING_ARCHITECTURE.md), [DW Roadmap](ROADMAP.txt), and [WORK_LOG.md](WORK_LOG.md). The roadmap intentionally remains empty pending owner acceptance of a new plan.
 
+## Local model runtime and coding
+
+GitHub-hosted Actions runners do not share the Codespaces loopback network and do not install or download model weights. They validate the engine; they do not claim to perform AI coding. Actual generation must run from the Codespaces terminal (or another owner-controlled machine) where the local model server is already running.
+
+Configure the OpenAI-compatible local endpoint and two distinct locally installed models:
+
+```bash
+export DW_LOCAL_MODEL_URL=http://127.0.0.1:11434/v1/chat/completions
+export DW_LOCAL_MODEL=<installed-coder-model>
+export DW_REVIEW_LOCAL_MODEL=<different-installed-reviewer-model>
+python -m dw_engine.workflow preflight --root .
+```
+
+The preflight JSON includes a safe `inference` summary. It never prints the endpoint or sends a model request; `configured: true` confirms configuration only, not that the server or model is healthy. The independent reviewer must be a separately configured model; coder fallback is intentionally rejected.
+
+For an owner-approved DW self-edit within the three pre-approved engineering files:
+
+```bash
+export DW_SELF_MODIFICATION_APPROVAL=OWNER_APPROVED
+export DW_SELF_MODIFICATION_PATHS=dw_engine/execution.py,dw_engine/workflow.py,gemini_runner.py
+python -m dw_engine.workflow generate --root . --task "Describe one bounded engineering change"
+```
+
+For an already-existing, clean external Git checkout, use `python -m dw_engine.workflow run --root /absolute/path/to/project --task "..."`. DW produces a reviewed patch artifact and does not apply, commit, push, merge, or deploy it.
+
+If local inference is not configured or unavailable, generation stops rather than switching to a paid/cloud provider or returning a mock result. GitHub Actions validates repository changes; run generation locally beside the model.
+
+
 ## External target runner
 
 Run DW against an already-existing, clean external Git checkout:
