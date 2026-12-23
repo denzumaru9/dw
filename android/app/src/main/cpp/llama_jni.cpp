@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <chrono>
 #include <atomic>
 #include <cstdint>
 #include <mutex>
@@ -251,7 +252,10 @@ Java_id_dw_terminal_LlamaCppNative_nativeGenerate(
     std::string output;
     output.reserve(static_cast<size_t>(max_tokens) * 8);
     llama_pos position = token_count;
-    for (int32_t i = 0; i < max_tokens && !g_cancelled.load(); ++i) {
+    constexpr auto generation_timeout = std::chrono::seconds(120);
+    const auto generation_deadline = std::chrono::steady_clock::now() + generation_timeout;
+    for (int32_t i = 0; i < max_tokens && !g_cancelled.load() &&
+         std::chrono::steady_clock::now() < generation_deadline; ++i) {
         const llama_token next = llama_sampler_sample(sampler, g_context, -1);
         if (llama_vocab_is_eog(vocab, next)) break;
 
@@ -288,6 +292,10 @@ Java_id_dw_terminal_LlamaCppNative_nativeGenerate(
     llama_sampler_free(sampler);
     if (g_cancelled.load()) {
         throw_state(env, "Inferensi lokal dibatalkan.");
+        return nullptr;
+    }
+    if (std::chrono::steady_clock::now() >= generation_deadline) {
+        throw_state(env, "Inferensi lokal melewati batas waktu 120 detik.");
         return nullptr;
     }
     const std::u16string utf16 = utf8_to_utf16(output);
