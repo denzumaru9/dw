@@ -45,6 +45,7 @@ class UnifiedBrain:
         """Bind trusted deterministic Runtime adapters; never bind model or patch writers."""
         bindings = {
             ("repository_intelligence", "discover_repository"): lambda: self.runtime.discover(),
+            ("repository_intelligence", "search_code"): lambda query, path_prefix=None, limit=50: self.runtime.search_code(query, path_prefix=path_prefix, limit=limit),
             ("task_planning", "order_tasks"): lambda tasks, completed=None: tuple(self.runtime.plan(list(tasks), completed)),
             ("quality_assurance", "assess_changes"): lambda changed_paths: self.runtime.quality(list(changed_paths)),
             ("recovery_policy", "classify_failure"): lambda failure_kind, attempts, risk, validation_failed=False: self.runtime.recover(
@@ -86,7 +87,7 @@ class UnifiedBrain:
     def _default_registry() -> CapabilityRegistry:
         registry = CapabilityRegistry()
         capabilities = (
-            CapabilityDescriptor("repository_intelligence", "awareness", ("discover_repository",)),
+            CapabilityDescriptor("repository_intelligence", "awareness", ("discover_repository", "search_code")),
             CapabilityDescriptor("task_planning", "strategy", ("order_tasks",)),
             CapabilityDescriptor("quality_assurance", "assurance", ("assess_changes",)),
             CapabilityDescriptor("recovery_policy", "continuity", ("classify_failure",)),
