@@ -70,6 +70,19 @@ class LocalProviderTests(unittest.TestCase):
                 )
         opener.assert_not_called()
 
+    def test_generate_json_enables_json_mode_and_returns_object(self):
+        with patch("llm_provider.generate_text", return_value=('{"ok":true}', "local", "coder-a")) as infer:
+            result = provider.generate_json("prompt", env=self.env())
+        self.assertEqual(result, ({"ok": True}, "local", "coder-a"))
+        self.assertTrue(infer.call_args.kwargs["json_mode"])
+
+    def test_generate_json_rejects_invalid_or_non_object_output(self):
+        for output in ("not json", "[]", '"text"', "null"):
+            with self.subTest(output=output):
+                with patch("llm_provider.generate_text", return_value=(output, "local", "coder-a")):
+                    with self.assertRaises(provider.ProviderError):
+                        provider.generate_json("prompt", env=self.env())
+
     def test_cloud_provider_is_rejected(self):
         with self.assertRaises(provider.ProviderError):
             provider.model_for("gemini",{})

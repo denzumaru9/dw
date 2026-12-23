@@ -5,12 +5,14 @@ This module has no tools, shell access, repository write access, or hosted fallb
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from typing import Callable
 
 from llm_provider import (
     InferenceCancelled,
     ProviderError,
+    generate_json,
     generate_text,
     generate_text_stream,
 )
@@ -81,10 +83,12 @@ class ConversationEngine:
         config: ConversationConfig | None = None,
         infer: Callable = generate_text,
         stream_infer: Callable = generate_text_stream,
+        structured_infer: Callable = generate_json,
     ):
         self.config = config or ConversationConfig()
         self._infer = infer
         self._stream_infer = stream_infer
+        self._structured_infer = structured_infer
 
     def _history(self, mailbox, current_text: str) -> list[dict[str, str]]:
         messages: list[dict[str, str]] = []
@@ -185,6 +189,20 @@ class ConversationEngine:
         if not isinstance(answer, str) or not answer.strip():
             raise ConversationUnavailable("Runtime penalaran lokal menghasilkan balasan kosong.")
         return answer.strip()[: self.config.max_output_chars]
+
+    def reply_structured(self, mailbox, user_text: str, *, knowledge: list[dict] | None = None) -> dict:
+        """Return a validated JSON object using the local model's structured-output mode."""
+        _text, prompt = self._build_prompt(mailbox, user_text, knowledge)
+        try:
+            payload, _provider, _model = self._structured_infer(prompt)
+        except ProviderError as exc:
+            raise ConversationUnavailable(
+                "Runtime penalaran lokal gagal menghasilkan keluaran terstruktur; "
+                "tidak ada layanan AI berbayar atau fallback eksternal."
+            ) from exc
+        if not isinstance(payload, dict):
+            raise ConversationUnavailable("Keluaran terstruktur DW harus berupa objek JSON.")
+        return payload
 
     def stream_reply(
         self,
