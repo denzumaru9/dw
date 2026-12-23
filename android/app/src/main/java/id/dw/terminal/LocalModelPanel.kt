@@ -52,6 +52,7 @@ internal fun LocalModelPanel(context: Context) {
     var showChat by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Model lokal belum dimuat. Tidak ada model yang diunduh otomatis.") }
     val session = remember { LocalConversationSession() }
+    val chatMessages = remember { mutableStateListOf<LocalChatMessage>() }
 
     DisposableEffect(engine) {
         onDispose { engine?.close() }
@@ -175,6 +176,7 @@ internal fun LocalModelPanel(context: Context) {
         LocalConversationDialog(
             engine = engine!!,
             session = session,
+            messages = chatMessages,
             onDismiss = { showChat = false }
         )
     }
@@ -184,10 +186,10 @@ internal fun LocalModelPanel(context: Context) {
 private fun LocalConversationDialog(
     engine: LocalInferenceEngine,
     session: LocalConversationSession,
+    messages: MutableList<LocalChatMessage>,
     onDismiss: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    val messages = remember { mutableStateListOf<LocalChatMessage>() }
     var draft by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Riwayat percakapan ini hanya disimpan sementara selama sesi dialog.") }
