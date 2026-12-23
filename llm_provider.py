@@ -268,6 +268,8 @@ def _openai_stream_request(provider, prompt, model, env, json_mode=False, *,
         while True:
             if cancel_event is not None and cancel_event.is_set():
                 raise InferenceCancelled("Local inference was cancelled.")
+            if time.monotonic() >= deadline:
+                raise ProviderError("local", "inference stream timed out", retryable=True) from None
             try:
                 line = response.readline(65537)
             except SocketTimeout:
@@ -328,8 +330,14 @@ def _openai_stream_request(provider, prompt, model, env, json_mode=False, *,
         ) from None
     finally:
         if response is not None:
-            response.close()
-        connection.close()
+            try:
+                response.close()
+            except OSError:
+                pass
+        try:
+            connection.close()
+        except OSError:
+            pass
 
 
 def generate_text_stream(prompt, *, json_mode=False, review=False, env=None,
