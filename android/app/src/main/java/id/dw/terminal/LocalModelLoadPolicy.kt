@@ -21,6 +21,12 @@ internal object LocalModelLoadPolicy {
         }
         val modelBytes = modelFile.length()
         require(modelBytes > 0L) { "File model kosong." }
+        val maximumEstimableModelBytes =
+            (Long.MAX_VALUE - MINIMUM_FREE_MEMORY_BYTES) /
+                MODEL_MEMORY_MULTIPLIER_NUMERATOR * MODEL_MEMORY_MULTIPLIER_DENOMINATOR
+        require(modelBytes <= maximumEstimableModelBytes) {
+            "Ukuran model terlalu besar untuk dihitung dengan aman."
+        }
         val estimatedWorkingSet = modelBytes * MODEL_MEMORY_MULTIPLIER_NUMERATOR /
             MODEL_MEMORY_MULTIPLIER_DENOMINATOR + MINIMUM_FREE_MEMORY_BYTES
         require(device.availableMemoryBytes >= estimatedWorkingSet) {
