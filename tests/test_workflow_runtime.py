@@ -1,6 +1,6 @@
 import tempfile,unittest,subprocess
 from pathlib import Path
-from dw_engine.workflow import preflight,dispatch,_authorize_generation_target,_working_tree_changes,_baseline_untracked
+from dw_engine.workflow import preflight,dispatch,_authorize_generation_target,_working_tree_changes,_baseline_untracked,_worker_environment
 
 class RecordingPolicy:
     repository_id = 'denzumaru9/dw'
@@ -62,6 +62,20 @@ class WorkflowRuntimeTests(unittest.TestCase):
             self.assertEqual(changed,["tracked.py"])
             self.assertEqual(new_files,["unexpected.txt"])
             self.assertEqual(owner_file.read_text(encoding="utf-8"),"owner data\n")
+
+    def test_worker_environment_passes_owner_gate_but_not_github_credentials(self):
+        import os
+        from unittest.mock import patch
+        values={
+            "DW_SELF_MODIFICATION_APPROVAL":"OWNER_APPROVED",
+            "DW_SELF_MODIFICATION_PATHS":"dw_engine/execution.py,dw_engine/workflow.py,gemini_runner.py",
+            "GITHUB_TOKEN":"must-not-be-forwarded",
+        }
+        with patch.dict(os.environ,values,clear=True):
+            env=_worker_environment()
+        self.assertEqual(env["DW_SELF_MODIFICATION_APPROVAL"],"OWNER_APPROVED")
+        self.assertEqual(env["DW_SELF_MODIFICATION_PATHS"],values["DW_SELF_MODIFICATION_PATHS"])
+        self.assertNotIn("GITHUB_TOKEN",env)
 
     def test_dispatch_records_intentionally_empty_roadmap(self):
         with tempfile.TemporaryDirectory() as d:
