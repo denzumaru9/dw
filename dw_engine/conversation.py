@@ -39,19 +39,30 @@ class ConversationEngine:
         self._infer = infer
 
     def _history(self, mailbox, current_text: str) -> list[dict[str, str]]:
-        rows = mailbox.list_history(after=0, limit=100)
         messages: list[dict[str, str]] = []
-        for row in rows:
-            direction = row.get("direction")
-            text = row.get("text")
-            if direction not in {"owner_to_dw", "dw_to_owner"} or not isinstance(text, str):
-                continue
-            if direction == "owner_to_dw" and row.get("status") == "pending" and text == current_text:
-                continue
-            messages.append({
-                "role": "user" if direction == "owner_to_dw" else "assistant",
-                "content": text.strip()[: self.config.max_output_chars],
-            })
+        cursor = 0
+        # Read a bounded 500-message window in cursor pages. A single first
+        # page would make long-running conversations forget their newest turns.
+        for _ in range(5):
+            rows = mailbox.list_history(after=cursor, limit=100)
+            if not rows:
+                break
+            for row in rows:
+                direction = row.get("direction")
+                text = row.get("text")
+                if direction not in {"owner_to_dw", "dw_to_owner"} or not isinstance(text, str):
+                    continue
+                if direction == "owner_to_dw" and row.get("status") == "pending" and text == current_text:
+                    continue
+                messages.append({
+                    "role": "user" if direction == "owner_to_dw" else "assistant",
+                    "content": text.strip()[: self.config.max_output_chars],
+                })
+                row_id = row.get("id")
+                if isinstance(row_id, int) and not isinstance(row_id, bool):
+                    cursor = max(cursor, row_id)
+            if len(rows) < 100:
+                break
         return messages[-self.config.max_history_messages :]
 
     def reply(self, mailbox, user_text: str, *, knowledge: list[dict] | None = None) -> str:
