@@ -2,6 +2,7 @@ package id.dw.terminal
 
 import java.io.File
 import java.nio.file.Files
+import java.io.RandomAccessFile
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -42,9 +43,8 @@ class LocalModelLoadPolicyTest {
     fun rejectsLowMemoryAndInsufficientHeadroom() {
         val root = Files.createTempDirectory("dw-load-policy-memory").toFile()
         try {
-            val model = File(root, "model.gguf").apply {
-                writeBytes(ByteArray(400 * 1024 * 1024))
-            }
+            val model = File(root, "model.gguf")
+            RandomAccessFile(model, "rw").use { it.setLength(400L * 1024L * 1024L) }
             assertThrows(IllegalArgumentException::class.java) {
                 LocalModelLoadPolicy.validate(model, device(lowMemory = true))
             }
