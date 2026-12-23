@@ -55,6 +55,13 @@ Acceptance: pesan diproses tepat satu kali, reply tersimpan dan tampil di APK,
 dengan korelasi ID; kegagalan dapat ditindaklanjuti.
 Risiko: perubahan produksi/DO/D1; perlu izin khusus.
 Status awal: IN PROGRESS — login berhasil, balasan belum terbukti.
+Implementasi tambahan pada PR fase 0: responder lokal memulihkan balasan yang
+sudah tersimpan sebelum memproses ulang pesan sumber, sehingga crash setelah
+persist reply tidak memicu inference/balasan duplikat. Jalur lokal dan hosted
+memberikan diagnostik kegagalan yang aman dan actionable (hanya tipe exception
+serta langkah berikutnya; tanpa membocorkan exception text, isi pesan, path,
+atau response body). Belum diuji; root cause no-reply dan round-trip Android
+tetap belum terbukti.
 
 FASE 1 — INTELLIGENCE DAN CORE CONVERSATION
 -------------------------------------------

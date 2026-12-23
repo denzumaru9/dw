@@ -552,3 +552,13 @@
 - Keep at most one active phase PR and do not combine multiple roadmap phases in one PR.
 - PR creation/review readiness and the general P/P command are not merge authorization. Merge only the specific PR the owner explicitly orders.
 - This governance-only change is isolated on branch `docs/phase-by-phase-pr-policy`; no phase implementation, tests, builds, CI, deployment, production writes, secret changes, or merge were performed.
+
+
+## 2026-12-23 — Fase 0 PR: terminal reliability and actionable diagnostics
+
+- Isolated only Fase 0 changes from the former integrated implementation branch; no Fase 1–9 implementation is included.
+- Local responder checks for an already-persisted reply keyed by the owner message ID before processing a pending message. This recovers the crash window between reply persistence and source-message acknowledgement without generating a duplicate response.
+- Local responder and hosted runner now return safe, actionable failure messages containing only the exception type and next step. Exception text, owner message contents, paths, and provider/server response bodies are not exposed.
+- Fase 0 remains IN PROGRESS: these changes do not prove the unresolved no-reply root cause or Android end-to-end round-trip.
+- Regression tests/build/CI/device acceptance remain NOT RUN per owner validation gate. No production writes, D1/DO changes, deployment, secret mutation, paid service, or ENCEP changes.
+- This branch contains only `dw_engine/terminal.py`, `dw_engine/terminal_runner.py`, `ROADMAP.txt`, and `WORK_LOG.md` for Fase 0.
