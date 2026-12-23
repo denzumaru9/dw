@@ -54,8 +54,10 @@ host where it runs and does not prove Android-side model availability. See
 
 ## Consequences
 
-This establishes a real inference integration seam but does not claim that a
-model is installed, running, performant, or available in production. Streaming
+A read-only Android device-capability report exposes non-identifying ABI, API,
+memory, app-storage, and CPU facts locally. It is generated on demand and is not
+uploaded or persisted. This establishes a real inference integration seam but
+does not claim that a model is installed, running, performant, or available in production. Streaming
 and cancellation are implemented at the Python provider/conversation layer only;
 Android/Gateway/runner transport and user-interface cancellation remain unintegrated.
 Multimodal inputs, tool execution, and end-to-end Android acceptance remain
