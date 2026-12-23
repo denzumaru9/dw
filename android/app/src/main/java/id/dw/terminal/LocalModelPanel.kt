@@ -252,7 +252,7 @@ private fun LocalConversationDialog(
                         onClick = {
                             val current = draft
                             draft = ""
-                            messages.add(LocalChatMessage(true, current))
+                            appendLocalOwnerMessage(messages, current)
                             busy = true
                             status = "DW sedang memproses secara lokal…"
                             scope.launch {
@@ -317,7 +317,13 @@ private fun LocalConversationDialog(
     )
 }
 
-private fun scanLocalModels(directory: File): List<File> {
+private fun appendLocalOwnerMessage(messages: MutableList<LocalChatMessage>, text: String) {
+    // Keep the visible transcript bounded even if the owner chats for a long session.
+    while (messages.size > 14) messages.removeAt(0)
+    messages.add(LocalChatMessage(true, text))
+}
+
+private fun scanLocalModels(directory: File) {
     if (!directory.exists() && !directory.mkdirs()) return emptyList()
     return directory.listFiles()
         .orEmpty()
