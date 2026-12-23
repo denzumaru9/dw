@@ -18,7 +18,7 @@ sequenceDiagram
     G-->>A: 202 Accepted + message ID
     G->>H: Cursor-only message_available notification
     H-->>A: WebSocket cursor hint
-    G->>R: Best-effort workflow_dispatch
+    H->>R: Best-effort workflow_dispatch
     R->>G: POST /v1/terminal/runner/claim (signed)
     G->>D: Atomically claim pending message
     G-->>R: Claimed message
@@ -30,7 +30,7 @@ sequenceDiagram
     G->>D: Persist reply and mark source processed
     G->>H: Cursor-only reply_available notification
     H-->>A: WebSocket cursor hint
-    A->>G: GET /v1/terminal/history?after=<cursor>&limit=50
+    A->>G: GET /v1/terminal/history?after=N&limit=50
     G-->>A: Authenticated reply
 ```
 
