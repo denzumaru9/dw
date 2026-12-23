@@ -15,13 +15,13 @@ class LocalModelImporterTest {
         val root = Files.createTempDirectory("dw-model-import").toFile()
         try {
             val result = LocalModelImporter.importModel(
-                ByteArrayInputStream(byteArrayOf(1, 2, 3)),
+                ByteArrayInputStream(byteArrayOf(0x47, 0x47, 0x55, 0x46, 1, 2, 3)),
                 "owner model.GGUF",
                 root,
                 availableBytes = 1024L
             )
             assertEquals("owner_model.GGUF", result.name)
-            assertEquals(byteArrayOf(1, 2, 3).toList(), result.readBytes().toList())
+            assertEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46, 1, 2, 3).toList(), result.readBytes().toList())
             assertEquals(root.canonicalFile, result.parentFile)
         } finally {
             root.deleteRecursively()
@@ -34,7 +34,7 @@ class LocalModelImporterTest {
         try {
             File(root, "model.gguf").writeBytes(byteArrayOf(9))
             val imported = LocalModelImporter.importModel(
-                ByteArrayInputStream(byteArrayOf(1, 2)),
+                ByteArrayInputStream(byteArrayOf(0x47, 0x47, 0x55, 0x46, 1, 2)),
                 "model.gguf",
                 root,
                 availableBytes = 1024L
@@ -70,7 +70,7 @@ class LocalModelImporterTest {
             }
             assertThrows(IllegalArgumentException::class.java) {
                 LocalModelImporter.importModel(
-                    ByteArrayInputStream(ByteArray(5)),
+                    ByteArrayInputStream(byteArrayOf(0x47, 0x47, 0x55, 0x46, 1)),
                     "large.gguf",
                     root,
                     maxBytes = 4L,
