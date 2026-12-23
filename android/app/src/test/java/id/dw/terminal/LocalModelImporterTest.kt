@@ -38,6 +38,7 @@ class LocalModelImporterTest {
                 ByteArrayInputStream(byteArrayOf(0x47, 0x47, 0x55, 0x46, 1, 2)),
                 "model.gguf",
                 root,
+                reserveBytes = 0L,
                 availableBytes = 1024L
             )
             assertEquals("model-1.gguf", imported.name)
