@@ -49,6 +49,27 @@ class LocalProviderTests(unittest.TestCase):
     def test_timeout_is_bounded(self):
         self.assertEqual(provider.provider_timeout_seconds("local",{"DW_LOCAL_TIMEOUT_SECONDS":"900"}),300)
 
+    def test_output_token_limit_is_bounded(self):
+        self.assertEqual(provider.max_output_tokens({}), 12000)
+        self.assertEqual(provider.max_output_tokens({"DW_MAX_OUTPUT_TOKENS":"-10"}), 1)
+        self.assertEqual(provider.max_output_tokens({"DW_MAX_OUTPUT_TOKENS":"2048"}), 2048)
+        self.assertEqual(provider.max_output_tokens({"DW_MAX_OUTPUT_TOKENS":"99999"}), 32000)
+
+    def test_invalid_output_token_configuration_raises_provider_error(self):
+        for value in ("invalid", "", None, True, 2.5):
+            with self.subTest(value=value):
+                with self.assertRaises(provider.ProviderError):
+                    provider.max_output_tokens({"DW_MAX_OUTPUT_TOKENS": value})
+
+    def test_invalid_output_token_configuration_fails_before_network_request(self):
+        with patch("llm_provider.build_opener") as opener:
+            with self.assertRaises(provider.ProviderError):
+                provider._openai_request(
+                    "local", "prompt", "coder",
+                    self.env(DW_MAX_OUTPUT_TOKENS="invalid"), False
+                )
+        opener.assert_not_called()
+
     def test_cloud_provider_is_rejected(self):
         with self.assertRaises(provider.ProviderError):
             provider.model_for("gemini",{})
