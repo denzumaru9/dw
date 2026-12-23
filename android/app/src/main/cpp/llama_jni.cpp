@@ -13,6 +13,7 @@
 namespace {
 std::mutex g_mutex;
 std::atomic<bool> g_cancelled{false};
+// Derived from grammars/json.gbnf at the pinned llama.cpp source commit.
 constexpr const char * JSON_OBJECT_GRAMMAR = R"GBNF(
 root   ::= object
 value  ::= object | array | string | number | ("true" | "false" | "null") ws
