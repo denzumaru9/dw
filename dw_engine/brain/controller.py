@@ -45,6 +45,7 @@ class UnifiedBrain:
         """Bind trusted deterministic Runtime adapters; never bind model or patch writers."""
         bindings = {
             ("repository_intelligence", "discover_repository"): lambda: self.runtime.discover(),
+            ("operations_readiness", "get_local_health"): lambda: self.runtime.health_report(),
             ("media_processing", "validate_media_input"): lambda item: self.runtime.validate_media(item),
             ("media_processing", "process_local_media_bytes"): lambda item, content: self.runtime.process_media(item, content),
             ("knowledge_memory", "remember_knowledge"): lambda content, category, provenance, owner_consented=False, tags=(), retention_days=90: self.runtime.remember(
@@ -111,6 +112,7 @@ class UnifiedBrain:
             CapabilityDescriptor("repository_intelligence", "awareness", ("discover_repository", "search_code")),
             CapabilityDescriptor("task_lifecycle", "execution_governance", ("register_task", "start_task", "complete_task", "fail_task", "retry_task", "cancel_task", "get_task")),
             CapabilityDescriptor("media_processing", "multimodal", ("validate_media_input", "process_local_media_bytes")),
+            CapabilityDescriptor("operations_readiness", "operations", ("get_local_health",)),
             CapabilityDescriptor("knowledge_memory", "continuity", (
                 "remember_knowledge", "recall_knowledge", "recall_relevant_knowledge",
                 "forget_knowledge", "prune_knowledge",
