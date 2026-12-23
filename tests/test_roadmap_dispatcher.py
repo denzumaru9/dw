@@ -229,7 +229,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual("task_assigned", result["status"])
         self.assertEqual(0, result["phase"])
         self.assertEqual("phase-00-task-01", result["task_id"])
-        self.assertIn("Fase 0", result["task"])
+        self.assertIn("roadmap phase 0", result["task"].lower())
 
 
 if __name__ == "__main__":
