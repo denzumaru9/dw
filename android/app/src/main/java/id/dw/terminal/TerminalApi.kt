@@ -101,12 +101,23 @@ internal class TerminalApi(baseUrl: String, private val token: String) {
             val response = request("GET", "/v1/terminal/history?after=$cursor&limit=50")
             val items = response.getJSONArray("messages")
             val page = (0 until items.length()).map { parseMessage(items.getJSONObject(it)) }
-            if (page.isEmpty()) return messages
-            messages += page
-            val nextCursor = response.optLong("next_cursor", page.last().id)
-            require(nextCursor >= cursor && nextCursor == page.last().id) {
+            require(response.has("next_cursor")) {
+                "DW Terminal omitted the history cursor."
+            }
+            val nextCursor = response.getLong("next_cursor")
+            if (page.isEmpty()) {
+                require(nextCursor == cursor) {
+                    "DW Terminal returned an invalid empty-page cursor."
+                }
+                return messages
+            }
+            require(page.all { it.id > cursor } && page.zipWithNext().all { (a, b) -> b.id > a.id }) {
+                "DW Terminal returned unordered history messages."
+            }
+            require(nextCursor > cursor && nextCursor == page.last().id) {
                 "DW Terminal returned an invalid history cursor."
             }
+            messages += page
             cursor = nextCursor
             if (page.size < 50) return messages
         }
