@@ -18,6 +18,9 @@ class MemoryStub:
         self.events.append({"seq": len(self.events) + 1, "kind": kind, "payload": payload})
         return "event-hash"
 
+    def verify(self):
+        return len(self.events)
+
     def events_page(self, *, after_seq=0, limit=1000):
         return [item for item in self.events if item["seq"] > after_seq][:limit]
 
@@ -75,3 +78,11 @@ class EvolutionEvidenceTests(unittest.TestCase):
                 independent_review_ref=None, risk_review_ref=None, cost_review_ref=None,
                 owner_approval_ref=None,
             )
+
+    def test_corrupt_journal_blocks_evidence_readiness(self):
+        class BrokenMemory(MemoryStub):
+            def verify(self):
+                raise ValueError("broken")
+        report = evaluate_release_gate(BrokenMemory(), expected_commit_sha="a" * 40)
+        self.assertEqual("journal_integrity_failed", report["status"])
+        self.assertIsNone(report["score"])
