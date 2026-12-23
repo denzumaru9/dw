@@ -298,9 +298,14 @@ class TerminalResponder:
         command = text.strip().lower()
         if command in {"/help", "help"}:
             return (
-                "DW Terminal siap. Perintah aman: /status, /memory verify, /remember kategori | sumber | isi, /recall kata kunci, /forget ID, /brain cycle, /help. "
+                "DW Terminal siap. Perintah aman: /status, /health, /memory verify, /remember kategori | sumber | isi, /recall kata kunci, /forget ID, /brain cycle, /help. "
                 "Pesan bebas diterima sebagai komunikasi; pesan tersebut tidak mengeksekusi shell atau mengubah repository."
             )
+        if command in {"/health", "health"}:
+            try:
+                return json.dumps(self.runtime.health_report(), ensure_ascii=False)
+            except Exception as exc:
+                return json.dumps({"overall_status": "degraded", "reason": type(exc).__name__}, ensure_ascii=False)
         if command in {"/status", "status"}:
             brain = self.runtime.brain
             return json.dumps({
