@@ -119,22 +119,37 @@ def main() -> int:
     mailbox = TerminalMailbox(temp / "dw-terminal-mailbox.sqlite3")
     responder = TerminalResponder(mailbox, runtime)
     # Rehydrate a bounded authenticated history window for multi-turn context.
-    history = _request(base, installation, token, "GET", "/v1/terminal/history?after=0&limit=50")
-    history_messages = history.get("messages", [])
-    if not isinstance(history_messages, list) or len(history_messages) > 50:
-        raise SystemExit("Invalid conversation history response.")
-    for prior in history_messages:
-        if not isinstance(prior, dict):
-            continue
-        direction = prior.get("direction")
-        client_id = prior.get("client_message_id")
-        prior_text = prior.get("text")
-        if not isinstance(client_id, str) or not isinstance(prior_text, str):
-            continue
-        if direction == "owner_to_dw":
-            mailbox.send_from_owner(client_id, prior_text)
-        elif direction == "dw_to_owner":
-            mailbox.send_from_dw(client_id, prior_text)
+    history_cursor = 0
+    history_count = 0
+    # Rehydrate a bounded latest-window-sized history in ascending cursor pages.
+    for _ in range(10):
+        history = _request(
+            base, installation, token, "GET",
+            f"/v1/terminal/history?after={history_cursor}&limit=50",
+        )
+        history_messages = history.get("messages", [])
+        if not isinstance(history_messages, list) or len(history_messages) > 50:
+            raise SystemExit("Invalid conversation history response.")
+        if not history_messages:
+            break
+        for prior in history_messages:
+            if not isinstance(prior, dict):
+                continue
+            direction = prior.get("direction")
+            client_id = prior.get("client_message_id")
+            prior_text = prior.get("text")
+            message_id = prior.get("id")
+            if not isinstance(client_id, str) or not isinstance(prior_text, str):
+                continue
+            if direction == "owner_to_dw":
+                mailbox.send_from_owner(client_id, prior_text)
+            elif direction == "dw_to_owner":
+                mailbox.send_from_dw(client_id, prior_text)
+            if isinstance(message_id, int) and not isinstance(message_id, bool):
+                history_cursor = max(history_cursor, message_id)
+        history_count += len(history_messages)
+        if len(history_messages) < 50 or history_count >= 500:
+            break
     for item in messages:
         if not isinstance(item, dict) or not isinstance(item.get("id"), int): continue
         message = item.get("text")
