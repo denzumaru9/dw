@@ -275,7 +275,7 @@ private fun LocalConversationDialog(
                         onClick = {
                             val current = draft
                             draft = ""
-                            messages.add(LocalChatMessage(true, current))
+                            appendLocalOwnerMessage(messages, current)
                             busy = true
                             status = "DW sedang menyusun objek JSON lokal…"
                             scope.launch {
@@ -323,7 +323,7 @@ private fun appendLocalOwnerMessage(messages: MutableList<LocalChatMessage>, tex
     messages.add(LocalChatMessage(true, text))
 }
 
-private fun scanLocalModels(directory: File) {
+private fun scanLocalModels(directory: File): List<File> {
     if (!directory.exists() && !directory.mkdirs()) return emptyList()
     return directory.listFiles()
         .orEmpty()
