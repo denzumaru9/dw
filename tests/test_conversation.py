@@ -105,6 +105,22 @@ class ConversationContextBudgetTests(unittest.TestCase):
         self.assertIn("DW: ", history_text)
         self.assertIn("R" * 100, history_text)
 
+    def test_tight_history_budget_preserves_speaker_label(self):
+        rows = [
+            {"id": 1, "direction": "dw_to_owner", "text": "old", "status": "delivered"},
+            {"id": 2, "direction": "dw_to_owner", "text": "latest " + "y" * 500, "status": "delivered"},
+        ]
+        engine, captured = self.capture_engine(ConversationConfig(max_context_chars=1000))
+        current = "C" * 994
+
+        engine.reply(FakeMailbox(rows), current)
+
+        _knowledge, history, current_section = self.dynamic_sections(captured["prompt"])
+        self.assertEqual(current_section, current)
+        self.assertTrue(history.startswith("DW: "))
+        self.assertLessEqual(len(history) + len(current_section), 1000)
+
+
 
 class ConversationHistoryPaginationTests(unittest.TestCase):
     def test_history_reads_multiple_cursor_pages_and_keeps_newest_messages(self):
