@@ -10,8 +10,10 @@
 3. Prove roadmap reading, phase/objective selection, dependency handling, task lifecycle, and evidence reporting.
 4. Evaluate real model inference and output quality in the available zero-cost GitHub/Codespaces environment. Record model/provider identity, environment, test prompts/tasks, actual outputs, reasoning/coding quality, consistency, errors, latency/resources, and limitations. Mock/canned responses are not model-quality evidence.
 5. Verify Memory Service and engineering pipeline integration.
-6. Complete roadmap phases against their individual acceptance gates.
+6. Complete roadmap phases in dependency order against individual acceptance gates. Independent lanes may run in parallel only within the currently authorized scope; integrate and verify each lane before phase acceptance. Keep one phase PR active at a time.
 7. Perform Android/device tests only once in the consolidated final integration/acceptance campaign. No interim APK installation or GGUF import is requested during the GitHub-first stage.
+
+`PROJECT_RULES.md` is the governance authority for permissions and safe operating boundaries; `ROADMAP.txt` defines phase scope/order/gates; `roadmap_execution.json` and `roadmap_evidence.json` remain the runtime authorization/evidence state. Documentation describing planned or historical phase status does not activate a phase. Current runtime metadata remains `reset_empty` / no active phase until explicitly and validly initialized.
 
 ### Runner status caution
 The owner instructed that DW Terminal Runner remain disabled/not run for now. A read-only GitHub API check on 2026-12-23 returned workflow state `active`, while its YAML still contains a five-minute schedule. This means the workflow is registered/enabled; it does **not** prove a job is currently running. It conflicts with the owner's stated disabled state and must be reconciled without dispatching or enabling the workflow. Do not assume scheduled mailbox processing is available.
