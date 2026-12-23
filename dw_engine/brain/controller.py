@@ -121,6 +121,8 @@ class UnifiedBrain:
         self.objectives.add_many(pending)
         self.runtime.memory.append("unified_brain_objectives_registered",
                                    {"objectives": [item.id for item in pending]})
+        # Persist objective registration so a restart does not silently discard it.
+        self.checkpoint()
 
     def observe(self) -> dict:
         """Collect repository, dependency graph, capability and memory facts."""
@@ -213,6 +215,7 @@ class UnifiedBrain:
             raise PermissionError(reason)
         record = self.objectives.activate(objective_id)
         self.runtime.memory.append("unified_brain_objective_activated", {"objective_id": objective_id})
+        self.checkpoint()
         self.status = BrainStatus.READY
 
     def plan_objective_tasks(self, objective_id: str, tasks: Iterable[Task],
@@ -239,6 +242,7 @@ class UnifiedBrain:
         self.runtime.memory.append("unified_brain_objective_accepted", {
             "objective_id": objective_id, "evidence": [item.__dict__ for item in record.evidence],
         })
+        self.checkpoint()
         self.status = BrainStatus.READY
 
     def invoke(self, capability: str, operation: str, **kwargs) -> CapabilityResult:
