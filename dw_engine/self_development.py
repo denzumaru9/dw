@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path, PurePosixPath
 
 EXPECTED_REPOSITORY = "denzumaru9/dw"
-EXPECTED_BRANCH = "feat/controlled-self-development-mode"
+EXPECTED_BRANCH = "feat/controlled-self-development-mode-ci"
 _BLOCKED_FILES = frozenset({
     "dw_engine/identity.py", "dw_engine/execution.py", "dw_engine/patches.py",
     "dw_engine/paths.py", "dw_engine/contracts.py", "dw_engine/autonomy.py",
