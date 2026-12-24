@@ -826,10 +826,18 @@ def main():
     for generation_round in range(1, 6):
         generation_attempts = generation_round
         try:
+            retry_diagnosis = diagnose_validation_failure(last_error) if generation_round > 1 else {}
             attempt_prompt = (
                 prompt
                 + "\n\nGENERATION ROUND " + str(generation_round) + "/5\n"
                 + retry_strategies[generation_round] + "\n"
+                + (
+                    "VALIDATOR FAILURE CLASS: " + retry_diagnosis.get("code", "UNKNOWN") + "\n"
+                    + "VALIDATOR EVIDENCE: " + retry_diagnosis.get("evidence", "") + "\n"
+                    + "REQUIRED ROOT-CAUSE REPAIR: " + retry_diagnosis.get("repair", "") + "\n"
+                    + "Apply this repair directive to the exact current source below. Do not repeat the rejected path, snippet, or output format.\n"
+                    if generation_round > 1 else ""
+                )
                 + ("PREVIOUS VALIDATOR REJECTION: " + last_error + "\n" if generation_round > 1 else "")
                 + ("PREVIOUS RAW RESPONSE (untrusted output; format reference only):\n" + safe_response_preview(previous_raw, 2000) + "\n" if generation_round == 5 and previous_raw else "")
                 + "Return ONLY valid JSON. Keep the patch to one production file and at most one focused test file."
