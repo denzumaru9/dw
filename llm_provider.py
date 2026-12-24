@@ -35,12 +35,12 @@ def configured_providers(env=None, review=False, exclude_provider=None):
     """Return the one permitted backend, or none when it is unavailable/excluded."""
     env = os.environ if env is None else env
     endpoint = str(env.get("DW_LOCAL_MODEL_URL", "")).strip()
-    if not endpoint or str(exclude_provider or "").strip().lower() == "local":
+    coder = str(env.get("DW_LOCAL_MODEL", "")).strip()
+    if not endpoint or not coder or str(exclude_provider or "").strip().lower() == "local":
         return []
     if review:
-        coder=str(env.get("DW_LOCAL_MODEL", "")).strip()
-        reviewer=str(env.get("DW_REVIEW_LOCAL_MODEL", "")).strip()
-        if not coder or not reviewer or coder.casefold()==reviewer.casefold():
+        reviewer = str(env.get("DW_REVIEW_LOCAL_MODEL", "")).strip()
+        if not reviewer or reviewer.casefold() == coder.casefold():
             return []
     return ["local"]
 
@@ -57,9 +57,9 @@ def model_for(provider="local", env=None, review=False):
         if not coder or model.casefold()==coder.casefold():
             raise ProviderError("local", "reviewer model must be explicitly configured and distinct from the coder model")
         return model
-    model=str(env.get("DW_LOCAL_MODEL") or "local-coder").strip()
+    model=str(env.get("DW_LOCAL_MODEL", "")).strip()
     if not model:
-        raise ProviderError("local", "local model name is empty")
+        raise ProviderError("local", "an explicit local coder model is required; no model-name fallback is configured")
     return model
 
 
