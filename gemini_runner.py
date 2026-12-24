@@ -149,7 +149,7 @@ def select_relevant_source(name, body, task, max_chars):
                     score = 8 * len(terms & name_words) + len(overlap)
                     if score:
                         class_header = lines[node.lineno - 1]
-                    method_context = class_header + "\\n" + segment
+                    method_context = class_header + "\n" + segment
                     candidates.append((score, node.lineno, child.end_lineno or child.lineno, method_context))
 
     if not candidates:
