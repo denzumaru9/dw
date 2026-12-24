@@ -201,6 +201,79 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
             "validation":assessment.get("validation",{}),"reviewed_paths":assessment["reviewed_paths"],
             "pipeline":"unified","repair_attempts":generation_round}
 
+def run_lifecycle(root:Path,memory_path:Path|None=None,*,github_output:str="")->dict:
+    """Execute one dispatched roadmap task and persist verified terminal evidence."""
+    import hashlib, os, re
+    root=root.resolve(strict=True)
+    dispatched=dispatch(root,memory_path,github_output)
+    if dispatched.get("status") not in {"task_assigned","phase_acceptance_audit"}:
+        return {"status":dispatched.get("status","no_task"),"dispatch":dispatched}
+    task_text=dispatched.get("task","")
+    marker="[DW_TASK_ID="
+    task_id=dispatched.get("task_id")
+    if not task_id and marker in task_text:
+        task_id=task_text.split(marker,1)[1].split("]",1)[0]
+    if not isinstance(task_id,str) or not task_text.strip():
+        raise RuntimeError("Dispatch returned a task without a task ID and payload.")
+    runtime=_runtime(root,memory_path)
+    ledger=runtime.task_ledger
+    existing=ledger.get(task_id)
+    if existing and existing["status"] in {"running","completed","blocked","needs_input","cancelled"}:
+        return {"status":existing["status"],"task_id":task_id,"ledger":existing,"duplicate":True}
+    risk="normal"
+    assigned=next((line.split(":",1)[1].strip().lower() for line in task_text.splitlines() if line.lower().startswith("assigned work item:")),task_text.lower())
+    if any(word in assigned for word in ("credential", "secret store", "private key", "privilege escalation", "cryptography")):
+        risk="critical"
+    elif any(word in assigned for word in ("authentication", "authorization", "security policy", "permission model", "identity boundary", "session management", "rbac")):
+        risk="high"
+    key="roadmap-"+hashlib.sha256((task_id+"\n"+task_text).encode("utf-8")).hexdigest()[:48]
+    ledger.register(task_id,key,risk=risk,max_attempts=2)
+    started=ledger.start(task_id)
+    if started["status"]!="running":
+        runtime.memory.append("task_lifecycle_terminal",{"task_id":task_id,"status":started["status"],"stage":"authorization"})
+        return {"status":started["status"],"task_id":task_id,"ledger":started}
+    try:
+        generated=generate(root,memory_path,task=task_text,run_id=task_id)
+        changed=generated.get("changed_paths")
+        digest=generated.get("diff_sha256")
+        reviewed=generated.get("reviewed_paths")
+        if (generated.get("status")!="generated" or not isinstance(changed,list) or not changed
+                or not isinstance(digest,str) or not re.fullmatch("[0-9a-f]{64}",digest)
+                or not isinstance(reviewed,list) or set(reviewed)!=set(changed)
+                or generated.get("validation",{}).get("passed") is not True
+                or generated.get("quality",{}).get("passed") is not True):
+            raise RuntimeError("Lifecycle evidence verifier rejected incomplete validation/review evidence.")
+        evidence={"schema":1,"task_id":task_id,"phase":dispatched.get("phase"),
+            "task_sha256":hashlib.sha256(task_text.encode("utf-8")).hexdigest(),
+            "diff_sha256":digest,"changed_paths":sorted(set(changed)),
+            "reviewed_paths":sorted(set(reviewed)),"validation_passed":True,"quality_passed":True}
+        payload=json.dumps(evidence,sort_keys=True,separators=(",",":")).encode("utf-8")
+        evidence_hash=hashlib.sha256(payload).hexdigest()
+        folder=runtime.config.memory_path.parent/"evidence"
+        folder.mkdir(parents=True,exist_ok=True,mode=0o700)
+        if folder.is_symlink(): raise RuntimeError("Evidence directory cannot be a symbolic link.")
+        os.chmod(folder,0o700)
+        artifact=folder/(task_id+".json")
+        if artifact.is_symlink(): raise RuntimeError("Evidence artifact cannot be a symbolic link.")
+        if artifact.exists():
+            if artifact.read_bytes()!=payload: raise RuntimeError("Evidence artifact is immutable and differs from this run.")
+        else:
+            fd=os.open(artifact,os.O_WRONLY|os.O_CREAT|os.O_EXCL|getattr(os,"O_NOFOLLOW",0),0o600)
+            with os.fdopen(fd,"wb") as stream:
+                stream.write(payload);stream.flush();os.fsync(stream.fileno())
+        if hashlib.sha256(artifact.read_bytes()).hexdigest()!=evidence_hash:
+            raise RuntimeError("Persisted evidence failed digest verification.")
+        ref="sha256:"+evidence_hash
+        completed=ledger.complete(task_id,ref)
+        runtime.memory.append("task_lifecycle_terminal",{"task_id":task_id,"status":completed["status"],"evidence_ref":ref})
+        return {"status":completed["status"],"task_id":task_id,"evidence_ref":ref,"ledger":completed,"generated":generated}
+    except Exception as exc:
+        failed=ledger.fail(task_id,type(exc).__name__.lower()[:64] or "execution_failed")
+        runtime.recover(failure_kind="runtime_exception",attempts=failed["attempts"],risk=risk,validation_failed=True)
+        runtime.memory.append("task_lifecycle_terminal",{"task_id":task_id,"status":failed["status"],"error_kind":type(exc).__name__})
+        return {"status":failed["status"],"task_id":task_id,"error_kind":type(exc).__name__,"ledger":failed}
+
+
 def repair(root:Path,memory_path:Path,feedback_file:Path)->dict:
     """Retry through the same validation/quality/reviewer pipeline using captured evidence."""
     root=root.resolve(strict=True)
@@ -284,7 +357,7 @@ def review(root:Path,memory_path:Path|None=None,*,task:str="",run_id:str|None=No
 
 def main(argv=None):
     parser=argparse.ArgumentParser(prog="dw-workflow")
-    parser.add_argument("command",choices=["preflight","dispatch","generate","repair","review","run"])
+    parser.add_argument("command",choices=["preflight","dispatch","lifecycle","generate","repair","review","run"])
     parser.add_argument("--root",type=Path,default=Path.cwd())
     parser.add_argument("--memory",type=Path,default=None)
     parser.add_argument("--task",default="")
@@ -293,6 +366,7 @@ def main(argv=None):
     args=parser.parse_args(argv)
     if args.command=="preflight": result=preflight(args.root,args.memory)
     elif args.command=="dispatch": result=dispatch(args.root,args.memory,args.github_output)
+    elif args.command=="lifecycle": result=run_lifecycle(args.root,args.memory,args.github_output)
     elif args.command=="generate": result=generate(args.root,args.memory,task=args.task or None)
     elif args.command=="repair": result=repair(args.root,args.memory,args.feedback_file)
     elif args.command=="run":
