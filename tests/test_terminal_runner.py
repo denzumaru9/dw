@@ -144,11 +144,11 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
 
         def fake_request(base, installation, token, method, path, payload=None):
             if path == "/v1/terminal/runner/claim":
-                return {"messages": [{"id": 551, "text": "current"}]}
+                return {"messages": [{"id": 600, "text": "current"}]}
             if path.startswith("/v1/terminal/history?before="):
                 history_paths.append(path)
                 cursor = int(path.split("before=", 1)[1].split("&", 1)[0])
-                upper = 550 if cursor == 9_007_199_254_740_991 else cursor - 1
+                upper = 599 if cursor == 9_007_199_254_740_991 else cursor - 1
                 lower = upper - 49
                 return {
                     "messages": [
@@ -183,7 +183,7 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
         self.assertEqual(500, mailbox.return_value.send_from_owner.call_count)
         replayed = mailbox.return_value.send_from_owner.call_args_list
         self.assertEqual("owner-100", replayed[0].args[0])
-        self.assertEqual("owner-550", replayed[-1].args[0])
+        self.assertEqual("owner-599", replayed[-1].args[0])
 
     def test_runner_rejects_non_advancing_history_cursor_before_reply(self):
         from tempfile import TemporaryDirectory
