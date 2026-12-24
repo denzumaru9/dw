@@ -13,6 +13,7 @@ on:
       - "tests/test_verified_learning.py"
       - "dw_engine/memory.py"
       - "dw_engine/pipeline.py"
+      - "dw_engine/workflow.py"
       - "dw_engine/memory_sync_contracts.py"
       - "dw_engine/verified_learning_sync.py"
       - "tests/test_verified_learning_sync.py"
