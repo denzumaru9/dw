@@ -434,9 +434,9 @@ def validate_generated_source(changes, task, root=ROOT):
         if not isinstance(name, str) or not isinstance(content, str):
             continue
         suffix = PurePosixPath(name).suffix.lower()
-        supported = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".cpp", ".cc", ".cxx",
+        supported = {".py", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".cpp", ".cc", ".cxx",
                      ".hpp", ".hh", ".hxx", ".h", ".html", ".htm", ".css", ".scss",
-                     ".json", ".xml", ".xhtml", ".go", ".rs", ".java", ".kt"}
+                     ".json", ".xml", ".xhtml", ".svg", ".go", ".rs", ".java", ".kt"}
         if suffix in supported:
             with tempfile.TemporaryDirectory(prefix="dw-source-validation-") as temporary:
                 candidate = Path(temporary) / ("candidate" + suffix)
