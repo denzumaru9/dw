@@ -9,6 +9,8 @@ import argparse
 import ast
 import json
 import shutil
+import tempfile
+import xml.etree.ElementTree as ET
 import subprocess
 from dataclasses import asdict, dataclass
 from html.parser import HTMLParser
@@ -132,9 +134,38 @@ def validate_source(path: Path, *, root: Path | None = None, timeout: int = 20) 
         if suffix == ".json":
             json.loads(source)
             return ValidationResult(str(path), "json", "PASS", "json-parser")
+        if suffix in {".xml", ".xhtml"}:
+            ET.fromstring(source)
+            return ValidationResult(str(path), "xml", "PASS", "xml-parser")
+        if suffix == ".go":
+            gofmt = shutil.which("gofmt")
+            if not gofmt:
+                return ValidationResult(str(path), "go", "UNAVAILABLE", "gofmt", "Go formatter is not installed")
+            proc = subprocess.run([gofmt, "-d", str(resolved)], cwd=root, capture_output=True, text=True, timeout=timeout, check=False)
+            return ValidationResult(str(path), "go", "PASS" if proc.returncode == 0 else "FAIL", "gofmt-parse", (proc.stderr or proc.stdout)[-2000:])
+        if suffix == ".rs":
+            rustfmt = shutil.which("rustfmt")
+            if not rustfmt:
+                return ValidationResult(str(path), "rust", "UNAVAILABLE", "rustfmt", "Rust formatter is not installed")
+            proc = subprocess.run([rustfmt, "--emit", "stdout", str(resolved)], cwd=root, capture_output=True, text=True, timeout=timeout, check=False)
+            return ValidationResult(str(path), "rust", "PASS" if proc.returncode == 0 else "FAIL", "rustfmt-parse", (proc.stderr or proc.stdout)[-2000:])
+        if suffix == ".java":
+            javac = shutil.which("javac")
+            if not javac:
+                return ValidationResult(str(path), "java", "UNAVAILABLE", "javac", "Java compiler is not installed")
+            with tempfile.TemporaryDirectory(prefix="dw-javac-") as output:
+                proc = subprocess.run([javac, "-proc:none", "-d", output, str(resolved)], cwd=root, capture_output=True, text=True, timeout=timeout, check=False)
+            return ValidationResult(str(path), "java", "PASS" if proc.returncode == 0 else "FAIL", "javac", (proc.stderr or proc.stdout)[-2000:])
+        if suffix == ".kt":
+            kotlinc = shutil.which("kotlinc")
+            if not kotlinc:
+                return ValidationResult(str(path), "kotlin", "UNAVAILABLE", "kotlinc", "Kotlin compiler is not installed")
+            with tempfile.TemporaryDirectory(prefix="dw-kotlinc-") as output:
+                proc = subprocess.run([kotlinc, str(resolved), "-d", str(Path(output) / "out.jar")], cwd=root, capture_output=True, text=True, timeout=timeout, check=False)
+            return ValidationResult(str(path), "kotlin", "PASS" if proc.returncode == 0 else "FAIL", "kotlinc", (proc.stderr or proc.stdout)[-2000:])
         return ValidationResult(str(path), "unknown", "UNSUPPORTED", "none", "no deterministic validator registered")
     except (SyntaxError, json.JSONDecodeError, subprocess.TimeoutExpired) as exc:
-        return ValidationResult(str(path), {".py":"python",".ts":"typescript",".tsx":"typescript",".js":"javascript",".mjs":"javascript",".cjs":"javascript",".cpp":"cpp",".cc":"cpp",".cxx":"cpp",".html":"html",".htm":"html",".css":"css",".json":"json"}.get(suffix,"unknown"), "FAIL", "syntax-validator", str(exc)[:2000])
+        return ValidationResult(str(path), {".py":"python",".ts":"typescript",".tsx":"typescript",".js":"javascript",".mjs":"javascript",".cjs":"javascript",".cpp":"cpp",".cc":"cpp",".cxx":"cpp",".html":"html",".htm":"html",".css":"css",".json":"json",".xml":"xml",".xhtml":"xml",".go":"go",".rs":"rust",".java":"java",".kt":"kotlin"}.get(suffix,"unknown"), "FAIL", "syntax-validator", str(exc)[:2000])
 
 def validate_paths(root: Path, paths: list[str]) -> list[dict]:
     root = Path(root).resolve(strict=True)
