@@ -62,7 +62,7 @@ def analyze_python_architecture(root: Path, *, layers: Mapping[str, str] | None 
             if isinstance(node, ast.Import): candidates.extend(alias.name for alias in node.names)
             elif isinstance(node, ast.ImportFrom):
                 base = _resolve_from(module_name, node.level, node.module, path.name == "__init__.py"); candidates.append(base)
-                candidates.extend(base + "." + alias.name for alias in node.names if node.module)
+                candidates.extend(base + "." + alias.name for alias in node.names)
             for candidate in candidates:
                 target = _internal_target(candidate, modules)
                 if target and target != module_name: graph[module_name].add(target)
