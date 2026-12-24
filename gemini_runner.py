@@ -52,7 +52,7 @@ def task_target_blocker(task, tracked):
 def select_primary_targets(hinted_targets, ranked_targets, limit=4):
     """Select implementation files first; tests and docs are context, never primary targets."""
     def is_implementation(path):
-        normalized = str(path).replace("\\\\", "/")
+        normalized = str(path)
         return not normalized.startswith(("tests/", "docs/"))
 
     ordered = list(dict.fromkeys(
