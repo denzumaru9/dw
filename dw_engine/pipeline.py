@@ -135,11 +135,19 @@ class EngineeringPipeline:
                 quality=run_quality_gate(self.repository,list(paths))
                 repair_history.append({"attempt":repair_attempt,"changed_paths":repaired_paths,
                     "validation_passed":validation["passed"],"quality_passed":quality["passed"]})
+                repair_fingerprint=__import__("hashlib").sha256(
+                    __import__("json").dumps(
+                        [{"path":patch.path,"content":patch.content} for patch in repair_patches],
+                        sort_keys=True,ensure_ascii=False,separators=(",",":")
+                    ).encode("utf-8")
+                ).hexdigest()
                 self.memory.append("pipeline_repair_result",{
                     "task_id":task.id,"attempt":repair_attempt,"changed_paths":repaired_paths,
+                    "failure_fingerprint":fingerprint,"repair_fingerprint":repair_fingerprint,
                     "validation_passed":validation["passed"],"quality_passed":quality["passed"],
                     "failed_checks":[item.get("name") for item in validation.get("checks",[]) if not item.get("passed")],
                     "quality_rules":[item.get("rule") for item in quality.get("findings",[])],
+                    "repair_strategy":"bounded_model_repair",
                 })
             except Exception as exc:
                 self.memory.append("pipeline_repair_failed",{
