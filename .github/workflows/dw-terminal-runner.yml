@@ -1,8 +1,8 @@
 name: DW Terminal Runner
 
+# Owner policy: keep the hosted mailbox runner disabled. This workflow remains
+# manually discoverable for audit, but its job is intentionally gated off.
 on:
-  schedule:
-    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -14,7 +14,9 @@ concurrency:
 
 jobs:
   process-mailbox:
-    if: github.repository == 'denzumaru9/dw'
+    # Do not process owner messages until the owner explicitly authorizes
+    # enabling this runner and its hosted credentials/runtime have been verified.
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
