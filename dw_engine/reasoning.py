@@ -75,10 +75,10 @@ def retry_repair_guidance(feedback: str, *, limit: int = 2400) -> str:
     repair = str(diagnosis.get("repair", "")).strip()
     max_chars = max(500, min(int(limit), 4000))
     header = (
-        "VALIDATOR FAILURE CLASS: " + str(diagnosis.get("code", "UNKNOWN")) + "\\n"
+        "VALIDATOR FAILURE CLASS: " + str(diagnosis.get("code", "UNKNOWN")) + "\n"
         + "VALIDATOR EVIDENCE: "
     )
-    suffix = "\\nREQUIRED ROOT-CAUSE REPAIR: " + repair + "\\n"
+    suffix = "\nREQUIRED ROOT-CAUSE REPAIR: " + repair + "\n"
     available = max(0, max_chars - len(header) - len(suffix))
     return header + evidence[:available] + suffix
 
