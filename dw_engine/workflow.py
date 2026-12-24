@@ -218,13 +218,13 @@ def run_lifecycle(root:Path,memory_path:Path|None=None,*,github_output:str="")->
     runtime=_runtime(root,memory_path)
     ledger=runtime.task_ledger
     existing=ledger.get(task_id)
-    if existing and existing["status"] in {"running","completed","blocked","needs_input","cancelled"}:
+    if existing and existing["status"] in {"running","completed","blocked","needs_input","failed","cancelled"}:
         return {"status":existing["status"],"task_id":task_id,"ledger":existing,"duplicate":True}
     risk="normal"
     assigned=next((line.split(":",1)[1].strip().lower() for line in task_text.splitlines() if line.lower().startswith("assigned work item:")),task_text.lower())
     if any(word in assigned for word in ("credential", "secret store", "private key", "privilege escalation", "cryptography")):
         risk="critical"
-    elif any(word in assigned for word in ("authentication", "authorization", "security policy", "permission model", "identity boundary", "session management", "rbac")):
+    elif any(word in assigned for word in ("auth", "security", "permission", "identity", "session", "rbac", "policy", "deployment", "payment", "billing")):
         risk="high"
     key="roadmap-"+hashlib.sha256((task_id+"\n"+task_text).encode("utf-8")).hexdigest()[:48]
     ledger.register(task_id,key,risk=risk,max_attempts=2)
@@ -265,8 +265,14 @@ def run_lifecycle(root:Path,memory_path:Path|None=None,*,github_output:str="")->
             raise RuntimeError("Persisted evidence failed digest verification.")
         ref="sha256:"+evidence_hash
         completed=ledger.complete(task_id,ref)
-        runtime.memory.append("task_lifecycle_terminal",{"task_id":task_id,"status":completed["status"],"evidence_ref":ref})
-        return {"status":completed["status"],"task_id":task_id,"evidence_ref":ref,"ledger":completed,"generated":generated}
+        journal_warning=None
+        try:
+            runtime.memory.append("task_lifecycle_terminal",{"task_id":task_id,"status":completed["status"],"evidence_ref":ref})
+        except Exception as journal_error:
+            journal_warning=type(journal_error).__name__
+        result={"status":completed["status"],"task_id":task_id,"evidence_ref":ref,"ledger":completed,"generated":generated}
+        if journal_warning: result["journal_warning"]=journal_warning
+        return result
     except Exception as exc:
         failed=ledger.fail(task_id,type(exc).__name__.lower()[:64] or "execution_failed")
         runtime.recover(failure_kind="runtime_exception",attempts=failed["attempts"],risk=risk,validation_failed=True)
