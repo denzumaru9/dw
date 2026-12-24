@@ -299,10 +299,18 @@ function route(url: URL, method: string): "upload" | "download" | "state" | "hea
     if (method !== "GET") throw new ApiError(405, "method_not_allowed");
     if (encoder.encode(url.search).byteLength > MAX_QUERY_BYTES) throw new ApiError(400, "query_too_large");
     const keys = Array.from(url.searchParams.keys());
-    if (keys.length !== 2 || new Set(keys).size !== 2 || !keys.includes("after") || !keys.includes("limit")) throw new ApiError(400, "invalid_query");
-    const after = url.searchParams.get("after") || "";
+    const hasAfter = url.searchParams.has("after");
+    const hasBefore = url.searchParams.has("before");
+    if (keys.length !== 2 || new Set(keys).size !== 2 || hasAfter === hasBefore || !keys.includes("limit")) {
+      throw new ApiError(400, "invalid_query");
+    }
+    const cursor = url.searchParams.get(hasBefore ? "before" : "after") || "";
     const limit = url.searchParams.get("limit") || "";
-    if (!/^\d{1,19}$/.test(after) || !/^\d{1,3}$/.test(limit) || !Number.isSafeInteger(Number(after)) || Number(after) < 0 || Number(limit) < 1 || Number(limit) > 50) throw new ApiError(400, "invalid_query");
+    const validCursor = /^\d{1,16}$/.test(cursor) && Number.isSafeInteger(Number(cursor))
+      && (hasBefore ? Number(cursor) > 0 : Number(cursor) >= 0);
+    if (!validCursor || !/^\d{1,3}$/.test(limit) || Number(limit) < 1 || Number(limit) > 50) {
+      throw new ApiError(400, "invalid_query");
+    }
     return "terminal_history";
   }
   if (url.pathname === "/v1/terminal/runner/claim") {
@@ -661,19 +669,29 @@ async function terminalSend(body: Uint8Array, identity: Identity, env: Env, requ
   return response({ message: { id: row.id, direction: row.direction, client_message_id: row.client_message_id, text, created_at: row.created_at, status: row.status } }, 202, requestId);
 }
 async function terminalHistory(url: URL, identity: Identity, env: Env, requestId: string): Promise<Response> {
-  const after = Number(url.searchParams.get("after"));
+  const beforeMode = url.searchParams.has("before");
+  const cursor = Number(url.searchParams.get(beforeMode ? "before" : "after"));
   const limit = Number(url.searchParams.get("limit"));
-  const result = await env.DB.prepare(
-    "SELECT id,owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND id>? ORDER BY id ASC LIMIT ?"
-  ).bind(identity.ownerId, after, limit).all<TerminalMessageRow>();
+  const result = beforeMode
+    ? await env.DB.prepare(
+      "SELECT id,owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND id<? ORDER BY id DESC LIMIT ?"
+    ).bind(identity.ownerId, cursor, limit).all<TerminalMessageRow>()
+    : await env.DB.prepare(
+      "SELECT id,owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND id>? ORDER BY id ASC LIMIT ?"
+    ).bind(identity.ownerId, cursor, limit).all<TerminalMessageRow>();
+  const rows = result.results || [];
+  if (beforeMode) rows.reverse();
   const keyring = await resolveKeyring(env);
-  const messages = await Promise.all((result.results || []).map(async (row) => {
+  const messages = await Promise.all(rows.map(async (row) => {
     const aad = terminalAad(identity.ownerId, row.installation_id, row.direction, row.client_message_id);
     const decrypted = await decryptPayload(row.body_ciphertext, row.body_nonce, row.encryption_key_id, aad, row.body_digest, keyring);
     if (typeof decrypted.text !== "string") throw new ApiError(503, "terminal_message_integrity_failure");
     return { id: row.id, direction: row.direction, client_message_id: row.client_message_id, text: decrypted.text, created_at: row.created_at, status: row.status };
   }));
-  return response({ messages, next_cursor: messages.length ? messages[messages.length - 1].id : after }, 200, requestId);
+  const nextCursor = messages.length
+    ? (beforeMode ? messages[0].id : messages[messages.length - 1].id)
+    : cursor;
+  return response({ messages, next_cursor: nextCursor }, 200, requestId);
 }
 async function terminalClaim(body: Uint8Array, identity: Identity, env: Env, requestId: string): Promise<Response> {
   const data = await parseTerminalBody(body);

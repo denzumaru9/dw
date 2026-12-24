@@ -113,6 +113,32 @@ describe("D1 memory Worker route boundary", () => {
     expect(await response.json()).toEqual({ error: "invalid_query" });
   });
 
+  it("accepts reverse history pagination but rejects ambiguous or invalid cursors", async () => {
+    const authenticatedBoundaryEnv = {
+      RATE_LIMITER: { limit: async () => ({ success: true }) },
+    } as unknown as Env;
+    const validBefore = await handleMemoryRequest(
+      new Request("https://dw.example/v1/terminal/history?before=9007199254740991&limit=50"),
+      authenticatedBoundaryEnv,
+    );
+    expect(validBefore.status).toBe(401);
+    expect(await validBefore.json()).toEqual({ error: "gateway_auth_invalid" });
+
+    const bothCursors = await handleMemoryRequest(
+      new Request("https://dw.example/v1/terminal/history?after=0&before=100&limit=50"),
+      env,
+    );
+    expect(bothCursors.status).toBe(400);
+    expect(await bothCursors.json()).toEqual({ error: "invalid_query" });
+
+    const invalidBefore = await handleMemoryRequest(
+      new Request("https://dw.example/v1/terminal/history?before=-1&limit=50"),
+      env,
+    );
+    expect(invalidBefore.status).toBe(400);
+    expect(await invalidBefore.json()).toEqual({ error: "invalid_query" });
+  });
+
   it("does not expose runner claim routes through GET", async () => {
     const response = await handleMemoryRequest(
       new Request("https://dw.example/v1/terminal/runner/claim"),
