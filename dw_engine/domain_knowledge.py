@@ -44,8 +44,6 @@ _DOMAIN_KNOWLEDGE = {
 - Instrument correlation/trace IDs, queue age, throughput, retries, dead letters, task duration, and failure classes. Do not put secrets or personal data in message payloads or logs.
 - Test crash/restart at each state transition, duplicate delivery, out-of-order events, timeout, partial failure, poison messages, and recovery. Local unit tests do not prove distributed behavior.""",
     },
-}
-
     "algorithm_design": {
         "triggers": (
             "algorithm", "algorithms", "algorithmic", "algoritma", "big-o",
@@ -143,6 +141,7 @@ _DOMAIN_KNOWLEDGE = {
 - Debug from the earliest incorrect state: reproduce, minimize the failing input, inspect state transitions, form a falsifiable hypothesis, change one cause, and add a regression test.
 - Keep model-generated code untrusted until syntax, static checks, tests, and any required runtime/security checks pass. A timeout, skipped test, missing compiler, or unavailable model is not a pass.""",
     },
+}
 
 
 def retrieve_domain_knowledge(task: str, *, max_chars: int = 3500) -> str:
