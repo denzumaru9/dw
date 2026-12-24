@@ -10,6 +10,9 @@ on:
       - "gemini_runner.py"
       - "tests/test_multilanguage_support.py"
       - "tests/test_knowledge_retrieval.py"
+      - "tests/test_verified_learning.py"
+      - "dw_engine/memory.py"
+      - "dw_engine/pipeline.py"
       - ".github/workflows/dw-multilanguage-acceptance.yml"
 
 permissions:
