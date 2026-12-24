@@ -184,10 +184,10 @@ class ConversationEngine:
         except ProviderError as exc:
             raise ConversationUnavailable(
                 "Cloudflare Workers AI tidak tersedia melalui gateway DW. "
-                "Tidak ada provider lain atau model lokal sebagai fallback."
+                "Tidak ada layanan AI berbayar atau provider/model lokal lain sebagai fallback."
             ) from exc
         if not isinstance(answer, str) or not answer.strip():
-            raise ConversationUnavailable("Runtime penalaran lokal menghasilkan balasan kosong.")
+            raise ConversationUnavailable("Cloudflare Workers AI menghasilkan balasan kosong.")
         return answer.strip()[: self.config.max_output_chars]
 
     def reply_structured(self, mailbox, user_text: str, *, knowledge: list[dict] | None = None) -> dict:
