@@ -100,6 +100,10 @@ The answer is bound to the exact request ID. On the next DW generation run, a ma
 
 DW classifies validator evidence into concrete failure families (output contract, patch/source mismatch, scope, locality, source contracts, tests, runtime, timeout, environment, and authorization). The engineering protocol then directs repair at the failed invariant rather than repeating prompts or changing unrelated code. Mechanical metadata issues are normalized deterministically, and generation uses five distinct recovery strategies with exact-source re-anchoring. If the task remains blocked after those strategies, DW asks a task-specific question requesting the missing expected behavior and a verifiable example; it does not treat exhausted retries alone as proof that owner input is needed.
 
+## Current engineering status
+
+See [DW Engineering Status](docs/DW_ENGINEERING_STATUS.md) for the evidence-led implementation snapshot, verified Qwen 1.5B model-hosting result, benchmark cancellation, known limitations, and next steps. The document deliberately distinguishes infrastructure readiness from successful model-generated code.
+
 ## Coding and Algorithm Capability Assessment
 
 The restored six-tier **model-driven** algorithm assessment is `tests/test_dw_algorithm_levels.py`, documented in [Six-Tier Algorithm Capability Assessment](docs/SIX_LEVEL_ALGORITHM_ASSESSMENT.md). It evaluates Very Low, Low, Mid, Upper, High, and Very High using a local-only model in six isolated repositories, protected acceptance tests, a 120-second per-level generation limit, and one bounded repair attempt. It is opt-in; PR CI verifies the harness remains safely skipped without downloading model weights. A skipped assessment is NOT_RUN, never PASS.
@@ -122,7 +126,7 @@ See [Standalone Architecture](docs/LOCAL_CODING_ARCHITECTURE.md), [DW Roadmap](R
 
 ## Local model runtime and coding
 
-GitHub-hosted Actions runners do not share the Codespaces loopback network and do not install or download model weights. They validate the engine; they do not claim to perform AI coding. Actual generation must run from the Codespaces terminal (or another owner-controlled machine) where the local model server is already running.
+Normal GitHub-hosted CI does not share the Codespaces loopback network and does not imply that a Codespaces model server is available. A separate, explicitly named workflow, `.github/workflows/dw-qwen-15b-benchmark.yml`, is an exception: it downloads the verified private GGUF to its own ephemeral runner, starts a pinned local llama.cpp CPU server, and attempts real coding benchmarks there. See [DW Engineering Status](docs/DW_ENGINEERING_STATUS.md) for the latest run evidence. Other actual generation workflows still require a reachable local model server in their own execution environment.
 
 Configure the OpenAI-compatible local endpoint and two distinct locally installed models:
 
