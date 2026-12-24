@@ -175,6 +175,41 @@ class EngineeringMemory:
                 if key in payload:
                     item[key] = payload[key]
             lines.append(json.dumps(item, sort_keys=True, ensure_ascii=False, default=str))
+
+        # Hosted D1 sync stores only encrypted, allowlisted repair metadata. Once
+        # downloaded into sync_inbox it becomes searchable local learning evidence.
+        try:
+            from .memory_sync_contracts import validate_event_envelope
+            with self._connect() as db:
+                table = db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='sync_inbox'"
+                ).fetchone()
+                rows = db.execute(
+                    "SELECT envelope FROM sync_inbox ORDER BY server_sequence DESC LIMIT 100"
+                ).fetchall() if table else []
+            for (encoded,) in rows:
+                try:
+                    envelope = json.loads(encoded)
+                    validate_event_envelope(envelope)
+                except (ValueError, TypeError, KeyError):
+                    continue
+                if envelope.get("event_type") != "verified_repair_pattern":
+                    continue
+                payload = envelope.get("payload", {})
+                if payload.get("resolution_class") != "bounded_repair_passed":
+                    continue
+                lines.append(json.dumps({
+                    "kind": "hosted_verified_repair_pattern",
+                    "language": payload.get("language"),
+                    "failure_class": payload.get("failure_class"),
+                    "resolution_class": payload.get("resolution_class"),
+                    "failure_fingerprint": payload.get("failure_fingerprint"),
+                    "repair_fingerprint": payload.get("repair_fingerprint"),
+                    "verified_checks": payload.get("verified_checks"),
+                }, sort_keys=True, ensure_ascii=False))
+        except Exception:
+            # Hosted memory is optional; local engineering memory remains usable.
+            pass
         return "\n".join(lines)[-max_chars:]
 
 
