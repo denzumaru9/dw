@@ -110,7 +110,7 @@ class LocalProviderTests(unittest.TestCase):
 
     def test_explicit_online_backend_never_falls_back_to_local(self):
         self.assertEqual(provider.configured_providers({}), [])
-        env={"HF_TOKEN":"test-key", "DW_HF_MODEL":"Qwen/Qwen2.5-Coder-32B-Instruct", "DW_LOCAL_MODEL_URL":"http://127.0.0.1:11434/v1/chat/completions", "DW_LOCAL_MODEL":"local-model"}
+        env={"DW_CODING_PROVIDER":"huggingface", "HF_TOKEN":"test-key", "DW_HF_MODEL":"Qwen/Qwen2.5-Coder-32B-Instruct", "DW_LOCAL_MODEL_URL":"http://127.0.0.1:11434/v1/chat/completions", "DW_LOCAL_MODEL":"local-model"}
         self.assertEqual(provider.configured_providers(env), ["huggingface"])
         env["DW_CODING_PROVIDER"]="huggingface"
         del env["HF_TOKEN"]
