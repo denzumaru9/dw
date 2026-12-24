@@ -108,6 +108,10 @@ TASK = (
 
 
 class ConversationCodingGateTests(unittest.TestCase):
+    def test_intent_patterns_are_compiled_regular_expressions(self):
+        import re
+        self.assertIsInstance(gemini_runner.classify_task_intent.__globals__["_CODE_ACTION"], re.Pattern)
+
     def test_conversation_and_review_intents_never_authorize_generation(self):
         self.assertEqual(gemini_runner.classify_task_intent("Jelaskan cara kerja fungsi ini")["intent"], "conversation")
         self.assertEqual(gemini_runner.classify_task_intent("Review kode ini dan cari bug")["intent"], "conversation")
