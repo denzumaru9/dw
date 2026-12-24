@@ -48,8 +48,14 @@ def dw_self_modification_paths()->frozenset[str]:
     return frozenset(requested)
 
 def _dw_self_path_is_authorized(path:PurePosixPath,patterns:frozenset[str])->bool:
-    """Match a changed file against the exact owner-approved patterns."""
-    return any(path.as_posix()==pattern or path.match(pattern) for pattern in patterns)
+    """Match a changed file against owner-approved exact paths or directory scopes."""
+    candidate=path.as_posix()
+    for pattern in patterns:
+        if candidate==pattern:
+            return True
+        if pattern.endswith("/*") and candidate.startswith(pattern[:-1]):
+            return True
+    return False
 
 _DW_SELF_MANAGED_DIRS={".github",".dw","dw_engine","tests","docs"}
 _DW_SELF_MANAGED_ROOT_FILES={
