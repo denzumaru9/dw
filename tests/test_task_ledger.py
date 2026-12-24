@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from dw_engine.task_ledger import TaskLedger, TaskLedgerError
@@ -71,6 +72,49 @@ class TaskLedgerTests(unittest.TestCase):
             self.assertEqual("needs_input", denied["status"])
             self.assertEqual(0, denied["attempts"])
             self.assertIsNone(denied["approval_ref_hash"])
+
+    def test_stale_running_tasks_are_recovered_without_automatic_restart(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = self.make_ledger(Path(tmp))
+            ledger.register("task-stale", "idem-stale", max_attempts=2)
+            ledger.start("task-stale")
+            future = datetime.now(timezone.utc) + timedelta(hours=1)
+            recovered = ledger.recover_stale_running(stale_after_seconds=60, now=future)
+            self.assertEqual(1, len(recovered))
+            self.assertEqual("failed", recovered[0]["status"])
+            self.assertEqual("worker_interrupted", recovered[0]["last_error_kind"])
+            self.assertEqual(1, recovered[0]["attempts"])
+            self.assertEqual([], ledger.recover_stale_running(stale_after_seconds=60, now=future))
+            self.assertEqual("queued", ledger.retry("task-stale")["status"])
+
+    def test_stale_running_task_at_retry_limit_becomes_blocked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = self.make_ledger(Path(tmp))
+            ledger.register("task-stale-limit", "idem-stale-limit", max_attempts=1)
+            ledger.start("task-stale-limit")
+            future = datetime.now(timezone.utc) + timedelta(hours=1)
+            recovered = ledger.recover_stale_running(stale_after_seconds=60, now=future)
+            self.assertEqual("blocked", recovered[0]["status"])
+            with self.assertRaises(TaskLedgerError):
+                ledger.retry("task-stale-limit")
+
+    def test_heartbeat_only_refreshes_running_tasks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = self.make_ledger(Path(tmp))
+            ledger.register("task-heartbeat", "idem-heartbeat")
+            with self.assertRaises(TaskLedgerError):
+                ledger.heartbeat("task-heartbeat")
+            ledger.start("task-heartbeat")
+            self.assertEqual("running", ledger.heartbeat("task-heartbeat")["status"])
+
+    def test_completed_evidence_cannot_be_replaced(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = self.make_ledger(Path(tmp))
+            ledger.register("task-evidence", "idem-evidence")
+            ledger.start("task-evidence")
+            ledger.complete("task-evidence", "sha256:first")
+            with self.assertRaises(TaskLedgerError):
+                ledger.complete("task-evidence", "sha256:replacement")
 
     def test_cancel_is_idempotent_for_pending_work(self):
         with tempfile.TemporaryDirectory() as tmp:
