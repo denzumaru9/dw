@@ -61,7 +61,42 @@ def verify_owner_invocation(repository: Path, *, explicit_flag: bool) -> dict:
     if _git(root, "status", "--porcelain", "--untracked-files=all"):
         raise PermissionError("Source checkout must be clean before creating an isolated worktree.")
     return {"repository": EXPECTED_REPOSITORY, "branch": branch,
-            "base_commit": _git(root, "rev-parse", "HEAD"), "owner_flag": True}
+            "base_commit": _git(root, "rev-parse", "HEAD"), "owner_flag": True,
+            "source_root": str(root)}
+
+
+def verify_worktree_context(worktree: Path, context: dict) -> None:
+    """Bind the internal generation context to a detached worktree of the clean owner checkout."""
+    root = Path(worktree).resolve(strict=True)
+    if not isinstance(context, dict) or context.get("owner_flag") is not True:
+        raise PermissionError("Missing owner-authorized self-development context.")
+    if context.get("repository") != EXPECTED_REPOSITORY or context.get("branch") != EXPECTED_BRANCH:
+        raise PermissionError("Self-development context is not bound to the canonical repository and dedicated branch.")
+    source = Path(str(context.get("source_root", ""))).resolve(strict=True)
+    if source == root:
+        raise PermissionError("Self-development generation must use a separate disposable worktree, not the source checkout.")
+    if _git(source, "branch", "--show-current") != EXPECTED_BRANCH:
+        raise PermissionError("Owner source checkout is no longer on the authorized branch.")
+    if _git(source, "rev-parse", "HEAD") != context.get("base_commit"):
+        raise PermissionError("Owner source checkout HEAD changed after authorization.")
+    if _git(source, "status", "--porcelain", "--untracked-files=all"):
+        raise PermissionError("Owner source checkout became dirty after authorization.")
+    if _git(root, "rev-parse", "--show-toplevel") != str(root):
+        raise PermissionError("Self-development target is not a Git worktree root.")
+    if _git(root, "rev-parse", "HEAD") != context.get("base_commit"):
+        raise PermissionError("Disposable worktree does not match the authorized base commit.")
+    if _git(root, "branch", "--show-current"):
+        raise PermissionError("Self-development worktree must be detached from all branches.")
+    if _git(root, "status", "--porcelain", "--untracked-files=all"):
+        raise PermissionError("Disposable worktree must be clean before generation.")
+    source_common = Path(_git(source, "rev-parse", "--git-common-dir"))
+    worktree_common = Path(_git(root, "rev-parse", "--git-common-dir"))
+    if not source_common.is_absolute():
+        source_common = (source / source_common).resolve()
+    if not worktree_common.is_absolute():
+        worktree_common = (root / worktree_common).resolve()
+    if source_common.resolve() != worktree_common.resolve():
+        raise PermissionError("Disposable worktree is not linked to the authorized source repository.")
 
 
 def authorize_changed_paths(paths: list[str]) -> tuple[bool, str]:
