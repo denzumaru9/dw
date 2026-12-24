@@ -1,6 +1,7 @@
 """Durable idempotent task lifecycle ledger; it records state but never executes work."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 import hashlib
 import os
 import re
@@ -44,20 +45,25 @@ class TaskLedger:
             )
             db.execute("CREATE INDEX IF NOT EXISTS idx_task_status_updated ON tasks(status, updated_at)")
 
+    @contextmanager
     def _connect(self):
+        """Yield one transaction-scoped connection and always close it."""
         db = sqlite3.connect(self.path, timeout=15)
-        db.execute("PRAGMA journal_mode=WAL")
-        db.execute("PRAGMA synchronous=FULL")
         try:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("PRAGMA synchronous=FULL")
             os.chmod(self.path, 0o600)
             for suffix in ("-wal", "-shm"):
                 sidecar = Path(str(self.path) + suffix)
                 if sidecar.exists() and not sidecar.is_symlink():
                     os.chmod(sidecar, 0o600)
-        except OSError:
-            db.close()
+            yield db
+            db.commit()
+        except BaseException:
+            db.rollback()
             raise
-        return db
+        finally:
+            db.close()
 
     @staticmethod
     def _validate_id(value: str, label: str, maximum: int = 96) -> str:
