@@ -95,16 +95,6 @@ class WorkflowRuntimeTests(unittest.TestCase):
             self.assertTrue(any(event["kind"]=="workflow_task_dispatch" for event in events))
             self.assertTrue(any(event["kind"]=="dw_development_milestone" for event in events))
 
-    def _lifecycle_fixture(self, root, memory):
-        from unittest.mock import patch
-        from dw_engine.workflow import run_lifecycle
-        dispatched={"status":"task_assigned","phase":2,"task_id":"phase-02-task-01",
-            "task":"[DW_TASK_ID=phase-02-task-01] [ROADMAP_PHASE=2]\\nAssigned work item: add bounded feature"}
-        generated={"status":"generated","changed_paths":["src/feature.py"],
-            "diff_sha256":"a"*64,"reviewed_paths":["src/feature.py"],
-            "validation":{"passed":True},"quality":{"passed":True}}
-        return run_lifecycle,patch,dispatched,generated
-
     def test_lifecycle_connects_dispatch_generate_evidence_and_terminal_state(self):
         from unittest.mock import patch
         from dw_engine.workflow import run_lifecycle
@@ -126,6 +116,25 @@ class WorkflowRuntimeTests(unittest.TestCase):
             from dw_engine.runtime import Runtime,RuntimeConfig
             ledger=Runtime(RuntimeConfig(root,memory)).task_ledger
             self.assertEqual("completed",ledger.get("phase-02-task-01")["status"])
+
+    def test_lifecycle_does_not_repeat_completed_task(self):
+        from unittest.mock import patch
+        from dw_engine.workflow import run_lifecycle
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/"repo";root.mkdir()
+            state=Path(d)/"state";state.mkdir(mode=0o700)
+            memory=state/"memory.sqlite"
+            dispatched={"status":"task_assigned","phase":2,"task_id":"phase-02-task-05",
+                "task":"[DW_TASK_ID=phase-02-task-05]\\nAssigned work item: add bounded feature"}
+            generated={"status":"generated","changed_paths":["src/feature.py"],
+                "diff_sha256":"a"*64,"reviewed_paths":["src/feature.py"],
+                "validation":{"passed":True},"quality":{"passed":True}}
+            with patch("dw_engine.workflow.dispatch",return_value=dispatched), patch("dw_engine.workflow.generate",return_value=generated) as generator:
+                first=run_lifecycle(root,memory)
+                second=run_lifecycle(root,memory)
+            self.assertEqual("completed",first["status"])
+            self.assertTrue(second["duplicate"])
+            self.assertEqual(1,generator.call_count)
 
     def test_lifecycle_failure_never_records_completion(self):
         from unittest.mock import patch
