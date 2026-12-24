@@ -164,8 +164,9 @@ class HighLevelAlgorithmDesignTests(unittest.TestCase):
             )
             if result.returncode == 3 and clarification_path.is_file():
                 question = json.loads(clarification_path.read_text(encoding="utf-8"))
-                self.skipTest(
-                    "DW status=NEEDS_INPUT; question for the owner: "
+                self.fail(
+                    "DW coding acceptance blocked with NEEDS_INPUT; this is not a passing "
+                    "coding result. Question: "
                     + question.get("question", "Please clarify the blocked requirement.")
                     + " | reason: " + question.get("reason", "")
                 )
@@ -254,9 +255,11 @@ class HighLevelAlgorithmDesignTests(unittest.TestCase):
                     task=TASK,
                     output_path=clarification_path,
                 )
-                self.skipTest(
-                    "DW status=NEEDS_INPUT; question for the owner: "
+                self.fail(
+                    "DW coding acceptance failed after two repair rounds; "
+                    "NEEDS_INPUT is not an acceptance pass. "
                     + request["question"]
+                    + " | reason: " + request.get("reason", "")
                 )
             self.assertEqual(suite.returncode, 0, suite.stdout + suite.stderr)
             self.assertIn("Ran 10 tests", suite.stderr)
