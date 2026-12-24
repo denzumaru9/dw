@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import difflib, json, os, re, subprocess, sys, tempfile, time
+import ast, difflib, json, os, re, subprocess, sys, tempfile, time
 from pathlib import Path, PurePosixPath
 from engineering_memory import load_memory, record_run
 from llm_provider import generate_text, ProviderError
@@ -88,6 +88,96 @@ def fit_context_block(name, body, remaining_chars, *, required=False):
         content = content[:available - len(marker)] + marker
     block = prefix + content + suffix
     return block if len(block) <= remaining_chars else None
+
+
+def select_relevant_source(name, body, task, max_chars):
+    """Select task-matching Python symbols from long files instead of only their first lines."""
+    if len(body) <= max_chars:
+        return body
+    if not name.endswith(".py") or max_chars < 300:
+        return body[:max_chars - 14] + "\\n[truncated]" if max_chars > 14 else body[:max_chars]
+
+    def words(value):
+        value = re.sub(r"([a-z0-9])([A-Z])", r"\\1 \\2", str(value)).replace("_", " ")
+        return {part.lower() for part in re.findall(r"[A-Za-z][A-Za-z0-9]+", value)}
+
+    terms = words(task)
+    try:
+        tree = ast.parse(body)
+    except SyntaxError:
+        tree = None
+    if tree is None:
+        lines = body.splitlines()
+        scored = []
+        for index, line in enumerate(lines):
+            overlap = terms & words(line)
+            if overlap:
+                start, end = max(0, index - 8), min(len(lines), index + 18)
+                scored.append((len(overlap), start, end))
+        if not scored:
+            return body[:max_chars - 14] + "\\n[truncated]"
+        selected = []
+        used = set()
+        for _, start, end in sorted(scored, reverse=True):
+            if any(pos in used for pos in range(start, end)):
+                continue
+            block = "\\n".join(lines[start:end])
+            if sum(len(x) + 1 for x in selected) + len(block) > max_chars - 14:
+                continue
+            selected.append(block)
+            used.update(range(start, end))
+        return ("\\n... relevant source excerpts ...\\n".join(selected) if selected
+                else body[:max_chars - 14] + "\\n[truncated]")
+
+    lines = body.splitlines()
+    candidates = []
+    for node in tree.body:
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        segment = ast.get_source_segment(body, node) or ""
+        name_words = words(node.name)
+        overlap = terms & (name_words | words(segment[:12000]))
+        score = 8 * len(terms & name_words) + len(overlap)
+        if score:
+            candidates.append((score, node.lineno, node.end_lineno or node.lineno, segment))
+        if isinstance(node, ast.ClassDef):
+            for child in node.body:
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    segment = ast.get_source_segment(body, child) or ""
+                    name_words = words(child.name)
+                    overlap = terms & (name_words | words(segment[:8000]))
+                    score = 8 * len(terms & name_words) + len(overlap)
+                    if score:
+                        candidates.append((score, child.lineno, child.end_lineno or child.lineno, segment))
+
+    if not candidates:
+        return body[:max_chars - 14] + "\\n[truncated]"
+    first_symbol = min(item[1] for item in candidates)
+    preamble = "\\n".join(lines[:max(0, first_symbol - 1)]).strip()
+    pieces = []
+    used_ranges = []
+    remaining = max_chars - 14
+    if preamble:
+        preamble = preamble[-min(700, remaining):]
+        pieces.append(preamble)
+        remaining -= len(preamble) + 2
+    for score, start, end, segment in sorted(candidates, key=lambda item: (-item[0], item[1])):
+        if any(not (end < left or start > right) for left, right in used_ranges):
+            continue
+        label = f"# Relevant symbol lines {start}-{end}"
+        block = label + "\\n" + segment
+        if len(block) > remaining:
+            continue
+        pieces.append(block)
+        remaining -= len(block) + 2
+        used_ranges.append((start, end))
+        if remaining < 200:
+            break
+    if not pieces:
+        return body[:max_chars - 14] + "\\n[truncated]"
+    return "\\n\\n".join(pieces) + "\\n[truncated]"
+
+
 
 
 
@@ -621,15 +711,21 @@ def main():
     target_constraint = ", ".join(primary_targets)
     chunks, size = [], 0
     context_budget = bounded_env_int("DW_LOCAL_CONTEXT_CHARS", 18000, 6000, 30000)
+    primary_remaining = len(primary_targets)
     for _, name, full_body in ranked:
-        body = full_body
-        # Bound CPU inference prefill while preserving task-specific source anchors.
-        limit = 8000 if name == "roadmap_execution.json" or name in primary_targets else (2500 if name in context_names or name.startswith("docs/") else 3500)
-        if len(body) > limit:
-            body = body[:limit] + "\\n[truncated]"
-        block = fit_context_block(
-            name, body, context_budget - size, required=name in primary_targets,
-        )
+        required = name in primary_targets
+        remaining = context_budget - size
+        if required:
+            # Reserve a fair share for every primary file so one large source cannot
+            # consume the entire budget and silently hide the other requested targets.
+            file_budget = max(1200, remaining // max(1, primary_remaining))
+            primary_remaining -= 1
+        else:
+            file_budget = min(remaining, 2500 if name in context_names or name.startswith("docs/") else 3500)
+        if file_budget <= 0:
+            continue
+        body = select_relevant_source(name, full_body, task, max(1, file_budget - len(name) - 24)) if required else full_body
+        block = fit_context_block(name, body, min(remaining, file_budget), required=required)
         if block is None:
             continue
         chunks.append(block)
