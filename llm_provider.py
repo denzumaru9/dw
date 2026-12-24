@@ -1,7 +1,7 @@
-"""Single-backend local inference client for DW.
+"""Online-only Inferway inference client for DW.
 
-No hosted providers, API-key discovery, provider rotation, or external-AI switches
-exist in this module. The configured endpoint must be loopback HTTP.
+DW Terminal uses one explicitly selected hosted backend. Local inference and
+provider rotation are disabled; failures are surfaced without silent fallback.
 """
 import ipaddress
 import json
@@ -34,8 +34,8 @@ class _RejectRedirects(HTTPRedirectHandler):
 def configured_providers(env=None, review=False, exclude_provider=None):
     """Return only the explicitly selected and fully configured backend."""
     env = os.environ if env is None else env
-    selected = str(env.get("DW_CODING_PROVIDER", "local")).strip().lower()
-    if selected not in {"local", "inferway"} or selected == str(exclude_provider or "").strip().lower():
+    selected = str(env.get("DW_CODING_PROVIDER", "inferway")).strip().lower()
+    if selected != "inferway" or selected == str(exclude_provider or "").strip().lower():
         return []
     if selected == "local":
         endpoint = str(env.get("DW_LOCAL_MODEL_URL", "")).strip()
@@ -240,7 +240,7 @@ def generate_text(prompt, *, json_mode=False, review=False, env=None, sleep=time
     env = os.environ if env is None else env
     providers = configured_providers(env, review=review, exclude_provider=exclude_provider)
     if len(providers) != 1:
-        selected = str(env.get("DW_CODING_PROVIDER", "local")).strip().lower()
+        selected = str(env.get("DW_CODING_PROVIDER", "inferway")).strip().lower()
         role = "reviewer" if review else "coder"
         raise ProviderError(selected, f"explicitly selected backend is not configured for {role}")
     backend = providers[0]
@@ -253,7 +253,7 @@ def generate_text(prompt, *, json_mode=False, review=False, env=None, sleep=time
 
 
 def generate_json(prompt, *, review=False, env=None):
-    """Return one validated JSON object from the explicitly configured local model."""
+    """Return one validated JSON object from the explicitly configured backend/model."""
     answer, backend, model = generate_text(
         prompt, json_mode=True, review=review, env=env
     )
@@ -268,7 +268,7 @@ def generate_json(prompt, *, review=False, env=None):
 
 def _openai_stream_request(provider, prompt, model, env, json_mode=False, *,
                            cancel_event=None, max_output_chars=100000):
-    """Yield bounded OpenAI-compatible SSE text from the loopback model only."""
+    """Yield bounded text from the configured online backend."""
     if provider != "local":
         raise ProviderError(provider, "external inference backends have been removed")
     if cancel_event is not None and not callable(getattr(cancel_event, "is_set", None)):
@@ -390,15 +390,22 @@ def _openai_stream_request(provider, prompt, model, env, json_mode=False, *,
 
 def generate_text_stream(prompt, *, json_mode=False, review=False, env=None,
                          cancel_event=None, max_output_chars=100000):
-    """Stream local model text; cancellation is checked between incoming events."""
+    """Yield local SSE text or one bounded Inferway response; check cancellation."""
     env = os.environ if env is None else env
     providers = configured_providers(env, review=review)
     if len(providers) != 1:
         role = "reviewer" if review else "coder"
-        raise ProviderError(str(env.get("DW_CODING_PROVIDER", "local")), f"selected backend is not configured for {role}")
+        raise ProviderError(str(env.get("DW_CODING_PROVIDER", "inferway")), f"selected backend is not configured for {role}")
     backend = providers[0]
+    if cancel_event is not None and not callable(getattr(cancel_event, "is_set", None)):
+        raise ProviderError(backend, "cancel_event must expose an is_set() method")
+    if cancel_event is not None and cancel_event.is_set():
+        raise InferenceCancelled("Inference was cancelled before the request started.")
+    if (isinstance(max_output_chars, bool) or not isinstance(max_output_chars, int)
+            or not 1 <= max_output_chars <= 1_000_000):
+        raise ProviderError(backend, "stream output limit must be between 1 and 1000000 characters")
     if backend == "inferway":
-        # Inferway is currently consumed as a bounded complete response; yield one
+        # Inferway is consumed as a bounded complete response; yield one
         # chunk so existing streaming callers remain functional without SSE assumptions.
         answer, _, model = generate_text(prompt, json_mode=json_mode, review=review, env=env)
         if cancel_event is not None and cancel_event.is_set():
@@ -415,7 +422,7 @@ def generate_text_stream(prompt, *, json_mode=False, review=False, env=None,
 
 
 def probe_local_runtime(env=None):
-    """Explicitly run one tiny loopback inference request; never expose its response."""
+    """Compatibility probe for the retired local backend; online DW does not use it."""
     env = os.environ if env is None else env
     status = local_runtime_status(env)
     result = {
