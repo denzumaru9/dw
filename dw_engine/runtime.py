@@ -1,5 +1,6 @@
 """Composition root for DW's deterministic subsystems."""
 from dataclasses import dataclass
+import os
 from pathlib import Path
 from .autonomy import GateEvidence,next_state
 from .contracts import Task
@@ -46,7 +47,12 @@ class Runtime:
         """Lazily expose owner-consented local knowledge storage."""
         if self._knowledge is None:
             from .knowledge import KnowledgeStore
-            path=self.config.memory_path.with_name("knowledge.sqlite3")
+            configured_path = os.getenv("DW_KNOWLEDGE_DB")
+            path = (
+                Path(configured_path).expanduser()
+                if configured_path
+                else self.config.memory_path.with_name("knowledge.sqlite3")
+            )
             self._knowledge=KnowledgeStore(path,self.memory)
         return self._knowledge
     def remember(self,content:str,*,category:str,provenance:str,tags=(),owner_consented:bool=False,retention_days:int=90):
