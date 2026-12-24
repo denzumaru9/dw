@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Publish or retrieve the pinned DW GGUF from a private Hugging Face model repo.
+"""Publish or retrieve a pinned DW GGUF from a private Hugging Face model repo.
 
-The upstream source is public Qwen Apache-2.0. The destination repo is created
-as PRIVATE and remains private. Tokens are read only from HF_TOKEN and never
-printed or written to disk.
+Upstream license metadata is preserved per model variant. The destination repo
+is created as PRIVATE and remains private. Tokens are read only from HF_TOKEN
+and are never printed or written to disk.
 """
 from __future__ import annotations
 
@@ -27,6 +27,13 @@ MODEL_CONFIGS = {
         "min_size": 1_000_000_000,
         "max_size": 1_250_000_000,
         "license": "Apache-2.0",
+    },
+    "3b": {
+        "repo": "Qwen/Qwen2.5-Coder-3B-Instruct-GGUF",
+        "file": "qwen2.5-coder-3b-instruct-q4_k_m.gguf",
+        "min_size": 1_900_000_000,
+        "max_size": 2_250_000_000,
+        "license": "qwen-research",
     },
 }
 
