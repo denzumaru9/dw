@@ -177,25 +177,91 @@ _DOMAIN_KNOWLEDGE = {
 }
 
 
+
+# Bilingual synonym groups and one-hop concept relations improve recall while
+# keeping retrieval deterministic, bounded, and auditable.
+_CONCEPT_GROUPS = {
+    "algorithm": ("algorithm", "algorithms", "algorithmic", "algoritma", "algoritme", "algoritmik"),
+    "complexity": ("complexity", "big-o", "big o", "time complexity", "space complexity",
+                   "kompleksitas", "kompleksitas waktu", "kompleksitas ruang", "analisis asimtotik"),
+    "data_structure": ("data structure", "data structures", "struktur data", "struktur-struktur data"),
+    "correctness": ("correctness", "proof of correctness", "loop invariant", "invariant",
+                    "pembuktian kebenaran", "bukti kebenaran", "bukti kebenaran algoritma"),
+    "graph": ("graph", "graphs", "graf", "shortest path", "jalur terpendek",
+              "lintasan terpendek", "dijkstra", "bellman-ford", "minimum spanning tree"),
+    "dynamic_programming": ("dynamic programming", "dp", "pemrograman dinamis", "program dinamis"),
+    "database": ("database", "databases", "basis data", "pangkalan data", "db",
+                 "postgresql", "postgres", "sql"),
+    "orchestration": ("orchestration", "orkestrasi", "workflow", "alur kerja",
+                      "job queue", "message queue", "antrian pekerjaan"),
+    "architecture": ("architecture", "arsitektur", "rancangan sistem", "desain sistem",
+                     "system design", "arsitektur perangkat lunak"),
+    "testing": ("testing", "test", "tests", "pengujian", "uji", "tes",
+                "fuzzing", "property-based"),
+    "knowledge_retrieval": ("knowledge retrieval", "retrieval", "knowledge base",
+                             "basis pengetahuan", "pencarian pengetahuan", "memory", "memori"),
+    "security": ("security", "keamanan", "authentication", "autentikasi",
+                 "authorization", "otorisasi", "permission", "izin akses"),
+}
+_CONCEPT_RELATIONS = {
+    "algorithm": ("complexity", "data_structure", "correctness"),
+    "graph": ("algorithm", "data_structure", "complexity"),
+    "dynamic_programming": ("algorithm", "correctness", "complexity"),
+    "database": ("architecture", "testing"),
+    "orchestration": ("architecture", "testing"),
+    "knowledge_retrieval": ("database", "architecture"),
+    "security": ("architecture", "testing"),
+}
+
+
+def _contains_phrase(text: str, phrase: str) -> bool:
+    return bool(re.search(
+        r"(?<![a-z0-9_])" + re.escape(phrase.lower()) + r"(?![a-z0-9_])",
+        text,
+    ))
+
+
+def expand_knowledge_query(task: str) -> str:
+    """Expand bilingual synonyms and one-hop related concepts."""
+    normalized = re.sub(r"\s+", " ", task.lower()).strip()
+    matched = {
+        concept for concept, aliases in _CONCEPT_GROUPS.items()
+        if any(_contains_phrase(normalized, alias) for alias in aliases)
+    }
+    related = {
+        neighbor for concept in matched
+        for neighbor in _CONCEPT_RELATIONS.get(concept, ())
+    }
+    expanded = matched | related
+    terms = []
+    for concept in sorted(expanded):
+        terms.extend(_CONCEPT_GROUPS[concept])
+    unique_terms = list(dict.fromkeys(terms))
+    return normalized + (" " + " ".join(unique_terms) if unique_terms else "")
+
+
 def retrieve_domain_knowledge(task: str, *, max_chars: int = 3500) -> str:
-    """Return only domain notes whose trigger terms occur in the task."""
+    """Return bounded domain notes using direct, synonym, and related-concept matches."""
     if not isinstance(task, str) or not task.strip():
         return ""
     if isinstance(max_chars, bool) or not isinstance(max_chars, int) or not 500 <= max_chars <= 8000:
         raise ValueError("max_chars must be between 500 and 8000")
-    lowered = task.lower()
+    lowered = re.sub(r"\s+", " ", task.lower()).strip()
+    expanded = expand_knowledge_query(task)
     selected = []
     for domain, item in _DOMAIN_KNOWLEDGE.items():
-        if any(re.search(r"(?<![a-z0-9_])" + re.escape(term) + r"(?![a-z0-9_])", lowered)
-               for term in item["triggers"]):
-            selected.append(f"\n[BUILT-IN DOMAIN REFERENCE: {domain}; version=1]\n{item['content']}\n")
+        direct = sum(1 for term in item["triggers"] if _contains_phrase(lowered, term))
+        expanded_matches = sum(1 for term in item["triggers"] if _contains_phrase(expanded, term))
+        score = direct * 4 + max(0, expanded_matches - direct)
+        if score:
+            selected.append((score, domain, item))
+    selected.sort(key=lambda item: (-item[0], item[1]))
     output = ""
-    for block in selected:
+    for _, domain, item in selected:
+        block = f"\n[BUILT-IN DOMAIN REFERENCE: {domain}; version=2]\n{item['content']}\n"
         remaining = max_chars - len(output)
         if remaining <= 0:
             break
-        # Preserve a useful prefix of the highest-priority matching domain
-        # instead of returning no knowledge when a caller has a tight budget.
         output += block[:remaining]
         if len(block) > remaining:
             break
