@@ -16,6 +16,35 @@ class SmallModelPromptContractTests(unittest.TestCase):
         self.assertIn("Copy old verbatim", contract)
         self.assertIn("do not return changes/full-file content, unified diff", contract.lower())
 
+    def test_small_model_gets_low_noise_source_grounded_prompt(self):
+        prompt = gemini_runner.build_small_model_prompt(
+            "Fix persisted reply recovery",
+            "dw_engine/conversation.py",
+            "roadmap details",
+            ["\n--- FILE: dw_engine/conversation.py ---\ndef recover():\n    return None\n"],
+            "AssertionError: recovery state was lost",
+        )
+        self.assertIn("TASK: Fix persisted reply recovery", prompt)
+        self.assertIn("AUTHORIZED EXISTING TARGETS: dw_engine/conversation.py", prompt)
+        self.assertIn("exactly one object with exactly keys path, old, new", prompt)
+        self.assertIn("def recover()", prompt)
+        self.assertIn("AssertionError: recovery state was lost", prompt)
+        self.assertLess(len(prompt), 12000)
+
+    def test_small_model_response_contract_rejects_ambiguous_shapes(self):
+        valid = {"summary": "Implements persisted reply recovery behavior", "edits": [
+            {"path": "dw_engine/conversation.py", "old": "return None", "new": "return state"}
+        ]}
+        self.assertIsNone(gemini_runner.validate_small_model_response(valid))
+        self.assertIn("exactly one edit", gemini_runner.validate_small_model_response({
+            "summary": valid["summary"], "edits": valid["edits"] * 2,
+        }))
+        self.assertIn("exactly summary and edits", gemini_runner.validate_small_model_response({
+            **valid, "changes": [],
+        }))
+        self.assertIn("exactly path, old, and new", gemini_runner.validate_small_model_response({
+            "summary": valid["summary"], "edits": [{**valid["edits"][0], "extra": True}],
+        }))
     def test_larger_or_unidentified_model_keeps_general_contract(self):
         self.assertEqual(gemini_runner.small_model_patch_contract("qwen2.5-coder-7b"), "")
         self.assertEqual(gemini_runner.small_model_patch_contract("local-model.gguf"), "")
