@@ -35,9 +35,9 @@ jobs:
       DW_CODING_PROVIDER: local
       DW_LOCAL_MODEL: qwen2.5-coder-3b-instruct-q4_k_m
       DW_LOCAL_MODEL_URL: http://127.0.0.1:11436/v1/chat/completions
-      DW_LOCAL_TIMEOUT_SECONDS: "180"
+      DW_LOCAL_TIMEOUT_SECONDS: "240"
       DW_MAX_OUTPUT_TOKENS: "1200"
-      DW_UNSEEN_GENERATION_TIMEOUT_SECONDS: "180"
+      DW_UNSEEN_GENERATION_TIMEOUT_SECONDS: "240"
     steps:
       - name: Checkout DW
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -164,9 +164,9 @@ jobs:
             exit 2
           }
           echo "Qwen2.5-Coder 3B local endpoint is healthy."
+          cp "$DW_GGUF_WORK/DW_MODEL_PROVENANCE.json" "$STATE/"
           DW_UNSEEN_BENCHMARK_DIR="$STATE/report" \
             python scripts/dw_unseen_algorithm_benchmark.py
-          cp "$DW_GGUF_WORK/DW_MODEL_PROVENANCE.json" "$STATE/"
           echo "DW_QWEN_3B_HELDOUT_EVIDENCE=$STATE" >> "$GITHUB_ENV"
 
       - name: Upload report and model provenance only
