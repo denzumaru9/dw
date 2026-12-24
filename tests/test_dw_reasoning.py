@@ -44,7 +44,7 @@ class ReasoningDiagnosisTests(unittest.TestCase):
         self.assertLessEqual(len(guidance), 2400)
 
     def test_retry_guidance_redacts_credentials_and_bounds_untrusted_feedback(self):
-        guidance = retry_repair_guidance("API_KEY=supersecretvalue\\n" + ("noise " * 5000), limit=900)
+        guidance = retry_repair_guidance("API_KEY=supersecretvalue\n" + ("noise " * 5000), limit=900)
         self.assertNotIn("supersecretvalue", guidance)
         self.assertLessEqual(len(guidance), 900)
         self.assertIn("REQUIRED ROOT-CAUSE REPAIR", guidance)
