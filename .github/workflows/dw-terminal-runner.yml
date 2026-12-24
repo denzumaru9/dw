@@ -1,9 +1,11 @@
 name: DW Terminal Runner
 
-# Owner policy: keep the hosted mailbox runner disabled. This workflow remains
-# manually discoverable for audit, but its job is intentionally gated off.
+# Owner-authorized hosted mailbox processing. Each run claims at most one
+# message; the five-minute schedule keeps execution bounded and non-overlapping.
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "*/5 * * * *"
 
 permissions:
   contents: read
@@ -14,9 +16,6 @@ concurrency:
 
 jobs:
   process-mailbox:
-    # Do not process owner messages until the owner explicitly authorizes
-    # enabling this runner and its hosted credentials/runtime have been verified.
-    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
