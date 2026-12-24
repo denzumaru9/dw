@@ -13,7 +13,7 @@ _DOMAIN_KNOWLEDGE = {
         "triggers": (
             "postgres", "postgresql", "sql", "database", "db", "schema",
             "migration", "query", "index", "transaction", "deadlock",
-            "connection pool", "row level security", "rls", "explain",
+            "connection pool", "row level security", "rls", "explain analyze", "query plan",
         ),
         "content": """PostgreSQL engineering reference (curated baseline):
 - Model data with explicit types, primary keys, foreign keys, UNIQUE/CHECK/NOT NULL constraints; choose normalization first and denormalize only for measured reasons.
