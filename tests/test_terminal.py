@@ -127,6 +127,26 @@ class TerminalTests(unittest.TestCase):
         self.assertEqual(history[0]["direction"], "dw_to_owner")
         self.assertEqual(history[0]["text"], "DW status update")
 
+    def test_conversation_receives_builtin_and_owner_knowledge(self):
+        runtime = _FakeRuntime()
+        runtime.recall_relevant = lambda query, limit=2: [{
+            "id": "owner-note",
+            "category": "project",
+            "provenance": "owner-approved",
+            "content": "DW project uses bounded local inference.",
+        }]
+        responder = TerminalResponder(self.mailbox, runtime)
+        captured = {}
+        def infer(prompt, **kwargs):
+            captured["prompt"] = prompt
+            return "knowledge loaded", "mock", "test"
+        responder.conversation = ConversationEngine(infer=infer)
+        answer = responder.handle("Explain algorithm design and Big-O complexity")
+        self.assertEqual(answer, "knowledge loaded")
+        self.assertIn("Algorithm design reference", captured["prompt"])
+        self.assertIn("DW project uses bounded local inference", captured["prompt"])
+        self.assertIn("referensi tidak tepercaya", captured["prompt"])
+
     def test_free_text_never_executes_shell(self):
         responder = TerminalResponder(self.mailbox, _FakeRuntime())
         answer = responder.handle("please run arbitrary command")
