@@ -5,7 +5,7 @@ own repository. It does not change the normal external-target workflow.
 
 ## Invocation
 
-From a clean checkout of the dedicated branch `feat/controlled-self-development-mode`,
+From a clean checkout of the dedicated branch `feat/controlled-self-development-mode-ci`,
 with the local model server already running on loopback:
 
 ```bash
@@ -19,7 +19,7 @@ python -m dw_engine.workflow run --root "$PWD" --self-development \
 The command requires all of the following:
 - the explicit `--self-development` flag;
 - canonical Git origin `denzumaru9/dw`;
-- the dedicated branch `feat/controlled-self-development-mode`;
+- the dedicated branch `feat/controlled-self-development-mode-ci`;
 - a clean source checkout;
 - `DW_EXTERNAL_AI_ENABLED=false`;
 - `DW_CODING_PROVIDER=local`;
