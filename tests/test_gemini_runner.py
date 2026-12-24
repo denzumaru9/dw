@@ -46,6 +46,34 @@ class LocalInferenceBudgetTests(unittest.TestCase):
             self.assertEqual(gemini_runner.bounded_env_int("DW_TEST_BUDGET", 6000, 1000, 12000), 1000)
 
 
+    def test_self_development_scope_allows_only_primary_sources_and_matching_tests(self):
+        authorized = gemini_runner.select_authorized_targets(
+            ["dw_engine/conversation.py"],
+            [
+                "dw_engine/conversation.py",
+                "tests/test_conversation.py",
+                "tests/test_dw_engine_conversation.py",
+                "tests/test_reasoning.py",
+                "docs/LOCAL_RUNTIME_ACCEPTANCE.md",
+            ],
+            self_development=True,
+        )
+        self.assertEqual(
+            authorized,
+            {
+                "dw_engine/conversation.py",
+                "tests/test_conversation.py",
+                "tests/test_dw_engine_conversation.py",
+            },
+        )
+
+    def test_normal_target_scope_does_not_expand_to_relevant_context(self):
+        authorized = gemini_runner.select_authorized_targets(
+            ["src/conversation.py"],
+            ["src/conversation.py", "tests/test_conversation.py", "docs/README.md"],
+        )
+        self.assertEqual(authorized, {"src/conversation.py"})
+
     def test_primary_targets_prefer_production_over_test_and_doc_paths(self):
         selected = gemini_runner.select_primary_targets(
             ["tests/test_self_development.py", "dw_engine/conversation.py"],
