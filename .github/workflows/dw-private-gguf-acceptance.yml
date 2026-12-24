@@ -25,7 +25,7 @@ on:
         description: "Private Hugging Face model repository to create/use"
         required: true
         type: string
-        default: "denzumaru9/dw-qwen25-coder-05b-q2k"
+        default: "denzumaru/dw-qwen25-coder-05b-q2k"
 
 permissions:
   contents: read
@@ -42,7 +42,7 @@ jobs:
     permissions:
       contents: read
     env:
-      DW_HF_MODEL_REPO_ID: ${{ inputs.model_repo_id || 'denzumaru9/dw-qwen25-coder-05b-q2k' }}
+      DW_HF_MODEL_REPO_ID: ${{ inputs.model_repo_id || 'denzumaru/dw-qwen25-coder-05b-q2k' }}
       DW_GGUF_ACTION: ${{ inputs.mode || 'test-hosted' }}
       DW_CODING_PROVIDER: local
       DW_LOCAL_MODEL: qwen2.5-coder-0.5b-instruct-q2_k
