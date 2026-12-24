@@ -1,5 +1,7 @@
 """Append-only hash-chained SQLite engineering journal."""
 from __future__ import annotations
+
+from contextlib import contextmanager
 import hashlib, json, sqlite3, time, os
 from collections import deque
 from pathlib import Path
@@ -22,20 +24,27 @@ class EngineeringMemory:
                 "payload TEXT NOT NULL,previous_hash TEXT NOT NULL,event_hash TEXT NOT NULL UNIQUE)"
             )
 
+    @contextmanager
     def _connect(self):
+        """Yield one transaction-scoped connection and always close it."""
         db = sqlite3.connect(self.path, timeout=30)
-        db.execute("PRAGMA journal_mode=WAL")
-        db.execute("PRAGMA synchronous=FULL")
         try:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("PRAGMA synchronous=FULL")
             os.chmod(self.path, 0o600)
             for suffix in ("-wal", "-shm"):
                 sidecar = Path(str(self.path) + suffix)
                 if sidecar.exists() and not sidecar.is_symlink():
                     os.chmod(sidecar, 0o600)
-        except OSError:
+            try:
+                yield db
+            except BaseException:
+                db.rollback()
+                raise
+            else:
+                db.commit()
+        finally:
             db.close()
-            raise
-        return db
 
     def append(self, kind: str, payload: dict) -> str:
         if not kind or not isinstance(payload, dict):

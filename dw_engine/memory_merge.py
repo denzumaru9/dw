@@ -6,7 +6,6 @@ import json
 import re
 import sqlite3
 import time
-from contextlib import closing
 from typing import Any
 
 from .memory import EngineeringMemory, MemoryIntegrityError
@@ -25,7 +24,7 @@ class MemoryEventMerger:
         if not isinstance(memory, EngineeringMemory):
             raise TypeError("MemoryEventMerger requires an EngineeringMemory instance.")
         self.memory = memory
-        with closing(self.memory._connect()) as db:
+        with self.memory._connect() as db:
             db.execute(
                 """CREATE TABLE IF NOT EXISTS sync_conflicts (
                     conflict_id TEXT PRIMARY KEY,
@@ -262,7 +261,7 @@ class MemoryEventMerger:
 
         conflicts.sort(key=lambda item: (item["entity_type"], item["entity_id"], item["field"]))
         quarantined.sort(key=lambda item: (item["event_id"], item["reason"], item["payload_digest"]))
-        with closing(self.memory._connect()) as db:
+        with self.memory._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             self._verify_journal(db)
             for item in quarantined:
@@ -312,7 +311,7 @@ class MemoryEventMerger:
     def conflict_records(self, *, limit: int = 100) -> list[dict[str, Any]]:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValueError("Conflict limit must be between 1 and 500.")
-        with closing(self.memory._connect()) as db:
+        with self.memory._connect() as db:
             rows = db.execute(
                 """SELECT conflict_id,entity_type,entity_id,field,values_json,event_ids_json,
                           status,first_seen,last_seen
@@ -337,7 +336,7 @@ class MemoryEventMerger:
     def quarantine_records(self, *, limit: int = 100) -> list[dict[str, Any]]:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValueError("Quarantine limit must be between 1 and 500.")
-        with closing(self.memory._connect()) as db:
+        with self.memory._connect() as db:
             rows = db.execute(
                 """SELECT event_id,schema_version,payload_digest,server_sequence,reason,received_at
                    FROM sync_quarantine ORDER BY received_at,quarantine_id LIMIT ?""",

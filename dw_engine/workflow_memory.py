@@ -1,5 +1,6 @@
 """SQLite engineering-memory restore/checkpoint commands for ephemeral CI runners."""
 from __future__ import annotations
+from contextlib import closing
 import argparse,json,sqlite3
 from pathlib import Path
 from .memory import EngineeringMemory,migrate_legacy_json
@@ -14,7 +15,7 @@ def restore(db_path:Path,legacy_json:Path,run_id:str="",commit_sha:str="")->dict
 
 def checkpoint(db_path:Path)->dict:
     memory=EngineeringMemory(db_path); count=memory.verify()
-    with sqlite3.connect(db_path,timeout=10) as db: db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    with closing(sqlite3.connect(db_path,timeout=10)) as db: db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     return {"integrity":"ok","events":count,"database":str(db_path)}
 
 def main(argv=None):

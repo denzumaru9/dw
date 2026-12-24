@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import contextmanager
 import tempfile
 import unittest
 from pathlib import Path
@@ -6,6 +7,17 @@ from pathlib import Path
 from dw_engine.memory import EngineeringMemory, MemoryIntegrityError
 from dw_engine.memory_sync_contracts import create_event_envelope
 from dw_engine.memory_outbox import MemorySyncOutbox, OutboxConflictError
+
+
+@contextmanager
+def closing_transaction(path):
+    """Keep sqlite transaction semantics and close the connection afterwards."""
+    db = sqlite3.connect(path)
+    try:
+        with db:
+            yield db
+    finally:
+        db.close()
 
 
 class TransactionalMemoryOutboxTests(unittest.TestCase):
@@ -195,7 +207,7 @@ class TransactionalMemoryOutboxTests(unittest.TestCase):
 
     def test_integrity_failure_blocks_pending_upload_and_acknowledgement(self):
         self.outbox.enqueue(self.event)
-        with sqlite3.connect(self.path) as db:
+        with closing_transaction(self.path) as db:
             db.execute("UPDATE events SET payload=? WHERE seq=1", ('{"value":"tampered"}',))
         with self.assertRaises(MemoryIntegrityError):
             self.outbox.pending()
@@ -205,7 +217,7 @@ class TransactionalMemoryOutboxTests(unittest.TestCase):
 
     def test_integrity_failure_blocks_upload_and_remote_application(self):
         self.memory.append("preexisting", {"value": "original"})
-        with sqlite3.connect(self.path) as db:
+        with closing_transaction(self.path) as db:
             db.execute("UPDATE events SET payload=? WHERE seq=1", ('{"value":"tampered"}',))
         with self.assertRaises(MemoryIntegrityError):
             self.outbox.enqueue(self.event)
