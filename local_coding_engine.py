@@ -18,6 +18,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Iterable
 
+from dw_engine.architecture_analysis import analyze_python_architecture
+
 SOURCE_SUFFIXES = {".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".kt", ".java", ".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx", ".h", ".html", ".htm", ".xml", ".css", ".scss", ".go", ".rs"}
 IGNORED_PARTS = {".git", "node_modules", ".next", "build", "dist", ".venv", "__pycache__"}
 DEFAULT_VALIDATORS = {
@@ -200,6 +202,7 @@ def build_report(root: Path, run_validation: bool = False) -> dict:
     findings = analyze_python(root)
     tools = discover_tools()
     validations = run_validators(root) if run_validation else []
+    architecture = analyze_python_architecture(root)
     return {
         "schema": 1,
         "mode": "offline_deterministic",
@@ -207,6 +210,7 @@ def build_report(root: Path, run_validation: bool = False) -> dict:
         "index": index,
         "available_tools": tools,
         "findings": [asdict(item) for item in findings],
+        "architecture": architecture,
         "validations": [asdict(item) for item in validations],
         "acceptance": acceptance_gate(index, findings, validations),
         "external_network_used": False,
