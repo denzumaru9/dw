@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 RULES = (
-    ("DESTRUCTIVE_DDL", "HIGH", re.compile(r'\b(DROP\s+(TABLE|COLUMN|SCHEMA)|TRUNCATE\s+(TABLE\s+)? )', re.I), "Destructive DDL requires explicit data-loss and recovery review."),
+    ("DESTRUCTIVE_DDL", "HIGH", re.compile(r'\b(DROP\s+(TABLE|COLUMN|SCHEMA)|TRUNCATE(?:\s+TABLE)?)\b', re.I), "Destructive DDL requires explicit data-loss and recovery review."),
     ("NONCONCURRENT_INDEX", "MEDIUM", re.compile(r'\bCREATE\s+(UNIQUE\s+)?INDEX\s+(?!CONCURRENTLY\b)', re.I), "Index creation may block writes; assess CONCURRENTLY and transaction constraints."),
     ("NOT_NULL_WITHOUT_DEFAULT", "HIGH", re.compile(r'\bADD\s+COLUMN\b[^;]*\bNOT\s+NULL\b', re.I), "Adding a required column may need a staged backfill or safe default."),
     ("TABLE_TYPE_REWRITE_REVIEW", "MEDIUM", re.compile(r'\bALTER\s+TABLE\b[^;]*\bALTER\s+COLUMN\b[^;]*\bTYPE\b', re.I), "Column type changes can rewrite or lock large tables; inspect version-specific behavior."),
@@ -23,8 +23,6 @@ def review_postgres_migration(sql: str, *, path: str = "<memory>") -> dict:
             if not match:
                 continue
             if rule == "NOT_NULL_WITHOUT_DEFAULT" and re.search(r'\bDEFAULT\b', statement, re.I):
-                continue
-            if rule == "DESTRUCTIVE_DDL" and not re.search(r'\b(DROP\s+(TABLE|COLUMN|SCHEMA)|TRUNCATE\s+(TABLE\s+)? )', statement, re.I):
                 continue
             findings.append({"rule": rule, "severity": severity, "path": path,
                              "line": cleaned.count("\n", 0, offset + match.start()) + 1,
