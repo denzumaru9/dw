@@ -38,8 +38,8 @@ class ReasoningDiagnosisTests(unittest.TestCase):
 
     def test_structured_feedback_preserves_leading_error_and_trailing_source(self):
         feedback = (
-            "AssertionError: expected 5, actual 4\\n"
-            + ("unrelated context\\n" * 2000)
+            "AssertionError: expected 5, actual 4\n"
+            + ("unrelated context\n" * 2000)
             + "dw_engine/conversation.py:214: normalize persisted state failed"
         )
         structured = structure_validation_feedback(feedback, limit=2000)
