@@ -25,6 +25,24 @@ def _language_for_paths(paths: list[str]) -> str:
     return languages[0] if len(languages) == 1 else "unknown"
 
 
+def _topic_for_task(task_title: str, changed_paths: list[str]) -> str:
+    text = (str(task_title) + " " + " ".join(str(path) for path in changed_paths)).lower()
+    categories = (
+        ("algorithm", ("algorithm", "flow", "graph", "sort", "search", "optimization")),
+        ("parser", ("parse", "parser", "syntax", "html", "xml", "css", "token")),
+        ("testing", ("test", "assert", "benchmark", "coverage")),
+        ("compiler", ("compiler", "compile", "build", "linker", "toolchain")),
+        ("web", ("html", "css", "javascript", "typescript", "frontend", "web")),
+        ("database", ("database", "sqlite", "sql", "query", "schema", "d1")),
+        ("runtime", ("runtime", "process", "timeout", "async", "thread", "memory")),
+        ("architecture", ("architecture", "design", "integration", "interface", "contract")),
+    )
+    for category, keywords in categories:
+        if any(keyword in text for keyword in keywords):
+            return category
+    return "other"
+
+
 def _failure_class(check_names: list[str]) -> str:
     text = " ".join(str(item).lower() for item in check_names)
     if any(word in text for word in ("syntax", "parse", "compile error")):
@@ -50,6 +68,7 @@ def enqueue_verified_repair_pattern(
     changed_paths: list[str],
     failed_checks: list[str],
     verified_checks: int,
+    task_title: str = "",
 ) -> bool:
     """Queue only hashes and bounded classifications; never source, prompts, or logs."""
     if not isinstance(memory, EngineeringMemory):
@@ -74,6 +93,7 @@ def enqueue_verified_repair_pattern(
         "failure_fingerprint": failure_fingerprint,
         "repair_fingerprint": repair_fingerprint,
         "language": _language_for_paths(changed_paths),
+        "topic": _topic_for_task(task_title, changed_paths),
         "failure_class": _failure_class(safe_check_names),
         "resolution_class": "bounded_repair_passed",
         "verified_checks": verified_checks,
