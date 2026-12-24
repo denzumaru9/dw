@@ -78,6 +78,22 @@ class StructuredPatchTests(unittest.TestCase):
         task = "[DW_TASK_ID=phase-03-task-02] A generic DW task"
         self.assertIsNone(gemini_runner.task_target_blocker(task, self.tracked))
 
+    def test_explicit_dw_engine_path_is_prioritized_in_controlled_task_context(self):
+        from unittest.mock import patch
+
+        tracked = ["tests/test_conversation.py", "dw_engine/conversation.py"]
+        task = "Improve conversation handling in dw_engine/conversation.py"
+        with patch.object(gemini_runner, "allowed", side_effect=lambda name, root=None: True):
+            hints = gemini_runner.task_target_hints(task, tracked)
+        self.assertEqual(["dw_engine/conversation.py"], hints)
+
+        ranked = [
+            ((2, -4, "tests/test_conversation.py"), "tests/test_conversation.py", "test context"),
+            ((2, -3, "dw_engine/conversation.py"), "dw_engine/conversation.py", "engine context"),
+        ]
+        prioritized = gemini_runner.prioritize_hinted_context(ranked, hints)
+        self.assertEqual("dw_engine/conversation.py", prioritized[0][1])
+
     def test_unknown_task_has_no_forced_target_anchors(self):
         self.assertEqual([], gemini_runner.task_target_hints(
             "[DW_TASK_ID=phase-03-task-99] unrelated task", self.tracked
