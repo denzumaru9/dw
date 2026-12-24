@@ -103,8 +103,8 @@ class LanguageValidationTests(unittest.TestCase):
             cpp_error = validate_generated_source(
                 [{"path": "src/bad.cpp", "content": "int main( { return 0; }"}], "write C++", root=root
             )
-            self.assertIn("failed javascript source", js_error)
-            self.assertIn("failed cpp source", cpp_error)
+            self.assertIn("javascript source failed", js_error)
+            self.assertIn("cpp source failed", cpp_error)
 
 
 if __name__ == "__main__":
