@@ -143,18 +143,8 @@ jobs:
             exit 2
           }
           echo "Local llama.cpp endpoint is healthy."
-      - name: Run real DW code-generation and bounded-repair acceptance
-        env:
-          DW_RUN_HIGH_LEVEL_ALGORITHM_TEST: "1"
-          DW_MAX_OUTPUT_TOKENS: "2048"
-          DW_HIGH_LEVEL_TEST_TIMEOUT: "900"
-        run: |
-          set -Eeuo pipefail
-          python -m unittest discover -s tests -p "test_dw_high_level_algorithm.py" -v 2>&1 | tee "$RUNNER_TEMP/dw-acceptance/evidence/high-level-codegen.log"
-      - name: Run DW runtime durability acceptance
-        run: |
-          set -Eeuo pipefail
-          STATE="$RUNNER_TEMP/dw-acceptance"
+          export DW_RUN_HIGH_LEVEL_ALGORITHM_TEST=1
+          python -m unittest discover -s tests -p "test_dw_high_level_algorithm.py" -v 2>&1 | tee "$STATE/evidence/high-level-codegen.log"
           python scripts/dw_local_acceptance.py > "$STATE/evidence/acceptance.json"
           cat "$STATE/evidence/acceptance.json"
           python - "$STATE/evidence/acceptance.json" "$DW_GGUF_WORK/hosted/DW_MODEL_PROVENANCE.json" <<'PY'
