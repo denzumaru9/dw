@@ -13,13 +13,15 @@ class OptionalReviewPipelineTests(unittest.TestCase):
     def test_deterministic_gates_can_accept_without_independent_reviewer(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            (root / "sample.py").write_text("VALUE = 1\n", encoding="utf-8")
+            (root / "tests").mkdir()
+            (root / "tests" / "test_sample.py").write_text("from sample import VALUE\n\ndef test_value():\n    assert VALUE == 1\n", encoding="utf-8")
             subprocess.run(["git", "init", "-q", str(root)], check=True)
             subprocess.run(["git", "-C", str(root), "config", "user.email", "pipeline@example.invalid"], check=True)
             subprocess.run(["git", "-C", str(root), "config", "user.name", "Pipeline Test"], check=True)
-            subprocess.run(["git", "-C", str(root), "add", "sample.py"], check=True)
+            subprocess.run(["git", "-C", str(root), "add", "sample.py", "tests/test_sample.py"], check=True)
             subprocess.run(["git", "-C", str(root), "commit", "-qm", "baseline"], check=True)
             (root / "sample.py").write_text("VALUE = 2\n", encoding="utf-8")
+            (root / "tests" / "test_sample.py").write_text("from sample import VALUE\n\ndef test_value():\n    assert VALUE == 2\n", encoding="utf-8")
             memory = EngineeringMemory(root / "memory.sqlite3")
             result = EngineeringPipeline(root, memory).assess_worktree(reviewer=None)
             self.assertEqual(result["state"], "accepted", result.get("reason"))
