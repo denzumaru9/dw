@@ -93,5 +93,19 @@ class LanguageValidationTests(unittest.TestCase):
             self.assertIn("cpp", ecosystems)
             self.assertIn("web-markup", ecosystems)
 
+    def test_generated_javascript_and_cpp_are_validated_before_patch_acceptance(self):
+        from gemini_runner import validate_generated_source
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            js_error = validate_generated_source(
+                [{"path": "src/bad.js", "content": "const = ;"}], "write JavaScript", root=root
+            )
+            cpp_error = validate_generated_source(
+                [{"path": "src/bad.cpp", "content": "int main( { return 0; }"}], "write C++", root=root
+            )
+            self.assertIn("failed javascript source", js_error)
+            self.assertIn("failed cpp source", cpp_error)
+
+
 if __name__ == "__main__":
     unittest.main()
