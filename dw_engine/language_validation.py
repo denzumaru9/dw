@@ -109,17 +109,17 @@ def validate_source(path: Path, *, root: Path | None = None, timeout: int = 20) 
                 return ValidationResult(str(path), "javascript", "UNAVAILABLE", "node --check", "Node.js is not installed")
             proc = subprocess.run([node, "--check", str(resolved)], cwd=root, capture_output=True, text=True, timeout=timeout, check=False)
             return ValidationResult(str(path), "javascript", "PASS" if proc.returncode == 0 else "FAIL", "node --check", (proc.stderr or proc.stdout)[-2000:])
-        if suffix in {".ts", ".tsx"}:
+        if suffix in {".ts", ".tsx", ".jsx"}:
             tsc = shutil.which("tsc")
             if not tsc:
                 return ValidationResult(str(path), "typescript", "UNAVAILABLE", "tsc --noEmit", "TypeScript compiler is not installed")
-            proc = subprocess.run([tsc, "--noEmit", "--pretty", "false", str(resolved)], cwd=root, capture_output=True, text=True, timeout=timeout, check=False)
+            proc = subprocess.run([tsc, "--allowJs", "--checkJs", "false", "--jsx", "preserve", "--target", "ES2020", "--lib", "ES2020,DOM", "--skipLibCheck", "--noEmit", "--pretty", "false", str(resolved)], cwd=root, capture_output=True, text=True, timeout=timeout, check=False)
             return ValidationResult(str(path), "typescript", "PASS" if proc.returncode == 0 else "FAIL", "tsc --noEmit", (proc.stdout + proc.stderr)[-2000:])
-        if suffix in {".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx"}:
+        if suffix in {".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx", ".h"}:
             compiler = shutil.which("g++") or shutil.which("clang++")
             if not compiler:
                 return ValidationResult(str(path), "cpp", "UNAVAILABLE", "C++ -fsyntax-only", "g++/clang++ is not installed")
-            proc = subprocess.run([compiler, "-std=c++17", "-fsyntax-only", str(resolved)], cwd=root, capture_output=True, text=True, timeout=timeout, check=False)
+            proc = subprocess.run([compiler, "-std=c++17", "-x", "c++", "-fsyntax-only", str(resolved)], cwd=root, capture_output=True, text=True, timeout=timeout, check=False)
             return ValidationResult(str(path), "cpp", "PASS" if proc.returncode == 0 else "FAIL", Path(compiler).name, (proc.stderr or proc.stdout)[-2000:])
         if suffix in {".html", ".htm"}:
             parser = _StrictHTMLParser()
@@ -128,13 +128,13 @@ def validate_source(path: Path, *, root: Path | None = None, timeout: int = 20) 
             if parser.stack:
                 parser.errors.append("unclosed tags: " + ", ".join(parser.stack[-8:]))
             return ValidationResult(str(path), "html", "FAIL" if parser.errors else "PASS", "html.parser", "; ".join(parser.errors[:8]))
-        if suffix == ".css":
+        if suffix in {".css", ".scss"}:
             error = _balanced_css(source)
             return ValidationResult(str(path), "css", "FAIL" if error else "PASS", "css-structure", error or "")
         if suffix == ".json":
             json.loads(source)
             return ValidationResult(str(path), "json", "PASS", "json-parser")
-        if suffix in {".xml", ".xhtml"}:
+        if suffix in {".xml", ".xhtml", ".svg"}:
             ET.fromstring(source)
             return ValidationResult(str(path), "xml", "PASS", "xml-parser")
         if suffix == ".go":
