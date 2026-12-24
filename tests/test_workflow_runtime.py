@@ -49,23 +49,23 @@ class WorkflowRuntimeTests(unittest.TestCase):
             subprocess.run(["git","config","user.email","test@example.invalid"],cwd=root,check=True)
             subprocess.run(["git","config","user.name","Test"],cwd=root,check=True)
             tracked=root/"tracked.py"
-            tracked.write_text("before\\n",encoding="utf-8")
+            tracked.write_text("before\n",encoding="utf-8")
             subprocess.run(["git","add","tracked.py"],cwd=root,check=True)
             subprocess.run(["git","commit","-qm","baseline"],cwd=root,check=True)
             owner_file=root/"pnpm-lock.yaml"
-            owner_file.write_text("owner data\\n",encoding="utf-8")
+            owner_file.write_text("owner data\n",encoding="utf-8")
             untouched_owner_file=root/"local.env.example"
-            untouched_owner_file.write_text("preserve this\\n",encoding="utf-8")
+            untouched_owner_file.write_text("preserve this\n",encoding="utf-8")
             baseline=_baseline_untracked(root)
-            tracked.write_text("after\\n",encoding="utf-8")
-            owner_file.write_text("modified by generator\\n",encoding="utf-8")
+            tracked.write_text("after\n",encoding="utf-8")
+            owner_file.write_text("modified by generator\n",encoding="utf-8")
             generated=root/"unexpected.txt"
-            generated.write_text("new file\\n",encoding="utf-8")
+            generated.write_text("new file\n",encoding="utf-8")
             changed,unexpected=_working_tree_changes(root,baseline)
             self.assertEqual(changed,["tracked.py"])
             self.assertEqual(unexpected,["pnpm-lock.yaml","unexpected.txt"])
-            self.assertEqual(owner_file.read_text(encoding="utf-8"),"modified by generator\\n")
-            self.assertEqual(untouched_owner_file.read_text(encoding="utf-8"),"preserve this\\n")
+            self.assertEqual(owner_file.read_text(encoding="utf-8"),"modified by generator\n")
+            self.assertEqual(untouched_owner_file.read_text(encoding="utf-8"),"preserve this\n")
 
     def test_worker_environment_passes_owner_gate_but_not_github_credentials(self):
         import os
