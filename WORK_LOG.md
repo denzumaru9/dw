@@ -779,3 +779,13 @@
 - Unified context discovery and generator path authorization so owner-approved directory scopes are usable for DW's implementation queue.
 - High/critical security work remains separately gated by durable security_scope_authorized_phases, verified at the executor against task identity and roadmap state. Secret values, credentials, cryptography, CI privilege expansion, deployment, production, paid resources, and external repositories remain blocked.
 - CI and runtime tests must still validate the new head; no phase is accepted by this synchronization.
+
+
+## 2026-12-24 — Qwen 1.5B hosting and benchmark evidence
+
+- Added `docs/DW_ENGINEERING_STATUS.md` as the current evidence-led engineering snapshot.
+- Updated `README.md` to link the status report and distinguish the dedicated hosted Qwen benchmark from normal CI/Codespaces inference.
+- Dedicated workflow run #4 (`51627683480`, commit `97bf95fa605e773c38f9ea1b58429bfd1ce8e8d9`) passed the five model-variant/provenance tests, published and verified the private Qwen2.5-Coder 1.5B Q4_K_M GGUF, verified the pinned llama.cpp runtime checksum, and reached a healthy local inference endpoint.
+- The high-level min-cost-flow coding test started but was cancelled after the hosted runner received a shutdown signal. Multi-language benchmark and evidence upload did not run. Therefore the 1.5B model coding capability is still **NOT VERIFIED**; do not report run #4 as a coding pass.
+- Verified model artifact: `qwen2.5-coder-1.5b-instruct-q4_k_m.gguf`, 1,117,320,768 bytes, SHA-256 `cc324af070c2ecbfd324a30884d2f951a7ff756aba85cb811a6ec436933bb046`, hosted privately at `denzumaru9/dw-qwen25-coder-15b-q4km`.
+- Next action: improve benchmark runtime/evidence retention and complete the actual algorithm and multi-language generation tests before drawing conclusions about 1.5B quality.
