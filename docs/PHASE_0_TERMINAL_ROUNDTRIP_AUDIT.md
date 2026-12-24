@@ -1,10 +1,10 @@
 # Phase 0 — Terminal Round-trip Audit
 
-**Status:** Phase 0 remains **IN PROGRESS**. Source-level contract fixes and regression coverage are being maintained on \`main\`; live runtime/request-response evidence is still NOT RUN. The hosted Terminal Runner remains intentionally disabled and must not be dispatched or enabled without separate owner approval.
+**Status:** Phase 0 remains **IN PROGRESS**. Source-level contract fixes and regression coverage are being maintained on `main`; live runtime/request-response evidence is still NOT RUN. The hosted Terminal Runner remains intentionally disabled and must not be dispatched or enabled without separate owner approval.
 
 ## Intended message path
 
-\`\`\`mermaid
+```mermaid
 sequenceDiagram
     participant A as Android DW Terminal
     participant G as DW Gateway Worker
@@ -32,25 +32,25 @@ sequenceDiagram
     H-->>A: WebSocket cursor hint
     A->>G: GET /v1/terminal/history?after=N&limit=50
     G-->>A: Authenticated history after the local cursor
-\`\`\`
+```
 
 ## API contract
 
 | Endpoint | Method | Contract |
 |---|---|---|
-| \`/v1/terminal/messages\` | POST | Authenticated owner message; stable client message ID; returns 202 |
-| \`/v1/terminal/runner/claim\` | POST | Authenticated runner claim; batch limit 1–10 |
-| \`/v1/terminal/history?after=N&limit=L\` | GET | Authenticated ascending history after cursor; limit 1–50 |
-| \`/v1/terminal/history?before=N&limit=L\` | GET | Authenticated descending-page lookup before cursor; rows are returned ascending within each page; limit 1–50 |
-| \`/v1/terminal/runner/reply\` | POST | Authenticated runner reply for a claimed source message |
-| \`/v1/terminal/stream\` | GET | Authenticated server-push WebSocket; cursor hints only |
+| `/v1/terminal/messages` | POST | Authenticated owner message; stable client message ID; returns 202 |
+| `/v1/terminal/runner/claim` | POST | Authenticated runner claim; batch limit 1–10 |
+| `/v1/terminal/history?after=N&limit=L` | GET | Authenticated ascending history after cursor; limit 1–50 |
+| `/v1/terminal/history?before=N&limit=L` | GET | Authenticated descending-page lookup before cursor; rows are returned ascending within each page; limit 1–50 |
+| `/v1/terminal/runner/reply` | POST | Authenticated runner reply for a claimed source message |
+| `/v1/terminal/stream` | GET | Authenticated server-push WebSocket; cursor hints only |
 
-Exactly one of \`after\` or \`before\` is required. The \`before\` mode supports bounded retrieval of the newest history without scanning the entire mailbox. The runner requests up to ten 50-row pages, then replays the selected rows oldest-to-newest into its isolated local mailbox. Existing \`after\` pagination remains compatible for Android history polling.
+Exactly one of `after` or `before` is required. The `before` mode supports bounded retrieval of the newest history without scanning the entire mailbox. The runner requests up to ten 50-row pages, then replays the selected rows oldest-to-newest into its isolated local mailbox. Existing `after` pagination remains compatible for Android history polling.
 
 ## Corrected failure modes
 
-1. The hosted runner previously requested history with \`limit=100\`, while the Worker accepts at most 50. That mismatch prevented rehydration before the message-processing loop. The runner now uses the gateway-supported page size of 50.
-2. The runner previously started at \`after=0\` and stopped after 500 rows. That selected the oldest messages, not the newest, once the mailbox exceeded 500 rows. The current implementation uses reverse cursor pagination (\`before\`) and restores chronological order before replaying the latest bounded window.
+1. The hosted runner previously requested history with `limit=100`, while the Worker accepts at most 50. That mismatch prevented rehydration before the message-processing loop. The runner now uses the gateway-supported page size of 50.
+2. The runner previously started at `after=0` and stopped after 500 rows. That selected the oldest messages, not the newest, once the mailbox exceeded 500 rows. The current implementation uses reverse cursor pagination (`before`) and restores chronological order before replaying the latest bounded window.
 3. Both cursor modes validate page ordering and cursor advancement. The runner fails closed on malformed rows, duplicate/out-of-order IDs, or a non-advancing cursor; it does not send a reply after a malformed history response.
 4. The responder's hosted runtime uses an isolated ephemeral directory and does not point at the checked-out DW engine repository.
 
