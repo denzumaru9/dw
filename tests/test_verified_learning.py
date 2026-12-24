@@ -64,6 +64,9 @@ class VerifiedLearningTests(unittest.TestCase):
             context = memory.learning_context()
             self.assertIn("hosted_verified_repair_pattern", context)
             self.assertIn('"language": "cpp"', context)
+            relevant = memory.search_verified_repair_patterns("Fix C++ syntax errors")
+            self.assertIn('"language": "cpp"', relevant)
+            self.assertIn('"relevance": 7', relevant)
 
 
 if __name__ == "__main__":
