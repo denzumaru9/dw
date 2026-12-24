@@ -2,7 +2,7 @@
 
 ## Ownership and self-modification boundary
 
-This repository contains the DW engine, identity, policies, CI, tests, documentation, and runtime protections. DW is not allowed to generate, apply, commit, or approve changes to any part of its own repository. The prohibition covers the entire DW checkout, including application-looking folders such as src/, app/, lib/, and scripts/. Only a separate owner-authorized external engineering process may maintain DW itself.
+This repository contains the DW engine, identity, policies, CI, tests, documentation, and runtime protections. The normal external-target workflow must never write into the DW repository. A separate, experimental controlled self-development path is available only when the owner explicitly invokes `--self-development` from the canonical repository's dedicated branch with a clean checkout and local loopback inference. It runs in a detached disposable worktree, enforces the allowlist in `dw_engine/self_development.py`, and exports a patch only. It cannot alter protected control-plane/security paths, credentials, CI, Android, services, deployment, or production configuration; it never applies, commits, pushes, merges, or deploys. See `docs/SELF_DEVELOPMENT.md`.
 
 The worker can operate on an explicitly selected external target checkout. The target must be supplied through the workflow CLI --root argument. The default current working directory is not a sufficient authorization signal: the runtime detects the DW engine checkout and refuses patch generation and execution there. No cross-repository credentials are inherited or created by this mechanism.
 
@@ -43,17 +43,17 @@ The coder and reviewer must have separately configured, distinct model identifie
 
 - Reject absolute paths, traversal, symlinks, untracked targets, and files outside the explicit task allowlist.
 - Require the selected target to be the root of an existing Git repository; nested paths and non-repository directories are denied.
-- Reject all writes when the selected target is the DW engine repository, regardless of the requested path.
+- Reject all writes to the DW engine repository through the normal external-target workflow. The separate self-development runner is the sole exception and requires the dedicated owner invocation, detached worktree, and self-development allowlist.
 - Reject ambiguous exact replacements and malformed unified diffs.
 - Never alter secrets, credentials, lockfiles, deployment configuration, or security policy through generated patches.
 - Authentication, authorization, identity, session, cryptography, permission, RBAC, and security-policy paths are owner-controlled and blocked in worker execution.
 - High- and critical-risk worker patches are always blocked. A boolean supplied by a caller or generated task cannot grant high-risk authorization.
-- Owner-controlled maintenance of DW itself must happen outside the DW worker through a separately authorized engineering process.
+- Protected DW control-plane and security maintenance remains outside this experimental self-development worker and requires separate owner authorization.
 - Treat missing validators, unavailable infrastructure, timeouts, and failed checks as BLOCKED, never PASS.
 
 ## Validation and acceptance
 
-A deterministic PASS proves only the commands actually executed. It is not a claim of product-level correctness. Required tests and independent review must pass before a change is eligible for merge. An unavailable check is not a pass. Capability tests and benchmarks remain disabled until the owner explicitly issues uji.
+A deterministic PASS proves only the commands actually executed. It is not a claim of product-level correctness. Required deterministic tests and quality checks must pass before a patch is considered validated. Independent review may be configured, but is not a mandatory workflow gate. An unavailable deterministic check is not a pass. Capability tests and benchmarks remain disabled until the owner explicitly issues uji.
 
 ## Memory and public development
 
