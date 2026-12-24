@@ -8,6 +8,7 @@ on:
       - ".github/workflows/dw-qwen-15b-benchmark.yml"
       - "scripts/dw_hosted_gguf.py"
       - "scripts/dw_multilang_model_benchmark.py"
+      - "tests/test_dw_hosted_gguf.py"
       - "tests/test_dw_high_level_algorithm.py"
   workflow_dispatch:
 
@@ -48,6 +49,11 @@ jobs:
 
       - name: Install pinned model Hub client
         run: python -m pip install --disable-pip-version-check --no-input "huggingface_hub==0.36.0"
+
+      - name: Verify model selection and provenance guards
+        run: |
+          python -m unittest discover -s tests -p "test_dw_hosted_gguf.py" -v
+          python -m py_compile scripts/dw_hosted_gguf.py scripts/dw_multilang_model_benchmark.py
 
       - name: Publish and verify private Q4_K_M model
         env:
