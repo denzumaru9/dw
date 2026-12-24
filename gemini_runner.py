@@ -178,7 +178,35 @@ def select_relevant_source(name, body, task, max_chars):
         if any(not (end < left or start > right) for left, right in used_ranges):
             continue
         label = f"# Relevant symbol lines {start}-{end}"
-        block = label + "\n" + segment
+        available = remaining - len(label) - 1
+        if available <= 0:
+            continue
+        excerpt = segment
+        if len(excerpt) > available:
+            source_lines = excerpt.splitlines()
+            matching = [
+                index for index, line in enumerate(source_lines)
+                if terms & words(line)
+            ]
+            keep = {0}
+            for index in matching:
+                keep.update(range(max(1, index - 5), min(len(source_lines), index + 7)))
+            selected_lines = []
+            last = -2
+            for index in sorted(keep):
+                if index > last + 1:
+                    selected_lines.append("    # ... omitted unrelated implementation ...")
+                selected_lines.append(source_lines[index])
+                last = index
+            excerpt = "\n".join(selected_lines)
+            if len(excerpt) > available:
+                excerpt = source_lines[0] + "\n    # ... relevant body omitted to fit context budget ..."
+                tail = "\n".join(selected_lines[-8:])
+                if len(excerpt) + len(tail) <= available:
+                    excerpt += "\n" + tail
+                else:
+                    excerpt = excerpt[:max(0, available - 14)] + "\n[truncated]"
+        block = label + "\n" + excerpt
         if len(block) > remaining:
             continue
         pieces.append(block)
