@@ -1,7 +1,6 @@
-"""Provider-neutral, bounded text conversation for DW Terminal.
+"""Bounded text conversation for DW Terminal using the online Inferway backend.
 
-Inference is deliberately restricted to the configured loopback model adapter.
-This module has no tools, shell access, repository write access, or hosted fallback.
+This module has no tools, shell access, or repository write access.
 """
 from __future__ import annotations
 
@@ -71,7 +70,7 @@ class ConversationConfig:
 
 
 class ConversationUnavailable(RuntimeError):
-    """Raised when the explicitly configured zero-cost inference runtime is absent."""
+    """Raised when the explicitly configured online inference provider is unavailable."""
 
 
 class ConversationEngine:
@@ -183,22 +182,22 @@ class ConversationEngine:
             answer, _provider, _model = self._infer(prompt, json_mode=False)
         except ProviderError as exc:
             raise ConversationUnavailable(
-                "Runtime penalaran lokal belum tersedia. DW belum memiliki model lokal yang terkonfigurasi; "
-                "tidak ada layanan AI berbayar atau fallback eksternal yang akan digunakan."
+                "Inferensi online DW melalui Inferway tidak tersedia atau gagal. Periksa konfigurasi provider; "
+                "DW tidak akan berpindah ke model lokal atau provider lain secara diam-diam."
             ) from exc
         if not isinstance(answer, str) or not answer.strip():
-            raise ConversationUnavailable("Runtime penalaran lokal menghasilkan balasan kosong.")
+            raise ConversationUnavailable("Model online DW menghasilkan balasan kosong.")
         return answer.strip()[: self.config.max_output_chars]
 
     def reply_structured(self, mailbox, user_text: str, *, knowledge: list[dict] | None = None) -> dict:
-        """Return a validated JSON object using the local model's structured-output mode."""
+        """Return a validated JSON object using the online model's structured-output mode."""
         _text, prompt = self._build_prompt(mailbox, user_text, knowledge)
         try:
             payload, _provider, _model = self._structured_infer(prompt)
         except ProviderError as exc:
             raise ConversationUnavailable(
-                "Runtime penalaran lokal gagal menghasilkan keluaran terstruktur; "
-                "tidak ada layanan AI berbayar atau fallback eksternal."
+                "Inferensi online DW gagal menghasilkan keluaran terstruktur; "
+                "tidak ada fallback provider."
             ) from exc
         if not isinstance(payload, dict):
             raise ConversationUnavailable("Keluaran terstruktur DW harus berupa objek JSON.")
@@ -212,7 +211,7 @@ class ConversationEngine:
         knowledge: list[dict] | None = None,
         cancel_event=None,
     ):
-        """Yield bounded text chunks; an explicit cancellation interrupts local streaming."""
+        """Yield bounded text chunks; an explicit cancellation interrupts the online response."""
         _text, prompt = self._build_prompt(mailbox, user_text, knowledge)
         emitted = 0
         stream = None
@@ -224,7 +223,7 @@ class ConversationEngine:
             ))
             for chunk in stream:
                 if not isinstance(chunk, str):
-                    raise ConversationUnavailable("Runtime penalaran lokal menghasilkan potongan balasan yang tidak valid.")
+                    raise ConversationUnavailable("Inferensi online DW menghasilkan potongan balasan yang tidak valid.")
                 if not chunk:
                     continue
                 remaining = self.config.max_output_chars - emitted
