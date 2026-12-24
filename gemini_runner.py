@@ -845,7 +845,7 @@ def main():
                 + retry_strategies[generation_round] + "\n"
                 + (
                     retry_repair_guidance(last_error, limit=2400)
-                    + "Apply this repair directive to the exact current source below. Do not repeat the rejected path, snippet, or output format.\\n"
+                    + "Apply this repair directive to the exact current source below. Do not repeat the rejected path, snippet, or output format.\n"
                     if generation_round > 1 else ""
                 )
                 + ("PREVIOUS VALIDATOR REJECTION: " + last_error + "\n" if generation_round > 1 else "")
