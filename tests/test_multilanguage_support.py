@@ -41,10 +41,10 @@ class LanguageValidationTests(unittest.TestCase):
 
     def test_go_rust_java_and_kotlin_validators_report_real_status(self):
         cases = [
-            (".go", "package main\\nfunc main() {}\\n", "go"),
-            (".rs", "fn main() {}\\n", "rust"),
-            (".java", "class Sample {}\\n", "java"),
-            (".kt", "fun main() {}\\n", "kotlin"),
+            (".go", "package main\nfunc main() {}\n", "go"),
+            (".rs", "fn main() {}\n", "rust"),
+            (".java", "class Sample {}\n", "java"),
+            (".kt", "fun main() {}\n", "kotlin"),
         ]
         for suffix, source, language in cases:
             with self.subTest(language=language), tempfile.TemporaryDirectory() as directory:
