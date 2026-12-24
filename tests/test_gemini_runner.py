@@ -26,7 +26,7 @@ class RetryPromptConstructionTests(unittest.TestCase):
 
     def test_blocked_task_summary_collapses_whitespace_and_bounds_length(self):
         self.assertEqual(
-            gemini_runner.normalize_blocked_task_summary("  repair\\n  persisted\\t state  "),
+            gemini_runner.normalize_blocked_task_summary("  repair\n  persisted\t state  "),
             "repair persisted state",
         )
         self.assertEqual(len(gemini_runner.normalize_blocked_task_summary("x" * 500)), 180)
