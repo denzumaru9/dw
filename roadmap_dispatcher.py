@@ -13,7 +13,7 @@ BREAKDOWN_END = "ATURAN DEPENDENCY DAN ANTI-DEVIASI"
 PHASE_RE = re.compile(r"^Fase\s+(\d+)\s+[—-]\s+(.+?)\s*$", re.IGNORECASE)
 BREAKDOWN_RE = re.compile(r"^FASE\s+(\d+)\s+[—-]\s+(.+?)\s*$", re.IGNORECASE)
 OFFICIAL_HEADING_RE = re.compile(r"^FASE\s+(\d+)\s+[—-]\s+(.+?)\s*$", re.IGNORECASE)
-ROADMAP_FIELD_RE = re.compile(r"^(Tujuan|Ruang lingkup|Deliverable|Dependensi|Validasi|Acceptance(?: tahap ini)?|Risiko|Status awal):\s*(.*)$", re.IGNORECASE)
+ROADMAP_FIELD_RE = re.compile(r"^(Tujuan|Ruang lingkup|Deliverable|Dependensi|Validasi(?: implementasi)?|Acceptance(?: tahap ini| implementasi fase)?|Risiko|Status(?: awal| saat ini)?):\s*(.*)$", re.IGNORECASE)
 
 
 class RoadmapError(ValueError):
@@ -76,7 +76,7 @@ def parse_phase_work_items(roadmap_text):
         latest[phase_number] = lines[start + 1:end]
 
     result = {}
-    accepted_fields = {"ruang lingkup", "deliverable", "validasi", "acceptance", "acceptance tahap ini"}
+    accepted_fields = {"ruang lingkup", "deliverable", "validasi", "validasi implementasi", "acceptance", "acceptance tahap ini", "acceptance implementasi fase"}
     for phase_number, phase_lines in latest.items():
         items = []
         current_label = None
@@ -86,7 +86,13 @@ def parse_phase_work_items(roadmap_text):
             if current_label in accepted_fields and current_parts:
                 value = " ".join(part.strip() for part in current_parts if part.strip())
                 if value:
-                    items.append(f"{current_label}: {value}")
+                    normalized_label = (
+                        "ruang lingkup" if current_label == "ruang lingkup"
+                        else "deliverable" if current_label == "deliverable"
+                        else "validasi" if current_label.startswith("validasi")
+                        else "acceptance"
+                    )
+                    items.append(f"{normalized_label}: {value}")
 
         for line in phase_lines:
             stripped = line.strip()
