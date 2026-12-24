@@ -18,7 +18,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Iterable
 
-SOURCE_SUFFIXES = {".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".kt", ".java", ".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx", ".h", ".html", ".htm", ".css", ".scss", ".go", ".rs"}
+SOURCE_SUFFIXES = {".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".kt", ".java", ".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx", ".h", ".html", ".htm", ".xml", ".css", ".scss", ".go", ".rs"}
 IGNORED_PARTS = {".git", "node_modules", ".next", "build", "dist", ".venv", "__pycache__"}
 DEFAULT_VALIDATORS = {
     "python_compile": [sys.executable, "-m", "compileall", "-q", "."],
