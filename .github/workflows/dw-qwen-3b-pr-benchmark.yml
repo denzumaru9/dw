@@ -7,6 +7,8 @@ on:
     paths:
       - ".github/workflows/dw-qwen-3b-pr-benchmark.yml"
       - "scripts/dw_unseen_algorithm_benchmark.py"
+      - "scripts/dw_hosted_gguf.py"
+      - "tests/test_dw_hosted_gguf.py"
       - "gemini_runner.py"
       - "dw_engine/domain_knowledge.py"
       - "dw_engine/knowledge_retrieval.py"
@@ -53,7 +55,8 @@ jobs:
       - name: Verify benchmark and retrieval harness
         run: |
           set -Eeuo pipefail
-          python -m py_compile scripts/dw_unseen_algorithm_benchmark.py gemini_runner.py
+          python -m py_compile scripts/dw_unseen_algorithm_benchmark.py scripts/dw_hosted_gguf.py gemini_runner.py
+          python -m unittest discover -s tests -p "test_dw_hosted_gguf.py" -v
           python -m unittest discover -s tests -p "test_knowledge_retrieval.py" -v
           python -m unittest discover -s tests -p "test_dw_algorithm_levels.py" -v
 
