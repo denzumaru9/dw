@@ -66,6 +66,23 @@ def structure_validation_feedback(feedback: str, *, limit: int = 12000) -> str:
     return "\n".join(selected)[-max(1000, min(int(limit), 20000)):]
 
 
+
+def retry_repair_guidance(feedback: str, *, limit: int = 2400) -> str:
+    """Build a compact, redacted, evidence-led repair directive for a retry."""
+    evidence_text = structure_validation_feedback(feedback, limit=limit)
+    diagnosis = diagnose_validation_failure(evidence_text)
+    evidence = str(diagnosis.get("evidence", "")).strip()
+    repair = str(diagnosis.get("repair", "")).strip()
+    max_chars = max(500, min(int(limit), 4000))
+    header = (
+        "VALIDATOR FAILURE CLASS: " + str(diagnosis.get("code", "UNKNOWN")) + "\\n"
+        + "VALIDATOR EVIDENCE: "
+    )
+    suffix = "\\nREQUIRED ROOT-CAUSE REPAIR: " + repair + "\\n"
+    available = max(0, max_chars - len(header) - len(suffix))
+    return header + evidence[:available] + suffix
+
+
 def engineering_reasoning_protocol(task: str, validation_feedback: str = "") -> str:
     """Prompt DW to reason from contracts and repair root causes using classified evidence."""
     task_text = str(task or "").lower()
