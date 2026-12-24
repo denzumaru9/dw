@@ -32,7 +32,6 @@ jobs:
     permissions:
       contents: read
     env:
-      HF_TOKEN: ${{ secrets.HF_TOKEN }}
       DW_HF_MODEL_REPO_ID: ${{ inputs.model_repo_id }}
       DW_GGUF_ACTION: ${{ inputs.mode }}
       DW_CODING_PROVIDER: local
@@ -46,10 +45,6 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = "refs/heads/main" || {
             echo "This workflow may run only from main."
-            exit 2
-          }
-          test -n "$HF_TOKEN" || {
-            echo "Configure the HF_TOKEN Actions secret before dispatch."
             exit 2
           }
 
@@ -67,11 +62,18 @@ jobs:
         run: python -m pip install --disable-pip-version-check --no-input "huggingface_hub==0.36.0"
 
       - name: Publish or retrieve private GGUF and verify hosted copy
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           set -Eeuo pipefail
           WORK="$RUNNER_TEMP/dw-private-gguf"
           mkdir -p "$WORK"
-          python scripts/dw_hosted_gguf.py "$DW_GGUF_ACTION" "$WORK"
+          case "$DW_GGUF_ACTION" in
+            publish-and-test) MODEL_ACTION=publish ;;
+            test-hosted) MODEL_ACTION=fetch ;;
+            *) echo "Unsupported workflow mode." >&2; exit 2 ;;
+          esac
+          python scripts/dw_hosted_gguf.py "$MODEL_ACTION" "$WORK"
           test -s "$WORK/verified-model.gguf"
           echo "DW_GGUF_PATH=$WORK/verified-model.gguf" >> "$GITHUB_ENV"
           echo "DW_GGUF_WORK=$WORK" >> "$GITHUB_ENV"
