@@ -37,21 +37,24 @@ jobs:
           bash -n scripts/prepare_low_memory_local_inference.sh
           bash -n scripts/prepare_gguf_local_inference.sh
           python -m compileall -q .
-      # PR merge gate: keep checks that directly validate the delivered
-      # engineering/knowledge foundation. The repository-wide suite remains
-      # visible below, but known unrelated baseline failures do not block this PR.
-      - name: Run focused PR foundation tests
+      # Focused tests make failures easy to diagnose; the complete regression
+      # suite below remains a required merge gate.
+      - name: Run focused PR foundation and governance tests
         run: |
           set -euo pipefail
           python -m unittest discover -s tests -p 'test_knowledge_retrieval.py' -v
           python -m unittest discover -s tests -p 'test_multilanguage_support.py' -v
+          python -m unittest discover -s tests -p 'test_roadmap_dispatcher.py' -v
+          python -m unittest discover -s tests -p 'test_dw_context_engine.py' -v
+          python -m unittest discover -s tests -p 'test_unified_brain.py' -v
+          python -m unittest discover -s tests -p 'test_dw_algorithm_levels.py' -v
+          python -m unittest discover -s tests -p 'test_dw_high_level_algorithm.py' -v
           python -m unittest discover -s tests -p 'test_architecture_analysis.py' -v
           python -m unittest discover -s tests -p 'test_sql_migration_review.py' -v
           python -m unittest discover -s tests -p 'test_algorithm_verification.py' -v
           python -m unittest discover -s tests -p 'test_verified_learning.py' -v
           python -m unittest discover -s tests -p 'test_verified_learning_sync.py' -v
-      - name: Run complete standard-library suite (baseline visibility)
-        continue-on-error: true
+      - name: Run complete standard-library regression suite (required)
         run: python -m unittest discover -s tests -v
       - name: Verify local acceptance durability path without model access
         env:
