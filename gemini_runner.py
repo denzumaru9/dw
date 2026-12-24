@@ -753,7 +753,7 @@ def main():
                 attempt_prompt = prompt + (
                     "\\nREPAIR FEEDBACK: " + last_error[:1800] + "\\n"
                     if generation_round > 1 else ""
-                ) + "\\nReturn only the required JSON object with the complete executable source file."
+                ) + "\nReturn only the complete executable Python source file."
             else:
                 attempt_prompt = (
                     prompt
@@ -775,7 +775,7 @@ def main():
             if capability_mode:
                 source = raw.strip()
                 if source.startswith(chr(96) * 3):
-                    source = re.sub(r"^\x60{3}(?:python)?\\s*|\\s*\x60{3}$", "", source, flags=re.IGNORECASE).strip()
+                    source = re.sub(r"^\x60{3}(?:python)?\s*|\s*\x60{3}$", "", source, flags=re.IGNORECASE).strip()
                 data = {
                     "summary": "Implements the requested Python behavior as a complete executable source module.",
                     "changes": [{"path": capability_target, "content": source}],
