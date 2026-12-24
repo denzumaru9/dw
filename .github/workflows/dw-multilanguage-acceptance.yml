@@ -13,6 +13,9 @@ on:
       - "tests/test_verified_learning.py"
       - "dw_engine/memory.py"
       - "dw_engine/pipeline.py"
+      - "dw_engine/memory_sync_contracts.py"
+      - "dw_engine/verified_learning_sync.py"
+      - "tests/test_verified_learning_sync.py"
       - ".github/workflows/dw-multilanguage-acceptance.yml"
 
 permissions:
@@ -35,6 +38,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_multilanguage_support.py' -v
           python -m unittest discover -s tests -p 'test_knowledge_retrieval.py' -v
           python -m unittest discover -s tests -p 'test_verified_learning.py' -v
+          python -m unittest discover -s tests -p 'test_verified_learning_sync.py' -v
       - name: Run full repository regression suite (baseline visibility)
         continue-on-error: true
         run: python -m unittest discover -s tests -v
