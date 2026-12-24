@@ -4,10 +4,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from dw_engine.cli import _read_only_memory_sync_status
 from dw_engine.knowledge import KnowledgeStore
 from dw_engine.memory import EngineeringMemory
 from dw_engine.task_ledger import TaskLedger
 from dw_engine.terminal import TerminalMailbox
+from dw_engine.workflow_memory import checkpoint as checkpoint_memory
 
 
 class SQLiteConnectionLifecycleTests(unittest.TestCase):
@@ -49,6 +51,20 @@ class SQLiteConnectionLifecycleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "terminal.sqlite3"
             self.assert_connections_close(lambda: TerminalMailbox(path).list_history())
+
+
+    def test_workflow_memory_checkpoint_closes_every_connection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "memory.sqlite3"
+            self.assert_connections_close(lambda: checkpoint_memory(path))
+
+    def test_cli_read_only_memory_status_closes_every_connection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "memory.sqlite3"
+            EngineeringMemory(path)
+            self.assert_connections_close(
+                lambda: _read_only_memory_sync_status(path, None, False)
+            )
 
 
 if __name__ == "__main__":
