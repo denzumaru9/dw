@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import sqlite3
 import socket
 import subprocess
 import sys
@@ -47,6 +48,19 @@ class TerminalTests(unittest.TestCase):
         self.mailbox = TerminalMailbox(Path(self.temp.name) / "terminal.sqlite3")
         self.token = "t" * 48
         self.app = create_app(self.mailbox, self.token)
+
+    def test_mailbox_connection_context_closes_handle_on_success_and_error(self):
+        with self.mailbox._connect() as db:
+            self.assertEqual(db.execute("SELECT 1").fetchone()[0], 1)
+        with self.assertRaises(sqlite3.ProgrammingError):
+            db.execute("SELECT 1")
+
+        failed_db = None
+        with self.assertRaisesRegex(RuntimeError, "fixture failure"):
+            with self.mailbox._connect() as failed_db:
+                raise RuntimeError("fixture failure")
+        with self.assertRaises(sqlite3.ProgrammingError):
+            failed_db.execute("SELECT 1")
 
     def request(self, method, path, *, token=None, payload=None):
         raw = b"" if payload is None else json.dumps(payload).encode()

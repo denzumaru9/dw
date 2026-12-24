@@ -16,6 +16,7 @@ import threading
 import time
 import uuid
 from collections import deque
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs
@@ -62,20 +63,27 @@ class TerminalMailbox:
                 "ON terminal_messages(direction,status,id)"
             )
 
+    @contextmanager
     def _connect(self):
+        """Yield one SQLite connection and always close its file descriptor."""
         db = sqlite3.connect(self.path, timeout=15)
-        db.execute("PRAGMA journal_mode=WAL")
-        db.execute("PRAGMA synchronous=FULL")
         try:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("PRAGMA synchronous=FULL")
             os.chmod(self.path, 0o600)
             for suffix in ("-wal", "-shm"):
                 sidecar = Path(str(self.path) + suffix)
                 if sidecar.exists() and not sidecar.is_symlink():
                     os.chmod(sidecar, 0o600)
-        except OSError:
+            try:
+                yield db
+            except BaseException:
+                db.rollback()
+                raise
+            else:
+                db.commit()
+        finally:
             db.close()
-            raise
-        return db
 
     @staticmethod
     def _validate_message(client_id: str, body: str) -> tuple[str, str]:
