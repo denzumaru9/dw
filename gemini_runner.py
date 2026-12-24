@@ -13,6 +13,7 @@ from dw_engine.identity import get_identity
 from dw_engine.clarification import write_request, consume_answer
 from dw_engine.intent import classify_task_intent
 from dw_engine.knowledge_retrieval import retrieve_technical_knowledge
+from dw_engine.language_validation import validate_source
 
 ROOT = Path.cwd().resolve()
 ALLOWED_EXT = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".kt", ".java", ".xml", ".css", ".scss", ".json", ".md", ".yml", ".yaml", ".toml", ".txt", ".sh", ".sql", ".html", ".htm", ".svg", ".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx", ".h"}
@@ -427,10 +428,25 @@ def has_real_changes(changes, tracked, root=ROOT):
     return implementation_change
 
 def validate_generated_source(changes, task, root=ROOT):
-    """Reject syntactically invalid, instruction-echoed, self-importing, or stub-only Python output."""
+    """Validate generated source with the matching language parser/compiler."""
     for item in changes:
         name, content = item.get("path"), item.get("content")
-        if not isinstance(name, str) or not name.endswith(".py") or not isinstance(content, str):
+        if not isinstance(name, str) or not isinstance(content, str):
+            continue
+        suffix = PurePosixPath(name).suffix.lower()
+        supported = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".cpp", ".cc", ".cxx",
+                     ".hpp", ".hh", ".hxx", ".h", ".html", ".htm", ".css", ".scss",
+                     ".json", ".xml", ".xhtml", ".go", ".rs", ".java", ".kt"}
+        if suffix in supported:
+            with tempfile.TemporaryDirectory(prefix="dw-source-validation-") as temporary:
+                candidate = Path(temporary) / ("candidate" + suffix)
+                candidate.write_text(content, encoding="utf-8")
+                result = validate_source(candidate, root=Path(temporary))
+            if result.status in {"FAIL", "BLOCKED"}:
+                return f"generated {result.language} source failed {result.validator} validation ({name}): {result.message}"
+            if result.status == "UNAVAILABLE":
+                return f"cannot validate generated {result.language} source ({name}): {result.message}"
+        if suffix != ".py":
             continue
         try:
             tree = ast.parse(content, filename=name)
