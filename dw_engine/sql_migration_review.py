@@ -5,7 +5,7 @@ from pathlib import Path
 
 RULES = [
     ("DESTRUCTIVE_DDL", "HIGH", re.compile(r"\b(DROP\s+(TABLE|COLUMN|SCHEMA)|TRUNCATE\s+(TABLE\s+)?)[^;]*", re.I), "Destructive DDL requires an explicit data-loss and recovery review."),
-    ("UNBOUNDED_WRITE", "HIGH", re.compile(r"\b(UPDATE\s+[\w.\\"]+\s+SET|DELETE\s+FROM\s+[\w.\\"]+)(?:(?!;).)*;", re.I | re.S), "Review write statement for a WHERE clause and bounded target set."),
+    ("UNBOUNDED_WRITE", "HIGH", re.compile(r'\b(UPDATE\s+[\w.]+\s+SET|DELETE\s+FROM\s+[\w.]+)(?:(?!;).)*;', re.I | re.S), "Review write statement for a WHERE clause and bounded target set."),
     ("NONCONCURRENT_INDEX", "MEDIUM", re.compile(r"\bCREATE\s+(UNIQUE\s+)?INDEX\s+(?!CONCURRENTLY\b)", re.I), "Index creation may take a write-blocking lock; assess CONCURRENTLY and transaction constraints."),
     ("NOT_NULL_WITHOUT_DEFAULT", "HIGH", re.compile(r"\bADD\s+COLUMN\s+[^;]*\bNOT\s+NULL\b(?![^;]*\bDEFAULT\b)", re.I), "Adding a required column without a default may fail or require a staged backfill."),
     ("TABLE_TYPE_REWRITE_REVIEW", "MEDIUM", re.compile(r"\bALTER\s+TABLE\s+[^;]*\bALTER\s+COLUMN\s+[^;]*\bTYPE\b", re.I), "Column type changes can rewrite or lock large tables; inspect version-specific behavior."),
@@ -20,7 +20,7 @@ def review_postgres_migration(sql: str, *, path: str = "<memory>") -> dict:
     for rule, severity, pattern, message in RULES:
         for match in pattern.finditer(cleaned):
             line = cleaned.count("\n", 0, match.start()) + 1
-            if rule == "UNBOUNDED_WRITE" and re.search(r"\bWHERE\b", match.group(0), re.I):
+    ("UNBOUNDED_WRITE", "HIGH", re.compile(r'\b(UPDATE\s+[\w.]+\s+SET|DELETE\s+FROM\s+[\w.]+)(?:(?!;).)*;', re.I | re.S), "Review write statement for a WHERE clause and bounded target set."),
                 continue
             findings.append({"rule": rule, "severity": severity, "path": path, "line": line, "message": message})
     return {"schema": 1, "path": path, "finding_count": len(findings), "findings": findings,
