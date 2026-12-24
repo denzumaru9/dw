@@ -149,6 +149,28 @@ class EngineeringPipeline:
                     "quality_rules":[item.get("rule") for item in quality.get("findings",[])],
                     "repair_strategy":"bounded_model_repair",
                 })
+                if validation["passed"] and quality["passed"]:
+                    try:
+                        from .verified_learning_sync import enqueue_verified_repair_pattern
+                        original_checks = [
+                            item.get("name", "unknown")
+                            for item in failure_payload["validation"].get("checks", [])
+                            if not item.get("passed")
+                        ]
+                        enqueue_verified_repair_pattern(
+                            self.memory,
+                            installation_id=__import__("os").getenv("DW_MEMORY_INSTALLATION_ID"),
+                            task_id=task.id,
+                            failure_fingerprint=fingerprint,
+                            repair_fingerprint=repair_fingerprint,
+                            changed_paths=list(repaired_paths),
+                            failed_checks=original_checks,
+                            verified_checks=max(1, min(100, len(validation.get("checks", [])) + 1)),
+                        )
+                    except Exception as sync_error:
+                        self.memory.append("hosted_memory_sync_deferred", {
+                            "task_id": task.id, "reason": type(sync_error).__name__,
+                        })
             except Exception as exc:
                 self.memory.append("pipeline_repair_failed",{
                     "task_id":task.id,"attempt":repair_attempt,"error":str(exc)[:1200],
