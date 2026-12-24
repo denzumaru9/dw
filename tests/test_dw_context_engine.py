@@ -84,6 +84,26 @@ ATURAN DEPENDENCY DAN ANTI-DEVIASI
             self.assertEqual("medium", result["confidence"])
             self.assertFalse(result["requires_context_review"])
 
+    def test_self_development_retrieves_dw_engine_targets_only_when_enabled(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            engine = root / "dw_engine" / "conversation.py"
+            engine.parent.mkdir(parents=True)
+            engine.write_text(
+                "class ConversationEngine: conversation history persistence",
+                encoding="utf-8",
+            )
+            paths = ["dw_engine/conversation.py"]
+            normal = rank_repository_targets(
+                "Improve conversation history persistence", paths, root,
+            )
+            controlled = rank_repository_targets(
+                "Improve conversation history persistence", paths, root,
+                self_development=True,
+            )
+            self.assertEqual([], normal["ranked_targets"])
+            self.assertEqual("dw_engine/conversation.py", controlled["ranked_targets"][0]["path"])
+
     def test_low_evidence_is_flagged_instead_of_silent_guess(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

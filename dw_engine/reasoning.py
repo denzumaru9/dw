@@ -55,7 +55,12 @@ def structure_validation_feedback(feedback: str, *, limit: int = 12000) -> str:
     text = str(feedback or "").strip()
     if not text:
         return ""
-    text = text[-max(1000, min(int(limit), 20000)):]
+    max_chars = max(1000, min(int(limit), 20000))
+    if len(text) > max_chars:
+        # Preserve the leading validator failure and trailing source context; a
+        # tail-only slice can erase the only useful error when source is appended.
+        half = max_chars // 2
+        text = text[:half] + "\n[... middle of validator context omitted ...]\n" + text[-half:]
     text = re.sub(r"(?i)(api[_-]?key|access[_-]?token|password|secret|authorization)(\s*[:=]\s*)\S+", r"\1\2[REDACTED]", text)
     text = re.sub(r"(?i)\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{30,})\b", "[REDACTED_CREDENTIAL]", text)
     text = re.sub(r"(?i)Bearer\s+[A-Za-z0-9._~+/-]+=*", "Bearer [REDACTED]", text)
@@ -64,6 +69,23 @@ def structure_validation_feedback(feedback: str, *, limit: int = 12000) -> str:
     evidence = [line[:1200] for line in lines if patterns.search(line)]
     selected = evidence[-24:] if evidence else lines[-16:]
     return "\n".join(selected)[-max(1000, min(int(limit), 20000)):]
+
+
+
+def retry_repair_guidance(feedback: str, *, limit: int = 2400) -> str:
+    """Build a compact, redacted, evidence-led repair directive for a retry."""
+    evidence_text = structure_validation_feedback(feedback, limit=limit)
+    diagnosis = diagnose_validation_failure(evidence_text)
+    evidence = str(diagnosis.get("evidence", "")).strip()
+    repair = str(diagnosis.get("repair", "")).strip()
+    max_chars = max(500, min(int(limit), 4000))
+    header = (
+        "VALIDATOR FAILURE CLASS: " + str(diagnosis.get("code", "UNKNOWN")) + "\n"
+        + "VALIDATOR EVIDENCE: "
+    )
+    suffix = "\nREQUIRED ROOT-CAUSE REPAIR: " + repair + "\n"
+    available = max(0, max_chars - len(header) - len(suffix))
+    return header + evidence[:available] + suffix
 
 
 def engineering_reasoning_protocol(task: str, validation_feedback: str = "") -> str:

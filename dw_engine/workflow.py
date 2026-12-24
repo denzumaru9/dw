@@ -35,13 +35,16 @@ def _runtime(root:Path,memory:Path|None)->Runtime:
     memory_path=resolve_memory_path(repository,memory)
     return Runtime(RuntimeConfig(repository,memory_path))
 
-def _run_local_generator_adapter(runtime:Runtime,task:str|None=None)->None:
+def _run_local_generator_adapter(runtime:Runtime,task:str|None=None,*,self_development_context:dict|None=None)->None:
     """Run trusted DW generator code against the explicitly selected target checkout."""
     engine_root=Path(__file__).resolve().parents[1]
     script=engine_root/"gemini_runner.py"
     if not script.is_file() or script.is_symlink():
         raise RuntimeError("Trusted DW generator entry point is missing or unsafe.")
     env=_worker_environment()
+    if self_development_context is not None:
+        env["DW_SELF_DEVELOPMENT_MODE"]="true"
+        env["DW_SELF_DEVELOPMENT_CONTEXT"]=json.dumps(self_development_context,sort_keys=True,separators=(",",":"))
     if task is not None: env["USER_TASK"]=task
     elif os.getenv("USER_TASK"): env["USER_TASK"]=os.environ["USER_TASK"][:4000]
     if os.getenv("VALIDATION_FEEDBACK"): env["VALIDATION_FEEDBACK"]=os.environ["VALIDATION_FEEDBACK"][:16000]
@@ -75,24 +78,37 @@ def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
     if github_output: write_github_output(github_output,result)
     return result
 
-def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:str|None=None)->dict:
+def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:str|None=None,self_development_context:dict|None=None)->dict:
     from .execution import is_dw_repository,is_repository_root
     root=root.resolve(strict=True)
     if not is_repository_root(root):
         raise RuntimeError("The selected target must be the root of an existing Git repository; nested paths and non-repository directories are denied.")
-    if is_dw_repository(root):
-        raise RuntimeError("Refusing to generate patches inside DW own repository. Select an external target with --root; self-modification is disabled.")
+    self_mode = self_development_context is not None
+    if is_dw_repository(root) and not self_mode:
+        raise RuntimeError("Refusing to generate patches inside DW own repository without the controlled owner-authorized worktree flow.")
+    if self_mode and not is_dw_repository(root):
+        raise RuntimeError("Controlled self-development context is valid only for a DW repository worktree.")
+    if self_mode:
+        from .self_development import verify_worktree_context
+        verify_worktree_context(root, self_development_context)
     runtime=_runtime(root,memory_path)
-    allowed,reason=runtime.brain.policy.authorize("run_task",target_repository=str(root),risk="normal")
-    if not allowed: raise RuntimeError("Unified Brain policy denied selected target: "+reason)
+    if not self_mode:
+        allowed,reason=runtime.brain.policy.authorize("run_task",target_repository=str(root),risk="normal")
+        if not allowed: raise RuntimeError("Unified Brain policy denied selected target: "+reason)
     active_task=(task if task is not None else os.getenv("USER_TASK",""))[:4000]
     if not active_task.strip(): raise RuntimeError("A non-empty USER_TASK or --task is required for generation.")
     runtime.memory.append("workflow_generation_started",{"task":active_task[:500]})
-    _run_local_generator_adapter(runtime,active_task)
+    _run_local_generator_adapter(runtime,active_task,self_development_context=self_development_context)
     changed=subprocess.run(["git","ls-files","--modified","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
     if not changed: raise RuntimeError("Coder completed without tracked or untracked file changes.")
     untracked=subprocess.run(["git","ls-files","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
     if untracked: subprocess.run(["git","add","-N","--",*untracked],cwd=root,check=True)
+    if self_mode:
+        from .self_development import authorize_changed_paths
+        path_ok, path_reason = authorize_changed_paths(changed)
+        if not path_ok:
+            runtime.memory.append("self_development_blocked", {"reason":path_reason,"changed_paths":changed})
+            raise RuntimeError("Controlled self-development path gate blocked generated changes: "+path_reason)
     from .pipeline import EngineeringPipeline
     from .contracts import ReviewResult
     pipeline=EngineeringPipeline(root,runtime.memory)
@@ -115,7 +131,16 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
             reason=str(report.get("gate_message",review_result.get("status","review unavailable"))),
         )
 
-    assessment=pipeline.assess_worktree(reviewer=independent_review)
+    if self_mode:
+        from .validation import ValidationCommand
+        self_validation = [
+            ValidationCommand("git-diff-check", ("git", "diff", "--check"), timeout_seconds=60),
+            ValidationCommand("python-source-compilation", ("python", "-m", "compileall", "-q", "."), timeout_seconds=180),
+            ValidationCommand("full-standard-library-test-suite", ("python", "-m", "unittest", "discover", "-s", "tests", "-v"), timeout_seconds=900),
+        ]
+        assessment=pipeline.assess_worktree(reviewer=None, validation_commands=self_validation)
+    else:
+        assessment=pipeline.assess_worktree(reviewer=independent_review)
     if assessment.get("state")!="accepted":
         runtime.memory.append("workflow_generation_blocked",assessment)
         from .terminal import notify_owner
@@ -124,13 +149,15 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
     runtime.memory.append("workflow_generation_accepted",{
         "changed_paths":assessment["changed_paths"],"diff_sha256":assessment["diff_sha256"],
         "quality_passed":True,"reviewed_paths":assessment["reviewed_paths"],
+        "self_development":self_mode,
     })
     runtime.record_development("generation_accepted",{"files":assessment["changed_paths"],"status":"accepted"})
     from .terminal import notify_owner
-    notify_owner("DW external-target generation accepted after validation and independent review. Changed paths: "+", ".join(assessment["changed_paths"][:20]))
+    notify_owner(("DW controlled self-development generation accepted after deterministic validation and quality gates. " if self_mode else "DW external-target generation accepted after validation and independent review. ")+"Changed paths: "+", ".join(assessment["changed_paths"][:20]))
     return {"status":"generated","changed_paths":assessment["changed_paths"],
             "diff_sha256":assessment["diff_sha256"],"quality":assessment["quality"],
-            "reviewed_paths":assessment["reviewed_paths"],"pipeline":"unified"}
+            "reviewed_paths":assessment["reviewed_paths"],"pipeline":"unified",
+            "self_development":self_mode,"owner_context":self_development_context if self_mode else None}
 
 def repair(root:Path,memory_path:Path,feedback_file:Path)->dict:
     """Retry through the same validation/quality/reviewer pipeline using captured evidence."""
@@ -221,15 +248,21 @@ def main(argv=None):
     parser.add_argument("--task",default="")
     parser.add_argument("--github-output",default="")
     parser.add_argument("--feedback-file",type=Path,default=Path("validation.log"))
+    parser.add_argument("--self-development",action="store_true",help="Owner opt-in: run a bounded DW self-development task in a disposable worktree.")
     args=parser.parse_args(argv)
     if args.command=="preflight": result=preflight(args.root,args.memory)
     elif args.command=="dispatch": result=dispatch(args.root,args.memory,args.github_output)
     elif args.command=="generate": result=generate(args.root,args.memory,task=args.task or None)
     elif args.command=="repair": result=repair(args.root,args.memory,args.feedback_file)
     elif args.command=="run":
-        from .runner import run_external
+        from .runner import run_external,run_self_development
         if not args.task.strip(): parser.error("run requires --task")
-        result=run_external(args.root,args.task,args.memory)
+        if args.self_development:
+            result=run_self_development(args.root,args.task,args.memory)
+        else:
+            result=run_external(args.root,args.task,args.memory)
+    elif args.self_development:
+        parser.error("--self-development is only valid with the run command")
     else: result=review(args.root,args.memory,task=args.task)
     print(json.dumps(result,sort_keys=True,ensure_ascii=False))
     return 0

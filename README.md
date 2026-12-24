@@ -32,10 +32,6 @@ DW (Deterministic Worker) is an independent, repository-agnostic engineering eng
 - The deterministic quality gate checks credential patterns, conflict markers, Python syntax, subprocess shell use, and regression-test presence.
 - Merge and deployment are separate gated transitions requiring explicit authorization; core GitHub integration only prepares auditable PR plans.
 
-## Local GGUF inference in Codespaces
-
-When the model registries cannot be reached from Codespaces, use the manual GitHub-hosted model relay and pinned local llama.cpp bootstrap in [GGUF local inference](docs/GGUF_LOCAL_INFERENCE.md). Download the artifact directly with GitHub CLI; no upload receiver, public port, cloud inference, or DW Terminal Runner is involved.
-
 ## Quick start
 
 Requires Python 3.11+.
@@ -135,7 +131,7 @@ High/critical-risk patches remain blocked by the worker. Coder and reviewer mode
 
 ## Owner-controlled self-modification boundary
 
-DW may inspect and diagnose its own repository, but its generation and execution paths reject writes to DW's own implementation, security policy, CI, tests, documentation, identity, and runtime-state paths. Only an external owner-authorized engineering process may maintain DW itself.
+The normal external-target workflow still rejects DW as its target. For the bounded self-development experiment, the owner may explicitly run `python -m dw_engine.workflow run --root "$PWD" --self-development --task "…"` from a clean checkout of `feat/controlled-self-development-mode-ci`. It requires local loopback inference, runs only in a detached disposable worktree, and limits changes to the allowlist in `dw_engine/self_development.py`. Protected control-plane/security files, CI, credentials, Android, services, and deployment remain blocked. The result is an exported patch and evidence report only; it is never applied, committed, pushed, merged, or deployed automatically. See [Controlled Self-Development](docs/SELF_DEVELOPMENT.md).
 
 ## Repository visibility and memory policy
 

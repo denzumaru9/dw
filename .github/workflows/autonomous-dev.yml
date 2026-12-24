@@ -1,4 +1,4 @@
-name: DW Standalone Autonomous Engineering
+name: DW Standalone Validation and Engineering
 
 on:
   pull_request:
@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   validate:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 50
     permissions:
@@ -34,6 +34,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Runtime repository preflight
+        if: github.event_name == 'pull_request'
         run: python -m dw_engine.workflow preflight --root . --memory .dw/engineering-memory.sqlite
       - name: Validate standalone engine
         run: |

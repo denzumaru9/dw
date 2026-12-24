@@ -360,7 +360,9 @@ class TerminalHttpRuntimeIntegrationTests(unittest.TestCase):
                 item for item in history["messages"]
                 if item["client_message_id"] == f"reply:{source_id}"
             ]
-            if len(replies) == 1 and replies[0]["status"] == "delivered":
+            owners = [item for item in history["messages"] if item["id"] == source_id]
+            if (len(replies) == 1 and replies[0]["status"] == "delivered"
+                    and len(owners) == 1 and owners[0]["status"] == "processed"):
                 break
             time.sleep(0.1)
         self.assertIsNotNone(history)

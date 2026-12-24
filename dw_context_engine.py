@@ -102,10 +102,13 @@ def infer_domains(task: str) -> list[str]:
             if score >= max(2, best - 1)][:2]
 
 
-def _safe_source_path(name: str) -> bool:
+def _safe_source_path(name: str, *, self_development: bool = False) -> bool:
     path = PurePosixPath(name)
+    allowed_roots = ("src/", "app/", "lib/", "tests/", "docs/", "scripts/")
+    if self_development:
+        allowed_roots += ("dw_engine/",)
     return (not path.is_absolute() and ".." not in path.parts
-            and name.startswith(("src/", "app/", "lib/", "tests/", "docs/", "scripts/"))
+            and name.startswith(allowed_roots)
             and path.suffix.lower() in ALLOWED_EXTENSIONS
             and not any(part.lower() in BLOCKED_PATH_PARTS for part in path.parts)
             and path.name.lower() not in {"package.json", "pnpm-lock.yaml", "yarn.lock", "package-lock.json"})
@@ -154,14 +157,15 @@ def analyze_task_intent(task: str) -> dict:
     }
 
 
-def rank_repository_targets(task: str, tracked_paths, root: Path, limit: int = 16) -> dict:
-    """Rank tracked source files and expose explainable evidence per candidate."""
+def rank_repository_targets(task: str, tracked_paths, root: Path, limit: int = 16,
+                            *, self_development: bool = False) -> dict:
+    """Rank tracked source files; DW engine files require controlled self-development."""
     metadata = extract_task_metadata(task)
     words = tokenize(metadata["text"])
     domains = infer_domains(metadata["text"])
     candidates = []
     for name in tracked_paths:
-        if not _safe_source_path(name):
+        if not _safe_source_path(name, self_development=self_development):
             continue
         path = root / name
         if path.is_symlink() or not path.is_file() or root.resolve() not in path.resolve().parents:
