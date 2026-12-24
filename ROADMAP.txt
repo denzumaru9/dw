@@ -49,6 +49,7 @@ FASE 0 — Runtime dan Komunikasi
 - Bukti: request dan response nyata; satu pesan diproses satu kali; kegagalan dapat ditelusuri.
 - Jangan gunakan pengujian Android pada fase ini.
 - Status: IN PROGRESS. CI dan tes kontrak pernah lulus. Bukti runtime penuh dan acceptance perangkat belum lengkap.
+- Status saat ini: IN PROGRESS.
 
 FASE 1 — Intelligence dan Percakapan
 - Tujuan: DW memahami dan menjawab percakapan dengan model yang diizinkan.
