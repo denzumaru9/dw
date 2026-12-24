@@ -5,8 +5,6 @@ on:
     branches: [main]
     paths:
       - "android/**"
-      - "docs/android-llama-cpp-integration.md"
-      - "docs/adr-local-conversation-runtime.md"
       - ".github/workflows/dw-terminal-android.yml"
   workflow_dispatch:
 
@@ -36,10 +34,8 @@ jobs:
       - name: Accept Android SDK licenses
         run: yes | sdkmanager --licenses
 
-      - name: Install Android platform and native toolchains
-        run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" \
-            "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Install Android platform tools
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -49,7 +45,7 @@ jobs:
       - name: Run Android unit tests
         run: gradle -p android :app:testDebugUnitTest --no-daemon --max-workers=2
 
-      - name: Build debug APK with pinned llama.cpp native runtime
+      - name: Build online-only debug APK
         run: gradle -p android :app:assembleDebug --no-daemon --max-workers=2
 
       - name: Upload debug APK
