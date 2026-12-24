@@ -115,6 +115,11 @@ class LocalProviderTests(unittest.TestCase):
         self.assertEqual(provider.configured_providers(env), ["inferway"])
         self.assertEqual(provider.model_for("inferway",env), "qwen/qwen4-35b-a3b-uncensored")
 
+    def test_inferway_coder_uses_documented_default_model(self):
+        env={"DW_CODING_PROVIDER":"inferway","DW_INFERWAY_API_KEY":"test-key"}
+        self.assertEqual(provider.configured_providers(env), ["inferway"])
+        self.assertEqual(provider.model_for("inferway",env), "qwen/qwen4-35b-a3b-uncensored")
+
     def test_inferway_reviewer_requires_distinct_explicit_model(self):
         env={"DW_CODING_PROVIDER":"inferway","DW_INFERWAY_API_KEY":"test-key",
              "DW_INFERWAY_MODEL":"coder-model","DW_INFERWAY_REVIEW_MODEL":"coder-model"}
