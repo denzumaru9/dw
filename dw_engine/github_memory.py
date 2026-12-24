@@ -1,5 +1,6 @@
 """Optional durable SQLite snapshot transport; intentionally disabled for public repositories."""
 from __future__ import annotations
+from contextlib import closing
 import argparse,base64,gzip,json,os,sqlite3,tempfile,io
 from pathlib import Path
 from urllib.error import HTTPError,URLError
@@ -49,7 +50,7 @@ def _require_private_repository(repo,token,api):
 
 def _checkpoint(path:Path):
     EngineeringMemory(path).verify()
-    with sqlite3.connect(path,timeout=10) as db: db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    with closing(sqlite3.connect(path,timeout=10)) as db: db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     raw=path.read_bytes()
     if len(raw)>MAX_DATABASE_BYTES: raise DurableMemoryError("SQLite journal exceeds the 20 MB persistence limit.")
     packed=gzip.compress(raw,mtime=0)
@@ -85,7 +86,7 @@ def restore(path:Path)->dict:
     os.close(fd); temp_path=Path(temp_name)
     try:
         temp_path.write_bytes(raw)
-        with sqlite3.connect(temp_path,timeout=10) as check:
+        with closing(sqlite3.connect(temp_path,timeout=10)) as check:
             result=check.execute("PRAGMA integrity_check").fetchone()
             if not result or result[0]!="ok":
                 raise DurableMemoryError("Restored SQLite database failed PRAGMA integrity_check.")
