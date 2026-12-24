@@ -85,8 +85,8 @@ class StructuredPatchTests(unittest.TestCase):
         )
         self.assertIsNotNone(block)
         self.assertLessEqual(len(block), 8000)
-        self.assertTrue(block.startswith("\\n--- FILE: dw_engine/conversation.py ---\\n"))
-        self.assertTrue(block.endswith("\\n"))
+        self.assertTrue(block.startswith("\n--- FILE: dw_engine/conversation.py ---\n"))
+        self.assertTrue(block.endswith("\n"))
         self.assertIn("[truncated]", block)
 
     def test_non_primary_context_is_skipped_when_it_exceeds_remaining_budget(self):
