@@ -33,6 +33,10 @@ DW (Deterministic Worker) is an independent, repository-agnostic engineering eng
 - The deterministic quality gate checks credential patterns, conflict markers, Python syntax, subprocess shell use, and regression-test presence.
 - Merge and deployment are separate gated transitions requiring explicit authorization; core GitHub integration only prepares auditable PR plans.
 
+## Local GGUF inference in Codespaces
+
+When Codespaces cannot resolve Ollama Registry or Hugging Face, use the manual official model relay and pinned llama.cpp bootstrap in [GGUF local inference bootstrap](docs/GGUF_LOCAL_INFERENCE.md). Inference remains on the Codespaces host; the DW Terminal Runner stays disabled.
+
 ## Quick start
 
 Requires Python 3.11+.
