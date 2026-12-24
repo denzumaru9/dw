@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from dw_engine.reasoning import diagnose_validation_failure, engineering_reasoning_protocol, structure_validation_feedback
+from dw_engine.reasoning import diagnose_validation_failure, engineering_reasoning_protocol, retry_repair_guidance, structure_validation_feedback
 
 
 class ReasoningDiagnosisTests(unittest.TestCase):
@@ -35,6 +35,19 @@ class ReasoningDiagnosisTests(unittest.TestCase):
         result = structure_validation_feedback("API_KEY=supersecretvalue\nAssertionError: expected 5, actual 4")
         self.assertNotIn("supersecretvalue", result)
         self.assertIn("AssertionError", result)
+
+    def test_retry_guidance_contains_classified_evidence_and_root_cause(self):
+        guidance = retry_repair_guidance("AssertionError: expected 5, actual 4")
+        self.assertIn("VALIDATOR FAILURE CLASS: TEST_ASSERTION", guidance)
+        self.assertIn("AssertionError: expected 5, actual 4", guidance)
+        self.assertIn("production behavior", guidance)
+        self.assertLessEqual(len(guidance), 2400)
+
+    def test_retry_guidance_redacts_credentials_and_bounds_untrusted_feedback(self):
+        guidance = retry_repair_guidance("API_KEY=supersecretvalue\\n" + ("noise " * 5000), limit=900)
+        self.assertNotIn("supersecretvalue", guidance)
+        self.assertLessEqual(len(guidance), 900)
+        self.assertIn("REQUIRED ROOT-CAUSE REPAIR", guidance)
 
     def test_protocol_rejects_generic_question_after_mechanical_failure(self):
         prompt = engineering_reasoning_protocol(
