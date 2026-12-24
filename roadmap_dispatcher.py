@@ -12,8 +12,8 @@ BREAKDOWN_START = "WORK BREAKDOWN PER FASE"
 BREAKDOWN_END = "ATURAN DEPENDENCY DAN ANTI-DEVIASI"
 PHASE_RE = re.compile(r"^Fase\s+(\d+)\s+[—-]\s+(.+?)\s*$", re.IGNORECASE)
 BREAKDOWN_RE = re.compile(r"^FASE\s+(\d+)\s+[—-]\s+(.+?)\s*$", re.IGNORECASE)
-STRUCTURED_PHASE_RE = re.compile(r"^FASE\s+(\d+)\s+[—-]\s+(.+?)\s*$", re.IGNORECASE)
-FIELD_RE = re.compile(r"^(Tujuan|Ruang lingkup|Deliverable|Dependensi|Validasi|Acceptance|Risiko|Status(?: saat ini| awal)?):\s*(.*)$", re.IGNORECASE)
+STRUCTURED_PHASE_RE = re.compile(r"^FASE\s+(\d+)\s+[—-]\s+(.+?)\s*$", re.IGNORECASE | re.MULTILINE)
+FIELD_RE = re.compile(r"^(Tujuan|Ruang lingkup|Deliverable|Dependensi|Validasi|Acceptance(?: tahap ini)?|Risiko|Status(?: saat ini| awal)?):\s*(.*)$", re.IGNORECASE)
 REQUIRED_PHASE_FIELDS = ("tujuan", "ruang lingkup", "deliverable", "validasi", "acceptance")
 
 
@@ -32,6 +32,8 @@ def _structured_phase_sections(roadmap_text):
             match = FIELD_RE.match(line.strip())
             if match:
                 current = match.group(1).lower()
+                if current.startswith("acceptance"):
+                    current = "acceptance"
                 fields.setdefault(current, [])
                 if match.group(2).strip():
                     fields[current].append(match.group(2).strip())
