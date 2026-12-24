@@ -1,7 +1,7 @@
-"""Provider-neutral, bounded text conversation for DW Terminal.
+"""Bounded text conversation for DW Terminal.
 
-Inference is deliberately restricted to the configured loopback model adapter.
-This module has no tools, shell access, repository write access, or hosted fallback.
+Hosted terminal inference is injected through the authenticated Cloudflare Worker gateway.
+This module has no tools, shell access, repository write access, or provider fallback.
 """
 from __future__ import annotations
 
@@ -183,11 +183,11 @@ class ConversationEngine:
             answer, _provider, _model = self._infer(prompt, json_mode=False)
         except ProviderError as exc:
             raise ConversationUnavailable(
-                "Runtime penalaran lokal belum tersedia. DW belum memiliki model lokal yang terkonfigurasi; "
-                "tidak ada layanan AI berbayar atau fallback eksternal yang akan digunakan."
+                "Cloudflare Workers AI tidak tersedia melalui gateway DW. "
+                "Tidak ada layanan AI berbayar atau provider/model lokal lain. Tidak ada fallback eksternal."
             ) from exc
         if not isinstance(answer, str) or not answer.strip():
-            raise ConversationUnavailable("Runtime penalaran lokal menghasilkan balasan kosong.")
+            raise ConversationUnavailable("Cloudflare Workers AI menghasilkan balasan kosong.")
         return answer.strip()[: self.config.max_output_chars]
 
     def reply_structured(self, mailbox, user_text: str, *, knowledge: list[dict] | None = None) -> dict:

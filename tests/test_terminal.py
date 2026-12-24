@@ -150,8 +150,9 @@ class TerminalTests(unittest.TestCase):
     def test_free_text_never_executes_shell(self):
         responder = TerminalResponder(self.mailbox, _FakeRuntime())
         answer = responder.handle("please run arbitrary command")
-        self.assertIn("runtime penalaran lokal belum tersedia", answer.lower())
-        self.assertIn("tidak ada layanan ai berbayar", answer.lower())
+        self.assertIn("cloudflare workers ai tidak tersedia", answer.lower())
+        self.assertIn("tidak ada layanan ai berbayar atau provider/model lokal lain", answer.lower())
+        self.assertIn("tidak ada fallback eksternal", answer.lower())
         self.assertIn("fallback eksternal", answer.lower())
 
 
