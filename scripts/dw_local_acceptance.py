@@ -9,11 +9,13 @@ untouched.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import sys
 import tempfile
 import uuid
+from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -92,7 +94,8 @@ def main() -> int:
 
         def real_local_inference(prompt: str, **kwargs):
             observed["calls"] += 1
-            answer, backend, model = generate_text(prompt, **kwargs)
+            with redirect_stdout(io.StringIO()):
+                answer, backend, model = generate_text(prompt, **kwargs)
             observed["backend"] = backend
             observed["model"] = model
             return answer, backend, model
