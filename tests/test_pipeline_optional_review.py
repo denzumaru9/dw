@@ -13,6 +13,7 @@ class OptionalReviewPipelineTests(unittest.TestCase):
     def test_deterministic_gates_can_accept_without_independent_reviewer(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
+            (root / "sample.py").write_text("VALUE = 1\n", encoding="utf-8")
             (root / "tests").mkdir()
             (root / "tests" / "test_sample.py").write_text("from sample import VALUE\n\ndef test_value():\n    assert VALUE == 1\n", encoding="utf-8")
             subprocess.run(["git", "init", "-q", str(root)], check=True)
