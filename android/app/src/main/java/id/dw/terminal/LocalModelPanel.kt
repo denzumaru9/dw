@@ -47,7 +47,7 @@ internal fun LocalModelPanel(context: Context) {
     val scope = rememberCoroutineScope()
     val modelDirectory = remember(context) { File(context.filesDir, "models") }
     var modelFiles by remember { mutableStateOf(scanLocalModels(modelDirectory)) }
-    var selectedModelName by rememberSaveable { mutableStateOf(modelFiles.firstOrNull()?.name.orEmpty()) }
+    var selectedModelName by rememberSaveable { mutableStateOf(LocalModelSelectionStore.load(context)?.takeIf { name -> modelFiles.any { it.name == name } } ?: modelFiles.firstOrNull()?.name.orEmpty()) }
     var engine by remember { mutableStateOf<LlamaCppLocalInferenceEngine?>(null) }
     var busy by remember { mutableStateOf(false) }
     var showChat by remember { mutableStateOf(false) }
@@ -83,6 +83,7 @@ internal fun LocalModelPanel(context: Context) {
                     }
                     modelFiles = scanLocalModels(modelDirectory)
                     selectedModelName = imported.first.name
+                    LocalModelSelectionStore.save(context, imported.first.name)
                     modelFingerprint = imported.second
                     session.clear()
                     chatMessages.clear()
@@ -134,6 +135,7 @@ internal fun LocalModelPanel(context: Context) {
                                     modelFingerprint = null
                                 }
                                 selectedModelName = file.name
+                                    LocalModelSelectionStore.save(context, file.name)
                             }
                         ) { Text(if (selectedModelName == file.name) "Dipilih" else "Pilih") }
                     }
