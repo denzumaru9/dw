@@ -118,7 +118,7 @@ def execute_task_patches(root:Path,task:Task,patches:list[FilePatch],*,high_risk
     if not dw_self_target and self_modification_authorized:
         raise ExecutionDenied("Self-modification authorization cannot be used outside the DW repository.")
     verified_security_scope = bool(dw_self_target and self_modification_authorized and security_scope_authorized and _phase_security_scope_authorized(root,task))
-    task_text=(str(getattr(task,"title",""))+" "+str(getattr(task,"id",""))).lower()
+    task_text=(str(getattr(task,"title",""))+" "+str(getattr(task,"id",""))+" "+" ".join(p.path for p in patches)).lower()
     security_task=any(term in task_text for term in ("auth","security","permission","identity","session","rbac","access control","security policy"))
     non_overridable=any(term in task_text for term in ("credential","secret","private key","cryptograph","crypto","privilege escalation","ci privilege","deployment","production","paid service"))
     if task.risk in {"high","critical"} and not (verified_security_scope and security_task and not non_overridable):
