@@ -95,3 +95,28 @@ The earlier 0.5B min-cost-flow attempt failed to produce acceptable executable c
 - [GGUF Local Inference](GGUF_LOCAL_INFERENCE.md)
 - [Final Validation Campaign](FINAL_VALIDATION_CAMPAIGN.md)
 - [Repository README](../README.md)
+
+
+## PostgreSQL and orchestration intelligence — 2026-12-25
+
+### Implemented
+
+- Added a versioned built-in domain reference pack in `dw_engine/domain_knowledge.py` for PostgreSQL and distributed workflow orchestration.
+- Updated `dw_engine/knowledge_retrieval.py` so relevant domain references are injected automatically into coding context, even when the optional local SQLite knowledge corpus is absent. Existing owner-consented SQLite knowledge remains supported and is appended within the bounded context budget.
+- PostgreSQL topics include schema design, constraints, parameterized SQL, migrations, transaction isolation, locking/deadlocks, indexes, EXPLAIN plan interpretation, pooling, roles/RLS, and integration/restore testing.
+- Orchestration topics include state machines/DAGs, durable state, at-least-once delivery, idempotency, retry/backoff, dead-letter queues, outbox/inbox, timeouts, cancellation, backpressure, sagas, observability, and failure testing.
+- Added focused retrieval tests and the design/limitations documentation in `docs/DW_DATABASE_ORCHESTRATION_INTELLIGENCE.md`.
+- Linked the domain reference from README and the technical knowledge architecture document.
+
+### Verification status
+
+- Source and test files are committed to the default branch.
+- Automated test execution for the new retrieval tests is **PENDING**; the GitHub commit-run lookup returned no workflow runs for the documentation commit. Do not report these tests as passed until a real test run is observed.
+- This change adds curated knowledge and automatic retrieval only. It does not provision a PostgreSQL server, Redis, broker, workflow runtime, or Cloudflare resource, and does not yet prove SQL execution or distributed integration behavior.
+
+### Next acceptance steps
+
+1. Run `python -m unittest tests.test_knowledge_retrieval -v` (or the repository's supported test discovery command) against the committed head.
+2. Add PostgreSQL integration tests using a disposable database when the repository's CI/runtime can provide PostgreSQL safely.
+3. Add orchestration integration tests for duplicate delivery, retry exhaustion, worker restart, and durable recovery using a disposable queue/broker.
+4. Add these domains to model-driven task benchmarks only when each benchmark can execute meaningful acceptance checks rather than syntax-only assertions.
