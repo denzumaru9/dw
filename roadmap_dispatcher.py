@@ -12,45 +12,91 @@ BREAKDOWN_START = "WORK BREAKDOWN PER FASE"
 BREAKDOWN_END = "ATURAN DEPENDENCY DAN ANTI-DEVIASI"
 PHASE_RE = re.compile(r"^Fase\s+(\d+)\s+[—-]\s+(.+?)\s*$", re.IGNORECASE)
 BREAKDOWN_RE = re.compile(r"^FASE\s+(\d+)\s+[—-]\s+(.+?)\s*$", re.IGNORECASE)
+STRUCTURED_PHASE_RE = re.compile(r"^FASE\s+(\d+)\s+[—-]\s+(.+?)\s*$", re.IGNORECASE)
+FIELD_RE = re.compile(r"^(Tujuan|Ruang lingkup|Deliverable|Dependensi|Validasi|Acceptance|Risiko|Status(?: saat ini| awal)?):\s*(.*)$", re.IGNORECASE)
+REQUIRED_PHASE_FIELDS = ("tujuan", "ruang lingkup", "deliverable", "validasi", "acceptance")
 
 
 class RoadmapError(ValueError):
     pass
 
 
-def parse_official_phases(roadmap_text):
-    try:
-        section = roadmap_text.split(PHASES_START, 1)[1].split(PHASES_END, 1)[0]
-    except IndexError as exc:
-        raise RoadmapError("Official phase list section is missing.") from exc
-    phases = {}
-    for line in section.splitlines():
-        match = PHASE_RE.match(line.strip())
-        if match:
-            phases[int(match.group(1))] = match.group(2).strip()
-    if not phases or list(sorted(phases)) != list(range(max(phases) + 1)):
+def _structured_phase_sections(roadmap_text):
+    """Read ROADMAP.txt phase blocks; a later detailed heading supersedes a summary heading."""
+    headings = list(STRUCTURED_PHASE_RE.finditer(roadmap_text))
+    sections = {}
+    for index, heading in enumerate(headings):
+        end = headings[index + 1].start() if index + 1 < len(headings) else len(roadmap_text)
+        fields, current = {}, None
+        for line in roadmap_text[heading.end():end].splitlines():
+            match = FIELD_RE.match(line.strip())
+            if match:
+                current = match.group(1).lower()
+                fields.setdefault(current, [])
+                if match.group(2).strip():
+                    fields[current].append(match.group(2).strip())
+            elif current and line.strip():
+                fields[current].append(line.strip())
+        if all(fields.get(name) for name in REQUIRED_PHASE_FIELDS):
+            sections[int(heading.group(1))] = {
+                "title": heading.group(2).strip(),
+                "fields": {name: " ".join(values).strip() for name, values in fields.items()},
+            }
+    return sections
+
+
+def _validate_phase_continuity(phases):
+    if not phases or sorted(phases) != list(range(max(phases) + 1)):
         raise RoadmapError("Official roadmap must contain a contiguous phase list starting at phase 0.")
     return phases
 
 
-def parse_phase_work_items(roadmap_text):
-    try:
-        section = roadmap_text.split(BREAKDOWN_START, 1)[1].split(BREAKDOWN_END, 1)[0]
-    except IndexError as exc:
-        raise RoadmapError("Detailed phase work-breakdown section is missing.") from exc
-    result, current = {}, None
-    for line in section.splitlines():
-        heading = BREAKDOWN_RE.match(line.strip())
-        if heading:
-            current = int(heading.group(1))
-            result.setdefault(current, [])
-            continue
-        if current is not None and line.startswith("- "):
-            item = line[2:].strip()
-            if item and not item.lower().startswith("tujuan:"):
-                result[current].append(item)
-    return result
+def parse_official_phases(roadmap_text):
+    if PHASES_START in roadmap_text and PHASES_END in roadmap_text:
+        section = roadmap_text.split(PHASES_START, 1)[1].split(PHASES_END, 1)[0]
+        phases = {}
+        for line in section.splitlines():
+            match = PHASE_RE.match(line.strip())
+            if match:
+                phases[int(match.group(1))] = match.group(2).strip()
+        if phases:
+            return _validate_phase_continuity(phases)
+    sections = _structured_phase_sections(roadmap_text)
+    phases = {number: item["title"] for number, item in sections.items()}
+    if not phases:
+        raise RoadmapError("Official phase list or structured phase sections are missing.")
+    return _validate_phase_continuity(phases)
 
+
+def parse_phase_work_items(roadmap_text):
+    if BREAKDOWN_START in roadmap_text and BREAKDOWN_END in roadmap_text:
+        section = roadmap_text.split(BREAKDOWN_START, 1)[1].split(BREAKDOWN_END, 1)[0]
+        result, current = {}, None
+        for line in section.splitlines():
+            heading = BREAKDOWN_RE.match(line.strip())
+            if heading:
+                current = int(heading.group(1))
+                result.setdefault(current, [])
+                continue
+            if current is not None and line.startswith("- "):
+                item = line[2:].strip()
+                if item and not item.lower().startswith("tujuan:"):
+                    result[current].append(item)
+        return result
+
+    sections = _structured_phase_sections(roadmap_text)
+    labels = {
+        "tujuan": "Tujuan", "ruang lingkup": "Ruang lingkup",
+        "deliverable": "Deliverable", "validasi": "Validasi",
+        "acceptance": "Acceptance",
+    }
+    result = {}
+    for number, section in sections.items():
+        fields = section["fields"]
+        result[number] = [" | ".join(
+            f"{labels[name]}: {fields[name]}" for name in REQUIRED_PHASE_FIELDS
+        )]
+    return result
 
 def load_json(path, default):
     try:
@@ -218,8 +264,9 @@ def select_next_task(roadmap_text, execution_state, memory, existing_evidence=No
 
     phases = parse_official_phases(roadmap_text)
     work_items = parse_phase_work_items(roadmap_text)
-    if not isinstance(execution_state, dict) or execution_state.get("schema") != 1:
-        raise RoadmapError("roadmap_execution.json must use schema 1.")
+    if not isinstance(execution_state, dict) or execution_state.get("schema") not in (1, 2):
+        raise RoadmapError("roadmap_execution.json must use a supported schema (1 or 2).")
+    schema = execution_state["schema"]
     authorization = execution_state.get("authorization", {})
     if not isinstance(authorization, dict) or authorization.get("granted") is not True:
         return {"status": "waiting_authorization", "task": "", "reason": "Roadmap execution authorization is not recorded."}
@@ -235,9 +282,18 @@ def select_next_task(roadmap_text, execution_state, memory, existing_evidence=No
     completed = merged_task_ids(memory) | preverified
     blocked = blocked_task_ids(memory) - completed
 
-    next_phase = next((number for number in sorted(phases) if number not in accepted_set), None)
-    if next_phase is None:
-        return {"status": "roadmap_complete", "task": "", "reason": "DW has evaluated and recorded all configured roadmap phases as accepted."}
+    if schema == 2:
+        next_phase = execution_state.get("active_phase")
+        if not isinstance(next_phase, int) or isinstance(next_phase, bool) or next_phase not in phases:
+            raise RoadmapError("schema 2 roadmap_execution.json requires a valid active_phase present in ROADMAP.txt.")
+        if next_phase in accepted_set:
+            raise RoadmapError("active_phase is already accepted; reconcile roadmap metadata before dispatch.")
+        if any(number not in accepted_set for number in range(next_phase)):
+            raise RoadmapError("Roadmap state is inconsistent: an earlier phase is not accepted.")
+    else:
+        next_phase = next((number for number in sorted(phases) if number not in accepted_set), None)
+        if next_phase is None:
+            return {"status": "roadmap_complete", "task": "", "reason": "DW has evaluated and recorded all configured roadmap phases as accepted."}
     if next_phase not in authorized_set:
         return {"status": "waiting_authorization", "phase": next_phase, "task": "", "reason": f"Phase {next_phase} is outside the authorized roadmap scope."}
     if any(number not in accepted_set for number in range(next_phase)):

@@ -61,7 +61,7 @@ class ExternalRunnerTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "self-modification is disabled"):
             run_external(root, "Modify DW")
 
-    def test_exports_reviewed_patch_without_modifying_target_checkout(self):
+    def test_exports_validated_patch_without_modifying_target_checkout(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             target = base / "target"
@@ -78,18 +78,18 @@ class ExternalRunnerTests(unittest.TestCase):
                 return {
                     "diff_sha256": hashlib.sha256(diff).hexdigest(),
                     "changed_paths": ["src/app.py"],
-                    "reviewed_paths": ["src/app.py"],
                 }
 
             with patch("dw_engine.runner.Path.home", return_value=home), \
                  patch("dw_engine.workflow.generate", side_effect=fake_generate):
                 result = run_external(target, "Change VALUE to 2")
 
-            self.assertEqual(result["status"], "reviewed_patch_ready")
+            self.assertEqual(result["status"], "validated_patch_ready")
             self.assertFalse(result["applied"])
             self.assertFalse(result["committed"])
             self.assertFalse(result["pushed"])
             self.assertEqual(source.read_text(encoding="utf-8"), "VALUE = 1\n")
+            self.assertNotIn("reviewed_paths", result)
             self.assertTrue(Path(result["patch_file"]).is_file())
             self.assertTrue(Path(result["report_file"]).is_file())
             report = json.loads(Path(result["report_file"]).read_text(encoding="utf-8"))

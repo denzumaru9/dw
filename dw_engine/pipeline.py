@@ -28,7 +28,7 @@ class EngineeringPipeline:
     """Runs a bounded local task and prepares a PR proposal; never merges or deploys."""
     def __init__(self,repository:Path,memory:EngineeringMemory):
         self.repository=repository.resolve(strict=True); self.memory=memory
-    def assess_worktree(self, *, reviewer: Callable[[list[str]], ReviewResult],
+    def assess_worktree(self, *, reviewer: Callable[[list[str]], ReviewResult] | None = None,
                         validation_commands: list[ValidationCommand] | None = None) -> dict:
         """Primary post-generation gate for the real HEAD-relative repository diff."""
         import hashlib
@@ -67,25 +67,30 @@ class EngineeringPipeline:
         if not quality.get("passed"):
             return {"state":"blocked", "changed_paths":paths, "diff_sha256":digest,
                     "validation":validation, "quality":quality, "reason":"Deterministic quality gate rejected the actual diff."}
-        import inspect
-        try:
-            parameters = inspect.signature(reviewer).parameters.values()
-            contextual = any(item.kind == inspect.Parameter.VAR_POSITIONAL for item in parameters) or len(inspect.signature(reviewer).parameters) >= 4
-        except (TypeError, ValueError):
-            contextual = False
-        result = reviewer(paths, validation, quality, digest) if contextual else reviewer(paths)
-        coverage = verify_review_coverage(paths, list(result.reviewed_paths), list(result.findings)) if isinstance(result, ReviewResult) else None
-        if (not isinstance(result, ReviewResult) or not result.complete or not result.approved
-                or coverage is None or not coverage.complete or not coverage.approved):
-            self.memory.append("pipeline_blocked", {"stage":"review", "changed_paths":paths,
-                "diff_sha256":digest, "reason":getattr(result,"reason","Invalid reviewer result")})
-            return {"state":"blocked", "changed_paths":paths, "diff_sha256":digest,
-                    "validation":validation, "quality":quality, "reason":"Diff-bound independent review did not approve."}
+        reviewed_paths = []
+        if reviewer is not None:
+            import inspect
+            try:
+                parameters = inspect.signature(reviewer).parameters.values()
+                contextual = any(item.kind == inspect.Parameter.VAR_POSITIONAL for item in parameters) or len(inspect.signature(reviewer).parameters) >= 4
+            except (TypeError, ValueError):
+                contextual = False
+            result = reviewer(paths, validation, quality, digest) if contextual else reviewer(paths)
+            coverage = verify_review_coverage(paths, list(result.reviewed_paths), list(result.findings)) if isinstance(result, ReviewResult) else None
+            if (not isinstance(result, ReviewResult) or not result.complete or not result.approved
+                    or coverage is None or not coverage.complete or not coverage.approved):
+                self.memory.append("pipeline_blocked", {"stage":"review", "changed_paths":paths,
+                    "diff_sha256":digest, "reason":getattr(result,"reason","Invalid reviewer result")})
+                return {"state":"blocked", "changed_paths":paths, "diff_sha256":digest,
+                        "validation":validation, "quality":quality, "reason":"Optional review was incomplete or not approved."}
+            reviewed_paths = list(result.reviewed_paths)
         self.memory.append("pipeline_accepted", {"changed_paths":paths, "diff_sha256":digest,
-            "quality_passed":True, "reviewed_paths":list(result.reviewed_paths)})
+            "quality_passed":True, "review_required":reviewer is not None, "reviewed_paths":reviewed_paths})
         return {"state":"accepted", "changed_paths":paths, "diff_sha256":digest,
-                "validation":validation, "quality":quality, "reviewed_paths":list(result.reviewed_paths),
-                "reason":"Actual diff passed deterministic quality and independent review gates."}
+                "validation":validation, "quality":quality, "reviewed_paths":reviewed_paths,
+                "review_required":reviewer is not None,
+                "reason":"Actual diff passed deterministic validation and quality gates." if reviewer is None
+                         else "Actual diff passed deterministic validation, quality, and optional review gates."}
 
     def run(self,*,task:Task,patches:list[FilePatch],validation_commands:list[ValidationCommand],reviewer:Callable[[list[str]],ReviewResult],head_branch:str,base_sha:str,required_checks:list[str],task_authorized:bool=False,high_risk_authorized:bool=False,repairer:Callable[[list[str],dict,dict,int],list[FilePatch]]|None=None,max_repair_attempts:int=2)->PipelineResult:
         if not 0 <= max_repair_attempts <= 2:

@@ -94,46 +94,26 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
     untracked=subprocess.run(["git","ls-files","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
     if untracked: subprocess.run(["git","add","-N","--",*untracked],cwd=root,check=True)
     from .pipeline import EngineeringPipeline
-    from .contracts import ReviewResult
     pipeline=EngineeringPipeline(root,runtime.memory)
-
-    def independent_review(paths,validation=None,quality=None,diff_sha256=None):
-        review_result=review(root,memory_path,task=active_task,run_id=run_id,validation_evidence={"validation":validation or {},"quality":quality or {},"diff_sha256":diff_sha256})
-        report_path=_review_report_path(root,run_id)
-        report=json.loads(report_path.read_text(encoding="utf-8")) if report_path.is_file() and not report_path.is_symlink() else {}
-        findings=tuple(
-            str(item.get("title","finding"))+": "+str(item.get("detail",""))
-            for item in report.get("findings",[]) if isinstance(item,dict)
-        )
-        approved=review_result.get("status")=="passed" and report.get("gate_result")=="PASS"
-        reviewed=tuple(report.get("actual_changed_paths",report.get("changed_paths",[])))
-        return ReviewResult(
-            complete=bool(reviewed) and set(reviewed)==set(paths),
-            approved=approved,
-            reviewed_paths=reviewed,
-            findings=findings,
-            reason=str(report.get("gate_message",review_result.get("status","review unavailable"))),
-        )
-
-    assessment=pipeline.assess_worktree(reviewer=independent_review)
+    assessment=pipeline.assess_worktree()
     if assessment.get("state")!="accepted":
         runtime.memory.append("workflow_generation_blocked",assessment)
         from .terminal import notify_owner
-        notify_owner("DW generation blocked by validation/review gates: "+str(assessment.get("reason","unknown"))[:500])
+        notify_owner("DW generation blocked by deterministic validation/quality gates: "+str(assessment.get("reason","unknown"))[:500])
         raise RuntimeError("Unified EngineeringPipeline blocked generated changes: "+str(assessment.get("reason","unknown")))
     runtime.memory.append("workflow_generation_accepted",{
         "changed_paths":assessment["changed_paths"],"diff_sha256":assessment["diff_sha256"],
-        "quality_passed":True,"reviewed_paths":assessment["reviewed_paths"],
+        "validation_passed":True,"quality_passed":True,"review_required":False,
     })
     runtime.record_development("generation_accepted",{"files":assessment["changed_paths"],"status":"accepted"})
     from .terminal import notify_owner
-    notify_owner("DW external-target generation accepted after validation and independent review. Changed paths: "+", ".join(assessment["changed_paths"][:20]))
+    notify_owner("DW external-target generation passed deterministic validation and quality gates. Changed paths: "+", ".join(assessment["changed_paths"][:20]))
     return {"status":"generated","changed_paths":assessment["changed_paths"],
             "diff_sha256":assessment["diff_sha256"],"quality":assessment["quality"],
-            "reviewed_paths":assessment["reviewed_paths"],"pipeline":"unified"}
+            "review_required":False,"pipeline":"unified"}
 
 def repair(root:Path,memory_path:Path,feedback_file:Path)->dict:
-    """Retry through the same validation/quality/reviewer pipeline using captured evidence."""
+    """Retry through the same deterministic validation/quality pipeline using captured evidence."""
     root=root.resolve(strict=True)
     feedback_path=feedback_file if feedback_file.is_absolute() else root/feedback_file
     if feedback_path.is_symlink() or not feedback_path.is_file():

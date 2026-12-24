@@ -51,7 +51,7 @@ def resolve_memory_path(repository: Path, memory_path: Path | None = None) -> Pa
     return resolved
 
 def run_external(repository: Path, task: str, memory_path: Path | None = None) -> dict:
-    """Generate and review in a disposable worktree; return a patch artifact, never apply it."""
+    """Generate and validate in a disposable worktree; return a patch artifact, never apply it."""
     from .execution import is_dw_repository, is_repository_root
     from .memory import EngineeringMemory
     from .workflow import generate
@@ -104,12 +104,12 @@ def run_external(repository: Path, task: str, memory_path: Path | None = None) -
             stream.flush()
             os.fsync(stream.fileno())
         payload = {
-            "schema": 1, "run_id": run_id, "status": "reviewed_patch_ready",
+            "schema": 1, "run_id": run_id, "status": "validated_patch_ready",
             "target": root.name, "base_commit": head, "diff_sha256": result["diff_sha256"],
-            "changed_paths": result["changed_paths"], "reviewed_paths": result["reviewed_paths"],
+            "changed_paths": result["changed_paths"],
             "patch_file": str(patch_path), "applied": False, "committed": False, "pushed": False,
         }
-        journal.append("external_run_reviewed", {
+        journal.append("external_run_validated", {
             "run_id": run_id, "base_commit": head, "diff_sha256": result["diff_sha256"],
             "changed_paths": result["changed_paths"], "reviewed_paths": result["reviewed_paths"],
         })
