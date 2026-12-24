@@ -117,6 +117,11 @@ def authorize_changed_paths(paths: list[str]) -> tuple[bool, str]:
         parts = {part.lower().replace("-", "_") for part in candidate.parts}
         if parts & _BLOCKED_PARTS or raw in _BLOCKED_FILES:
             return False, f"Protected path rejected: {raw}"
+        if candidate.parts[0] == "docs" and any(
+            term in candidate.name.lower()
+            for term in ("security", "identity", "permission", "governance", "policy", "auth", "credential", "secret")
+        ):
+            return False, f"Protected policy documentation path rejected: {raw}"
         if candidate.parts[0] in {"docs", "tests"}:
             continue
         if raw in _ALLOWED_ENGINE_FILES:
