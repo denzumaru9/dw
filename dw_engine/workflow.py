@@ -62,9 +62,17 @@ def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
     from roadmap_dispatcher import select_next_task,load_json,write_github_output
     runtime=_runtime(root,memory_path)
     recovered=runtime.recover_interrupted_tasks()
-    result=select_next_task((root/"ROADMAP.txt").read_text(encoding="utf-8"),
-        load_json(root/"roadmap_execution.json",{}),load_json(runtime.config.memory_path.parent/"engineering-memory.json",{"records":[]}),
-        load_json(root/"roadmap_evidence.json",{"schema":1,"verified_existing_tasks":[]}),root)
+    ledger_records=runtime.task_ledger.list(limit=500)
+    active=[item for item in ledger_records if item["status"]=="running"]
+    if active:
+        result={"status":"task_in_progress","task_id":active[0]["task_id"],"reason":"A prior task still owns the active execution lease."}
+    else:
+        completed_ids=[item["task_id"] for item in ledger_records if item["status"]=="completed"]
+        blocked_ids=[item["task_id"] for item in ledger_records if item["status"] in {"failed","blocked","needs_input","cancelled"}]
+        result=select_next_task((root/"ROADMAP.txt").read_text(encoding="utf-8"),
+            load_json(root/"roadmap_execution.json",{}),load_json(runtime.config.memory_path.parent/"engineering-memory.json",{"records":[]}),
+            load_json(root/"roadmap_evidence.json",{"schema":1,"verified_existing_tasks":[]}),root,
+            completed_task_ids=completed_ids,ledger_blocked_task_ids=blocked_ids)
     result["recovered_interrupted_tasks"]=[{"task_id":item["task_id"],"status":item["status"]} for item in recovered]
     runtime.memory.append("workflow_task_dispatch",{"status":result.get("status"),"task_id":result.get("task_id"),"phase":result.get("phase"),"recovered_interrupted_tasks":len(recovered)})
     phase=result.get("phase")
@@ -80,6 +88,23 @@ def _authorize_generation_target(policy, root:Path, self_modification:bool, appr
         paths=tuple(sorted(set(approved_paths)))
         return policy.authorize("write_worker_repository", target_repository=policy.repository_id, target_paths=paths, risk="normal")
     return policy.authorize("run_task", target_repository=str(root), risk="normal")
+
+
+def _working_tree_changes(root:Path, baseline_untracked:set[str])->tuple[list[str],list[str]]:
+    """Separate tracked edits from new files without touching pre-existing owner files."""
+    tracked=subprocess.run(
+        ["git","diff","--name-only","HEAD","--"],cwd=root,capture_output=True,text=True,check=True
+    ).stdout.splitlines()
+    current_untracked=set(subprocess.run(
+        ["git","ls-files","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True
+    ).stdout.splitlines())
+    return sorted(set(tracked)), sorted(current_untracked-set(baseline_untracked))
+
+
+def _baseline_untracked(root:Path)->set[str]:
+    return set(subprocess.run(
+        ["git","ls-files","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True
+    ).stdout.splitlines())
 
 
 def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:str|None=None)->dict:
@@ -151,15 +176,16 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
             return {"state":"blocked","changed_paths":paths,"diff_sha256":digest,"validation":validation,"quality":quality,"reason":"Diff-bound independent review did not approve."}
         return {"state":"accepted","changed_paths":paths,"diff_sha256":digest,"validation":validation,"quality":quality,"reviewed_paths":list(result.reviewed_paths),"reason":"Full DW regression suite, deterministic quality checks and independent diff review passed."}
 
+    baseline_untracked=_baseline_untracked(root)
     max_repairs=2
     feedback=""
     assessment=None
     for generation_round in range(max_repairs+1):
         _run_local_generator_adapter(runtime,active_task,feedback or None)
-        changed=subprocess.run(["git","ls-files","--modified","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
-        if not changed: raise RuntimeError("Coder completed without tracked or untracked file changes.")
-        untracked=subprocess.run(["git","ls-files","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
-        if untracked: subprocess.run(["git","add","-N","--",*untracked],cwd=root,check=True)
+        changed,new_untracked=_working_tree_changes(root,baseline_untracked)
+        if new_untracked:
+            raise RuntimeError("DW generator created untracked files; additions are denied: "+", ".join(new_untracked[:20]))
+        if not changed: raise RuntimeError("Coder completed without tracked file changes.")
         assessment=assess_self_change() if self_modification else pipeline.assess_worktree(reviewer=independent_review)
         if assessment.get("state")=="accepted":
             break
@@ -200,6 +226,85 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
             "diff_sha256":assessment["diff_sha256"],"quality":assessment["quality"],
             "validation":assessment.get("validation",{}),"reviewed_paths":assessment["reviewed_paths"],
             "pipeline":"unified","repair_attempts":generation_round}
+
+def run_lifecycle(root:Path,memory_path:Path|None=None,*,github_output:str="")->dict:
+    """Execute one dispatched roadmap task and persist verified terminal evidence."""
+    import hashlib, os, re
+    root=root.resolve(strict=True)
+    dispatched=dispatch(root,memory_path,github_output)
+    if dispatched.get("status") not in {"task_assigned","phase_acceptance_audit"}:
+        return {"status":dispatched.get("status","no_task"),"dispatch":dispatched}
+    task_text=dispatched.get("task","")
+    marker="[DW_TASK_ID="
+    task_id=dispatched.get("task_id")
+    if not task_id and marker in task_text:
+        task_id=task_text.split(marker,1)[1].split("]",1)[0]
+    if not isinstance(task_id,str) or not task_text.strip():
+        raise RuntimeError("Dispatch returned a task without a task ID and payload.")
+    runtime=_runtime(root,memory_path)
+    ledger=runtime.task_ledger
+    existing=ledger.get(task_id)
+    if existing and existing["status"] in {"running","completed","blocked","needs_input","failed","cancelled"}:
+        return {"status":existing["status"],"task_id":task_id,"ledger":existing,"duplicate":True}
+    risk="normal"
+    assigned=next((line.split(":",1)[1].strip().lower() for line in task_text.splitlines() if line.lower().startswith("assigned work item:")),task_text.lower())
+    if any(word in assigned for word in ("credential", "secret store", "private key", "privilege escalation", "cryptography")):
+        risk="critical"
+    elif any(word in assigned for word in ("auth", "security", "permission", "identity", "session", "rbac", "policy", "deployment", "payment", "billing")):
+        risk="high"
+    key="roadmap-"+hashlib.sha256((task_id+"\n"+task_text).encode("utf-8")).hexdigest()[:48]
+    ledger.register(task_id,key,risk=risk,max_attempts=2)
+    started=ledger.start(task_id)
+    if started["status"]!="running":
+        runtime.memory.append("task_lifecycle_terminal",{"task_id":task_id,"status":started["status"],"stage":"authorization"})
+        return {"status":started["status"],"task_id":task_id,"ledger":started}
+    try:
+        generated=generate(root,memory_path,task=task_text,run_id=task_id)
+        changed=generated.get("changed_paths")
+        digest=generated.get("diff_sha256")
+        reviewed=generated.get("reviewed_paths")
+        if (generated.get("status")!="generated" or not isinstance(changed,list) or not changed
+                or not isinstance(digest,str) or not re.fullmatch("[0-9a-f]{64}",digest)
+                or not isinstance(reviewed,list) or set(reviewed)!=set(changed)
+                or generated.get("validation",{}).get("passed") is not True
+                or generated.get("quality",{}).get("passed") is not True):
+            raise RuntimeError("Lifecycle evidence verifier rejected incomplete validation/review evidence.")
+        evidence={"schema":1,"task_id":task_id,"phase":dispatched.get("phase"),
+            "task_sha256":hashlib.sha256(task_text.encode("utf-8")).hexdigest(),
+            "diff_sha256":digest,"changed_paths":sorted(set(changed)),
+            "reviewed_paths":sorted(set(reviewed)),"validation_passed":True,"quality_passed":True}
+        payload=json.dumps(evidence,sort_keys=True,separators=(",",":")).encode("utf-8")
+        evidence_hash=hashlib.sha256(payload).hexdigest()
+        folder=runtime.config.memory_path.parent/"evidence"
+        folder.mkdir(parents=True,exist_ok=True,mode=0o700)
+        if folder.is_symlink(): raise RuntimeError("Evidence directory cannot be a symbolic link.")
+        os.chmod(folder,0o700)
+        artifact=folder/(task_id+".json")
+        if artifact.is_symlink(): raise RuntimeError("Evidence artifact cannot be a symbolic link.")
+        if artifact.exists():
+            if artifact.read_bytes()!=payload: raise RuntimeError("Evidence artifact is immutable and differs from this run.")
+        else:
+            fd=os.open(artifact,os.O_WRONLY|os.O_CREAT|os.O_EXCL|getattr(os,"O_NOFOLLOW",0),0o600)
+            with os.fdopen(fd,"wb") as stream:
+                stream.write(payload);stream.flush();os.fsync(stream.fileno())
+        if hashlib.sha256(artifact.read_bytes()).hexdigest()!=evidence_hash:
+            raise RuntimeError("Persisted evidence failed digest verification.")
+        ref="sha256:"+evidence_hash
+        completed=ledger.complete(task_id,ref)
+        journal_warning=None
+        try:
+            runtime.memory.append("task_lifecycle_terminal",{"task_id":task_id,"status":completed["status"],"evidence_ref":ref})
+        except Exception as journal_error:
+            journal_warning=type(journal_error).__name__
+        result={"status":completed["status"],"task_id":task_id,"evidence_ref":ref,"ledger":completed,"generated":generated}
+        if journal_warning: result["journal_warning"]=journal_warning
+        return result
+    except Exception as exc:
+        failed=ledger.fail(task_id,type(exc).__name__.lower()[:64] or "execution_failed")
+        runtime.recover(failure_kind="runtime_exception",attempts=failed["attempts"],risk=risk,validation_failed=True)
+        runtime.memory.append("task_lifecycle_terminal",{"task_id":task_id,"status":failed["status"],"error_kind":type(exc).__name__})
+        return {"status":failed["status"],"task_id":task_id,"error_kind":type(exc).__name__,"ledger":failed}
+
 
 def repair(root:Path,memory_path:Path,feedback_file:Path)->dict:
     """Retry through the same validation/quality/reviewer pipeline using captured evidence."""
@@ -284,7 +389,7 @@ def review(root:Path,memory_path:Path|None=None,*,task:str="",run_id:str|None=No
 
 def main(argv=None):
     parser=argparse.ArgumentParser(prog="dw-workflow")
-    parser.add_argument("command",choices=["preflight","dispatch","generate","repair","review","run"])
+    parser.add_argument("command",choices=["preflight","dispatch","lifecycle","generate","repair","review","run"])
     parser.add_argument("--root",type=Path,default=Path.cwd())
     parser.add_argument("--memory",type=Path,default=None)
     parser.add_argument("--task",default="")
@@ -293,6 +398,7 @@ def main(argv=None):
     args=parser.parse_args(argv)
     if args.command=="preflight": result=preflight(args.root,args.memory)
     elif args.command=="dispatch": result=dispatch(args.root,args.memory,args.github_output)
+    elif args.command=="lifecycle": result=run_lifecycle(args.root,args.memory,args.github_output)
     elif args.command=="generate": result=generate(args.root,args.memory,task=args.task or None)
     elif args.command=="repair": result=repair(args.root,args.memory,args.feedback_file)
     elif args.command=="run":

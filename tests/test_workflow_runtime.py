@@ -94,4 +94,106 @@ class WorkflowRuntimeTests(unittest.TestCase):
             events=EngineeringMemory(memory).events(10)
             self.assertTrue(any(event["kind"]=="workflow_task_dispatch" for event in events))
             self.assertTrue(any(event["kind"]=="dw_development_milestone" for event in events))
+
+    def test_dispatch_holds_when_a_task_lease_is_already_running(self):
+        from dw_engine.runtime import Runtime,RuntimeConfig
+        from dw_engine.workflow import dispatch
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/"repo";root.mkdir()
+            state=Path(d)/"state";state.mkdir(mode=0o700)
+            memory=state/"memory.sqlite"
+            runtime=Runtime(RuntimeConfig(root,memory))
+            runtime.task_ledger.register("phase-02-task-01","active-task-key")
+            runtime.task_ledger.start("phase-02-task-01")
+            result=dispatch(root,memory)
+            self.assertEqual("task_in_progress",result["status"])
+            self.assertEqual("phase-02-task-01",result["task_id"])
+
+    def test_lifecycle_connects_dispatch_generate_evidence_and_terminal_state(self):
+        from unittest.mock import patch
+        from dw_engine.workflow import run_lifecycle
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/"repo";root.mkdir()
+            state=Path(d)/"state";state.mkdir(mode=0o700)
+            memory=state/"memory.sqlite"
+            dispatched={"status":"task_assigned","phase":2,"task_id":"phase-02-task-01",
+                "task":"[DW_TASK_ID=phase-02-task-01] [ROADMAP_PHASE=2]\\nAssigned work item: add bounded feature"}
+            generated={"status":"generated","changed_paths":["src/feature.py"],
+                "diff_sha256":"a"*64,"reviewed_paths":["src/feature.py"],
+                "validation":{"passed":True},"quality":{"passed":True}}
+            with patch("dw_engine.workflow.dispatch",return_value=dispatched), patch("dw_engine.workflow.generate",return_value=generated) as generator:
+                result=run_lifecycle(root,memory)
+            self.assertEqual("completed",result["status"])
+            self.assertTrue(result["evidence_ref"].startswith("sha256:"))
+            self.assertEqual(1,generator.call_count)
+            self.assertTrue((state/"evidence"/"phase-02-task-01.json").is_file())
+            from dw_engine.runtime import Runtime,RuntimeConfig
+            ledger=Runtime(RuntimeConfig(root,memory)).task_ledger
+            self.assertEqual("completed",ledger.get("phase-02-task-01")["status"])
+
+    def test_lifecycle_does_not_repeat_completed_task(self):
+        from unittest.mock import patch
+        from dw_engine.workflow import run_lifecycle
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/"repo";root.mkdir()
+            state=Path(d)/"state";state.mkdir(mode=0o700)
+            memory=state/"memory.sqlite"
+            dispatched={"status":"task_assigned","phase":2,"task_id":"phase-02-task-05",
+                "task":"[DW_TASK_ID=phase-02-task-05]\\nAssigned work item: add bounded feature"}
+            generated={"status":"generated","changed_paths":["src/feature.py"],
+                "diff_sha256":"a"*64,"reviewed_paths":["src/feature.py"],
+                "validation":{"passed":True},"quality":{"passed":True}}
+            with patch("dw_engine.workflow.dispatch",return_value=dispatched), patch("dw_engine.workflow.generate",return_value=generated) as generator:
+                first=run_lifecycle(root,memory)
+                second=run_lifecycle(root,memory)
+            self.assertEqual("completed",first["status"])
+            self.assertTrue(second["duplicate"])
+            self.assertEqual(1,generator.call_count)
+
+    def test_lifecycle_failure_never_records_completion(self):
+        from unittest.mock import patch
+        from dw_engine.workflow import run_lifecycle
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/"repo";root.mkdir()
+            state=Path(d)/"state";state.mkdir(mode=0o700)
+            memory=state/"memory.sqlite"
+            dispatched={"status":"task_assigned","phase":2,"task_id":"phase-02-task-02",
+                "task":"[DW_TASK_ID=phase-02-task-02]\\nAssigned work item: add bounded feature"}
+            with patch("dw_engine.workflow.dispatch",return_value=dispatched), patch("dw_engine.workflow.generate",side_effect=RuntimeError("pipeline rejected")):
+                result=run_lifecycle(root,memory)
+            self.assertEqual("failed",result["status"])
+            self.assertEqual("failed",result["ledger"]["status"])
+            self.assertIsNone(result["ledger"]["evidence_ref"])
+
+    def test_lifecycle_rejects_incomplete_review_evidence(self):
+        from unittest.mock import patch
+        from dw_engine.workflow import run_lifecycle
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/"repo";root.mkdir()
+            state=Path(d)/"state";state.mkdir(mode=0o700)
+            memory=state/"memory.sqlite"
+            dispatched={"status":"task_assigned","phase":2,"task_id":"phase-02-task-03",
+                "task":"[DW_TASK_ID=phase-02-task-03]\\nAssigned work item: add bounded feature"}
+            generated={"status":"generated","changed_paths":["src/feature.py"],
+                "diff_sha256":"a"*64,"reviewed_paths":[],
+                "validation":{"passed":True},"quality":{"passed":True}}
+            with patch("dw_engine.workflow.dispatch",return_value=dispatched), patch("dw_engine.workflow.generate",return_value=generated):
+                result=run_lifecycle(root,memory)
+            self.assertEqual("failed",result["status"])
+            self.assertEqual("RuntimeError",result["error_kind"])
+
+    def test_lifecycle_blocks_high_risk_task_before_generator(self):
+        from unittest.mock import patch
+        from dw_engine.workflow import run_lifecycle
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/"repo";root.mkdir()
+            state=Path(d)/"state";state.mkdir(mode=0o700)
+            memory=state/"memory.sqlite"
+            dispatched={"status":"task_assigned","phase":2,"task_id":"phase-02-task-04",
+                "task":"[DW_TASK_ID=phase-02-task-04]\\nAssigned work item: change authentication policy"}
+            with patch("dw_engine.workflow.dispatch",return_value=dispatched), patch("dw_engine.workflow.generate") as generator:
+                result=run_lifecycle(root,memory)
+            self.assertEqual("needs_input",result["status"])
+            generator.assert_not_called()
+
 if __name__=="__main__": unittest.main()

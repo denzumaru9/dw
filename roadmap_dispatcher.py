@@ -258,7 +258,7 @@ def dw_accepted_phases(memory):
     return {p for p in phases if isinstance(p, int) and p >= 0}
 
 
-def select_next_task(roadmap_text, execution_state, memory, existing_evidence=None, repo_root=None):
+def select_next_task(roadmap_text, execution_state, memory, existing_evidence=None, repo_root=None, *, completed_task_ids=None, ledger_blocked_task_ids=None):
     # An intentionally empty roadmap is a valid bootstrap state, not corruption.
     # Discovery/audit work must finish before any phase task can be dispatched.
     if (isinstance(execution_state, dict)
@@ -286,8 +286,10 @@ def select_next_task(roadmap_text, execution_state, memory, existing_evidence=No
     accepted_set.update(dw_accepted_phases(memory))
     authorized_set = {x for x in authorized if isinstance(x, int)}
     preverified = verified_existing_task_ids(existing_evidence, repo_root)
-    completed = merged_task_ids(memory) | preverified
-    blocked = blocked_task_ids(memory) - completed
+    ledger_completed = {item for item in (completed_task_ids or []) if isinstance(item, str)}
+    completed = merged_task_ids(memory) | preverified | ledger_completed
+    ledger_blocked = {item for item in (ledger_blocked_task_ids or []) if isinstance(item, str)}
+    blocked = (blocked_task_ids(memory) | ledger_blocked) - completed
 
     next_phase = next((number for number in sorted(phases) if number not in accepted_set), None)
     if next_phase is None:
