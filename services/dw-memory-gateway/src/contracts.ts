@@ -6,7 +6,8 @@ export type EventType =
   | "engineering_task"
   | "validation_result"
   | "phase_acceptance"
-  | "decision";
+  | "decision"
+  | "verified_repair_pattern";
 
 export interface EventEnvelope {
   schema_version: number;
@@ -33,6 +34,10 @@ const allowedFields: Record<EventType, ReadonlySet<string>> = {
   validation_result: new Set(["task_id", "passed", "check_id"]),
   phase_acceptance: new Set(["phase", "status"]),
   decision: new Set(["decision_id"]),
+  verified_repair_pattern: new Set([
+    "task_id", "failure_fingerprint", "repair_fingerprint",
+    "language", "topic", "failure_class", "resolution_class", "verified_checks",
+  ]),
 };
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -137,6 +142,31 @@ function validatePayload(eventType: EventType, value: unknown): Record<string, s
   if (eventType === "decision") {
     if (typeof clean.decision_id !== "string" || !/^decision-[a-z0-9-]{1,48}$/.test(clean.decision_id)) {
       throw new ContractError("Decision ID is invalid.");
+    }
+  }
+  if (eventType === "verified_repair_pattern") {
+    if (typeof clean.task_id !== "string" || !/^task-[a-f0-9]{16}$/.test(clean.task_id)) {
+      throw new ContractError("Repair task ID must be an opaque digest identifier.");
+    }
+    for (const field of ["failure_fingerprint", "repair_fingerprint"] as const) {
+      if (typeof clean[field] !== "string" || !/^[a-f0-9]{64}$/.test(clean[field] as string)) {
+        throw new ContractError("Repair fingerprints must be SHA-256 digests.");
+      }
+    }
+    if (!["python", "javascript", "typescript", "cpp", "html", "css", "java", "kotlin", "go", "rust", "unknown"].includes(String(clean.language))) {
+      throw new ContractError("Repair language is not in the supported allowlist.");
+    }
+    if (!["algorithm", "parser", "testing", "compiler", "web", "database", "runtime", "architecture", "other"].includes(String(clean.topic))) {
+      throw new ContractError("Repair topic is not in the supported allowlist.");
+    }
+    if (!["syntax", "typecheck", "test_assertion", "lint", "build", "quality_gate", "unknown"].includes(String(clean.failure_class))) {
+      throw new ContractError("Repair failure class is invalid.");
+    }
+    if (!["bounded_repair_passed", "manual_fix_passed"].includes(String(clean.resolution_class))) {
+      throw new ContractError("Repair resolution class is invalid.");
+    }
+    if (typeof clean.verified_checks !== "number" || !Number.isSafeInteger(clean.verified_checks) || clean.verified_checks < 1 || clean.verified_checks > 100) {
+      throw new ContractError("Verified check count must be between 1 and 100.");
     }
   }
   if (new TextEncoder().encode(canonicalJson(clean)).byteLength > MAX_PAYLOAD_BYTES) {
