@@ -59,7 +59,7 @@ class SelfDevelopmentPolicyTests(unittest.TestCase):
             "dw_engine/execution.py", "dw_engine/identity.py",
             "android/app/build.gradle.kts", "services/api/app.py", ".env",
             "pyproject.toml", "../outside.py", "/tmp/outside.py",
-            "dw_engine/new_module.py",
+            "dw_engine/new_module.py", "docs/SECURITY_MODEL.md", "docs/DW_IDENTITY.md",
         )
         for path in blocked:
             with self.subTest(path=path):
