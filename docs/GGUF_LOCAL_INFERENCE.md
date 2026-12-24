@@ -12,6 +12,7 @@ llama.cpp.
 3. In the Codespaces terminal, use the GitHub CLI to download the short-lived artifact directly into a private temporary directory. This avoids uploading the model through a separate HTTP receiver:
 
 ```bash
+mkdir -p "$HOME/.cache"
 ARTIFACT_DIR="$(mktemp -d "$HOME/.cache/dw-model-relay.XXXXXX")"
 RUN_ID="$(gh run list --workflow dw-model-relay.yml --branch main --limit 20 --json databaseId,status,conclusion,event --jq '[.[] | select(.status == "completed" and .conclusion == "success" and .event == "workflow_dispatch")][0].databaseId // empty')"
 test -n "$RUN_ID" || { echo "No successful model-relay run found; dispatch DW Official Model Relay on main first." >&2; exit 2; }
