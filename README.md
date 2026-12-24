@@ -15,10 +15,10 @@
 7. Perform Android/device tests only once in the consolidated final integration/acceptance campaign. No interim APK installation or GGUF import is requested during the GitHub-first stage.
 
 ### Runner status caution
-The owner instructed that DW Terminal Runner remain disabled/not run for now. A read-only GitHub API check on 2026-12-23 returned workflow state `active`, while its YAML still contains a five-minute schedule. This means the workflow is registered/enabled; it does **not** prove a job is currently running. It conflicts with the owner's stated disabled state and must be reconciled without dispatching or enabling the workflow. Do not assume scheduled mailbox processing is available.
+As of 2026-12-24, `.github/workflows/dw-terminal-runner.yml` has only a manual `workflow_dispatch` trigger and its sole job is gated by `if: false`. GitHub may still report the workflow metadata as `active`; that does not mean a job is running or scheduled. Do not dispatch, enable, or modify it. The owner's separately run manual Terminal Runner remains outside DW automation and must not be started by DW.
 
 ### Roadmap state caution
-`ROADMAP.txt` defines Fase 0–9, but `roadmap_execution.json` currently says `reset_empty` with no active phase, and `WORK_LOG.md` contains an older reset-empty statement. Treat active/authorized phase as unresolved until these sources are reconciled. See [Project Rules](PROJECT_RULES.md), [Roadmap](ROADMAP.txt), and [Operations Runbook](docs/OPERATIONS_RUNBOOK.md).
+`roadmap_execution.json` schema 2 is the current execution authority: roadmap status `active`, Fase 0 active and the only authorized dispatch phase, with no accepted phases. Older `reset_empty` statements in `WORK_LOG.md` are historical and were superseded by PR #73 (merge `3819446f835423bee2761cba7198fca060adc31f`). Fase 0 remains `IN_PROGRESS` until its runtime acceptance evidence is recorded. See [Project Rules](PROJECT_RULES.md), [Roadmap](ROADMAP.txt), and [Operations Runbook](docs/OPERATIONS_RUNBOOK.md).
 
 DW (Deterministic Worker) is an independent, repository-agnostic engineering engine. Its deterministic foundation is implemented in the `dw_engine/` package and is designed to keep discovery, planning, execution, validation, review, memory, recovery, GitHub coordination, and autonomous state transitions behind explicit contracts.
 
@@ -130,6 +130,8 @@ python -m dw_engine.workflow preflight --root .
 ```
 
 The preflight JSON includes a safe `inference` summary. It never prints the endpoint or sends a model request; `configured: true` confirms configuration only, not that the server or model is healthy. The independent reviewer must be a separately configured model; coder fallback is intentionally rejected.
+
+To prove a real local request/response and exercise isolated SQLite memory, task-ledger, and mailbox recovery checks, use the [Local Runtime Acceptance procedure](docs/LOCAL_RUNTIME_ACCEPTANCE.md): `python scripts/dw_local_acceptance.py`. It sends one actual request to the configured loopback model, verifies the backend identity is `local`, and never uses a mock or external fallback. Run it in the same environment as the model server; a hosted GitHub runner cannot reach a Codespaces loopback endpoint.
 
 For an owner-approved DW self-edit within the three pre-approved engineering files:
 
