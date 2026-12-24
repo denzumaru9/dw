@@ -50,6 +50,7 @@ class VerifiedLearningTests(unittest.TestCase):
                     "failure_fingerprint": "a" * 64,
                     "repair_fingerprint": "b" * 64,
                     "language": "cpp",
+                    "topic": "algorithm",
                     "failure_class": "syntax",
                     "resolution_class": "bounded_repair_passed",
                     "verified_checks": 3,
