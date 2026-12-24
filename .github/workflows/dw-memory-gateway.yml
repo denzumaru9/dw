@@ -44,3 +44,20 @@ jobs:
       - name: Test memory Worker in Workers runtime
         working-directory: services/dw-memory-gateway
         run: npm test
+      - name: Verify deployed DW Worker health and D1 readiness (read only)
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          BASE_URL="https://dw-memory-worker.denzumaru.workers.dev"
+          curl --fail --silent --show-error --connect-timeout 5 --max-time 15 --retry 3 --retry-delay 2 \
+            "$BASE_URL/v1/health" -o "$RUNNER_TEMP/dw-worker-health.json"
+          curl --fail --silent --show-error --connect-timeout 5 --max-time 15 --retry 3 --retry-delay 2 \
+            "$BASE_URL/v1/ready" -o "$RUNNER_TEMP/dw-worker-ready.json"
+          python - "$RUNNER_TEMP/dw-worker-health.json" "$RUNNER_TEMP/dw-worker-ready.json" <<'PY'
+          import json, sys
+          health = json.load(open(sys.argv[1], encoding="utf-8"))
+          ready = json.load(open(sys.argv[2], encoding="utf-8"))
+          assert health == {"status": "ok", "service": "dw-memory-worker"}, health
+          assert ready == {"status": "ready", "service": "dw-memory-worker"}, ready
+          print("Deployed Worker health and D1 readiness verified; no writes performed.")
+          PY
