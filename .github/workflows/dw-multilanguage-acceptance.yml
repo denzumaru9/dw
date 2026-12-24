@@ -6,6 +6,10 @@ on:
     paths:
       - "dw_engine/language_validation.py"
       - "dw_engine/domain_knowledge.py"
+      - "dw_engine/knowledge_retrieval.py"
+      - "scripts/dw_unseen_algorithm_benchmark.py"
+      - "scripts/dw_hosted_gguf.py"
+      - "tests/test_dw_hosted_gguf.py"
       - "dw_engine/architecture_analysis.py"
       - "dw_engine/sql_migration_review.py"
       - "dw_engine/algorithm_verification.py"
