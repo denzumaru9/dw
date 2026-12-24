@@ -94,6 +94,9 @@ printf '%s\n' "Running one real DW local inference acceptance request..."
 python3 scripts/dw_local_acceptance.py &
 acceptance_pid=$!
 while kill -0 "$acceptance_pid" 2>/dev/null; do
+  process_state="$(ps -o stat= -p "$acceptance_pid" 2>/dev/null || true)"
+  [[ -n "$process_state" ]] || break
+  [[ "$process_state" == Z* ]] && break
   current_kb="$(awk '/MemAvailable:/ {print $2}' /proc/meminfo)"
   if [[ ! "$current_kb" =~ ^[0-9]+$ ]] || (( current_kb < 393216 )); then
     kill "$acceptance_pid" 2>/dev/null || true
