@@ -141,6 +141,16 @@ class Runtime:
         result=migrate_legacy_json(self.memory,legacy_path)
         self.memory.append("memory_migration_result",result)
         return result
+    def recover_interrupted_tasks(self, *, stale_after_seconds:int=900):
+        """Reconcile abandoned running leases at startup without auto-replaying work."""
+        recovered=self.task_ledger.recover_stale_running(stale_after_seconds=stale_after_seconds)
+        if recovered:
+            self.memory.append("interrupted_tasks_recovered",{
+                "count":len(recovered),
+                "task_ids":[item["task_id"] for item in recovered[:100]],
+                "statuses":[item["status"] for item in recovered[:100]],
+            })
+        return recovered
     def recover(self,*,failure_kind:str,attempts:int,risk:str,validation_failed:bool=False):
         decision=classify_recovery(failure_kind=failure_kind,attempts=attempts,risk=risk,validation_failed=validation_failed)
         result={"action":decision.action,"reason":decision.reason,"retry_allowed":decision.retry_allowed,"owner_input_required":decision.owner_input_required}
