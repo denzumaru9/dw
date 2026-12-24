@@ -47,7 +47,11 @@ def _run_local_generator_adapter(runtime:Runtime,task:str|None=None,validation_f
     elif os.getenv("USER_TASK"): env["USER_TASK"]=os.environ["USER_TASK"][:4000]
     feedback=validation_feedback if validation_feedback is not None else os.getenv("VALIDATION_FEEDBACK","")
     if feedback: env["VALIDATION_FEEDBACK"]=feedback[:16000]
-    env["DW_RUNTIME_MEMORY_CONTEXT"]=runtime.memory.learning_context()
+    active_task = task if task is not None else os.getenv("USER_TASK", "")
+    env["DW_RUNTIME_MEMORY_CONTEXT"] = "\n".join(filter(None, (
+        runtime.memory.learning_context(),
+        runtime.memory.search_verified_repair_patterns(active_task),
+    )))
     env["DW_LEGACY_MEMORY_PATH"]=str(runtime.config.memory_path.parent/"engineering-memory.json")
     env["DW_STATE_DIR"]=str(runtime.config.memory_path.parent)
     subprocess.run([sys.executable,str(script)],cwd=runtime.config.repository,env=env,check=True)
