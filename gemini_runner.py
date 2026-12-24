@@ -50,14 +50,20 @@ def task_target_blocker(task, tracked):
 
 
 def task_target_hints(task, tracked):
-    """Return existing, task-specific source anchors in declared priority order."""
-    match = re.search(r"\[DW_TASK_ID=([a-zA-Z0-9_.-]+)\]", str(task))
-    if not match:
-        return []
-    return [
+    """Return explicit existing paths first, then declared task-specific anchors."""
+    text = str(task)
+    explicit = re.findall(
+        r"(?<![A-Za-z0-9_.-])((?:dw_engine|src|app|lib|tests|scripts|docs)/"
+        r"[A-Za-z0-9_.@+-]+(?:/[A-Za-z0-9_.@+-]+)*\.[A-Za-z0-9]+)",
+        text,
+    )
+    exact = [name for name in dict.fromkeys(explicit) if name in tracked and allowed(name)]
+    match = re.search(r"\[DW_TASK_ID=([a-zA-Z0-9_.-]+)\]", text)
+    declared = [] if not match else [
         name for name in TASK_TARGET_HINTS.get(match.group(1), ())
         if name in tracked and allowed(name)
     ]
+    return list(dict.fromkeys(exact + declared))
 
 
 def prioritize_hinted_context(ranked, hinted_targets):
@@ -476,7 +482,16 @@ def main():
     if not is_repository_root(ROOT):
         stop("The selected target must be the root of an existing Git repository; nested paths and non-repository directories are denied.")
     if is_dw_repository(ROOT):
-        stop("DW cannot generate patches inside its own repository. Select an external target checkout; self-modification is disabled.")
+        if os.getenv("DW_SELF_DEVELOPMENT_MODE", "").strip().lower() != "true":
+            stop("DW self-modification is disabled outside controlled owner-authorized mode.")
+        try:
+            from dw_engine.self_development import verify_worktree_context
+            self_context = json.loads(os.getenv("DW_SELF_DEVELOPMENT_CONTEXT", ""))
+            if not isinstance(self_context, dict):
+                raise ValueError("Invalid self-development context")
+            verify_worktree_context(ROOT, self_context)
+        except Exception as exc:
+            stop("Controlled self-development verification failed: " + str(exc))
     task = os.getenv("USER_TASK", "").strip()
     capability_mode = os.getenv("DW_CAPABILITY_ASSESSMENT", "").strip() == "1"
     task_id_match = re.search(r"\[DW_TASK_ID=([a-zA-Z0-9_.-]+)\]", task)
@@ -535,7 +550,10 @@ def main():
         context_report = "Isolated capability exercise. Relevant implementation target: " + capability_target + ".\n"
     else:
         context_files = [x for x in tracked if allowed(x) or x in context_names or (x.startswith("docs/") and x.lower().endswith(".md"))]
-        context_result = rank_repository_targets(task, tracked, ROOT, limit=16)
+        context_result = rank_repository_targets(
+            task, tracked, ROOT, limit=16,
+            self_development=os.getenv("DW_SELF_DEVELOPMENT_MODE", "").strip().lower() == "true",
+        )
         try:
             roadmap_text = (ROOT / "ROADMAP.txt").read_text(encoding="utf-8")
             roadmap_state = json.loads((ROOT / "roadmap_execution.json").read_text(encoding="utf-8"))
