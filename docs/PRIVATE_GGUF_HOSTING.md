@@ -38,7 +38,7 @@ Choose test-hosted to download the already-hosted private model and repeat the r
 
 ## Security and cost boundaries
 
-- The workflow runs only on main through manual dispatch.
+- The workflow runs only on `main`, through manual dispatch or the narrowly scoped `push` paths listed in the workflow.
 - GitHub permissions are read-only (contents: read).
 - The Hugging Face token is read from the Actions secret and is never printed.
 - The model repository must be private; the script refuses a public repository.
