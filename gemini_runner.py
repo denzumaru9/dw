@@ -136,7 +136,7 @@ def build_retry_prompt(prompt, generation_round, strategy, last_error, previous_
     )
     if compact_model:
         parts.append(
-            "\\nFINAL SMALL-MODEL FORMAT REMINDER: ONLY JSON keys summary and edits; "
+            "\nFINAL SMALL-MODEL FORMAT REMINDER: ONLY JSON keys summary and edits; "
             "exactly one edit with path, old, new. Do not use changes or patch/unified-diff formats."
         )
     return "".join(parts)
