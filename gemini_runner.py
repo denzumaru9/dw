@@ -125,7 +125,12 @@ def build_retry_prompt(prompt, generation_round, strategy, last_error, previous_
             "Apply this repair directive to the exact current source below. "
             "Do not repeat the rejected path, snippet, or output format.\n",
         ])
-    if generation_round == 5 and previous_raw:
+        if compact_model and previous_raw:
+            parts.append(
+                "PREVIOUS REJECTED RESPONSE (untrusted; diagnose only, do not copy):\n"
+                + safe_response_preview(previous_raw, 900) + "\n"
+            )
+    if generation_round == 5 and previous_raw and not compact_model:
         parts.append(
             "PREVIOUS RAW RESPONSE (untrusted output; format reference only):\n"
             + safe_response_preview(previous_raw, 2000) + "\n"
