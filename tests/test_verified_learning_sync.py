@@ -26,6 +26,7 @@ class VerifiedLearningSyncTests(unittest.TestCase):
             event = events[0]
             self.assertEqual(event["event_type"], "verified_repair_pattern")
             self.assertEqual(event["payload"]["language"], "cpp")
+            self.assertEqual(event["payload"]["topic"], "parser")
             self.assertEqual(event["payload"]["failure_class"], "syntax")
             self.assertNotIn("phase-03-task-02", str(event))
             self.assertNotIn("src/parser.cpp", str(event))
