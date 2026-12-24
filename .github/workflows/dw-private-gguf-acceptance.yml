@@ -8,6 +8,9 @@ on:
       - ".github/workflows/dw-private-gguf-acceptance.yml"
       - "tests/test_dw_high_level_algorithm.py"
       - "gemini_runner.py"
+      - "scripts/dw_multilang_model_benchmark.py"
+      - "dw_engine/language_validation.py"
+      - "dw_engine/toolchains.py"
   workflow_dispatch:
     inputs:
       mode:
@@ -146,6 +149,7 @@ jobs:
           echo "Local llama.cpp endpoint is healthy."
           export DW_RUN_HIGH_LEVEL_ALGORITHM_TEST=1
           python -m unittest discover -s tests -p "test_dw_high_level_algorithm.py" -v 2>&1 | tee "$STATE/evidence/high-level-codegen.log"
+          DW_MULTILANG_BENCHMARK_DIR="$STATE/evidence/multilang" python scripts/dw_multilang_model_benchmark.py 2>&1 | tee "$STATE/evidence/multilang-model-benchmark.log"
           python scripts/dw_local_acceptance.py > "$STATE/evidence/acceptance.json"
           cat "$STATE/evidence/acceptance.json"
           python - "$STATE/evidence/acceptance.json" "$DW_GGUF_WORK/hosted/DW_MODEL_PROVENANCE.json" <<'PY'
