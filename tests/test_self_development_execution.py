@@ -11,7 +11,7 @@ from unittest.mock import patch
 from dw_engine.contracts import Task
 from dw_engine.execution import ExecutionDenied, execute_task_patches
 from dw_engine.patches import FilePatch, sha256_text
-from dw_engine.self_development import verify_owner_invocation, verify_worktree_context
+from dw_engine.self_development import EXPECTED_BRANCH, verify_owner_invocation, verify_worktree_context
 
 
 def make_dw_repo(root: Path) -> Path:
@@ -22,7 +22,7 @@ def make_dw_repo(root: Path) -> Path:
     (root / "dw_engine" / "conversation.py").write_text("VALUE = 1\n", encoding="utf-8")
     (root / "gemini_runner.py").write_text("# generator marker\n", encoding="utf-8")
     (root / ".github" / "workflows" / "autonomous-dev.yml").write_text("name: test\n", encoding="utf-8")
-    subprocess.run(["git", "init", "-q", "-b", "feat/controlled-self-development-mode", str(root)], check=True)
+    subprocess.run(["git", "init", "-q", "-b", EXPECTED_BRANCH, str(root)], check=True)
     subprocess.run(["git", "-C", str(root), "config", "user.email", "test@example.invalid"], check=True)
     subprocess.run(["git", "-C", str(root), "config", "user.name", "Test"], check=True)
     subprocess.run(["git", "-C", str(root), "remote", "add", "origin",
