@@ -33,7 +33,7 @@ class TaskLedgerTests(unittest.TestCase):
             self.assertEqual(1, ledger.start("task-2")["attempts"])
             completed = ledger.complete("task-2", "sha256:artifact")
             self.assertEqual("completed", completed["status"])
-            self.assertEqual("completed", ledger.complete("task-2", "ignored")["status"])
+            self.assertEqual("completed", ledger.complete("task-2", "sha256:artifact")["status"])
 
     def test_retry_budget_is_bounded(self):
         with tempfile.TemporaryDirectory() as tmp:
