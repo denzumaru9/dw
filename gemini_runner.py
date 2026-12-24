@@ -720,19 +720,15 @@ def main():
         # than with the full repository-engineering prompt used for general tasks.
         current_target = (ROOT / capability_target).read_text(encoding="utf-8")
         prompt = (
-            "You are a Python coding model. Implement the user's programming task now.\n"
-            "Return one JSON object with fields summary and changes. summary is a short description of implemented behavior. "
-            "changes must be an array containing exactly one object: path must be exactly "
-            + json.dumps(capability_target)
-            + " and content must be the entire executable Python source file as a JSON string. "
-            "Do not copy these instructions into the output. Never use placeholder text, examples, ellipses, "
-            "or descriptions in place of Python code.\n"
-            "Do not return instructions, a plan, a diff, or partial snippets. The content field must be executable complete Python code. "
-            "Do not modify tests or any other file. Preserve the requested public function signature.\n"
+            "You are a Python code generator. Return ONLY the complete executable Python source file. "
+            "Do not return JSON, Markdown fences, explanations, a plan, a diff, fragments, or line-numbered snippets. "
+            "The first non-whitespace characters must be valid Python source.\n"
+            "Implement the task in exactly this existing file: " + capability_target + ". "
+            "Preserve its public function signature. Do not copy instructions into the source. "
+            "Do not use placeholders, pass, ellipses, or NotImplementedError for the requested implementation.\n"
             "TASK:\n" + task + "\n"
-            "CURRENT FILE (replace the NotImplementedError with the implementation):\n"
-            + current_target + "\n"
-            "Requirements: implement a correct residual-graph minimum-cost maximum-flow algorithm; reverse residual edges must permit rerouting; support integer negative costs without reachable negative-cost cycles using Bellman-Ford initial potentials and Dijkstra with reduced costs; validate node count, vertices, source/sink, capacities and max_flow; do not mutate input edges; return (flow_sent,total_cost); respect max_flow or send maximum available flow. Keep implementation self-contained and efficient.\n"
+            "CURRENT FILE:\n" + current_target + "\n"
+            "For minimum-cost maximum-flow, build residual reverse edges; support negative edge costs without reachable negative-cost cycles using Bellman-Ford initial potentials and Dijkstra with reduced costs; validate node count, vertices, source/sink, capacities and max_flow; do not mutate input edges; return (flow_sent,total_cost); respect max_flow or send maximum available flow. Keep implementation self-contained and efficient.\n"
             "If this is a repair task, use the failing assertion details in TASK to correct the current implementation, not to redesign unrelated behavior.\n"
         )
     last_error = "No provider response."
@@ -767,7 +763,7 @@ def main():
                     + ("PREVIOUS RAW RESPONSE (untrusted output; format reference only):\\n" + safe_response_preview(previous_raw, 2000) + "\\n" if generation_round == 5 and previous_raw else "")
                     + "Return ONLY valid JSON. Keep the patch to one production file and at most one focused test file."
                 )
-            raw, provider, used_model = generate_text(attempt_prompt, json_mode=True)
+            raw, provider, used_model = generate_text(attempt_prompt, json_mode=not capability_mode)
             print(f"Coder provider={provider} model={used_model}")
             print(f"CODER_RAW_RESPONSE_PREVIEW round={generation_round}: {safe_response_preview(raw)!r}")
             previous_raw = raw
@@ -776,13 +772,22 @@ def main():
                 with open(output_path, "a", encoding="utf-8") as output:
                     output.write("provider=" + provider + "\n")
             print(f"Generated with provider={provider} model={used_model}")
-            try:
-                data = json.loads(raw.strip().removeprefix(chr(96) * 3 + "json").removesuffix(chr(96) * 3).strip())
-            except json.JSONDecodeError as exc:
-                last_error = "invalid JSON response: " + str(exc)
-                data = None
-                print("PATCH_VALIDATOR_REJECTION:", last_error)
-                continue
+            if capability_mode:
+                source = raw.strip()
+                if source.startswith(chr(96) * 3):
+                    source = re.sub(r"^\x60{3}(?:python)?\\s*|\\s*\x60{3}$", "", source, flags=re.IGNORECASE).strip()
+                data = {
+                    "summary": "Implements the requested Python behavior as a complete executable source module.",
+                    "changes": [{"path": capability_target, "content": source}],
+                }
+            else:
+                try:
+                    data = json.loads(raw.strip().removeprefix(chr(96) * 3 + "json").removesuffix(chr(96) * 3).strip())
+                except json.JSONDecodeError as exc:
+                    last_error = "invalid JSON response: " + str(exc)
+                    data = None
+                    print("PATCH_VALIDATOR_REJECTION:", last_error)
+                    continue
             if isinstance(data, dict) and data.get("status") == "needs_clarification":
                 request = write_request(data, task=task)
                 print("DW_CLARIFICATION_REQUEST=" + json.dumps(request, ensure_ascii=False))
