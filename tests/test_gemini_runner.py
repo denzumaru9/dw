@@ -16,6 +16,15 @@ class RetryPromptConstructionTests(unittest.TestCase):
         self.assertIn("REQUIRED ROOT-CAUSE REPAIR", prompt)
         self.assertNotIn(chr(92) + "n", prompt)
 
+    def test_retry_prompt_does_not_duplicate_unbounded_rejection_context(self):
+        rejection = "AssertionError: expected 5, actual 4\\n" + ("PRIVATE_CONTEXT_MARKER " * 5000)
+        prompt = gemini_runner.build_retry_prompt(
+            "BASE", 2, "ROOT-CAUSE MINIMAL", rejection,
+        )
+        self.assertIn("AssertionError: expected 5, actual 4", prompt)
+        self.assertNotIn("PRIVATE_CONTEXT_MARKER", prompt)
+        self.assertLess(len(prompt), 4000)
+
     def test_retry_prompt_marks_previous_raw_response_as_untrusted(self):
         prompt = gemini_runner.build_retry_prompt(
             "BASE", 5, "CONTRACT RECONCILIATION",
