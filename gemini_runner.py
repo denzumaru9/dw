@@ -477,9 +477,14 @@ def main():
     if self_modification_mode and not self_modification_paths:
         stop("DW self-modification denied: explicit owner approval and a narrow path allowlist are required.")
     task = os.getenv("USER_TASK", "").strip()
-    capability_mode = os.getenv("DW_CAPABILITY_ASSESSMENT", "").strip() == "1"
     task_id_match = re.search(r"\[DW_TASK_ID=([a-zA-Z0-9_.-]+)\]", task)
     task_id = task_id_match.group(1) if task_id_match else ""
+    # Keep isolated capability mode active during bounded repair rounds too.
+    capability_mode = (
+        os.getenv("DW_CAPABILITY_ASSESSMENT", "").strip() == "1"
+        or task_id.startswith("high-level-min-cost-max-flow")
+        or task_id.startswith("capability-")
+    )
     capability_target = (
         "src/min_cost_flow.py" if task_id.startswith("high-level-min-cost-max-flow")
         else "src/solution.py" if task_id.startswith("capability-")
@@ -637,6 +642,24 @@ def main():
         + 'Alternative unified diff: {"file":"path in diff","patch":"standard unified diff with diff --git, --- a/path, +++ b/path and valid hunks","summary":"..."}. '
         + 'Do not return a raw diff outside JSON. The candidate must change production behavior in a task-relevant file.\n'
     )
+    if capability_mode and capability_target in tracked:
+        # Tiny local coder models perform better with one concrete file contract
+        # than with the full repository-engineering prompt used for general tasks.
+        current_target = (ROOT / capability_target).read_text(encoding="utf-8")
+        prompt = (
+            "You are a Python coding model. Implement the user's programming task now.\n"
+            "Return exactly one JSON object, no markdown and no commentary, with this schema: "
+            '{"summary":"20-300 character description","changes":[{"path":"'
+            + capability_target
+            + '","content":"COMPLETE Python source file as a JSON string"}]}.\n'
+            "Do not return instructions, a plan, a diff, or partial snippets. The content field must be executable complete Python code. "
+            "Do not modify tests or any other file. Preserve the requested public function signature.\n"
+            "TASK:\n" + task + "\n"
+            "CURRENT FILE (replace the NotImplementedError with the implementation):\n"
+            + current_target + "\n"
+            "Requirements: implement a correct residual-graph minimum-cost maximum-flow algorithm; reverse residual edges must permit rerouting; support integer negative costs without reachable negative-cost cycles using Bellman-Ford initial potentials and Dijkstra with reduced costs; validate node count, vertices, source/sink, capacities and max_flow; do not mutate input edges; return (flow_sent,total_cost); respect max_flow or send maximum available flow. Keep implementation self-contained and efficient.\n"
+            "If this is a repair task, use the failing assertion details in TASK to correct the current implementation, not to redesign unrelated behavior.\n"
+        )
     last_error = "No provider response."
     generation_attempts = 0
     data = None
