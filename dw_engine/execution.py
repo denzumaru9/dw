@@ -54,12 +54,20 @@ def _sensitive_path(path:PurePosixPath)->bool:
             or name==".env" or name.startswith(".env.")
             or name in _SENSITIVE_NAMES
             or Path(name).suffix.lower() in _SENSITIVE_SUFFIXES)
-def execute_task_patches(root:Path,task:Task,patches:list[FilePatch],*,high_risk_authorized:bool=False)->list[str]:
+def execute_task_patches(root:Path,task:Task,patches:list[FilePatch],*,high_risk_authorized:bool=False,self_development_context:bool=False)->list[str]:
     # Compatibility flag is deliberately non-authoritative: callers cannot grant themselves risk approval.
     if not is_repository_root(root):
         raise ExecutionDenied("The selected target must be the root of an existing Git repository; nested paths and non-repository directories are denied.")
-    if is_dw_repository(root):
-        raise ExecutionDenied("DW self-modification is disabled for the entire DW repository; select an external target checkout.")
+    if is_dw_repository(root) and not self_development_context:
+        raise ExecutionDenied("DW self-modification is disabled for the entire DW repository outside the controlled owner-authorized worktree flow.")
+    if self_development_context:
+        import os
+        if os.getenv("DW_SELF_DEVELOPMENT_MODE", "").strip().lower() != "true":
+            raise ExecutionDenied("Self-development execution context is missing its trusted runner marker.")
+        from .self_development import authorize_changed_paths
+        permitted, reason = authorize_changed_paths([patch.path for patch in patches])
+        if not permitted:
+            raise ExecutionDenied("Controlled self-development path gate denied execution: " + reason)
     if task.risk in {"high","critical"}:
         raise ExecutionDenied("High/critical risk execution is blocked in the worker; use a separate owner-controlled engineering process.")
     if not task.allowed_paths: raise ExecutionDenied("Task has no explicit allowed_paths; execution is denied.")
