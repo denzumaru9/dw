@@ -124,4 +124,9 @@ class LocalModelImporterTest {
             root.deleteRecursively()
         }
     }
+    @Test
+    fun defaultImportLimitAcceptsTheRecommended491MbModel() {
+        assertTrue(LocalModelImporter.MAX_MODEL_BYTES >= 491L * 1024L * 1024L)
+    }
+
 }

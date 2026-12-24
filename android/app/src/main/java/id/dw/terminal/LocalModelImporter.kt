@@ -15,7 +15,7 @@ import kotlin.math.min
  * storage access. The source stream is never retained and no network is used.
  */
 internal object LocalModelImporter {
-    const val MAX_MODEL_BYTES = 450L * 1024L * 1024L
+    const val MAX_MODEL_BYTES = 768L * 1024L * 1024L
     const val RESERVED_STORAGE_BYTES = 64L * 1024L * 1024L
 
     @Synchronized
