@@ -27,19 +27,19 @@ jobs:
           python-version: "3.12"
       - name: Validate online inference configuration
         env:
-          DW_INFERWAY_API_KEY: ${{ secrets.DW_INFERWAY_API_KEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
-          if [ -z "$DW_INFERWAY_API_KEY" ]; then
-            echo "DW_INFERWAY_API_KEY repository secret is required for online-only inference."
+          if [ -z "$HF_TOKEN" ]; then
+            echo "HF_TOKEN repository secret is required for online-only inference."
             exit 1
           fi
       - name: Process bounded DW Terminal queue
         env:
           DW_TERMINAL_GATEWAY_URL: ${{ secrets.DW_TERMINAL_GATEWAY_URL }}
-          DW_CODING_PROVIDER: inferway
-          DW_INFERWAY_API_KEY: ${{ secrets.DW_INFERWAY_API_KEY }}
-          DW_INFERWAY_MODEL: qwen/qwen4-35b-a3b-uncensored
-          DW_INFERWAY_TIMEOUT_SECONDS: "150"
+          DW_CODING_PROVIDER: huggingface
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          DW_HF_MODEL: Qwen/Qwen2.5-Coder-32B-Instruct
+          DW_HF_TIMEOUT_SECONDS: "150"
           DW_MAX_OUTPUT_TOKENS: "2048"
           DW_TERMINAL_INSTALLATION_ID: ${{ secrets.DW_TERMINAL_INSTALLATION_ID }}
           DW_TERMINAL_INSTALLATION_TOKEN: ${{ secrets.DW_TERMINAL_INSTALLATION_TOKEN }}
