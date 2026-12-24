@@ -111,7 +111,7 @@ def run_external(repository: Path, task: str, memory_path: Path | None = None) -
         }
         journal.append("external_run_validated", {
             "run_id": run_id, "base_commit": head, "diff_sha256": result["diff_sha256"],
-            "changed_paths": result["changed_paths"], "reviewed_paths": result["reviewed_paths"],
+            "changed_paths": result["changed_paths"], "validation_status": "passed",
         })
     except Exception as exc:
         failure = f"{type(exc).__name__}: {str(exc)[:1200]}"
