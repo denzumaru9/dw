@@ -210,7 +210,6 @@ def main():
             )
             raw, provider, used_model = generate_text(
                 chunk_prompt, json_mode=True, review=True,
-                exclude_provider=coding_provider if coding_provider != "local" else None,
             )
             print(f"Independent reviewer chunk={chunk.index + 1}/{len(chunks)} provider={provider} model={used_model}")
             chunk_data = json.loads(raw.strip().removeprefix("```json").removesuffix("```").strip())
