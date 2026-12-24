@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import difflib, json, os, re, subprocess, sys, tempfile, time
+import ast, difflib, json, os, re, subprocess, sys, tempfile, time
 from pathlib import Path, PurePosixPath
 from engineering_memory import load_memory, record_run
 from llm_provider import generate_text, ProviderError
@@ -11,6 +11,7 @@ from dw_engine.patches import FilePatch, sha256_text
 from dw_engine.reasoning import engineering_reasoning_protocol, diagnose_validation_failure
 from dw_engine.identity import get_identity
 from dw_engine.clarification import write_request, consume_answer
+from dw_engine.intent import classify_task_intent
 
 ROOT = Path.cwd().resolve()
 ALLOWED_EXT = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".kt", ".java", ".xml", ".css", ".scss", ".json", ".md", ".yml", ".yaml", ".toml", ".txt", ".sh", ".sql", ".html", ".svg"}
@@ -379,6 +380,9 @@ def inspect_candidate(data, tracked, root=ROOT, task="", allowed_targets=None):
         return None, android_error
     if not has_real_changes(normalized, tracked, root=root):
         return None, "candidate contains no changed production implementation file (test-only/no-op patches are rejected)"
+    source_error = validate_generated_source(normalized, task, root=root)
+    if source_error:
+        return None, source_error
     return normalized, None
 
 
@@ -420,6 +424,69 @@ def has_real_changes(changes, tracked, root=ROOT):
             if not is_test:
                 implementation_change = True
     return implementation_change
+
+def validate_generated_source(changes, task, root=ROOT):
+    """Reject syntactically invalid, instruction-echoed, self-importing, or stub-only Python output."""
+    for item in changes:
+        name, content = item.get("path"), item.get("content")
+        if not isinstance(name, str) or not name.endswith(".py") or not isinstance(content, str):
+            continue
+        try:
+            tree = ast.parse(content, filename=name)
+        except SyntaxError as exc:
+            return f"generated Python is not executable source ({name}:{exc.lineno}): {exc.msg}"
+        module_name = PurePosixPath(name).stem
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                if any(alias.name.split(".")[0] == module_name for alias in node.names):
+                    return f"generated module {name} imports itself"
+            if isinstance(node, ast.ImportFrom) and node.module:
+                if node.module.split(".")[0] == module_name:
+                    return f"generated module {name} imports itself"
+        original_path = root / name
+        try:
+            original = ast.parse(original_path.read_text(encoding="utf-8"), filename=name)
+        except (OSError, UnicodeDecodeError, SyntaxError):
+            original = None
+        if original is not None:
+            original_functions = {
+                node.name for node in original.body
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            }
+            generated_functions = {
+                node.name: node for node in tree.body
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            }
+            for function_name in original_functions:
+                if function_name not in generated_functions:
+                    return f"generated source removed existing public function {function_name} from {name}"
+                old_node = next(
+                    node for node in original.body
+                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == function_name
+                )
+                old_is_stub = any(
+                    isinstance(child, ast.Raise) and isinstance(child.exc, ast.Name)
+                    and child.exc.id == "NotImplementedError"
+                    for child in ast.walk(old_node)
+                )
+                if old_is_stub:
+                    new_node = generated_functions[function_name]
+                    meaningful = [
+                        statement for statement in new_node.body
+                        if not (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant)
+                                and isinstance(statement.value.value, str))
+                    ]
+                    if not meaningful or all(
+                        isinstance(statement, ast.Pass)
+                        or (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant)
+                            and statement.value.value is Ellipsis)
+                        or (isinstance(statement, ast.Raise) and isinstance(statement.exc, ast.Name)
+                            and statement.exc.id == "NotImplementedError")
+                        for statement in meaningful
+                    ):
+                        return f"required function {function_name} remains a placeholder in {name}"
+    return None
+
 
 def bounded_env_int(name, default, minimum=1, maximum=100000):
     """Read a bounded integer tuning value without allowing unsafe/unbounded budgets."""
@@ -492,6 +559,12 @@ def main():
     )
     if not task:
         task = "AUTO: pilih satu pekerjaan engineering paling prioritas yang benar-benar tertunda dari ROADMAP.txt/TODO.md dan backlog. Jangan mengulang fase diterima atau memulai fase yang belum diaktifkan. Untuk fase keamanan kritis, jangan mengubah implementasi auth/security/crypto/secrets atau kebijakan akses; tetap boleh memperbaiki bug non-sensitif, menambah regression tests di modul non-sensitif, meningkatkan kualitas/coverage test, menyelesaikan blocker validasi non-sensitive yang tidak mengubah schema, credential, permission, atau security behavior. Jika lint/typecheck/build feedback tersedia, utamakan memperbaikinya melalui perubahan aman yang diizinkan. Pilih SATU deliverable fitur paling prioritas yang benar-benar belum selesai di fase aktif. Gunakan acceptance criteria/backlog sebagai sumber kebutuhan; jangan mengarang roadmap atau mengulang fitur yang sudah diterima. Selesaikan satu perilaku end-to-end bernilai dengan implementasi terkecil yang benar, idealnya 1–4 file dan maksimal 8 file. Tambahkan regression/unit tests pendukung. Jangan memaksakan lima subpekerjaan atau memperbesar scope. Hindari docs, kosmetik, formatting, refactor tak terkait, dan test-only. Jangan menyatakan tidak ada pekerjaan hanya karena fase sensitif dibatasi. Jika benar-benar tidak ada fitur aman yang layak, changes kosong dan jelaskan blocker spesifik."
+    if not task.startswith("AUTO:"):
+        intent = classify_task_intent(task)
+        print("DW_TASK_INTENT=" + json.dumps(intent, ensure_ascii=False))
+        if intent["intent"] != "code":
+            stop("Generation denied before model invocation: task intent is " + intent["intent"]
+                 + " (" + intent["reason"] + "). Route explanation/review to the conversation layer; clarify ambiguous requests.")
     state_dir = Path(os.getenv("DW_STATE_DIR", str(ROOT / ".dw"))).expanduser().resolve()
     state_dir.mkdir(parents=True, exist_ok=True)
     request_path = Path(os.getenv("DW_CLARIFICATION_REQUEST_PATH", str(state_dir / "clarification-request.json")))
