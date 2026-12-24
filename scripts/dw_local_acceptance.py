@@ -88,7 +88,7 @@ def main() -> int:
         # Real terminal round-trip: mailbox -> actual local model -> persisted reply.
         mailbox_path = state / "terminal-mailbox.sqlite3"
         mailbox = TerminalMailbox(mailbox_path)
-        observed: dict[str, str] = {}
+        observed: dict[str, str] = {"calls": 0}
 
         def real_local_inference(prompt: str, **kwargs):
             answer, backend, model = generate_text(prompt, **kwargs)
@@ -111,6 +111,8 @@ def main() -> int:
         owner_message = next((item for item in history if item["client_message_id"] == request_id), None)
         reply_message = next((item for item in history if item["client_message_id"] == "reply:" + str(owner_message["id"])), None) if owner_message else None
 
+        if not observed.get("backend"):
+            return emit("BLOCKED", component="real_local_request_response", reason="loopback_endpoint_unreachable_or_inference_failed", external_fallback=False)
         if (processed != 1 or observed.get("backend") != "local"
                 or not observed.get("model") or owner_message is None
                 or owner_message["status"] != "processed"
@@ -130,12 +132,12 @@ def main() -> int:
         recovery_id = "recovery-" + uuid.uuid4().hex
         interrupted = persisted_mailbox.send_from_owner(recovery_id, "fixture for reply-recovery check")
         persisted_mailbox.send_from_dw("reply:" + str(interrupted["id"]), "persisted recovery reply")
-        inference_calls_before = len(observed)
+        inference_calls_before = observed["calls"]
         recovery_processed = responder.process_pending()
         recovered_history = TerminalMailbox(mailbox_path).list_history(after=0, limit=20)
         recovered_owner = next(item for item in recovered_history if item["client_message_id"] == recovery_id)
         if (recovery_processed != 1 or recovered_owner["status"] != "processed"
-                or len(observed) != inference_calls_before):
+                or observed["calls"] != inference_calls_before):
             return emit("FAIL", component="terminal_reply_recovery", reason="reply_was_not_reused_idempotently")
 
         return emit(
