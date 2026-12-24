@@ -6,6 +6,8 @@ import re
 import sqlite3
 from pathlib import Path
 
+from .domain_knowledge import retrieve_domain_knowledge
+
 _STOPWORDS = {
     "apa", "yang", "dan", "atau", "dari", "untuk", "dengan", "bagaimana",
     "kenapa", "kapan", "dimana", "adalah", "the", "what", "how", "why",
@@ -23,12 +25,13 @@ def retrieve_technical_knowledge(task: str, *, db_path: Path | None = None,
         raise ValueError("limit must be between 1 and 10")
     if isinstance(max_chars, bool) or not isinstance(max_chars, int) or not 500 <= max_chars <= 12000:
         raise ValueError("max_chars must be between 500 and 12000")
+    built_in = retrieve_domain_knowledge(task, max_chars=max_chars)
     path = Path(db_path or os.getenv("DW_KNOWLEDGE_DB", ".dw/knowledge.sqlite3")).expanduser()
     if path.is_symlink() or not path.is_file():
-        return ""
+        return built_in
     try:
         if path.stat().st_mode & 0o077:
-            return ""
+            return built_in
         raw_tokens = [
             token for token in re.findall(r"[\w-]{2,}", task.lower())
             if (len(token) >= 3 or token in {"ai", "dw", "api", "db"})
@@ -44,13 +47,13 @@ def retrieve_technical_knowledge(task: str, *, db_path: Path | None = None,
         expanded.extend(value for alias, value in aliases.items() if alias in lowered)
         tokens = list(dict.fromkeys(expanded))[:12]
         if not tokens:
-            return ""
+            return built_in
         uri = path.resolve().as_uri() + "?mode=ro"
         with sqlite3.connect(uri, uri=True, timeout=2) as db:
             columns = {row[1] for row in db.execute("PRAGMA table_info(knowledge_items)")}
             required = {"id", "category", "content", "tags_json", "provenance", "created_at", "expires_at"}
             if not required.issubset(columns):
-                return ""
+                return built_in
             clauses = " OR ".join("instr(lower(content || ' ' || category || ' ' || tags_json || ' ' || provenance), ?) > 0" for _ in tokens)
             score = " + ".join("CASE WHEN instr(lower(content || ' ' || category || ' ' || tags_json || ' ' || provenance), ?) > 0 THEN 1 ELSE 0 END" for _ in tokens)
             params = list(tokens) + [*tokens, limit]
@@ -61,7 +64,7 @@ def retrieve_technical_knowledge(task: str, *, db_path: Path | None = None,
                 [*list(tokens), __import__("time").time(), *tokens, limit],
             ).fetchall()
     except (OSError, sqlite3.Error, ValueError):
-        return ""
+        return built_in
     blocks = []
     used = 0
     for category, content, provenance, relevance in rows:
@@ -72,5 +75,6 @@ def retrieve_technical_knowledge(task: str, *, db_path: Path | None = None,
             continue
         blocks.append(block)
         used += len(block)
-    return "".join(blocks)
+    local_knowledge = "".join(blocks)
+    return (built_in + local_knowledge)[:max_chars]
 
