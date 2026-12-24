@@ -263,13 +263,26 @@ class TerminalHttpRuntimeIntegrationTests(unittest.TestCase):
         self.addCleanup(self._stop_server)
 
     def _stop_server(self):
-        if self.process.poll() is None:
-            self.process.terminate()
-            try:
-                self.process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
-                self.process.wait(timeout=5)
+        try:
+            if self.process.poll() is None:
+                self.process.terminate()
+                try:
+                    self.process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    self.process.kill()
+                    self.process.wait(timeout=5)
+        finally:
+            # Popen does not close PIPE wrappers when the child exits.
+            for stream in (self.process.stdout, self.process.stderr):
+                if stream is not None and not stream.closed:
+                    stream.close()
+
+    def test_stop_server_closes_output_streams(self):
+        self.assertFalse(self.process.stdout.closed)
+        self.assertFalse(self.process.stderr.closed)
+        self._stop_server()
+        self.assertTrue(self.process.stdout.closed)
+        self.assertTrue(self.process.stderr.closed)
 
     def _request(self, method, path, *, payload=None):
         raw = b"" if payload is None else json.dumps(payload).encode("utf-8")
