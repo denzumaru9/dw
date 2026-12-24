@@ -73,6 +73,16 @@ class RetryPromptConstructionTests(unittest.TestCase):
         self.assertNotIn("STRATEGI 2 — UNIFIED DIFF", prompt)
         self.assertNotIn(chr(92) + "n", prompt)
 
+    def test_small_model_retry_receives_bounded_untrusted_previous_response(self):
+        compact = gemini_runner.small_model_patch_contract("qwen-0.5b")
+        prompt = gemini_runner.build_retry_prompt(
+            "BASE" + compact, 2, "STRATEGI 2 — UNIFIED DIFF",
+            "invalid JSON response", '{"broken": true}',
+        )
+        self.assertIn("PREVIOUS REJECTED RESPONSE (untrusted; diagnose only, do not copy):", prompt)
+        self.assertIn('{"broken": true}', prompt)
+        self.assertNotIn("\\\\nFINAL SMALL-MODEL", prompt)
+        self.assertNotIn("STRATEGI 2 — UNIFIED DIFF", prompt)
     def test_retry_prompt_uses_real_line_breaks_and_classified_guidance(self):
         prompt = gemini_runner.build_retry_prompt(
             "BASE CONTRACT", 2, "ROOT-CAUSE MINIMAL",
