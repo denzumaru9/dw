@@ -96,6 +96,21 @@ class StructuredPatchTests(unittest.TestCase):
         self.assertIn("ConversationEngine", selected)
         self.assertLessEqual(len(selected), 1800)
 
+    def test_oversized_relevant_symbol_keeps_matching_code_near_its_end(self):
+        body = (
+            "def recover_pending_reply(state):\n"
+            + "".join(f"    unrelated_value_{index} = {index}\n" for index in range(500))
+            + "    normalized_persisted_state = normalize_persisted_state(state)\n"
+            + "    return normalized_persisted_state\n"
+        )
+        selected = gemini_runner.select_relevant_source(
+            "dw_engine/conversation.py", body,
+            "Fix recover pending reply persisted state normalization", 900,
+        )
+        self.assertIn("def recover_pending_reply", selected)
+        self.assertIn("normalized_persisted_state = normalize_persisted_state(state)", selected)
+        self.assertLessEqual(len(selected), 900)
+
     def test_primary_context_budget_is_shared_between_multiple_required_targets(self):
         budget = 6000
         names = ["dw_engine/conversation.py", "dw_engine/runner.py"]
