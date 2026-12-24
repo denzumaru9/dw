@@ -6,7 +6,7 @@ DW Terminal uses exactly one hosted inference provider: Cloudflare Workers AI th
 
 `Android → Worker mailbox → GitHub Actions runner → authenticated Worker inference route → Workers AI → Worker reply route → Android`
 
-The runner does not call a model provider directly and does not need a Cloudflare API token or Hugging Face token. The Worker owns the AI binding and pins the model identifier in code:
+The runner does not call a model provider directly and does not need a Cloudflare API token or Hugging Face token. The Worker pins the model identifier in code. The optional `AI` binding is provisioned through the Cloudflare dashboard only during an approved rollout; it is deliberately omitted from local test configuration so CI cannot open a remote AI session or consume inference quota.
 
 - Model: `@cf/zai-org/glm-4.7-flash`
 - Route: `POST /v1/terminal/inference`
@@ -24,4 +24,4 @@ Model unit prices and Neuron conversion can change. Check the current Cloudflare
 
 ## Rollout boundary
 
-Adding the binding and route in source does not deploy or activate inference. The Worker must be deployed with its AI binding before the runner can use this route. Do not run a live inference request until the owner explicitly approves a cost-controlled runtime test. Existing D1 schema and stored messages are unchanged by this migration.
+Adding the route in source does not deploy or activate inference. During an approved rollout, add a Workers AI binding named `AI` to `dw-memory-worker` in Cloudflare Dashboard → Workers & Pages → Settings → Bindings, then deploy the Worker. Do not enable remote AI bindings in local CI or development. Do not run a live inference request until the owner explicitly approves a cost-controlled runtime test. Existing D1 schema and stored messages are unchanged by this migration.
