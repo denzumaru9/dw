@@ -42,7 +42,7 @@ class WorkflowRuntimeTests(unittest.TestCase):
         self.assertEqual(operation, 'run_task')
         self.assertEqual(kwargs['target_repository'], str(root))
 
-    def test_existing_untracked_owner_files_are_preserved_and_new_files_are_detected(self):
+    def test_untracked_owner_file_changes_and_new_files_are_detected(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)
             subprocess.run(["git","init","-q"],cwd=root,check=True)
@@ -54,14 +54,18 @@ class WorkflowRuntimeTests(unittest.TestCase):
             subprocess.run(["git","commit","-qm","baseline"],cwd=root,check=True)
             owner_file=root/"pnpm-lock.yaml"
             owner_file.write_text("owner data\n",encoding="utf-8")
+            untouched_owner_file=root/"local.env.example"
+            untouched_owner_file.write_text("preserve this\n",encoding="utf-8")
             baseline=_baseline_untracked(root)
             tracked.write_text("after\n",encoding="utf-8")
+            owner_file.write_text("modified by generator\n",encoding="utf-8")
             generated=root/"unexpected.txt"
             generated.write_text("new file\n",encoding="utf-8")
-            changed,new_files=_working_tree_changes(root,baseline)
+            changed,unexpected=_working_tree_changes(root,baseline)
             self.assertEqual(changed,["tracked.py"])
-            self.assertEqual(new_files,["unexpected.txt"])
-            self.assertEqual(owner_file.read_text(encoding="utf-8"),"owner data\n")
+            self.assertEqual(unexpected,["pnpm-lock.yaml","unexpected.txt"])
+            self.assertEqual(owner_file.read_text(encoding="utf-8"),"modified by generator\n")
+            self.assertEqual(untouched_owner_file.read_text(encoding="utf-8"),"preserve this\n")
 
     def test_worker_environment_passes_owner_gate_but_not_github_credentials(self):
         import os
