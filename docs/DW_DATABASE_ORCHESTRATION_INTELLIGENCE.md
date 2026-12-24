@@ -6,7 +6,7 @@ PostgreSQL engineering and workflow orchestration are first-class technical know
 
 ## PostgreSQL domain
 
-The reference covers relational modeling, constraints, parameterized SQL, migration safety, transaction isolation, locking/deadlocks, index selection, query-plan analysis, pooling, least privilege, Row-Level Security, integration testing, and restore/concurrency checks.
+The reference covers relational modeling, constraints, parameterized SQL, migration safety, transaction isolation, locking/deadlocks, index selection, query-plan analysis, pooling, least privilege, Row-Level Security, integration testing, and restore/concurrency checks. The expanded engineering depth also covers MVCC, vacuum/autovacuum, WAL/checkpoints, cardinality estimates, join strategies, composite/covering indexes, JSONB and partitioning trade-offs, advisory-lock discipline, UPSERT concurrency, online index creation, replication lag, and reproducible performance measurement.
 
 Important safety distinctions:
 
@@ -14,6 +14,10 @@ Important safety distinctions:
 - `EXPLAIN ANALYZE` executes a statement; it must not be run against an unsafe production target.
 - Schema migrations and destructive DDL require explicit authorization and a tested recovery plan.
 - Migration tests should use a disposable database and the same relevant roles/policies as the application.
+
+## System architecture domain
+
+A separate built-in architecture reference covers quality attributes and SLOs, service boundaries, modular monolith versus microservices, API and event contracts, consistency models, caching, partial failures, resilience patterns, capacity planning, threat modeling, observability, and incremental migration. It is design guidance, not a substitute for architecture decision records, contract tests, failure injection, or production readiness evidence.
 
 ## Orchestration domain
 
@@ -32,7 +36,7 @@ The coding prompt retrieves domain notes when relevant terms appear in the task.
 
 ## Verification
 
-`tests/test_knowledge_retrieval.py` verifies PostgreSQL and orchestration references are available without a pre-populated database, and that unrelated tasks do not receive irrelevant domain material.
+`tests/test_knowledge_retrieval.py` verifies PostgreSQL, orchestration, algorithm, software-engineering, and system-architecture references are available without a pre-populated database, and that unrelated tasks do not receive irrelevant domain material. Advanced PostgreSQL checks assert retrieval of MVCC, online index creation, and planner-cardinality guidance.
 
 ## Current limitations
 
