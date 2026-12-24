@@ -151,6 +151,15 @@ class LocalProviderTests(unittest.TestCase):
                 provider._openai_request("inferway","private prompt","coder",env,False)
         self.assertNotIn("secret prompt content",str(caught.exception))
 
+    def test_inferway_reviewer_uses_distinct_model_on_selected_backend(self):
+        env={"DW_CODING_PROVIDER":"inferway","DW_INFERWAY_API_KEY":"test-key",
+             "DW_INFERWAY_MODEL":"coder-model","DW_INFERWAY_REVIEW_MODEL":"reviewer-model"}
+        with patch("llm_provider._openai_request", return_value="review answer") as request:
+            result=provider.generate_text("review prompt",json_mode=True,review=True,env=env)
+        self.assertEqual(result,("review answer","inferway","reviewer-model"))
+        self.assertEqual(request.call_args.args[0],"inferway")
+        self.assertEqual(request.call_args.args[2],"reviewer-model")
+
     def test_cloud_provider_is_rejected(self):
         with self.assertRaises(provider.ProviderError):
             provider.model_for("gemini",{})
