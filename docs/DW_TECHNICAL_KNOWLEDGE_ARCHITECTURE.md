@@ -15,6 +15,7 @@ The pipeline records a SHA-256 fingerprint of the failure and of the successful 
 
 When `DW_MEMORY_INSTALLATION_ID` is configured, a successful repair also queues a `verified_repair_pattern` envelope for the existing owner-authenticated memory sync. The hosted envelope contains only:
 - opaque task identifier;
+- allowlisted technical topic category (for example algorithm, parser, compiler, web, or database);
 - failure and repair SHA-256 fingerprints;
 - allowlisted language and failure/resolution classifications;
 - count of verified checks.
@@ -32,6 +33,6 @@ A future Cloudflare-hosted full-text technical knowledge vault would need a sepa
 - Local knowledge retrieval: implemented and covered by unit tests.
 - Verified repair learning: implemented; failed repairs are excluded from reusable context.
 - Hosted pattern queue contract: implemented and covered by unit tests.
-- Hosted persistence: uses the existing authenticated encrypted memory event pipeline; actual live round-trip still depends on the owner's configured installation and an explicit sync run.
+- Hosted persistence: uses the existing authenticated encrypted memory event pipeline. D1 migration 0003 expands the append-only event allowlist for verified repair patterns; CI validates the migration and Worker contract. Actual live round-trip still depends on the owner's configured installation and an explicit sync run.
 - Full technical-document content hosted in Cloudflare: not implemented.
 - Production deployment or Cloudflare schema mutation: not performed.
