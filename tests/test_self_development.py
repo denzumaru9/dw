@@ -3,7 +3,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-import pytest
+import unittest
 
 from dw_engine.self_development import (
     EXPECTED_BRANCH,
@@ -31,45 +31,42 @@ def _repo(tmp_path: Path) -> Path:
     return root
 
 
-def test_self_development_requires_explicit_owner_flag(tmp_path: Path) -> None:
-    root = _repo(tmp_path)
-    with pytest.raises(PermissionError, match="--self-development"):
-        verify_owner_invocation(root, explicit_flag=False)
+class SelfDevelopmentPolicyTests(unittest.TestCase):
+    def test_requires_explicit_owner_flag(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = _repo(Path(temp))
+            with self.assertRaisesRegex(PermissionError, "--self-development"):
+                verify_owner_invocation(root, explicit_flag=False)
+
+    def test_requires_canonical_repo_branch_and_clean_tree(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = _repo(Path(temp))
+            context = verify_owner_invocation(root, explicit_flag=True)
+            self.assertEqual(context["repository"], "denzumaru9/dw")
+            self.assertEqual(context["branch"], EXPECTED_BRANCH)
+            (root / "dirty.txt").write_text("dirty", encoding="utf-8")
+            with self.assertRaisesRegex(PermissionError, "clean"):
+                verify_owner_invocation(root, explicit_flag=True)
+
+    def test_allows_narrow_paths(self):
+        for path in ("docs/SELF_DEVELOPMENT.md", "tests/test_self_development.py", "dw_engine/conversation.py"):
+            with self.subTest(path=path):
+                self.assertTrue(authorize_changed_paths([path])[0])
+
+    def test_blocks_protected_or_unlisted_paths(self):
+        blocked = (
+            ".github/workflows/ci.yml", "dw_engine/brain/governance.py",
+            "dw_engine/execution.py", "dw_engine/identity.py",
+            "android/app/build.gradle.kts", "services/api/app.py", ".env",
+            "pyproject.toml", "../outside.py", "/tmp/outside.py",
+            "dw_engine/new_module.py",
+        )
+        for path in blocked:
+            with self.subTest(path=path):
+                allowed, reason = authorize_changed_paths([path])
+                self.assertFalse(allowed)
+                self.assertTrue(reason)
 
 
-def test_self_development_requires_canonical_repo_branch_and_clean_tree(tmp_path: Path) -> None:
-    root = _repo(tmp_path)
-    context = verify_owner_invocation(root, explicit_flag=True)
-    assert context["repository"] == "denzumaru9/dw"
-    assert context["branch"] == EXPECTED_BRANCH
-    (root / "dirty.txt").write_text("dirty", encoding="utf-8")
-    with pytest.raises(PermissionError, match="clean"):
-        verify_owner_invocation(root, explicit_flag=True)
-
-
-@pytest.mark.parametrize("path", [
-    "docs/SELF_DEVELOPMENT.md",
-    "tests/test_self_development.py",
-    "dw_engine/conversation.py",
-])
-def test_self_development_allows_narrow_paths(path: str) -> None:
-    assert authorize_changed_paths([path])[0] is True
-
-
-@pytest.mark.parametrize("path", [
-    ".github/workflows/ci.yml",
-    "dw_engine/brain/governance.py",
-    "dw_engine/execution.py",
-    "dw_engine/identity.py",
-    "android/app/build.gradle.kts",
-    "services/api/app.py",
-    ".env",
-    "pyproject.toml",
-    "../outside.py",
-    "/tmp/outside.py",
-    "dw_engine/new_module.py",
-])
-def test_self_development_blocks_protected_or_unlisted_paths(path: str) -> None:
-    allowed, reason = authorize_changed_paths([path])
-    assert allowed is False
-    assert reason
+if __name__ == "__main__":
+    unittest.main()
