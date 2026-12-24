@@ -589,7 +589,7 @@ def bounded_env_int(name, default, minimum=1, maximum=100000):
     return max(minimum, min(value, maximum))
 
 
-def rejection_with_source_context(rejection, candidate, root=ROOT):
+def rejection_with_source_context(rejection, candidate, root=ROOT, task=""):
     """Give the next generation round the exact current source behind a rejected patch."""
     if not isinstance(candidate, dict):
         return rejection
@@ -620,8 +620,9 @@ def rejection_with_source_context(rejection, candidate, root=ROOT):
             continue
         source_limit = bounded_env_int("DW_LOCAL_REJECTION_SOURCE_CHARS", 6000, 2000, 50000)
         if len(source) > source_limit:
-            half = source_limit // 2
-            source = source[:half] + "\n[Middle of current source omitted for local inference budget.]\n" + source[-half:]
+            # Re-anchor with task-relevant symbols, not arbitrary file head/tail.
+            selected = select_relevant_source(name, source, task, source_limit)
+            source = selected if selected else source[:source_limit - 14] + "\n[truncated]"
         blocks.append("\n--- EXACT CURRENT SOURCE AFTER PATCH REJECTION: " + name + " ---\n" + source)
     if not blocks:
         return rejection
@@ -857,7 +858,7 @@ def main():
             if rejection is None:
                 data["changes"] = candidate_changes
                 break
-            last_error = rejection_with_source_context(rejection, data, root=ROOT)
+            last_error = rejection_with_source_context(rejection, data, root=ROOT, task=task)
             data = None
             print("PATCH_VALIDATOR_REJECTION:", last_error)
         except ProviderError as exc:
