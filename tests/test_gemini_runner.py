@@ -78,6 +78,35 @@ class StructuredPatchTests(unittest.TestCase):
         task = "[DW_TASK_ID=phase-03-task-02] A generic DW task"
         self.assertIsNone(gemini_runner.task_target_blocker(task, self.tracked))
 
+    def test_long_python_target_includes_task_relevant_symbol_near_end_of_file(self):
+        source = (
+            "import os\\n\\n"
+            + "def unrelated_one():\\n    return 1\\n\\n"
+            + "def unrelated_two():\\n    return 2\\n\\n"
+            + ("# filler line\\n" * 500)
+            + "class ConversationEngine:\\n"
+            + "    def recover_pending_reply(self, persisted_state):\\n"
+            + "        return persisted_state\\n"
+        )
+        selected = gemini_runner.select_relevant_source(
+            "dw_engine/conversation.py", source,
+            "Fix ConversationEngine recover pending reply behavior", 1800,
+        )
+        self.assertIn("recover_pending_reply", selected)
+        self.assertIn("ConversationEngine", selected)
+        self.assertLessEqual(len(selected), 1800)
+
+    def test_primary_context_budget_is_shared_between_multiple_required_targets(self):
+        budget = 6000
+        names = ["dw_engine/conversation.py", "dw_engine/runner.py"]
+        per_file = budget // len(names)
+        blocks = [
+            gemini_runner.fit_context_block(name, "x" * 10000, per_file, required=True)
+            for name in names
+        ]
+        self.assertTrue(all(block is not None for block in blocks))
+        self.assertTrue(all(len(block) <= per_file for block in blocks))
+
     def test_primary_target_is_truncated_to_fit_context_budget_instead_of_dropped(self):
         source = "x" * 11268
         block = gemini_runner.fit_context_block(
