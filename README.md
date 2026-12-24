@@ -104,6 +104,10 @@ DW classifies validator evidence into concrete failure families (output contract
 
 See [DW Engineering Status](docs/DW_ENGINEERING_STATUS.md) for the evidence-led implementation snapshot, verified Qwen 1.5B model-hosting result, benchmark cancellation, known limitations, and next steps. The document deliberately distinguishes infrastructure readiness from successful model-generated code.
 
+## Database and Orchestration Intelligence
+
+PostgreSQL engineering and distributed workflow orchestration are first-class knowledge domains. Their curated references are automatically retrieved for relevant coding tasks, including migration safety, transactions, indexing, query plans, queue semantics, idempotency, retries, outbox/inbox, backpressure, and failure recovery. See [Database Engineering and Orchestration Intelligence](docs/DW_DATABASE_ORCHESTRATION_INTELLIGENCE.md). These references are not substitutes for disposable-database integration tests or real distributed-runtime acceptance.
+
 ## Coding and Algorithm Capability Assessment
 
 The restored six-tier **model-driven** algorithm assessment is `tests/test_dw_algorithm_levels.py`, documented in [Six-Tier Algorithm Capability Assessment](docs/SIX_LEVEL_ALGORITHM_ASSESSMENT.md). It evaluates Very Low, Low, Mid, Upper, High, and Very High using a local-only model in six isolated repositories, protected acceptance tests, a 120-second per-level generation limit, and one bounded repair attempt. It is opt-in; PR CI verifies the harness remains safely skipped without downloading model weights. A skipped assessment is NOT_RUN, never PASS.
