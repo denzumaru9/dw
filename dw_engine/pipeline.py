@@ -87,7 +87,7 @@ class EngineeringPipeline:
                 "validation":validation, "quality":quality, "reviewed_paths":list(result.reviewed_paths),
                 "reason":"Actual diff passed deterministic quality and independent review gates."}
 
-    def run(self,*,task:Task,patches:list[FilePatch],validation_commands:list[ValidationCommand],reviewer:Callable[[list[str]],ReviewResult],head_branch:str,base_sha:str,required_checks:list[str],task_authorized:bool=False,high_risk_authorized:bool=False,repairer:Callable[[list[str],dict,dict,int],list[FilePatch]]|None=None,max_repair_attempts:int=2)->PipelineResult:
+    def run(self,*,task:Task,patches:list[FilePatch],validation_commands:list[ValidationCommand],reviewer:Callable[[list[str]],ReviewResult],head_branch:str,base_sha:str,required_checks:list[str],task_authorized:bool=False,high_risk_authorized:bool=False,self_modification_authorized:bool=False,security_scope_authorized:bool=False,repairer:Callable[[list[str],dict,dict,int],list[FilePatch]]|None=None,max_repair_attempts:int=2)->PipelineResult:
         if not 0 <= max_repair_attempts <= 2:
             raise ValueError("max_repair_attempts must be between 0 and 2.")
         paths=tuple(sorted(p.path for p in patches))
@@ -97,7 +97,7 @@ class EngineeringPipeline:
             "repair_budget":max_repair_attempts,"repair_enabled":repairer is not None})
         if state=="blocked": return PipelineResult(state,paths,{}, {},None,None,None,"Task paths are not explicitly authorized.")
         try:
-            execute_task_patches(self.repository,task,patches,high_risk_authorized=high_risk_authorized)
+            execute_task_patches(self.repository,task,patches,high_risk_authorized=high_risk_authorized,self_modification_authorized=self_modification_authorized,security_scope_authorized=security_scope_authorized)
         except Exception as exc:
             self.memory.append("pipeline_blocked",{"task_id":task.id,"stage":"execution","error":str(exc)[:1000]})
             return PipelineResult("blocked",paths,{}, {},None,None,None,f"Execution blocked: {exc}")
@@ -128,7 +128,7 @@ class EngineeringPipeline:
                 if not isinstance(repair_patches,list) or not repair_patches:
                     raise ValueError("Repairer returned no bounded patch set.")
                 repaired_paths=execute_task_patches(
-                    self.repository,task,repair_patches,high_risk_authorized=high_risk_authorized
+                    self.repository,task,repair_patches,high_risk_authorized=high_risk_authorized,self_modification_authorized=self_modification_authorized,security_scope_authorized=security_scope_authorized
                 )
                 paths=tuple(sorted(set(paths)|set(repaired_paths)))
                 validation=run_validation(self.repository,validation_commands)

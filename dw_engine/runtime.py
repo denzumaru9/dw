@@ -128,8 +128,8 @@ class Runtime:
         ordered=plan_tasks(tasks,completed)
         self.memory.append("task_plan",{"task_ids":[t.id for t in ordered]})
         return ordered
-    def execute(self,task:Task,patches:list[FilePatch],*,high_risk_authorized:bool=False):
-        paths=execute_task_patches(self.config.repository,task,patches,high_risk_authorized=high_risk_authorized)
+    def execute(self,task:Task,patches:list[FilePatch],*,high_risk_authorized:bool=False,self_modification_authorized:bool=False,security_scope_authorized:bool=False):
+        paths=execute_task_patches(self.config.repository,task,patches,high_risk_authorized=high_risk_authorized,self_modification_authorized=self_modification_authorized,security_scope_authorized=security_scope_authorized)
         self.memory.append("task_execution",{"task_id":task.id,"changed_paths":paths,"risk":task.risk})
         self.record_development("task_execution",{"task_id":task.id,"files":paths,"risk":task.risk,"component":"runtime_executor"})
         return paths
