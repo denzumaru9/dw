@@ -648,10 +648,12 @@ def main():
         current_target = (ROOT / capability_target).read_text(encoding="utf-8")
         prompt = (
             "You are a Python coding model. Implement the user's programming task now.\n"
-            "Return exactly one JSON object, no markdown and no commentary, with this schema: "
-            '{"summary":"20-300 character description","changes":[{"path":"'
-            + capability_target
-            + '","content":"COMPLETE Python source file as a JSON string"}]}.\n'
+            "Return one JSON object with fields summary and changes. summary is a short description of implemented behavior. "
+            "changes must be an array containing exactly one object: path must be exactly "
+            + json.dumps(capability_target)
+            + " and content must be the entire executable Python source file as a JSON string. "
+            "Do not copy these instructions into the output. Never use placeholder text, examples, ellipses, "
+            "or descriptions in place of Python code.\n"
             "Do not return instructions, a plan, a diff, or partial snippets. The content field must be executable complete Python code. "
             "Do not modify tests or any other file. Preserve the requested public function signature.\n"
             "TASK:\n" + task + "\n"
