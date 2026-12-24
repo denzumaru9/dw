@@ -48,12 +48,22 @@ def detect_toolchains(root: Path) -> list[Toolchain]:
             ecosystem = _SOURCE_SUFFIXES.get(path.suffix.lower())
             if ecosystem:
                 discovered.setdefault(ecosystem, []).append(path.relative_to(root).as_posix())
-    for ecosystem, paths in sorted(discovered.items()):
-        if ecosystem in {"python", "javascript", "typescript", "cpp", "java", "kotlin", "go", "rust"}:
-            continue
-        found.append(Toolchain(ecosystem, tuple(sorted(paths)[:100]), (("python", "-m", "dw_engine.language_validation", "--root", ".", *sorted(paths)[:100]),)))
-    if "cpp" in discovered and not any(item.ecosystem.startswith("cpp-") for item in found):
-        found.append(Toolchain("cpp", tuple(sorted(discovered["cpp"])[:100]), (("python", "-m", "dw_engine.language_validation", "--root", ".", *sorted(discovered["cpp"])[:100]),)))
+    covered = set()
+    if any(item.ecosystem == "python" for item in found):
+        covered.add("python")
+    if any(item.ecosystem == "javascript-typescript" for item in found):
+        covered.update({"javascript", "typescript"})
+    if any(item.ecosystem in {"java-gradle", "java-maven", "android-gradle"} for item in found):
+        covered.update({"java", "kotlin"})
+    if any(item.ecosystem.startswith("cpp-") for item in found):
+        covered.add("cpp")
+    for ecosystem in ("python", "javascript", "typescript", "java", "kotlin", "go", "rust"):
+        paths = sorted(discovered.get(ecosystem, []))[:100]
+        if paths and ecosystem not in covered:
+            found.append(Toolchain(ecosystem, tuple(paths), (("python", "-m", "dw_engine.language_validation", "--root", ".", *paths),)))
+    if "cpp" in discovered and "cpp" not in covered:
+        paths = sorted(discovered["cpp"])[:100]
+        found.append(Toolchain("cpp", tuple(paths), (("python", "-m", "dw_engine.language_validation", "--root", ".", *paths),)))
     if "html" in discovered or "css" in discovered:
         paths = sorted(discovered.get("html", []) + discovered.get("css", []))[:100]
         found.append(Toolchain("web-markup", tuple(paths), (("python", "-m", "dw_engine.language_validation", "--root", ".", *paths),)))
