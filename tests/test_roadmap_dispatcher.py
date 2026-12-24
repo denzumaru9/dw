@@ -235,6 +235,36 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertTrue(any(item.lower().startswith("ruang lingkup:") for item in work_items[0]))
         self.assertIn(9, work_items)
 
+    def test_native_roadmap_field_variants_are_parsed_without_cross_field_leakage(self):
+        roadmap = """FASE 0 — Contract test
+Tujuan: prove parser compatibility.
+Ruang lingkup: bounded runtime.
+Validasi implementasi: regression tests and
+    request-response evidence.
+Acceptance implementasi fase: exactly-once reply.
+Status saat ini: IN PROGRESS.
+"""
+        items = parse_phase_work_items(roadmap)[0]
+        self.assertEqual(3, len(items))
+        self.assertTrue(items[0].startswith("ruang lingkup:"))
+        self.assertTrue(items[1].startswith("validasi:"))
+        self.assertIn("request-response evidence", items[1])
+        self.assertTrue(items[2].startswith("acceptance:"))
+        self.assertNotIn("Status saat ini", " ".join(items))
+
+    def test_native_phase_heading_summary_does_not_override_detailed_contract(self):
+        roadmap = """FASE 0 — Summary heading
+Operational preamble only.
+FASE 0 — Canonical phase title
+Tujuan: prove canonical title.
+Ruang lingkup: runtime.
+Deliverable: contract.
+Validasi: tests.
+Acceptance: exact behavior.
+"""
+        self.assertEqual("Canonical phase title", parse_official_phases(roadmap)[0])
+        self.assertEqual(4, len(parse_phase_work_items(roadmap)[0]))
+
     def test_explicitly_authorized_phase_zero_selects_its_first_work_item(self):
         root = Path(__file__).resolve().parents[1]
         roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
