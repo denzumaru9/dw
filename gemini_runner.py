@@ -49,6 +49,31 @@ def task_target_blocker(task, tracked):
     return None
 
 
+def small_model_patch_contract(model_name):
+    """Reduce output-format ambiguity for explicitly identifiable sub-2B local coders."""
+    model = str(model_name or "").lower()
+    match = re.search(r"(?:^|[^0-9])([0-9]+(?:\.[0-9]+)?)\s*b(?:$|[^a-z])", model)
+    if not match:
+        match = re.search(r"([0-9]+(?:\.[0-9]+)?)b", model)
+    if not match:
+        return ""
+    try:
+        size_billions = float(match.group(1))
+    except (TypeError, ValueError):
+        return ""
+    if size_billions > 1.5:
+        return ""
+    return (
+        "\nSMALL LOCAL CODER OUTPUT CONTRACT (mandatory):\n"
+        "Return ONLY JSON with exactly these keys: summary, edits.\n"
+        "Make exactly ONE edit to ONE supplied existing production file.\n"
+        "Each edit has exactly path, old, new. Copy old verbatim from context; it must be short and unique.\n"
+        "Do not return changes/full-file content, unified diff, markdown, explanations, or invented paths.\n"
+        "If no safe exact edit can be made, return status=needs_clarification with one blocker question.\n"
+        "Keep summary concise and describe observable production behavior.\n"
+    )
+
+
 def build_retry_prompt(prompt, generation_round, strategy, last_error, previous_raw=""):
     """Construct a bounded retry prompt with explicit, line-separated validator guidance."""
     parts = [
@@ -863,6 +888,8 @@ def main():
         + "".join(android_context_bundle(ROOT, name) for name in sorted(relevant_targets) if name.startswith("src/android/"))
         + "\nDo not invent classes, packages, dependencies, layouts, or view IDs. Use only symbols/resources confirmed by this context. If the requested behavior has no existing implementation point, report that limitation instead of fabricating a new API.\n"
     )
+    small_model_contract = small_model_patch_contract(os.getenv("DW_LOCAL_MODEL", "")) if os.getenv("DW_CODING_PROVIDER", "local").strip().lower() == "local" else ""
+    prompt += small_model_contract
     prompt += (
         '\nTASK TARGET CONSTRAINT: Only these focused existing tracked repository files may be edited for this task: '
         + target_constraint
