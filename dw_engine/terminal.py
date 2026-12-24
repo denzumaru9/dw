@@ -289,10 +289,10 @@ class _ThreadingWSGIServer(ThreadingMixIn, WSGIServer):
 class TerminalResponder:
     """Poll owner messages and answer only bounded, read-only DW commands."""
 
-    def __init__(self, mailbox: TerminalMailbox, runtime):
+    def __init__(self, mailbox: TerminalMailbox, runtime, conversation: ConversationEngine | None = None):
         self.mailbox = mailbox
         self.runtime = runtime
-        self.conversation = ConversationEngine()
+        self.conversation = conversation or ConversationEngine()
         self._stop = threading.Event()
 
     def handle(self, text: str) -> str:

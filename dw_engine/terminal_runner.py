@@ -4,8 +4,10 @@ import hashlib, hmac, json, os, signal, time, urllib.error, urllib.request, uuid
 from pathlib import Path
 from .runtime import Runtime, RuntimeConfig
 from .terminal import TerminalMailbox, TerminalResponder
+from .conversation import ConversationEngine
+from llm_provider import ProviderError
 
-def _request(base_url: str, installation_id: str, token: str, method: str, path: str, payload: dict | None = None) -> dict:
+def _request(base_url: str, installation_id: str, token: str, method: str, path: str, payload: dict | None = None, *, timeout_seconds: int = 15) -> dict:
     body = b"" if payload is None else json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8")
     timestamp, nonce, key_id = str(int(time.time())), str(uuid.uuid4()), "installation-v1"
     digest = hashlib.sha256(body).hexdigest()
@@ -19,7 +21,7 @@ def _request(base_url: str, installation_id: str, token: str, method: str, path:
         "X-DW-Gateway-Key-Id": key_id, "X-DW-Gateway-Signature": signature,
     })
     try:
-        with urllib.request.urlopen(request, timeout=15) as response:
+        with urllib.request.urlopen(request, timeout=max(1, min(int(timeout_seconds), 180))) as response:
             raw = response.read(65537)
             if len(raw) > 65536: raise RuntimeError("DW gateway response exceeded the size limit.")
             result = json.loads(raw.decode("utf-8"))
@@ -98,11 +100,29 @@ def _request(base_url: str, installation_id: str, token: str, method: str, path:
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
         raise RuntimeError(f"DW gateway request failed ({type(exc).__name__}).") from None
 
+def _cloudflare_inference(base_url: str, installation_id: str, token: str, prompt: str, *, json_mode: bool = False):
+    """Call the authenticated Worker inference route; no direct provider or fallback path exists."""
+    if json_mode:
+        raise ProviderError("cloudflare_workers_ai", "structured output is not enabled for terminal chat")
+    try:
+        payload = _request(
+            base_url, installation_id, token, "POST", "/v1/terminal/inference",
+            {"prompt": prompt, "max_tokens": 2048, "temperature": 0.1},
+            timeout_seconds=150,
+        )
+    except Exception:
+        raise ProviderError("cloudflare_workers_ai", "authenticated Worker inference request failed") from None
+    answer = payload.get("text")
+    if not isinstance(answer, str) or not answer.strip():
+        raise ProviderError("cloudflare_workers_ai", "Worker inference returned no text")
+    return answer.strip(), "cloudflare_workers_ai", "@cf/zai-org/glm-4.7-flash"
+
+
 class _ResponderDeadlineExceeded(BaseException):
     """Uncatchable by ordinary application exception handlers; abort the run."""
 
 
-def _handle_with_timeout(responder: TerminalResponder, message: str, timeout_seconds: int = 45) -> str:
+def _handle_with_timeout(responder: TerminalResponder, message: str, timeout_seconds: int = 165) -> str:
     """Run one response with a hard wall-clock deadline on the hosted Linux runner."""
     if timeout_seconds <= 0:
         raise ValueError("Responder timeout must be positive.")
@@ -157,7 +177,12 @@ def main() -> int:
     os.chmod(root, 0o700)
     runtime = Runtime(RuntimeConfig(root, temp / "dw-terminal-runtime.sqlite3"))
     mailbox = TerminalMailbox(temp / "dw-terminal-mailbox.sqlite3")
-    responder = TerminalResponder(mailbox, runtime)
+    conversation = ConversationEngine(
+        infer=lambda prompt, json_mode=False: _cloudflare_inference(
+            base, installation, token, prompt, json_mode=json_mode
+        )
+    )
+    responder = TerminalResponder(mailbox, runtime, conversation=conversation)
     # Fetch backwards so the 500-row cap preserves the newest conversation context.
     before_cursor = 9_007_199_254_740_991
     history_count = 0
