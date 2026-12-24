@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - "dw_engine/language_validation.py"
+      - "dw_engine/domain_knowledge.py"
       - "dw_engine/toolchains.py"
       - "local_coding_engine.py"
       - "gemini_runner.py"
