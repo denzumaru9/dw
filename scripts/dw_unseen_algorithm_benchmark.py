@@ -18,6 +18,8 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 GENERATOR = ROOT / "gemini_runner.py"
 from dw_engine.knowledge_retrieval import retrieve_technical_knowledge
 
