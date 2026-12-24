@@ -129,8 +129,8 @@ def verified_existing_task_ids(evidence_registry, repo_root=None):
     """Return only tasks backed by merged commits, exact current file blobs, and passing CI metadata."""
     if evidence_registry is None:
         return set()
-    if not isinstance(evidence_registry, dict) or evidence_registry.get("schema") != 1:
-        raise RoadmapError("roadmap_evidence.json must use schema 1.")
+    if not isinstance(evidence_registry, dict) or evidence_registry.get("schema") not in (1, 2):
+        raise RoadmapError("roadmap_evidence.json must use a supported schema (1 or 2).")
     entries = evidence_registry.get("verified_existing_tasks", [])
     if not isinstance(entries, list):
         raise RoadmapError("roadmap_evidence.json verified_existing_tasks must be an array.")

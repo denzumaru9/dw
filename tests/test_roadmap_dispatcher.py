@@ -168,7 +168,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual(list(range(10)), sorted(phases))
         self.assertEqual("BASELINE, INTEGRASI, DAN KOMUNIKASI TERBUKTI", phases[0])
         self.assertEqual(1, len(items[0]))
-        self.assertIn("idempotensi", items[0][0].lower())
+        self.assertIn("tepat satu kali", items[0][0].lower())
 
     def test_real_repository_phase_zero_status_is_not_marked_complete(self):
         root = Path(__file__).resolve().parents[1]
