@@ -34,4 +34,6 @@ The service includes internal encrypted snapshot promotion/restore, event-chain 
 - The API and Worker cap request bodies at 1 MiB, bound query strings, cap event downloads at 50 records, and cap serialized API responses at 1 MiB. PostgreSQL connections use bounded connect, statement, and lock timeouts.
 - The target D1 Free tier provides 7-day point-in-time Time Travel recovery, but it is not an independent off-provider backup and restore overwrites the database in place. The owner must explicitly accept this retention window. Longer retention or independent encrypted backups remain blocked until a safe private Rp0 destination is approved. Never use ENCEP resources or public repository artifacts for backups.
 
+## Pull-request acceptance boundary (no deployment)
 
+The Memory Service is a legacy/reference implementation; the dedicated Cloudflare Worker + D1 described above is the target hosted runtime. The PR workflow uses an ephemeral PostgreSQL 16 service to validate migration, schema, encryption, integrity, and API contracts, then builds a local container and verifies its non-root user. It does not deploy the container, connect to a production database, provision infrastructure, or migrate live data. A passing run validates the reference contracts and migration source used for the D1 port; it is not proof of live Cloudflare D1 integration.
