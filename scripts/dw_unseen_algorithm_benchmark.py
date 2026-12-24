@@ -119,9 +119,11 @@ for bad_coins, bad_target in [([0, 2], 4), ([-1, 3], 5), ([1, 2], -1)]:
             "Implement topological_order(node_count, edges) in src/solution.py. "
             "The directed graph has vertices 0..node_count-1 and edges are (u, v) pairs. "
             "Return a list containing every vertex exactly once such that u appears before v "
-            "for every edge. Raise ValueError for a directed cycle, negative node_count, "
-            "malformed edges, or out-of-range vertices. Handle disconnected graphs, isolated "
-            "vertices and duplicate edges. Do not mutate edges. Use O(V + E) time."
+            "for every edge. Use Kahn's algorithm: build adjacency lists and indegrees, process "
+            "zero-indegree vertices, and raise ValueError if fewer than node_count vertices are "
+            "processed. Also reject negative node_count, malformed edges, and out-of-range "
+            "vertices. Handle disconnected graphs, isolated vertices and duplicate edges. "
+            "Do not mutate edges. Use O(V + E) time."
         ),
         "test": r'''
 import random
@@ -197,7 +199,7 @@ def run_one(task: dict, seed: int, generation_timeout: int) -> dict:
     knowledge = retrieve_technical_knowledge(
         task["description"] + " algorithm design data structure correctness complexity",
         db_path=Path("/missing/dw-heldout-assessment-knowledge.sqlite3"),
-        max_chars=5000,
+        max_chars=3500,
     )
     domains = re.findall(r"BUILT-IN DOMAIN REFERENCE: ([^;]+)", knowledge)
     result = {
