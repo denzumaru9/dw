@@ -94,13 +94,31 @@ class BrainGovernanceTests(unittest.TestCase):
         self.assertFalse(policy.authorize("apply_patch", estimated_cost=float("nan"))[0])
         with self.assertRaises(ValueError):
             AuthorityPolicy("dw", budget_limit=0.01)
-        with self.assertRaises(ValueError):
-            AuthorityPolicy("dw", allow_worker_self_modification=True)
+        self_edit = AuthorityPolicy("denzumaru9/dw", allow_worker_self_modification=True, owner_approvals=frozenset({"write_worker_repository:denzumaru9/dw"}))
+        self.assertFalse(self_edit.authorize("write_worker_repository", target_repository="denzumaru9/dw", target_paths=("dw_engine/brain/governance.py",))[0])
         with self.assertRaises(ValueError):
             AuthorityPolicy("dw", allow_secret_access=True)
         self.assertFalse(AuthorityPolicy("dw", allow_merge=True).authorize("merge")[0])
         self.assertFalse(policy.authorize("apply_patch")[0])
         self.assertTrue(policy.authorize("apply_patch", target_repository="owner/target")[0])
+
+    def test_self_modification_requires_owner_approval_exact_target_and_allowlisted_paths(self):
+        import os
+        from unittest.mock import patch
+        with patch.dict(os.environ, {"DW_SELF_MODIFICATION_APPROVAL": "OWNER_APPROVED", "DW_SELF_MODIFICATION_PATHS": "dw_engine/execution.py,dw_engine/workflow.py,gemini_runner.py"}):
+            policy = AuthorityPolicy.from_environment("denzumaru9/dw")
+            self.assertTrue(policy.allow_worker_self_modification)
+            self.assertTrue(policy.authorize("write_worker_repository", target_repository="denzumaru9/dw", target_paths=("dw_engine/workflow.py",))[0])
+            self.assertFalse(policy.authorize("write_worker_repository", target_repository="other/repo", target_paths=("dw_engine/workflow.py",))[0])
+            self.assertFalse(policy.authorize("write_worker_repository", target_repository="denzumaru9/dw", target_paths=("dw_engine/brain/governance.py",))[0])
+            self.assertFalse(policy.authorize("write_worker_repository", target_repository="denzumaru9/dw", target_paths=("dw_engine/workflow.py",), risk="high")[0])
+            self.assertFalse(policy.authorize("merge", target_repository="denzumaru9/dw")[0])
+            self.assertFalse(policy.authorize("deploy", target_repository="denzumaru9/dw")[0])
+            self.assertFalse(policy.authorize("read_secret", target_repository="denzumaru9/dw")[0])
+        with patch.dict(os.environ, {"DW_SELF_MODIFICATION_APPROVAL": "", "DW_SELF_MODIFICATION_PATHS": "dw_engine/workflow.py"}):
+            denied = AuthorityPolicy.from_environment("denzumaru9/dw")
+            self.assertFalse(denied.allow_worker_self_modification)
+            self.assertFalse(denied.authorize("write_worker_repository", target_repository="denzumaru9/dw", target_paths=("dw_engine/workflow.py",))[0])
 
     def test_objective_graph_rejects_missing_and_cycles(self):
         with self.assertRaises(ValueError):

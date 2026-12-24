@@ -1,6 +1,7 @@
 # DW — Standalone Engineering Engine
 
 
+
 ## Current execution order (2026-12-23)
 
 **GitHub/Codespaces first; Android device acceptance last.** The current work order is:
@@ -95,9 +96,9 @@ The answer is bound to the exact request ID. On the next DW generation run, a ma
 
 DW classifies validator evidence into concrete failure families (output contract, patch/source mismatch, scope, locality, source contracts, tests, runtime, timeout, environment, and authorization). The engineering protocol then directs repair at the failed invariant rather than repeating prompts or changing unrelated code. Mechanical metadata issues are normalized deterministically, and generation uses five distinct recovery strategies with exact-source re-anchoring. If the task remains blocked after those strategies, DW asks a task-specific question requesting the missing expected behavior and a verifiable example; it does not treat exhausted retries alone as proof that owner input is needed.
 
-## Low-Level Coding Assessment
+## Coding and Algorithm Capability Assessment
 
-The focused pull-request assessment runs `python tests/test_dw_basic_coding.py`, which exercises DW's registered-task Runtime path by creating a Decimal-based calculator and five protected unit cases. It does not require a local model download. The opt-in High-Level algorithm design assessment remains a separate, manually enabled test and is not invoked by this workflow.
+The restored six-tier **model-driven** algorithm assessment is `tests/test_dw_algorithm_levels.py`, documented in [Six-Tier Algorithm Capability Assessment](docs/SIX_LEVEL_ALGORITHM_ASSESSMENT.md). It evaluates Very Low, Low, Mid, Upper, High, and Very High using a local-only model in six isolated repositories, protected acceptance tests, a 120-second per-level generation limit, and one bounded repair attempt. It is opt-in; PR CI verifies the harness remains safely skipped without downloading model weights. A skipped assessment is NOT_RUN, never PASS.
 
 ## Identity
 
@@ -114,6 +115,34 @@ DW has a canonical, versioned identity and operating charter distinct from ENCEP
 - `github.py` and `autonomy.py`: PR planning and explicit operational gates.
 
 See [Standalone Architecture](docs/LOCAL_CODING_ARCHITECTURE.md), [DW Roadmap](ROADMAP.txt), and [WORK_LOG.md](WORK_LOG.md). The roadmap intentionally remains empty pending owner acceptance of a new plan.
+
+## Local model runtime and coding
+
+GitHub-hosted Actions runners do not share the Codespaces loopback network and do not install or download model weights. They validate the engine; they do not claim to perform AI coding. Actual generation must run from the Codespaces terminal (or another owner-controlled machine) where the local model server is already running.
+
+Configure the OpenAI-compatible local endpoint and two distinct locally installed models:
+
+```bash
+export DW_LOCAL_MODEL_URL=http://127.0.0.1:11434/v1/chat/completions
+export DW_LOCAL_MODEL=<installed-coder-model>
+export DW_REVIEW_LOCAL_MODEL=<different-installed-reviewer-model>
+python -m dw_engine.workflow preflight --root .
+```
+
+The preflight JSON includes a safe `inference` summary. It never prints the endpoint or sends a model request; `configured: true` confirms configuration only, not that the server or model is healthy. The independent reviewer must be a separately configured model; coder fallback is intentionally rejected.
+
+For an owner-approved DW self-edit within the three pre-approved engineering files:
+
+```bash
+export DW_SELF_MODIFICATION_APPROVAL=OWNER_APPROVED
+export DW_SELF_MODIFICATION_PATHS=dw_engine/execution.py,dw_engine/workflow.py,gemini_runner.py
+python -m dw_engine.workflow generate --root . --task "Describe one bounded engineering change"
+```
+
+For an already-existing, clean external Git checkout, use `python -m dw_engine.workflow run --root /absolute/path/to/project --task "..."`. DW produces a reviewed patch artifact and does not apply, commit, push, merge, or deploy it.
+
+If local inference is not configured or unavailable, generation stops rather than switching to a paid/cloud provider or returning a mock result. GitHub Actions validates repository changes; run generation locally beside the model.
+
 
 ## External target runner
 
@@ -140,7 +169,6 @@ The repository intentionally remains **public during development**. Public visib
 Public visibility does not authorize publishing private data. SQLite databases, WAL/SHM files, memory snapshots, tokens, credentials, and user/private data must never be committed, uploaded as public artifacts, or placed in public branches. The standard GitHub Actions workflow uses runner-local ephemeral SQLite memory and does not require repository-private access.
 
 The optional GitHub-branch SQLite snapshot adapter is deliberately separate from the normal workflow and remains fail-closed on public repositories. This restriction applies only to that durable snapshot transport, not to DW engineering or GitHub Actions generally. Until a private or encrypted non-public persistence backend is deliberately configured, memory continuity across hosted workflow runs is not guaranteed. See [Public Development & Memory Privacy Policy](docs/PUBLIC_DEVELOPMENT_MEMORY_POLICY.md).
-
 
 ## DW Terminal Android
 

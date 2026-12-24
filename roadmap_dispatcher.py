@@ -12,6 +12,8 @@ BREAKDOWN_START = "WORK BREAKDOWN PER FASE"
 BREAKDOWN_END = "ATURAN DEPENDENCY DAN ANTI-DEVIASI"
 PHASE_RE = re.compile(r"^Fase\s+(\d+)\s+[—-]\s+(.+?)\s*$", re.IGNORECASE)
 BREAKDOWN_RE = re.compile(r"^FASE\s+(\d+)\s+[—-]\s+(.+?)\s*$", re.IGNORECASE)
+OFFICIAL_HEADING_RE = re.compile(r"^FASE\s+(\d+)\s+[—-]\s+(.+?)\s*$", re.IGNORECASE)
+ROADMAP_FIELD_RE = re.compile(r"^(Tujuan|Ruang lingkup|Deliverable|Dependensi|Validasi|Acceptance(?: tahap ini)?|Risiko|Status awal):\s*(.*)$", re.IGNORECASE)
 
 
 class RoadmapError(ValueError):
@@ -19,36 +21,88 @@ class RoadmapError(ValueError):
 
 
 def parse_official_phases(roadmap_text):
-    try:
+    """Read both the legacy delimited format and the current numbered phase headings."""
+    if PHASES_START in roadmap_text and PHASES_END in roadmap_text:
         section = roadmap_text.split(PHASES_START, 1)[1].split(PHASES_END, 1)[0]
-    except IndexError as exc:
-        raise RoadmapError("Official phase list section is missing.") from exc
-    phases = {}
-    for line in section.splitlines():
-        match = PHASE_RE.match(line.strip())
-        if match:
-            phases[int(match.group(1))] = match.group(2).strip()
-    if not phases or list(sorted(phases)) != list(range(max(phases) + 1)):
+        phases = {}
+        for line in section.splitlines():
+            match = PHASE_RE.match(line.strip())
+            if match:
+                phases[int(match.group(1))] = match.group(2).strip()
+    else:
+        # The current ROADMAP.txt uses one heading per phase rather than the
+        # historical A. GRAFIK ROADMAP RESMI / STATUS ROADMAP markers.
+        # Phase 0 may also be mentioned in the operational preamble; the
+        # canonical phase definition appears later and therefore wins.
+        phases = {}
+        for line in roadmap_text.splitlines():
+            match = OFFICIAL_HEADING_RE.match(line.strip())
+            if match:
+                phases[int(match.group(1))] = match.group(2).strip()
+    if not phases or sorted(phases) != list(range(max(phases) + 1)):
         raise RoadmapError("Official roadmap must contain a contiguous phase list starting at phase 0.")
     return phases
 
 
 def parse_phase_work_items(roadmap_text):
-    try:
+    """Read legacy work-breakdown lists or derive bounded items from phase contracts."""
+    if BREAKDOWN_START in roadmap_text and BREAKDOWN_END in roadmap_text:
         section = roadmap_text.split(BREAKDOWN_START, 1)[1].split(BREAKDOWN_END, 1)[0]
-    except IndexError as exc:
-        raise RoadmapError("Detailed phase work-breakdown section is missing.") from exc
-    result, current = {}, None
-    for line in section.splitlines():
-        heading = BREAKDOWN_RE.match(line.strip())
-        if heading:
-            current = int(heading.group(1))
-            result.setdefault(current, [])
-            continue
-        if current is not None and line.startswith("- "):
-            item = line[2:].strip()
-            if item and not item.lower().startswith("tujuan:"):
-                result[current].append(item)
+        result, current = {}, None
+        for line in section.splitlines():
+            heading = BREAKDOWN_RE.match(line.strip())
+            if heading:
+                current = int(heading.group(1))
+                result.setdefault(current, [])
+                continue
+            if current is not None and line.startswith("- "):
+                item = line[2:].strip()
+                if item and not item.lower().startswith("tujuan:"):
+                    result[current].append(item)
+        return result
+
+    # Current roadmap phases are written as contracts (scope, deliverables,
+    # validation and acceptance), not as a separate WORK BREAKDOWN section.
+    # Convert those explicit contract fields into traceable dispatcher items.
+    headings = []
+    for index, line in enumerate(roadmap_text.splitlines()):
+        match = OFFICIAL_HEADING_RE.match(line.strip())
+        if match:
+            headings.append((index, int(match.group(1))))
+    lines = roadmap_text.splitlines()
+    latest = {}
+    for position, (start, phase_number) in enumerate(headings):
+        end = headings[position + 1][0] if position + 1 < len(headings) else len(lines)
+        latest[phase_number] = lines[start + 1:end]
+
+    result = {}
+    accepted_fields = {"ruang lingkup", "deliverable", "validasi", "acceptance", "acceptance tahap ini"}
+    for phase_number, phase_lines in latest.items():
+        items = []
+        current_label = None
+        current_parts = []
+
+        def flush():
+            if current_label in accepted_fields and current_parts:
+                value = " ".join(part.strip() for part in current_parts if part.strip())
+                if value:
+                    items.append(f"{current_label}: {value}")
+
+        for line in phase_lines:
+            stripped = line.strip()
+            field = ROADMAP_FIELD_RE.match(stripped)
+            if field:
+                flush()
+                current_label = field.group(1).lower()
+                current_parts = [field.group(2).strip()] if field.group(2).strip() else []
+            elif not stripped:
+                flush()
+                current_label, current_parts = None, []
+            elif current_label is not None:
+                current_parts.append(stripped)
+        flush()
+        if items:
+            result[phase_number] = items
     return result
 
 

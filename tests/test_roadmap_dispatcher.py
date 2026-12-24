@@ -199,5 +199,38 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual(["phase-03-acceptance-review"], result["blocked_task_ids"])
 
 
+    def test_official_roadmap_format_is_consumable_by_dispatcher(self):
+        root = Path(__file__).resolve().parents[1]
+        roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
+        phases = parse_official_phases(roadmap)
+        self.assertEqual(list(range(10)), sorted(phases))
+        self.assertEqual("BASELINE, INTEGRASI, DAN KOMUNIKASI TERBUKTI", phases[0])
+        work_items = parse_phase_work_items(roadmap)
+        self.assertIn(0, work_items)
+        self.assertGreaterEqual(len(work_items[0]), 3)
+        self.assertTrue(any(item.lower().startswith("ruang lingkup:") for item in work_items[0]))
+        self.assertIn(9, work_items)
+
+    def test_explicitly_authorized_phase_zero_selects_its_first_work_item(self):
+        root = Path(__file__).resolve().parents[1]
+        roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
+        execution = {
+            "schema": 1,
+            "roadmap_status": "initialized",
+            "accepted_phases": [],
+            "active_phase": 0,
+            "authorized_phases": [0],
+            "authorization": {
+                "granted": True,
+                "scope": "test fixture only: phase 0 task selection",
+            },
+        }
+        result = select_next_task(roadmap, execution, {"records": []}, {"schema": 1, "verified_existing_tasks": []}, root)
+        self.assertEqual("task_assigned", result["status"])
+        self.assertEqual(0, result["phase"])
+        self.assertEqual("phase-00-task-01", result["task_id"])
+        self.assertIn("roadmap phase 0", result["task"].lower())
+
+
 if __name__ == "__main__":
     unittest.main()

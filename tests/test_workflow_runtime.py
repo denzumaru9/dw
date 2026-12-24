@@ -1,6 +1,13 @@
 import tempfile,unittest
 from pathlib import Path
-from dw_engine.workflow import preflight,dispatch
+from dw_engine.workflow import preflight,dispatch,_authorize_generation_target
+
+class RecordingPolicy:
+    repository_id = 'denzumaru9/dw'
+    def __init__(self): self.call = None
+    def authorize(self, operation, **kwargs):
+        self.call = (operation, kwargs)
+        return True, 'allowed'
 class WorkflowRuntimeTests(unittest.TestCase):
     def test_preflight_reports_graph_and_memory(self):
         with tempfile.TemporaryDirectory() as d:
@@ -13,6 +20,28 @@ class WorkflowRuntimeTests(unittest.TestCase):
             self.assertEqual(result["memory_events"],4)
             self.assertEqual(result["brain_status"],"ready")
             self.assertIn("unresolved_tasks",result["brain_state"])
+            self.assertIn("inference",result)
+            self.assertFalse(result["inference"]["endpoint_disclosed"])
+            self.assertFalse(result["inference"]["external_fallback"])
+    def test_dw_self_edit_uses_owner_scoped_operation_and_exact_allowlist(self):
+        policy = RecordingPolicy()
+        allowed, _ = _authorize_generation_target(policy, Path('/workspace/dw'), True,
+            {'gemini_runner.py', 'dw_engine/workflow.py'})
+        self.assertTrue(allowed)
+        operation, kwargs = policy.call
+        self.assertEqual(operation, 'write_worker_repository')
+        self.assertEqual(kwargs['target_repository'], 'denzumaru9/dw')
+        self.assertEqual(kwargs['target_paths'], ('dw_engine/workflow.py', 'gemini_runner.py'))
+
+    def test_external_target_keeps_regular_task_authorization(self):
+        policy = RecordingPolicy()
+        root = Path('/workspace/external-project')
+        allowed, _ = _authorize_generation_target(policy, root, False, frozenset())
+        self.assertTrue(allowed)
+        operation, kwargs = policy.call
+        self.assertEqual(operation, 'run_task')
+        self.assertEqual(kwargs['target_repository'], str(root))
+
     def test_dispatch_records_intentionally_empty_roadmap(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)

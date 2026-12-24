@@ -83,6 +83,20 @@ class LocalProviderTests(unittest.TestCase):
                     with self.assertRaises(provider.ProviderError):
                         provider.generate_json("prompt", env=self.env())
 
+    def test_local_runtime_status_reports_safe_missing_configuration(self):
+        status = provider.local_runtime_status({})
+        self.assertFalse(status["configured"])
+        self.assertFalse(status["endpoint_disclosed"])
+        self.assertFalse(status["external_fallback"])
+        self.assertIn("not configured", status["detail"])
+
+    def test_local_runtime_status_reports_configuration_without_claiming_health(self):
+        status = provider.local_runtime_status(self.env())
+        self.assertTrue(status["configured"])
+        self.assertFalse(status["endpoint_disclosed"])
+        self.assertFalse(status["external_fallback"])
+        self.assertIn("health has not been probed", status["detail"])
+
     def test_cloud_provider_is_rejected(self):
         with self.assertRaises(provider.ProviderError):
             provider.model_for("gemini",{})
