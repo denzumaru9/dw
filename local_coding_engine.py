@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Iterable
 
 from dw_engine.architecture_analysis import analyze_python_architecture
+from dw_engine.sql_migration_review import review_migration_directory
 
 SOURCE_SUFFIXES = {".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".kt", ".java", ".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx", ".h", ".html", ".htm", ".xml", ".css", ".scss", ".go", ".rs"}
 IGNORED_PARTS = {".git", "node_modules", ".next", "build", "dist", ".venv", "__pycache__"}
@@ -203,6 +204,8 @@ def build_report(root: Path, run_validation: bool = False) -> dict:
     tools = discover_tools()
     validations = run_validators(root) if run_validation else []
     architecture = analyze_python_architecture(root)
+    postgres_migrations = root / "services" / "dw-memory-service" / "migrations"
+    postgres_migration_review = review_migration_directory(postgres_migrations) if postgres_migrations.is_dir() else None
     return {
         "schema": 1,
         "mode": "offline_deterministic",
@@ -211,6 +214,7 @@ def build_report(root: Path, run_validation: bool = False) -> dict:
         "available_tools": tools,
         "findings": [asdict(item) for item in findings],
         "architecture": architecture,
+        "postgres_migration_review": postgres_migration_review,
         "validations": [asdict(item) for item in validations],
         "acceptance": acceptance_gate(index, findings, validations),
         "external_network_used": False,
