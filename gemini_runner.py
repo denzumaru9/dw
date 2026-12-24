@@ -888,8 +888,6 @@ def main():
         + "".join(android_context_bundle(ROOT, name) for name in sorted(relevant_targets) if name.startswith("src/android/"))
         + "\nDo not invent classes, packages, dependencies, layouts, or view IDs. Use only symbols/resources confirmed by this context. If the requested behavior has no existing implementation point, report that limitation instead of fabricating a new API.\n"
     )
-    small_model_contract = small_model_patch_contract(os.getenv("DW_LOCAL_MODEL", "")) if os.getenv("DW_CODING_PROVIDER", "local").strip().lower() == "local" else ""
-    prompt += small_model_contract
     prompt += (
         '\nTASK TARGET CONSTRAINT: Only these focused existing tracked repository files may be edited for this task: '
         + target_constraint
@@ -899,6 +897,9 @@ def main():
         + 'Alternative unified diff: {"file":"path in diff","patch":"standard unified diff with diff --git, --- a/path, +++ b/path and valid hunks","summary":"..."}. '
         + 'Do not return a raw diff outside JSON. The candidate must change production behavior in a task-relevant file.\n'
     )
+    # Append compact-model contract after all legacy format options so it wins by proximity.
+    small_model_contract = small_model_patch_contract(os.getenv("DW_LOCAL_MODEL", "")) if os.getenv("DW_CODING_PROVIDER", "local").strip().lower() == "local" else ""
+    prompt += small_model_contract
     last_error = "No provider response."
     generation_attempts = 0
     data = None
