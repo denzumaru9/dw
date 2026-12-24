@@ -21,6 +21,12 @@ class KnowledgeRetrievalTests(unittest.TestCase):
                 ("1", "engineering", "For C++ syntax checks use g++ -std=c++17 -fsyntax-only.", '["cpp","compiler"]',
                  "verified CI benchmark", "0" * 64, 1.0, None),
             )
+            db.execute(
+                "INSERT INTO knowledge_items VALUES(?,?,?,?,?,?,?,?)",
+                ("2", "algorithms", "Dijkstra shortest path uses a min-priority queue.",
+                 '["graph","algorithm","shortest path"]', "verified algorithm assessment",
+                 "1" * 64, 2.0, None),
+            )
         path.chmod(0o600)
         return path
 
@@ -110,6 +116,43 @@ class KnowledgeRetrievalTests(unittest.TestCase):
         self.assertTrue(result)
         self.assertLessEqual(len(result), 1800)
         self.assertIn("Algorithm design reference", result)
+
+
+    def test_indonesian_synonyms_retrieve_algorithm_and_graph_knowledge(self):
+        result = retrieve_technical_knowledge(
+            "Rancang algoritma jalur terpendek menggunakan struktur data",
+            db_path=Path("/missing/knowledge.sqlite3"),
+            max_chars=8000,
+        )
+        self.assertIn("Algorithm design reference", result)
+        self.assertIn("Data-structure selection reference", result)
+        self.assertIn("Correctness and complexity discipline", result)
+
+    def test_related_concepts_are_retrieved_for_short_algorithm_queries(self):
+        result = retrieve_technical_knowledge(
+            "algoritma",
+            db_path=Path("/missing/knowledge.sqlite3"),
+            max_chars=8000,
+        )
+        self.assertIn("Algorithm design reference", result)
+        self.assertIn("Data-structure selection reference", result)
+        self.assertIn("Correctness and complexity discipline", result)
+
+    def test_database_synonyms_retrieve_architecture_and_testing_context(self):
+        result = retrieve_technical_knowledge(
+            "Rancang basis data PostgreSQL",
+            db_path=Path("/missing/knowledge.sqlite3"),
+            max_chars=8000,
+        )
+        self.assertIn("PostgreSQL engineering reference", result)
+        self.assertIn("System architecture and design reference", result)
+        self.assertIn("Testing and debugging reference", result)
+
+    def test_local_store_search_uses_bilingual_synonyms(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.make_store(Path(directory))
+            result = retrieve_technical_knowledge("Cari algoritma jalur terpendek", db_path=path)
+            self.assertIn("Dijkstra shortest path", result)
 
     def test_multi_domain_reference_respects_character_budget(self):
         result = retrieve_technical_knowledge(
