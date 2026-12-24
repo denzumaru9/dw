@@ -20,7 +20,7 @@ class WorkflowRuntimeTests(unittest.TestCase):
             (root/"roadmap_execution.json").write_text('{"schema":1,"roadmap_status":"reset_empty"}')
             (root/"engineering-memory.json").write_text('{"schema":1,"records":[],"accepted_phases":[],"blocked_task_ids":[]}')
             (root/"roadmap_evidence.json").write_text('{"schema":1,"verified_existing_tasks":[]}')
-            state=Path(d)/"state"
+            state=Path(d).parent/(Path(d).name+"-state")
             state.mkdir(mode=0o700)
             memory=state/"memory.sqlite"
             result=dispatch(root,memory)
