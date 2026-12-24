@@ -42,7 +42,7 @@ jobs:
           bash -n scripts/setup-dw-terminal-owner.sh
           python -m compileall -q .
       - name: Run complete standard-library test suite
-        run: python -m unittest discover -s tests -v
+        run: PYTHONTRACEMALLOC=10 python -m unittest discover -s tests -v
 
 
   autonomous:
