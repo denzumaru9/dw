@@ -149,7 +149,7 @@ class HighLevelAlgorithmDesignTests(unittest.TestCase):
             clarification_path.unlink(missing_ok=True)
             env["DW_CLARIFICATION_OUTPUT"] = str(clarification_path)
             env["DW_CLARIFICATION_REQUEST_PATH"] = str(clarification_path)
-            env["DW_CLARIFICATION_ANSWER_PATH"] = str(ROOT / ".dw" / "clarification-answer.json")
+            env["DW_CLARIFICATION_ANSWER_PATH"] = str(root / ".dw" / "clarification-answer.json")
             env["DW_CAPABILITY_ASSESSMENT"] = "1"
             env["DW_LOCAL_CONTEXT_CHARS"] = "6000"
             env["DW_LOCAL_MEMORY_CHARS"] = "1000"
