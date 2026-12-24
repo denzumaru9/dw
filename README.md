@@ -131,7 +131,7 @@ High/critical-risk patches remain blocked by the worker. Coder and reviewer mode
 
 ## Owner-controlled self-modification boundary
 
-DW may inspect and diagnose its own repository, but its generation and execution paths reject writes to DW's own implementation, security policy, CI, tests, documentation, identity, and runtime-state paths. Only an external owner-authorized engineering process may maintain DW itself.
+The normal external-target workflow still rejects DW as its target. For the bounded self-development experiment, the owner may explicitly run `python -m dw_engine.workflow run --root "$PWD" --self-development --task "…"` from a clean checkout of `feat/controlled-self-development-mode`. It requires local loopback inference, runs only in a detached disposable worktree, and limits changes to the allowlist in `dw_engine/self_development.py`. Protected control-plane/security files, CI, credentials, Android, services, and deployment remain blocked. The result is an exported patch and evidence report only; it is never applied, committed, pushed, merged, or deployed automatically. See [Controlled Self-Development](docs/SELF_DEVELOPMENT.md).
 
 ## Repository visibility and memory policy
 
