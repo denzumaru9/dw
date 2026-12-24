@@ -4,7 +4,7 @@ import llm_provider as provider
 
 class LocalProviderTests(unittest.TestCase):
     def env(self, **extra):
-        return {"DW_LOCAL_MODEL_URL":"http://127.0.0.1:11434/v1/chat/completions",
+        return {"DW_CODING_PROVIDER":"local", "DW_LOCAL_MODEL_URL":"http://127.0.0.1:11434/v1/chat/completions",
                 "DW_LOCAL_MODEL":"coder-a", **extra}
 
     def test_only_loopback_local_provider_is_available(self):
@@ -107,6 +107,14 @@ class LocalProviderTests(unittest.TestCase):
         self.assertFalse(status["external_fallback"])
         self.assertIn("health has not been probed", status["detail"])
 
+
+    def test_online_backend_is_the_default_and_never_falls_back_to_local(self):
+        self.assertEqual(provider.configured_providers({}), [])
+        env={"DW_INFERWAY_API_KEY":"test-key", "DW_LOCAL_MODEL_URL":"http://127.0.0.1:11434/v1/chat/completions", "DW_LOCAL_MODEL":"local-model"}
+        self.assertEqual(provider.configured_providers(env), ["inferway"])
+        env["DW_CODING_PROVIDER"]="inferway"
+        del env["DW_INFERWAY_API_KEY"]
+        self.assertEqual(provider.configured_providers(env), [])
 
     def test_inferway_requires_explicit_selection_and_key(self):
         env={"DW_CODING_PROVIDER":"inferway","DW_INFERWAY_MODEL":"qwen/qwen4-35b-a3b-uncensored"}
