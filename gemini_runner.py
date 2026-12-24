@@ -891,7 +891,7 @@ def main():
         failure = {
             "status": "blocked",
             "failure_category": diagnosis.get("code", "patch_generation_failed"),
-            "task_summary": re.sub(r"\\s+", " ", str(task)).strip()[:180],
+            "task_summary": re.sub(r"\s+", " ", str(task)).strip()[:180],
             "generation_attempts": generation_attempts,
             "provider": os.getenv("DW_CODING_PROVIDER", "local"),
             "evidence": last_error[:1600],
