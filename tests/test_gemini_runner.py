@@ -80,13 +80,13 @@ class StructuredPatchTests(unittest.TestCase):
 
     def test_long_python_target_includes_task_relevant_symbol_near_end_of_file(self):
         source = (
-            "import os\\n\\n"
-            + "def unrelated_one():\\n    return 1\\n\\n"
-            + "def unrelated_two():\\n    return 2\\n\\n"
-            + ("# filler line\\n" * 500)
-            + "class ConversationEngine:\\n"
-            + "    def recover_pending_reply(self, persisted_state):\\n"
-            + "        return persisted_state\\n"
+            "import os\n\n"
+            + "def unrelated_one():\n    return 1\n\n"
+            + "def unrelated_two():\n    return 2\n\n"
+            + ("# filler line\n" * 500)
+            + "class ConversationEngine:\n"
+            + "    def recover_pending_reply(self, persisted_state):\n"
+            + "        return persisted_state\n"
         )
         selected = gemini_runner.select_relevant_source(
             "dw_engine/conversation.py", source,
