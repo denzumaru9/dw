@@ -51,7 +51,7 @@ jobs:
 
       - name: Publish and verify private Q4_K_M model
         env:
-          HF_TOKEN: \${{ secrets.HF_TOKEN }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           set -Eeuo pipefail
           WORK="$RUNNER_TEMP/dw-qwen-15b"
@@ -79,7 +79,7 @@ jobs:
           test -n "$BIN"
           LIB_DIRS="$(find "$RUNTIME" -type d -name lib -print | paste -sd: -)"
           echo "DW_LLAMA_BIN=$BIN" >> "$GITHUB_ENV"
-          echo "LD_LIBRARY_PATH=$(dirname "$BIN")\${LIB_DIRS:+:$LIB_DIRS}" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$(dirname "$BIN")${LIB_DIRS:+:$LIB_DIRS}" >> "$GITHUB_ENV"
 
       - name: Run real model coding and multi-language benchmark
         run: |
@@ -122,9 +122,9 @@ jobs:
           export DW_RUN_HIGH_LEVEL_ALGORITHM_TEST=1
           set +e
           python -m unittest discover -s tests -p "test_dw_high_level_algorithm.py" -v 2>&1 | tee "$STATE/evidence/high-level-codegen.log"
-          HIGH_LEVEL_STATUS=\${PIPESTATUS[0]}
+          HIGH_LEVEL_STATUS=${PIPESTATUS[0]}
           DW_MULTILANG_BENCHMARK_DIR="$STATE/evidence/multilang" python scripts/dw_multilang_model_benchmark.py 2>&1 | tee "$STATE/evidence/multilang-model-benchmark.log"
-          MULTILANG_STATUS=\${PIPESTATUS[0]}
+          MULTILANG_STATUS=${PIPESTATUS[0]}
           set -e
           python scripts/dw_local_acceptance.py > "$STATE/evidence/local-acceptance.json"
           cat "$STATE/evidence/local-acceptance.json"
@@ -138,7 +138,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: dw-qwen-15b-benchmark-\${{ github.run_id }}
-          path: \${{ runner.temp }}/dw-qwen-15b-evidence/evidence/
+          name: dw-qwen-15b-benchmark-${{ github.run_id }}
+          path: ${{ runner.temp }}/dw-qwen-15b-evidence/evidence/
           if-no-files-found: ignore
           retention-days: 7
