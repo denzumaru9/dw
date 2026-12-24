@@ -90,21 +90,44 @@ def _authorize_generation_target(policy, root:Path, self_modification:bool, appr
     return policy.authorize("run_task", target_repository=str(root), risk="normal")
 
 
-def _working_tree_changes(root:Path, baseline_untracked:set[str])->tuple[list[str],list[str]]:
-    """Separate tracked edits from new files without touching pre-existing owner files."""
+def _untracked_snapshot(root:Path)->dict[str,str]:
+    """Hash untracked files without following symlinks, preserving owner-file baselines."""
+    import hashlib,stat
+    paths=subprocess.run(
+        ["git","ls-files","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True
+    ).stdout.splitlines()
+    snapshot={}
+    for relative in paths:
+        path=root/relative
+        info=os.lstat(path)
+        if stat.S_ISLNK(info.st_mode):
+            payload=os.readlink(path).encode("utf-8","surrogateescape")
+            kind="symlink"
+        elif stat.S_ISREG(info.st_mode):
+            payload=path.read_bytes()
+            kind="file"
+        else:
+            payload=f"{info.st_mode}:{info.st_size}".encode("ascii")
+            kind="special"
+        snapshot[relative]=kind+":"+hashlib.sha256(payload).hexdigest()
+    return snapshot
+
+
+def _working_tree_changes(root:Path, baseline_untracked:dict[str,str])->tuple[list[str],list[str]]:
+    """Separate tracked edits from new or modified untracked files."""
     tracked=subprocess.run(
         ["git","diff","--name-only","HEAD","--"],cwd=root,capture_output=True,text=True,check=True
     ).stdout.splitlines()
-    current_untracked=set(subprocess.run(
-        ["git","ls-files","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True
-    ).stdout.splitlines())
-    return sorted(set(tracked)), sorted(current_untracked-set(baseline_untracked))
+    current_untracked=_untracked_snapshot(root)
+    unexpected=sorted(
+        path for path,digest in current_untracked.items()
+        if baseline_untracked.get(path)!=digest
+    )
+    return sorted(set(tracked)),unexpected
 
 
-def _baseline_untracked(root:Path)->set[str]:
-    return set(subprocess.run(
-        ["git","ls-files","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True
-    ).stdout.splitlines())
+def _baseline_untracked(root:Path)->dict[str,str]:
+    return _untracked_snapshot(root)
 
 
 def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:str|None=None)->dict:
@@ -184,7 +207,7 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
         _run_local_generator_adapter(runtime,active_task,feedback or None)
         changed,new_untracked=_working_tree_changes(root,baseline_untracked)
         if new_untracked:
-            raise RuntimeError("DW generator created untracked files; additions are denied: "+", ".join(new_untracked[:20]))
+            raise RuntimeError("DW generator created or modified untracked files; changes are denied: "+", ".join(new_untracked[:20]))
         if not changed: raise RuntimeError("Coder completed without tracked file changes.")
         assessment=assess_self_change() if self_modification else pipeline.assess_worktree(reviewer=independent_review)
         if assessment.get("state")=="accepted":
