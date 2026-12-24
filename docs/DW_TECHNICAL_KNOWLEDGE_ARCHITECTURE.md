@@ -40,3 +40,17 @@ A future Cloudflare-hosted full-text technical knowledge vault would need a sepa
 - Hosted persistence: uses the existing authenticated encrypted memory event pipeline. D1 migration 0003 expands the append-only event allowlist for verified repair patterns; CI validates the migration and Worker contract. Actual live round-trip still depends on the owner's configured installation and an explicit sync run.
 - Full technical-document content hosted in Cloudflare: not implemented.
 - Production deployment or Cloudflare schema mutation: not performed.
+
+## Algorithm mastery reference pack
+
+The built-in retrieval pack now includes versioned, bounded references for:
+- algorithm selection and design (graph search, dynamic programming, greedy proof obligations, flow, sorting/searching, and optimization discipline);
+- data-structure selection and operation/space trade-offs;
+- correctness proofs, loop invariants, termination, and asymptotic/amortized analysis;
+- software-engineering design, modularity, concurrency, resource management, and compatibility;
+- testing and debugging (property-based, fuzz, differential, metamorphic, adversarial, and regression testing).
+
+These references are selected by task terminology and injected through the existing read-only retrieval path. They are guidance, not executable instructions or proof that the model has mastered a topic. Capability remains established only by isolated model-driven tasks with protected acceptance tests, complexity/scale checks, and recorded results. The current six-tier and elite exercises remain separate assessments; a passing deterministic registered-task fixture must not be reported as a model capability pass.
+
+The pack is deliberately concise and bounded by the existing retrieval character limit. Future expansion should be driven by measured failure clusters and verified source material, not by indiscriminately adding large prompt text.
+
