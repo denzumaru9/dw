@@ -95,6 +95,8 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
                      "client_message_id": f"owner-{index}", "text": f"message {index}"}
                     for index in range(901, 951)
                 ], "next_cursor": 901}
+            if path == "/v1/terminal/history?before=901&limit=50":
+                return {"messages": [], "next_cursor": 901}
             if path == "/v1/terminal/runner/reply":
                 return {"message": {"id": 1002}}
             self.fail(f"Unexpected gateway path: {path}")
@@ -122,7 +124,8 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
         history_calls = [call for call in calls if call[1].startswith("/v1/terminal/history?")]
         self.assertEqual(
             ["/v1/terminal/history?before=9007199254740991&limit=50",
-             "/v1/terminal/history?before=951&limit=50"],
+             "/v1/terminal/history?before=951&limit=50",
+             "/v1/terminal/history?before=901&limit=50"],
             [call[1] for call in history_calls],
         )
         self.assertEqual(100, mailbox.return_value.send_from_owner.call_count +
