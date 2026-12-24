@@ -102,7 +102,7 @@ TASK = (
     "and return partial maximum flow when the sink is unreachable. Do not modify "
     "tests/test_min_cost_flow.py. Only implement src/min_cost_flow.py. The "
     "acceptance suite includes residual rerouting, negative costs, capacity "
-    "limits, unreachable sinks, validation, input immutability and scale."
+    "limits, unreachable sinks, validation, input immutability and scale. Use DW's algorithm design, graph, data-structure, correctness, and complexity references to guide the implementation and its proof obligations."
 )
 
 
