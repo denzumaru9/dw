@@ -35,9 +35,9 @@ class SelfDevelopmentExecutionTests(unittest.TestCase):
             old = source.read_text(encoding="utf-8")
             task = Task(id="selfdev", title="Change conversation value",
                         allowed_paths=("dw_engine/conversation.py",), risk="normal")
-            patch = FilePatch("dw_engine/conversation.py", sha256_text(old), "VALUE = 2\n")
+            patch_item = FilePatch("dw_engine/conversation.py", sha256_text(old), "VALUE = 2\n")
             with patch.dict(os.environ, {"DW_SELF_DEVELOPMENT_MODE": "true"}):
-                changed = execute_task_patches(root, task, [patch], self_development_context=True)
+                changed = execute_task_patches(root, task, [patch_item], self_development_context=True)
             self.assertEqual(changed, ["dw_engine/conversation.py"])
             self.assertEqual(source.read_text(encoding="utf-8"), "VALUE = 2\n")
 
