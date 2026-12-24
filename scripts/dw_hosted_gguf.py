@@ -13,10 +13,29 @@ import os
 import sys
 from pathlib import Path
 
-MODEL_REPO = "Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF"
-MODEL_FILE = "qwen2.5-coder-0.5b-instruct-q2_k.gguf"
-MIN_SIZE = 380_000_000
-MAX_SIZE = 450_000_000
+MODEL_CONFIGS = {
+    "0.5b": {
+        "repo": "Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF",
+        "file": "qwen2.5-coder-0.5b-instruct-q2_k.gguf",
+        "min_size": 380_000_000,
+        "max_size": 450_000_000,
+        "license": "Apache-2.0",
+    },
+    "1.5b": {
+        "repo": "Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF",
+        "file": "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf",
+        "min_size": 1_000_000_000,
+        "max_size": 1_250_000_000,
+        "license": "Apache-2.0",
+    },
+}
+
+
+def get_model_config(variant: str | None = None) -> dict:
+    selected = (variant or os.environ.get("DW_MODEL_VARIANT", "0.5b")).strip().lower()
+    if selected not in MODEL_CONFIGS:
+        raise RuntimeError(f"Unsupported DW model variant: {selected}")
+    return {"variant": selected, **MODEL_CONFIGS[selected]}
 
 
 def digest(path: Path) -> str:
@@ -27,23 +46,29 @@ def digest(path: Path) -> str:
     return h.hexdigest()
 
 
-def verify(path: Path, manifest: dict) -> dict:
-    entry = manifest.get("model", {}).get(MODEL_FILE)
+def verify(path: Path, manifest: dict, config: dict | None = None) -> dict:
+    config = config or get_model_config(manifest.get("model_variant"))
+    filename = config["file"]
+    entry = manifest.get("model", {}).get(filename)
     if not isinstance(entry, dict):
         raise RuntimeError("Provenance manifest does not identify the expected GGUF.")
+    if manifest.get("model_variant") != config["variant"]:
+        raise RuntimeError("Model variant does not match the selected benchmark.")
     size = path.stat().st_size
-    if not MIN_SIZE <= size <= MAX_SIZE:
+    if not config["min_size"] <= size <= config["max_size"]:
         raise RuntimeError(f"Unexpected GGUF size: {size} bytes.")
     actual = digest(path)
     if size != entry.get("size_bytes") or actual != entry.get("sha256"):
         raise RuntimeError("GGUF size or SHA-256 does not match the stored provenance manifest.")
-    return {"file": MODEL_FILE, "size_bytes": size, "sha256": actual}
+    return {"file": filename, "size_bytes": size, "sha256": actual}
 
 
 def main() -> int:
     if len(sys.argv) != 3 or sys.argv[1] not in {"publish", "fetch"}:
         raise SystemExit("Usage: dw_hosted_gguf.py publish|fetch WORK_DIR")
     action, work_dir = sys.argv[1], Path(sys.argv[2]).resolve()
+    config = get_model_config()
+    model_repo, model_file = config["repo"], config["file"]
     token = os.environ.get("HF_TOKEN", "").strip()
     destination = os.environ.get("DW_HF_MODEL_REPO_ID", "").strip()
     if not token:
@@ -55,7 +80,7 @@ def main() -> int:
     from huggingface_hub import HfApi, hf_hub_download
 
     api = HfApi(token=token)
-    model_path = work_dir / MODEL_FILE
+    model_path = work_dir / model_file
     manifest_path = work_dir / "DW_MODEL_PROVENANCE.json"
 
     def require_private_repo() -> None:
@@ -65,11 +90,11 @@ def main() -> int:
 
     if action == "publish":
         # Pin the upstream snapshot to one immutable Hub commit before download.
-        upstream = HfApi().model_info(MODEL_REPO)
+        upstream = HfApi().model_info(model_repo)
         revision = upstream.sha
-        for filename in (MODEL_FILE, "LICENSE", "README.md"):
+        for filename in (model_file, "LICENSE", "README.md"):
             downloaded = Path(hf_hub_download(
-                repo_id=MODEL_REPO,
+                repo_id=model_repo,
                 filename=filename,
                 revision=revision,
                 local_dir=work_dir / "upstream",
@@ -82,13 +107,14 @@ def main() -> int:
                 (work_dir / "MODEL_README.md").write_bytes(downloaded.read_bytes())
 
         size = model_path.stat().st_size
-        if not MIN_SIZE <= size <= MAX_SIZE:
+        if not config["min_size"] <= size <= config["max_size"]:
             raise RuntimeError(f"Unexpected upstream GGUF size: {size} bytes.")
         manifest = {
-            "source_repo": MODEL_REPO,
+            "model_variant": config["variant"],
+            "source_repo": model_repo,
             "source_revision": revision,
-            "license": "Apache-2.0",
-            "model": {MODEL_FILE: {"size_bytes": size, "sha256": digest(model_path)}},
+            "license": config["license"],
+            "model": {model_file: {"size_bytes": size, "sha256": digest(model_path)}},
             "destination_repo": destination,
             "visibility": "private",
             "purpose": "DW hosted CPU acceptance; not a public inference endpoint",
@@ -100,7 +126,7 @@ def main() -> int:
         api.create_repo(repo_id=destination, repo_type="model", private=True, exist_ok=True)
         require_private_repo()
         for local_path, remote_path in (
-            (model_path, MODEL_FILE),
+            (model_path, model_file),
             (work_dir / "LICENSE", "LICENSE"),
             (work_dir / "MODEL_README.md", "README.md"),
             (manifest_path, "DW_MODEL_PROVENANCE.json"),
@@ -117,14 +143,14 @@ def main() -> int:
     # Always verify visibility and download the stored copy back from the private repo.
     require_private_repo()
     stored_model = Path(hf_hub_download(
-        repo_id=destination, filename=MODEL_FILE, token=token, local_dir=work_dir / "hosted"
+        repo_id=destination, filename=model_file, token=token, local_dir=work_dir / "hosted"
     ))
     stored_manifest = Path(hf_hub_download(
         repo_id=destination, filename="DW_MODEL_PROVENANCE.json",
         token=token, local_dir=work_dir / "hosted"
     ))
     manifest = json.loads(stored_manifest.read_text(encoding="utf-8"))
-    verified = verify(stored_model, manifest)
+    verified = verify(stored_model, manifest, config)
     target = work_dir / "verified-model.gguf"
     target.write_bytes(stored_model.read_bytes())
     print(json.dumps({
