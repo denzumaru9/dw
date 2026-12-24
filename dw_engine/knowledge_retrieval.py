@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import re
 import sqlite3
+import time
 from pathlib import Path
 
 from .domain_knowledge import expand_knowledge_query, retrieve_domain_knowledge
@@ -16,65 +17,105 @@ _STOPWORDS = {
     "tolong", "tambahkan", "perbaiki", "ubah",
 }
 
-def retrieve_technical_knowledge(task: str, *, db_path: Path | None = None,
-                                 limit: int = 5, max_chars: int = 5000) -> str:
-    """Return bounded, relevance-ranked knowledge; missing/unavailable DB is non-fatal."""
+
+def retrieve_technical_knowledge(
+    task: str,
+    *,
+    db_path: Path | None = None,
+    limit: int = 5,
+    max_chars: int = 5000,
+) -> str:
+    """Return bounded, relevance-ranked curated and private local knowledge."""
     if not isinstance(task, str) or not task.strip():
         return ""
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 10:
         raise ValueError("limit must be between 1 and 10")
     if isinstance(max_chars, bool) or not isinstance(max_chars, int) or not 500 <= max_chars <= 12000:
         raise ValueError("max_chars must be between 500 and 12000")
-    built_in = retrieve_domain_knowledge(task, max_chars=min(max_chars, 8000))
-    path = Path(db_path or os.getenv("DW_KNOWLEDGE_DB", str(Path.home() / ".dw" / "knowledge.sqlite3"))).expanduser()
+
+    def built_in(budget: int = max_chars) -> str:
+        return retrieve_domain_knowledge(task, max_chars=min(budget, 8000))
+
+    path = Path(
+        db_path
+        or os.getenv("DW_KNOWLEDGE_DB", str(Path.home() / ".dw" / "knowledge.sqlite3"))
+    ).expanduser()
     if path.is_symlink() or not path.is_file():
-        return built_in
+        return built_in()
     try:
         if path.stat().st_mode & 0o077:
-            return built_in
+            return built_in()
+
         expanded_query = expand_knowledge_query(task)
         raw_tokens = [
             token for token in re.findall(r"[\w-]{2,}", expanded_query)
             if (len(token) >= 3 or token in {"ai", "dw", "api", "db"})
             and token not in _STOPWORDS
         ]
-        aliases = {
+        language_aliases = {
             "c++": "cpp", "cpp": "cpp", "js": "javascript", "javascript": "javascript",
             "ts": "typescript", "typescript": "typescript", "py": "python", "python": "python",
             "golang": "go",
         }
-        expanded = list(raw_tokens)
+        tokens = list(dict.fromkeys(raw_tokens))
         lowered = task.lower()
-        expanded.extend(value for alias, value in aliases.items() if alias in lowered)
-        tokens = list(dict.fromkeys(expanded))[:32]
+        tokens.extend(value for alias, value in language_aliases.items() if alias in lowered)
+        tokens = list(dict.fromkeys(tokens))[:64]
         if not tokens:
-            return built_in
+            return built_in()
+
         uri = path.resolve().as_uri() + "?mode=ro"
         with sqlite3.connect(uri, uri=True, timeout=2) as db:
             columns = {row[1] for row in db.execute("PRAGMA table_info(knowledge_items)")}
-            required = {"id", "category", "content", "tags_json", "provenance", "created_at", "expires_at"}
+            required = {
+                "id", "category", "content", "tags_json", "provenance",
+                "created_at", "expires_at",
+            }
             if not required.issubset(columns):
-                return built_in
-            clauses = " OR ".join("instr(lower(content || ' ' || category || ' ' || tags_json || ' ' || provenance), ?) > 0" for _ in tokens)
-            score = " + ".join("CASE WHEN instr(lower(content || ' ' || category || ' ' || tags_json || ' ' || provenance), ?) > 0 THEN 1 ELSE 0 END" for _ in tokens)
+                return built_in()
+            searchable = "lower(content || ' ' || category || ' ' || tags_json || ' ' || provenance)"
+            clauses = " OR ".join(f"instr({searchable}, ?) > 0" for _ in tokens)
+            score = " + ".join(
+                f"CASE WHEN instr({searchable}, ?) > 0 THEN 1 ELSE 0 END"
+                for _ in tokens
+            )
             rows = db.execute(
                 "SELECT category, content, provenance, (" + score + ") AS relevance "
-                "FROM knowledge_items WHERE (expires_at IS NULL OR expires_at > ?) AND (" + clauses + ") "
+                "FROM knowledge_items WHERE (expires_at IS NULL OR expires_at > ?) "
+                "AND (" + clauses + ") "
                 "ORDER BY relevance DESC, created_at DESC LIMIT ?",
-                [*list(tokens), __import__("time").time(), *tokens, limit],
+                [*tokens, time.time(), *tokens, limit],
             ).fetchall()
     except (OSError, sqlite3.Error, ValueError):
-        return built_in
+        return built_in()
+
+    usable_rows = [
+        row for row in rows
+        if isinstance(row[1], str) and row[1].strip()
+    ]
+    if not usable_rows:
+        return built_in()
+
+    # Reserve space for local notes so a long curated domain pack cannot starve
+    # owner knowledge. When no private store/result exists, the full built-in
+    # budget remains available.
+    local_budget = min(2500, max_chars // 2) if max_chars >= 1000 else 0
+    if local_budget <= 0:
+        return built_in()
+
+    built_in_context = built_in(max_chars - local_budget)
     blocks = []
     used = 0
-    for category, content, provenance, relevance in rows:
-        if not isinstance(content, str) or not content.strip():
-            continue
-        block = f"\n[{category}; relevance={relevance}; source={provenance}]\n{content.strip()}\n"
-        if used + len(block) > max_chars:
-            continue
-        blocks.append(block)
-        used += len(block)
-    local_knowledge = "".join(blocks)
-    return (built_in + local_knowledge)[:max_chars]
+    for category, content, provenance, relevance in usable_rows:
+        block = (
+            f"\n[OWNER KNOWLEDGE: {category}; relevance={relevance}; source={provenance}]\n"
+            f"{content.strip()}\n"
+        )
+        remaining = local_budget - used
+        if remaining <= 0:
+            break
+        blocks.append(block[:remaining])
+        used += min(len(block), remaining)
 
+    local_context = "".join(blocks)
+    return (built_in_context + local_context)[:max_chars]
