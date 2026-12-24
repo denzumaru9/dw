@@ -162,6 +162,11 @@ class HighLevelAlgorithmDesignTests(unittest.TestCase):
                 timeout=int(env.get("DW_HIGH_LEVEL_TEST_TIMEOUT", "120")),
                 check=False,
             )
+            print("DW_INITIAL_GENERATOR_STDOUT_BEGIN")
+            print(result.stdout[-12000:])
+            print("DW_INITIAL_GENERATOR_STDERR_BEGIN")
+            print(result.stderr[-4000:])
+            print("DW_INITIAL_GENERATOR_STDOUT_END")
             if result.returncode == 3 and clarification_path.is_file():
                 question = json.loads(clarification_path.read_text(encoding="utf-8"))
                 self.fail(
@@ -224,6 +229,11 @@ class HighLevelAlgorithmDesignTests(unittest.TestCase):
                     timeout=int(repair_env.get("DW_HIGH_LEVEL_TEST_TIMEOUT", "120")),
                     check=False,
                 )
+                print("DW_REPAIR_ROUND_" + str(repair_round + 1) + "_STDOUT_BEGIN")
+                print(repair.stdout[-10000:])
+                print("DW_REPAIR_ROUND_" + str(repair_round + 1) + "_STDOUT_END")
+                print("DW_REPAIR_ROUND_" + str(repair_round + 1) + "_STDERR")
+                print(repair.stderr[-4000:])
                 self.assertEqual(
                     repair.returncode, 0,
                     "DW autonomous repair round could not apply a focused fix.\\n" +
@@ -244,6 +254,12 @@ class HighLevelAlgorithmDesignTests(unittest.TestCase):
                      "test_min_cost_flow.py", "-v"],
                     cwd=root, env=suite_env, capture_output=True, text=True, check=False,
                 )
+            generated_source = (root / SOURCE_PATH).read_text(encoding="utf-8")
+            print("DW_GENERATED_SOURCE_BEGIN")
+            print(generated_source[:16000])
+            print("DW_GENERATED_SOURCE_END")
+            print("DW_FINAL_ACCEPTANCE_OUTPUT")
+            print((suite.stdout + "\\n" + suite.stderr)[-10000:])
             if suite.returncode != 0:
                 failure_evidence = (suite.stdout + "\\n" + suite.stderr)[-1000:]
                 request = write_request(
