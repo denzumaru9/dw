@@ -45,6 +45,7 @@ class SmallModelPromptContractTests(unittest.TestCase):
         self.assertIn("exactly path, old, and new", gemini_runner.validate_small_model_response({
             "summary": valid["summary"], "edits": [{**valid["edits"][0], "extra": True}],
         }))
+
     def test_larger_or_unidentified_model_keeps_general_contract(self):
         self.assertEqual(gemini_runner.small_model_patch_contract("qwen2.5-coder-7b"), "")
         self.assertEqual(gemini_runner.small_model_patch_contract("local-model.gguf"), "")
@@ -70,6 +71,7 @@ class RetryPromptConstructionTests(unittest.TestCase):
         self.assertIn("ONLY JSON keys summary and edits", prompt)
         self.assertIn("Do not use changes or patch/unified-diff formats", prompt)
         self.assertNotIn("STRATEGI 2 — UNIFIED DIFF", prompt)
+        self.assertNotIn(chr(92) + "n", prompt)
 
     def test_retry_prompt_uses_real_line_breaks_and_classified_guidance(self):
         prompt = gemini_runner.build_retry_prompt(
