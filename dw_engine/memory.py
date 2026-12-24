@@ -43,6 +43,50 @@ class EngineeringMemory:
         finally:
             db.close()
 
+    def append(self, kind: str, payload: dict) -> str:
+        if not kind or not isinstance(payload, dict):
+            raise ValueError("Event requires kind and object payload.")
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT event_hash FROM events ORDER BY seq DESC LIMIT 1").fetchone()
+            previous = row[0] if row else "0" * 64
+            ts = time.time()
+            body = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+            digest = hashlib.sha256(f"{previous}\n{ts:.6f}\n{kind}\n{body}".encode()).hexdigest()
+            db.execute(
+                "INSERT INTO events(ts,kind,payload,previous_hash,event_hash) VALUES(?,?,?,?,?)",
+                (ts, kind, body, previous, digest),
+            )
+            return digest
+
+    def contains_event_marker(self, kind: str, marker: str) -> bool:
+        """Check the full append-only journal for a stable event marker."""
+        if not kind or not marker:
+            raise ValueError("Event kind and marker are required.")
+        with self._connect() as db:
+            return db.execute(
+                "SELECT 1 FROM events WHERE kind=? AND instr(payload,?)>0 LIMIT 1",
+                (kind, marker),
+            ).fetchone() is not None
+
+    def verify(self) -> int:
+        """Verify the entire chain incrementally without loading the journal into RAM."""
+        count = 0
+        previous = "0" * 64
+        with self._connect() as db:
+            cursor = db.execute(
+                "SELECT ts,kind,payload,previous_hash,event_hash FROM events ORDER BY seq"
+            )
+            for ts, kind, payload, prev, digest in cursor:
+                expected = hashlib.sha256(
+                    f"{previous}\n{ts:.6f}\n{kind}\n{payload}".encode()
+                ).hexdigest()
+                if prev != previous or digest != expected:
+                    raise MemoryIntegrityError("Memory hash-chain integrity check failed.")
+                previous = digest
+                count += 1
+        return count
+
     @staticmethod
     def _event(row) -> dict:
         return {
