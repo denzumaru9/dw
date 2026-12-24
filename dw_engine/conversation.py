@@ -238,11 +238,11 @@ class ConversationEngine:
             raise
         except ProviderError as exc:
             raise ConversationUnavailable(
-                "Runtime penalaran lokal gagal saat mengalirkan balasan; tidak ada fallback eksternal."
+                "Inferensi online DW gagal saat mengalirkan balasan; tidak ada fallback provider."
             ) from exc
         finally:
             close_stream = getattr(stream, "close", None)
             if callable(close_stream):
                 close_stream()
         if emitted == 0:
-            raise ConversationUnavailable("Runtime penalaran lokal tidak menghasilkan potongan balasan.")
+            raise ConversationUnavailable("Model online DW tidak menghasilkan potongan balasan.")
