@@ -17,12 +17,12 @@ _REVIEW_ONLY = re.compile(
     r"tinjau|ulas|diagnosis|diagnose)\b",
     re.IGNORECASE,
 )
-_TARGET = re.compile(r"(?:^|\\s)(?:src|app|lib|scripts)/[\\w./-]+", re.IGNORECASE)
+_TARGET = re.compile(r"(?:^|\s)(?:src|app|lib|scripts)/[\w./-]+", re.IGNORECASE)
 
 
 def classify_task_intent(task: str) -> dict[str, str]:
     """Classify before generation; uncertain intent must never authorize file writes."""
-    text = re.sub(r"\\s+", " ", str(task or "")).strip()
+    text = re.sub(r"\s+", " ", str(task or "")).strip()
     if not text:
         return {"intent": "ambiguous", "reason": "empty_task"}
     code_action = bool(_CODE_ACTION.search(text))
