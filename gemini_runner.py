@@ -746,9 +746,16 @@ def main():
         )
         for item in changes
     ]
+    self_context = None
+    if os.getenv("DW_SELF_DEVELOPMENT_MODE", "").strip().lower() == "true":
+        try:
+            self_context = json.loads(os.getenv("DW_SELF_DEVELOPMENT_CONTEXT", ""))
+        except (TypeError, ValueError):
+            stop("Trusted self-development context is missing or malformed.")
+        if not isinstance(self_context, dict):
+            stop("Trusted self-development context is missing or malformed.")
     execute_task_patches(
-        ROOT, execution_task, patches,
-        self_development_context=os.getenv("DW_SELF_DEVELOPMENT_MODE", "").strip().lower() == "true",
+        ROOT, execution_task, patches, self_development_context=self_context,
     )
     output_path = os.getenv("GITHUB_OUTPUT", "").strip()
     if output_path:
