@@ -3,6 +3,8 @@ name: DW Standalone Autonomous Engineering
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [fix/phase0-inferway-provider]
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
@@ -21,7 +23,7 @@ concurrency:
 
 jobs:
   validate:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 50
     permissions:
