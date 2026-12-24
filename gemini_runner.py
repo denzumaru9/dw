@@ -676,7 +676,7 @@ def main():
                 request = write_request(data, task=task)
                 print("DW_CLARIFICATION_REQUEST=" + json.dumps(request, ensure_ascii=False))
                 raise SystemExit(3)
-            candidate_changes, rejection = inspect_candidate(data, tracked, root=ROOT, task=task, allowed_targets=set(primary_targets) or relevant_targets or None)
+            candidate_changes, rejection = inspect_candidate(data, tracked, root=ROOT, task=task, allowed_targets=(relevant_targets if os.getenv("DW_SELF_DEVELOPMENT_MODE", "").strip().lower() == "true" else set(primary_targets) or relevant_targets or None))
             if rejection is None:
                 data["changes"] = candidate_changes
                 break
@@ -726,7 +726,8 @@ def main():
     if not 20 <= len(summary) <= 300:
         stop("Summary harus menyebut fitur/deliverable dan perilaku implementasi (20–300 karakter).")
     # Immutable scope is computed before generation; model output cannot grant itself paths.
-    authorized_paths = set(primary_targets) if primary_targets else set(relevant_targets)
+    authorized_paths = (set(relevant_targets) if os.getenv("DW_SELF_DEVELOPMENT_MODE", "").strip().lower() == "true"
+                        else set(primary_targets) if primary_targets else set(relevant_targets))
     if not authorized_paths or not seen.issubset(authorized_paths):
         stop("Patch denied: generated paths exceed the immutable pre-generation authorization set.")
     task_match = re.search(r"\[DW_TASK_ID=([a-zA-Z0-9_.-]+)\]", task)
