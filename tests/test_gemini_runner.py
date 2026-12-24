@@ -19,6 +19,21 @@ class LocalInferenceBudgetTests(unittest.TestCase):
             self.assertEqual(gemini_runner.bounded_env_int("DW_TEST_BUDGET", 6000, 1000, 12000), 1000)
 
 
+    def test_primary_targets_prefer_production_over_test_and_doc_paths(self):
+        selected = gemini_runner.select_primary_targets(
+            ["tests/test_self_development.py", "dw_engine/conversation.py"],
+            ["tests/test_gemini_runner.py", "docs/LOCAL_RUNTIME_ACCEPTANCE.md", "dw_engine/workflow.py"],
+        )
+        self.assertEqual(selected, ["dw_engine/conversation.py", "dw_engine/workflow.py"])
+
+    def test_primary_targets_do_not_treat_tests_as_implementation(self):
+        selected = gemini_runner.select_primary_targets(
+            ["tests/test_self_development.py"],
+            ["docs/ROADMAP.md", "tests/test_gemini_runner.py"],
+        )
+        self.assertEqual(selected, [])
+
+
 class LocalRuntimeWorkflowContractTests(unittest.TestCase):
     def test_cpu_runner_uses_small_local_models_and_structured_patch_gate(self):
         from pathlib import Path
