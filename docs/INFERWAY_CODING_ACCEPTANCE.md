@@ -18,7 +18,7 @@ owner memory, credentials, or private project code.
 - Model: qwen/qwen4-35b-a3b-uncensored
 - API: https://api.inferway.ai/v1/chat/completions
 - Maximum generated output: 2,048 tokens per request
-- Maximum model calls: three (initial implementation plus at most two repairs)
+- Maximum model calls: fifteen (up to five bounded generation attempts for the initial implementation, plus up to five attempts in each of at most two repair rounds)
 - Each model request uses only the synthetic task and temporary fixture context.
 
 Inferway currently publishes a 1.5-million-token-equivalents daily free tier for
