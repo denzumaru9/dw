@@ -90,6 +90,23 @@ def _authorize_generation_target(policy, root:Path, self_modification:bool, appr
     return policy.authorize("run_task", target_repository=str(root), risk="normal")
 
 
+def _working_tree_changes(root:Path, baseline_untracked:set[str])->tuple[list[str],list[str]]:
+    """Separate tracked edits from new files without touching pre-existing owner files."""
+    tracked=subprocess.run(
+        ["git","diff","--name-only","HEAD","--"],cwd=root,capture_output=True,text=True,check=True
+    ).stdout.splitlines()
+    current_untracked=set(subprocess.run(
+        ["git","ls-files","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True
+    ).stdout.splitlines())
+    return sorted(set(tracked)), sorted(current_untracked-set(baseline_untracked))
+
+
+def _baseline_untracked(root:Path)->set[str]:
+    return set(subprocess.run(
+        ["git","ls-files","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True
+    ).stdout.splitlines())
+
+
 def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:str|None=None)->dict:
     import hashlib
     from .execution import is_dw_repository,is_repository_root,dw_self_modification_paths
@@ -159,15 +176,16 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
             return {"state":"blocked","changed_paths":paths,"diff_sha256":digest,"validation":validation,"quality":quality,"reason":"Diff-bound independent review did not approve."}
         return {"state":"accepted","changed_paths":paths,"diff_sha256":digest,"validation":validation,"quality":quality,"reviewed_paths":list(result.reviewed_paths),"reason":"Full DW regression suite, deterministic quality checks and independent diff review passed."}
 
+    baseline_untracked=_baseline_untracked(root)
     max_repairs=2
     feedback=""
     assessment=None
     for generation_round in range(max_repairs+1):
         _run_local_generator_adapter(runtime,active_task,feedback or None)
-        changed=subprocess.run(["git","ls-files","--modified","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
-        if not changed: raise RuntimeError("Coder completed without tracked or untracked file changes.")
-        untracked=subprocess.run(["git","ls-files","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
-        if untracked: subprocess.run(["git","add","-N","--",*untracked],cwd=root,check=True)
+        changed,new_untracked=_working_tree_changes(root,baseline_untracked)
+        if new_untracked:
+            raise RuntimeError("DW generator created untracked files; additions are denied: "+", ".join(new_untracked[:20]))
+        if not changed: raise RuntimeError("Coder completed without tracked file changes.")
         assessment=assess_self_change() if self_modification else pipeline.assess_worktree(reviewer=independent_review)
         if assessment.get("state")=="accepted":
             break
