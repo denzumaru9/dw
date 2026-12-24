@@ -18,6 +18,8 @@ _BLOCKED_FILES = frozenset({
     "dw_engine/runner.py", "dw_engine/terminal_runner.py",
     "dw_engine/brain/governance.py", "dw_engine/brain/controller.py",
     "dw_engine/brain/contracts.py", "gemini_runner.py", "llm_provider.py",
+    "docs/SECURITY_MODEL.md", "docs/SECURITY_BASELINE.md",
+    "docs/DW_PERMISSION_MATRIX.md", "docs/PROJECT_RULES.md", "docs/DW_IDENTITY.md",
     "pyproject.toml", "requirements.txt", "requirements-dev.txt", "uv.lock",
     "poetry.lock", "pnpm-lock.yaml", "package-lock.json", "yarn.lock",
 })
