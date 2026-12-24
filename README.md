@@ -114,7 +114,7 @@ DW has a canonical, versioned identity and operating charter distinct from ENCEP
 - `memory.py` and `recovery.py`: hash-chained SQLite evidence and bounded recovery decisions.
 - `github.py` and `autonomy.py`: PR planning and explicit operational gates.
 
-See [Standalone Architecture](docs/LOCAL_CODING_ARCHITECTURE.md), [DW Roadmap](ROADMAP.txt), and [WORK_LOG.md](WORK_LOG.md). The roadmap intentionally remains empty pending owner acceptance of a new plan.
+See [Standalone Architecture](docs/LOCAL_CODING_ARCHITECTURE.md), [DW Roadmap](ROADMAP.txt), and [WORK_LOG.md](WORK_LOG.md). The roadmap defines phases 0–9; `roadmap_execution.json` is the execution authority, with Phase 0 active and the only authorized dispatch phase. No phase is accepted until its measurable evidence is recorded in `roadmap_evidence.json`.
 
 ## Local model runtime and coding
 
