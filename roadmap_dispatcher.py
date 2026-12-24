@@ -86,7 +86,12 @@ def parse_phase_work_items(roadmap_text):
             if current_label in accepted_fields and current_parts:
                 value = " ".join(part.strip() for part in current_parts if part.strip())
                 if value:
-                    normalized_label = "validasi" if current_label.startswith("validasi") else "acceptance"
+                    normalized_label = (
+                        "ruang lingkup" if current_label == "ruang lingkup"
+                        else "deliverable" if current_label == "deliverable"
+                        else "validasi" if current_label.startswith("validasi")
+                        else "acceptance"
+                    )
                     items.append(f"{normalized_label}: {value}")
 
         for line in phase_lines:
