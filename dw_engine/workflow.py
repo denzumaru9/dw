@@ -131,7 +131,16 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
             reason=str(report.get("gate_message",review_result.get("status","review unavailable"))),
         )
 
-    assessment=pipeline.assess_worktree(reviewer=None if self_mode else independent_review)
+    if self_mode:
+        from .validation import ValidationCommand
+        self_validation = [
+            ValidationCommand("git-diff-check", ("git", "diff", "--check"), timeout_seconds=60),
+            ValidationCommand("python-source-compilation", ("python", "-m", "compileall", "-q", "."), timeout_seconds=180),
+            ValidationCommand("full-standard-library-test-suite", ("python", "-m", "unittest", "discover", "-s", "tests", "-v"), timeout_seconds=900),
+        ]
+        assessment=pipeline.assess_worktree(reviewer=None, validation_commands=self_validation)
+    else:
+        assessment=pipeline.assess_worktree(reviewer=independent_review)
     if assessment.get("state")!="accepted":
         runtime.memory.append("workflow_generation_blocked",assessment)
         from .terminal import notify_owner
