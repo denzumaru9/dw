@@ -10,6 +10,7 @@ class ArchitectureAnalysisTests(unittest.TestCase):
             result=analyze_python_architecture(root)
             self.assertEqual(result["module_count"],3); self.assertGreaterEqual(result["edge_count"],1)
             self.assertTrue(result["acyclic"]); self.assertIn("app.service",result["topological_order"])
+            self.assertLess(result["topological_order"].index("app.domain"), result["topological_order"].index("app.service"))
     def test_detects_cycles(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp); (root/"a.py").write_text("import b"); (root/"b.py").write_text("import a")
