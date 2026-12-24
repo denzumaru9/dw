@@ -54,6 +54,7 @@ def _run_local_generator_adapter(runtime:Runtime,task:str|None=None,validation_f
     )))
     env["DW_LEGACY_MEMORY_PATH"]=str(runtime.config.memory_path.parent/"engineering-memory.json")
     env["DW_STATE_DIR"]=str(runtime.config.memory_path.parent)
+    env["DW_KNOWLEDGE_DB"] = str(runtime.config.memory_path.with_name("knowledge.sqlite3"))
     subprocess.run([sys.executable,str(script)],cwd=runtime.config.repository,env=env,check=True)
 
 def preflight(root:Path,memory_path:Path)->dict:
