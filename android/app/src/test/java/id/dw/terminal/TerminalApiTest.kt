@@ -36,6 +36,21 @@ class TerminalApiTest {
     }
 
     @Test
+    fun rejectsInvalidClaimLimitsBeforeNetworkAccess() {
+        val api = TerminalApi(DW_TERMINAL_ORIGIN, "x".repeat(32))
+        assertThrows(IllegalArgumentException::class.java) { api.claim(0) }
+        assertThrows(IllegalArgumentException::class.java) { api.claim(11) }
+    }
+
+    @Test
+    fun rejectsInvalidRepliesBeforeNetworkAccess() {
+        val api = TerminalApi(DW_TERMINAL_ORIGIN, "x".repeat(32))
+        assertThrows(IllegalArgumentException::class.java) { api.reply(0, "hello") }
+        assertThrows(IllegalArgumentException::class.java) { api.reply(1, " ") }
+        assertThrows(IllegalArgumentException::class.java) { api.reply(1, "x".repeat(4001)) }
+    }
+
+    @Test
     fun rejectsShortOwnerTokensBeforeNetworkAccess() {
         assertThrows(IllegalArgumentException::class.java) {
             TerminalApi(DW_TERMINAL_ORIGIN, "too-short")
