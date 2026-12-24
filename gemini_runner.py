@@ -64,12 +64,12 @@ def small_model_patch_contract(model_name):
     if size_billions > 1.5:
         return ""
     return (
-        "\nSMALL LOCAL CODER OUTPUT CONTRACT (mandatory):\n"
+        "\nSMALL LOCAL CODER OUTPUT CONTRACT (overrides earlier format options; mandatory):\n"
         "Return ONLY JSON with exactly these keys: summary, edits.\n"
         "Make exactly ONE edit to ONE supplied existing production file.\n"
         "Each edit has exactly path, old, new. Copy old verbatim from context; it must be short and unique.\n"
         "Do not return changes/full-file content, unified diff, markdown, explanations, or invented paths.\n"
-        "If no safe exact edit can be made, return status=needs_clarification with one blocker question.\n"
+        "If blocked, return ONLY JSON with status=needs_clarification, question, reason, and missing_information.\n"
         "Keep summary concise and describe observable production behavior.\n"
     )
 
