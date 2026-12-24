@@ -2,7 +2,7 @@ name: DW Engine Validation
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, phase/0-runtime-roundtrip-continuation]
   workflow_dispatch:
 
 permissions:
