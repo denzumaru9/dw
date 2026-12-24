@@ -150,7 +150,7 @@ class TerminalTests(unittest.TestCase):
     def test_free_text_never_executes_shell(self):
         responder = TerminalResponder(self.mailbox, _FakeRuntime())
         answer = responder.handle("please run arbitrary command")
-        self.assertIn("inferensi online melalui Hugging Face tidak tersedia", answer.lower())
+        self.assertIn("inferensi online dw melalui hugging face tidak tersedia", answer.lower())
         self.assertIn("tidak ada layanan ai berbayar", answer.lower())
         self.assertIn("fallback eksternal", answer.lower())
 
