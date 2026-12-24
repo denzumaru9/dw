@@ -54,3 +54,12 @@ These references are selected by task terminology and injected through the exist
 
 The pack is deliberately concise and bounded by the existing retrieval character limit. Future expansion should be driven by measured failure clusters and verified source material, not by indiscriminately adding large prompt text.
 
+
+
+## Grandmaster engineering references
+
+The bounded built-in retrieval pack now also includes system architecture guidance: quality attributes and SLOs, service-boundary selection, modular monolith versus microservices, API/event contracts, consistency models, caching, partial failure, resilience patterns, security boundaries, observability, capacity, and incremental migration.
+
+The PostgreSQL reference has been expanded to cover planner cardinality and join strategies, composite/covering indexes, JSONB and partitioning trade-offs, MVCC/vacuum/WAL, lock ordering, UPSERT semantics, online index/migration risks, and reproducible performance measurement.
+
+These references remain bounded and are not database introspection, query execution, architecture enforcement, or proof of model competence. The Level 7 Grandmaster Engineering gate is defined in [DW Algorithm and Coding Mastery Curriculum](DW_ALGORITHM_MASTERY_CURRICULUM.md). It requires unseen model-generated tasks, protected tests, a disposable PostgreSQL integration environment, architecture/failure tests, and reproducible evidence.
