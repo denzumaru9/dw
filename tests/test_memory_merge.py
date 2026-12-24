@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import contextmanager
 import tempfile
 import unittest
 from pathlib import Path
@@ -6,6 +7,17 @@ from pathlib import Path
 from dw_engine.memory import EngineeringMemory, MemoryIntegrityError
 from dw_engine.memory_sync_contracts import create_event_envelope
 from dw_engine.memory_merge import MemoryEventMerger
+
+
+@contextmanager
+def closing_transaction(path):
+    """Keep sqlite transaction semantics and close the connection afterwards."""
+    db = sqlite3.connect(path)
+    try:
+        with db:
+            yield db
+    finally:
+        db.close()
 
 
 class MemoryEventMergerTests(unittest.TestCase):
@@ -114,7 +126,7 @@ class MemoryEventMergerTests(unittest.TestCase):
         stored = self.merger.conflict_records()
         self.assertEqual(1, len(stored))
         self.assertEqual("task-shared", stored[0]["entity_id"])
-        with sqlite3.connect(self.path) as db:
+        with closing_transaction(self.path) as db:
             columns = {row[1] for row in db.execute("PRAGMA table_info(sync_conflicts)")}
         self.assertNotIn("payload", columns)
         self.merger.merge_events([
@@ -159,7 +171,7 @@ class MemoryEventMergerTests(unittest.TestCase):
         stored = self.merger.quarantine_records()
         self.assertEqual(1, len(stored))
         self.assertNotIn("payload", stored[0])
-        with sqlite3.connect(self.path) as db:
+        with closing_transaction(self.path) as db:
             columns = {row[1] for row in db.execute("PRAGMA table_info(sync_quarantine)")}
         self.assertNotIn("envelope", columns)
         self.assertNotIn("payload", columns)
@@ -181,7 +193,7 @@ class MemoryEventMergerTests(unittest.TestCase):
 
     def test_hash_chain_failure_blocks_merge_and_quarantine_writes(self):
         self.memory.append("existing", {"value": "original"})
-        with sqlite3.connect(self.path) as db:
+        with closing_transaction(self.path) as db:
             db.execute("UPDATE events SET payload=? WHERE seq=1", ('{"value":"tampered"}',))
         event = self.event(
             "00000000-0000-4000-8000-000000000068", "install-a", 1, "completed"
