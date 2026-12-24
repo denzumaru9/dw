@@ -99,11 +99,13 @@ def main() -> int:
             (item for item in recovered_history if item["client_message_id"] == recovery_id),
             None,
         )
+        recovered_reply = TerminalMailbox(mailbox_path).existing_reply(interrupted["id"])
         recovery_ok = (
             recovery_processed == 1
             and recovered_owner is not None
             and recovered_owner["status"] == "processed"
-            and TerminalMailbox(mailbox_path).existing_reply(interrupted["id"]) is not None
+            and recovered_reply is not None
+            and recovered_reply["text"] == "persisted recovery reply"
         )
         if not recovery_ok:
             return emit("FAIL", component="terminal_reply_recovery", reason="persisted_reply_was_not_reused")
