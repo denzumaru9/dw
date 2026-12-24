@@ -826,7 +826,6 @@ def main():
     for generation_round in range(1, 6):
         generation_attempts = generation_round
         try:
-            retry_diagnosis = diagnose_validation_failure(last_error) if generation_round > 1 else {}
             attempt_prompt = (
                 prompt
                 + "\n\nGENERATION ROUND " + str(generation_round) + "/5\n"
