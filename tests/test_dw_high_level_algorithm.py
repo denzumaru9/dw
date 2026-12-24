@@ -115,6 +115,14 @@ class ConversationCodingGateTests(unittest.TestCase):
     def test_explicit_code_request_is_routed_to_generator(self):
         self.assertEqual(gemini_runner.classify_task_intent("Buat fungsi Python untuk menghitung faktorial")["intent"], "code")
 
+    def test_explain_how_to_implement_stays_conversation(self):
+        self.assertEqual(gemini_runner.classify_task_intent("Jelaskan cara mengimplementasikan algoritma ini")["intent"], "conversation")
+        self.assertEqual(gemini_runner.classify_task_intent("Explain how to implement this algorithm")["intent"], "conversation")
+
+    def test_mixed_review_then_explicit_fix_is_coding(self):
+        self.assertEqual(gemini_runner.classify_task_intent("Review kode ini lalu perbaiki bug-nya")["intent"], "code")
+        self.assertEqual(gemini_runner.classify_task_intent("[DW_TASK_ID=capability-demo] Design and implement a parser")["intent"], "code")
+
     def test_ambiguous_target_is_not_write_authorization(self):
         self.assertEqual(gemini_runner.classify_task_intent("src/sample.py")["intent"], "ambiguous")
 
