@@ -45,9 +45,9 @@ jobs:
           output="$(python scripts/dw_local_acceptance.py)"
           result=$?
           set -e
-          printf '%s\\n' "$output"
+          printf '%s\n' "$output"
           test "$result" -eq 2
-          printf '%s\\n' "$output" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["status"] == "BLOCKED"; d=r["durable_checks"]; assert d["memory"]["hash_chain_verified"] is True; assert d["task_ledger"]["retry_and_completion"] == "completed"; assert d["terminal_recovery"]["existing_reply_reused"] is True'
+          printf '%s\n' "$output" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["status"] == "BLOCKED"; d=r["durable_checks"]; assert d["memory"]["hash_chain_verified"] is True; assert d["task_ledger"]["retry_and_completion"] == "completed"; assert d["terminal_recovery"]["existing_reply_reused"] is True'
       - name: Verify six-tier model assessment harness (opt-in; no model download)
         run: python -m unittest discover -s tests -p 'test_dw_algorithm_levels.py' -v
 
