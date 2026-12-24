@@ -18,6 +18,12 @@ The analyzer is integrated into `local_coding_engine.py` JSON reports under the 
 
 This is an actual executable engineering capability, not only retrieved reference text. It is static analysis: dynamic imports, plugin registries, reflection, runtime dependency injection, and cross-language dependencies may not be visible. A cycle or layer violation is evidence for review, not an automatic proof of a design defect. An acyclic graph is not proof of a sound architecture.
 
+## PostgreSQL migration risk review
+
+DW also includes `dw_engine/sql_migration_review.py`, a conservative static reviewer for the PostgreSQL memory-service migration directory. It flags destructive DDL, unbounded UPDATE/DELETE statements, ordinary index creation that may block writes, required columns without defaults, and column type changes that may require lock/rewrite review. The findings are included in the offline engineering JSON report and have dedicated regression tests.
+
+This reviewer is deliberately advisory: regex-based static checks are not a SQL parser, do not prove a migration safe, and cannot estimate real lock duration or table rewrite cost. Migrations still require a disposable PostgreSQL integration environment, representative data, application-role checks, concurrency tests, and a verified restore.
+
 The report does not automatically rewrite architecture, enforce a project-specific layer policy unless one is supplied, connect to PostgreSQL, or execute migrations.
 
 ## Next capability gates
