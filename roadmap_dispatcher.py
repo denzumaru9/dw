@@ -12,7 +12,7 @@ BREAKDOWN_START = "WORK BREAKDOWN PER FASE"
 BREAKDOWN_END = "ATURAN DEPENDENCY DAN ANTI-DEVIASI"
 PHASE_RE = re.compile(r"^Fase\s+(\d+)\s+[—-]\s+(.+?)\s*$", re.IGNORECASE)
 BREAKDOWN_RE = re.compile(r"^FASE\s+(\d+)\s+[—-]\s+(.+?)\s*$", re.IGNORECASE)
-STRUCTURED_PHASE_RE = re.compile(r"^FASE\s+(\d+)\s+[—-]\s+(.+?)\s*$", re.IGNORECASE)
+STRUCTURED_PHASE_RE = re.compile(r"^FASE\s+(\d+)\s+[—-]\s+(.+?)\s*$", re.IGNORECASE | re.MULTILINE)
 FIELD_RE = re.compile(r"^(Tujuan|Ruang lingkup|Deliverable|Dependensi|Validasi|Acceptance|Risiko|Status(?: saat ini| awal)?):\s*(.*)$", re.IGNORECASE)
 REQUIRED_PHASE_FIELDS = ("tujuan", "ruang lingkup", "deliverable", "validasi", "acceptance")
 
