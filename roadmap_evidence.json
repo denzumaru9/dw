@@ -62,6 +62,51 @@
         "No Android device acceptance",
         "No DW Terminal Runner dispatch"
       ]
+    },
+    {
+      "phase": 0,
+      "status": "IN_PROGRESS",
+      "commit_sha": "ee3b3b9f7dc5f07958539b33a1f964c2dd6888a5",
+      "tested_at": "2026-12-24T09:42:27Z",
+      "environment": {
+        "runtime": "Python 3.11",
+        "location": "GitHub Actions hosted runner",
+        "network": "CI only; no model endpoint or external inference"
+      },
+      "commands": [
+        "python -m unittest discover -s tests -v",
+        "bash -n scripts/prepare_gguf_local_inference.sh",
+        "python -m compileall -q .",
+        "python scripts/dw_local_acceptance.py (model env empty; expected BLOCKED)"
+      ],
+      "results": {
+        "python_tests": {
+          "ran": 370,
+          "passed": 369,
+          "skipped": 1
+        },
+        "resource_warnings": {
+          "sqlite_connection": "fixed",
+          "terminal_subprocess_streams": "fixed",
+          "unclosed_text_io_warnings": 0
+        },
+        "local_acceptance_durability": {
+          "ci_step": "passed",
+          "model_inference": "BLOCKED (expected; model not configured)",
+          "memory_hash_chain_verified": true,
+          "task_retry_and_completion_persisted": true,
+          "terminal_existing_reply_reused": true,
+          "external_fallback": false
+        }
+      },
+      "limitations": [
+        "No local model artifact downloaded to Codespaces",
+        "No live model inference",
+        "No Codespaces runtime/resource/latency acceptance",
+        "No Android device acceptance",
+        "No Terminal Runner dispatch",
+        "No deployment or production operation"
+      ]
     }
   ]
 }
