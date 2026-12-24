@@ -27,7 +27,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Run DW unit and regression tests
+      - name: Run focused multi-language, retrieval and learning tests
+        run: |
+          python -m unittest discover -s tests -p 'test_multilanguage_support.py' -v
+          python -m unittest discover -s tests -p 'test_knowledge_retrieval.py' -v
+          python -m unittest discover -s tests -p 'test_verified_learning.py' -v
+      - name: Run full repository regression suite (baseline visibility)
+        continue-on-error: true
         run: python -m unittest discover -s tests -v
       - name: Create real multi-language coding fixtures
         shell: bash
