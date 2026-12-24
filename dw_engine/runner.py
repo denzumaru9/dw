@@ -156,7 +156,7 @@ def run_self_development(repository: Path, task: str, memory_path: Path | None =
         raise RuntimeError("Self-development only permits the explicitly local coding provider.")
     endpoint = os.getenv("DW_LOCAL_MODEL_URL", "").strip()
     parsed = urlparse(endpoint)
-    if parsed.scheme not in {"http", "https"} or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
+    if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"} or parsed.port is None or parsed.username or parsed.password or parsed.query or parsed.fragment:
         raise RuntimeError("Self-development requires a loopback-only DW_LOCAL_MODEL_URL.")
     if not parsed.path.endswith("/chat/completions"):
         raise RuntimeError("Self-development requires a local chat-completions endpoint.")
