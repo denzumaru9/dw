@@ -30,6 +30,18 @@ class SmallModelPromptContractTests(unittest.TestCase):
 
 
 class RetryPromptConstructionTests(unittest.TestCase):
+    def test_small_model_retry_keeps_compact_schema_over_legacy_strategy(self):
+        compact = gemini_runner.small_model_patch_contract("qwen-0.5b")
+        prompt = gemini_runner.build_retry_prompt(
+            "BASE CONTRACT" + compact, 2, "STRATEGI 2 — UNIFIED DIFF",
+            "candidate rejected",
+        )
+        self.assertIn("SMALL-MODEL REPAIR", prompt)
+        self.assertIn("FINAL SMALL-MODEL FORMAT REMINDER", prompt)
+        self.assertIn("ONLY JSON keys summary and edits", prompt)
+        self.assertIn("Do not use changes or patch/unified-diff formats", prompt)
+        self.assertNotIn("STRATEGI 2 — UNIFIED DIFF", prompt)
+
     def test_retry_prompt_uses_real_line_breaks_and_classified_guidance(self):
         prompt = gemini_runner.build_retry_prompt(
             "BASE CONTRACT", 2, "ROOT-CAUSE MINIMAL",
