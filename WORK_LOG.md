@@ -789,3 +789,12 @@
 - The high-level min-cost-flow coding test started but was cancelled after the hosted runner received a shutdown signal. Multi-language benchmark and evidence upload did not run. Therefore the 1.5B model coding capability is still **NOT VERIFIED**; do not report run #4 as a coding pass.
 - Verified model artifact: `qwen2.5-coder-1.5b-instruct-q4_k_m.gguf`, 1,117,320,768 bytes, SHA-256 `cc324af070c2ecbfd324a30884d2f951a7ff756aba85cb811a6ec436933bb046`, hosted privately at `denzumaru9/dw-qwen25-coder-15b-q4km`.
 - Next action: improve benchmark runtime/evidence retention and complete the actual algorithm and multi-language generation tests before drawing conclusions about 1.5B quality.
+
+
+## 2026-12-25 — PostgreSQL and orchestration knowledge domains
+
+- Added built-in PostgreSQL and distributed-workflow reference knowledge in `dw_engine/domain_knowledge.py`.
+- Integrated relevance-triggered retrieval into the coding-time knowledge context, including fallback availability when local SQLite knowledge is missing or unavailable.
+- Added tests for PostgreSQL retrieval, orchestration retrieval, and exclusion of unrelated tasks; documented safety and runtime-validation boundaries.
+- Updated README and technical knowledge architecture documentation.
+- Automated test execution remains pending: no GitHub Actions run was returned for the documentation commit. No test pass is claimed.
