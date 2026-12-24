@@ -171,7 +171,6 @@ class EngineeringMemory:
                 "task_id", "attempt", "changed_paths", "validation_passed", "quality_passed",
                 "feedback_sha256", "feedback_chars", "failure_fingerprint", "failed_checks",
                 "quality_rules", "repair_strategy", "repair_fingerprint",
-                "repair_fingerprint", "verified_solution",
             ):
                 if key in payload:
                     item[key] = payload[key]
