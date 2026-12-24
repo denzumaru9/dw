@@ -11,8 +11,8 @@ def _module_name(path: Path, root: Path) -> str:
     if parts[-1] == "__init__": parts.pop()
     return ".".join(parts)
 
-def _resolve_from(module: str, level: int, imported: str | None) -> str:
-    package = module.rpartition(".")[0]
+def _resolve_from(module: str, level: int, imported: str | None, is_package: bool = False) -> str:
+    package = module if is_package else module.rpartition(".")[0]
     parts = package.split(".") if package else []
     base = ".".join(parts[:max(0, len(parts) - level + 1)]) if level else ""
     return ".".join(x for x in (base, imported or "") if x)
@@ -61,7 +61,7 @@ def analyze_python_architecture(root: Path, *, layers: Mapping[str, str] | None 
             candidates = []
             if isinstance(node, ast.Import): candidates.extend(alias.name for alias in node.names)
             elif isinstance(node, ast.ImportFrom):
-                base = _resolve_from(module_name, node.level, node.module); candidates.append(base)
+                base = _resolve_from(module_name, node.level, node.module, path.name == "__init__.py"); candidates.append(base)
                 candidates.extend(base + "." + alias.name for alias in node.names if node.module)
             for candidate in candidates:
                 target = _internal_target(candidate, modules)
