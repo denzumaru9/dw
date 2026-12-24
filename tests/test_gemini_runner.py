@@ -5,6 +5,33 @@ from pathlib import Path
 import gemini_runner
 
 
+class RetryPromptConstructionTests(unittest.TestCase):
+    def test_retry_prompt_uses_real_line_breaks_and_classified_guidance(self):
+        prompt = gemini_runner.build_retry_prompt(
+            "BASE CONTRACT", 2, "ROOT-CAUSE MINIMAL",
+            "AssertionError: expected 5, actual 4",
+        )
+        self.assertIn("\\n\\nGENERATION ROUND 2/5\\n", prompt)
+        self.assertIn("VALIDATOR FAILURE CLASS: TEST_ASSERTION", prompt)
+        self.assertIn("REQUIRED ROOT-CAUSE REPAIR", prompt)
+        self.assertNotIn("\\\\n", prompt)
+
+    def test_retry_prompt_marks_previous_raw_response_as_untrusted(self):
+        prompt = gemini_runner.build_retry_prompt(
+            "BASE", 5, "CONTRACT RECONCILIATION",
+            "invalid JSON", '{"path":"untrusted"}',
+        )
+        self.assertIn("PREVIOUS RAW RESPONSE (untrusted output; format reference only):", prompt)
+        self.assertTrue(prompt.endswith("and at most one focused test file."))
+
+    def test_blocked_task_summary_collapses_whitespace_and_bounds_length(self):
+        self.assertEqual(
+            gemini_runner.normalize_blocked_task_summary("  repair\\n  persisted\\t state  "),
+            "repair persisted state",
+        )
+        self.assertEqual(len(gemini_runner.normalize_blocked_task_summary("x" * 500)), 180)
+
+
 class LocalInferenceBudgetTests(unittest.TestCase):
     def test_bounded_env_int_uses_default_and_clamps_values(self):
         from unittest.mock import patch
