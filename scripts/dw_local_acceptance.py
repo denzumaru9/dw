@@ -58,24 +58,26 @@ def main() -> int:
         if not memory_ok:
             return emit("FAIL", component="engineering_memory", reason="persisted_event_or_hash_chain_mismatch")
 
-        # Task Ledger: persist a running lease, recover it as interrupted, retry,
-        # and complete with immutable evidence after reopening the database.
+        # Task Ledger: persist a failed attempt, reopen, retry within its
+        # bounded budget, and complete with immutable evidence.
         ledger_path = state / "task-ledger.sqlite3"
         ledger = TaskLedger(ledger_path)
         ledger.register("acceptance-task", "acceptance-idempotency", max_attempts=2)
-        ledger.start("acceptance-task")
-        recovered = ledger.recover_stale_running(
-            stale_after_seconds=60,
-            now=datetime.now(timezone.utc) + timedelta(hours=1),
-        )
+        started_task = ledger.start("acceptance-task")
+        if started_task["status"] != "running":
+            return emit("FAIL", component="task_ledger", reason="task_did_not_start")
+        failed_task = ledger.fail("acceptance-task", "transient_io")
+        if failed_task["status"] != "failed":
+            return emit("FAIL", component="task_ledger", reason="first_failure_not_retryable")
         reopened_ledger = TaskLedger(ledger_path)
         recovered_task = reopened_ledger.get("acceptance-task")
-        if (len(recovered) != 1 or recovered_task is None
-                or recovered_task["status"] != "failed"
-                or recovered_task["last_error_kind"] != "worker_interrupted"):
-            return emit("FAIL", component="task_ledger", reason="stale_task_recovery_not_persisted")
+        if (recovered_task is None or recovered_task["status"] != "failed"
+                or recovered_task["last_error_kind"] != "transient_io"):
+            return emit("FAIL", component="task_ledger", reason="failed_state_not_persisted")
         reopened_ledger.retry("acceptance-task")
-        reopened_ledger.start("acceptance-task")
+        retried_task = reopened_ledger.start("acceptance-task")
+        if retried_task["status"] != "running" or retried_task["attempts"] != 2:
+            return emit("FAIL", component="task_ledger", reason="bounded_retry_not_started")
         reopened_ledger.complete(
             "acceptance-task",
             "sha256:" + hashlib.sha256(marker.encode()).hexdigest(),
@@ -113,7 +115,7 @@ def main() -> int:
         durable_results = {
             "memory": {"persisted_after_reopen": True, "hash_chain_verified": True, "events": memory_count},
             "task_ledger": {
-                "stale_recovery": recovered_task["status"],
+                "failure_recovered_after_reopen": recovered_task["status"],
                 "retry_and_completion": final_task["status"],
                 "persisted_after_reopen": True,
             },
