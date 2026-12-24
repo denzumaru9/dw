@@ -60,14 +60,48 @@ jobs:
           python -m unittest discover -s tests -p "test_knowledge_retrieval.py" -v
           python -m unittest discover -s tests -p "test_dw_algorithm_levels.py" -v
 
-      - name: Retrieve and verify existing private 3B model (read only)
-        env:
-          HF_TOKEN: \${{ secrets.HF_TOKEN }}
+      - name: Download and verify pinned public 3B model (read only)
         run: |
           set -Eeuo pipefail
           WORK="$RUNNER_TEMP/dw-qwen-3b"
           mkdir -p "$WORK"
-          python scripts/dw_hosted_gguf.py fetch "$WORK"
+          WORK="$WORK" python - <<'PY'
+          import json
+          import os
+          import shutil
+          import sys
+          from pathlib import Path
+          from huggingface_hub import hf_hub_download
+          sys.path.insert(0, "scripts")
+          from dw_hosted_gguf import get_model_config, digest
+          work = Path(os.environ["WORK"])
+          config = get_model_config("3b")
+          source = Path(hf_hub_download(
+              repo_id=config["repo"],
+              filename=config["file"],
+              revision=config["source_revision"],
+              local_dir=str(work / "upstream"),
+          ))
+          size = source.stat().st_size
+          if size != config["expected_size_bytes"] or digest(source) != config["sha256"]:
+              raise SystemExit("Pinned public 3B GGUF size/SHA-256 verification failed.")
+          target = work / "verified-model.gguf"
+          shutil.copyfile(source, target)
+          manifest = {
+              "model_variant": "3b",
+              "source_repo": config["repo"],
+              "source_revision": config["source_revision"],
+              "license": config["license"],
+              "model": {config["file"]: {"size_bytes": size, "sha256": config["sha256"]}},
+              "visibility": "public upstream source",
+              "purpose": "read-only local DW model acceptance; no upload",
+          }
+          (work / "DW_MODEL_PROVENANCE.json").write_text(
+              json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+          )
+          print(json.dumps({"status": "PINNED_MODEL_VERIFIED", "size_bytes": size,
+                            "sha256": config["sha256"], "source_revision": config["source_revision"]}))
+          PY
           test -s "$WORK/verified-model.gguf"
           echo "DW_GGUF_PATH=$WORK/verified-model.gguf" >> "$GITHUB_ENV"
           echo "DW_GGUF_WORK=$WORK" >> "$GITHUB_ENV"
@@ -90,7 +124,7 @@ jobs:
           test -n "$BIN"
           LIB_DIRS="$(find "$RUNTIME" -type d -name lib -print | paste -sd: -)"
           echo "DW_LLAMA_BIN=$BIN" >> "$GITHUB_ENV"
-          echo "LD_LIBRARY_PATH=$(dirname "$BIN")\${LIB_DIRS:+:$LIB_DIRS}" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$(dirname "$BIN")${LIB_DIRS:+:$LIB_DIRS}" >> "$GITHUB_ENV"
 
       - name: Run bounded local 3B held-out algorithm tasks
         run: |
@@ -132,16 +166,16 @@ jobs:
           echo "Qwen2.5-Coder 3B local endpoint is healthy."
           DW_UNSEEN_BENCHMARK_DIR="$STATE/report" \
             python scripts/dw_unseen_algorithm_benchmark.py
-          cp "$DW_GGUF_WORK/hosted/DW_MODEL_PROVENANCE.json" "$STATE/"
+          cp "$DW_GGUF_WORK/DW_MODEL_PROVENANCE.json" "$STATE/"
           echo "DW_QWEN_3B_HELDOUT_EVIDENCE=$STATE" >> "$GITHUB_ENV"
 
       - name: Upload report and model provenance only
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: dw-qwen-3b-heldout-algorithm-\${{ github.run_id }}
+          name: dw-qwen-3b-heldout-algorithm-${{ github.run_id }}
           path: |
-            \${{ runner.temp }}/dw-qwen-3b-pr-evidence/report/report.json
-            \${{ runner.temp }}/dw-qwen-3b-pr-evidence/DW_MODEL_PROVENANCE.json
+            ${{ runner.temp }}/dw-qwen-3b-pr-evidence/report/report.json
+            ${{ runner.temp }}/dw-qwen-3b-pr-evidence/DW_MODEL_PROVENANCE.json
           if-no-files-found: ignore
           retention-days: 7
