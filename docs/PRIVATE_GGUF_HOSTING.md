@@ -27,7 +27,7 @@ No manual model upload or Codespaces file transfer is needed. The workflow fetch
 1. Open **Actions → DW Private GGUF Hosting and Acceptance**.
 2. Select **Run workflow** on main.
 3. Choose publish-and-test.
-4. Keep the default private repository ID **denzumaru9/dw-qwen25-coder-05b-q2k**, or change it to another repository under your Hugging Face namespace.
+4. Keep the default private repository ID **denzumaru/dw-qwen25-coder-05b-q2k**, or change it to another repository under your Hugging Face namespace.
 5. Start the workflow.
 
 The workflow creates the model repository with private visibility, uploads the model and provenance, verifies that the repository is still private, downloads the stored copy again, checks its SHA-256, and then runs actual local GGUF inference and DW acceptance.
