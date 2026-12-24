@@ -5,7 +5,7 @@ import hashlib
 import os
 import re
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
 
@@ -175,6 +175,8 @@ class TaskLedger:
             if row is None:
                 raise KeyError("Unknown task.")
             if row[5] == "completed":
+                if row[9] != evidence_ref.strip():
+                    raise TaskLedgerError("Completed task evidence is immutable and cannot be replaced.")
                 return self._record(row)
             if row[5] != "running":
                 raise TaskLedgerError("Only running tasks can be completed.")
@@ -224,6 +226,52 @@ class TaskLedger:
             db.execute("UPDATE tasks SET status='cancelled',updated_at=? WHERE task_id=?",
                        (self._now(), task_id))
             return self._record(self._select(db, task_id))
+
+    def heartbeat(self, task_id: str) -> dict:
+        """Refresh the lease timestamp for a task that is still actively running."""
+        task_id = self._validate_id(task_id, "task_id")
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = self._select(db, task_id)
+            if row is None:
+                raise KeyError("Unknown task.")
+            if row[5] != "running":
+                raise TaskLedgerError("Only running tasks can refresh their lease.")
+            db.execute("UPDATE tasks SET updated_at=? WHERE task_id=? AND status='running'",
+                       (self._now(), task_id))
+            return self._record(self._select(db, task_id))
+
+    def recover_stale_running(self, *, stale_after_seconds: int = 900,
+                              now: datetime | None = None) -> list[dict]:
+        """Fail closed on abandoned leases; never silently restart interrupted work."""
+        if isinstance(stale_after_seconds, bool) or not isinstance(stale_after_seconds, int) or not 1 <= stale_after_seconds <= 86400:
+            raise ValueError("stale_after_seconds must be 1..86400.")
+        current = now or datetime.now(timezone.utc)
+        if current.tzinfo is None:
+            raise ValueError("now must be timezone-aware.")
+        cutoff = current - timedelta(seconds=stale_after_seconds)
+        recovered = []
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute("SELECT task_id,updated_at FROM tasks WHERE status='running'").fetchall()
+            for task_id, updated_at in rows:
+                try:
+                    lease_time = datetime.fromisoformat(updated_at)
+                    if lease_time.tzinfo is None:
+                        lease_time = lease_time.replace(tzinfo=timezone.utc)
+                except (TypeError, ValueError):
+                    lease_time = datetime.min.replace(tzinfo=timezone.utc)
+                if lease_time > cutoff:
+                    continue
+                row = self._select(db, task_id)
+                status = "failed" if row[6] < row[7] else "blocked"
+                db.execute(
+                    "UPDATE tasks SET status=?,last_error_kind='worker_interrupted',updated_at=? "
+                    "WHERE task_id=? AND status='running'",
+                    (status, current.isoformat(), task_id),
+                )
+                recovered.append(self._record(self._select(db, task_id)))
+        return recovered
 
     def get(self, task_id: str) -> dict | None:
         task_id = self._validate_id(task_id, "task_id")
