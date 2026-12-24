@@ -742,3 +742,12 @@
 - Final APK artifact: `dw-terminal-debug-apk`, artifact ID `17640572885`, size 15,067,627 bytes, expires 2026-12-30, SHA-256 `39f51253dce8449711fd1137ed87caaf57639d57f86b58a77f2adc12b944e316`. Download from [GitHub Actions run 51282343664](https://github.com/denzumaru9/dw/actions/runs/51282343664).
 - No interim APK was installed. The selected model binary is still absent from the app/device; no inference, memory fit, latency, cancellation-on-device, or offline acceptance is claimed.
 - Owner acceptance remains gated by the explicit `uji` command. PR #56 remains open and unmerged; no deployment, paid service, production configuration, or security privilege change was performed.
+
+## Roadmap dispatcher compatibility correction (2026-12-24)
+
+- Confirmed that `main` already contains the native ROADMAP.txt parser and schema-2 execution/evidence support; the closed PR #101 was not blindly replayed.
+- Corrected the parser's remaining field-label gap: it now recognizes `Validasi implementasi`, `Acceptance implementasi fase`, and `Status saat ini` as field boundaries. Validation and acceptance variants normalize to stable work-item labels, preventing status text from leaking into the previous acceptance item.
+- Added regression coverage for native field variants and duplicate summary/canonical phase headings.
+- Kept the independent reviewer mandatory in `dw_engine/pipeline.py` and `dw_engine/workflow.py`; no validation/review gate was relaxed.
+- No roadmap authorization, active phase, hosting workflow, model reference, secret, or deployment setting was changed.
+- Historical roadmap-empty statements above describe the earlier reset baseline; the current initialized roadmap and execution state are authoritative.
