@@ -355,7 +355,6 @@ private fun TerminalScreen() {
                     Text("›", fontSize = 30.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(24.dp))
-                LocalModelPanel(context)
             }
         }
     } else {
@@ -407,7 +406,6 @@ private fun TerminalScreen() {
                 }
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MatrixGreen)
-            LocalModelPanel(context)
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)

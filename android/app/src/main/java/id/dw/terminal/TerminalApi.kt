@@ -91,6 +91,28 @@ internal class TerminalApi(baseUrl: String, private val token: String) {
         return webSocketClient.newWebSocket(request, listener)
     }
 
+    /** Claim a bounded batch of owner messages for this installation. */
+    fun claim(limit: Int = 1): List<TerminalMessage> {
+        require(limit in 1..10) { "Claim limit must be 1..10." }
+        val payload = JSONObject().put("limit", limit)
+        val response = request("POST", "/v1/terminal/runner/claim", payload.toString())
+        val items = response.getJSONArray("messages")
+        return (0 until items.length()).map { parseMessage(items.getJSONObject(it)) }
+    }
+
+    /** Publish an idempotent reply for a message claimed by this installation. */
+    fun reply(messageId: Long, text: String): TerminalMessage {
+        require(messageId > 0) { "Message id must be positive." }
+        require(text.isNotBlank() && text.length <= 4000) {
+            "Reply must contain 1..4000 characters."
+        }
+        val payload = JSONObject()
+            .put("message_id", messageId)
+            .put("text", text)
+        val response = request("POST", "/v1/terminal/runner/reply", payload.toString())
+        return parseMessage(response.getJSONObject("message"))
+    }
+
     fun inbox(after: Long): List<TerminalMessage> {
         val messages = mutableListOf<TerminalMessage>()
         var cursor = after
