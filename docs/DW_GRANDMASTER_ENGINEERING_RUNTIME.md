@@ -26,6 +26,12 @@ This reviewer is deliberately advisory: regex-based static checks are not a SQL 
 
 The report does not automatically rewrite architecture, enforce a project-specific layer policy unless one is supplied, connect to PostgreSQL, or execute migrations.
 
+## Algorithm differential and property verification
+
+`dw_engine/algorithm_verification.py` adds a reusable, bounded verification primitive for comparing a candidate callable with an independent oracle over explicit argument cases. It reports output mismatches, candidate/oracle exceptions, input mutation, and named property failures. The case budget is capped and reports `INCOMPLETE` rather than `PASS` when cases are truncated; failure details are capped without hiding the total failure count.
+
+This helper operates on already-callable Python functions. It does not load generated source, sandbox execution, enforce CPU/memory/time limits, or prove the oracle is independent. Those guarantees must come from the isolated model-assessment runner and protected test environment. Dedicated tests run in the multi-language acceptance workflow.
+
 ## Next capability gates
 
 1. Add a PostgreSQL migration and schema review tool with safe static checks, then exercise it against a disposable real PostgreSQL instance.
