@@ -35,7 +35,7 @@ def configured_providers(env=None, review=False, exclude_provider=None):
     """Return only the explicitly selected and fully configured backend."""
     env = os.environ if env is None else env
     selected = str(env.get("DW_CODING_PROVIDER", "inferway")).strip().lower()
-    if selected != "inferway" or selected == str(exclude_provider or "").strip().lower():
+    if selected not in {"local", "inferway"} or selected == str(exclude_provider or "").strip().lower():
         return []
     if selected == "local":
         endpoint = str(env.get("DW_LOCAL_MODEL_URL", "")).strip()
