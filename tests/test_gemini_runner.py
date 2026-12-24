@@ -183,6 +183,26 @@ class StructuredPatchTests(unittest.TestCase):
         self.assertIn("return 'old'", feedback)
         self.assertIn("re-check every proposed old snippet", feedback)
 
+    def test_rejected_patch_context_selects_task_relevant_symbol_in_long_source(self):
+        path = self.root / "src" / "conversation.py"
+        source = (
+            "import json\n\n"
+            + "def unrelated():\n    return None\n\n"
+            + ("# filler line\n" * 500)
+            + "def recover_pending_reply(persisted_state):\n"
+            + "    normalized = normalize_persisted_state(persisted_state)\n"
+            + "    return normalized\n"
+        )
+        path.write_text(source, encoding="utf-8")
+        candidate = {"edits": [{"path": "src/conversation.py", "old": "stale", "new": "fresh"}]}
+        feedback = gemini_runner.rejection_with_source_context(
+            "old snippet did not match", candidate, root=self.root,
+            task="Fix recover pending reply persisted state normalization",
+        )
+        self.assertIn("def recover_pending_reply", feedback)
+        self.assertIn("normalize_persisted_state", feedback)
+        self.assertNotIn("Middle of current source omitted", feedback)
+
     def test_rejects_non_unique_old_snippet(self):
         self.source.write_text("same\nsame\n", encoding="utf-8")
         result = gemini_runner.apply_edit_operations(
