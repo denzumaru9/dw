@@ -63,3 +63,15 @@ The bounded built-in retrieval pack now also includes system architecture guidan
 The PostgreSQL reference has been expanded to cover planner cardinality and join strategies, composite/covering indexes, JSONB and partitioning trade-offs, MVCC/vacuum/WAL, lock ordering, UPSERT semantics, online index/migration risks, and reproducible performance measurement.
 
 These references remain bounded and are not database introspection, query execution, architecture enforcement, or proof of model competence. The Level 7 Grandmaster Engineering gate is defined in [DW Algorithm and Coding Mastery Curriculum](DW_ALGORITHM_MASTERY_CURRICULUM.md). It requires unseen model-generated tasks, protected tests, a disposable PostgreSQL integration environment, architecture/failure tests, and reproducible evidence.
+
+## Conversational and coding retrieval wiring
+
+The local knowledge store is shared by DW Terminal and the coding-generation retriever:
+- Default database: `~/.dw/knowledge.sqlite3`.
+- Optional explicit override: `DW_KNOWLEDGE_DB`; both `Runtime` and `retrieve_technical_knowledge()` honor the same path.
+- DW Terminal builds each ordinary conversation context from the matching built-in domain reference plus up to two owner-consented local knowledge items. The combined context is bounded and labeled as untrusted reference material.
+- The coding-generation path retrieves the same built-in domain pack and matching local SQLite notes before it asks the configured local model to generate code.
+- A missing, inaccessible, or malformed local knowledge database does not trigger a hosted fallback. Curated built-in references remain available when the local database is unavailable.
+- Search is bounded lexical relevance, not semantic/vector retrieval. Knowledge is not automatically synchronized as full documents to Cloudflare; the hosted path currently synchronizes only the separately allowlisted verified-repair metadata.
+
+The Terminal integration is covered by `tests/test_terminal.py`; shared path selection is covered by `tests/test_knowledge.py`; bounded domain selection is covered by `tests/test_knowledge_retrieval.py`. The runtime path and local database still need to be present and writable on the actual device for owner-saved knowledge to be available there.
