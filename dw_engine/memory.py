@@ -129,6 +129,66 @@ class EngineeringMemory:
             raise ValueError("Limit must be 1..1000.")
         return list(reversed(self.events_before(limit=limit)))
 
+    def search_verified_repair_patterns(self, query: str, *, limit: int = 5, max_chars: int = 1800) -> str:
+        """Rank downloaded Cloudflare repair metadata against the current coding task."""
+        if not isinstance(query, str) or not query.strip():
+            return ""
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 10:
+            raise ValueError("Repair retrieval limit must be between 1 and 10.")
+        if isinstance(max_chars, bool) or not isinstance(max_chars, int) or not 300 <= max_chars <= 6000:
+            raise ValueError("Repair retrieval character bound is invalid.")
+        from .memory_sync_contracts import validate_event_envelope
+        tokens = set(re.findall(r"[\\w-]{3,}", query.lower()))
+        language_aliases = {
+            "c++": "cpp", "cpp": "cpp", "javascript": "javascript", "js": "javascript",
+            "typescript": "typescript", "ts": "typescript", "python": "python", "py": "python",
+            "html": "html", "css": "css", "java": "java", "kotlin": "kotlin",
+            "go": "go", "golang": "go", "rust": "rust",
+        }
+        languages = {value for alias, value in language_aliases.items() if alias in query.lower()}
+        try:
+            with self._connect() as db:
+                table = db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='sync_inbox'"
+                ).fetchone()
+                rows = db.execute(
+                    "SELECT envelope FROM sync_inbox ORDER BY server_sequence DESC LIMIT 500"
+                ).fetchall() if table else []
+        except sqlite3.Error:
+            return ""
+        ranked = []
+        for (encoded,) in rows:
+            try:
+                envelope = json.loads(encoded)
+                validate_event_envelope(envelope)
+            except (ValueError, TypeError, KeyError):
+                continue
+            if envelope.get("event_type") != "verified_repair_pattern":
+                continue
+            payload = envelope.get("payload", {})
+            if payload.get("resolution_class") != "bounded_repair_passed":
+                continue
+            language = payload.get("language", "unknown")
+            failure_class = payload.get("failure_class", "unknown")
+            score = (5 if language in languages else 0)
+            score += sum(1 for token in tokens if token in {language, failure_class})
+            if failure_class in tokens:
+                score += 2
+            ranked.append((score, envelope["local_sequence"], {
+                "language": language,
+                "failure_class": failure_class,
+                "resolution_class": payload.get("resolution_class"),
+                "failure_fingerprint": payload.get("failure_fingerprint"),
+                "repair_fingerprint": payload.get("repair_fingerprint"),
+                "verified_checks": payload.get("verified_checks"),
+            }))
+        ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        lines = []
+        for score, _, pattern in ranked[:limit]:
+            pattern["relevance"] = score
+            lines.append(json.dumps(pattern, sort_keys=True, ensure_ascii=False))
+        return "\\n".join(lines)[-max_chars:]
+
     def learning_context(self, *, limit: int = 12, max_chars: int = 3000) -> str:
         """Expose compact, verified recent repair outcomes across the complete journal."""
         if not 1 <= limit <= 50 or not 500 <= max_chars <= 12000:
