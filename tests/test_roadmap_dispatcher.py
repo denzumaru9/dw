@@ -148,6 +148,28 @@ class RoadmapDispatcherTests(unittest.TestCase):
             phase_evidence["commit_sha"],
         )
 
+    def test_real_repository_dispatches_authorized_phase_zero_from_native_schema_two_roadmap(self):
+        root = Path(__file__).resolve().parents[1]
+        roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
+        execution = json.loads((root / "roadmap_execution.json").read_text(encoding="utf-8"))
+        evidence = json.loads((root / "roadmap_evidence.json").read_text(encoding="utf-8"))
+        result = select_next_task(roadmap, execution, {"records": []}, evidence, root)
+        self.assertEqual("task_assigned", result["status"])
+        self.assertEqual(0, result["phase"])
+        self.assertEqual("phase-00-task-01", result["task_id"])
+        self.assertIn("Acceptance:", result["task"])
+        self.assertIn("request-response", result["task"].lower())
+
+    def test_native_roadmap_parser_reads_all_ten_official_phases(self):
+        root = Path(__file__).resolve().parents[1]
+        roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
+        phases = parse_official_phases(roadmap)
+        items = parse_phase_work_items(roadmap)
+        self.assertEqual(list(range(10)), sorted(phases))
+        self.assertEqual("BASELINE, INTEGRASI, DAN KOMUNIKASI TERBUKTI", phases[0])
+        self.assertEqual(1, len(items[0]))
+        self.assertIn("idempotensi", items[0][0].lower())
+
     def test_real_repository_phase_zero_status_is_not_marked_complete(self):
         root = Path(__file__).resolve().parents[1]
         roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
