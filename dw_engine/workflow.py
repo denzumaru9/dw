@@ -233,15 +233,21 @@ def main(argv=None):
     parser.add_argument("--task",default="")
     parser.add_argument("--github-output",default="")
     parser.add_argument("--feedback-file",type=Path,default=Path("validation.log"))
+    parser.add_argument("--self-development",action="store_true",help="Owner opt-in: run a bounded DW self-development task in a disposable worktree.")
     args=parser.parse_args(argv)
     if args.command=="preflight": result=preflight(args.root,args.memory)
     elif args.command=="dispatch": result=dispatch(args.root,args.memory,args.github_output)
     elif args.command=="generate": result=generate(args.root,args.memory,task=args.task or None)
     elif args.command=="repair": result=repair(args.root,args.memory,args.feedback_file)
     elif args.command=="run":
-        from .runner import run_external
+        from .runner import run_external,run_self_development
         if not args.task.strip(): parser.error("run requires --task")
-        result=run_external(args.root,args.task,args.memory)
+        if args.self_development:
+            result=run_self_development(args.root,args.task,args.memory)
+        else:
+            result=run_external(args.root,args.task,args.memory)
+    elif args.self_development:
+        parser.error("--self-development is only valid with the run command")
     else: result=review(args.root,args.memory,task=args.task)
     print(json.dumps(result,sort_keys=True,ensure_ascii=False))
     return 0
