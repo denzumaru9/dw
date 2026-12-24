@@ -23,7 +23,7 @@ def retrieve_technical_knowledge(task: str, *, db_path: Path | None = None,
         raise ValueError("limit must be between 1 and 10")
     if isinstance(max_chars, bool) or not isinstance(max_chars, int) or not 500 <= max_chars <= 12000:
         raise ValueError("max_chars must be between 500 and 12000")
-    path = Path(db_path or os.getenv("DW_KNOWLEDGE_DB", ".dw/dw_knowledge.sqlite3")).expanduser()
+    path = Path(db_path or os.getenv("DW_KNOWLEDGE_DB", ".dw/knowledge.sqlite3")).expanduser()
     if path.is_symlink() or not path.is_file():
         return ""
     try:
