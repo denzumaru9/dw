@@ -1,6 +1,9 @@
 """Knowledge-store regression tests; authored but not run before final validation."""
 import tempfile
 import unittest
+from unittest.mock import patch
+
+from dw_engine.runtime import Runtime, RuntimeConfig
 from pathlib import Path
 
 from dw_engine.conversation import ConversationConfig, ConversationEngine
@@ -17,6 +20,19 @@ class JournalStub:
             raise OSError("journal unavailable")
         self.events.append((kind, payload))
         return len(self.events)
+
+
+class RuntimeKnowledgePathTests(unittest.TestCase):
+    def test_runtime_uses_shared_knowledge_database_override(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            repository = root / "repo"
+            repository.mkdir()
+            memory_path = root / "engineering-memory.sqlite3"
+            shared_path = root / "shared" / "knowledge.sqlite3"
+            with patch.dict("os.environ", {"DW_KNOWLEDGE_DB": str(shared_path)}):
+                runtime = Runtime(RuntimeConfig(repository, memory_path))
+                self.assertEqual(runtime.knowledge.path, shared_path)
 
 
 class KnowledgeStoreTests(unittest.TestCase):
