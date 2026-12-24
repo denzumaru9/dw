@@ -136,6 +136,8 @@ class AlgorithmAssessmentKnowledgeTests(unittest.TestCase):
         source = (ROOT / "gemini_runner.py").read_text(encoding="utf-8")
         self.assertIn("retrieve_technical_knowledge(task", source)
         self.assertIn("TASK-RELEVANT TECHNICAL KNOWLEDGE", source)
+        capability_block = source.rsplit("if capability_mode and capability_target in tracked:", 1)[1]
+        self.assertIn("technical_knowledge_context", capability_block)
 
 
 @unittest.skipUnless(
