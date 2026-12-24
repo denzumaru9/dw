@@ -105,3 +105,16 @@ Level 7 is an evidence threshold above advanced problem solving. It requires the
 ### Non-claims
 
 The presence of reference material, architecture templates, SQL examples, or deterministic fixtures does not establish model-level grandmaster ability. Level 7 is awarded only after repeated independent unseen tasks pass across algorithm, PostgreSQL, architecture, and production-engineering dimensions. A single successful task is insufficient.
+
+### DW knowledge-backed local-model acceptance
+
+The model assessment must test the knowledge path, not merely the model endpoint:
+- Every six-tier algorithm task requests DW's algorithm-design, data-structure, correctness, and complexity references.
+- `gemini_runner.py` injects the retrieved reference context into both normal coding prompts and the isolated capability-assessment prompt. The context is labeled untrusted reference material; it cannot override task contracts or governance.
+- Multi-language coding tasks receive bounded software-engineering/testing references through `retrieve_technical_knowledge()`.
+- The held-out local benchmark creates disposable workspaces with a single editable source file and protected acceptance tests hidden from the model context. It uses run-specific random seeds to vary test instances for sliding-window, coin-change DP, and topological-order tasks. The model receives no test data or oracle implementation.
+- Each model-generation attempt and each test subprocess has a timeout; one repair attempt is permitted. The report records model, task, seed, retrieved knowledge domains, attempts, time, and outcome. External fallback is disabled.
+
+The held-out harness runs generated code in an ephemeral temporary workspace with bounded subprocess timeouts. It is **not an OS security sandbox**. The benchmark measures these task instances, not proof that a model has never encountered the underlying problem family in pretraining. The report must preserve that distinction.
+
+A real model result is required for mastery claims. A healthy local endpoint, successful download, static harness test, or deterministic fixture alone is not a model acceptance pass.
