@@ -26,7 +26,7 @@ from dw_engine.conversation import ConversationEngine
 from dw_engine.memory import EngineeringMemory
 from dw_engine.task_ledger import TaskLedger
 from dw_engine.terminal import TerminalMailbox, TerminalResponder
-from llm_provider import ProviderError, generate_text, local_runtime_status
+from llm_provider import generate_text, local_runtime_status
 
 
 def emit(status: str, **details) -> int:
@@ -91,6 +91,7 @@ def main() -> int:
         observed: dict[str, str] = {"calls": 0}
 
         def real_local_inference(prompt: str, **kwargs):
+            observed["calls"] += 1
             answer, backend, model = generate_text(prompt, **kwargs)
             observed["backend"] = backend
             observed["model"] = model
