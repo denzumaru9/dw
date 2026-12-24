@@ -95,6 +95,17 @@ class StructuredPatchTests(unittest.TestCase):
         )
         self.assertIsNone(block)
 
+    def test_inferred_primary_targets_are_prioritized_over_docs_and_roadmap(self):
+        ranked = [
+            ((0, 0, "roadmap_execution.json"), "roadmap_execution.json", "{}"),
+            ((1, 0, "docs/guide.md"), "docs/guide.md", "guide"),
+            ((2, -10, "dw_engine/conversation.py"), "dw_engine/conversation.py", "source"),
+        ]
+        prioritized = gemini_runner.prioritize_hinted_context(
+            ranked, ["dw_engine/conversation.py"],
+        )
+        self.assertEqual(prioritized[0][1], "dw_engine/conversation.py")
+
     def test_explicit_dw_engine_path_is_prioritized_in_controlled_task_context(self):
         from unittest.mock import patch
 
