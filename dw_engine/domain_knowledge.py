@@ -1,4 +1,4 @@
-"""Curated, versioned PostgreSQL and orchestration reference knowledge for DW.
+"""Curated, versioned algorithmic and engineering reference knowledge for DW.
 
 These notes are bounded engineering references, not executable instructions.
 They are deliberately conservative: runtime/database changes require explicit
@@ -232,9 +232,12 @@ def expand_knowledge_query(task: str) -> str:
         neighbor for concept in matched
         for neighbor in _CONCEPT_RELATIONS.get(concept, ())
     }
-    expanded = matched | related
+    # Preserve aliases for concepts stated by the task before adding related
+    # concepts, so a bounded downstream token budget does not discard the
+    # most discriminative synonyms.
+    ordered_concepts = sorted(matched) + sorted(related - matched)
     terms = []
-    for concept in sorted(expanded):
+    for concept in ordered_concepts:
         terms.extend(_CONCEPT_GROUPS[concept])
     unique_terms = list(dict.fromkeys(terms))
     return normalized + (" " + " ".join(unique_terms) if unique_terms else "")
