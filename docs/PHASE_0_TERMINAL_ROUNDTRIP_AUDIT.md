@@ -1,10 +1,10 @@
 # Phase 0 — Terminal Round-trip Audit
 
-**Status:** Source-level correction and regression coverage are implemented on PR #39. CI must be rerun for the latest code changes. Owner-device acceptance and operational reconnect evidence remain pending; Phase 0 is **IN PROGRESS**.
+**Status:** Phase 0 remains **IN PROGRESS**. Source-level contract fixes and regression coverage are being maintained on \`main\`; live runtime/request-response evidence is still NOT RUN. The hosted Terminal Runner remains intentionally disabled and must not be dispatched or enabled without separate owner approval.
 
 ## Intended message path
 
-```mermaid
+\`\`\`mermaid
 sequenceDiagram
     participant A as Android DW Terminal
     participant G as DW Gateway Worker
@@ -18,66 +18,56 @@ sequenceDiagram
     G-->>A: 202 Accepted + message ID
     G->>H: Cursor-only notification
     H-->>A: WebSocket cursor hint
-    H->>R: Best-effort workflow_dispatch
+    H->>R: Best-effort notification (runner currently disabled)
     R->>G: POST /v1/terminal/runner/claim (signed)
     G->>D: Atomically claim pending message
     G-->>R: Claimed message
-    R->>G: GET /v1/terminal/history?after=N&limit=50 (paged)
-    G-->>R: Bounded history pages
-    R->>C: Rehydrate isolated runtime mailbox
+    R->>G: GET /v1/terminal/history?before=...&limit=50
+    G-->>R: Latest bounded history pages, newest page first
+    R->>C: Rehydrate latest 500 rows in chronological order
     C-->>R: Reply
     R->>G: POST /v1/terminal/runner/reply (signed)
     G->>D: Persist reply and mark source processed
     G->>H: Cursor-only reply notification
     H-->>A: WebSocket cursor hint
-    A->>G: GET /v1/terminal/history?after=N&limit=50 (paged)
-    G-->>A: Authenticated reply
-```
+    A->>G: GET /v1/terminal/history?after=N&limit=50
+    G-->>A: Authenticated history after the local cursor
+\`\`\`
 
 ## API contract
 
 | Endpoint | Method | Contract |
 |---|---|---|
-| `/v1/terminal/messages` | POST | Authenticated owner message; stable client message ID; returns 202 |
-| `/v1/terminal/runner/claim` | POST | Authenticated runner claim; batch limit 1–10 |
-| `/v1/terminal/history?after=N&limit=L` | GET | Authenticated history; integer cursor >= 0; page limit 1–50 |
-| `/v1/terminal/runner/reply` | POST | Authenticated runner reply for a claimed source message |
-| `/v1/terminal/stream` | GET | Authenticated server-push WebSocket; cursor hints only |
+| \`/v1/terminal/messages\` | POST | Authenticated owner message; stable client message ID; returns 202 |
+| \`/v1/terminal/runner/claim\` | POST | Authenticated runner claim; batch limit 1–10 |
+| \`/v1/terminal/history?after=N&limit=L\` | GET | Authenticated ascending history after cursor; limit 1–50 |
+| \`/v1/terminal/history?before=N&limit=L\` | GET | Authenticated descending-page lookup before cursor; rows are returned ascending within each page; limit 1–50 |
+| \`/v1/terminal/runner/reply\` | POST | Authenticated runner reply for a claimed source message |
+| \`/v1/terminal/stream\` | GET | Authenticated server-push WebSocket; cursor hints only |
 
-## Root cause
+Exactly one of \`after\` or \`before\` is required. The \`before\` mode supports bounded retrieval of the newest history without scanning the entire mailbox. The runner requests up to ten 50-row pages, then replays the selected rows oldest-to-newest into its isolated local mailbox. Existing \`after\` pagination remains compatible for Android history polling.
 
-The hosted runner claimed messages, then requested history using `limit=100`, while the Worker rejects limits above 50. Rehydration happens before the message-processing loop, so HTTP 400 `invalid_query` prevents reply generation and persistence. This is a deterministic source-level failure path, not proof that it was the only cause of every observed no-reply incident.
+## Corrected failure modes
 
-## PR #39 correction
+1. The hosted runner previously requested history with \`limit=100\`, while the Worker accepts at most 50. That mismatch prevented rehydration before the message-processing loop. The runner now uses the gateway-supported page size of 50.
+2. The runner previously started at \`after=0\` and stopped after 500 rows. That selected the oldest messages, not the newest, once the mailbox exceeded 500 rows. The current implementation uses reverse cursor pagination (\`before\`) and restores chronological order before replaying the latest bounded window.
+3. Both cursor modes validate page ordering and cursor advancement. The runner fails closed on malformed rows, duplicate/out-of-order IDs, or a non-advancing cursor; it does not send a reply after a malformed history response.
+4. The responder's hosted runtime uses an isolated ephemeral directory and does not point at the checked-out DW engine repository.
 
-Current branch: `phase-0/terminal-history-pagination-contract`. The exact current head and CI evidence are tracked in the PR.
+## Validation boundary
 
-- Runner requests pages of 50 and rehydrates up to 500 history rows using the returned cursor.
-- Android history retrieval pages through up to 500 rows, bounded to ten pages.
-- Conversation context reads a bounded 500-row local window and selects the newest configured turns rather than the first page.
-- Runner regression covers two pages (50 + 1) and the reply sequence.
-- Conversation regression covers a 120-message history and verifies the latest turns are selected.
-- Worker tests cover the 50-row limit and D1-backed send → claim → reply → history, idempotency/conflicting content, expired-claim recovery, and cursor pagination.
-- Runner diagnostics expose allowlisted metadata only; raw provider response bodies, message bodies, credentials, and exception text are not logged.
-- Hosted responder uses an isolated ephemeral runtime directory, not the checked-out DW repository.
+Automated regression coverage includes:
+- Worker route validation for valid reverse cursors and rejection of ambiguous/invalid cursors.
+- Runner pagination across multiple reverse pages, chronological replay of the newest rows, and rejection of non-advancing cursors.
+- Existing contract tests for the 50-row page limit, reply idempotency, cursor pagination, and bounded local conversation context.
 
-## CI evidence for exact head
-
-- Android debug build: [run 51249343951](https://github.com/denzumaru9/dw/actions/runs/51249343951) — success.
-- Memory Worker: [run 51249343964](https://github.com/denzumaru9/dw/actions/runs/51249343964) — success.
-- Memory Service: [run 51249343989](https://github.com/denzumaru9/dw/actions/runs/51249343989) — success.
-- Standalone Autonomous Engineering: [run 51249344025](https://github.com/denzumaru9/dw/actions/runs/51249344025) — validation success; autonomous job skipped by workflow design.
+These tests are CI evidence only. They do not prove that the deployed Worker, D1 mailbox, GitHub runner, local model, or Android client completed a live request-response cycle.
 
 ## Acceptance still required
 
-1. Owner-device acceptance: send one permitted test message and observe the actual reply in Android history with matching source/reply correlation.
-2. Operational evidence for reconnect/history fallback, duplicate retry behavior, and actionable diagnostics beyond automated tests.
-3. Record observations against the exact tested commit.
+1. A permitted non-device runtime/request-response proof in the owner-controlled environment, with actual local inference identity and correlated source/reply IDs. The hosted runner must remain disabled unless the owner separately authorizes it.
+2. Operational evidence for reconnect/history fallback, duplicate retry behavior, and actionable diagnostics using a safe, approved environment.
+3. Final Android/device round-trip acceptance, deferred to the single consolidated final integration campaign.
+4. Record observations against the exact tested commit and keep NOT RUN / BLOCKED / IN PROGRESS distinct from PASS.
 
-No auth/authz, secrets, D1 schema, production configuration, deployment, paid service, or ENCEP changes are included. CI success alone does not establish end-to-end operational readiness. Do not merge until Operationally Ready is independently demonstrated and every readiness gate is fulfilled.
-
-## Updated execution boundary — 2026-12-23
-
-The current owner-directed order is GitHub/Codespaces runtime proof first and Android/device acceptance last. The device acceptance items listed above remain pending and are deferred to the single consolidated final integration campaign; they are not a reason to ask for interim APK installation or GGUF import now. Phase 0 work before that campaign must use approved non-device evidence and must not dispatch/enable the scheduled Terminal Runner without separate approval. CI evidence remains CI evidence only; it does not prove a live runner, live model inference, or Android round-trip.
-
-Runner status caution: read-only GitHub metadata on 2026-12-23 returned workflow `state=active`, while the YAML retains a five-minute schedule. The owner has instructed that the runner be disabled. Treat the mismatch as unresolved; do not claim it is disabled at the GitHub workflow level and do not trigger it.
+No production deployment, Worker/D1 configuration change, secret access or rotation, runner activation, paid service, or ENCEP change is included. Independent review is not a mandatory Phase 0 merge gate; required CI, scope, security, and acceptance evidence remain mandatory for the specific PR.
