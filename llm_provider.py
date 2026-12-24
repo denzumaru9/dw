@@ -177,7 +177,11 @@ def local_runtime_status(env=None):
             "model_configured": bool(str(env.get("DW_LOCAL_MODEL", "")).strip()),
             "endpoint_disclosed": False,
             "external_fallback": False,
-            "detail": "Local inference endpoint is not configured.",
+            "detail": (
+                "Local inference endpoint is not configured."
+                if not str(env.get("DW_LOCAL_MODEL_URL", "")).strip()
+                else "An explicit local coder model is not configured."
+            ),
         }
     try:
         _local_endpoint(env)
