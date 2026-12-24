@@ -8,6 +8,7 @@ highly sensitive personal data until an encrypted storage adapter is approved.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -59,21 +60,26 @@ class KnowledgeStore:
             db.execute("CREATE INDEX IF NOT EXISTS idx_knowledge_expiry ON knowledge_items(expires_at)")
             db.execute("CREATE INDEX IF NOT EXISTS idx_knowledge_category ON knowledge_items(category)")
 
+    @contextmanager
     def _connect(self):
+        """Yield one transaction-scoped connection and always close it."""
         db = sqlite3.connect(self.path, timeout=20)
-        db.execute("PRAGMA journal_mode=WAL")
-        db.execute("PRAGMA synchronous=FULL")
-        db.execute("PRAGMA secure_delete=ON")
         try:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("PRAGMA synchronous=FULL")
+            db.execute("PRAGMA secure_delete=ON")
             os.chmod(self.path, 0o600)
             for suffix in ("-wal", "-shm"):
                 sidecar = Path(str(self.path) + suffix)
                 if sidecar.exists() and not sidecar.is_symlink():
                     os.chmod(sidecar, 0o600)
-        except OSError:
-            db.close()
+            yield db
+            db.commit()
+        except BaseException:
+            db.rollback()
             raise
-        return db
+        finally:
+            db.close()
 
     @staticmethod
     def _validate_text(value: str, label: str, maximum: int) -> str:
