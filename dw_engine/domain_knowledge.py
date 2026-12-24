@@ -24,7 +24,15 @@ _DOMAIN_KNOWLEDGE = {
 - Use EXPLAIN (ANALYZE, BUFFERS) only when execution is safe: ANALYZE executes the statement. Inspect row-estimate errors, scans, joins, sort/hash spills, buffers, and actual-vs-estimated rows.
 - Use connection pooling with bounded pool sizes and timeouts; account for per-process pools and PostgreSQL max_connections. Never log credentials or sensitive bind values.
 - Apply least-privilege roles. Separate migration owner from runtime role; use Row-Level Security only with tested policies and correct session identity. Test policy behavior as the actual application role.
-- Validate with migrations on a disposable test database, integration tests, constraint tests, concurrency tests, and restore drills. SQL parsing or linting alone is not proof of runtime correctness.""",
+- Validate with migrations on a disposable test database, integration tests, constraint tests, concurrency tests, and restore drills. SQL parsing or linting alone is not proof of runtime correctness.
+- Diagnose plans with estimated-versus-actual cardinality, statistics freshness, selectivity, join order, nested-loop/hash/merge trade-offs, sort and hash spills, and buffer reads. Avoid forcing planner settings before understanding the cause.
+- Design composite indexes around leftmost-prefix and predicate/order requirements; evaluate covering indexes and INCLUDE columns against write amplification, visibility-map behavior, and storage. Do not index every column.
+- Treat JSONB, arrays, full-text search, partitioning, and materialized views as workload-specific tools. Partition only when pruning/maintenance benefits justify operational complexity; partition keys and unique constraints have PostgreSQL-specific implications.
+- Understand MVCC, vacuum/autovacuum, dead tuples, visibility maps, bloat, HOT updates, WAL, checkpoints, replication lag, and connection saturation. Monitor rather than guessing from table size alone.
+- Use advisory locks only with a documented lock key and lifecycle. Establish a global lock order where multiple rows/resources are locked; keep transactions short and avoid network calls while holding locks.
+- Use UPSERT with an explicit conflict target and concurrency semantics. Sequence/identity values are not gapless business counters. Use RETURNING when the write result is needed.
+- For online changes, evaluate CREATE INDEX CONCURRENTLY, lock levels, statement/lock timeouts, long-running transactions, replica impact, and rollback/forward-fix strategy. Concurrent index creation has caveats and cannot run inside a transaction block.
+- For performance claims, capture representative data distribution, PostgreSQL version, schema/index definitions, configuration, query parameters, warm/cold cache context, and repeated measurements. Never infer production performance from a tiny fixture.""",
     },
     "orchestration": {
         "triggers": (
@@ -43,6 +51,31 @@ _DOMAIN_KNOWLEDGE = {
 - For multi-service business processes, use a saga with explicit compensating actions; compensation is not a database rollback and may itself fail.
 - Instrument correlation/trace IDs, queue age, throughput, retries, dead letters, task duration, and failure classes. Do not put secrets or personal data in message payloads or logs.
 - Test crash/restart at each state transition, duplicate delivery, out-of-order events, timeout, partial failure, poison messages, and recovery. Local unit tests do not prove distributed behavior.""",
+    },
+    "system_architecture": {
+        "triggers": (
+            "system architecture", "software architecture", "arsitektur sistem",
+            "arsitektur perangkat lunak", "architecture decision", "architecture design",
+            "distributed systems", "distributed system", "event-driven architecture",
+            "event driven architecture", "modular monolith", "microservices architecture",
+            "hexagonal architecture", "ports and adapters", "clean architecture",
+            "cqrs", "event sourcing", "service boundary", "bounded context",
+            "scalability", "high availability", "fault tolerance", "disaster recovery",
+            "consistency model", "CAP theorem", "backpressure", "load shedding",
+        ),
+        "content": """System architecture and design reference (versioned baseline):
+- Start with quality attributes and measurable service-level objectives: latency percentiles, throughput, availability, durability, recovery time/objective, security, privacy, cost, and operational capacity. Record assumptions and constraints before selecting a topology.
+- Decompose by business capability and ownership of data. Prefer a modular monolith until independent deployment, scaling, team ownership, or fault isolation justify service boundaries. Microservices add network, consistency, deployment, and observability costs.
+- Define boundaries with explicit contracts, versioning, validation, timeouts, error taxonomy, authentication, authorization, and idempotency. Keep domain rules independent from transport and persistence adapters.
+- Use synchronous request/response for immediate decisions and asynchronous messaging for decoupled work; define delivery guarantees, ordering keys, schema evolution, replay, deduplication, and poison-message handling.
+- Model consistency explicitly. Distinguish strong consistency, eventual consistency, read-your-writes, and monotonic reads. Use sagas/outbox/inbox for cross-boundary workflows; never pretend a distributed transaction is a local ACID transaction.
+- Apply caching only with a freshness/invalidation policy, bounded memory, stampede protection, and a source-of-truth rule. Treat cache loss as a normal failure mode.
+- Design for partial failure: deadlines, cancellation, bounded retries with jitter, circuit breakers, bulkheads, backpressure, load shedding, graceful degradation, and idempotent recovery. Avoid retry amplification.
+- Plan stateful scaling, connection budgets, queue capacity, hot keys, tenant isolation, and noisy-neighbor controls. Capacity models must include per-process pools and downstream limits.
+- Security architecture includes least privilege, trust boundaries, secret rotation, secure defaults, auditability, data classification, threat modeling, and defense in depth. Never place credentials or sensitive payloads in logs/traces.
+- Observability requires correlated structured logs, metrics, traces, SLO/error-budget alerts, and actionable runbooks. Monitor saturation and queue age, not only CPU and request counts.
+- Validate architecture with ADRs, dependency diagrams, contract tests, failure injection, load tests, restore drills, and threat-model review. A diagram or design narrative is not operational evidence.
+- Prefer reversible decisions and incremental migration. Use expand/contract compatibility, dual-read/write only with reconciliation, and explicit deprecation windows; avoid big-bang rewrites without a justified migration plan.""",
     },
     "algorithm_design": {
         "triggers": (
