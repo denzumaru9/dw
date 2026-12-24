@@ -101,6 +101,16 @@ class KnowledgeRetrievalTests(unittest.TestCase):
         self.assertIn("differential tests", result)
 
 
+    def test_small_budget_returns_a_useful_domain_reference_prefix(self):
+        result = retrieve_technical_knowledge(
+            "Explain algorithm design",
+            db_path=Path("/missing/knowledge.sqlite3"),
+            max_chars=1800,
+        )
+        self.assertTrue(result)
+        self.assertLessEqual(len(result), 1800)
+        self.assertIn("Algorithm design reference", result)
+
     def test_multi_domain_reference_respects_character_budget(self):
         result = retrieve_technical_knowledge(
             "Design a graph algorithm using a trie, prove its loop invariant, and add fuzzing",
