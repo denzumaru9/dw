@@ -8,8 +8,9 @@ SQLite databases. It is designed for Phase 0/1 integration evidence.
 
 - The inference adapter accepts only an explicit HTTP loopback endpoint.
 - No hosted provider, API key, cloud fallback, or paid service is used.
-- This procedure does not install a model, download weights, start a model
-  server, or enable DW Terminal Runner.
+- The acceptance harness itself does not install a model or download weights.
+  The separate, owner-invoked bootstrap script below can install the official
+  Ollama runtime and one fixed local model; it never enables DW Terminal Runner.
 - Run it on the same machine/container where the local model server listens.
   `127.0.0.1` is local to that process environment; a GitHub-hosted runner
   cannot reach a Codespaces or Android loopback service.
@@ -59,6 +60,32 @@ loopback restriction as a shortcut. A future Android-to-DW inference bridge
 would require its own explicit, authenticated pull protocol and dedicated
 contract/recovery tests; it is not implemented by the current mailbox.
 
+## One-time Codespaces model preparation
+
+For the Phase 0 smoke test, the selected starter model is
+`qwen2.5-coder:1.5b-instruct-q5_0` (about 1.1 GB, Apache-2.0). It is a small
+coding-focused model chosen to limit the initial download and memory footprint;
+it is a transport smoke-test model, not a claim of production coding quality.
+
+From the repository root in a Linux x86_64 Codespace, run:
+
+```bash
+bash scripts/prepare_local_inference.sh
+```
+
+The script checks for at least 4 GiB free disk and 3 GiB available RAM before
+installing/downloading anything. If Ollama is absent, it uses the official
+Ollama Linux installer. It starts Ollama bound to `127.0.0.1`, downloads only
+the fixed model above, sets the DW loopback environment variables, and runs
+the existing acceptance harness once. The model server log is written to
+`~/ollama-dw-local.log`. The model and Ollama runtime remain in the Codespaces
+environment after the test so a restart is not needed for the same session.
+No cloud model, hosted inference, API key, or fallback is configured.
+
+If the resource check fails, the script stops before installing or pulling the
+model. If installation or model download fails, it stops without switching to
+another provider. The bootstrap currently supports Linux x86_64 Codespaces.
+
 ## Configure an existing local model
 
 The Python adapter expects an OpenAI-compatible chat-completions endpoint.
@@ -77,9 +104,9 @@ The independent coding reviewer additionally requires a different model:
 export DW_REVIEW_LOCAL_MODEL='<different-installed-reviewer-model-tag>'
 ```
 
-No model is selected, downloaded, or updated by DW. If no suitable model is
-already available, stop and report BLOCKED rather than substituting a mock or
-external provider.
+The bootstrap selects only the fixed starter model above. For a manually
+configured local server, use the exact model tag reported by that server. DW
+never substitutes a mock or external provider.
 
 ## One-command acceptance run
 
