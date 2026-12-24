@@ -35,6 +35,7 @@ jobs:
           bash -n scripts/setup-dw-terminal-owner.sh
           bash -n scripts/prepare_local_inference.sh
           bash -n scripts/prepare_low_memory_local_inference.sh
+          bash -n scripts/prepare_gguf_local_inference.sh
           python -m compileall -q .
       - name: Run complete standard-library test suite
         run: python -m unittest discover -s tests -v
