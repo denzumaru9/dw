@@ -23,7 +23,7 @@ _EVENT_FIELDS = {
     "decision": {"decision_id"},
     "verified_repair_pattern": {
         "task_id", "failure_fingerprint", "repair_fingerprint",
-        "language", "failure_class", "resolution_class", "verified_checks",
+        "language", "topic", "failure_class", "resolution_class", "verified_checks",
     },
 }
 _FORBIDDEN_KEY = re.compile(
@@ -106,6 +106,8 @@ def _validate_payload(event_type: str, payload: Any) -> dict[str, Any]:
                 raise SyncContractError("Repair fingerprints must be SHA-256 digests.")
         if clean.get("language") not in {"python", "javascript", "typescript", "cpp", "html", "css", "java", "kotlin", "go", "rust", "unknown"}:
             raise SyncContractError("Repair language is not in the supported allowlist.")
+        if clean.get("topic") not in {"algorithm", "parser", "testing", "compiler", "web", "database", "runtime", "architecture", "other"}:
+            raise SyncContractError("Repair topic is not in the supported allowlist.")
         if clean.get("failure_class") not in {"syntax", "typecheck", "test_assertion", "lint", "build", "quality_gate", "unknown"}:
             raise SyncContractError("Repair failure class is invalid.")
         if clean.get("resolution_class") not in {"bounded_repair_passed", "manual_fix_passed"}:
