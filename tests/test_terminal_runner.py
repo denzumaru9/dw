@@ -73,7 +73,7 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
         self.assertNotIn("installation_revoked", message.split("request_id=")[-1])
 
 
-    def test_runner_uses_gateway_supported_history_page_size_and_returns_reply(self):
+    def test_runner_uses_latest_history_window_in_chronological_order(self):
         from tempfile import TemporaryDirectory
         from dw_engine import terminal_runner
 
@@ -82,20 +82,21 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
         def fake_request(base, installation, token, method, path, payload=None):
             calls.append((method, path, payload))
             if path == "/v1/terminal/runner/claim":
-                return {"messages": [{"id": 7, "text": "hello"}]}
-            if path == "/v1/terminal/history?after=0&limit=50":
+                return {"messages": [{"id": 1001, "text": "hello"}]}
+            if path == "/v1/terminal/history?before=9007199254740991&limit=50":
                 return {"messages": [
                     {"id": index, "direction": "owner_to_dw",
                      "client_message_id": f"owner-{index}", "text": f"message {index}"}
-                    for index in range(1, 51)
-                ], "next_cursor": 50}
-            if path == "/v1/terminal/history?after=50&limit=50":
+                    for index in range(951, 1001)
+                ], "next_cursor": 951}
+            if path == "/v1/terminal/history?before=951&limit=50":
                 return {"messages": [
-                    {"id": 51, "direction": "dw_to_owner",
-                     "client_message_id": "reply:50", "text": "reply 50"}
-                ], "next_cursor": 51}
+                    {"id": index, "direction": "owner_to_dw",
+                     "client_message_id": f"owner-{index}", "text": f"message {index}"}
+                    for index in range(901, 951)
+                ], "next_cursor": 901}
             if path == "/v1/terminal/runner/reply":
-                return {"message": {"id": 8}}
+                return {"message": {"id": 1002}}
             self.fail(f"Unexpected gateway path: {path}")
 
         with TemporaryDirectory() as temp:
@@ -120,15 +121,17 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
         self.assertEqual({"limit": 1}, claim_call[2])
         history_calls = [call for call in calls if call[1].startswith("/v1/terminal/history?")]
         self.assertEqual(
-            ["/v1/terminal/history?after=0&limit=50",
-             "/v1/terminal/history?after=50&limit=50"],
+            ["/v1/terminal/history?before=9007199254740991&limit=50",
+             "/v1/terminal/history?before=951&limit=50"],
             [call[1] for call in history_calls],
         )
-        self.assertEqual(51, mailbox.return_value.send_from_owner.call_count +
+        self.assertEqual(100, mailbox.return_value.send_from_owner.call_count +
                          mailbox.return_value.send_from_dw.call_count)
+        replayed = mailbox.return_value.send_from_owner.call_args_list
+        self.assertEqual("owner-901", replayed[0].args[0])
+        self.assertEqual("owner-1000", replayed[-1].args[0])
         reply = next(call for call in calls if call[1] == "/v1/terminal/runner/reply")
-        self.assertEqual({"message_id": 7, "text": "hello back"}, reply[2])
-
+        self.assertEqual({"message_id": 1001, "text": "hello back"}, reply[2])
 
     def test_runner_rejects_non_advancing_history_cursor_before_reply(self):
         from tempfile import TemporaryDirectory
@@ -137,11 +140,11 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
         def fake_request(base, installation, token, method, path, payload=None):
             if path == "/v1/terminal/runner/claim":
                 return {"messages": [{"id": 7, "text": "hello"}]}
-            if path == "/v1/terminal/history?after=0&limit=50":
+            if path == "/v1/terminal/history?before=9007199254740991&limit=50":
                 return {
                     "messages": [{"id": 1, "direction": "owner_to_dw",
                                   "client_message_id": "owner-1", "text": "hello"}],
-                    "next_cursor": 0,
+                    "next_cursor": 9007199254740991,
                 }
             self.fail(f"Unexpected gateway path: {path}")
 
@@ -222,8 +225,8 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
         def fake_request(base, installation, token, method, path, payload=None):
             if path == "/v1/terminal/runner/claim":
                 return {"messages": [{"id": 7, "text": "hello"}]}
-            if path == "/v1/terminal/history?after=0&limit=50":
-                return {"messages": [], "next_cursor": 0}
+            if path == "/v1/terminal/history?before=9007199254740991&limit=50":
+                return {"messages": [], "next_cursor": 9007199254740991}
             self.fail(f"Unexpected gateway path: {path}")
 
         with TemporaryDirectory() as temp:
