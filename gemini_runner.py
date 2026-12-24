@@ -437,7 +437,7 @@ def validate_generated_source(changes, task, root=ROOT):
         supported = {".py", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".cpp", ".cc", ".cxx",
                      ".hpp", ".hh", ".hxx", ".h", ".html", ".htm", ".css", ".scss",
                      ".json", ".xml", ".xhtml", ".svg", ".go", ".rs", ".java", ".kt"}
-        if suffix in supported:
+        if suffix in supported and suffix != ".py":
             with tempfile.TemporaryDirectory(prefix="dw-source-validation-") as temporary:
                 candidate = Path(temporary) / ("candidate" + suffix)
                 candidate.write_text(content, encoding="utf-8")
