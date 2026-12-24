@@ -80,6 +80,23 @@ def normalize_blocked_task_summary(task, limit=180):
     return re.sub(r"\s+", " ", str(task)).strip()[:max(1, int(limit))]
 
 
+def select_authorized_targets(primary_targets, relevant_targets, *, self_development=False):
+    """Keep generated edits on primary production targets plus matching test companions."""
+    primary = list(dict.fromkeys(primary_targets))
+    authorized = set(primary)
+    if not self_development:
+        return authorized
+    source_stems = {PurePosixPath(path).stem.lower() for path in primary}
+    for candidate in relevant_targets:
+        path = PurePosixPath(str(candidate))
+        if path.parts[:1] != ("tests",) or path.suffix.lower() != ".py":
+            continue
+        tokens = set(re.findall(r"[a-z0-9]+", path.stem.lower()))
+        if path.stem.lower().startswith("test_") and tokens & source_stems:
+            authorized.add(path.as_posix())
+    return authorized
+
+
 def select_primary_targets(hinted_targets, ranked_targets, limit=4):
     """Select implementation files first; tests and docs are context, never primary targets."""
     def is_implementation(path):
@@ -894,7 +911,7 @@ def main():
                 request = write_request(data, task=task)
                 print("DW_CLARIFICATION_REQUEST=" + json.dumps(request, ensure_ascii=False))
                 raise SystemExit(3)
-            candidate_changes, rejection = inspect_candidate(data, tracked, root=ROOT, task=task, allowed_targets=(relevant_targets if os.getenv("DW_SELF_DEVELOPMENT_MODE", "").strip().lower() == "true" else set(primary_targets) or relevant_targets or None))
+            candidate_changes, rejection = inspect_candidate(data, tracked, root=ROOT, task=task, allowed_targets=select_authorized_targets(primary_targets, relevant_targets, self_development=os.getenv("DW_SELF_DEVELOPMENT_MODE", "").strip().lower() == "true"))
             if rejection is None:
                 data["changes"] = candidate_changes
                 break
@@ -944,8 +961,10 @@ def main():
     if not 20 <= len(summary) <= 300:
         stop("Summary harus menyebut fitur/deliverable dan perilaku implementasi (20–300 karakter).")
     # Immutable scope is computed before generation; model output cannot grant itself paths.
-    authorized_paths = (set(relevant_targets) if os.getenv("DW_SELF_DEVELOPMENT_MODE", "").strip().lower() == "true"
-                        else set(primary_targets) if primary_targets else set(relevant_targets))
+    authorized_paths = select_authorized_targets(
+        primary_targets, relevant_targets,
+        self_development=os.getenv("DW_SELF_DEVELOPMENT_MODE", "").strip().lower() == "true",
+    )
     if not authorized_paths or not seen.issubset(authorized_paths):
         stop("Patch denied: generated paths exceed the immutable pre-generation authorization set.")
     task_match = re.search(r"\[DW_TASK_ID=([a-zA-Z0-9_.-]+)\]", task)
