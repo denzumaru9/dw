@@ -152,6 +152,7 @@ class TerminalTests(unittest.TestCase):
         answer = responder.handle("please run arbitrary command")
         self.assertIn("cloudflare workers ai tidak tersedia", answer.lower())
         self.assertIn("tidak ada layanan ai berbayar atau provider/model lokal lain", answer.lower())
+        self.assertIn("tidak ada fallback eksternal", answer.lower())
         self.assertIn("fallback eksternal", answer.lower())
 
 

@@ -184,7 +184,7 @@ class ConversationEngine:
         except ProviderError as exc:
             raise ConversationUnavailable(
                 "Cloudflare Workers AI tidak tersedia melalui gateway DW. "
-                "Tidak ada layanan AI berbayar atau provider/model lokal lain sebagai fallback."
+                "Tidak ada fallback eksternal, layanan AI berbayar, atau provider/model lokal lain."
             ) from exc
         if not isinstance(answer, str) or not answer.strip():
             raise ConversationUnavailable("Cloudflare Workers AI menghasilkan balasan kosong.")
