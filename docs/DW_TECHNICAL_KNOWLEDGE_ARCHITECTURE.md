@@ -75,3 +75,16 @@ The local knowledge store is shared by DW Terminal and the coding-generation ret
 - Search is bounded lexical relevance, not semantic/vector retrieval. Knowledge is not automatically synchronized as full documents to Cloudflare; the hosted path currently synchronizes only the separately allowlisted verified-repair metadata.
 
 The Terminal integration is covered by `tests/test_terminal.py`; shared path selection is covered by `tests/test_knowledge.py`; bounded domain selection is covered by `tests/test_knowledge_retrieval.py`. The runtime path and local database still need to be present and writable on the actual device for owner-saved knowledge to be available there.
+
+## Bilingual synonym and concept-relation retrieval
+
+Built-in knowledge retrieval now uses bounded Indonesian/English synonym groups and one-hop concept relations. Examples:
+- Algorithm ↔ algoritma/algoritme; related concepts include complexity, data structures, and correctness proofs.
+- Graph/shortest path ↔ graf/jalur terpendek; related concepts include graph algorithms, data structures, and complexity.
+- Database ↔ basis data/PostgreSQL; related concepts include system architecture and testing.
+- Orchestration ↔ orkestrasi/workflow; related concepts include architecture and testing.
+- Knowledge retrieval ↔ basis pengetahuan/memori; related concepts include database and architecture.
+
+Direct task matches rank ahead of synonym/related matches. Expansion is deterministic and bounded; it is not an embedding model or semantic search. Local SQLite search uses the same expanded vocabulary and a bounded token list. When relevant private rows exist, the prompt budget is divided so built-in reference text cannot consume the entire context and starve owner-saved knowledge. If the database is missing, inaccessible, expired, malformed, or has no matching rows, the full applicable built-in reference budget remains available.
+
+The isolated capability-assessment prompt now includes the same retrieved knowledge as the ordinary coding prompt. The six-tier assessment requests algorithm/data-structure/correctness/complexity references; the multi-language model benchmark requests software-engineering/testing references. Tests assert both the retrieval results and the capability-prompt injection point.
