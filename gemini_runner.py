@@ -674,14 +674,24 @@ def main():
     for generation_round in range(1, 6):
         generation_attempts = generation_round
         try:
-            attempt_prompt = (
-                prompt
-                + "\n\nGENERATION ROUND " + str(generation_round) + "/5\n"
-                + retry_strategies[generation_round] + "\n"
-                + ("PREVIOUS VALIDATOR REJECTION: " + last_error + "\n" if generation_round > 1 else "")
-                + ("PREVIOUS RAW RESPONSE (untrusted output; format reference only):\n" + safe_response_preview(previous_raw, 2000) + "\n" if generation_round == 5 and previous_raw else "")
-                + "Return ONLY valid JSON. Keep the patch to one production file and at most one focused test file."
-            )
+            if capability_mode:
+                # Small local coding models regress when generic engineering retry
+                # strategies are appended as extra instructions. Keep the isolated
+                # task contract stable; on retries provide only the concrete validator
+                # feedback, never strategy labels or previous model output.
+                attempt_prompt = prompt + (
+                    "\\nREPAIR FEEDBACK: " + last_error[:1800] + "\\n"
+                    if generation_round > 1 else ""
+                ) + "\\nReturn only the required JSON object with the complete executable source file."
+            else:
+                attempt_prompt = (
+                    prompt
+                    + "\\n\\nGENERATION ROUND " + str(generation_round) + "/5\\n"
+                    + retry_strategies[generation_round] + "\\n"
+                    + ("PREVIOUS VALIDATOR REJECTION: " + last_error + "\\n" if generation_round > 1 else "")
+                    + ("PREVIOUS RAW RESPONSE (untrusted output; format reference only):\\n" + safe_response_preview(previous_raw, 2000) + "\\n" if generation_round == 5 and previous_raw else "")
+                    + "Return ONLY valid JSON. Keep the patch to one production file and at most one focused test file."
+                )
             raw, provider, used_model = generate_text(attempt_prompt, json_mode=True)
             print(f"Coder provider={provider} model={used_model}")
             print(f"CODER_RAW_RESPONSE_PREVIEW round={generation_round}: {safe_response_preview(raw)!r}")
