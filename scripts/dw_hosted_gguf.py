@@ -28,6 +28,13 @@ MODEL_CONFIGS = {
         "max_size": 1_250_000_000,
         "license": "Apache-2.0",
     },
+    "3b": {
+        "repo": "Qwen/Qwen2.5-Coder-3B-Instruct-GGUF",
+        "file": "qwen2.5-coder-3b-instruct-q4_k_m.gguf",
+        "min_size": 1_900_000_000,
+        "max_size": 2_250_000_000,
+        "license": "qwen-research",
+    },
 }
 
 
