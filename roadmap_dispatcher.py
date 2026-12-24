@@ -133,8 +133,10 @@ def verified_existing_task_ids(evidence_registry, repo_root=None):
     """Return only tasks backed by merged commits, exact current file blobs, and passing CI metadata."""
     if evidence_registry is None:
         return set()
-    if not isinstance(evidence_registry, dict) or evidence_registry.get("schema") != 1:
-        raise RoadmapError("roadmap_evidence.json must use schema 1.")
+    if (not isinstance(evidence_registry, dict)
+            or type(evidence_registry.get("schema")) is not int
+            or evidence_registry.get("schema") not in {1, 2}):
+        raise RoadmapError("roadmap_evidence.json must use supported schema 1 or 2.")
     entries = evidence_registry.get("verified_existing_tasks", [])
     if not isinstance(entries, list):
         raise RoadmapError("roadmap_evidence.json verified_existing_tasks must be an array.")
@@ -272,8 +274,10 @@ def select_next_task(roadmap_text, execution_state, memory, existing_evidence=No
 
     phases = parse_official_phases(roadmap_text)
     work_items = parse_phase_work_items(roadmap_text)
-    if not isinstance(execution_state, dict) or execution_state.get("schema") != 1:
-        raise RoadmapError("roadmap_execution.json must use schema 1.")
+    if (not isinstance(execution_state, dict)
+            or type(execution_state.get("schema")) is not int
+            or execution_state.get("schema") not in {1, 2}):
+        raise RoadmapError("roadmap_execution.json must use supported schema 1 or 2.")
     authorization = execution_state.get("authorization", {})
     if not isinstance(authorization, dict) or authorization.get("granted") is not True:
         return {"status": "waiting_authorization", "task": "", "reason": "Roadmap execution authorization is not recorded."}

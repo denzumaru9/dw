@@ -89,6 +89,23 @@ class RoadmapDispatcherTests(unittest.TestCase):
     def test_reads_dynamic_official_phase_count(self):
         self.assertEqual(5, len(parse_official_phases(sample_roadmap())))
 
+    def test_accepts_current_schema_v2_execution_and_evidence_files(self):
+        execution = state()
+        execution["schema"] = 2
+        evidence = {"schema": 2, "roadmap_status": "initialized",
+                    "verified_existing_tasks": [], "phase_acceptance": []}
+        result = select_next_task(sample_roadmap(), execution, {"records": []}, evidence)
+        self.assertEqual("task_assigned", result["status"])
+        self.assertEqual("phase-03-task-01", result["task_id"])
+
+    def test_rejects_unknown_roadmap_schema_versions(self):
+        execution = state()
+        execution["schema"] = 3
+        with self.assertRaisesRegex(ValueError, "schema 1 or 2"):
+            select_next_task(sample_roadmap(), execution, {"records": []})
+        with self.assertRaisesRegex(ValueError, "schema 1 or 2"):
+            verified_existing_task_ids({"schema": 3, "verified_existing_tasks": []})
+
     def test_selects_first_task_of_first_unaccepted_phase(self):
         result = select_next_task(sample_roadmap(), state(), {"records": []})
         self.assertEqual(("task_assigned", 3, "phase-03-task-01"),
