@@ -2,7 +2,7 @@ name: DW Standalone Autonomous Engineering
 
 on:
   pull_request:
-    branches: [main, phase/0-runtime-roundtrip-continuation]
+    branches: [main]
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
