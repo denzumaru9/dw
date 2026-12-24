@@ -148,19 +148,30 @@ def select_relevant_source(name, body, task, max_chars):
                     overlap = terms & (name_words | words(segment[:8000]))
                     score = 8 * len(terms & name_words) + len(overlap)
                     if score:
-                        class_header = lines[node.lineno - 1]
-                    method_context = class_header + "\n" + segment
-                    candidates.append((score, node.lineno, child.end_lineno or child.lineno, method_context))
+                        class_header = next(
+                            (lines[index] for index in range(node.lineno - 1, child.lineno)
+                             if lines[index].lstrip().startswith("class ")),
+                            lines[node.lineno - 1],
+                        )
+                        method_context = class_header + "\n" + segment
+                        candidates.append((score, node.lineno, child.end_lineno or child.lineno, method_context))
 
     if not candidates:
         return body[:max_chars - 14] + "\n[truncated]"
     first_symbol = min(item[1] for item in candidates)
-    preamble = "\n".join(lines[:max(0, first_symbol - 1)]).strip()
+    preamble_nodes = []
+    for node in tree.body:
+        if node.lineno >= first_symbol:
+            break
+        if isinstance(node, (ast.Import, ast.ImportFrom, ast.Assign, ast.AnnAssign)):
+            source = ast.get_source_segment(body, node) or ""
+            if source and sum(map(len, preamble_nodes)) + len(source) <= 700:
+                preamble_nodes.append(source)
+    preamble = "\n".join(preamble_nodes)
     pieces = []
     used_ranges = []
     remaining = max_chars - 14
     if preamble:
-        preamble = preamble[-min(700, remaining):]
         pieces.append(preamble)
         remaining -= len(preamble) + 2
     for score, start, end, segment in sorted(candidates, key=lambda item: (-item[0], item[1])):
