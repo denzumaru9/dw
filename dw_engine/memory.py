@@ -1,5 +1,6 @@
 """Append-only hash-chained SQLite engineering journal."""
 from __future__ import annotations
+from contextlib import contextmanager
 import hashlib, json, sqlite3, time, os
 from collections import deque
 from pathlib import Path
@@ -22,64 +23,25 @@ class EngineeringMemory:
                 "payload TEXT NOT NULL,previous_hash TEXT NOT NULL,event_hash TEXT NOT NULL UNIQUE)"
             )
 
+    @contextmanager
     def _connect(self):
+        """Yield one transaction-scoped connection and always close it."""
         db = sqlite3.connect(self.path, timeout=30)
-        db.execute("PRAGMA journal_mode=WAL")
-        db.execute("PRAGMA synchronous=FULL")
         try:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("PRAGMA synchronous=FULL")
             os.chmod(self.path, 0o600)
             for suffix in ("-wal", "-shm"):
                 sidecar = Path(str(self.path) + suffix)
                 if sidecar.exists() and not sidecar.is_symlink():
                     os.chmod(sidecar, 0o600)
-        except OSError:
-            db.close()
+            yield db
+            db.commit()
+        except BaseException:
+            db.rollback()
             raise
-        return db
-
-    def append(self, kind: str, payload: dict) -> str:
-        if not kind or not isinstance(payload, dict):
-            raise ValueError("Event requires kind and object payload.")
-        with self._connect() as db:
-            db.execute("BEGIN IMMEDIATE")
-            row = db.execute("SELECT event_hash FROM events ORDER BY seq DESC LIMIT 1").fetchone()
-            previous = row[0] if row else "0" * 64
-            ts = time.time()
-            body = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-            digest = hashlib.sha256(f"{previous}\n{ts:.6f}\n{kind}\n{body}".encode()).hexdigest()
-            db.execute(
-                "INSERT INTO events(ts,kind,payload,previous_hash,event_hash) VALUES(?,?,?,?,?)",
-                (ts, kind, body, previous, digest),
-            )
-            return digest
-
-    def contains_event_marker(self, kind: str, marker: str) -> bool:
-        """Check the full append-only journal for a stable event marker."""
-        if not kind or not marker:
-            raise ValueError("Event kind and marker are required.")
-        with self._connect() as db:
-            return db.execute(
-                "SELECT 1 FROM events WHERE kind=? AND instr(payload,?)>0 LIMIT 1",
-                (kind, marker),
-            ).fetchone() is not None
-
-    def verify(self) -> int:
-        """Verify the entire chain incrementally without loading the journal into RAM."""
-        count = 0
-        previous = "0" * 64
-        with self._connect() as db:
-            cursor = db.execute(
-                "SELECT ts,kind,payload,previous_hash,event_hash FROM events ORDER BY seq"
-            )
-            for ts, kind, payload, prev, digest in cursor:
-                expected = hashlib.sha256(
-                    f"{previous}\n{ts:.6f}\n{kind}\n{payload}".encode()
-                ).hexdigest()
-                if prev != previous or digest != expected:
-                    raise MemoryIntegrityError("Memory hash-chain integrity check failed.")
-                previous = digest
-                count += 1
-        return count
+        finally:
+            db.close()
 
     @staticmethod
     def _event(row) -> dict:
