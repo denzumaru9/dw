@@ -58,6 +58,11 @@ def main() -> int:
     model_path = work_dir / MODEL_FILE
     manifest_path = work_dir / "DW_MODEL_PROVENANCE.json"
 
+    def require_private_repo() -> None:
+        info = api.repo_info(repo_id=destination, repo_type="model")
+        if getattr(info, "private", None) is not True:
+            raise RuntimeError("Refusing to use a public Hugging Face model repository; private visibility is required.")
+
     if action == "publish":
         # Pin the upstream snapshot to one immutable Hub commit before download.
         upstream = HfApi().model_info(MODEL_REPO)
@@ -93,6 +98,7 @@ def main() -> int:
         # Create a private model repo if needed, then publish the exact model and
         # its license/provenance. No public visibility option is used.
         api.create_repo(repo_id=destination, repo_type="model", private=True, exist_ok=True)
+        require_private_repo()
         for local_path, remote_path in (
             (model_path, MODEL_FILE),
             (work_dir / "LICENSE", "LICENSE"),
@@ -108,8 +114,8 @@ def main() -> int:
                 commit_message="Publish verified DW GGUF and provenance",
             )
 
-    # Always download the stored copy back from the private repo. This proves
-    # the persistent hosted object is readable and identical before inference.
+    # Always verify visibility and download the stored copy back from the private repo.
+    require_private_repo()
     stored_model = Path(hf_hub_download(
         repo_id=destination, filename=MODEL_FILE, token=token, local_dir=work_dir / "hosted"
     ))
