@@ -525,7 +525,7 @@ def main():
     if target_blocker:
         stop(target_blocker)
     # Rank source files by task terms in their actual contents, not only filenames.
-    context_names = {"README.md", "TODO.md", "ROADMAP.txt", "roadmap_execution.json"}
+    context_names = {"README.md", "TODO.md", "ROADMAP.txt", "roadmap_execution.json", "WORK_LOG.md"}
     if capability_mode and capability_target in tracked:
         # Synthetic capability tasks are isolated exercises, not repository roadmap work.
         # Excluding unrelated repository context sharply reduces local-model prefill latency.
@@ -538,11 +538,13 @@ def main():
         try:
             roadmap_text = (ROOT / "ROADMAP.txt").read_text(encoding="utf-8")
             roadmap_state = json.loads((ROOT / "roadmap_execution.json").read_text(encoding="utf-8"))
+            work_log_text = (ROOT / "WORK_LOG.md").read_text(encoding="utf-8")
         except (OSError, ValueError, TypeError):
-            roadmap_text, roadmap_state = "", {}
+            roadmap_text, roadmap_state, work_log_text = "", {}, ""
         context_result["roadmap"] = build_roadmap_context(
             task, roadmap_text, roadmap_state,
             {"records": getattr(memory, "records", []), "blocked_task_ids": getattr(memory, "blocked_task_ids", [])},
+            work_log_text,
         )
         context_report = render_context_report(context_result)
     ranked, target_scores = [], []
@@ -582,7 +584,7 @@ def main():
     for _, name, full_body in ranked:
         body = full_body
         # Bound CPU inference prefill while preserving task-specific source anchors.
-        limit = 8000 if name == "roadmap_execution.json" or name in primary_targets else (2500 if name in context_names or name.startswith("docs/") else 3500)
+        limit = 8000 if name == "roadmap_execution.json" or name in primary_targets else (3600 if name == "WORK_LOG.md" else (2500 if name in context_names or name.startswith("docs/") else 3500))
         if len(body) > limit:
             body = body[:limit] + "\n[truncated]"
         block = "\n--- FILE: " + name + " ---\n" + body + "\n"

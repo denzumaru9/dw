@@ -1,9 +1,20 @@
 # DW Audit & Rebuild Work Log
 
+## DW ROADMAP EXECUTION CONTEXT
+- Current owner instruction (2026-12-24): synchronize ROADMAP.txt, roadmap_execution.json, dispatcher, and WORK_LOG.md; DW must implement phases 1–9 in order. Do not create another PR for this synchronization.
+- Phase 0 remains IN_PROGRESS, not accepted. Its remaining runtime/request-response evidence is separate; do not redispatch Phase 0 during the implementation queue and do not fabricate acceptance.
+- Dispatcher mode is implementation_queue for phases 1–9. Merged task IDs are the durable source for skipping completed work. A task merge is not phase acceptance.
+- DW reads this compact section plus the relevant roadmap phase before each task. Historical entries below remain evidence/history and must not override current roadmap or authorization.
+- Phase 7 Android work belongs to DW. Device installation and final device acceptance remain deferred to the final campaign.
+- Target local model is below 0.5B: one bounded behavior per task, minimal source context, ideally one implementation file plus one focused test file. If capability is insufficient, report BLOCKED with evidence; never invent a pass.
+- Keep Rp0: no paid inference, paid fallback, or paid infrastructure. Never read or expose secrets.
+- Critical security/authentication/authorization/privilege, cryptography, secrets, CI privilege, deployment, production, and external repository changes still require specific owner approval.
+- Acceptance phases remain empty until their required evidence and dependency gates are met.
+
 ## Scope and operating rules
 - Target: standalone repository `denzumaru9/dw`; no legacy roadmap or application assumptions are imported.
 - Owner's rebuild order: DW Core Runtime; Repository Intelligence; Task Planning & Execution Engine; Validation Engine; Review & Quality Assurance; Engineering Memory & Recovery; GitHub Integration; Autonomous Operation.
-- Roadmap remains empty until the owner accepts a new roadmap. This file is an implementation record, not roadmap authorization.
+- Historical note: the roadmap reset described in earlier entries was superseded by the owner-approved ROADMAP.txt (phases 0–9). This file remains implementation history/evidence, not an independent authorization source.
 - Removed inherited 31-phase assumptions from dispatcher and phase-acceptance memory; future roadmap phase counts are data-driven and must be contiguous from phase 0; phase acceptance metadata accepts any non-negative phase number.
 - No paid services, external AI fallback, secret access, deployment, or automatic merge are introduced.
 

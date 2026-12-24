@@ -297,5 +297,50 @@ Acceptance: exact behavior.
         self.assertEqual("phase_blocked", result["status"])
         self.assertEqual(["phase-03-task-01"], result["blocked_task_ids"])
 
+
+    def test_owner_authorized_implementation_queue_dispatches_phase_one_without_accepting_phase_zero(self):
+        root = Path(__file__).resolve().parents[1]
+        roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
+        execution = {
+            "schema": 2, "roadmap_status": "active", "dispatch_mode": "implementation_queue",
+            "accepted_phases": [], "active_phase": 1,
+            "implementation_queue": [1, 2, 3, 4, 5, 6, 7, 8, 9],
+            "authorized_phases": [1, 2, 3, 4, 5, 6, 7, 8, 9],
+            "authorization": {"granted": True},
+        }
+        result = select_next_task(roadmap, execution, {"records": []},
+                                  {"schema": 2, "verified_existing_tasks": []}, root)
+        self.assertEqual("task_assigned", result["status"])
+        self.assertEqual(1, result["phase"])
+        self.assertEqual("phase-01-task-01", result["task_id"])
+        self.assertEqual([], execution["accepted_phases"])
+        self.assertIn("implementation-only", result["task"])
+
+    def test_implementation_queue_does_not_dispatch_unauthorized_phase(self):
+        execution = {
+            "schema": 2, "roadmap_status": "active", "dispatch_mode": "implementation_queue",
+            "accepted_phases": [], "implementation_queue": [1, 2],
+            "authorized_phases": [1], "authorization": {"granted": True},
+        }
+        result = select_next_task(sample_roadmap(), execution, {"records": []})
+        self.assertEqual("waiting_authorization", result["status"])
+        self.assertEqual(2, result["phase"])
+
+    def test_implementation_queue_skips_only_merged_tasks_and_never_accepts_phases(self):
+        roadmap = sample_roadmap()
+        execution = {
+            "schema": 2, "roadmap_status": "active", "dispatch_mode": "implementation_queue",
+            "accepted_phases": [], "implementation_queue": [3, 4],
+            "authorized_phases": [3, 4], "authorization": {"granted": True},
+        }
+        memory = {"records": [
+            {"status": "merged", "task": "[DW_TASK_ID=phase-03-task-01] completed"},
+            {"status": "merged", "task": "[DW_TASK_ID=phase-03-task-02] completed"},
+        ]}
+        result = select_next_task(roadmap, execution, memory)
+        self.assertEqual("task_assigned", result["status"])
+        self.assertEqual(4, result["phase"])
+        self.assertEqual([], execution["accepted_phases"])
+
 if __name__ == "__main__":
     unittest.main()

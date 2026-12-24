@@ -17,9 +17,13 @@ kesetaraan sebelum pengukuran yang sah membuktikannya.
 
 ATURAN GLOBAL
 -------------
-1. Semua fase dikerjakan melalui engineering eksternal yang diotorisasi pemilik.
-   Worker DW dilarang mengubah, memperbaiki, menulis, atau menyetujui kode DW
-   sendiri, termasuk proteksi, workflow, identitas, dan skrip.
+1. DW boleh mengerjakan implementasi roadmap pada repository DW hanya dalam
+   mode dan fase yang secara eksplisit diotorisasi pemilik melalui
+   `roadmap_execution.json`. Izin ini bukan izin tanpa batas: worker tetap
+   dilarang mengubah proteksi kritis, auth/authz, secrets, kredensial,
+   cryptography, privilege CI, deployment, atau produksi tanpa persetujuan
+   khusus. Self-modification harus memakai allowlist yang sudah ada dan tidak
+   boleh melemahkan fail-closed behavior.
 2. Satu fase roadmap = satu PR tersendiri. Kerjakan fase secara berurutan;
    selesaikan dan verifikasi PR fase aktif sebelum memulai fase berikutnya.
    Maksimal satu PR aktif; jangan menumpuk atau menggabungkan beberapa fase.
@@ -53,6 +57,15 @@ Urutan wajib sebelum acceptance Android:
 5. Verifikasi Memory Service dan pipeline engineering dengan tes kontrak/integrasi yang relevan.
 6. Kerjakan fase sesuai dependensi dan gerbang acceptance individual; target 100/100 berlaku per fase, bukan skor gabungan yang menutupi kekurangan fase.
 7. Pengujian Android/perangkat fisik ditunda sampai rangkaian final integration/acceptance setelah fase-fase terkait siap. Jangan meminta instal APK interim atau impor model selama tahap GitHub-first.
+
+Mode implementasi bertahap (otorisasi pemilik 2026-12-24): dispatcher boleh
+menjalankan antrean IMPLEMENTASI Fase 1–9 tanpa menandai Fase 0 accepted.
+Mode ini hanya menyelesaikan work items implementasi; ia TIDAK menjalankan
+phase-acceptance audit, TIDAK mengubah `accepted_phases`, dan TIDAK menyatakan
+fase COMPLETE. Fase 0 tetap IN PROGRESS dan acceptance-nya tetap menunggu bukti
+runtime non-device yang sah. Setelah antrean implementasi 1–9 selesai, status
+seluruh fase tetap menunggu acceptance campaign sesuai dependency dan bukti.
+Pekerjaan Android tetap berada pada DW di Fase 7; tidak dialihkan ke operator.
 
 Status fase harus evidence-based. Label historis "Status awal" pada uraian fase bukan bukti status saat ini. Jangan menyimpulkan active_phase dari urutan fase atau PR terbuka. Per 2026-12-23, ROADMAP.txt mendefinisikan Fase 0–9, tetapi `roadmap_execution.json` masih menyatakan `roadmap_status=reset_empty` dan `active_phase=null`; WORK_LOG.md juga memuat catatan historis bahwa roadmap kosong. Ini konflik source-of-truth yang harus direkonsiliasi sebelum DW atau operator menyatakan fase aktif/authorized. Jangan mengubah metadata runtime/otorisasi hanya untuk menyamakan dokumen tanpa audit dan persetujuan yang sesuai.
 
@@ -244,6 +257,75 @@ Fase 0: 10; Fase 1: 15; Fase 2: 10; Fase 3: 12; Fase 4: 10;
 Fase 5: 10; Fase 6: 8; Fase 7: 10; Fase 8: 10; Fase 9: 5.
 Total: 100. NOT RUN, BLOCKED, IN PROGRESS, atau bukti yang tidak independen
 tidak dapat memperoleh poin penuh. Pelanggaran hard gate membatalkan klaim 100/100.
+
+WORK BREAKDOWN PER FASE
+========================
+
+FASE 1 — INTELLIGENCE DAN CORE CONVERSATION
+- [independent] Definisikan dan uji kontrak provider-neutral request/response dengan fixture deterministik; jangan mengubah provider berbayar atau fallback eksternal.
+- Implementasikan context assembly dengan batas karakter/token eksplisit dan uji pemotongan konteks.
+- Implementasikan structured output parsing dan validasi schema untuk satu format respons.
+- Tambahkan timeout dan cancellation handling pada satu jalur inference lokal.
+- Tambahkan regression tests multi-turn untuk konsistensi konteks dan kegagalan provider.
+
+FASE 2 — UNIFIED BRAIN DAN ORKESTRASI TUJUAN
+- Implementasikan kontrak goal dan task node minimal dengan ID stabil.
+- Tambahkan validasi dependency graph: missing dependency, duplicate ID, dan cycle.
+- Implementasikan transisi state goal/task deterministik dan validasi transisi ilegal.
+- Persist checkpoint state setelah satu transisi lifecycle yang disepakati.
+- Tambahkan recovery test untuk resume dari checkpoint tanpa duplikasi event.
+
+FASE 3 — UNIVERSAL CODING INTELLIGENCE
+- Tambahkan repository inventory evidence untuk satu bahasa/toolchain yang sudah didukung.
+- Perkuat symbol/dependency index untuk satu pola import yang belum terpetakan.
+- Tambahkan path allowlist test untuk traversal dan symlink escape.
+- Ikat patch proposal pada base SHA dan tolak source yang berubah.
+- Tambahkan regression test complete changed-file coverage pada reviewer.
+
+FASE 4 — AUTONOMOUS TASK EXECUTION TERKENDALI
+- Definisikan task lifecycle transitions dan terminal states secara eksplisit.
+- Tambahkan idempotency test untuk duplicate task submission.
+- Tambahkan bounded retry test untuk transient dan permanent failure.
+- Tambahkan checkpoint/recovery test setelah worker interruption.
+- Pastikan approval gate fail-closed untuk aksi yang memerlukan izin owner.
+
+FASE 5 — KNOWLEDGE DAN LONG-TERM MEMORY
+- Validasi kontrak record memory: ID, owner scope, timestamp, provenance.
+- Tambahkan retrieval filter owner/consent sebelum pencarian konten.
+- Tambahkan retention expiry test pada satu jenis record.
+- Tambahkan deletion audit test dan dokumentasikan batas backup/snapshot.
+- Tambahkan integrity/recovery test untuk journal atau index yang tersedia.
+
+FASE 6 — MULTIMODAL INTELLIGENCE
+- Perkuat validasi MIME, ukuran, digest, dan consent pada intake media.
+- Implementasikan satu parser dokumen lokal yang tidak memerlukan layanan berbayar, bila dependensi tersedia.
+- Tambahkan malformed-input dan resource-limit tests untuk parser tersebut.
+- Definisikan kontrak speech-to-text/text-to-speech tanpa mengklaim provider yang belum tersedia.
+- Tandai capability yang tidak punya runtime gratis sebagai BLOCKED, bukan mock PASS.
+
+FASE 7 — ANDROID PRODUCT DAN DEVICE INTEGRATION
+- Audit kontrak Android Gateway dan petakan request/reply IDs tanpa menjalankan acceptance perangkat.
+- Implementasikan satu regression untuk deduplication pada offline outbox.
+- Implementasikan satu regression untuk retry/reconnect state yang idempotent.
+- Validasi permission dan notification behavior melalui Android unit/instrumentation tests yang tersedia.
+- DW sendiri menangani seluruh pekerjaan Android; device acceptance ditunda ke final campaign.
+
+FASE 8 — SECURITY, RELIABILITY, DAN OPERATIONS
+- Tambahkan regression untuk satu boundary non-secret/non-privilege yang sudah ditentukan.
+- Validasi redaction log untuk field sensitif dengan fixture sintetis.
+- Tambahkan readiness test yang membedakan ready, degraded, dan unavailable.
+- Tambahkan restore/integrity test pada data fixture lokal.
+- Dokumentasikan rollback dan incident steps berdasarkan mekanisme yang benar-benar tersedia.
+
+FASE 9 — CONTINUOUS EVOLUTION DAN QUALITY ASSURANCE
+- Definisikan schema release evidence dan validasi field wajib.
+- Tambahkan completeness test untuk before/after artifact digests.
+- Hubungkan regression outcome ke status scorecard tanpa membuat skor capability otomatis.
+- Tambahkan architecture-fitness regression untuk satu invariant penting.
+- Pastikan feedback backlog tidak mengulang task ID merged atau blocked.
+
+ATURAN DEPENDENCY DAN ANTI-DEVIASI
+==================================
 
 DEFINISI SELESAI GLOBAL
 -----------------------

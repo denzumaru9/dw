@@ -211,7 +211,7 @@ def rank_repository_targets(task: str, tracked_paths, root: Path, limit: int = 1
     }
 
 
-def build_roadmap_context(task: str, roadmap_text: str, execution_state=None, memory_state=None) -> dict:
+def build_roadmap_context(task: str, roadmap_text: str, execution_state=None, memory_state=None, work_log_text: str = "") -> dict:
     """Resolve task metadata against the official roadmap and persisted DW state."""
     metadata = extract_task_metadata(task)
     phase = metadata["phase"]
@@ -247,14 +247,24 @@ def build_roadmap_context(task: str, roadmap_text: str, execution_state=None, me
     for record in records:
         if isinstance(record, dict) and str(record.get("status", "")).lower() == "merged":
             completed.extend(re.findall(r"\[DW_TASK_ID=([a-zA-Z0-9_.-]+)\]", str(record.get("task", ""))))
+    worklog_context = ""
+    if isinstance(work_log_text, str) and work_log_text.strip():
+        # Only include the compact, explicitly maintained execution summary;
+        # never feed the full historical work log to the small local model.
+        marker = "## DW ROADMAP EXECUTION CONTEXT"
+        if marker in work_log_text:
+            worklog_context = work_log_text.split(marker, 1)[1].split("\\n## ", 1)[0].strip()[:1800]
     return {
         "phase": phase,
         "official_phase_name": official.get(phase, "unknown") if phase is not None else "unknown",
         "phase_work_items": work_items.get(phase, []) if phase is not None else [],
         "accepted_phases": state.get("accepted_phases", []) if isinstance(state.get("accepted_phases", []), list) else [],
         "authorized_phases": state.get("authorized_phases", []) if isinstance(state.get("authorized_phases", []), list) else [],
+        "dispatch_mode": state.get("dispatch_mode", "sequential_acceptance"),
+        "implementation_queue": state.get("implementation_queue", []) if isinstance(state.get("implementation_queue", []), list) else [],
         "merged_task_ids": sorted(set(completed)),
         "blocked_task_ids": sorted(set(x for x in blocked if isinstance(x, str))),
+        "worklog_context": worklog_context,
         "roadmap_available": bool(official and work_items),
     }
 
@@ -272,6 +282,9 @@ def render_context_report(result: dict) -> str:
         "Phase work items: " + "; ".join(result.get("roadmap", {}).get("phase_work_items", [])[:8]),
         "Accepted phases: " + str(result.get("roadmap", {}).get("accepted_phases", [])),
         "Authorized phases: " + str(result.get("roadmap", {}).get("authorized_phases", [])),
+        "Dispatch mode: " + str(result.get("roadmap", {}).get("dispatch_mode", "sequential_acceptance")),
+        "Implementation queue: " + str(result.get("roadmap", {}).get("implementation_queue", [])),
+        "Work Log execution context: " + str(result.get("roadmap", {}).get("worklog_context", "")),
         "Merged task IDs: " + str(result.get("roadmap", {}).get("merged_task_ids", [])),
         "Blocked task IDs: " + str(result.get("roadmap", {}).get("blocked_task_ids", [])),
         f"Confidence: {result.get('confidence', 'low')} (score={result.get('max_score', 0)})",

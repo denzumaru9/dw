@@ -288,6 +288,68 @@ def select_next_task(roadmap_text, execution_state, memory, existing_evidence=No
     if not isinstance(authorization, dict) or authorization.get("granted") is not True:
         return {"status": "waiting_authorization", "task": "", "reason": "Roadmap execution authorization is not recorded."}
 
+    if execution_state.get("dispatch_mode") == "implementation_queue":
+        queue = execution_state.get("implementation_queue", [])
+        if (not isinstance(queue, list) or not queue
+                or any(type(number) is not int or number not in phases for number in queue)
+                or queue != sorted(set(queue))):
+            raise RoadmapError("implementation_queue must be a sorted unique list of official phase numbers.")
+        authorized = execution_state.get("authorized_phases", [])
+        if not isinstance(authorized, list):
+            raise RoadmapError("authorized_phases must be an array.")
+        authorized_set = {number for number in authorized if type(number) is int}
+        preverified = verified_existing_task_ids(existing_evidence, repo_root)
+        completed = merged_task_ids(memory) | preverified | {
+            item for item in (completed_task_ids or []) if isinstance(item, str)
+        }
+        blocked = (blocked_task_ids(memory) | {
+            item for item in (ledger_blocked_task_ids or []) if isinstance(item, str)
+        }) - completed
+        for phase_number in queue:
+            if phase_number not in authorized_set:
+                return {"status": "waiting_authorization", "phase": phase_number, "task": "",
+                        "reason": f"Phase {phase_number} is outside the authorized implementation queue."}
+            items = work_items.get(phase_number, [])
+            if not items:
+                raise RoadmapError(f"Phase {phase_number} has no bounded implementation work items.")
+            missing = [
+                (index, item) for index, item in enumerate(items, 1)
+                if f"phase-{phase_number:02d}-task-{index:02d}" not in completed
+            ]
+            blocked_ids = [
+                f"phase-{phase_number:02d}-task-{index:02d}"
+                for index, _ in missing
+                if f"phase-{phase_number:02d}-task-{index:02d}" in blocked
+            ]
+            if blocked_ids:
+                return {"status": "phase_blocked", "phase": phase_number,
+                        "phase_name": phases[phase_number], "task": "",
+                        "blocked_task_ids": blocked_ids,
+                        "reason": "A bounded task in this phase is blocked; later phases remain queued."}
+            if missing:
+                index, item = missing[0]
+                task_id = f"phase-{phase_number:02d}-task-{index:02d}"
+                display_item = item[len("[independent]"):].strip() if item.lower().startswith("[independent]") else item
+                task = (
+                    f"[DW_TASK_ID={task_id}] [ROADMAP_PHASE={phase_number}]\\n"
+                    f"DW implementation queue phase {phase_number} — {phases[phase_number]}.\\n"
+                    f"Assigned bounded work item: {display_item}\\n\\n"
+                    "Implement this one small work item only. Read ROADMAP.txt and the relevant WORK_LOG.md context first. "
+                    "Use the smallest safe patch, preferably one production file plus one focused test file; respect the "
+                    "existing low-resource model limits, exact path allowlist, and patch-size limits. Preserve current behavior. "
+                    "Do not run Android device acceptance, deployment, paid services, or external fallback. "
+                    "Do not mark any phase accepted or complete; this queue is implementation-only. "
+                    "Critical security/auth/privilege/secrets/crypto/CI privilege/production changes remain blocked without specific approval."
+                )
+                return {"status": "task_assigned", "phase": phase_number,
+                        "phase_name": phases[phase_number], "task_id": task_id, "task": task,
+                        "reason": "Selected the first unmerged bounded task in the owner-authorized implementation queue.",
+                        "verified_existing_task_ids": sorted(preverified)}
+        return {"status": "implementation_queue_complete", "task": "",
+                "implementation_phases": queue,
+                "accepted_phases": execution_state.get("accepted_phases", []),
+                "reason": "All implementation work items in phases 1-9 are merged; no phase acceptance is implied."}
+
     accepted = execution_state.get("accepted_phases", [])
     authorized = execution_state.get("authorized_phases", [])
     if not isinstance(accepted, list) or not isinstance(authorized, list):
