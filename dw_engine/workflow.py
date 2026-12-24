@@ -35,13 +35,15 @@ def _runtime(root:Path,memory:Path|None)->Runtime:
     memory_path=resolve_memory_path(repository,memory)
     return Runtime(RuntimeConfig(repository,memory_path))
 
-def _run_local_generator_adapter(runtime:Runtime,task:str|None=None)->None:
+def _run_local_generator_adapter(runtime:Runtime,task:str|None=None,*,self_development:bool=False)->None:
     """Run trusted DW generator code against the explicitly selected target checkout."""
     engine_root=Path(__file__).resolve().parents[1]
     script=engine_root/"gemini_runner.py"
     if not script.is_file() or script.is_symlink():
         raise RuntimeError("Trusted DW generator entry point is missing or unsafe.")
     env=_worker_environment()
+    if self_development:
+        env["DW_SELF_DEVELOPMENT_MODE"]="true"
     if task is not None: env["USER_TASK"]=task
     elif os.getenv("USER_TASK"): env["USER_TASK"]=os.environ["USER_TASK"][:4000]
     if os.getenv("VALIDATION_FEEDBACK"): env["VALIDATION_FEEDBACK"]=os.environ["VALIDATION_FEEDBACK"][:16000]
@@ -92,7 +94,7 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
     active_task=(task if task is not None else os.getenv("USER_TASK",""))[:4000]
     if not active_task.strip(): raise RuntimeError("A non-empty USER_TASK or --task is required for generation.")
     runtime.memory.append("workflow_generation_started",{"task":active_task[:500]})
-    _run_local_generator_adapter(runtime,active_task)
+    _run_local_generator_adapter(runtime,active_task,self_development=self_mode)
     changed=subprocess.run(["git","ls-files","--modified","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
     if not changed: raise RuntimeError("Coder completed without tracked or untracked file changes.")
     untracked=subprocess.run(["git","ls-files","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
