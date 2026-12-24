@@ -60,7 +60,7 @@ def structure_validation_feedback(feedback: str, *, limit: int = 12000) -> str:
         # Preserve the leading validator failure and trailing source context; a
         # tail-only slice can erase the only useful error when source is appended.
         half = max_chars // 2
-        text = text[:half] + "\\n[... middle of validator context omitted ...]\\n" + text[-half:]
+        text = text[:half] + "\n[... middle of validator context omitted ...]\n" + text[-half:]
     text = re.sub(r"(?i)(api[_-]?key|access[_-]?token|password|secret|authorization)(\s*[:=]\s*)\S+", r"\1\2[REDACTED]", text)
     text = re.sub(r"(?i)\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{30,})\b", "[REDACTED_CREDENTIAL]", text)
     text = re.sub(r"(?i)Bearer\s+[A-Za-z0-9._~+/-]+=*", "Bearer [REDACTED]", text)
