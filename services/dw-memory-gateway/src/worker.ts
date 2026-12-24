@@ -661,7 +661,7 @@ export async function runTerminalInference(
 }
 
 async function terminalInference(body: Uint8Array, env: Env, requestId: string): Promise<Response> {
-  if (body.byteLength < 2 || body.byteLength > 32_768) throw new ApiError(400, "invalid_inference_body");
+  if (body.byteLength < 2 || body.byteLength > 96_000) throw new ApiError(400, "invalid_inference_body");
   let data: unknown;
   try { data = JSON.parse(new TextDecoder().decode(body)); }
   catch { throw new ApiError(400, "invalid_inference_body"); }
