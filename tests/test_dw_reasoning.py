@@ -36,6 +36,17 @@ class ReasoningDiagnosisTests(unittest.TestCase):
         self.assertNotIn("supersecretvalue", result)
         self.assertIn("AssertionError", result)
 
+    def test_structured_feedback_preserves_leading_error_and_trailing_source(self):
+        feedback = (
+            "AssertionError: expected 5, actual 4\\n"
+            + ("unrelated context\\n" * 2000)
+            + "dw_engine/conversation.py:214: normalize persisted state failed"
+        )
+        structured = structure_validation_feedback(feedback, limit=2000)
+        self.assertIn("AssertionError: expected 5, actual 4", structured)
+        self.assertIn("dw_engine/conversation.py:214", structured)
+        self.assertLessEqual(len(structured), 2000)
+
     def test_retry_guidance_contains_classified_evidence_and_root_cause(self):
         guidance = retry_repair_guidance("AssertionError: expected 5, actual 4")
         self.assertIn("VALIDATOR FAILURE CLASS: TEST_ASSERTION", guidance)
