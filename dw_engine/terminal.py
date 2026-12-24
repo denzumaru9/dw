@@ -5,6 +5,7 @@ Only a small read-only command set is handled by the bundled responder.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import argparse
 import hmac
 import json
@@ -62,20 +63,25 @@ class TerminalMailbox:
                 "ON terminal_messages(direction,status,id)"
             )
 
+    @contextmanager
     def _connect(self):
+        """Yield one transaction-scoped connection and always close it."""
         db = sqlite3.connect(self.path, timeout=15)
-        db.execute("PRAGMA journal_mode=WAL")
-        db.execute("PRAGMA synchronous=FULL")
         try:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("PRAGMA synchronous=FULL")
             os.chmod(self.path, 0o600)
             for suffix in ("-wal", "-shm"):
                 sidecar = Path(str(self.path) + suffix)
                 if sidecar.exists() and not sidecar.is_symlink():
                     os.chmod(sidecar, 0o600)
-        except OSError:
-            db.close()
+            yield db
+            db.commit()
+        except BaseException:
+            db.rollback()
             raise
-        return db
+        finally:
+            db.close()
 
     @staticmethod
     def _validate_message(client_id: str, body: str) -> tuple[str, str]:
