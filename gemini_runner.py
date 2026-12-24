@@ -73,8 +73,8 @@ def prioritize_hinted_context(ranked, hinted_targets):
 
 def fit_context_block(name, body, remaining_chars, *, required=False):
     """Keep required source targets in the prompt by truncating to the actual remaining budget."""
-    prefix = "\\n--- FILE: " + name + " ---\\n"
-    suffix = "\\n"
+    prefix = "\n--- FILE: " + name + " ---\n"
+    suffix = "\n"
     available = remaining_chars - len(prefix) - len(suffix)
     if available <= 0:
         return None
@@ -82,7 +82,7 @@ def fit_context_block(name, body, remaining_chars, *, required=False):
     if len(content) > available:
         if not required:
             return None
-        marker = "\\n[truncated]"
+        marker = "\n[truncated]"
         if available <= len(marker):
             return None
         content = content[:available - len(marker)] + marker
