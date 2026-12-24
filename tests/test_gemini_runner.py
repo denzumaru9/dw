@@ -11,6 +11,7 @@ class SmallModelPromptContractTests(unittest.TestCase):
             "/home/codespace/models/qwen2.5-coder-0.5b-instruct-q2_k.gguf"
         )
         self.assertIn("exactly ONE edit to ONE supplied existing production file", contract)
+        self.assertIn("overrides earlier format options", contract)
         self.assertIn("exactly these keys: summary, edits", contract)
         self.assertIn("Copy old verbatim", contract)
         self.assertNotIn("unified diff", contract.lower())
