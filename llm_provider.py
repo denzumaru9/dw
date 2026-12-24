@@ -1,7 +1,7 @@
-"""Single-backend local inference client for DW.
+"""Single-backend inference client for DW.
 
-No hosted providers, API-key discovery, provider rotation, or external-AI switches
-exist in this module. The configured endpoint must be loopback HTTP.
+Supports an explicitly selected local loopback backend or Inferway HTTPS. Provider
+rotation and automatic external fallback are intentionally unsupported.
 """
 import ipaddress
 import json
@@ -253,7 +253,7 @@ def generate_text(prompt, *, json_mode=False, review=False, env=None, sleep=time
 
 
 def generate_json(prompt, *, review=False, env=None):
-    """Return one validated JSON object from the explicitly configured local model."""
+    """Return one validated JSON object from the explicitly configured backend/model."""
     answer, backend, model = generate_text(
         prompt, json_mode=True, review=review, env=env
     )
@@ -390,7 +390,7 @@ def _openai_stream_request(provider, prompt, model, env, json_mode=False, *,
 
 def generate_text_stream(prompt, *, json_mode=False, review=False, env=None,
                          cancel_event=None, max_output_chars=100000):
-    """Stream local model text; cancellation is checked between incoming events."""
+    """Yield local SSE text or one bounded Inferway response; check cancellation."""
     env = os.environ if env is None else env
     providers = configured_providers(env, review=review)
     if len(providers) != 1:
