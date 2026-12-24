@@ -36,6 +36,26 @@ class LanguageValidationTests(unittest.TestCase):
     def test_json_parse(self):
         self.check(".json", '{"ok": true}', "PASS", "json")
 
+    def test_xml_parse(self):
+        self.check(".xml", "<manifest><application /></manifest>", "PASS", "xml")
+
+    def test_go_rust_java_and_kotlin_validators_report_real_status(self):
+        cases = [
+            (".go", "package main\\nfunc main() {}\\n", "go"),
+            (".rs", "fn main() {}\\n", "rust"),
+            (".java", "class Sample {}\\n", "java"),
+            (".kt", "fun main() {}\\n", "kotlin"),
+        ]
+        for suffix, source, language in cases:
+            with self.subTest(language=language), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                path = root / ("Sample" + suffix)
+                path.write_text(source, encoding="utf-8")
+                result = validate_source(path, root=root)
+                self.assertIn(result.status, {"PASS", "UNAVAILABLE"})
+                self.assertEqual(result.language, language)
+
+
     def test_cpp_validator_is_available_or_explicitly_unavailable(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
