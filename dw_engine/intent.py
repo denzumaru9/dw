@@ -8,7 +8,7 @@ _CODE_ACTION = re.compile(
     r"(?:to\s+)?(?:implement|write|create|build|generate|add|change|modify|update|fix|repair|refactor|"
     r"implementasikan|buatkan|buat|tulis|tambahkan|ubah|perbaiki|betulkan|perbarui|bangun)\b",
     re.IGNORECASE,
-),
+)
 _EXPLAIN = re.compile(
     r"\b(?:explain|describe|what is|what does|how does|why does|review|audit|analy[sz]e|"
     r"jelaskan|terangkan|apa itu|apa fungsi|bagaimana cara kerja|mengapa|kenapa|tinjau|ulas|audit)\b",
