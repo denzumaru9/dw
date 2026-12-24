@@ -75,16 +75,20 @@ def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
     if github_output: write_github_output(github_output,result)
     return result
 
-def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:str|None=None)->dict:
+def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:str|None=None,self_development_context:dict|None=None)->dict:
     from .execution import is_dw_repository,is_repository_root
     root=root.resolve(strict=True)
     if not is_repository_root(root):
         raise RuntimeError("The selected target must be the root of an existing Git repository; nested paths and non-repository directories are denied.")
-    if is_dw_repository(root):
-        raise RuntimeError("Refusing to generate patches inside DW own repository. Select an external target with --root; self-modification is disabled.")
+    self_mode = self_development_context is not None
+    if is_dw_repository(root) and not self_mode:
+        raise RuntimeError("Refusing to generate patches inside DW own repository without the controlled owner-authorized worktree flow.")
+    if self_mode and not is_dw_repository(root):
+        raise RuntimeError("Controlled self-development context is valid only for a DW repository worktree.")
     runtime=_runtime(root,memory_path)
-    allowed,reason=runtime.brain.policy.authorize("run_task",target_repository=str(root),risk="normal")
-    if not allowed: raise RuntimeError("Unified Brain policy denied selected target: "+reason)
+    if not self_mode:
+        allowed,reason=runtime.brain.policy.authorize("run_task",target_repository=str(root),risk="normal")
+        if not allowed: raise RuntimeError("Unified Brain policy denied selected target: "+reason)
     active_task=(task if task is not None else os.getenv("USER_TASK",""))[:4000]
     if not active_task.strip(): raise RuntimeError("A non-empty USER_TASK or --task is required for generation.")
     runtime.memory.append("workflow_generation_started",{"task":active_task[:500]})
@@ -93,6 +97,12 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
     if not changed: raise RuntimeError("Coder completed without tracked or untracked file changes.")
     untracked=subprocess.run(["git","ls-files","--others","--exclude-standard"],cwd=root,capture_output=True,text=True,check=True).stdout.splitlines()
     if untracked: subprocess.run(["git","add","-N","--",*untracked],cwd=root,check=True)
+    if self_mode:
+        from .self_development import authorize_changed_paths
+        path_ok, path_reason = authorize_changed_paths(changed)
+        if not path_ok:
+            runtime.memory.append("self_development_blocked", {"reason":path_reason,"changed_paths":changed})
+            raise RuntimeError("Controlled self-development path gate blocked generated changes: "+path_reason)
     from .pipeline import EngineeringPipeline
     from .contracts import ReviewResult
     pipeline=EngineeringPipeline(root,runtime.memory)
@@ -115,7 +125,7 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
             reason=str(report.get("gate_message",review_result.get("status","review unavailable"))),
         )
 
-    assessment=pipeline.assess_worktree(reviewer=independent_review)
+    assessment=pipeline.assess_worktree(reviewer=None if self_mode else independent_review)
     if assessment.get("state")!="accepted":
         runtime.memory.append("workflow_generation_blocked",assessment)
         from .terminal import notify_owner
@@ -124,13 +134,15 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
     runtime.memory.append("workflow_generation_accepted",{
         "changed_paths":assessment["changed_paths"],"diff_sha256":assessment["diff_sha256"],
         "quality_passed":True,"reviewed_paths":assessment["reviewed_paths"],
+        "self_development":self_mode,
     })
     runtime.record_development("generation_accepted",{"files":assessment["changed_paths"],"status":"accepted"})
     from .terminal import notify_owner
-    notify_owner("DW external-target generation accepted after validation and independent review. Changed paths: "+", ".join(assessment["changed_paths"][:20]))
+    notify_owner(("DW controlled self-development generation accepted after deterministic validation and quality gates. " if self_mode else "DW external-target generation accepted after validation and independent review. ")+"Changed paths: "+", ".join(assessment["changed_paths"][:20]))
     return {"status":"generated","changed_paths":assessment["changed_paths"],
             "diff_sha256":assessment["diff_sha256"],"quality":assessment["quality"],
-            "reviewed_paths":assessment["reviewed_paths"],"pipeline":"unified"}
+            "reviewed_paths":assessment["reviewed_paths"],"pipeline":"unified",
+            "self_development":self_mode,"owner_context":self_development_context if self_mode else None}
 
 def repair(root:Path,memory_path:Path,feedback_file:Path)->dict:
     """Retry through the same validation/quality/reviewer pipeline using captured evidence."""
