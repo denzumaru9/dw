@@ -1,6 +1,12 @@
 name: DW Private GGUF Hosting and Acceptance
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/dw-private-gguf-acceptance.yml"
+      - "tests/test_dw_high_level_algorithm.py"
   workflow_dispatch:
     inputs:
       mode:
@@ -32,13 +38,14 @@ jobs:
     permissions:
       contents: read
     env:
-      DW_HF_MODEL_REPO_ID: ${{ inputs.model_repo_id }}
-      DW_GGUF_ACTION: ${{ inputs.mode }}
+      DW_HF_MODEL_REPO_ID: ${{ inputs.model_repo_id || 'denzumaru9/dw-qwen25-coder-05b-q2k' }}
+      DW_GGUF_ACTION: ${{ inputs.mode || 'test-hosted' }}
       DW_CODING_PROVIDER: local
       DW_LOCAL_MODEL: qwen2.5-coder-0.5b-instruct-q2_k
       DW_LOCAL_MODEL_URL: http://127.0.0.1:11436/v1/chat/completions
       DW_LOCAL_TIMEOUT_SECONDS: "240"
-      DW_MAX_OUTPUT_TOKENS: "64"
+      DW_MAX_OUTPUT_TOKENS: "2048"
+      DW_HIGH_LEVEL_TEST_TIMEOUT: "900"
     steps:
       - name: Reject non-default branch dispatch
         run: |
@@ -109,7 +116,7 @@ jobs:
             --alias "$DW_LOCAL_MODEL" \
             --host 127.0.0.1 \
             --port 11436 \
-            --ctx-size 2048 \
+            --ctx-size 8192 \
             --threads 2 \
             --threads-batch 2 \
             --parallel 1 \
@@ -135,6 +142,19 @@ jobs:
             tail -n 80 "$STATE/llama-server.log" || true
             exit 2
           }
+          echo "Local llama.cpp endpoint is healthy."
+      - name: Run real DW code-generation and bounded-repair acceptance
+        env:
+          DW_RUN_HIGH_LEVEL_ALGORITHM_TEST: "1"
+          DW_MAX_OUTPUT_TOKENS: "2048"
+          DW_HIGH_LEVEL_TEST_TIMEOUT: "900"
+        run: |
+          set -Eeuo pipefail
+          python -m unittest discover -s tests -p "test_dw_high_level_algorithm.py" -v 2>&1 | tee "$RUNNER_TEMP/dw-acceptance/evidence/high-level-codegen.log"
+      - name: Run DW runtime durability acceptance
+        run: |
+          set -Eeuo pipefail
+          STATE="$RUNNER_TEMP/dw-acceptance"
           python scripts/dw_local_acceptance.py > "$STATE/evidence/acceptance.json"
           cat "$STATE/evidence/acceptance.json"
           python - "$STATE/evidence/acceptance.json" "$DW_GGUF_WORK/hosted/DW_MODEL_PROVENANCE.json" <<'PY'
