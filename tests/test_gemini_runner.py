@@ -17,7 +17,7 @@ class RetryPromptConstructionTests(unittest.TestCase):
         self.assertNotIn(chr(92) + "n", prompt)
 
     def test_retry_prompt_does_not_duplicate_unbounded_rejection_context(self):
-        rejection = "AssertionError: expected 5, actual 4\\n" + ("PRIVATE_CONTEXT_MARKER " * 5000)
+        rejection = "AssertionError: expected 5, actual 4\n" + ("PRIVATE_CONTEXT_MARKER " * 5000)
         prompt = gemini_runner.build_retry_prompt(
             "BASE", 2, "ROOT-CAUSE MINIMAL", rejection,
         )
