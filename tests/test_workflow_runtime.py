@@ -28,3 +28,39 @@ class WorkflowRuntimeTests(unittest.TestCase):
             self.assertTrue(any(event["kind"]=="workflow_task_dispatch" for event in events))
             self.assertTrue(any(event["kind"]=="dw_development_milestone" for event in events))
 if __name__=="__main__": unittest.main()
+
+
+class WorkerEnvironmentProviderTests(unittest.TestCase):
+    def test_inferway_key_is_forwarded_only_when_provider_is_explicit(self):
+        import os
+        from unittest.mock import patch
+        from dw_engine.workflow import _worker_environment
+        source = {
+            "DW_CODING_PROVIDER": "local",
+            "DW_INFERWAY_API_KEY": "sentinel-secret",
+            "DW_INFERWAY_MODEL": "coder-model",
+        }
+        with patch.dict(os.environ, source, clear=True):
+            local = _worker_environment()
+        self.assertNotIn("DW_INFERWAY_API_KEY", local)
+        self.assertIn("DW_INFERWAY_MODEL", local)
+        source["DW_CODING_PROVIDER"] = "inferway"
+        with patch.dict(os.environ, source, clear=True):
+            remote = _worker_environment()
+        self.assertEqual(remote.get("DW_INFERWAY_API_KEY"), "sentinel-secret")
+        self.assertEqual(remote.get("DW_CODING_PROVIDER"), "inferway")
+
+    def test_unapproved_environment_variables_are_not_forwarded(self):
+        import os
+        from unittest.mock import patch
+        from dw_engine.workflow import _worker_environment
+        with patch.dict(os.environ, {
+            "DW_CODING_PROVIDER": "inferway",
+            "DW_INFERWAY_API_KEY": "sentinel-secret",
+            "GH_TOKEN": "github-secret",
+            "AWS_SECRET_ACCESS_KEY": "cloud-secret",
+        }, clear=True):
+            worker = _worker_environment()
+        self.assertNotIn("GH_TOKEN", worker)
+        self.assertNotIn("AWS_SECRET_ACCESS_KEY", worker)
+

@@ -11,11 +11,17 @@ _SAFE_WORKER_ENV = {
     "DW_REVIEW_LOCAL_MODEL", "DW_LOCAL_TIMEOUT_SECONDS", "DW_MAX_OUTPUT_TOKENS",
     "DW_LOCAL_CONTEXT_CHARS", "DW_LOCAL_FEEDBACK_CHARS", "DW_CODING_PROVIDER",
     "DW_LOCAL_MODEL_KEEP_ALIVE", "DW_LOCAL_NUM_CTX", "DW_LOCAL_NUM_PREDICT",
+    "DW_INFERWAY_MODEL", "DW_INFERWAY_REVIEW_MODEL", "DW_INFERWAY_TIMEOUT_SECONDS",
 }
 
 def _worker_environment() -> dict:
-    """Pass only runtime/model configuration; never inherit GitHub or cloud credentials."""
-    return {key: value for key, value in os.environ.items() if key in _SAFE_WORKER_ENV}
+    """Pass whitelisted model config; forward Inferway key only for explicit Inferway runs."""
+    selected = {key: value for key, value in os.environ.items() if key in _SAFE_WORKER_ENV}
+    if str(selected.get("DW_CODING_PROVIDER", "local")).strip().lower() == "inferway":
+        key = os.environ.get("DW_INFERWAY_API_KEY", "").strip()
+        if key:
+            selected["DW_INFERWAY_API_KEY"] = key
+    return selected
 
 def _review_report_path(root:Path,run_id:str|None=None)->Path:
     reports=state_directory(root)/"reports"

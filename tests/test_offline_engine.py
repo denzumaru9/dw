@@ -37,6 +37,7 @@ class OfflineEngineTests(unittest.TestCase):
         env = {
             "DW_EXTERNAL_AI_ENABLED": "false",
             "DW_LOCAL_MODEL_URL": "http://127.0.0.1:8080/v1/chat/completions",
+            "DW_LOCAL_MODEL": "local-coder",
             "GEMINI_API_KEY": "must-not-be-used",
             "GROQ_API_KEY": "must-not-be-used",
             "OPENROUTER_API_KEY": "must-not-be-used",
