@@ -1,4 +1,4 @@
-"""Bounded text conversation for DW Terminal using the online Inferway backend.
+"""Bounded text conversation for DW Terminal using the online Hugging Face backend.
 
 This module has no tools, shell access, or repository write access.
 """
@@ -182,7 +182,7 @@ class ConversationEngine:
             answer, _provider, _model = self._infer(prompt, json_mode=False)
         except ProviderError as exc:
             raise ConversationUnavailable(
-                "Inferensi online DW melalui Inferway tidak tersedia atau gagal. Periksa konfigurasi provider; "
+                "Inferensi online DW melalui Hugging Face tidak tersedia atau gagal. Periksa konfigurasi provider; "
                 "DW tidak akan berpindah ke model lokal atau provider lain secara diam-diam."
             ) from exc
         if not isinstance(answer, str) or not answer.strip():
