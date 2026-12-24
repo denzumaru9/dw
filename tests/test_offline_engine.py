@@ -42,8 +42,12 @@ class OfflineEngineTests(unittest.TestCase):
             "OPENROUTER_API_KEY": "must-not-be-used",
             "INFERWAY_API_KEY": "must-not-be-used",
         }
-        self.assertEqual(llm_provider.configured_providers(env), ["local"])
-        self.assertEqual(llm_provider.configured_providers({**env, "DW_LOCAL_MODEL_URL": ""}), [])
+        # An endpoint alone is not enough: coder inference requires an explicit
+        # model name, and API keys must never enable hosted providers.
+        self.assertEqual(llm_provider.configured_providers(env), [])
+        configured = {**env, "DW_LOCAL_MODEL": "offline-coder-test"}
+        self.assertEqual(llm_provider.configured_providers(configured), ["local"])
+        self.assertEqual(llm_provider.configured_providers({**configured, "DW_LOCAL_MODEL_URL": ""}), [])
 
 
 

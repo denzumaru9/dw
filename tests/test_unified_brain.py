@@ -115,6 +115,10 @@ class BrainGovernanceTests(unittest.TestCase):
             self.assertFalse(policy.authorize("merge", target_repository="denzumaru9/dw")[0])
             self.assertFalse(policy.authorize("deploy", target_repository="denzumaru9/dw")[0])
             self.assertFalse(policy.authorize("read_secret", target_repository="denzumaru9/dw")[0])
+        with patch.dict(os.environ, {"DW_SELF_MODIFICATION_APPROVAL": "OWNER_APPROVED", "DW_SELF_MODIFICATION_PATHS": "dw_engine/workflow.py,dw_engine/brain/governance.py"}):
+            invalid_allowlist = AuthorityPolicy.from_environment("denzumaru9/dw")
+            self.assertFalse(invalid_allowlist.allow_worker_self_modification)
+            self.assertFalse(invalid_allowlist.authorize("write_worker_repository", target_repository="denzumaru9/dw", target_paths=("dw_engine/workflow.py",))[0])
         with patch.dict(os.environ, {"DW_SELF_MODIFICATION_APPROVAL": "", "DW_SELF_MODIFICATION_PATHS": "dw_engine/workflow.py"}):
             denied = AuthorityPolicy.from_environment("denzumaru9/dw")
             self.assertFalse(denied.allow_worker_self_modification)

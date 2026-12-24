@@ -59,7 +59,11 @@ class AuthorityPolicy:
         approved = os.environ.get("DW_SELF_MODIFICATION_APPROVAL") == "OWNER_APPROVED"
         paths = dw_self_modification_paths() if approved else frozenset()
         key = f"write_worker_repository:{repository_id}"
-        return cls(repository_id=repository_id, allow_worker_self_modification=bool(approved and paths), owner_approvals=frozenset({key}) if approved and paths else frozenset())
+        return cls(
+            repository_id=repository_id,
+            allow_worker_self_modification=bool(approved and paths),
+            owner_approvals=frozenset({key}) if approved and paths else frozenset(),
+        )
 
     def authorize(self, operation: str, *, target_repository: str | None = None,
                   target_paths: tuple[str, ...] | list[str] = (),
