@@ -46,7 +46,7 @@ def retrieve_technical_knowledge(task: str, *, db_path: Path | None = None,
         expanded = list(raw_tokens)
         lowered = task.lower()
         expanded.extend(value for alias, value in aliases.items() if alias in lowered)
-        tokens = list(dict.fromkeys(expanded))[:24]
+        tokens = list(dict.fromkeys(expanded))[:32]
         if not tokens:
             return built_in
         uri = path.resolve().as_uri() + "?mode=ro"
