@@ -61,7 +61,6 @@ def build_retry_prompt(prompt, generation_round, strategy, last_error, previous_
             retry_repair_guidance(last_error, limit=2400),
             "Apply this repair directive to the exact current source below. "
             "Do not repeat the rejected path, snippet, or output format.\n",
-            "PREVIOUS VALIDATOR REJECTION: " + str(last_error) + "\n",
         ])
     if generation_round == 5 and previous_raw:
         parts.append(
