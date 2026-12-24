@@ -164,7 +164,7 @@ def validate_source(path: Path, *, root: Path | None = None, timeout: int = 20) 
                 proc = subprocess.run([kotlinc, str(resolved), "-d", str(Path(output) / "out.jar")], cwd=root, capture_output=True, text=True, timeout=timeout, check=False)
             return ValidationResult(str(path), "kotlin", "PASS" if proc.returncode == 0 else "FAIL", "kotlinc", (proc.stderr or proc.stdout)[-2000:])
         return ValidationResult(str(path), "unknown", "UNSUPPORTED", "none", "no deterministic validator registered")
-    except (SyntaxError, json.JSONDecodeError, subprocess.TimeoutExpired) as exc:
+    except (SyntaxError, json.JSONDecodeError, ET.ParseError, subprocess.TimeoutExpired, OSError) as exc:
         return ValidationResult(str(path), {".py":"python",".ts":"typescript",".tsx":"typescript",".js":"javascript",".mjs":"javascript",".cjs":"javascript",".cpp":"cpp",".cc":"cpp",".cxx":"cpp",".html":"html",".htm":"html",".css":"css",".json":"json",".xml":"xml",".xhtml":"xml",".go":"go",".rs":"rust",".java":"java",".kt":"kotlin"}.get(suffix,"unknown"), "FAIL", "syntax-validator", str(exc)[:2000])
 
 def validate_paths(root: Path, paths: list[str]) -> list[dict]:
