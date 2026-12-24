@@ -1,4 +1,4 @@
-"""Online-only Inferway inference client for DW.
+"""Online-only Hugging Face Inference Providers client for DW.
 
 DW Terminal uses one explicitly selected hosted backend. Local inference and
 provider rotation are disabled; failures are surfaced without silent fallback.
@@ -34,8 +34,8 @@ class _RejectRedirects(HTTPRedirectHandler):
 def configured_providers(env=None, review=False, exclude_provider=None):
     """Return only the explicitly selected and fully configured backend."""
     env = os.environ if env is None else env
-    selected = str(env.get("DW_CODING_PROVIDER", "inferway")).strip().lower()
-    if selected not in {"local", "inferway"} or selected == str(exclude_provider or "").strip().lower():
+    selected = str(env.get("DW_CODING_PROVIDER", "local")).strip().lower()
+    if selected not in {"local", "huggingface"} or selected == str(exclude_provider or "").strip().lower():
         return []
     if selected == "local":
         endpoint = str(env.get("DW_LOCAL_MODEL_URL", "")).strip()
@@ -47,26 +47,26 @@ def configured_providers(env=None, review=False, exclude_provider=None):
             if not reviewer or reviewer.casefold() == coder.casefold():
                 return []
         return ["local"]
-    key = str(env.get("DW_INFERWAY_API_KEY", "")).strip()
-    coder = str(env.get("DW_INFERWAY_MODEL", "qwen/qwen4-35b-a3b-uncensored")).strip()
+    key = str(env.get("HF_TOKEN", "")).strip()
+    coder = str(env.get("DW_HF_MODEL", "")).strip()
     if not key or not coder:
         return []
     if review:
-        reviewer = str(env.get("DW_INFERWAY_REVIEW_MODEL", "")).strip()
+        reviewer = str(env.get("DW_HF_REVIEW_MODEL", "")).strip()
         if not reviewer or reviewer.casefold() == coder.casefold():
             return []
-    return ["inferway"]
+    return ["huggingface"]
 
 
 def model_for(provider="local", env=None, review=False):
     env = os.environ if env is None else env
-    if provider == "inferway":
-        model = str(env.get("DW_INFERWAY_REVIEW_MODEL", "") if review else env.get("DW_INFERWAY_MODEL", "qwen/qwen4-35b-a3b-uncensored")).strip()
-        coder = str(env.get("DW_INFERWAY_MODEL", "")).strip()
+    if provider == "huggingface":
+        model = str(env.get("DW_HF_REVIEW_MODEL", "") if review else env.get("DW_HF_MODEL", "")).strip()
+        coder = str(env.get("DW_HF_MODEL", "")).strip()
         if not model:
-            raise ProviderError("inferway", "an explicit Inferway reviewer model is required; coder fallback is forbidden" if review else "an explicit Inferway coder model is required")
+            raise ProviderError("huggingface", "an explicit Hugging Face reviewer model is required; coder fallback is forbidden" if review else "an explicit Hugging Face coder model is required")
         if review and (not coder or model.casefold() == coder.casefold()):
-            raise ProviderError("inferway", "reviewer model must be explicitly configured and distinct from the coder model")
+            raise ProviderError("huggingface", "reviewer model must be explicitly configured and distinct from the coder model")
         return model
     if provider != "local":
         raise ProviderError(provider, "unsupported inference backend")
@@ -85,10 +85,10 @@ def model_for(provider="local", env=None, review=False):
 
 
 def provider_timeout_seconds(provider="local", env=None):
-    if provider not in {"local", "inferway"}:
+    if provider not in {"local", "huggingface"}:
         raise ProviderError(provider, "unsupported inference backend")
     env = os.environ if env is None else env
-    variable = "DW_INFERWAY_TIMEOUT_SECONDS" if provider == "inferway" else "DW_LOCAL_TIMEOUT_SECONDS"
+    variable = "DW_HF_TIMEOUT_SECONDS" if provider == "huggingface" else "DW_LOCAL_TIMEOUT_SECONDS"
     try:
         configured = int(env.get(variable, "90"))
     except (TypeError, ValueError) as exc:
@@ -129,7 +129,7 @@ def extract_text(provider, payload):
             value = result.get(key)
             if isinstance(value, str) and value.strip():
                 return value.strip()
-    raise ProviderError(provider, "local model returned empty or missing generated text")
+    raise ProviderError(provider, "model returned empty or missing generated text")
 
 
 def _local_endpoint(env):
@@ -154,11 +154,11 @@ def _openai_request(provider, prompt, model, env, json_mode):
     if provider == "local":
         url = _local_endpoint(env)
         headers = {"Content-Type": "application/json"}
-    elif provider == "inferway":
-        key = str(env.get("DW_INFERWAY_API_KEY", "")).strip()
+    elif provider == "huggingface":
+        key = str(env.get("HF_TOKEN", "")).strip()
         if not key:
-            raise ProviderError("inferway", "DW_INFERWAY_API_KEY is required")
-        url = "https://api.inferway.ai/v1/chat/completions"
+            raise ProviderError("huggingface", "HF_TOKEN is required")
+        url = "https://router.huggingface.co/v1/chat/completions"
         headers = {"Content-Type": "application/json", "Authorization": "Bearer " + key}
     else:
         raise ProviderError(provider, "unsupported inference backend")
@@ -240,7 +240,7 @@ def generate_text(prompt, *, json_mode=False, review=False, env=None, sleep=time
     env = os.environ if env is None else env
     providers = configured_providers(env, review=review, exclude_provider=exclude_provider)
     if len(providers) != 1:
-        selected = str(env.get("DW_CODING_PROVIDER", "inferway")).strip().lower()
+        selected = str(env.get("DW_CODING_PROVIDER", "local")).strip().lower()
         role = "reviewer" if review else "coder"
         raise ProviderError(selected, f"explicitly selected backend is not configured for {role}")
     backend = providers[0]
@@ -260,7 +260,7 @@ def generate_json(prompt, *, review=False, env=None):
     try:
         payload = json.loads(answer)
     except (TypeError, json.JSONDecodeError):
-        raise ProviderError("local", "local model returned invalid JSON output") from None
+        raise ProviderError("local", "model returned invalid JSON output") from None
     if not isinstance(payload, dict):
         raise ProviderError("local", "structured inference must return a JSON object")
     return payload, backend, model
@@ -270,7 +270,7 @@ def _openai_stream_request(provider, prompt, model, env, json_mode=False, *,
                            cancel_event=None, max_output_chars=100000):
     """Yield bounded text from the configured online backend."""
     if provider != "local":
-        raise ProviderError(provider, "external inference backends have been removed")
+        raise ProviderError(provider, "streaming is not enabled for this backend")
     if cancel_event is not None and not callable(getattr(cancel_event, "is_set", None)):
         raise ProviderError("local", "cancel_event must expose an is_set() method")
     if cancel_event is not None and cancel_event.is_set():
@@ -390,12 +390,12 @@ def _openai_stream_request(provider, prompt, model, env, json_mode=False, *,
 
 def generate_text_stream(prompt, *, json_mode=False, review=False, env=None,
                          cancel_event=None, max_output_chars=100000):
-    """Yield local SSE text or one bounded Inferway response; check cancellation."""
+    """Yield local SSE text or one bounded Hugging Face response; check cancellation."""
     env = os.environ if env is None else env
     providers = configured_providers(env, review=review)
     if len(providers) != 1:
         role = "reviewer" if review else "coder"
-        raise ProviderError(str(env.get("DW_CODING_PROVIDER", "inferway")), f"selected backend is not configured for {role}")
+        raise ProviderError(str(env.get("DW_CODING_PROVIDER", "local")), f"selected backend is not configured for {role}")
     backend = providers[0]
     if cancel_event is not None and not callable(getattr(cancel_event, "is_set", None)):
         raise ProviderError(backend, "cancel_event must expose an is_set() method")
@@ -404,8 +404,8 @@ def generate_text_stream(prompt, *, json_mode=False, review=False, env=None,
     if (isinstance(max_output_chars, bool) or not isinstance(max_output_chars, int)
             or not 1 <= max_output_chars <= 1_000_000):
         raise ProviderError(backend, "stream output limit must be between 1 and 1000000 characters")
-    if backend == "inferway":
-        # Inferway is consumed as a bounded complete response; yield one
+    if backend == "huggingface":
+        # Hugging Face is consumed as a bounded complete response; yield one
         # chunk so existing streaming callers remain functional without SSE assumptions.
         answer, _, model = generate_text(prompt, json_mode=json_mode, review=review, env=env)
         if cancel_event is not None and cancel_event.is_set():
