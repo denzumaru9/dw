@@ -56,5 +56,49 @@ class KnowledgeRetrievalTests(unittest.TestCase):
             path.chmod(0o644)
             self.assertEqual(retrieve_technical_knowledge("C++ compiler", db_path=path), "")
 
+
+    def test_algorithm_design_reference_is_available_without_database(self):
+        result = retrieve_technical_knowledge(
+            "Implement dynamic programming for weighted interval scheduling and analyze time complexity",
+            db_path=Path("/missing/knowledge.sqlite3"),
+        )
+        self.assertIn("Algorithm design reference", result)
+        self.assertIn("state, transition, base cases", result)
+        self.assertIn("worst-case", result)
+
+    def test_data_structure_reference_is_available_without_database(self):
+        result = retrieve_technical_knowledge(
+            "Choose a trie, hash map, and priority queue data structure",
+            db_path=Path("/missing/knowledge.sqlite3"),
+        )
+        self.assertIn("Data-structure selection reference", result)
+        self.assertIn("expected O(1)", result)
+        self.assertIn("O(V+E)", result)
+
+    def test_correctness_and_complexity_reference_is_retrieved(self):
+        result = retrieve_technical_knowledge(
+            "Give a proof of correctness with loop invariant and amortized analysis",
+            db_path=Path("/missing/knowledge.sqlite3"),
+        )
+        self.assertIn("Correctness and complexity discipline", result)
+        self.assertIn("loop invariant", result)
+        self.assertIn("well-founded measure", result)
+
+    def test_software_engineering_reference_is_retrieved(self):
+        result = retrieve_technical_knowledge(
+            "Refactor this module using clean architecture and dependency injection",
+            db_path=Path("/missing/knowledge.sqlite3"),
+        )
+        self.assertIn("Software-engineering implementation standard", result)
+        self.assertIn("backward compatibility", result)
+
+    def test_testing_and_debugging_reference_is_retrieved(self):
+        result = retrieve_technical_knowledge(
+            "Add property-based tests, fuzzing, and regression tests for edge cases",
+            db_path=Path("/missing/knowledge.sqlite3"),
+        )
+        self.assertIn("Testing and debugging reference", result)
+        self.assertIn("differential tests", result)
+
 if __name__ == "__main__":
     unittest.main()
