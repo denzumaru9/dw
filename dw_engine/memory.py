@@ -1,6 +1,6 @@
 """Append-only hash-chained SQLite engineering journal."""
 from __future__ import annotations
-import hashlib, json, sqlite3, time, os
+import hashlib, json, sqlite3, time, os, re
 from collections import deque
 from pathlib import Path
 
