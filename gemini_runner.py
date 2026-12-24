@@ -611,10 +611,11 @@ def main():
         else:
             priority = 5
         ranked.append(((priority, -score, name), name, body))
-    ranked = prioritize_hinted_context(ranked, hinted_targets)
     ranked_targets = [name for _, name in sorted(target_scores, key=lambda item: (-item[0], item[1]))]
     relevant_targets = set(hinted_targets + ranked_targets[:12])
     primary_targets = hinted_targets[:4] if hinted_targets else ranked_targets[:4]
+    # Inferred primary targets must precede roadmap/docs too, or they can be crowded out.
+    ranked = prioritize_hinted_context(ranked, primary_targets)
     if not primary_targets:
         stop("No eligible existing tracked source target matches this task; refusing to spend inference rounds or invent file paths.")
     target_constraint = ", ".join(primary_targets)
