@@ -232,5 +232,16 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertIn("roadmap phase 0", result["task"].lower())
 
 
+    def test_durable_ledger_completion_skips_roadmap_task(self):
+        result = select_next_task(sample_roadmap(), state(), {"records": []},
+                                  completed_task_ids={"phase-03-task-01"})
+        self.assertEqual("phase-03-task-02", result["task_id"])
+
+    def test_durable_ledger_blocker_prevents_implicit_retry(self):
+        result = select_next_task(sample_roadmap(), state(), {"records": []},
+                                  ledger_blocked_task_ids={"phase-03-task-01"})
+        self.assertEqual("phase_blocked", result["status"])
+        self.assertEqual(["phase-03-task-01"], result["blocked_task_ids"])
+
 if __name__ == "__main__":
     unittest.main()
