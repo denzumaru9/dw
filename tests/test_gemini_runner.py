@@ -399,7 +399,9 @@ class StructuredPatchTests(unittest.TestCase):
             gemini_runner.main()
         self.assertEqual(generate.call_count, 2)
         retry_prompt = generate.call_args_list[1].args[0]
-        self.assertIn("PREVIOUS VALIDATOR REJECTION", retry_prompt)
+        self.assertIn("VALIDATOR FAILURE CLASS: PATCH_CONTEXT_MISMATCH", retry_prompt)
+        self.assertIn("REQUIRED ROOT-CAUSE REPAIR", retry_prompt)
+        self.assertNotIn("PREVIOUS VALIDATOR REJECTION", retry_prompt)
         self.assertIn("GENERATION ROUND 2/5", retry_prompt)
         self.assertIn("UNIFIED DIFF", retry_prompt)
         self.assertIn("return 2", self.source.read_text(encoding="utf-8"))
