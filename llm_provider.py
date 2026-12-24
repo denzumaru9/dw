@@ -61,7 +61,7 @@ def configured_providers(env=None, review=False, exclude_provider=None):
 def model_for(provider="local", env=None, review=False):
     env = os.environ if env is None else env
     if provider == "inferway":
-        model = str(env.get("DW_INFERWAY_REVIEW_MODEL", "") if review else env.get("DW_INFERWAY_MODEL", "qwen/qwen4-35b-a3b-uncensored")).strip()
+        model = str(env.get("DW_INFERWAY_REVIEW_MODEL", "") if review else env.get("DW_INFERWAY_MODEL", "")).strip()
         coder = str(env.get("DW_INFERWAY_MODEL", "")).strip()
         if not model:
             raise ProviderError("inferway", "an explicit Inferway reviewer model is required; coder fallback is forbidden" if review else "an explicit Inferway coder model is required")
