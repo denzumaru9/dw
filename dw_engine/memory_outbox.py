@@ -5,7 +5,6 @@ import hashlib
 import json
 import sqlite3
 import time
-from contextlib import closing
 from typing import Any
 
 from .memory import EngineeringMemory, MemoryIntegrityError
@@ -23,7 +22,7 @@ class MemorySyncOutbox:
         if not isinstance(memory, EngineeringMemory):
             raise TypeError("MemorySyncOutbox requires an EngineeringMemory instance.")
         self.memory = memory
-        with closing(self.memory._connect()) as db:
+        with self.memory._connect() as db:
             db.execute(
                 """CREATE TABLE IF NOT EXISTS sync_outbox (
                     event_id TEXT PRIMARY KEY,
@@ -110,7 +109,7 @@ class MemorySyncOutbox:
         event_id = envelope["event_id"]
         installation_id = envelope["installation_id"]
         local_sequence = envelope["local_sequence"]
-        with closing(self.memory._connect()) as db:
+        with self.memory._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             self._verify_journal(db)
             existing = db.execute(
@@ -150,7 +149,7 @@ class MemorySyncOutbox:
     def pending(self, *, limit: int = 100) -> list[dict[str, Any]]:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValueError("Pending limit must be an integer from 1 to 500.")
-        with closing(self.memory._connect()) as db:
+        with self.memory._connect() as db:
             self._verify_journal(db)
             rows = db.execute(
                 "SELECT envelope FROM sync_outbox WHERE state='pending' ORDER BY created_at,event_id LIMIT ?",
@@ -166,7 +165,7 @@ class MemorySyncOutbox:
     def mark_uploaded(self, event_id: str, *, server_sequence: int) -> None:
         if isinstance(server_sequence, bool) or not isinstance(server_sequence, int) or server_sequence < 1:
             raise ValueError("Server sequence must be a positive integer.")
-        with closing(self.memory._connect()) as db:
+        with self.memory._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             self._verify_journal(db)
             row = db.execute(
@@ -193,7 +192,7 @@ class MemorySyncOutbox:
             db.commit()
 
     def download_cursor(self, installation_id: str) -> int:
-        with closing(self.memory._connect()) as db:
+        with self.memory._connect() as db:
             row = db.execute(
                 "SELECT download_cursor FROM sync_cursors WHERE installation_id=?",
                 (installation_id,),
@@ -238,7 +237,7 @@ class MemorySyncOutbox:
         if not normalized and new_cursor != expected_cursor:
             raise ValueError("An empty download batch cannot advance the cursor.")
 
-        with closing(self.memory._connect()) as db:
+        with self.memory._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             self._verify_journal(db)
             current_row = db.execute(
@@ -294,7 +293,7 @@ class MemorySyncOutbox:
     def reconciled_tombstone_cutoff(self, installation_id: str) -> int:
         if not isinstance(installation_id, str) or not installation_id:
             raise ValueError("Installation ID is required.")
-        with closing(self.memory._connect()) as db:
+        with self.memory._connect() as db:
             row = db.execute(
                 "SELECT through_server_sequence FROM sync_tombstone_acknowledgements WHERE installation_id=?",
                 (installation_id,),
@@ -311,7 +310,7 @@ class MemorySyncOutbox:
             or through_server_sequence < 1
         ):
             raise ValueError("Tombstone cutoff must be a positive integer.")
-        with closing(self.memory._connect()) as db:
+        with self.memory._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             self._verify_journal(db)
             current_row = db.execute(
@@ -382,7 +381,7 @@ class MemorySyncOutbox:
             raise ValueError("Installation ID is required.")
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
             raise ValueError("Active event limit must be between 1 and 1000.")
-        with closing(self.memory._connect()) as db:
+        with self.memory._connect() as db:
             self._verify_journal(db)
             rows = db.execute(
                 """SELECT i.event_id,i.server_sequence,i.envelope
@@ -399,7 +398,7 @@ class MemorySyncOutbox:
         ]
 
     def status(self) -> dict[str, int]:
-        with closing(self.memory._connect()) as db:
+        with self.memory._connect() as db:
             rows = db.execute(
                 "SELECT state,COUNT(*) FROM sync_outbox GROUP BY state"
             ).fetchall()
