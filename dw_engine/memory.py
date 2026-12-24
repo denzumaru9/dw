@@ -169,13 +169,17 @@ class EngineeringMemory:
             if payload.get("resolution_class") != "bounded_repair_passed":
                 continue
             language = payload.get("language", "unknown")
+            topic = payload.get("topic", "other")
             failure_class = payload.get("failure_class", "unknown")
             score = (5 if language in languages else 0)
-            score += sum(1 for token in tokens if token in {language, failure_class})
+            score += sum(1 for token in tokens if token in {language, topic, failure_class})
+            if topic in tokens:
+                score += 3
             if failure_class in tokens:
                 score += 2
             ranked.append((score, envelope["local_sequence"], {
                 "language": language,
+                "topic": topic,
                 "failure_class": failure_class,
                 "resolution_class": payload.get("resolution_class"),
                 "failure_fingerprint": payload.get("failure_fingerprint"),
