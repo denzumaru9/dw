@@ -21,6 +21,10 @@ _EVENT_FIELDS = {
     "validation_result": {"task_id", "passed", "check_id"},
     "phase_acceptance": {"phase", "status"},
     "decision": {"decision_id"},
+    "verified_repair_pattern": {
+        "task_id", "failure_fingerprint", "repair_fingerprint",
+        "language", "failure_class", "resolution_class", "verified_checks",
+    },
 }
 _FORBIDDEN_KEY = re.compile(
     r"(secret|token|password|credential|private.?key|api.?key|authorization|"
@@ -94,6 +98,20 @@ def _validate_payload(event_type: str, payload: Any) -> dict[str, Any]:
     if event_type == "decision":
         if not isinstance(clean.get("decision_id"), str) or not re.fullmatch(r"decision-[a-z0-9-]{1,48}", clean["decision_id"]):
             raise SyncContractError("Decision ID is invalid.")
+    if event_type == "verified_repair_pattern":
+        if not isinstance(clean.get("task_id"), str) or not re.fullmatch(r"task-[a-f0-9]{16}", clean["task_id"]):
+            raise SyncContractError("Repair task ID must be an opaque digest identifier.")
+        for field in ("failure_fingerprint", "repair_fingerprint"):
+            if not isinstance(clean.get(field), str) or not re.fullmatch(r"[a-f0-9]{64}", clean[field]):
+                raise SyncContractError("Repair fingerprints must be SHA-256 digests.")
+        if clean.get("language") not in {"python", "javascript", "typescript", "cpp", "html", "css", "java", "kotlin", "go", "rust", "unknown"}:
+            raise SyncContractError("Repair language is not in the supported allowlist.")
+        if clean.get("failure_class") not in {"syntax", "typecheck", "test_assertion", "lint", "build", "quality_gate", "unknown"}:
+            raise SyncContractError("Repair failure class is invalid.")
+        if clean.get("resolution_class") not in {"bounded_repair_passed", "manual_fix_passed"}:
+            raise SyncContractError("Repair resolution class is invalid.")
+        if isinstance(clean.get("verified_checks"), bool) or not isinstance(clean.get("verified_checks"), int) or not 1 <= clean["verified_checks"] <= 100:
+            raise SyncContractError("Verified check count must be between 1 and 100.")
     encoded = canonical_json(clean).encode("utf-8")
     if len(encoded) > MAX_PAYLOAD_BYTES:
         raise SyncContractError("Payload exceeds the hosted synchronization size limit.")
