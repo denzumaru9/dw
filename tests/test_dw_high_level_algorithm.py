@@ -15,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from dw_engine.clarification import write_request
+import gemini_runner
 GENERATOR = ROOT / "gemini_runner.py"
 SOURCE_PATH = "src/min_cost_flow.py"
 TEST_PATH = "tests/test_min_cost_flow.py"
@@ -103,6 +104,58 @@ TASK = (
     "acceptance suite includes residual rerouting, negative costs, capacity "
     "limits, unreachable sinks, validation, input immutability and scale."
 )
+
+
+
+class ConversationCodingGateTests(unittest.TestCase):
+    def test_conversation_and_review_intents_never_authorize_generation(self):
+        self.assertEqual(gemini_runner.classify_task_intent("Jelaskan cara kerja fungsi ini")["intent"], "conversation")
+        self.assertEqual(gemini_runner.classify_task_intent("Review kode ini dan cari bug")["intent"], "conversation")
+
+    def test_explicit_code_request_is_routed_to_generator(self):
+        self.assertEqual(gemini_runner.classify_task_intent("Buat fungsi Python untuk menghitung faktorial")["intent"], "code")
+
+    def test_ambiguous_target_is_not_write_authorization(self):
+        self.assertEqual(gemini_runner.classify_task_intent("src/sample.py")["intent"], "ambiguous")
+
+    def test_instruction_echo_is_rejected_as_invalid_python(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "src" / "sample.py"
+            target.parent.mkdir()
+            target.write_text("def calculate():\n    raise NotImplementedError\n", encoding="utf-8")
+            reason = gemini_runner.validate_generated_source(
+                [{"path": "src/sample.py", "content": "Requirements: implement calculate"}],
+                "Implement calculate",
+                root=root,
+            )
+            self.assertIn("not executable source", reason)
+
+    def test_missing_function_self_import_and_placeholder_are_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "src" / "sample.py"
+            target.parent.mkdir()
+            target.write_text("def calculate():\n    raise NotImplementedError\n", encoding="utf-8")
+            missing = gemini_runner.validate_generated_source(
+                [{"path": "src/sample.py", "content": "import math\n"}], "Implement calculate", root=root
+            )
+            self.assertIn("removed existing public function calculate", missing)
+            self_import = gemini_runner.validate_generated_source(
+                [{"path": "src/sample.py", "content": "from sample import calculate\n"}],
+                "Implement calculate", root=root,
+            )
+            self.assertIn("imports itself", self_import)
+            placeholder = gemini_runner.validate_generated_source(
+                [{"path": "src/sample.py", "content": "def calculate():\n    pass\n"}],
+                "Implement calculate", root=root,
+            )
+            self.assertIn("remains a placeholder", placeholder)
+            valid = gemini_runner.validate_generated_source(
+                [{"path": "src/sample.py", "content": "def calculate():\n    return 42\n"}],
+                "Implement calculate", root=root,
+            )
+            self.assertIsNone(valid)
 
 
 @unittest.skipUnless(
