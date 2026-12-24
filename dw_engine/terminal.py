@@ -374,8 +374,8 @@ class TerminalResponder:
             except (ValueError, PermissionError, OSError, RuntimeError) as exc:
                 return f"Penghapusan memori gagal: {str(exc)[:240]}"
             return "Memori dihapus dari penyimpanan aktif." if deleted else "ID memori tidak ditemukan."
-        # Retrieve only explicitly owner-consented local knowledge; failures do not
-        # block conversation and never trigger a remote fallback.
+        # Retrieve curated built-in references and owner-consented local notes.
+        # Failures do not block conversation or trigger a remote fallback.
         # Curated DW references and owner-consented notes are both available
         # to ordinary conversation. Curated references are read-only and bounded.
         knowledge = []
