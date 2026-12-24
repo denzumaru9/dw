@@ -60,7 +60,7 @@ A run is accepted only if:
 1. owner invocation and local-provider constraints pass;
 2. all generated paths pass the self-development allowlist;
 3. the actual HEAD-relative diff is non-empty;
-4. `git diff --check` and Python compilation pass;
+4. `git diff --check`, Python compilation, and the full standard-library test suite pass;
 5. deterministic quality checks pass;
 6. the evidence journal verifies.
 
