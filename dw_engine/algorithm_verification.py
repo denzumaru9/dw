@@ -54,9 +54,12 @@ def verify_algorithm(
 
     selected = cases[:max_cases]
     failures: list[dict[str, Any]] = []
+    failure_total = 0
     checked = 0
 
     def record(index: int, kind: str, detail: str) -> None:
+        nonlocal failure_total
+        failure_total += 1
         if len(failures) < max_failures:
             failures.append({"case_index": index, "kind": kind, "detail": detail[:1000]})
 
@@ -114,14 +117,16 @@ def verify_algorithm(
         checked += 1
 
     total = len(cases)
+    truncated = max(0, total - len(selected))
+    status = "FAIL" if failure_total else ("INCOMPLETE" if truncated or checked != total else "PASS")
     return {
         "schema": 1,
-        "status": "PASS" if not failures and checked == len(selected) else "FAIL",
+        "status": status,
         "checked_cases": checked,
         "total_cases": total,
-        "truncated_cases": max(0, total - len(selected)),
-        "failure_count": len(failures),
-        "failures_truncated": len(failures) >= max_failures,
+        "truncated_cases": truncated,
+        "failure_count": failure_total,
+        "failures_truncated": failure_total > len(failures),
         "failures": failures,
         "immutability_checked": check_immutability,
         "execution_sandboxed": False,
