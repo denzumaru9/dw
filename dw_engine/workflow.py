@@ -87,6 +87,9 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
         raise RuntimeError("Refusing to generate patches inside DW own repository without the controlled owner-authorized worktree flow.")
     if self_mode and not is_dw_repository(root):
         raise RuntimeError("Controlled self-development context is valid only for a DW repository worktree.")
+    if self_mode:
+        from .self_development import verify_worktree_context
+        verify_worktree_context(root, self_development_context)
     runtime=_runtime(root,memory_path)
     if not self_mode:
         allowed,reason=runtime.brain.policy.authorize("run_task",target_repository=str(root),risk="normal")
