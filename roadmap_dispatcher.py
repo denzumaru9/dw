@@ -331,9 +331,9 @@ def select_next_task(roadmap_text, execution_state, memory, existing_evidence=No
                 task_id = f"phase-{phase_number:02d}-task-{index:02d}"
                 display_item = item[len("[independent]"):].strip() if item.lower().startswith("[independent]") else item
                 task = (
-                    f"[DW_TASK_ID={task_id}] [ROADMAP_PHASE={phase_number}]\\n"
-                    f"DW implementation queue phase {phase_number} — {phases[phase_number]}.\\n"
-                    f"Assigned bounded work item: {display_item}\\n\\n"
+                    f"[DW_TASK_ID={task_id}] [ROADMAP_PHASE={phase_number}]\n"
+                    f"DW implementation queue phase {phase_number} — {phases[phase_number]}.\n"
+                    f"Assigned bounded work item: {display_item}\n\n"
                     "Implement this one small work item only. Read ROADMAP.txt and the relevant WORK_LOG.md context first. "
                     "Use the smallest safe patch, preferably one production file plus one focused test file; respect the "
                     "existing low-resource model limits, exact path allowlist, and patch-size limits. Preserve current behavior. "

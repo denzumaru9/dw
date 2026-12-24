@@ -217,14 +217,10 @@ def build_roadmap_context(task: str, roadmap_text: str, execution_state=None, me
     phase = metadata["phase"]
     official = {}
     work_items = {}
-    try:
-        section = roadmap_text.split("A. GRAFIK ROADMAP RESMI", 1)[1].split("STATUS ROADMAP", 1)[0]
-        for line in section.splitlines():
-            match = re.match(r"^Fase\s+(\d+)\s+[—-]\s+(.+?)\s*$", line.strip(), re.IGNORECASE)
-            if match:
-                official[int(match.group(1))] = match.group(2).strip()
-    except IndexError:
-        pass
+    for line in roadmap_text.splitlines():
+        match = re.match(r"^FASE\s+(\d+)\s+[—-]\s+(.+?)\s*$", line.strip(), re.IGNORECASE)
+        if match:
+            official[int(match.group(1))] = match.group(2).strip()
     try:
         section = roadmap_text.split("WORK BREAKDOWN PER FASE", 1)[1].split("ATURAN DEPENDENCY DAN ANTI-DEVIASI", 1)[0]
         current = None
@@ -253,7 +249,7 @@ def build_roadmap_context(task: str, roadmap_text: str, execution_state=None, me
         # never feed the full historical work log to the small local model.
         marker = "## DW ROADMAP EXECUTION CONTEXT"
         if marker in work_log_text:
-            worklog_context = work_log_text.split(marker, 1)[1].split("\\n## ", 1)[0].strip()[:1800]
+            worklog_context = work_log_text.split(marker, 1)[1].split("\n## ", 1)[0].strip()[:1800]
     return {
         "phase": phase,
         "official_phase_name": official.get(phase, "unknown") if phase is not None else "unknown",
