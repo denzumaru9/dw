@@ -11,6 +11,16 @@ class LocalProviderTests(unittest.TestCase):
         self.assertEqual(provider.configured_providers({}), [])
         self.assertEqual(provider.configured_providers(self.env()), ["local"])
 
+    def test_coder_requires_an_explicit_model_name(self):
+        env={"DW_LOCAL_MODEL_URL":"http://127.0.0.1:11434/v1/chat/completions"}
+        self.assertEqual(provider.configured_providers(env),[])
+        with self.assertRaises(provider.ProviderError):
+            provider.model_for("local",env)
+        status=provider.local_runtime_status(env)
+        self.assertFalse(status["configured"])
+        self.assertFalse(status["model_configured"])
+        self.assertIn("coder model",status["detail"])
+
     def test_reviewer_requires_distinct_explicit_model(self):
         with self.assertRaises(provider.ProviderError):
             provider.model_for("local", self.env(), review=True)
@@ -82,6 +92,64 @@ class LocalProviderTests(unittest.TestCase):
                 with patch("llm_provider.generate_text", return_value=(output, "local", "coder-a")):
                     with self.assertRaises(provider.ProviderError):
                         provider.generate_json("prompt", env=self.env())
+
+    def test_local_runtime_status_reports_safe_missing_configuration(self):
+        status = provider.local_runtime_status({})
+        self.assertFalse(status["configured"])
+        self.assertFalse(status["endpoint_disclosed"])
+        self.assertFalse(status["external_fallback"])
+        self.assertIn("not configured", status["detail"])
+
+    def test_local_runtime_status_reports_configuration_without_claiming_health(self):
+        status = provider.local_runtime_status(self.env())
+        self.assertTrue(status["configured"])
+        self.assertFalse(status["endpoint_disclosed"])
+        self.assertFalse(status["external_fallback"])
+        self.assertIn("health has not been probed", status["detail"])
+
+
+    def test_inferway_requires_explicit_selection_and_key(self):
+        env={"DW_CODING_PROVIDER":"inferway","DW_INFERWAY_MODEL":"qwen/qwen4-35b-a3b-uncensored"}
+        self.assertEqual(provider.configured_providers(env), [])
+        env["DW_INFERWAY_API_KEY"]="test-key"
+        self.assertEqual(provider.configured_providers(env), ["inferway"])
+        self.assertEqual(provider.model_for("inferway",env), "qwen/qwen4-35b-a3b-uncensored")
+
+    def test_inferway_coder_uses_documented_default_model(self):
+        env={"DW_CODING_PROVIDER":"inferway","DW_INFERWAY_API_KEY":"test-key"}
+        self.assertEqual(provider.configured_providers(env), ["inferway"])
+        self.assertEqual(provider.model_for("inferway",env), "qwen/qwen4-35b-a3b-uncensored")
+
+    def test_inferway_reviewer_requires_distinct_explicit_model(self):
+        env={"DW_CODING_PROVIDER":"inferway","DW_INFERWAY_API_KEY":"test-key",
+             "DW_INFERWAY_MODEL":"coder-model","DW_INFERWAY_REVIEW_MODEL":"coder-model"}
+        self.assertEqual(provider.configured_providers(env,review=True), [])
+        env["DW_INFERWAY_REVIEW_MODEL"]="reviewer-model"
+        self.assertEqual(provider.configured_providers(env,review=True), ["inferway"])
+
+    def test_inferway_request_uses_fixed_https_endpoint_and_bearer_key(self):
+        env={"DW_CODING_PROVIDER":"inferway","DW_INFERWAY_API_KEY":"test-key",
+             "DW_INFERWAY_MODEL":"qwen/qwen4-35b-a3b-uncensored"}
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self,*args): return False
+            def read(self,size=-1): return b'{"choices":[{"message":{"content":"remote answer"}}]}'
+        with patch("llm_provider.build_opener") as opener:
+            opener.return_value.open.return_value=Response()
+            answer=provider._openai_request("inferway","prompt","coder",env,False)
+        self.assertEqual(answer,"remote answer")
+        request=opener.return_value.open.call_args.args[0]
+        self.assertEqual(request.full_url,"https://api.inferway.ai/v1/chat/completions")
+        self.assertEqual(request.get_header("Authorization"),"Bearer test-key")
+
+    def test_inferway_transport_errors_do_not_echo_exception_details(self):
+        from urllib.error import URLError
+        env={"DW_INFERWAY_API_KEY":"test-key"}
+        with patch("llm_provider.build_opener") as opener:
+            opener.return_value.open.side_effect=URLError("secret prompt content")
+            with self.assertRaises(provider.ProviderError) as caught:
+                provider._openai_request("inferway","private prompt","coder",env,False)
+        self.assertNotIn("secret prompt content",str(caught.exception))
 
     def test_cloud_provider_is_rejected(self):
         with self.assertRaises(provider.ProviderError):
