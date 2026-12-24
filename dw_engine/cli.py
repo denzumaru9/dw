@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import closing
 import hashlib
 import json
 import os
@@ -45,7 +46,7 @@ def _read_only_memory_sync_status(
         return result
     uri = "file:" + quote(str(path.resolve()), safe="/") + "?mode=ro"
     try:
-        with sqlite3.connect(uri, uri=True, timeout=2) as db:
+        with closing(sqlite3.connect(uri, uri=True, timeout=2)) as db:
             db.execute("PRAGMA query_only=ON")
             tables = {
                 row[0] for row in db.execute(
