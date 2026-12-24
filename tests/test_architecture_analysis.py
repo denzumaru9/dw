@@ -20,6 +20,15 @@ class ArchitectureAnalysisTests(unittest.TestCase):
             root=Path(tmp); (root/"domain.py").write_text("VALUE=1"); (root/"api.py").write_text("import domain")
             result=analyze_python_architecture(root,layers={"api":"delivery","domain":"domain"},allowed_dependencies={"delivery":{"application"}})
             self.assertEqual(len(result["layer_violations"]),1)
+    def test_relative_import_from_package_initializer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); (root/"pkg").mkdir()
+            (root/"pkg"/"__init__.py").write_text("from . import helper")
+            (root/"pkg"/"helper.py").write_text("VALUE=1")
+            result=analyze_python_architecture(root)
+            self.assertIn("pkg.helper", result["fan_in"])
+            self.assertGreaterEqual(result["fan_in"]["pkg.helper"], 1)
+
     def test_parse_errors_are_reported(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp); (root/"bad.py").write_text("def broken(:")
