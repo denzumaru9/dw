@@ -75,6 +75,13 @@ def verify_worktree_context(worktree: Path, context: dict) -> None:
     source = Path(str(context.get("source_root", ""))).resolve(strict=True)
     if source == root:
         raise PermissionError("Self-development generation must use a separate disposable worktree, not the source checkout.")
+    source_remote = _git(source, "config", "--get", "remote.origin.url").removesuffix(".git").rstrip("/")
+    if source_remote not in {
+        f"https://github.com/{EXPECTED_REPOSITORY}",
+        f"git@github.com:{EXPECTED_REPOSITORY}",
+        f"ssh://git@github.com/{EXPECTED_REPOSITORY}",
+    }:
+        raise PermissionError("Owner source checkout is not the canonical DW repository.")
     if _git(source, "branch", "--show-current") != EXPECTED_BRANCH:
         raise PermissionError("Owner source checkout is no longer on the authorized branch.")
     if _git(source, "rev-parse", "HEAD") != context.get("base_commit"):
