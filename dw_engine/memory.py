@@ -146,11 +146,18 @@ class EngineeringMemory:
                 break
             reached_limit = False
             for event in page:
-                if event["kind"] in useful:
-                    selected.append(event)
-                    if len(selected) >= limit:
-                        reached_limit = True
-                        break
+                if event["kind"] not in useful:
+                    continue
+                if event["kind"] == "pipeline_repair_result":
+                    outcome = event["payload"]
+                    # Only successful repairs are reusable knowledge. Failed repair
+                    # attempts remain diagnostic history, never positive guidance.
+                    if outcome.get("validation_passed") is not True or outcome.get("quality_passed") is not True:
+                        continue
+                selected.append(event)
+                if len(selected) >= limit:
+                    reached_limit = True
+                    break
             if reached_limit:
                 break
             cursor = page[-1]["seq"]
@@ -163,7 +170,8 @@ class EngineeringMemory:
             for key in (
                 "task_id", "attempt", "changed_paths", "validation_passed", "quality_passed",
                 "feedback_sha256", "feedback_chars", "failure_fingerprint", "failed_checks",
-                "quality_rules",
+                "quality_rules", "repair_strategy", "repair_fingerprint",
+                "repair_fingerprint", "verified_solution",
             ):
                 if key in payload:
                     item[key] = payload[key]
