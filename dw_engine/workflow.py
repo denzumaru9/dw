@@ -58,10 +58,12 @@ def preflight(root:Path,memory_path:Path)->dict:
 def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
     from roadmap_dispatcher import select_next_task,load_json,write_github_output
     runtime=_runtime(root,memory_path)
+    recovered=runtime.recover_interrupted_tasks()
     result=select_next_task((root/"ROADMAP.txt").read_text(encoding="utf-8"),
         load_json(root/"roadmap_execution.json",{}),load_json(runtime.config.memory_path.parent/"engineering-memory.json",{"records":[]}),
         load_json(root/"roadmap_evidence.json",{"schema":1,"verified_existing_tasks":[]}),root)
-    runtime.memory.append("workflow_task_dispatch",{"status":result.get("status"),"task_id":result.get("task_id"),"phase":result.get("phase")})
+    result["recovered_interrupted_tasks"]=[{"task_id":item["task_id"],"status":item["status"]} for item in recovered]
+    runtime.memory.append("workflow_task_dispatch",{"status":result.get("status"),"task_id":result.get("task_id"),"phase":result.get("phase"),"recovered_interrupted_tasks":len(recovered)})
     phase=result.get("phase")
     runtime.record_development("task_dispatched",{"status":str(result.get("status") or "unknown"),"task_id":str(result.get("task_id") or "")[:100],"phase":phase if isinstance(phase,(int,str)) else -1})
     from .terminal import notify_owner
