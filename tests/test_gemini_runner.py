@@ -11,10 +11,10 @@ class RetryPromptConstructionTests(unittest.TestCase):
             "BASE CONTRACT", 2, "ROOT-CAUSE MINIMAL",
             "AssertionError: expected 5, actual 4",
         )
-        self.assertIn("\\n\\nGENERATION ROUND 2/5\\n", prompt)
+        self.assertIn("\n\nGENERATION ROUND 2/5\n", prompt)
         self.assertIn("VALIDATOR FAILURE CLASS: TEST_ASSERTION", prompt)
         self.assertIn("REQUIRED ROOT-CAUSE REPAIR", prompt)
-        self.assertNotIn("\\\\n", prompt)
+        self.assertNotIn(chr(92) + "n", prompt)
 
     def test_retry_prompt_marks_previous_raw_response_as_untrusted(self):
         prompt = gemini_runner.build_retry_prompt(
