@@ -78,6 +78,22 @@ class StructuredPatchTests(unittest.TestCase):
         task = "[DW_TASK_ID=phase-03-task-02] A generic DW task"
         self.assertIsNone(gemini_runner.task_target_blocker(task, self.tracked))
 
+    def test_primary_target_is_truncated_to_fit_context_budget_instead_of_dropped(self):
+        source = "x" * 11268
+        block = gemini_runner.fit_context_block(
+            "dw_engine/conversation.py", source, 8000, required=True,
+        )
+        self.assertIsNotNone(block)
+        self.assertLessEqual(len(block), 8000)
+        self.assertIn("--- FILE: dw_engine/conversation.py ---", block)
+        self.assertIn("[truncated]", block)
+
+    def test_non_primary_context_is_skipped_when_it_exceeds_remaining_budget(self):
+        block = gemini_runner.fit_context_block(
+            "README.md", "x" * 9000, 8000, required=False,
+        )
+        self.assertIsNone(block)
+
     def test_explicit_dw_engine_path_is_prioritized_in_controlled_task_context(self):
         from unittest.mock import patch
 
