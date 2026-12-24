@@ -30,6 +30,22 @@ class KnowledgeRetrievalTests(unittest.TestCase):
             result = retrieve_technical_knowledge("Add a C++ compiler validator", db_path=path)
             self.assertIn("g++ -std=c++17", result)
 
+    def test_postgresql_domain_knowledge_is_available_without_database(self):
+        result = retrieve_technical_knowledge("Design PostgreSQL schema migrations and query indexes", db_path=Path("/missing/knowledge.sqlite3"))
+        self.assertIn("PostgreSQL engineering reference", result)
+        self.assertIn("parameterized queries", result)
+        self.assertIn("EXPLAIN (ANALYZE, BUFFERS)", result)
+
+    def test_orchestration_domain_knowledge_is_available_without_database(self):
+        result = retrieve_technical_knowledge("Build a distributed workflow queue with idempotent workers and retries", db_path=Path("/missing/knowledge.sqlite3"))
+        self.assertIn("Workflow orchestration", result)
+        self.assertIn("at-least-once delivery", result)
+        self.assertIn("dead-letter queue", result)
+
+    def test_unrelated_task_does_not_receive_domain_pack(self):
+        result = retrieve_technical_knowledge("Implement a Python word count function", db_path=Path("/missing/knowledge.sqlite3"))
+        self.assertEqual("", result)
+
     def test_missing_database_is_nonfatal(self):
         with tempfile.TemporaryDirectory() as directory:
             self.assertEqual(retrieve_technical_knowledge("Python coding", db_path=Path(directory) / "missing.db"), "")
