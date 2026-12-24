@@ -110,27 +110,27 @@ class LocalProviderTests(unittest.TestCase):
 
     def test_explicit_online_backend_never_falls_back_to_local(self):
         self.assertEqual(provider.configured_providers({}), [])
-        env={"DW_CODING_PROVIDER":"huggingface", "HF_TOKEN":"test-key", "DW_HF_MODEL":"Qwen/Qwen2.5-Coder-32B-Instruct", "DW_LOCAL_MODEL_URL":"http://127.0.0.1:11434/v1/chat/completions", "DW_LOCAL_MODEL":"local-model"}
+        env={"DW_CODING_PROVIDER":"huggingface", "HF_TOKEN":"test-key", "DW_HF_MODEL":"Qwen/Qwen2.5-Coder-32B-Instruct:cloudflare", "DW_LOCAL_MODEL_URL":"http://127.0.0.1:11434/v1/chat/completions", "DW_LOCAL_MODEL":"local-model"}
         self.assertEqual(provider.configured_providers(env), ["huggingface"])
         env["DW_CODING_PROVIDER"]="huggingface"
         del env["HF_TOKEN"]
         self.assertEqual(provider.configured_providers(env), [])
 
     def test_huggingface_requires_explicit_selection_and_key(self):
-        env={"DW_CODING_PROVIDER":"huggingface","DW_HF_MODEL":"Qwen/Qwen2.5-Coder-32B-Instruct"}
+        env={"DW_CODING_PROVIDER":"huggingface","DW_HF_MODEL":"Qwen/Qwen2.5-Coder-32B-Instruct:cloudflare"}
         self.assertEqual(provider.configured_providers(env), [])
         env["HF_TOKEN"]="test-key"
         self.assertEqual(provider.configured_providers(env), ["huggingface"])
-        self.assertEqual(provider.model_for("huggingface",env), "Qwen/Qwen2.5-Coder-32B-Instruct")
+        self.assertEqual(provider.model_for("huggingface",env), "Qwen/Qwen2.5-Coder-32B-Instruct:cloudflare")
 
     def test_huggingface_coder_requires_explicit_model(self):
         env={"DW_CODING_PROVIDER":"huggingface","HF_TOKEN":"test-key"}
         self.assertEqual(provider.configured_providers(env), [])
         with self.assertRaises(provider.ProviderError):
             provider.model_for("huggingface", env)
-        env["DW_HF_MODEL"]="Qwen/Qwen2.5-Coder-32B-Instruct"
+        env["DW_HF_MODEL"]="Qwen/Qwen2.5-Coder-32B-Instruct:cloudflare"
         self.assertEqual(provider.configured_providers(env), ["huggingface"])
-        self.assertEqual(provider.model_for("huggingface", env), "Qwen/Qwen2.5-Coder-32B-Instruct")
+        self.assertEqual(provider.model_for("huggingface", env), "Qwen/Qwen2.5-Coder-32B-Instruct:cloudflare")
 
     def test_huggingface_reviewer_requires_distinct_explicit_model(self):
         env={"DW_CODING_PROVIDER":"huggingface","HF_TOKEN":"test-key",
@@ -141,7 +141,7 @@ class LocalProviderTests(unittest.TestCase):
 
     def test_huggingface_request_uses_fixed_https_endpoint_and_bearer_key(self):
         env={"DW_CODING_PROVIDER":"huggingface","HF_TOKEN":"test-key",
-             "DW_HF_MODEL":"Qwen/Qwen2.5-Coder-32B-Instruct"}
+             "DW_HF_MODEL":"Qwen/Qwen2.5-Coder-32B-Instruct:cloudflare"}
         class Response:
             def __enter__(self): return self
             def __exit__(self,*args): return False
