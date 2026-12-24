@@ -751,7 +751,7 @@ def main():
                 # task contract stable; on retries provide only the concrete validator
                 # feedback, never strategy labels or previous model output.
                 attempt_prompt = prompt + (
-                    "\\nREPAIR FEEDBACK: " + last_error[:1800] + "\\n"
+                    "\nREPAIR FEEDBACK: " + last_error[:1800] + "\n"
                     if generation_round > 1 else ""
                 ) + "\nReturn only the complete executable Python source file."
             else:
