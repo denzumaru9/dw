@@ -152,22 +152,29 @@ class RoadmapDispatcherTests(unittest.TestCase):
         roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
         execution = json.loads((root / "roadmap_execution.json").read_text(encoding="utf-8"))
         evidence = json.loads((root / "roadmap_evidence.json").read_text(encoding="utf-8"))
-        self.assertEqual("reset_empty", execution["roadmap_status"])
+        self.assertEqual("active", execution["roadmap_status"])
+        self.assertEqual(0, execution["active_phase"])
+        self.assertEqual([0], execution["authorized_phases"])
+        self.assertEqual([], execution["accepted_phases"])
         self.assertEqual([], evidence["verified_existing_tasks"])
+        self.assertEqual([], evidence["phase_acceptance"])
         result = select_next_task(roadmap, execution, {"records": []}, evidence, root)
-        self.assertEqual("roadmap_uninitialized", result["status"])
-        self.assertIsNone(result["phase"])
-        self.assertEqual("", result["task"])
+        self.assertEqual("task_assigned", result["status"])
+        self.assertEqual(0, result["phase"])
+        self.assertEqual("phase-00-task-01", result["task_id"])
 
     def test_real_repository_roadmap_dispatches_its_first_unaccepted_phase(self):
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
         roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
         execution = json.loads((root / "roadmap_execution.json").read_text(encoding="utf-8"))
+        self.assertEqual("active", execution["roadmap_status"])
+        self.assertEqual(0, execution["active_phase"])
+        self.assertEqual([0], execution["authorized_phases"])
         result = select_next_task(roadmap, execution, {"records": []})
-        self.assertEqual("roadmap_uninitialized", result["status"])
-        self.assertIsNone(result["phase"])
-        self.assertEqual("", result["task"])
+        self.assertEqual("task_assigned", result["status"])
+        self.assertEqual(0, result["phase"])
+        self.assertEqual("phase-00-task-01", result["task_id"])
 
     def test_does_not_skip_blocker_without_explicit_independence(self):
         memory = {

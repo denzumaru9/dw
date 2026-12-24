@@ -1,15 +1,69 @@
 {
   "schema": 2,
-  "roadmap_status": "reset_empty",
+  "roadmap_status": "active",
   "accepted_phases": [],
-  "active_phase": null,
-  "authorized_phases": [],
+  "active_phase": 0,
+  "authorized_phases": [
+    0
+  ],
+  "phase_status": [
+    {
+      "phase": 0,
+      "name": "Baseline, integrasi, dan komunikasi terbukti",
+      "status": "IN_PROGRESS"
+    },
+    {
+      "phase": 1,
+      "name": "Intelligence dan core conversation",
+      "status": "IN_PROGRESS"
+    },
+    {
+      "phase": 2,
+      "name": "Unified Brain dan orkestrasi tujuan",
+      "status": "IN_PROGRESS"
+    },
+    {
+      "phase": 3,
+      "name": "Universal coding intelligence",
+      "status": "IN_PROGRESS"
+    },
+    {
+      "phase": 4,
+      "name": "Autonomous task execution terkendali",
+      "status": "IN_PROGRESS"
+    },
+    {
+      "phase": 5,
+      "name": "Knowledge dan long-term memory",
+      "status": "IN_PROGRESS"
+    },
+    {
+      "phase": 6,
+      "name": "Multimodal intelligence",
+      "status": "IN_PROGRESS"
+    },
+    {
+      "phase": 7,
+      "name": "Android product dan device integration",
+      "status": "IN_PROGRESS"
+    },
+    {
+      "phase": 8,
+      "name": "Security, reliability, dan operations",
+      "status": "IN_PROGRESS"
+    },
+    {
+      "phase": 9,
+      "name": "Continuous evolution dan quality assurance",
+      "status": "IN_PROGRESS"
+    }
+  ],
   "authorization": {
     "granted": true,
-    "scope": "Continue repository-local discovery and audit to design a new standalone DW roadmap from zero.",
-    "merge_permission": "No automatic merge. Merge only after independent review, mandatory exact-head checks, security gates, and mergeability checks.",
-    "acceptance_policy": "No phase exists or is accepted until explicitly defined with measurable acceptance criteria and verified evidence.",
+    "scope": "Owner-authorized operationalization work: reconcile the existing ROADMAP.txt phases 0-9; execute repository-local implementation, automated validation, diagnostics, and non-production operational proofs needed to prepare DW. Phase 0 is the only currently authorized dispatch phase. Live Codespaces/model/device proofs must use the owner's available runtime and must not be represented as passed without direct evidence.",
+    "merge_permission": "Merge only after review of exact PR head, required CI, security gates, and mergeability. No automatic merge.",
+    "acceptance_policy": "A phase is not accepted until its measurable acceptance criteria have verified evidence recorded in roadmap_evidence.json. IN_PROGRESS is not acceptance.",
     "security_scope_authorized_phases": [],
-    "security_scope": "No blanket authorization for critical security changes, secret access or rotation, credential changes, dependency lockfile changes, CI privilege expansion, production deployment, paid services, or external repository access."
+    "security_scope": "No blanket authorization for critical security/authentication/authorization/privilege changes, branch-protection policy changes, secret access or rotation, credential changes, dependency lockfile changes, CI privilege expansion, production deployment, paid services, or external repository access."
   }
 }
