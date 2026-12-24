@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs
 from .conversation import ConversationEngine, ConversationUnavailable
+from .domain_knowledge import retrieve_domain_knowledge
 from llm_provider import local_runtime_status
 from wsgiref.simple_server import WSGIServer, make_server
 from socketserver import ThreadingMixIn
@@ -375,11 +376,23 @@ class TerminalResponder:
             return "Memori dihapus dari penyimpanan aktif." if deleted else "ID memori tidak ditemukan."
         # Retrieve only explicitly owner-consented local knowledge; failures do not
         # block conversation and never trigger a remote fallback.
+        # Curated DW references and owner-consented notes are both available
+        # to ordinary conversation. Curated references are read-only and bounded.
         knowledge = []
         try:
-            knowledge = self.runtime.recall_relevant(text, limit=3)
+            built_in = retrieve_domain_knowledge(text, max_chars=1800)
+            if built_in:
+                knowledge.append({
+                    "category": "referensi teknis bawaan DW",
+                    "provenance": "DW curated domain knowledge v1",
+                    "content": built_in,
+                })
+        except (TypeError, ValueError):
+            pass
+        try:
+            knowledge.extend(self.runtime.recall_relevant(text, limit=2))
         except (ValueError, PermissionError, OSError, RuntimeError, sqlite3.Error):
-            knowledge = []
+            pass
         try:
             return self.conversation.reply(self.mailbox, text, knowledge=knowledge)
         except ConversationUnavailable as exc:
