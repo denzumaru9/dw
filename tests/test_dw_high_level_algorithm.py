@@ -1,10 +1,9 @@
-"""Opt-in, local-model-only high-level algorithm design test for DW.
+"""Opt-in, model-backed high-level algorithm design and repair test for DW.
 
-Run with DW_RUN_HIGH_LEVEL_ALGORITHM_TEST=1 and an explicitly configured
-loopback model endpoint. Cloud providers are disabled by the CI environment.
+Run with DW_RUN_HIGH_LEVEL_ALGORITHM_TEST=1 and one explicitly selected,
+configured provider. The fixture is synthetic and isolated from repository code.
 """
 import hashlib
-import json
 import os
 import subprocess
 import sys
@@ -144,7 +143,7 @@ class HighLevelAlgorithmDesignTests(unittest.TestCase):
             git("commit", "-m", "test fixture: high-level algorithm design")
 
             env = os.environ.copy()
-            clarification_path = ROOT / ".dw" / "clarification-request.json"
+            clarification_path = root / ".dw" / "clarification-request.json"
             clarification_path.parent.mkdir(parents=True, exist_ok=True)
             clarification_path.unlink(missing_ok=True)
             env["DW_CLARIFICATION_OUTPUT"] = str(clarification_path)
@@ -153,7 +152,7 @@ class HighLevelAlgorithmDesignTests(unittest.TestCase):
             env["DW_CAPABILITY_ASSESSMENT"] = "1"
             env["DW_LOCAL_CONTEXT_CHARS"] = "6000"
             env["DW_LOCAL_MEMORY_CHARS"] = "1000"
-            env["DW_MAX_OUTPUT_TOKENS"] = "4000"
+            env.setdefault("DW_MAX_OUTPUT_TOKENS", "4000")
             env["USER_TASK"] = TASK
             env["PYTHONPATH"] = str(ROOT) + os.pathsep + env.get("PYTHONPATH", "")
             result = subprocess.run(
