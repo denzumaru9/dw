@@ -110,53 +110,57 @@ class LocalProviderTests(unittest.TestCase):
 
     def test_online_backend_is_the_default_and_never_falls_back_to_local(self):
         self.assertEqual(provider.configured_providers({}), [])
-        env={"DW_INFERWAY_API_KEY":"test-key", "DW_LOCAL_MODEL_URL":"http://127.0.0.1:11434/v1/chat/completions", "DW_LOCAL_MODEL":"local-model"}
-        self.assertEqual(provider.configured_providers(env), ["inferway"])
-        env["DW_CODING_PROVIDER"]="inferway"
-        del env["DW_INFERWAY_API_KEY"]
+        env={"HF_TOKEN":"test-key", "DW_LOCAL_MODEL_URL":"http://127.0.0.1:11434/v1/chat/completions", "DW_LOCAL_MODEL":"local-model"}
+        self.assertEqual(provider.configured_providers(env), ["huggingface"])
+        env["DW_CODING_PROVIDER"]="huggingface"
+        del env["HF_TOKEN"]
         self.assertEqual(provider.configured_providers(env), [])
 
-    def test_inferway_requires_explicit_selection_and_key(self):
-        env={"DW_CODING_PROVIDER":"inferway","DW_INFERWAY_MODEL":"qwen/qwen4-35b-a3b-uncensored"}
+    def test_huggingface_requires_explicit_selection_and_key(self):
+        env={"DW_CODING_PROVIDER":"huggingface","DW_HF_MODEL":"qwen/qwen4-35b-a3b-uncensored"}
         self.assertEqual(provider.configured_providers(env), [])
-        env["DW_INFERWAY_API_KEY"]="test-key"
-        self.assertEqual(provider.configured_providers(env), ["inferway"])
-        self.assertEqual(provider.model_for("inferway",env), "qwen/qwen4-35b-a3b-uncensored")
+        env["HF_TOKEN"]="test-key"
+        self.assertEqual(provider.configured_providers(env), ["huggingface"])
+        self.assertEqual(provider.model_for("huggingface",env), "qwen/qwen4-35b-a3b-uncensored")
 
-    def test_inferway_coder_uses_documented_default_model(self):
-        env={"DW_CODING_PROVIDER":"inferway","DW_INFERWAY_API_KEY":"test-key"}
-        self.assertEqual(provider.configured_providers(env), ["inferway"])
-        self.assertEqual(provider.model_for("inferway",env), "qwen/qwen4-35b-a3b-uncensored")
+    def test_huggingface_coder_requires_explicit_model(self):
+        env={"DW_CODING_PROVIDER":"huggingface","HF_TOKEN":"test-key"}
+        self.assertEqual(provider.configured_providers(env), [])
+        with self.assertRaises(provider.ProviderError):
+            provider.model_for("huggingface", env)
+        env["DW_HF_MODEL"]="Qwen/Qwen2.5-Coder-32B-Instruct"
+        self.assertEqual(provider.configured_providers(env), ["huggingface"])
+        self.assertEqual(provider.model_for("huggingface", env), "Qwen/Qwen2.5-Coder-32B-Instruct")
 
-    def test_inferway_reviewer_requires_distinct_explicit_model(self):
-        env={"DW_CODING_PROVIDER":"inferway","DW_INFERWAY_API_KEY":"test-key",
-             "DW_INFERWAY_MODEL":"coder-model","DW_INFERWAY_REVIEW_MODEL":"coder-model"}
+    def test_huggingface_reviewer_requires_distinct_explicit_model(self):
+        env={"DW_CODING_PROVIDER":"huggingface","HF_TOKEN":"test-key",
+             "DW_HF_MODEL":"coder-model","DW_HF_REVIEW_MODEL":"coder-model"}
         self.assertEqual(provider.configured_providers(env,review=True), [])
-        env["DW_INFERWAY_REVIEW_MODEL"]="reviewer-model"
-        self.assertEqual(provider.configured_providers(env,review=True), ["inferway"])
+        env["DW_HF_REVIEW_MODEL"]="reviewer-model"
+        self.assertEqual(provider.configured_providers(env,review=True), ["huggingface"])
 
-    def test_inferway_request_uses_fixed_https_endpoint_and_bearer_key(self):
-        env={"DW_CODING_PROVIDER":"inferway","DW_INFERWAY_API_KEY":"test-key",
-             "DW_INFERWAY_MODEL":"qwen/qwen4-35b-a3b-uncensored"}
+    def test_huggingface_request_uses_fixed_https_endpoint_and_bearer_key(self):
+        env={"DW_CODING_PROVIDER":"huggingface","HF_TOKEN":"test-key",
+             "DW_HF_MODEL":"qwen/qwen4-35b-a3b-uncensored"}
         class Response:
             def __enter__(self): return self
             def __exit__(self,*args): return False
             def read(self,size=-1): return b'{"choices":[{"message":{"content":"remote answer"}}]}'
         with patch("llm_provider.build_opener") as opener:
             opener.return_value.open.return_value=Response()
-            answer=provider._openai_request("inferway","prompt","coder",env,False)
+            answer=provider._openai_request("huggingface","prompt","coder",env,False)
         self.assertEqual(answer,"remote answer")
         request=opener.return_value.open.call_args.args[0]
-        self.assertEqual(request.full_url,"https://api.inferway.ai/v1/chat/completions")
+        self.assertEqual(request.full_url,"https://router.huggingface.co/v1/chat/completions")
         self.assertEqual(request.get_header("Authorization"),"Bearer test-key")
 
-    def test_inferway_transport_errors_do_not_echo_exception_details(self):
+    def test_huggingface_transport_errors_do_not_echo_exception_details(self):
         from urllib.error import URLError
-        env={"DW_INFERWAY_API_KEY":"test-key"}
+        env={"HF_TOKEN":"test-key"}
         with patch("llm_provider.build_opener") as opener:
             opener.return_value.open.side_effect=URLError("secret prompt content")
             with self.assertRaises(provider.ProviderError) as caught:
-                provider._openai_request("inferway","private prompt","coder",env,False)
+                provider._openai_request("huggingface","private prompt","coder",env,False)
         self.assertNotIn("secret prompt content",str(caught.exception))
 
     def test_cloud_provider_is_rejected(self):
