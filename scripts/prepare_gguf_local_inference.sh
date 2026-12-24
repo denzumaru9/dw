@@ -78,7 +78,8 @@ else: raise SystemExit("Input must be an artifact ZIP or extracted artifact dire
 print(f"Verified {name}; SHA-256 matches the upstream provenance manifest.")
 PY
 
-if [[ ! -x "$RUNTIME/bin/llama-server" ]]; then
+existing_bin="$(find "$RUNTIME" -type f -name llama-server -perm -u+x -print -quit 2>/dev/null || true)"
+if [[ -z "$existing_bin" ]]; then
   tmp="$(mktemp)"; dir="$(mktemp -d "$HOME/.dw-llama-runtime.XXXXXX")"
   curl --fail --silent --show-error --location "$URL" -o "$tmp" || fail "Official llama.cpp release download failed."
   printf '%s  %s\n' "$SHA256" "$tmp" | sha256sum --check --status || fail "llama.cpp release checksum mismatch."
@@ -87,9 +88,10 @@ if [[ ! -x "$RUNTIME/bin/llama-server" ]]; then
   [[ -n "$bin" ]] || fail "llama-server is missing from the pinned release."
   mkdir -p "$RUNTIME"; cp -a "$dir/." "$RUNTIME/"; rm -rf "$dir" "$tmp"
 fi
-BIN="$(find "$RUNTIME" -type f -name llama-server -print -quit)"
+BIN="$(find "$RUNTIME" -type f -name llama-server -perm -u+x -print -quit)"
 [[ -n "$BIN" && -x "$BIN" ]] || fail "llama-server executable unavailable."
-export LD_LIBRARY_PATH="$RUNTIME/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+LIB_DIRS="$(find "$RUNTIME" -type d -name lib -print | paste -sd: -)"
+export LD_LIBRARY_PATH="$(dirname "$BIN")${LIB_DIRS:+:$LIB_DIRS}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 ldd "$BIN" 2>/dev/null | grep -q 'not found' && fail "llama-server has unresolved shared libraries."
 
 nohup "$BIN" --model "$MODEL_PATH" --alias "$MODEL_ALIAS" --host "$HOST" --port "$PORT" --ctx-size 2048 --threads 2 --threads-batch 2 --parallel 1 --batch-size 128 --ubatch-size 64 >"$STATE/server.log" 2>&1 </dev/null &
