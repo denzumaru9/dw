@@ -71,6 +71,25 @@ def prioritize_hinted_context(ranked, hinted_targets):
     hinted = set(hinted_targets)
     return sorted(ranked, key=lambda item: (0 if item[1] in hinted else 1, item[0]))
 
+def fit_context_block(name, body, remaining_chars, *, required=False):
+    """Keep required source targets in the prompt by truncating to the actual remaining budget."""
+    prefix = "\\n--- FILE: " + name + " ---\\n"
+    suffix = "\\n"
+    available = remaining_chars - len(prefix) - len(suffix)
+    if available <= 0:
+        return None
+    content = body
+    if len(content) > available:
+        if not required:
+            return None
+        marker = "\\n[truncated]"
+        if available <= len(marker):
+            return None
+        content = content[:available - len(marker)] + marker
+    block = prefix + content + suffix
+    return block if len(block) <= remaining_chars else None
+
+
 
 def stop(msg):
     print("ERROR: " + msg, file=sys.stderr)
@@ -600,15 +619,17 @@ def main():
         stop("No eligible existing tracked source target matches this task; refusing to spend inference rounds or invent file paths.")
     target_constraint = ", ".join(primary_targets)
     chunks, size = [], 0
+    context_budget = bounded_env_int("DW_LOCAL_CONTEXT_CHARS", 18000, 6000, 30000)
     for _, name, full_body in ranked:
         body = full_body
         # Bound CPU inference prefill while preserving task-specific source anchors.
         limit = 8000 if name == "roadmap_execution.json" or name in primary_targets else (2500 if name in context_names or name.startswith("docs/") else 3500)
         if len(body) > limit:
-            body = body[:limit] + "\n[truncated]"
-        block = "\n--- FILE: " + name + " ---\n" + body + "\n"
-        context_budget = bounded_env_int("DW_LOCAL_CONTEXT_CHARS", 18000, 6000, 30000)
-        if size + len(block) > context_budget:
+            body = body[:limit] + "\\n[truncated]"
+        block = fit_context_block(
+            name, body, context_budget - size, required=name in primary_targets,
+        )
+        if block is None:
             continue
         chunks.append(block)
         size += len(block)
