@@ -102,7 +102,7 @@ class _ResponderDeadlineExceeded(BaseException):
     """Uncatchable by ordinary application exception handlers; abort the run."""
 
 
-def _handle_with_timeout(responder: TerminalResponder, message: str, timeout_seconds: int = 45) -> str:
+def _handle_with_timeout(responder: TerminalResponder, message: str, timeout_seconds: int = 150) -> str:
     """Run one response with a hard wall-clock deadline on the hosted Linux runner."""
     if timeout_seconds <= 0:
         raise ValueError("Responder timeout must be positive.")
@@ -214,7 +214,7 @@ def main() -> int:
             reply = _handle_with_timeout(responder, message)
         except _ResponderDeadlineExceeded:
             # Abort the whole run without replying; the claim lease allows a later retry.
-            raise SystemExit("DW responder exceeded the 45-second deadline; runner stopped safely.") from None
+            raise SystemExit("DW responder exceeded the 150-second deadline; runner stopped safely.") from None
         except Exception as exc:
             # Keep the owner-visible failure actionable without echoing exception
             # contents, user text, paths, or provider/server response bodies.
