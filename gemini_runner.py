@@ -8,7 +8,7 @@ from dw_engine.paths import confined_path, UnsafePath
 from dw_engine.contracts import Task as DWTask
 from dw_engine.execution import execute_task_patches, is_dw_self_managed_path, is_dw_repository, is_repository_root
 from dw_engine.patches import FilePatch, sha256_text
-from dw_engine.reasoning import engineering_reasoning_protocol, diagnose_validation_failure
+from dw_engine.reasoning import engineering_reasoning_protocol, diagnose_validation_failure, retry_repair_guidance
 from dw_engine.identity import get_identity
 from dw_engine.clarification import write_request, consume_answer
 
@@ -832,10 +832,8 @@ def main():
                 + "\n\nGENERATION ROUND " + str(generation_round) + "/5\n"
                 + retry_strategies[generation_round] + "\n"
                 + (
-                    "VALIDATOR FAILURE CLASS: " + retry_diagnosis.get("code", "UNKNOWN") + "\n"
-                    + "VALIDATOR EVIDENCE: " + retry_diagnosis.get("evidence", "") + "\n"
-                    + "REQUIRED ROOT-CAUSE REPAIR: " + retry_diagnosis.get("repair", "") + "\n"
-                    + "Apply this repair directive to the exact current source below. Do not repeat the rejected path, snippet, or output format.\n"
+                    retry_repair_guidance(last_error, limit=2400)
+                    + "Apply this repair directive to the exact current source below. Do not repeat the rejected path, snippet, or output format.\\n"
                     if generation_round > 1 else ""
                 )
                 + ("PREVIOUS VALIDATOR REJECTION: " + last_error + "\n" if generation_round > 1 else "")
