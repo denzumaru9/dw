@@ -6,7 +6,7 @@ import re
 import sqlite3
 from pathlib import Path
 
-from .domain_knowledge import retrieve_domain_knowledge
+from .domain_knowledge import expand_knowledge_query, retrieve_domain_knowledge
 
 _STOPWORDS = {
     "apa", "yang", "dan", "atau", "dari", "untuk", "dengan", "bagaimana",
@@ -32,8 +32,9 @@ def retrieve_technical_knowledge(task: str, *, db_path: Path | None = None,
     try:
         if path.stat().st_mode & 0o077:
             return built_in
+        expanded_query = expand_knowledge_query(task)
         raw_tokens = [
-            token for token in re.findall(r"[\w-]{2,}", task.lower())
+            token for token in re.findall(r"[\w-]{2,}", expanded_query)
             if (len(token) >= 3 or token in {"ai", "dw", "api", "db"})
             and token not in _STOPWORDS
         ]
@@ -45,7 +46,7 @@ def retrieve_technical_knowledge(task: str, *, db_path: Path | None = None,
         expanded = list(raw_tokens)
         lowered = task.lower()
         expanded.extend(value for alias, value in aliases.items() if alias in lowered)
-        tokens = list(dict.fromkeys(expanded))[:12]
+        tokens = list(dict.fromkeys(expanded))[:24]
         if not tokens:
             return built_in
         uri = path.resolve().as_uri() + "?mode=ro"
@@ -56,7 +57,6 @@ def retrieve_technical_knowledge(task: str, *, db_path: Path | None = None,
                 return built_in
             clauses = " OR ".join("instr(lower(content || ' ' || category || ' ' || tags_json || ' ' || provenance), ?) > 0" for _ in tokens)
             score = " + ".join("CASE WHEN instr(lower(content || ' ' || category || ' ' || tags_json || ' ' || provenance), ?) > 0 THEN 1 ELSE 0 END" for _ in tokens)
-            params = list(tokens) + [*tokens, limit]
             rows = db.execute(
                 "SELECT category, content, provenance, (" + score + ") AS relevance "
                 "FROM knowledge_items WHERE (expires_at IS NULL OR expires_at > ?) AND (" + clauses + ") "
