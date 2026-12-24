@@ -751,3 +751,12 @@
 - Kept the independent reviewer mandatory in `dw_engine/pipeline.py` and `dw_engine/workflow.py`; no validation/review gate was relaxed.
 - No roadmap authorization, active phase, hosting workflow, model reference, secret, or deployment setting was changed.
 - Historical roadmap-empty statements above describe the earlier reset baseline; the current initialized roadmap and execution state are authoritative.
+
+
+## Phase 0 — latest terminal history window (2026-12-24)
+
+- Found a bounded-history correctness defect: the hosted runner started at cursor zero and stopped after 500 rows, so conversations with more than 500 messages rehydrated the oldest rows rather than the newest context.
+- Added backward-compatible authenticated \`before\` cursor pagination to the Memory Gateway. Existing \`after\` pagination remains unchanged; exactly one cursor mode is accepted, pages remain bounded to 50, and reverse pages are returned in ascending order internally.
+- Updated the hosted runner to fetch at most ten reverse pages (500 rows), validate cursor progression and row ordering, then replay the selected rows chronologically into its isolated mailbox.
+- Added regression tests for reverse cursor validation and latest-window chronological replay. The hosted runner workflow remains disabled; no dispatch, deployment, production configuration, secrets, or D1 changes were performed.
+- Phase 0 remains IN PROGRESS until live non-device runtime/request-response evidence is recorded. CI is not runtime acceptance.
