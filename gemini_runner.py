@@ -746,7 +746,10 @@ def main():
         )
         for item in changes
     ]
-    execute_task_patches(ROOT, execution_task, patches)
+    execute_task_patches(
+        ROOT, execution_task, patches,
+        self_development_context=os.getenv("DW_SELF_DEVELOPMENT_MODE", "").strip().lower() == "true",
+    )
     output_path = os.getenv("GITHUB_OUTPUT", "").strip()
     if output_path:
         with open(output_path, "a", encoding="utf-8") as output:
