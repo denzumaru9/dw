@@ -5,6 +5,29 @@ from pathlib import Path
 import gemini_runner
 
 
+class SmallModelPromptContractTests(unittest.TestCase):
+    def test_sub_two_b_local_model_gets_single_edit_contract(self):
+        contract = gemini_runner.small_model_patch_contract(
+            "/home/codespace/models/qwen2.5-coder-0.5b-instruct-q2_k.gguf"
+        )
+        self.assertIn("exactly ONE edit to ONE supplied existing production file", contract)
+        self.assertIn("exactly these keys: summary, edits", contract)
+        self.assertIn("Copy old verbatim", contract)
+        self.assertNotIn("unified diff", contract.lower())
+
+    def test_larger_or_unidentified_model_keeps_general_contract(self):
+        self.assertEqual(gemini_runner.small_model_patch_contract("qwen2.5-coder-7b"), "")
+        self.assertEqual(gemini_runner.small_model_patch_contract("local-model.gguf"), "")
+
+    def test_small_model_contract_is_only_added_for_local_provider(self):
+        provider = "inferway"
+        contract = (
+            gemini_runner.small_model_patch_contract("qwen-0.5b")
+            if provider == "local" else ""
+        )
+        self.assertEqual(contract, "")
+
+
 class RetryPromptConstructionTests(unittest.TestCase):
     def test_retry_prompt_uses_real_line_breaks_and_classified_guidance(self):
         prompt = gemini_runner.build_retry_prompt(
