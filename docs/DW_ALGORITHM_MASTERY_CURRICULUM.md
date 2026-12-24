@@ -71,3 +71,37 @@ Existing repository assets include:
 - bounded local technical-knowledge retrieval and verified-repair learning.
 
 These are useful foundations, not proof of mastery. The next assessment expansion should target missing algorithm families, independent oracle generation, adversarial cases, scale budgets, and repeatability across multiple unseen tasks.
+
+
+## Level 7 — Grandmaster Engineering
+
+Level 7 is an evidence threshold above advanced problem solving. It requires the model to connect algorithmic correctness with production constraints, data systems, architecture, and operational risk.
+
+### Grandmaster competency domains
+
+| Domain | Required depth | Required evidence |
+|---|---|---|
+| Advanced algorithms | Flow/matching, SCC, advanced shortest paths, approximation, randomized algorithms, string algorithms, computational geometry, optimization under constraints | Independent proof obligations, oracle comparison, adversarial inputs, and complexity/scale evidence |
+| Algorithm engineering | Cache locality, memory bounds, numeric stability/overflow, parallel decomposition, profiling, algorithm/data-structure co-design | Reproducible profiles and benchmark comparisons; no unsupported speed claims |
+| PostgreSQL internals and performance | MVCC, vacuum, WAL, locks, isolation, planner statistics, cardinality estimation, join strategies, index design, partitioning, replication, connection budgets | Disposable PostgreSQL integration suite, EXPLAIN plan review, concurrent transaction tests, migration/restore drill |
+| Data modeling and SQL | Normalization, constraints, temporal/audit models, recursive queries, window functions, UPSERT semantics, safe migrations | Independent schema/query tests, integrity constraints, rollback/forward-fix evidence |
+| Architecture | Quality attributes and SLOs, modular monolith vs services, domain boundaries, API/event contracts, consistency, CQRS/event sourcing trade-offs | ADRs, dependency and data-flow diagrams, contract tests, migration strategy, failure-mode analysis |
+| Distributed systems | Idempotency, outbox/inbox, ordering, retries, leases, sagas, backpressure, partition tolerance, recovery | Duplicate/out-of-order delivery tests, crash injection, bounded retry and recovery evidence |
+| Production engineering | Threat modeling, least privilege, observability, capacity planning, graceful degradation, incident response, disaster recovery | Load/failure tests, security checks, actionable telemetry, verified backup restore |
+| Engineering leadership | Requirement clarification, trade-off communication, risk prioritization, maintainability, review discipline | Clear design rationale, alternatives rejected with reasons, reproducible handoff and rollback plan |
+
+### Grandmaster assessment protocol
+
+1. Give the model an unseen, realistic task with explicit constraints but no prescribed solution.
+2. Require a short clarification phase when requirements, data volume, consistency, or operational limits are blocking.
+3. Require an architecture decision record and a testable implementation contract before coding.
+4. Have the model implement in an isolated repository with protected tests and a disposable database/broker where needed.
+5. Compare algorithmic output with an independent oracle on small generated cases; use adversarial and scale cases separately.
+6. Validate SQL against a real PostgreSQL version using the intended application role. Include migration from prior schema, concurrency, constraints, and restore evidence.
+7. Validate architecture with contract tests and injected partial failures; verify that retries do not duplicate side effects.
+8. Record model/runtime identity, prompt/task fixture version, generated diff, toolchain/database versions, test results, latency, resource use, and repair count.
+9. A timeout, skipped test, missing service, mock-only result, or unavailable model is NOT_RUN/BLOCKED—not PASS.
+
+### Non-claims
+
+The presence of reference material, architecture templates, SQL examples, or deterministic fixtures does not establish model-level grandmaster ability. Level 7 is awarded only after repeated independent unseen tasks pass across algorithm, PostgreSQL, architecture, and production-engineering dimensions. A single successful task is insufficient.
