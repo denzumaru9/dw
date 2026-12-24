@@ -115,8 +115,12 @@ class LocalProviderTests(unittest.TestCase):
         self.assertEqual(provider.configured_providers(env), ["inferway"])
         self.assertEqual(provider.model_for("inferway",env), "qwen/qwen4-35b-a3b-uncensored")
 
-    def test_inferway_coder_uses_documented_default_model(self):
+    def test_inferway_coder_requires_explicit_model_name(self):
         env={"DW_CODING_PROVIDER":"inferway","DW_INFERWAY_API_KEY":"test-key"}
+        self.assertEqual(provider.configured_providers(env), [])
+        with self.assertRaises(provider.ProviderError):
+            provider.model_for("inferway",env)
+        env["DW_INFERWAY_MODEL"]="qwen/qwen4-35b-a3b-uncensored"
         self.assertEqual(provider.configured_providers(env), ["inferway"])
         self.assertEqual(provider.model_for("inferway",env), "qwen/qwen4-35b-a3b-uncensored")
 
@@ -161,14 +165,16 @@ class LocalProviderTests(unittest.TestCase):
         self.assertEqual(request.call_args.args[2],"reviewer-model")
 
     def test_inferway_stream_adapter_returns_bounded_response_chunk(self):
-        env={"DW_CODING_PROVIDER":"inferway","DW_INFERWAY_API_KEY":"test-key"}
+        env={"DW_CODING_PROVIDER":"inferway","DW_INFERWAY_API_KEY":"test-key",
+             "DW_INFERWAY_MODEL":"coder-model"}
         with patch("llm_provider.generate_text",return_value=("abcdef","inferway","coder")) as infer:
             chunks=list(provider.generate_text_stream("prompt",env=env,max_output_chars=3))
         self.assertEqual(chunks,["abc"])
         self.assertTrue(infer.call_args.kwargs["env"] is env)
 
     def test_inferway_stream_adapter_rejects_invalid_limit_before_inference(self):
-        env={"DW_CODING_PROVIDER":"inferway","DW_INFERWAY_API_KEY":"test-key"}
+        env={"DW_CODING_PROVIDER":"inferway","DW_INFERWAY_API_KEY":"test-key",
+             "DW_INFERWAY_MODEL":"coder-model"}
         with patch("llm_provider.generate_text") as infer:
             with self.assertRaises(provider.ProviderError):
                 list(provider.generate_text_stream("prompt",env=env,max_output_chars=0))
