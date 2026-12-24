@@ -880,7 +880,10 @@ def main():
         stop("No eligible existing tracked source target matches this task; refusing to spend inference rounds or invent file paths.")
     target_constraint = ", ".join(primary_targets)
     chunks, size = [], 0
-    context_budget = bounded_env_int("DW_LOCAL_CONTEXT_CHARS", 18000, 6000, 30000)
+    small_model_mode = bool(small_model_patch_contract(os.getenv("DW_LOCAL_MODEL", ""))) and os.getenv("DW_CODING_PROVIDER", "local").strip().lower() == "local"
+    context_budget = bounded_env_int("DW_LOCAL_CONTEXT_CHARS", 9000 if small_model_mode else 18000, 6000, 30000)
+    if small_model_mode:
+        context_budget = min(context_budget, 9000)
     primary_remaining = len(primary_targets)
     for _, name, full_body in ranked:
         required = name in primary_targets
@@ -942,7 +945,10 @@ def main():
     )
     # Append compact-model contract after all legacy format options so it wins by proximity.
     small_model_contract = small_model_patch_contract(os.getenv("DW_LOCAL_MODEL", "")) if os.getenv("DW_CODING_PROVIDER", "local").strip().lower() == "local" else ""
-    prompt += small_model_contract
+    if small_model_contract:
+        prompt = build_small_model_prompt(
+            task, target_constraint, context_report, chunks, validation_feedback,
+        ) + small_model_contract
     last_error = "No provider response."
     generation_attempts = 0
     data = None
@@ -981,6 +987,13 @@ def main():
                 request = write_request(data, task=task)
                 print("DW_CLARIFICATION_REQUEST=" + json.dumps(request, ensure_ascii=False))
                 raise SystemExit(3)
+            if small_model_contract:
+                contract_error = validate_small_model_response(data)
+                if contract_error:
+                    last_error = contract_error
+                    data = None
+                    print("PATCH_VALIDATOR_REJECTION:", last_error)
+                    continue
             candidate_changes, rejection = inspect_candidate(data, tracked, root=ROOT, task=task, allowed_targets=select_authorized_targets(primary_targets, relevant_targets, self_development=os.getenv("DW_SELF_DEVELOPMENT_MODE", "").strip().lower() == "true"))
             if rejection is None:
                 data["changes"] = candidate_changes
