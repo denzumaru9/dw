@@ -62,9 +62,17 @@ def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
     from roadmap_dispatcher import select_next_task,load_json,write_github_output
     runtime=_runtime(root,memory_path)
     recovered=runtime.recover_interrupted_tasks()
-    result=select_next_task((root/"ROADMAP.txt").read_text(encoding="utf-8"),
-        load_json(root/"roadmap_execution.json",{}),load_json(runtime.config.memory_path.parent/"engineering-memory.json",{"records":[]}),
-        load_json(root/"roadmap_evidence.json",{"schema":1,"verified_existing_tasks":[]}),root)
+    ledger_records=runtime.task_ledger.list(limit=500)
+    active=[item for item in ledger_records if item["status"]=="running"]
+    if active:
+        result={"status":"task_in_progress","task_id":active[0]["task_id"],"reason":"A prior task still owns the active execution lease."}
+    else:
+        completed_ids=[item["task_id"] for item in ledger_records if item["status"]=="completed"]
+        blocked_ids=[item["task_id"] for item in ledger_records if item["status"] in {"failed","blocked","needs_input","cancelled"}]
+        result=select_next_task((root/"ROADMAP.txt").read_text(encoding="utf-8"),
+            load_json(root/"roadmap_execution.json",{}),load_json(runtime.config.memory_path.parent/"engineering-memory.json",{"records":[]}),
+            load_json(root/"roadmap_evidence.json",{"schema":1,"verified_existing_tasks":[]}),root,
+            completed_task_ids=completed_ids,ledger_blocked_task_ids=blocked_ids)
     result["recovered_interrupted_tasks"]=[{"task_id":item["task_id"],"status":item["status"]} for item in recovered]
     runtime.memory.append("workflow_task_dispatch",{"status":result.get("status"),"task_id":result.get("task_id"),"phase":result.get("phase"),"recovered_interrupted_tasks":len(recovered)})
     phase=result.get("phase")
