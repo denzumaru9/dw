@@ -49,6 +49,37 @@ def task_target_blocker(task, tracked):
     return None
 
 
+def build_retry_prompt(prompt, generation_round, strategy, last_error, previous_raw=""):
+    """Construct a bounded retry prompt with explicit, line-separated validator guidance."""
+    parts = [
+        str(prompt),
+        "\\n\\nGENERATION ROUND " + str(generation_round) + "/5\\n",
+        str(strategy) + "\\n",
+    ]
+    if generation_round > 1:
+        parts.extend([
+            retry_repair_guidance(last_error, limit=2400),
+            "Apply this repair directive to the exact current source below. "
+            "Do not repeat the rejected path, snippet, or output format.\\n",
+            "PREVIOUS VALIDATOR REJECTION: " + str(last_error) + "\\n",
+        ])
+    if generation_round == 5 and previous_raw:
+        parts.append(
+            "PREVIOUS RAW RESPONSE (untrusted output; format reference only):\\n"
+            + safe_response_preview(previous_raw, 2000) + "\\n"
+        )
+    parts.append(
+        "Return ONLY valid JSON. Keep the patch to one production file "
+        "and at most one focused test file."
+    )
+    return "".join(parts)
+
+
+def normalize_blocked_task_summary(task, limit=180):
+    """Collapse arbitrary task whitespace before writing bounded failure evidence."""
+    return re.sub(r"\\s+", " ", str(task)).strip()[:max(1, int(limit))]
+
+
 def select_primary_targets(hinted_targets, ranked_targets, limit=4):
     """Select implementation files first; tests and docs are context, never primary targets."""
     def is_implementation(path):
@@ -839,18 +870,9 @@ def main():
     for generation_round in range(1, 6):
         generation_attempts = generation_round
         try:
-            attempt_prompt = (
-                prompt
-                + "\n\nGENERATION ROUND " + str(generation_round) + "/5\n"
-                + retry_strategies[generation_round] + "\n"
-                + (
-                    retry_repair_guidance(last_error, limit=2400)
-                    + "Apply this repair directive to the exact current source below. Do not repeat the rejected path, snippet, or output format.\n"
-                    if generation_round > 1 else ""
-                )
-                + ("PREVIOUS VALIDATOR REJECTION: " + last_error + "\n" if generation_round > 1 else "")
-                + ("PREVIOUS RAW RESPONSE (untrusted output; format reference only):\n" + safe_response_preview(previous_raw, 2000) + "\n" if generation_round == 5 and previous_raw else "")
-                + "Return ONLY valid JSON. Keep the patch to one production file and at most one focused test file."
+            attempt_prompt = build_retry_prompt(
+                prompt, generation_round, retry_strategies[generation_round],
+                last_error, previous_raw,
             )
             raw, provider, used_model = generate_text(attempt_prompt, json_mode=True)
             print(f"Coder provider={provider} model={used_model}")
