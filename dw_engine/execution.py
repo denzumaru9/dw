@@ -24,19 +24,32 @@ def is_dw_repository(root:Path)->bool:
     return all(path.is_file() and not path.is_symlink() for path in markers)
 
 _OWNER_CONTROLLED_PATHS={"dw_engine/identity.py","docs/DW_IDENTITY.md"}
-_DW_SELF_MODIFICATION_ALLOWLIST={"dw_engine/execution.py","dw_engine/workflow.py","gemini_runner.py"}
+# Owner approval enables task-scoped DW engineering across the project. The worker
+# still requires an explicit per-run path list; task.allowed_paths remains a second
+# independent boundary. Credential material is denied separately below.
+_DW_SELF_MODIFICATION_ALLOWLIST={
+    "dw_engine/*", "tests/*", "docs/*", ".dw/*", ".github/workflows/*",
+    "README.md", "ROADMAP.txt", "WORK_LOG.md", ".gitignore",
+    "gemini_runner.py", "llm_provider.py", "local_coding_engine.py",
+    "deterministic_worker.py", "roadmap_dispatcher.py", "dw_context_engine.py",
+    "independent_reviewer.py", "recovery_agent.py", "engineering_memory.py",
+}
 _DW_SELF_MODIFICATION_APPROVAL_ENV="DW_SELF_MODIFICATION_APPROVAL"
 _DW_SELF_MODIFICATION_APPROVAL_VALUE="OWNER_APPROVED"
 _DW_SELF_MODIFICATION_PATHS_ENV="DW_SELF_MODIFICATION_PATHS"
 
 def dw_self_modification_paths()->frozenset[str]:
-    """Return the owner-configured, narrow DW self-edit allowlist; default is deny."""
+    """Return explicitly owner-approved DW path patterns; default is deny."""
     if os.environ.get(_DW_SELF_MODIFICATION_APPROVAL_ENV, "") != _DW_SELF_MODIFICATION_APPROVAL_VALUE:
         return frozenset()
     requested={item.strip() for item in os.environ.get(_DW_SELF_MODIFICATION_PATHS_ENV, "").split(",") if item.strip()}
     if not requested or not requested.issubset(_DW_SELF_MODIFICATION_ALLOWLIST):
         return frozenset()
     return frozenset(requested)
+
+def _dw_self_path_is_authorized(path:PurePosixPath,patterns:frozenset[str])->bool:
+    """Match a changed file against the exact owner-approved patterns."""
+    return any(path.as_posix()==pattern or path.match(pattern) for pattern in patterns)
 
 _DW_SELF_MANAGED_DIRS={".github",".dw","dw_engine","tests","docs"}
 _DW_SELF_MANAGED_ROOT_FILES={
@@ -76,7 +89,7 @@ def execute_task_patches(root:Path,task:Task,patches:list[FilePatch],*,high_risk
     dw_self_target=is_dw_repository(root)
     self_paths=dw_self_modification_paths()
     if dw_self_target and (not self_modification_authorized or not self_paths):
-        raise ExecutionDenied("DW self-modification requires explicit owner approval and a non-empty allowlist restricted to the three approved engineering files.")
+        raise ExecutionDenied("DW self-modification requires explicit owner approval and a non-empty explicit path-pattern allowlist.")
     if not dw_self_target and self_modification_authorized:
         raise ExecutionDenied("Self-modification authorization cannot be used outside the DW repository.")
     if task.risk in {"high","critical"}:
@@ -92,8 +105,8 @@ def execute_task_patches(root:Path,task:Task,patches:list[FilePatch],*,high_risk
     for patch in patches:
         candidate=PurePosixPath(patch.path)
         if _sensitive_path(candidate): raise ExecutionDenied("Writes to credential and secret paths are prohibited by DW identity policy.")
-        if _security_sensitive_path(candidate) and not (dw_self_target and candidate.as_posix() in self_paths): raise ExecutionDenied("Authentication, authorization, identity, cryptography, permission, and security-policy paths are owner-controlled and blocked in worker execution.")
-        if dw_self_target and candidate.as_posix() not in self_paths: raise ExecutionDenied("DW self-modification patch is outside the explicit owner allowlist.")
+        if _security_sensitive_path(candidate) and not (dw_self_target and _dw_self_path_is_authorized(candidate,self_paths)): raise ExecutionDenied("Authentication, authorization, identity, cryptography, permission, and security-policy paths are owner-controlled and blocked in worker execution.")
+        if dw_self_target and not _dw_self_path_is_authorized(candidate,self_paths): raise ExecutionDenied("DW self-modification patch is outside the explicit owner allowlist.")
         if candidate.is_absolute() or ".." in candidate.parts or not any(candidate.as_posix()==item.as_posix() or candidate.match(item.as_posix()) for item in allowed):
             raise ExecutionDenied(f"Patch path is outside task authorization: {patch.path}")
     return apply_patches(root,patches)
