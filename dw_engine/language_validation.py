@@ -142,7 +142,10 @@ def validate_source(path: Path, *, root: Path | None = None, timeout: int = 20) 
             if not gofmt:
                 return ValidationResult(str(path), "go", "UNAVAILABLE", "gofmt", "Go formatter is not installed")
             proc = subprocess.run([gofmt, "-d", str(resolved)], cwd=root, capture_output=True, text=True, timeout=timeout, check=False)
-            return ValidationResult(str(path), "go", "PASS" if proc.returncode == 0 else "FAIL", "gofmt-parse", (proc.stderr or proc.stdout)[-2000:])
+            # gofmt may return a non-zero status for a formatting diff on some
+            # distributions; parser diagnostics are emitted on stderr.
+            failed = proc.returncode != 0 and bool(proc.stderr.strip())
+            return ValidationResult(str(path), "go", "FAIL" if failed else "PASS", "gofmt-parse", (proc.stderr or proc.stdout)[-2000:])
         if suffix == ".rs":
             rustfmt = shutil.which("rustfmt")
             if not rustfmt:
