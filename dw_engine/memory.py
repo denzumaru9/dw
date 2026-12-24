@@ -265,6 +265,7 @@ class EngineeringMemory:
                 lines.append(json.dumps({
                     "kind": "hosted_verified_repair_pattern",
                     "language": payload.get("language"),
+                    "topic": payload.get("topic"),
                     "failure_class": payload.get("failure_class"),
                     "resolution_class": payload.get("resolution_class"),
                     "failure_fingerprint": payload.get("failure_fingerprint"),
