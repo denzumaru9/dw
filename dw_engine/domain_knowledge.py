@@ -191,7 +191,12 @@ def retrieve_domain_knowledge(task: str, *, max_chars: int = 3500) -> str:
             selected.append(f"\n[BUILT-IN DOMAIN REFERENCE: {domain}; version=1]\n{item['content']}\n")
     output = ""
     for block in selected:
-        if len(output) + len(block) > max_chars:
+        remaining = max_chars - len(output)
+        if remaining <= 0:
             break
-        output += block
+        # Preserve a useful prefix of the highest-priority matching domain
+        # instead of returning no knowledge when a caller has a tight budget.
+        output += block[:remaining]
+        if len(block) > remaining:
+            break
     return output
