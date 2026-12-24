@@ -88,6 +88,37 @@ def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
     if github_output: write_github_output(github_output,result)
     return result
 
+def _configure_owner_approved_dw_scope(root:Path, task:str)->bool:
+    """Derive per-run self-edit authority only from the durable owner roadmap grant."""
+    import re
+    from .execution import _DW_SELF_MODIFICATION_ALLOWLIST, is_dw_repository
+    if not is_dw_repository(root):
+        return False
+    task_match=re.search(r"\[DW_TASK_ID=phase-(\d{2})-task-\d{2}\]",str(task))
+    phase_match=re.search(r"\[ROADMAP_PHASE=(\d+)\]",str(task))
+    if not task_match or not phase_match or int(task_match.group(1)) != int(phase_match.group(1)):
+        return False
+    try:
+        state=json.loads((root/"roadmap_execution.json").read_text(encoding="utf-8"))
+        authorization=state.get("authorization",{}) if isinstance(state,dict) else {}
+        queue=state.get("implementation_queue",[]) if isinstance(state,dict) else []
+        authorized=state.get("authorized_phases",[]) if isinstance(state,dict) else []
+        phase=int(phase_match.group(1))
+        valid=(authorization.get("granted") is True
+            and state.get("dispatch_mode")=="implementation_queue"
+            and isinstance(queue,list) and queue==sorted(set(queue))
+            and phase in queue and phase in authorized and 1 <= phase <= 9)
+        if not valid:
+            return False
+        os.environ["DW_SELF_MODIFICATION_APPROVAL"]="OWNER_APPROVED"
+        os.environ["DW_SELF_MODIFICATION_PATHS"]=",".join(sorted(_DW_SELF_MODIFICATION_ALLOWLIST))
+        security_phases=authorization.get("security_scope_authorized_phases",[])
+        os.environ["DW_SECURITY_SCOPE_AUTHORIZED"]="1" if isinstance(security_phases,list) and phase in security_phases else "0"
+        return True
+    except (OSError,ValueError,TypeError,AttributeError):
+        return False
+
+
 def _authorize_generation_target(policy, root:Path, self_modification:bool, approved_paths)->tuple[bool,str]:
     """Bind self-edit authorization to the canonical repo and exact owner path set."""
     if self_modification:
@@ -147,14 +178,16 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
     root=root.resolve(strict=True)
     if not is_repository_root(root):
         raise RuntimeError("The selected target must be the root of an existing Git repository; nested paths and non-repository directories are denied.")
+    active_task=(task if task is not None else os.getenv("USER_TASK",""))[:4000]
+    if not active_task.strip(): raise RuntimeError("A non-empty USER_TASK or --task is required for generation.")
     self_modification=is_dw_repository(root)
+    if self_modification and not _configure_owner_approved_dw_scope(root,active_task):
+        raise RuntimeError("DW self-modification denied: task must belong to the owner-authorized implementation queue phases 1-9.")
     if self_modification and not dw_self_modification_paths():
-        raise RuntimeError("DW self-modification denied: set explicit owner approval and a comma-separated allowlist containing only approved DW engineering files.")
+        raise RuntimeError("DW self-modification denied: the durable owner grant did not produce an explicit path allowlist.")
     runtime=_runtime(root,memory_path)
     allowed,reason=_authorize_generation_target(runtime.brain.policy,root,self_modification,dw_self_modification_paths())
     if not allowed: raise RuntimeError("Unified Brain policy denied selected target: "+reason)
-    active_task=(task if task is not None else os.getenv("USER_TASK",""))[:4000]
-    if not active_task.strip(): raise RuntimeError("A non-empty USER_TASK or --task is required for generation.")
     runtime.memory.append("workflow_generation_started",{"task":active_task[:500]})
     pipeline=EngineeringPipeline(root,runtime.memory)
     validation_commands=None

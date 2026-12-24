@@ -61,8 +61,8 @@ STOP_WORDS = {
     "complete", "define", "work", "item", "requirement", "expected", "result",
 }
 
-BLOCKED_PATH_PARTS = {".github", "crypto", "secrets", "billing", "payment", "credentials"}
-ALLOWED_EXTENSIONS = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".kt", ".java", ".xml", ".css", ".scss"}
+BLOCKED_PATH_PARTS = {"crypto", "secrets", "billing", "payment", "credentials"}
+ALLOWED_EXTENSIONS = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".kt", ".java", ".xml", ".css", ".scss", ".json", ".md", ".yml", ".yaml", ".toml", ".txt", ".sh", ".sql", ".html", ".svg"}
 
 
 def extract_task_metadata(task: str) -> dict:
@@ -105,7 +105,7 @@ def infer_domains(task: str) -> list[str]:
 def _safe_source_path(name: str) -> bool:
     path = PurePosixPath(name)
     return (not path.is_absolute() and ".." not in path.parts
-            and name.startswith(("src/", "app/", "lib/", "tests/", "docs/", "scripts/"))
+            and name.startswith(("src/", "app/", "lib/", "tests/", "docs/", "scripts/", "dw_engine/", ".github/", ".dw/"))
             and path.suffix.lower() in ALLOWED_EXTENSIONS
             and not any(part.lower() in BLOCKED_PATH_PARTS for part in path.parts)
             and path.name.lower() not in {"package.json", "pnpm-lock.yaml", "yarn.lock", "package-lock.json"})

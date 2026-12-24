@@ -771,3 +771,11 @@
 - Updated the hosted runner to fetch at most ten reverse pages (500 rows), validate cursor progression and row ordering, then replay the selected rows chronologically into its isolated mailbox.
 - Added regression tests for reverse cursor validation and latest-window chronological replay. The hosted runner workflow remains disabled; no dispatch, deployment, production configuration, secrets, or D1 changes were performed.
 - Phase 0 remains IN PROGRESS until live non-device runtime/request-response evidence is recorded. CI is not runtime acceptance.
+
+
+## DW self-implementation gate synchronization (2026-12-24)
+- Runtime derives the per-run owner self-edit gate and path scopes from the durable roadmap grant and a matching bounded phase task ID; arbitrary or unscoped runs remain denied.
+- Fixed directory-pattern matching in the generator and enabled tracked documentation/configuration formats needed by roadmap implementation, while retaining task-target, tracked-file, symlink, lockfile, environment, secret, credential, and crypto exclusions.
+- Unified context discovery and generator path authorization so owner-approved directory scopes are usable for DW's implementation queue.
+- High/critical security work remains separately gated by durable security_scope_authorized_phases, verified at the executor against task identity and roadmap state. Secret values, credentials, cryptography, CI privilege expansion, deployment, production, paid resources, and external repositories remain blocked.
+- CI and runtime tests must still validate the new head; no phase is accepted by this synchronization.

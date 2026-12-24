@@ -88,7 +88,26 @@ def _sensitive_path(path:PurePosixPath)->bool:
             or name==".env" or name.startswith(".env.")
             or name in _SENSITIVE_NAMES
             or Path(name).suffix.lower() in _SENSITIVE_SUFFIXES)
-def execute_task_patches(root:Path,task:Task,patches:list[FilePatch],*,high_risk_authorized:bool=False,self_modification_authorized:bool=False)->list[str]:
+def _phase_security_scope_authorized(root:Path,task:Task)->bool:
+    """Verify security scope from durable owner authorization, never caller flags alone."""
+    import json,re
+    match=re.fullmatch(r"phase-(\d{2})-task-\d{2}",str(getattr(task,"id","")))
+    if not match:
+        return False
+    phase=int(match.group(1))
+    try:
+        state=json.loads((Path(root)/"roadmap_execution.json").read_text(encoding="utf-8"))
+        auth=state.get("authorization",{}) if isinstance(state,dict) else {}
+        return (auth.get("granted") is True
+            and state.get("dispatch_mode")=="implementation_queue"
+            and phase in state.get("implementation_queue",[])
+            and phase in state.get("authorized_phases",[])
+            and phase in auth.get("security_scope_authorized_phases",[]))
+    except (OSError,ValueError,TypeError,AttributeError):
+        return False
+
+
+def execute_task_patches(root:Path,task:Task,patches:list[FilePatch],*,high_risk_authorized:bool=False,self_modification_authorized:bool=False,security_scope_authorized:bool=False)->list[str]:
     # Compatibility flag is deliberately non-authoritative: callers cannot grant themselves risk approval.
     if not is_repository_root(root):
         raise ExecutionDenied("The selected target must be the root of an existing Git repository; nested paths and non-repository directories are denied.")
@@ -98,8 +117,12 @@ def execute_task_patches(root:Path,task:Task,patches:list[FilePatch],*,high_risk
         raise ExecutionDenied("DW self-modification requires explicit owner approval and a non-empty explicit path-pattern allowlist.")
     if not dw_self_target and self_modification_authorized:
         raise ExecutionDenied("Self-modification authorization cannot be used outside the DW repository.")
-    if task.risk in {"high","critical"}:
-        raise ExecutionDenied("High/critical risk execution is blocked in the worker; use a separate owner-controlled engineering process.")
+    verified_security_scope = bool(dw_self_target and self_modification_authorized and security_scope_authorized and _phase_security_scope_authorized(root,task))
+    task_text=(str(getattr(task,"title",""))+" "+str(getattr(task,"id",""))).lower()
+    security_task=any(term in task_text for term in ("auth","security","permission","identity","session","rbac","access control","security policy"))
+    non_overridable=any(term in task_text for term in ("credential","secret","private key","cryptograph","crypto","privilege escalation","ci privilege","deployment","production","paid service"))
+    if task.risk in {"high","critical"} and not (verified_security_scope and security_task and not non_overridable):
+        raise ExecutionDenied("High/critical risk execution requires explicit phase-scoped owner security authorization; secret, crypto, CI privilege, deployment, production and paid-resource work remains blocked.")
     if not task.allowed_paths: raise ExecutionDenied("Task has no explicit allowed_paths; execution is denied.")
     if not patches: raise ExecutionDenied("Task has no patch payload.")
     allowed=[]
@@ -111,7 +134,7 @@ def execute_task_patches(root:Path,task:Task,patches:list[FilePatch],*,high_risk
     for patch in patches:
         candidate=PurePosixPath(patch.path)
         if _sensitive_path(candidate): raise ExecutionDenied("Writes to credential and secret paths are prohibited by DW identity policy.")
-        if _security_sensitive_path(candidate) and not (dw_self_target and _dw_self_path_is_authorized(candidate,self_paths)): raise ExecutionDenied("Authentication, authorization, identity, cryptography, permission, and security-policy paths are owner-controlled and blocked in worker execution.")
+        if _security_sensitive_path(candidate) and not (verified_security_scope and security_task and not non_overridable and _dw_self_path_is_authorized(candidate,self_paths)): raise ExecutionDenied("Authentication, authorization, identity, cryptography, permission, and security-policy paths require explicit phase-scoped owner authorization.")
         if dw_self_target and not _dw_self_path_is_authorized(candidate,self_paths): raise ExecutionDenied("DW self-modification patch is outside the explicit owner allowlist.")
         if candidate.is_absolute() or ".." in candidate.parts or not any(candidate.as_posix()==item.as_posix() or candidate.match(item.as_posix()) for item in allowed):
             raise ExecutionDenied(f"Patch path is outside task authorization: {patch.path}")
