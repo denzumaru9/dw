@@ -397,8 +397,15 @@ def generate_text_stream(prompt, *, json_mode=False, review=False, env=None,
         role = "reviewer" if review else "coder"
         raise ProviderError(str(env.get("DW_CODING_PROVIDER", "local")), f"selected backend is not configured for {role}")
     backend = providers[0]
+    if cancel_event is not None and not callable(getattr(cancel_event, "is_set", None)):
+        raise ProviderError(backend, "cancel_event must expose an is_set() method")
+    if cancel_event is not None and cancel_event.is_set():
+        raise InferenceCancelled("Inference was cancelled before the request started.")
+    if (isinstance(max_output_chars, bool) or not isinstance(max_output_chars, int)
+            or not 1 <= max_output_chars <= 1_000_000):
+        raise ProviderError(backend, "stream output limit must be between 1 and 1000000 characters")
     if backend == "inferway":
-        # Inferway is currently consumed as a bounded complete response; yield one
+        # Inferway is consumed as a bounded complete response; yield one
         # chunk so existing streaming callers remain functional without SSE assumptions.
         answer, _, model = generate_text(prompt, json_mode=json_mode, review=review, env=env)
         if cancel_event is not None and cancel_event.is_set():
