@@ -160,6 +160,20 @@ class LocalProviderTests(unittest.TestCase):
         self.assertEqual(request.call_args.args[0],"inferway")
         self.assertEqual(request.call_args.args[2],"reviewer-model")
 
+    def test_inferway_stream_adapter_returns_bounded_response_chunk(self):
+        env={"DW_CODING_PROVIDER":"inferway","DW_INFERWAY_API_KEY":"test-key"}
+        with patch("llm_provider.generate_text",return_value=("abcdef","inferway","coder")) as infer:
+            chunks=list(provider.generate_text_stream("prompt",env=env,max_output_chars=3))
+        self.assertEqual(chunks,["abc"])
+        self.assertTrue(infer.call_args.kwargs["env"] is env)
+
+    def test_inferway_stream_adapter_rejects_invalid_limit_before_inference(self):
+        env={"DW_CODING_PROVIDER":"inferway","DW_INFERWAY_API_KEY":"test-key"}
+        with patch("llm_provider.generate_text") as infer:
+            with self.assertRaises(provider.ProviderError):
+                list(provider.generate_text_stream("prompt",env=env,max_output_chars=0))
+        infer.assert_not_called()
+
     def test_cloud_provider_is_rejected(self):
         with self.assertRaises(provider.ProviderError):
             provider.model_for("gemini",{})
