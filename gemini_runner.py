@@ -76,10 +76,15 @@ def small_model_patch_contract(model_name):
 
 def build_retry_prompt(prompt, generation_round, strategy, last_error, previous_raw=""):
     """Construct a bounded retry prompt with explicit, line-separated validator guidance."""
+    compact_model = "SMALL LOCAL CODER OUTPUT CONTRACT" in str(prompt)
+    retry_strategy = (
+        "SMALL-MODEL REPAIR: keep the same JSON summary+edits schema; make one exact, short old/new edit to one supplied production file. Re-anchor against current source. No format switching."
+        if compact_model else str(strategy)
+    )
     parts = [
         str(prompt),
         "\n\nGENERATION ROUND " + str(generation_round) + "/5\n",
-        str(strategy) + "\n",
+        retry_strategy + "\n",
     ]
     if generation_round > 1:
         parts.extend([
@@ -96,6 +101,11 @@ def build_retry_prompt(prompt, generation_round, strategy, last_error, previous_
         "Return ONLY valid JSON. Keep the patch to one production file "
         "and at most one focused test file."
     )
+    if compact_model:
+        parts.append(
+            "\\nFINAL SMALL-MODEL FORMAT REMINDER: ONLY JSON keys summary and edits; "
+            "exactly one edit with path, old, new. Do not use changes or patch/unified-diff formats."
+        )
     return "".join(parts)
 
 
