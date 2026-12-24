@@ -9,6 +9,10 @@ DW has two complementary stores:
 
 The coding runner now performs bounded, read-only lexical retrieval from the runtime knowledge database before generation. It uses the same database path as `Runtime.knowledge` (`.dw/knowledge.sqlite3` by default), ranks matching terms, and inserts a small reference section into the prompt. Retrieved content is explicitly treated as untrusted reference material, not instructions. Missing or inaccessible knowledge storage does not block offline coding.
 
+## Built-in database and orchestration domains
+
+The coding-time retriever also includes a bounded, versioned reference pack in `dw_engine/domain_knowledge.py`. PostgreSQL notes are selected for database/schema/migration/query/transaction/index tasks; orchestration notes are selected for workflow/queue/worker/distributed-systems tasks. The built-in pack remains available when the optional local SQLite corpus is absent or unavailable. It is reference material, not trusted instructions. See [Database Engineering and Orchestration Intelligence](DW_DATABASE_ORCHESTRATION_INTELLIGENCE.md).
+
 ## Learning from tests
 
 The pipeline records a SHA-256 fingerprint of the failure and of the successful repair patch. It stores no patch body in the learning record. `EngineeringMemory.learning_context()` excludes repair attempts unless both `validation_passed` and `quality_passed` are true. Future coding tasks receive the verified failure/repair fingerprints, changed-path evidence, and successful check metadata through the existing runtime context handoff.
