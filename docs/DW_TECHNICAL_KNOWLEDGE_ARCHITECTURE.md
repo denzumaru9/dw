@@ -1,0 +1,37 @@
+# DW Technical Knowledge and Verified Learning
+
+## Current implementation
+
+DW has two complementary stores:
+
+1. `knowledge.sqlite3` is the owner-consented local technical knowledge corpus. Each item has a category, content, tags, provenance, digest, creation time, and expiry. The existing `KnowledgeStore` enforces consent, secret-like text rejection, bounded size, retention, and physical deletion from active storage.
+2. The engineering journal records append-only task, validation, and repair evidence. A repair is reusable learning only when both validation and deterministic quality checks pass.
+
+The coding runner now performs bounded, read-only lexical retrieval from the runtime knowledge database before generation. It uses the same database path as `Runtime.knowledge` (`.dw/knowledge.sqlite3` by default), ranks matching terms, and inserts a small reference section into the prompt. Retrieved content is explicitly treated as untrusted reference material, not instructions. Missing or inaccessible knowledge storage does not block offline coding.
+
+## Learning from tests
+
+The pipeline records a SHA-256 fingerprint of the failure and of the successful repair patch. It stores no patch body in the learning record. `EngineeringMemory.learning_context()` excludes repair attempts unless both `validation_passed` and `quality_passed` are true. Future coding tasks receive the verified failure/repair fingerprints, changed-path evidence, and successful check metadata through the existing runtime context handoff.
+
+When `DW_MEMORY_INSTALLATION_ID` is configured, a successful repair also queues a `verified_repair_pattern` envelope for the existing owner-authenticated memory sync. The hosted envelope contains only:
+- opaque task identifier;
+- failure and repair SHA-256 fingerprints;
+- allowlisted language and failure/resolution classifications;
+- count of verified checks.
+
+It does not contain source code, paths, prompts, transcripts, secrets, raw test output, or credentials. The existing Worker encrypts synchronized event payloads at rest with its AES-GCM keyring. The normal owner-invoked `MemorySync.run_once()` process uploads and downloads the outbox/inbox. Downloaded verified patterns are then included in local learning context for future tasks.
+
+## Search and privacy boundary
+
+Local technical knowledge content is searchable by bounded lexical relevance. Cloudflare currently persists encrypted verified repair-pattern metadata, not the full text of every local knowledge item. This preserves the existing privacy rule that technical content is not copied into the append-only sync journal.
+
+A future Cloudflare-hosted full-text technical knowledge vault would need a separate owner-authenticated API, encrypted item storage, searchable metadata/index strategy, deletion/tombstone semantics, retention enforcement, and end-to-end tests. It must not be implemented by putting plaintext knowledge into the existing append-only event journal. Semantic/vector search is not enabled and no paid Cloudflare product is assumed.
+
+## Operational status
+
+- Local knowledge retrieval: implemented and covered by unit tests.
+- Verified repair learning: implemented; failed repairs are excluded from reusable context.
+- Hosted pattern queue contract: implemented and covered by unit tests.
+- Hosted persistence: uses the existing authenticated encrypted memory event pipeline; actual live round-trip still depends on the owner's configured installation and an explicit sync run.
+- Full technical-document content hosted in Cloudflare: not implemented.
+- Production deployment or Cloudflare schema mutation: not performed.
