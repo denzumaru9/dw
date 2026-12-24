@@ -14,7 +14,7 @@ class SmallModelPromptContractTests(unittest.TestCase):
         self.assertIn("overrides earlier format options", contract)
         self.assertIn("exactly these keys: summary, edits", contract)
         self.assertIn("Copy old verbatim", contract)
-        self.assertNotIn("unified diff", contract.lower())
+        self.assertIn("do not return changes/full-file content, unified diff", contract.lower())
 
     def test_larger_or_unidentified_model_keeps_general_contract(self):
         self.assertEqual(gemini_runner.small_model_patch_contract("qwen2.5-coder-7b"), "")
