@@ -38,7 +38,7 @@ jobs:
           DW_TERMINAL_GATEWAY_URL: ${{ secrets.DW_TERMINAL_GATEWAY_URL }}
           DW_CODING_PROVIDER: huggingface
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          DW_HF_MODEL: Qwen/Qwen2.5-Coder-32B-Instruct
+          DW_HF_MODEL: Qwen/Qwen2.5-Coder-32B-Instruct:cloudflare
           DW_HF_TIMEOUT_SECONDS: "150"
           DW_MAX_OUTPUT_TOKENS: "2048"
           DW_TERMINAL_INSTALLATION_ID: ${{ secrets.DW_TERMINAL_INSTALLATION_ID }}
