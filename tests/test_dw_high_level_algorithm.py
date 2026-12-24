@@ -4,6 +4,7 @@ Run with DW_RUN_HIGH_LEVEL_ALGORITHM_TEST=1 and one explicitly selected,
 configured provider. The fixture is synthetic and isolated from repository code.
 """
 import hashlib
+import json
 import os
 import subprocess
 import sys
