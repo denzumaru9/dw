@@ -99,7 +99,7 @@ def main() -> int:
                 revision=revision,
                 local_dir=work_dir / "upstream",
             ))
-            if filename == MODEL_FILE:
+            if filename == model_file:
                 model_path.write_bytes(downloaded.read_bytes())
             elif filename == "LICENSE":
                 (work_dir / "LICENSE").write_bytes(downloaded.read_bytes())
