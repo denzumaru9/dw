@@ -66,15 +66,16 @@ def analyze_python_architecture(root: Path, *, layers: Mapping[str, str] | None 
             for candidate in candidates:
                 target = _internal_target(candidate, modules)
                 if target and target != module_name: graph[module_name].add(target)
-    cycles = _strong_components(graph); indegree = {n: 0 for n in graph}; reverse = defaultdict(set)
+    cycles = _strong_components(graph); indegree = {n: len(targets) for n, targets in graph.items()}; dependents = defaultdict(set)
     for source, targets in graph.items():
-        for target in targets: indegree[target] += 1; reverse[target].add(source)
+        for dependency in targets: dependents[dependency].add(source)
     queue = deque(sorted(n for n, degree in indegree.items() if degree == 0)); order = []
     while queue:
         node = queue.popleft(); order.append(node)
-        for target in sorted(graph[node]):
-            indegree[target] -= 1
-            if indegree[target] == 0: queue.append(target)
+        for dependent in sorted(dependents[node]):
+            indegree[dependent] -= 1
+            if indegree[dependent] == 0: queue.append(dependent)
+    reverse = dependents
     acyclic = len(order) == len(graph)
     def layer_for(name):
         matches = [(p, layer) for p, layer in (layers or {}).items() if name == p or name.startswith(p + ".")]
