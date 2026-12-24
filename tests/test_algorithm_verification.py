@@ -5,8 +5,7 @@ from dw_engine.algorithm_verification import verify_algorithm
 
 class AlgorithmVerificationTests(unittest.TestCase):
     def test_differential_sort_and_properties_pass(self):
-        cases = ((),)  # replaced below to keep a tuple-of-argument-tuples
-        cases = tuple(([3, 1, 2],) for _ in range(1)) + (([],), ([2, 2, -1],))
+        cases = (([3, 1, 2],), ([],), ([2, 2, -1],))
         result = verify_algorithm(
             lambda values: sorted(values),
             lambda values: sorted(values),
@@ -47,11 +46,19 @@ class AlgorithmVerificationTests(unittest.TestCase):
         )
         self.assertEqual("PROPERTY_FAILED", result["failures"][0]["kind"])
 
-    def test_case_budget_is_explicit(self):
+    def test_case_budget_reports_incomplete_not_pass(self):
         result = verify_algorithm(lambda x: x, lambda x: x, tuple((i,) for i in range(5)), max_cases=2)
         self.assertEqual(2, result["checked_cases"])
         self.assertEqual(3, result["truncated_cases"])
-        self.assertEqual("FAIL", result["status"])
+        self.assertEqual("INCOMPLETE", result["status"])
+
+    def test_failure_count_is_not_limited_by_detail_budget(self):
+        result = verify_algorithm(
+            lambda x: x + 1, lambda x: x, tuple((i,) for i in range(4)), max_failures=2
+        )
+        self.assertEqual(4, result["failure_count"])
+        self.assertTrue(result["failures_truncated"])
+        self.assertEqual(2, len(result["failures"]))
 
     def test_rejects_malformed_cases_and_limits(self):
         with self.assertRaises(TypeError):
