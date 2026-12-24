@@ -1,6 +1,6 @@
 # Phase 0 — Terminal Round-trip Audit
 
-**Status:** Phase 0 remains **IN PROGRESS**. Source-level contract fixes and regression coverage are being maintained on `main`; live runtime/request-response evidence is still NOT RUN. The hosted Terminal Runner remains intentionally disabled and must not be dispatched or enabled without separate owner approval.
+**Status:** Phase 0 remains **IN PROGRESS**. Source-level contract fixes and regression coverage are included in the active Phase 0 PR; live runtime/request-response evidence is still NOT RUN. The hosted Terminal Runner remains intentionally disabled and must not be dispatched or enabled without separate owner approval.
 
 ## Intended message path
 
