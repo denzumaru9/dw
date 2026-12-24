@@ -13,8 +13,8 @@ llama.cpp.
 
 ```bash
 ARTIFACT_DIR="$(mktemp -d "$HOME/.cache/dw-model-relay.XXXXXX")"
-RUN_ID="$(gh run list --workflow dw-model-relay.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
-test -n "$RUN_ID"
+RUN_ID="$(gh run list --workflow dw-model-relay.yml --branch main --limit 20 --json databaseId,status,conclusion,event --jq '[.[] | select(.status == "completed" and .conclusion == "success" and .event == "workflow_dispatch")][0].databaseId // empty')"
+test -n "$RUN_ID" || { echo "No successful model-relay run found; dispatch DW Official Model Relay on main first." >&2; exit 2; }
 gh run download "$RUN_ID" --name dw-qwen05b-gguf --dir "$ARTIFACT_DIR"
 bash scripts/prepare_gguf_local_inference.sh "$ARTIFACT_DIR"
 ```
