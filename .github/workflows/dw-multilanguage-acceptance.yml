@@ -7,6 +7,8 @@ on:
       - "dw_engine/language_validation.py"
       - "dw_engine/domain_knowledge.py"
       - "dw_engine/architecture_analysis.py"
+      - "dw_engine/sql_migration_review.py"
+      - "tests/test_sql_migration_review.py"
       - "local_coding_engine.py"
       - "tests/test_architecture_analysis.py"
       - "dw_engine/toolchains.py"
@@ -43,6 +45,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_multilanguage_support.py' -v
           python -m unittest discover -s tests -p 'test_knowledge_retrieval.py' -v
           python -m unittest discover -s tests -p 'test_architecture_analysis.py' -v
+          python -m unittest discover -s tests -p 'test_sql_migration_review.py' -v
           python -m unittest discover -s tests -p 'test_verified_learning.py' -v
           python -m unittest discover -s tests -p 'test_verified_learning_sync.py' -v
       - name: Run full repository regression suite (baseline visibility)
