@@ -189,6 +189,9 @@ class HighLevelAlgorithmDesignTests(unittest.TestCase):
             # implementation is intentionally a standalone module under src/;
             # expose that directory explicitly for the acceptance subprocess.
             suite_env = os.environ.copy()
+            # Generated code is imported by the acceptance subprocess. Never expose
+            # the provider credential to model-generated code while executing tests.
+            suite_env.pop("DW_INFERWAY_API_KEY", None)
             suite_env["PYTHONPATH"] = str(root / "src") + os.pathsep + suite_env.get("PYTHONPATH", "")
             suite = subprocess.run(
                 [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p",
