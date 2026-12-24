@@ -95,6 +95,20 @@ class WorkflowRuntimeTests(unittest.TestCase):
             self.assertTrue(any(event["kind"]=="workflow_task_dispatch" for event in events))
             self.assertTrue(any(event["kind"]=="dw_development_milestone" for event in events))
 
+    def test_dispatch_holds_when_a_task_lease_is_already_running(self):
+        from dw_engine.runtime import Runtime,RuntimeConfig
+        from dw_engine.workflow import dispatch
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/"repo";root.mkdir()
+            state=Path(d)/"state";state.mkdir(mode=0o700)
+            memory=state/"memory.sqlite"
+            runtime=Runtime(RuntimeConfig(root,memory))
+            runtime.task_ledger.register("phase-02-task-01","active-task-key")
+            runtime.task_ledger.start("phase-02-task-01")
+            result=dispatch(root,memory)
+            self.assertEqual("task_in_progress",result["status"])
+            self.assertEqual("phase-02-task-01",result["task_id"])
+
     def test_lifecycle_connects_dispatch_generate_evidence_and_terminal_state(self):
         from unittest.mock import patch
         from dw_engine.workflow import run_lifecycle
