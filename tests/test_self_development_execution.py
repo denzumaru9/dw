@@ -11,7 +11,7 @@ from unittest.mock import patch
 from dw_engine.contracts import Task
 from dw_engine.execution import ExecutionDenied, execute_task_patches
 from dw_engine.patches import FilePatch, sha256_text
-from dw_engine.self_development import verify_owner_invocation
+from dw_engine.self_development import verify_owner_invocation, verify_worktree_context
 
 
 def make_dw_repo(root: Path) -> Path:
@@ -61,6 +61,15 @@ class SelfDevelopmentExecutionTests(unittest.TestCase):
             finally:
                 subprocess.run(["git", "-C", str(source_root), "worktree", "remove",
                                 "--force", str(worktree)], check=True)
+
+
+    def test_source_checkout_cannot_be_used_as_generation_worktree(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "dw"
+            make_dw_repo(root)
+            context = verify_owner_invocation(root, explicit_flag=True)
+            with self.assertRaisesRegex(PermissionError, "separate disposable worktree"):
+                verify_worktree_context(root, context)
 
     def test_self_repository_stays_blocked_without_context(self):
         with tempfile.TemporaryDirectory() as temp:
