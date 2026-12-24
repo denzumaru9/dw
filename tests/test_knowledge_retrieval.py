@@ -110,6 +110,28 @@ class KnowledgeRetrievalTests(unittest.TestCase):
         self.assertLessEqual(len(result), 2400)
         self.assertIn("Algorithm design reference", result)
 
+    def test_advanced_postgresql_engineering_reference_is_retrieved(self):
+        result = retrieve_technical_knowledge(
+            "Tune PostgreSQL MVCC vacuum autovacuum query planner and composite indexes",
+            db_path=Path("/missing/knowledge.sqlite3"),
+            max_chars=8000,
+        )
+        self.assertIn("PostgreSQL engineering reference", result)
+        self.assertIn("MVCC", result)
+        self.assertIn("CREATE INDEX CONCURRENTLY", result)
+        self.assertIn("cardinality", result)
+
+    def test_system_architecture_reference_is_retrieved(self):
+        result = retrieve_technical_knowledge(
+            "Design a distributed system architecture with SLOs, service boundaries, and fault tolerance",
+            db_path=Path("/missing/knowledge.sqlite3"),
+            max_chars=8000,
+        )
+        self.assertIn("System architecture and design reference", result)
+        self.assertIn("modular monolith", result)
+        self.assertIn("error-budget", result)
+        self.assertIn("threat modeling", result)
+
 
 if __name__ == "__main__":
     unittest.main()
