@@ -21,6 +21,12 @@ class KnowledgeRetrievalTests(unittest.TestCase):
                 ("1", "engineering", "For C++ syntax checks use g++ -std=c++17 -fsyntax-only.", '["cpp","compiler"]',
                  "verified CI benchmark", "0" * 64, 1.0, None),
             )
+            db.execute(
+                "INSERT INTO knowledge_items VALUES(?,?,?,?,?,?,?,?)",
+                ("2", "algorithms", "Dijkstra shortest path uses a min-priority queue.",
+                 '["graph","algorithm","shortest path"]', "verified algorithm assessment",
+                 "1" * 64, 2.0, None),
+            )
         path.chmod(0o600)
         return path
 
@@ -55,6 +61,130 @@ class KnowledgeRetrievalTests(unittest.TestCase):
             path = self.make_store(Path(directory))
             path.chmod(0o644)
             self.assertEqual(retrieve_technical_knowledge("C++ compiler", db_path=path), "")
+
+
+    def test_algorithm_design_reference_is_available_without_database(self):
+        result = retrieve_technical_knowledge(
+            "Implement dynamic programming for weighted interval scheduling and analyze time complexity",
+            db_path=Path("/missing/knowledge.sqlite3"),
+        )
+        self.assertIn("Algorithm design reference", result)
+        self.assertIn("state, transition, base cases", result)
+        self.assertIn("worst-case", result)
+
+    def test_data_structure_reference_is_available_without_database(self):
+        result = retrieve_technical_knowledge(
+            "Choose a trie, hash map, and priority queue data structure",
+            db_path=Path("/missing/knowledge.sqlite3"),
+        )
+        self.assertIn("Data-structure selection reference", result)
+        self.assertIn("expected O(1)", result)
+        self.assertIn("O(V+E)", result)
+
+    def test_correctness_and_complexity_reference_is_retrieved(self):
+        result = retrieve_technical_knowledge(
+            "Give a proof of correctness with loop invariant and amortized analysis",
+            db_path=Path("/missing/knowledge.sqlite3"),
+        )
+        self.assertIn("Correctness and complexity discipline", result)
+        self.assertIn("loop invariant", result)
+        self.assertIn("well-founded measure", result)
+
+    def test_software_engineering_reference_is_retrieved(self):
+        result = retrieve_technical_knowledge(
+            "Refactor this module using clean architecture and dependency injection",
+            db_path=Path("/missing/knowledge.sqlite3"),
+        )
+        self.assertIn("Software-engineering implementation standard", result)
+        self.assertIn("backward compatibility", result)
+
+    def test_testing_and_debugging_reference_is_retrieved(self):
+        result = retrieve_technical_knowledge(
+            "Add property-based tests, fuzzing, and regression tests for edge cases",
+            db_path=Path("/missing/knowledge.sqlite3"),
+        )
+        self.assertIn("Testing and debugging reference", result)
+        self.assertIn("differential tests", result)
+
+
+    def test_small_budget_returns_a_useful_domain_reference_prefix(self):
+        result = retrieve_technical_knowledge(
+            "Explain algorithm design",
+            db_path=Path("/missing/knowledge.sqlite3"),
+            max_chars=1800,
+        )
+        self.assertTrue(result)
+        self.assertLessEqual(len(result), 1800)
+        self.assertIn("Algorithm design reference", result)
+
+
+    def test_indonesian_synonyms_retrieve_algorithm_and_graph_knowledge(self):
+        result = retrieve_technical_knowledge(
+            "Rancang algoritma jalur terpendek menggunakan struktur data",
+            db_path=Path("/missing/knowledge.sqlite3"),
+            max_chars=8000,
+        )
+        self.assertIn("Algorithm design reference", result)
+        self.assertIn("Data-structure selection reference", result)
+        self.assertIn("Correctness and complexity discipline", result)
+
+    def test_related_concepts_are_retrieved_for_short_algorithm_queries(self):
+        result = retrieve_technical_knowledge(
+            "algoritma",
+            db_path=Path("/missing/knowledge.sqlite3"),
+            max_chars=8000,
+        )
+        self.assertIn("Algorithm design reference", result)
+        self.assertIn("Data-structure selection reference", result)
+        self.assertIn("Correctness and complexity discipline", result)
+
+    def test_database_synonyms_retrieve_architecture_and_testing_context(self):
+        result = retrieve_technical_knowledge(
+            "Rancang basis data PostgreSQL",
+            db_path=Path("/missing/knowledge.sqlite3"),
+            max_chars=8000,
+        )
+        self.assertIn("PostgreSQL engineering reference", result)
+        self.assertIn("System architecture and design reference", result)
+        self.assertIn("Testing and debugging reference", result)
+
+    def test_local_store_search_uses_bilingual_synonyms(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.make_store(Path(directory))
+            result = retrieve_technical_knowledge("Cari algoritma jalur terpendek", db_path=path)
+            self.assertIn("Dijkstra shortest path", result)
+
+    def test_multi_domain_reference_respects_character_budget(self):
+        result = retrieve_technical_knowledge(
+            "Design a graph algorithm using a trie, prove its loop invariant, and add fuzzing",
+            db_path=Path("/missing/knowledge.sqlite3"),
+            max_chars=2400,
+        )
+        self.assertLessEqual(len(result), 2400)
+        self.assertIn("Algorithm design reference", result)
+
+    def test_advanced_postgresql_engineering_reference_is_retrieved(self):
+        result = retrieve_technical_knowledge(
+            "Tune PostgreSQL MVCC vacuum autovacuum query planner and composite indexes",
+            db_path=Path("/missing/knowledge.sqlite3"),
+            max_chars=8000,
+        )
+        self.assertIn("PostgreSQL engineering reference", result)
+        self.assertIn("MVCC", result)
+        self.assertIn("CREATE INDEX CONCURRENTLY", result)
+        self.assertIn("cardinality", result)
+
+    def test_system_architecture_reference_is_retrieved(self):
+        result = retrieve_technical_knowledge(
+            "Design a distributed system architecture with SLOs, service boundaries, and fault tolerance",
+            db_path=Path("/missing/knowledge.sqlite3"),
+            max_chars=8000,
+        )
+        self.assertIn("System architecture and design reference", result)
+        self.assertIn("modular monolith", result)
+        self.assertIn("error-budget", result)
+        self.assertIn("threat modeling", result)
+
 
 if __name__ == "__main__":
     unittest.main()

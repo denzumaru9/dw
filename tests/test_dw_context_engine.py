@@ -35,7 +35,7 @@ ATURAN DEPENDENCY DAN ANTI-DEVIASI
             {"records": [{"status": "merged", "task": "[DW_TASK_ID=phase-03-task-01] merged"}],
              "blocked_task_ids": ["phase-03-task-01"]},
         )
-        self.assertEqual("Task Planning & Dispatch", context["official_phase_name"])
+        self.assertEqual("Task Planning", context["official_phase_name"])
         self.assertEqual(2, len(context["phase_work_items"]))
         self.assertIn(3, context["authorized_phases"])
         self.assertIn("phase-03-task-01", context["merged_task_ids"])

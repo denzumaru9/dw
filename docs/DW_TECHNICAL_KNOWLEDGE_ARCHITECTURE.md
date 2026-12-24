@@ -40,3 +40,51 @@ A future Cloudflare-hosted full-text technical knowledge vault would need a sepa
 - Hosted persistence: uses the existing authenticated encrypted memory event pipeline. D1 migration 0003 expands the append-only event allowlist for verified repair patterns; CI validates the migration and Worker contract. Actual live round-trip still depends on the owner's configured installation and an explicit sync run.
 - Full technical-document content hosted in Cloudflare: not implemented.
 - Production deployment or Cloudflare schema mutation: not performed.
+
+## Algorithm mastery reference pack
+
+The built-in retrieval pack now includes versioned, bounded references for:
+- algorithm selection and design (graph search, dynamic programming, greedy proof obligations, flow, sorting/searching, and optimization discipline);
+- data-structure selection and operation/space trade-offs;
+- correctness proofs, loop invariants, termination, and asymptotic/amortized analysis;
+- software-engineering design, modularity, concurrency, resource management, and compatibility;
+- testing and debugging (property-based, fuzz, differential, metamorphic, adversarial, and regression testing).
+
+These references are selected by task terminology and injected through the existing read-only retrieval path. They are guidance, not executable instructions or proof that the model has mastered a topic. Capability remains established only by isolated model-driven tasks with protected acceptance tests, complexity/scale checks, and recorded results. The current six-tier and elite exercises remain separate assessments; a passing deterministic registered-task fixture must not be reported as a model capability pass.
+
+The pack is deliberately concise and bounded by the existing retrieval character limit. Future expansion should be driven by measured failure clusters and verified source material, not by indiscriminately adding large prompt text.
+
+
+
+## Grandmaster engineering references
+
+The bounded built-in retrieval pack now also includes system architecture guidance: quality attributes and SLOs, service-boundary selection, modular monolith versus microservices, API/event contracts, consistency models, caching, partial failure, resilience patterns, security boundaries, observability, capacity, and incremental migration.
+
+The PostgreSQL reference has been expanded to cover planner cardinality and join strategies, composite/covering indexes, JSONB and partitioning trade-offs, MVCC/vacuum/WAL, lock ordering, UPSERT semantics, online index/migration risks, and reproducible performance measurement.
+
+These references remain bounded and are not database introspection, query execution, architecture enforcement, or proof of model competence. The Level 7 Grandmaster Engineering gate is defined in [DW Algorithm and Coding Mastery Curriculum](DW_ALGORITHM_MASTERY_CURRICULUM.md). It requires unseen model-generated tasks, protected tests, a disposable PostgreSQL integration environment, architecture/failure tests, and reproducible evidence.
+
+## Conversational and coding retrieval wiring
+
+The local knowledge store is shared by DW Terminal and the coding-generation retriever:
+- Default database: `~/.dw/knowledge.sqlite3`.
+- Optional explicit override: `DW_KNOWLEDGE_DB`; both `Runtime` and `retrieve_technical_knowledge()` honor the same path.
+- DW Terminal builds each ordinary conversation context from the matching built-in domain reference plus up to two owner-consented local knowledge items. The combined context is bounded and labeled as untrusted reference material.
+- The coding-generation path retrieves the same built-in domain pack and matching local SQLite notes before it asks the configured local model to generate code.
+- A missing, inaccessible, or malformed local knowledge database does not trigger a hosted fallback. Curated built-in references remain available when the local database is unavailable.
+- Search is bounded lexical relevance, not semantic/vector retrieval. Knowledge is not automatically synchronized as full documents to Cloudflare; the hosted path currently synchronizes only the separately allowlisted verified-repair metadata.
+
+The Terminal integration is covered by `tests/test_terminal.py`; shared path selection is covered by `tests/test_knowledge.py`; bounded domain selection is covered by `tests/test_knowledge_retrieval.py`. The runtime path and local database still need to be present and writable on the actual device for owner-saved knowledge to be available there.
+
+## Bilingual synonym and concept-relation retrieval
+
+Built-in knowledge retrieval now uses bounded Indonesian/English synonym groups and one-hop concept relations. Examples:
+- Algorithm ↔ algoritma/algoritme; related concepts include complexity, data structures, and correctness proofs.
+- Graph/shortest path ↔ graf/jalur terpendek; related concepts include graph algorithms, data structures, and complexity.
+- Database ↔ basis data/PostgreSQL; related concepts include system architecture and testing.
+- Orchestration ↔ orkestrasi/workflow; related concepts include architecture and testing.
+- Knowledge retrieval ↔ basis pengetahuan/memori; related concepts include database and architecture.
+
+Direct task matches rank ahead of synonym/related matches. Expansion is deterministic and bounded; it is not an embedding model or semantic search. Local SQLite search uses the same expanded vocabulary and a bounded token list. When relevant private rows exist, the prompt budget is divided so built-in reference text cannot consume the entire context and starve owner-saved knowledge. If the database is missing, inaccessible, expired, malformed, or has no matching rows, the full applicable built-in reference budget remains available.
+
+The isolated capability-assessment prompt now includes the same retrieved knowledge as the ordinary coding prompt. The six-tier assessment requests algorithm/data-structure/correctness/complexity references; the multi-language model benchmark requests software-engineering/testing references. Tests assert both the retrieval results and the capability-prompt injection point.

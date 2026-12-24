@@ -10,6 +10,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from dw_engine.knowledge_retrieval import retrieve_technical_knowledge
+
 ROOT = Path(__file__).resolve().parents[1]
 GENERATOR = ROOT / "gemini_runner.py"
 LIMIT = 120
@@ -106,6 +108,36 @@ else: raise AssertionError('invalid board must be rejected')
 """,
     },
 ]
+
+
+# The model receives these task instructions, while acceptance cases remain in
+# protected test files and are never included in its editable workspace.
+for _level in LEVELS:
+    _level["task"] += (
+        " Use DW's algorithm design, data-structure, correctness, and complexity "
+        "references to justify the approach and preserve the stated contract."
+    )
+
+
+class AlgorithmAssessmentKnowledgeTests(unittest.TestCase):
+    def test_every_algorithm_level_retrieves_dw_reference_knowledge(self):
+        for level in LEVELS:
+            with self.subTest(level=level["name"]):
+                context = retrieve_technical_knowledge(
+                    level["task"],
+                    db_path=Path("/missing/dw-assessment-knowledge.sqlite3"),
+                    max_chars=8000,
+                )
+                self.assertIn("Algorithm design reference", context)
+                self.assertIn("Data-structure selection reference", context)
+                self.assertIn("Correctness and complexity discipline", context)
+
+    def test_model_generator_injects_retrieved_knowledge_into_prompt(self):
+        source = (ROOT / "gemini_runner.py").read_text(encoding="utf-8")
+        self.assertIn("retrieve_technical_knowledge(task", source)
+        self.assertIn("TASK-RELEVANT TECHNICAL KNOWLEDGE", source)
+        capability_block = source.rsplit("if capability_mode and capability_target in tracked:", 1)[1]
+        self.assertIn("technical_knowledge_context", capability_block)
 
 
 @unittest.skipUnless(

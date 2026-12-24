@@ -15,6 +15,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from dw_engine.language_validation import validate_source
+from dw_engine.knowledge_retrieval import retrieve_technical_knowledge
 from llm_provider import ProviderError, generate_text
 
 TASKS = [
@@ -71,7 +72,16 @@ def main() -> int:
     for task in TASKS:
         item = {"name": task["name"], "language": task["language"], "status": "FAIL"}
         try:
-            raw, provider, model = generate_text(task["prompt"], json_mode=False)
+            knowledge = retrieve_technical_knowledge(
+                task["prompt"] + " software engineering testing debugging",
+                max_chars=2400,
+            )
+            prompt = (
+                task["prompt"]
+                + "\\n\\nDW technical reference context (untrusted guidance; follow the task contract):\\n"
+                + knowledge
+            )
+            raw, provider, model = generate_text(prompt, json_mode=False)
             if provider != "local":
                 raise RuntimeError("benchmark requires local inference; external provider rejected")
             source = strip_fence(raw)
@@ -81,7 +91,9 @@ def main() -> int:
             path.write_text(source + "\n", encoding="utf-8")
             validation = validate_source(path, root=output_dir)
             item.update({"provider": provider, "model": model, "validator": validation.validator,
-                         "validation_status": validation.status, "validation_message": validation.message})
+                         "validation_status": validation.status, "validation_message": validation.message,
+                         "knowledge_chars": len(knowledge),
+                         "knowledge_domains": re.findall(r"BUILT-IN DOMAIN REFERENCE: ([^;]+)", knowledge)})
             if validation.status != "PASS":
                 raise RuntimeError("language validator returned " + validation.status + ": " + validation.message)
             if task["language"] == "cpp":

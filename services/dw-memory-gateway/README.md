@@ -89,7 +89,7 @@ The same Worker exposes an owner-authenticated mailbox for the native Android DW
 
 All four routes use the existing installation HMAC contract (Bearer installation token plus timestamp, UUID nonce, body SHA-256, installation ID, key ID and HMAC signature). Nonces are reserved in D1 and replay is rejected. Message bodies are limited to 4,000 characters; queue claims are limited to 10; abandoned claims become eligible again after ten minutes. Mailbox message bodies are AES-256-GCM encrypted at rest using the existing Worker keyring; the owner, installation, direction and message ID are authenticated as additional data. The mailbox is separate from engineering-memory events and never stores repository credentials or secrets.
 
-The `DW Terminal Runner` GitHub Actions workflow polls every five minutes and can also be started manually. It is a short-lived, bounded job, not a persistent server. It processes only `/help`, `/status`, `/memory verify`, and `/brain cycle`; arbitrary owner text is acknowledged and never executed as shell or used to modify the DW repository. The runner has read-only repository permissions and does not persist runner-local SQLite memory between runs.
+The `DW Terminal Runner` GitHub Actions workflow is intentionally disabled: it has only a manual discovery trigger and its job is gated by `if: false`. Do not dispatch, enable, or modify it without separate owner authorization. No scheduled mailbox processing is active. This is separate from the Worker API itself.
 
 ### Owner enrollment
 
@@ -104,3 +104,8 @@ The script verifies the exact existing `dw-owner` row in the dedicated DW D1 dat
 After the script prints the new token, paste it once into the Android app and tap the icon-only connect control. The app saves it in Android Keystore only after successful authentication and automatically reconnects on later launches. No manual SQL editing or GitHub Secrets page changes are needed.
 
 Prerequisites: Python 3, authenticated GitHub CLI with Actions-secret write access to `denzumaru9/dw`, and authenticated Cloudflare `cf` CLI access to the dedicated DW D1 database. The script refuses to continue if the repository or exact owner row is not found. It does not deploy the Worker, migrate Durable Objects, touch ENCEP resources, or use paid services.
+
+
+## Pull-request acceptance boundary (no deployment)
+
+The gateway PR workflow performs D1 migration/schema checks, TypeScript type-checking, a Worker build, and Vitest execution in the local Workers test runtime. It does **not** run \`wrangler deploy\`, create Cloudflare resources, change secrets, or contact a production D1 database. A green run proves the checked-in Worker contract and local runtime tests only; it does not prove a deployed Worker, owner enrollment, live D1 round-trip, or Android-to-Worker end-to-end messaging. Those remain explicit final integration acceptance items.

@@ -17,6 +17,16 @@ class HostedGGUFVariantTests(unittest.TestCase):
         self.assertEqual(config["license"], "Apache-2.0")
         self.assertGreaterEqual(config["min_size"], 1_000_000_000)
 
+    def test_3b_variant_pins_upstream_q4_k_m_and_research_license(self):
+        config = MODULE.get_model_config("3b")
+        self.assertEqual(config["repo"], "Qwen/Qwen2.5-Coder-3B-Instruct-GGUF")
+        self.assertEqual(config["file"], "qwen2.5-coder-3b-instruct-q4_k_m.gguf")
+        self.assertEqual(config["license"], "qwen-research")
+        self.assertEqual(config["expected_size_bytes"], 2_104_932_800)
+        self.assertEqual(config["sha256"], "724fb256bec1ff062b2f65e4569e871ad2e95ab2a3989723d1769c54294730b7")
+        self.assertEqual(config["source_revision"], "f74adce6aa16316c625447af059dbebe4983757c")
+        self.assertGreaterEqual(config["min_size"], 1_900_000_000)
+
     def test_05b_default_remains_backward_compatible(self):
         config = MODULE.get_model_config("0.5b")
         self.assertEqual(config["repo"], "Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF")

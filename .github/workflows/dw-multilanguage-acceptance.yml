@@ -5,11 +5,33 @@ on:
   push:
     paths:
       - "dw_engine/language_validation.py"
+      - "dw_engine/domain_knowledge.py"
+      - "dw_engine/knowledge_retrieval.py"
+      - "scripts/dw_unseen_algorithm_benchmark.py"
+      - "scripts/dw_hosted_gguf.py"
+      - "tests/test_dw_hosted_gguf.py"
+      - "dw_engine/architecture_analysis.py"
+      - "dw_engine/sql_migration_review.py"
+      - "dw_engine/algorithm_verification.py"
+      - "dw_engine/terminal.py"
+      - "dw_engine/runtime.py"
+      - "tests/test_knowledge.py"
+      - "tests/test_terminal.py"
+      - "tests/test_sql_migration_review.py"
+      - "tests/test_algorithm_verification.py"
+      - "local_coding_engine.py"
+      - "tests/test_architecture_analysis.py"
       - "dw_engine/toolchains.py"
       - "local_coding_engine.py"
       - "gemini_runner.py"
       - "tests/test_multilanguage_support.py"
       - "tests/test_knowledge_retrieval.py"
+      - "tests/test_roadmap_dispatcher.py"
+      - "tests/test_dw_context_engine.py"
+      - "tests/test_unified_brain.py"
+      - "tests/test_dw_algorithm_levels.py"
+      - "tests/test_dw_high_level_algorithm.py"
+      - "scripts/dw_multilang_model_benchmark.py"
       - "tests/test_verified_learning.py"
       - "dw_engine/memory.py"
       - "dw_engine/pipeline.py"
@@ -38,10 +60,19 @@ jobs:
         run: |
           python -m unittest discover -s tests -p 'test_multilanguage_support.py' -v
           python -m unittest discover -s tests -p 'test_knowledge_retrieval.py' -v
+          python -m unittest discover -s tests -p 'test_roadmap_dispatcher.py' -v
+          python -m unittest discover -s tests -p 'test_dw_context_engine.py' -v
+          python -m unittest discover -s tests -p 'test_unified_brain.py' -v
+          python -m unittest discover -s tests -p 'test_dw_algorithm_levels.py' -v
+          python -m unittest discover -s tests -p 'test_dw_high_level_algorithm.py' -v
+          python -m unittest discover -s tests -p 'test_architecture_analysis.py' -v
+          python -m unittest discover -s tests -p 'test_sql_migration_review.py' -v
+          python -m unittest discover -s tests -p 'test_algorithm_verification.py' -v
+          python -m unittest discover -s tests -p 'test_terminal.py' -v
+          python -m unittest discover -s tests -p 'test_knowledge.py' -v
           python -m unittest discover -s tests -p 'test_verified_learning.py' -v
           python -m unittest discover -s tests -p 'test_verified_learning_sync.py' -v
-      - name: Run full repository regression suite (baseline visibility)
-        continue-on-error: true
+      - name: Run full repository regression suite (required)
         run: python -m unittest discover -s tests -v
       - name: Create real multi-language coding fixtures
         shell: bash

@@ -1,0 +1,44 @@
+package id.dw.terminal
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class TerminalApiTest {
+    @Test
+    fun configuredOriginMatchesTheDeployedCloudflareWorker() {
+        assertEquals(
+            "https://dw-memory-worker.denzumaru.workers.dev",
+            DW_TERMINAL_ORIGIN
+        )
+        TerminalApi(DW_TERMINAL_ORIGIN, "x".repeat(32))
+    }
+
+    @Test
+    fun rejectsNonHttpsGatewayOrigins() {
+        assertThrows(IllegalArgumentException::class.java) {
+            TerminalApi("http://dw-memory-worker.denzumaru.workers.dev", "x".repeat(32))
+        }
+    }
+
+    @Test
+    fun rejectsGatewayPathsQueriesAndCredentialsInBaseUrl() {
+        val token = "x".repeat(32)
+        assertThrows(IllegalArgumentException::class.java) {
+            TerminalApi("https://dw-memory-worker.denzumaru.workers.dev/v1", token)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            TerminalApi("https://dw-memory-worker.denzumaru.workers.dev?debug=1", token)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            TerminalApi("https://user@dw-memory-worker.denzumaru.workers.dev", token)
+        }
+    }
+
+    @Test
+    fun rejectsShortOwnerTokensBeforeNetworkAccess() {
+        assertThrows(IllegalArgumentException::class.java) {
+            TerminalApi(DW_TERMINAL_ORIGIN, "too-short")
+        }
+    }
+}
