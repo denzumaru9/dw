@@ -49,6 +49,19 @@ def task_target_blocker(task, tracked):
     return None
 
 
+def select_primary_targets(hinted_targets, ranked_targets, limit=4):
+    """Select implementation files first; tests and docs are context, never primary targets."""
+    def is_implementation(path):
+        normalized = str(path).replace("\\\\", "/")
+        return not normalized.startswith(("tests/", "docs/"))
+
+    ordered = list(dict.fromkeys(
+        [path for path in hinted_targets if is_implementation(path)]
+        + [path for path in ranked_targets if is_implementation(path)]
+    ))
+    return ordered[:max(1, min(int(limit), 8))]
+
+
 def task_target_hints(task, tracked):
     """Return explicit existing paths first, then declared task-specific anchors."""
     text = str(task)
@@ -745,7 +758,7 @@ def main():
         ranked.append(((priority, -score, name), name, body))
     ranked_targets = [name for _, name in sorted(target_scores, key=lambda item: (-item[0], item[1]))]
     relevant_targets = set(hinted_targets + ranked_targets[:12])
-    primary_targets = hinted_targets[:4] if hinted_targets else ranked_targets[:4]
+    primary_targets = select_primary_targets(hinted_targets, ranked_targets, limit=4)
     # Inferred primary targets must precede roadmap/docs too, or they can be crowded out.
     ranked = prioritize_hinted_context(ranked, primary_targets)
     if not primary_targets:
