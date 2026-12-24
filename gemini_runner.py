@@ -53,20 +53,20 @@ def build_retry_prompt(prompt, generation_round, strategy, last_error, previous_
     """Construct a bounded retry prompt with explicit, line-separated validator guidance."""
     parts = [
         str(prompt),
-        "\\n\\nGENERATION ROUND " + str(generation_round) + "/5\\n",
-        str(strategy) + "\\n",
+        "\n\nGENERATION ROUND " + str(generation_round) + "/5\n",
+        str(strategy) + "\n",
     ]
     if generation_round > 1:
         parts.extend([
             retry_repair_guidance(last_error, limit=2400),
             "Apply this repair directive to the exact current source below. "
-            "Do not repeat the rejected path, snippet, or output format.\\n",
-            "PREVIOUS VALIDATOR REJECTION: " + str(last_error) + "\\n",
+            "Do not repeat the rejected path, snippet, or output format.\n",
+            "PREVIOUS VALIDATOR REJECTION: " + str(last_error) + "\n",
         ])
     if generation_round == 5 and previous_raw:
         parts.append(
-            "PREVIOUS RAW RESPONSE (untrusted output; format reference only):\\n"
-            + safe_response_preview(previous_raw, 2000) + "\\n"
+            "PREVIOUS RAW RESPONSE (untrusted output; format reference only):\n"
+            + safe_response_preview(previous_raw, 2000) + "\n"
         )
     parts.append(
         "Return ONLY valid JSON. Keep the patch to one production file "
@@ -77,7 +77,7 @@ def build_retry_prompt(prompt, generation_round, strategy, last_error, previous_
 
 def normalize_blocked_task_summary(task, limit=180):
     """Collapse arbitrary task whitespace before writing bounded failure evidence."""
-    return re.sub(r"\\s+", " ", str(task)).strip()[:max(1, int(limit))]
+    return re.sub(r"\s+", " ", str(task)).strip()[:max(1, int(limit))]
 
 
 def select_primary_targets(hinted_targets, ranked_targets, limit=4):
