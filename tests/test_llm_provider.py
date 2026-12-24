@@ -117,11 +117,11 @@ class LocalProviderTests(unittest.TestCase):
         self.assertEqual(provider.configured_providers(env), [])
 
     def test_huggingface_requires_explicit_selection_and_key(self):
-        env={"DW_CODING_PROVIDER":"huggingface","DW_HF_MODEL":"qwen/qwen4-35b-a3b-uncensored"}
+        env={"DW_CODING_PROVIDER":"huggingface","DW_HF_MODEL":"Qwen/Qwen2.5-Coder-32B-Instruct"}
         self.assertEqual(provider.configured_providers(env), [])
         env["HF_TOKEN"]="test-key"
         self.assertEqual(provider.configured_providers(env), ["huggingface"])
-        self.assertEqual(provider.model_for("huggingface",env), "qwen/qwen4-35b-a3b-uncensored")
+        self.assertEqual(provider.model_for("huggingface",env), "Qwen/Qwen2.5-Coder-32B-Instruct")
 
     def test_huggingface_coder_requires_explicit_model(self):
         env={"DW_CODING_PROVIDER":"huggingface","HF_TOKEN":"test-key"}
@@ -141,7 +141,7 @@ class LocalProviderTests(unittest.TestCase):
 
     def test_huggingface_request_uses_fixed_https_endpoint_and_bearer_key(self):
         env={"DW_CODING_PROVIDER":"huggingface","HF_TOKEN":"test-key",
-             "DW_HF_MODEL":"qwen/qwen4-35b-a3b-uncensored"}
+             "DW_HF_MODEL":"Qwen/Qwen2.5-Coder-32B-Instruct"}
         class Response:
             def __enter__(self): return self
             def __exit__(self,*args): return False
