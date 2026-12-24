@@ -521,6 +521,40 @@ describe("D1 memory Worker persistence", () => {
     });
     expect(secondMessages.next_cursor).toBe(replyMessage.id);
 
+    const latestHistoryPage = await handleMemoryRequest(
+      await signedRequest("GET", "/v1/terminal/history?before=9007199254740991&limit=1"),
+      runtimeEnv,
+    );
+    expect(latestHistoryPage.status).toBe(200);
+    const latestMessages = (await latestHistoryPage.json() as {
+      messages: Array<{ id: number; direction: string; text: string }>;
+      next_cursor: number;
+    });
+    expect(latestMessages.messages).toHaveLength(1);
+    expect(latestMessages.messages[0]).toMatchObject({
+      id: replyMessage.id,
+      direction: "dw_to_owner",
+      text: replyText,
+    });
+    expect(latestMessages.next_cursor).toBe(replyMessage.id);
+
+    const previousHistoryPage = await handleMemoryRequest(
+      await signedRequest("GET", "/v1/terminal/history?before=" + latestMessages.next_cursor + "&limit=1"),
+      runtimeEnv,
+    );
+    expect(previousHistoryPage.status).toBe(200);
+    const previousMessages = (await previousHistoryPage.json() as {
+      messages: Array<{ id: number; direction: string; text: string }>;
+      next_cursor: number;
+    });
+    expect(previousMessages.messages).toHaveLength(1);
+    expect(previousMessages.messages[0]).toMatchObject({
+      id: acceptedMessage.id,
+      direction: "owner_to_dw",
+      text: ownerText,
+    });
+    expect(previousMessages.next_cursor).toBe(acceptedMessage.id);
+
     const count = await db.prepare(
       "SELECT COUNT(*) AS count FROM dw_terminal_messages WHERE owner_id = ?"
     ).bind(ownerId).first<{ count: number }>();
