@@ -578,7 +578,9 @@ def main():
     ranked_targets = [name for _, name in sorted(target_scores, key=lambda item: (-item[0], item[1]))]
     relevant_targets = set(hinted_targets + ranked_targets[:12])
     primary_targets = hinted_targets[:4] if hinted_targets else ranked_targets[:4]
-    target_constraint = ", ".join(primary_targets) if primary_targets else ", ".join(sorted(relevant_targets))
+    if not primary_targets:
+        stop("No eligible existing tracked source target matches this task; refusing to spend inference rounds or invent file paths.")
+    target_constraint = ", ".join(primary_targets)
     chunks, size = [], 0
     for _, name, full_body in ranked:
         body = full_body
