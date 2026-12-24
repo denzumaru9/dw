@@ -138,7 +138,7 @@ class EngineeringMemory:
         if isinstance(max_chars, bool) or not isinstance(max_chars, int) or not 300 <= max_chars <= 6000:
             raise ValueError("Repair retrieval character bound is invalid.")
         from .memory_sync_contracts import validate_event_envelope
-        tokens = set(re.findall(r"[\\w-]{3,}", query.lower()))
+        tokens = set(re.findall(r"[\w-]{3,}", query.lower()))
         language_aliases = {
             "c++": "cpp", "cpp": "cpp", "javascript": "javascript", "js": "javascript",
             "typescript": "typescript", "ts": "typescript", "python": "python", "py": "python",
@@ -191,7 +191,7 @@ class EngineeringMemory:
         for score, _, pattern in ranked[:limit]:
             pattern["relevance"] = score
             lines.append(json.dumps(pattern, sort_keys=True, ensure_ascii=False))
-        return "\\n".join(lines)[-max_chars:]
+        return "\n".join(lines)[-max_chars:]
 
     def learning_context(self, *, limit: int = 12, max_chars: int = 3000) -> str:
         """Expose compact, verified recent repair outcomes across the complete journal."""
