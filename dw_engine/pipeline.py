@@ -166,6 +166,7 @@ class EngineeringPipeline:
                             changed_paths=list(repaired_paths),
                             failed_checks=original_checks,
                             verified_checks=max(1, min(100, len(validation.get("checks", [])) + 1)),
+                            task_title=task.title,
                         )
                     except Exception as sync_error:
                         self.memory.append("hosted_memory_sync_deferred", {
