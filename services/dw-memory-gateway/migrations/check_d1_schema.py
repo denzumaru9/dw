@@ -176,5 +176,5 @@ def main() -> None:
         print("D1 schema SQLite compatibility and cursor CAS checks passed.")
 
 
-    if __name__ == "__main__":
-        main()
+if __name__ == "__main__":
+    main()
