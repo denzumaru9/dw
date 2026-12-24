@@ -48,7 +48,7 @@ def configured_providers(env=None, review=False, exclude_provider=None):
                 return []
         return ["local"]
     key = str(env.get("DW_INFERWAY_API_KEY", "")).strip()
-    coder = str(env.get("DW_INFERWAY_MODEL", "qwen/qwen4-35b-a3b-uncensored")).strip()
+    coder = str(env.get("DW_INFERWAY_MODEL", "")).strip()
     if not key or not coder:
         return []
     if review:
