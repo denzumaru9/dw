@@ -62,7 +62,7 @@ def run_external(repository: Path, task: str, memory_path: Path | None = None) -
     if not is_repository_root(root):
         raise RuntimeError("External target must be the root of an existing Git repository.")
     if is_dw_repository(root):
-        raise RuntimeError("DW self-modification requires the separate owner-authorized self-development flow.")
+        raise RuntimeError("DW self-modification is disabled in external-target mode; use the separate controlled owner-authorized self-development flow.")
     if not isinstance(task, str) or not task.strip() or len(task) > 4000:
         raise ValueError("Task must contain 1–4000 characters.")
     status = _git(root, "status", "--porcelain", "--untracked-files=all").stdout
