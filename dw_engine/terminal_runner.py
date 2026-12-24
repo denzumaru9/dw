@@ -158,50 +158,56 @@ def main() -> int:
     runtime = Runtime(RuntimeConfig(root, temp / "dw-terminal-runtime.sqlite3"))
     mailbox = TerminalMailbox(temp / "dw-terminal-mailbox.sqlite3")
     responder = TerminalResponder(mailbox, runtime)
-    # Rehydrate a bounded authenticated history window for multi-turn context.
-    history_cursor = 0
+    # Fetch backwards so the 500-row cap preserves the newest conversation context.
+    before_cursor = 9_007_199_254_740_991
     history_count = 0
-    # Rehydrate a bounded latest-window-sized history in ascending cursor pages.
+    history_pages = []
     for _ in range(10):
         history = _request(
             base, installation, token, "GET",
-            f"/v1/terminal/history?after={history_cursor}&limit=50",
+            f"/v1/terminal/history?before={before_cursor}&limit=50",
         )
         history_messages = history.get("messages", [])
         if not isinstance(history_messages, list) or len(history_messages) > 50:
             raise SystemExit("Invalid conversation history response.")
         if not history_messages:
             next_cursor = history.get("next_cursor")
-            if isinstance(next_cursor, bool) or not isinstance(next_cursor, int) or next_cursor != history_cursor:
+            if isinstance(next_cursor, bool) or not isinstance(next_cursor, int) or next_cursor != before_cursor:
                 raise SystemExit("Invalid conversation history cursor.")
             break
-        previous_cursor = history_cursor
+        page_ids = []
         for prior in history_messages:
             if not isinstance(prior, dict):
                 raise SystemExit("Invalid conversation history row.")
             message_id = prior.get("id")
             if (isinstance(message_id, bool) or not isinstance(message_id, int)
-                    or message_id <= history_cursor):
+                    or message_id <= 0 or message_id >= before_cursor
+                    or (page_ids and message_id <= page_ids[-1])):
                 raise SystemExit("Invalid conversation history row id.")
-            history_cursor = message_id
-            direction = prior.get("direction")
             client_id = prior.get("client_message_id")
             prior_text = prior.get("text")
-            if not isinstance(client_id, str) or not isinstance(prior_text, str):
+            if not isinstance(client_id, str) or not client_id or not isinstance(prior_text, str):
                 raise SystemExit("Invalid conversation history row.")
-            if direction == "owner_to_dw":
-                mailbox.send_from_owner(client_id, prior_text)
-            elif direction == "dw_to_owner":
-                mailbox.send_from_dw(client_id, prior_text)
-            else:
+            if prior.get("direction") not in {"owner_to_dw", "dw_to_owner"}:
                 raise SystemExit("Invalid conversation history direction.")
+            page_ids.append(message_id)
         next_cursor = history.get("next_cursor")
         if (isinstance(next_cursor, bool) or not isinstance(next_cursor, int)
-                or next_cursor != history_cursor or history_cursor <= previous_cursor):
+                or next_cursor != page_ids[0] or next_cursor >= before_cursor):
             raise SystemExit("Invalid conversation history cursor.")
+        history_pages.append(history_messages)
         history_count += len(history_messages)
+        before_cursor = next_cursor
         if len(history_messages) < 50 or history_count >= 500:
             break
+    # Pages arrive newest-first; restore chronological order before replaying
+    # them into the isolated mailbox so the newest messages remain at its tail.
+    for page in reversed(history_pages):
+        for prior in page:
+            if prior["direction"] == "owner_to_dw":
+                mailbox.send_from_owner(prior["client_message_id"], prior["text"])
+            else:
+                mailbox.send_from_dw(prior["client_message_id"], prior["text"])
     for item in messages:
         message = item["text"]
         try:
