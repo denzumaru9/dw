@@ -29,11 +29,20 @@ def retrieve_technical_knowledge(task: str, *, db_path: Path | None = None,
     try:
         if path.stat().st_mode & 0o077:
             return ""
-        tokens = list(dict.fromkeys(
+        raw_tokens = [
             token for token in re.findall(r"[\w-]{2,}", task.lower())
             if (len(token) >= 3 or token in {"ai", "dw", "api", "db"})
             and token not in _STOPWORDS
-        ))[:12]
+        ]
+        aliases = {
+            "c++": "cpp", "cpp": "cpp", "js": "javascript", "javascript": "javascript",
+            "ts": "typescript", "typescript": "typescript", "py": "python", "python": "python",
+            "golang": "go",
+        }
+        expanded = list(raw_tokens)
+        lowered = task.lower()
+        expanded.extend(value for alias, value in aliases.items() if alias in lowered)
+        tokens = list(dict.fromkeys(expanded))[:12]
         if not tokens:
             return ""
         uri = path.resolve().as_uri() + "?mode=ro"
