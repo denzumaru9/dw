@@ -81,8 +81,9 @@ class RetryPromptConstructionTests(unittest.TestCase):
         )
         self.assertIn("PREVIOUS REJECTED RESPONSE (untrusted; diagnose only, do not copy):", prompt)
         self.assertIn('{"broken": true}', prompt)
-        self.assertNotIn("\\\\nFINAL SMALL-MODEL", prompt)
+        self.assertNotIn(chr(92) + "n", prompt)
         self.assertNotIn("STRATEGI 2 — UNIFIED DIFF", prompt)
+
     def test_retry_prompt_uses_real_line_breaks_and_classified_guidance(self):
         prompt = gemini_runner.build_retry_prompt(
             "BASE CONTRACT", 2, "ROOT-CAUSE MINIMAL",
