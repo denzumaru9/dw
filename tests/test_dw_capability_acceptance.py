@@ -52,6 +52,23 @@ class DWNativeCapabilityAcceptanceTests(unittest.TestCase):
         self.assertIn("implement", reasons["verify"])
         self.assertIn("No declared prerequisites", reasons["implement"])
 
+    def test_native_problem_decisions_are_algorithmic_and_do_not_call_inference(self):
+        from dw_engine.native_engine import enforce_native_mode, NativeModeError
+
+        # A native decision must remain available with model calls explicitly forbidden.
+        with self.assertRaises(NativeModeError):
+            enforce_native_mode(model_call=True)
+        analysis = analyze_problem([
+            ProblemRequirement("respond", "Respond", depends_on=("understand",)),
+            ProblemRequirement("understand", "Understand"),
+        ])
+        self.assertTrue(analysis.ready)
+        self.assertEqual(analysis.ordered_task_ids, ("understand", "respond"))
+        self.assertEqual(
+            {item.requirement_id: item.reason for item in analysis.decisions}["respond"],
+            "All prerequisites are satisfied: understand.",
+        )
+
     def test_problem_analysis_detects_only_explicitly_declared_conflicts(self):
         analysis = analyze_problem([
             ProblemRequirement("offline", "Must work offline", conflicts_with=("cloud_only",)),
