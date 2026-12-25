@@ -24,7 +24,7 @@ class RepositoryAuditCallerTests(unittest.TestCase):
             report = audit_complete_repository(root)
             self.assertIn(
                 {"from": "sample", "to": "sample.provider",
-                 "basis": "resolved imported alias has AST load references; runtime execution not proven"},
+                 "basis": "package initializer re-export; runtime call not implied"},
                 report["python_internal_import_reference_edges"],
             )
             self.assertFalse(any(
