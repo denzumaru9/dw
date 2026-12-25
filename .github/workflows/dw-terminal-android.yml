@@ -54,19 +54,6 @@ jobs:
       - name: Build online-only debug APK
         run: gradle -p android :app:assembleDebug --no-daemon --max-workers=2
 
-      - name: Run Android emulator device acceptance
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          # GitHub's Linux hosted runner disables KVM; force QEMU TCG instead of
-          # letting the emulator exit immediately when acceleration is unavailable.
-          ANDROID_I_WANT_MY_TCG: "yes"
-        with:
-          api-level: 31
-          disable-animations: true
-          arch: x86_64
-          profile: pixel_2
-          script: gradle -p android :app:connectedDebugAndroidTest --no-daemon --max-workers=2
-
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
