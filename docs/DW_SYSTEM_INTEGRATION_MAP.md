@@ -7,7 +7,7 @@ DW is one system with specialist modules, not a collection of independent script
 Owner authority -> Unified Brain -> Runtime observation and reconciliation -> objective/task planning -> capability orchestration -> specialist adapter -> evidence/validation -> task ledger and journal -> checkpoint/recovery.
 
 Engineering flow:
-instruction contract -> knowledge retrieval -> plan validation -> bounded synthesis -> hash-bound patch proposal -> impact/review -> regression evidence intake -> acceptance gate.
+instruction contract -> verified learning + knowledge retrieval -> plan validation -> bounded synthesis -> evidence-based debugging -> hash-bound patch proposal -> impact/review -> regression evidence intake -> evaluation gate.
 
 Native engineering is callable through the Brain registry, but remains proposal-only: it does not write repository files, execute generated code, run tests, or invoke a model.
 
@@ -79,3 +79,12 @@ The Android and hosted-memory workflows are included in this PR's acceptance pat
 - Runtime obtains this context through the Brain contract before preparing a native engineering proposal. The pipeline carries the bounded context into its review draft and records only its digest/count in the journal. It does not treat a proposed or failed repair as learning.
 - `github_coordination.prepare_pull_request_plan` is a Brain-bound, read-only contract. It creates a validated PR plan; the GitHub CLI write adapter remains behind its separate explicit action boundary. The Brain does not create, merge, or deploy a PR through this contract.
 - Native engineering proposal preparation registers a stable task-ledger item as `queued`. It is intentionally not advanced to `completed` until a separately authorized execution path and independently verified acceptance evidence exist.
+
+
+## Full engineering lifecycle and measured capability
+
+The native pipeline now emits explicit states for instruction understanding, knowledge/planning, code synthesis, debugging, patch review, regression evidence, and evaluation. Debugging evidence is classified without claiming a root cause until a falsifiable experiment is independently verified. The evaluation stage remains blocked/pending until authenticated execution and acceptance evidence are available.
+
+The Brain binds native benchmark evaluation and proposal-only learning operations. Completed bundles must match the frozen suite, source commit, track, and evidence contracts. Learning candidates remain `proposal_only` with `promotion_allowed=false`; they are not promoted into trusted knowledge by benchmark scoring.
+
+The CI capability probe runs the seven public development tasks deterministically with model calls and network access disabled. Its score is a narrow fixture-level capability measurement, not a hidden-holdout result, Qwen comparison, or proof of general-purpose code generation.
