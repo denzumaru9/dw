@@ -106,4 +106,43 @@ class SystemIntegrationTests(unittest.TestCase):
             self.assertTrue(plan.success,plan.reason)
             self.assertIn("does not merge or deploy",plan.output["body"])
 
+
+    def test_benchmark_evaluation_and_learning_proposals_are_brain_contracts(self):
+        from dw_engine.native_engine import BenchmarkSuite
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(__file__).resolve().parents[1]
+            runtime=Runtime(RuntimeConfig(root,Path(d)/"memory.sqlite3"))
+            suite_payload={
+                "suite_id":"brain-contract-suite",
+                "tasks":[
+                    {"id":"intent-1","category":"instruction"},
+                    {"id":"synthesis-1","category":"synthesis"},
+                ],
+            }
+            suite=BenchmarkSuite.from_dict(suite_payload)
+            bundle={
+                "suite_id":suite.suite_id,"suite_sha256":suite.suite_sha256,
+                "track":"dw_native","status":"completed","run_id":"brain-run-1",
+                "commit_sha":"c"*40,"config":{},"environment":{},
+                "model_calls":False,"network_access":False,
+                "results":[
+                    {"task_id":"intent-1","passed":True,"evidence":"artifact://intent"},
+                    {"task_id":"synthesis-1","passed":True,"evidence":"artifact://synthesis"},
+                ],
+            }
+            evaluated=runtime.brain.orchestrator.invoke(
+                "native_engineering","evaluate_capability_runs",
+                suite_payload=suite_payload,bundles=[bundle],expected_track="dw_native",
+            )
+            self.assertTrue(evaluated.success,evaluated.reason)
+            self.assertEqual(evaluated.output["pass_rate"],1.0)
+            proposed=runtime.brain.orchestrator.invoke(
+                "native_engineering","propose_learning_candidates",
+                suite_payload=suite_payload,bundle=bundle,
+            )
+            self.assertTrue(proposed.success,proposed.reason)
+            self.assertEqual(len(proposed.output),2)
+            self.assertTrue(all(x["promotion_allowed"] is False for x in proposed.output))
+            self.assertTrue(all(x["status"]=="proposal_only" for x in proposed.output))
+
 if __name__=="__main__": unittest.main()
