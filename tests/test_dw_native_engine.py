@@ -137,6 +137,21 @@ class BenchmarkTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 score_run_bundle(self.suite, invalid)
 
+
+    def test_qwen_track_requires_explicit_model_provenance(self):
+        bundle = {
+            "suite_id": self.suite.suite_id, "suite_sha256": self.suite.suite_sha256,
+            "track": "qwen_only", "status": "completed", "commit_sha": "b" * 40,
+            "config": {"model_id": "Qwen2.5-Coder-1.5B"}, "environment": {},
+            "model_calls": True, "network_access": False,
+            "results": [{"task_id": key, "passed": True, "evidence": "artifact://" + key} for key in ("i", "a", "d")],
+        }
+        self.assertEqual(score_run_bundle(self.suite, bundle)["track"], "qwen_only")
+        invalid = dict(bundle)
+        invalid["config"] = {}
+        with self.assertRaises(ValueError):
+            score_run_bundle(self.suite, invalid)
+
     def test_paired_score_reports_wins_ties_losses(self):
         left = [{"task_id": "i", "passed": True}, {"task_id": "a", "passed": False}, {"task_id": "d", "passed": True}]
         right = [{"task_id": "i", "passed": False}, {"task_id": "a", "passed": True}, {"task_id": "d", "passed": True}]
