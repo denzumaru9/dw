@@ -72,7 +72,8 @@ jobs:
         run: python -m py_compile dw_engine/native_engine.py dw_engine/native_patch.py dw_engine/native_patch_impact.py dw_engine/native_patch_review.py dw_engine/native_patch_validation.py dw_engine/native_learning.py dw_engine/native_pipeline.py scripts/dw_native_score.py scripts/verify_github_actions_evidence.py
       - name: Run focused native engineering tests
         id: native_tests
-        run: python -m unittest discover -s tests -p "test_dw_native_engine.py" -v
+        run: |
+          python -m unittest discover -s tests -p "test_dw_native_engine.py" -v
           python -m unittest discover -s tests -p "test_dw_native_pipeline.py" -v
       - name: Run focused patch proposal tests
         id: patch_tests
