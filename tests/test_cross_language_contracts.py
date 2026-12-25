@@ -88,7 +88,7 @@ class HostedMemoryContractParityTests(unittest.TestCase):
             path.split("?", 1)[0]
             for path in re.findall(r'"(/v1/terminal/[^"]+)"', android)
         }
-        runner_paths = set(re.findall(r'"(/v1/terminal/[^"]+)"', runner))
+        runner_paths = {path.split("?", 1)[0] for path in re.findall(r'"(/v1/terminal/[^"]+)"', runner)}
         self.assertTrue(android_paths)
         self.assertTrue(runner_paths)
         self.assertLessEqual(android_paths, worker_paths)
