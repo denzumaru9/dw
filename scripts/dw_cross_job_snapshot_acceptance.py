@@ -130,8 +130,14 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except SyncHTTPError as exc:
-        # Status codes are safe diagnostics; never emit response bodies/headers.
-        print(f"FAIL: memory gateway returned HTTP {exc.status_code}.", file=sys.stderr)
+        # Only allowlisted error codes and a validated request ID are exposed.
+        # Response bodies, authorization headers, and arbitrary metadata stay private.
+        details = [f"HTTP {exc.status_code}"]
+        if exc.error_code:
+            details.append(f"code={exc.error_code}")
+        if exc.request_id:
+            details.append(f"request_id={exc.request_id}")
+        print("FAIL: memory gateway returned " + " ".join(details) + ".", file=sys.stderr)
         raise SystemExit(1)
     except Exception as exc:
         # Never print exception text: transport and configuration failures must
