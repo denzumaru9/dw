@@ -121,8 +121,7 @@ def _python_imports(path: str, source: str) -> list[str]:
 
 
 def _resolve_from_module(path: str, node: ast.ImportFrom) -> str:
-    module = _python_module(path)
-    package = module.rpartition(".")[0]
+    package = _python_package(path)
     if not node.level:
         return node.module or ""
     base_parts = package.split(".") if package else []
