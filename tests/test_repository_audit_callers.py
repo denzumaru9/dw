@@ -15,10 +15,10 @@ class RepositoryAuditCallerTests(unittest.TestCase):
             package = root / "sample"
             package.mkdir()
             (package / "provider.py").write_text(
-                "def calculate(value):\\n    return value + 1\\n", encoding="utf-8"
+                "def calculate(value):\n    return value + 1\n", encoding="utf-8"
             )
             (package / "__init__.py").write_text(
-                "from .provider import calculate\\n", encoding="utf-8"
+                "from .provider import calculate\n", encoding="utf-8"
             )
             report = audit_complete_repository(root)
             self.assertIn(
@@ -38,21 +38,21 @@ class RepositoryAuditCallerTests(unittest.TestCase):
             package.mkdir()
             (package / "__init__.py").write_text("", encoding="utf-8")
             (package / "provider.py").write_text(
-                "def calculate(value):\\n    return value + 1\\n"
-                "def unused(value):\\n    return value - 1\\n"
-                "def duplicate(value):\\n    return value * 2\\n",
+                "def calculate(value):\n    return value + 1\n"
+                "def unused(value):\n    return value - 1\n"
+                "def duplicate(value):\n    return value * 2\n",
                 encoding="utf-8",
             )
             (package / "duplicate.py").write_text(
-                "def duplicate(value):\\n    return value * 2\\n", encoding="utf-8"
+                "def duplicate(value):\n    return value * 2\n", encoding="utf-8"
             )
             (package / "consumer.py").write_text(
-                "from .provider import calculate as run_calculation\\n"
-                "def execute():\\n    return run_calculation(4)\\n",
+                "from .provider import calculate as run_calculation\n"
+                "def execute():\n    return run_calculation(4)\n",
                 encoding="utf-8",
             )
             (package / "unused.py").write_text(
-                "from .provider import calculate\\nVALUE = 1\\n", encoding="utf-8"
+                "from .provider import calculate\nVALUE = 1\n", encoding="utf-8"
             )
 
             report = audit_complete_repository(root)
