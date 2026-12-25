@@ -71,3 +71,36 @@ Live local-model conversation testing must be reported separately and labeled
 **model-assisted**. Any future native reasoning component needs its own
 explicit algorithm, inputs/outputs, falsifiable acceptance cases, and evidence
 that it—not the language model—produced the decision.
+
+## Paired DW-native vs Qwen benchmark
+
+The frozen paired task set is `benchmarks/dw_native_qwen_v1.json`. Both
+tracks are scored against the same seven task IDs, prompts, and expected
+criteria. The current cases cover conservative task intake, dependency
+ordering, cycle rejection, and explicitly declared versus undeclared conflicts.
+
+Run the native benchmark acceptance suite with:
+
+```bash
+python -m unittest discover -s tests -p 'test_dw_paired_benchmark_acceptance.py' -v
+```
+
+Attribution rules:
+
+- **DW-native:** `model_calls=false` and `network_access=false` are mandatory;
+  the tests invoke DW's deterministic parser and structured problem-analysis
+  algorithms directly.
+- **Qwen-only:** `model_calls=true` and a non-empty `config.model_id` are
+  mandatory. The model identity, commit, suite hash, environment, and evidence
+  reference must accompany each completed run.
+- **Hybrid:** must be labeled separately and cannot be counted as native.
+- A paired comparison is valid only when both result sets cover the exact same
+  frozen task IDs. The suite hash changes if a prompt or scoring rubric changes.
+
+The benchmark acceptance tests use synthetic Qwen result rows only to verify
+comparison arithmetic and metadata validation. **They are not Qwen scores.**
+No real Qwen-vs-DW performance conclusion is available until a Qwen-only run
+and a DW-native run are both completed on the same frozen suite and their
+evidence is recorded. The current native cases use structured requirements
+where required by DW's existing algorithms; they do not establish arbitrary
+free-form semantic reasoning.
