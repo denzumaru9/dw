@@ -20,8 +20,8 @@ class PatchProposalError(ValueError):
 
 
 _MAX_SOURCE_BYTES = 1_000_000
-_SHA256 = re.compile(r"[0-9a-f]{64}\\Z")
-_HUNK = re.compile(r"@@ -(\\d+)(?:,(\\d+))? \\+(\\d+)(?:,(\\d+))? @@(?:.*)\\n?\\Z")
+_SHA256 = re.compile(r"[0-9a-f]{64}\Z")
+_HUNK = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?:.*)\n?\Z")
 
 
 @dataclass(frozen=True)
@@ -40,9 +40,9 @@ class PatchProposal:
 
 
 def _validate_target_path(target_path: str) -> str:
-    if not isinstance(target_path, str) or not target_path or "\\x00" in target_path:
+    if not isinstance(target_path, str) or not target_path or "\x00" in target_path:
         raise PatchProposalError("target path must be a non-empty repository-relative path")
-    if "\\\\" in target_path or target_path.startswith("/") or re.match(r"^[A-Za-z]:", target_path):
+    if "\\" in target_path or target_path.startswith("/") or re.match(r"^[A-Za-z]:", target_path):
         raise PatchProposalError("absolute, drive-qualified, and backslash paths are forbidden")
     parts = target_path.split("/")
     if any(part in {"", ".", ".."} for part in parts):
@@ -54,7 +54,7 @@ def _validate_target_path(target_path: str) -> str:
 
 
 def _content_bytes(content: str, label: str) -> bytes:
-    if not isinstance(content, str) or "\\x00" in content:
+    if not isinstance(content, str) or "\x00" in content:
         raise PatchProposalError(f"{label} must be NUL-free UTF-8 text")
     try:
         encoded = content.encode("utf-8")
@@ -68,11 +68,11 @@ def _content_bytes(content: str, label: str) -> bytes:
 def apply_unified_diff_in_memory(target_path: str, original_content: str, patch: str) -> str:
     """Apply a strict one-file unified diff to text in memory; never touches disk."""
     target_path = _validate_target_path(target_path)
-    source = _content_bytes(original_content, "original content")
+    _content_bytes(original_content, "original content")
     _content_bytes(patch, "patch")
     source_lines = original_content.splitlines(keepends=True)
     patch_lines = patch.splitlines(keepends=True)
-    expected_headers = [f"--- a/{target_path}\\n", f"+++ b/{target_path}\\n"]
+    expected_headers = [f"--- a/{target_path}\n", f"+++ b/{target_path}\n"]
     if len(patch_lines) < 3 or patch_lines[:2] != expected_headers:
         raise PatchProposalError("patch headers do not identify exactly the authorized target")
     output: list[str] = []
@@ -159,7 +159,7 @@ def create_patch_proposal(
         fromfile=f"a/{target_path}",
         tofile=f"b/{target_path}",
         n=3,
-        lineterm="\\n",
+        lineterm="\n",
     )
     patch = "".join(diff_lines)
     reapplied = apply_unified_diff_in_memory(target_path, original_content, patch)
