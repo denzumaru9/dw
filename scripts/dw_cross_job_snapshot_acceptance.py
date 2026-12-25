@@ -30,6 +30,8 @@ def configuration() -> MemorySyncClient:
     token = os.environ.get("DW_ACCEPTANCE_INSTALLATION_TOKEN", "")
     if not endpoint or not installation_id or not token:
         raise SystemExit("Dedicated cross-job acceptance credentials are not configured.")
+    if installation_id == "dw-owner":
+        raise SystemExit("Cross-job acceptance refuses the production owner installation; configure a dedicated acceptance installation.")
     return MemorySyncClient(endpoint, token, installation_id=installation_id, timeout=15, max_attempts=2)
 
 
