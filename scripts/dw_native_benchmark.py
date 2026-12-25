@@ -159,15 +159,28 @@ def run_track(suite_path: Path, track: str, output: Path, endpoint: str | None, 
                     task["id"], commit_sha, command, workspace, evidence_dir,
                 )
             record = experiment["record"]
-            passed = generation_error is None and record["status"] == "passed"
+            evidence_payload = json.loads(Path(experiment["evidence_path"]).read_text(encoding="utf-8"))
+            stderr = evidence_payload.get("stderr", "")
+            namespace_denied = any(marker in stderr for marker in (
+                "Creating new namespace failed: Resource temporarily unavailable",
+                "Creating new namespace failed: Operation not permitted",
+            ))
+            sandbox_status = "environment_blocked" if namespace_denied else record["status"]
+            passed = generation_error is None and sandbox_status == "passed"
+            result_status = (
+                "generation_failed" if generation_error is not None
+                else "environment_blocked" if namespace_denied
+                else "passed" if passed else "failed"
+            )
             results.append({
                 "task_id": task["id"],
+                "status": result_status,
                 "passed": passed,
                 "evidence": "sha256:" + experiment["evidence_sha256"],
                 "source_sha256": hashlib.sha256(source.encode("utf-8")).hexdigest(),
                 "generation_error": generation_error,
                 "experiment_id": record["experiment_id"],
-                "sandbox_status": record["status"],
+                "sandbox_status": sandbox_status,
             })
     finally:
         if runtime_temp is not None:
@@ -177,7 +190,12 @@ def run_track(suite_path: Path, track: str, output: Path, endpoint: str | None, 
         "suite_id": suite.suite_id,
         "suite_sha256": suite.suite_sha256,
         "track": track,
-        "status": "completed",
+        "status": (
+            "blocked" if any(row["status"] == "environment_blocked" for row in results)
+            else "failed" if any(not row["passed"] for row in results)
+            else "completed"
+        ),
+        "blockers": sorted({row["status"] for row in results if row["status"] not in {"passed"}}),
         "commit_sha": commit_sha,
         "config": ({
             "model_id": model_id,
@@ -209,9 +227,13 @@ def main() -> int:
     bundle = run_track(args.suite, args.track, args.output, args.qwen_endpoint, args.model_id)
     suite = BenchmarkSuite.from_dict(json.loads(args.suite.read_text(encoding="utf-8")))
     from dw_engine.native_engine import score_run_bundle
-    print(json.dumps(score_run_bundle(suite, bundle), indent=2, sort_keys=True))
+    print(json.dumps({"run_status": bundle["status"], "blockers": bundle["blockers"]}, indent=2, sort_keys=True))
     print("Run bundle:", args.output)
-    return 0
+    if bundle["status"] != "completed":
+        return 2
+    score = score_run_bundle(suite, bundle)
+    print(json.dumps(score, indent=2, sort_keys=True))
+    return 0 if score["passed"] == score["attempted"] else 1
 
 
 if __name__ == "__main__":
