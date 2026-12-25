@@ -313,4 +313,65 @@ class SystemIntegrationTests(unittest.TestCase):
         self.assertIn("dw_engine/repository_audit.py",paths)
         self.assertIn("README.md",paths)
 
+    def test_brain_assesses_self_development_grant_without_mutating_roadmap_or_commands(self):
+        import json
+        import os
+        from unittest.mock import patch
+        from dw_engine.brain.self_development import assess_self_development_request
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for relative in ("dw_engine/identity.py", "dw_engine/execution.py", "gemini_runner.py",
+                             ".github/workflows/autonomous-dev.yml"):
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("# fixture\\n", encoding="utf-8")
+            state = {
+                "dispatch_mode": "implementation_queue",
+                "implementation_queue": [1],
+                "authorized_phases": [1],
+                "authorization": {"granted": True},
+            }
+            roadmap = root / "roadmap_execution.json"
+            roadmap.write_text(json.dumps(state), encoding="utf-8")
+            evidence = root / "roadmap_evidence.json"
+            evidence.write_text('{"accepted_phases":[]}', encoding="utf-8")
+            before = (roadmap.read_bytes(), evidence.read_bytes())
+            task = "Implement bounded parser [DW_TASK_ID=phase-01-task-01] [ROADMAP_PHASE=1]"
+            with patch.dict(os.environ, {
+                "DW_SELF_MODIFICATION_APPROVAL": "OWNER_APPROVED",
+                "DW_SELF_MODIFICATION_PATHS": "dw_engine/*,docs/*",
+            }):
+                allowed = assess_self_development_request(root, task, validation_evidence={
+                    "checks": [{"name": "unit-tests", "passed": True}],
+                })
+                self.assertTrue(allowed["eligible"], allowed["reason"])
+                self.assertFalse(allowed["execution_started"])
+                self.assertFalse(allowed["roadmap_state_mutated"])
+                self.assertEqual(allowed["validation_evidence"], [{"name": "unit-tests", "passed": True}])
+                forbidden = assess_self_development_request(
+                    root, "Implement Android APK [DW_TASK_ID=phase-01-task-01] [ROADMAP_PHASE=1]"
+                )
+                self.assertFalse(forbidden["eligible"])
+                self.assertIn("protected", forbidden["reason"])
+                mismatched = assess_self_development_request(
+                    root, "Implement parser [DW_TASK_ID=phase-02-task-01] [ROADMAP_PHASE=1]"
+                )
+                self.assertFalse(mismatched["eligible"])
+            self.assertEqual((roadmap.read_bytes(), evidence.read_bytes()), before)
+
+    def test_brain_exposes_read_only_self_development_assessment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(__file__).resolve().parents[1]
+            runtime = Runtime(RuntimeConfig(root, Path(directory) / "memory.sqlite3"))
+            result = runtime.brain.invoke(
+                "native_engineering", "assess_self_development",
+                task="Implement parser [DW_TASK_ID=phase-01-task-01] [ROADMAP_PHASE=1]",
+            )
+            self.assertTrue(result.success, result.reason)
+            self.assertIn(result.output["status"], {"eligible", "blocked"})
+            self.assertFalse(result.output["execution_started"])
+            health = {item["name"]: item for item in runtime.brain.orchestrator.health_report()}
+            self.assertIn("assess_self_development", health["native_engineering"]["bound_operations"])
+
 if __name__=="__main__": unittest.main()
