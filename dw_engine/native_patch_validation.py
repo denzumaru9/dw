@@ -10,6 +10,8 @@ import re
 from dataclasses import asdict, dataclass
 from typing import Any, Iterable
 
+from .native_patch_review import NativePatchReview
+
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
 _SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 _ALLOWED_OUTCOMES = {"passed", "failed", "skipped"}
@@ -121,4 +123,22 @@ def validate_regression_evidence(
             "Matching hashes bind the claim to a source snapshot and patch; they do not prove the test command ran.",
             "A provided_unverified report is not a patch approval or a verified regression pass.",
         ),
+    )
+
+
+
+def validate_patch_review_regression_evidence(
+    review: NativePatchReview,
+    evidence: Iterable[RegressionTestEvidence],
+    *,
+    source_commit_sha: str,
+) -> RegressionEvidenceReport:
+    """Validate evidence against the exact hashes carried by a patch review."""
+    if not isinstance(review, NativePatchReview):
+        raise RegressionEvidenceError("review must be a NativePatchReview")
+    return validate_regression_evidence(
+        evidence,
+        expected_source_commit_sha=source_commit_sha,
+        expected_base_sha256=review.proposal.base_sha256,
+        expected_proposed_sha256=review.proposal.proposed_sha256,
     )
