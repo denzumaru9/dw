@@ -21,7 +21,8 @@ concurrency:
 
 jobs:
   qwen-15b-coding:
-    if: github.ref == 'refs/heads/main'
+    # Allow a deliberate manual benchmark on a feature branch; push-triggered runs stay main-only.
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 75
     permissions:
