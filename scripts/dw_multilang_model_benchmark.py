@@ -84,7 +84,7 @@ def main() -> int:
             raw, provider, model = generate_text(prompt, json_mode=False)
             if provider != "local":
                 raise RuntimeError("benchmark requires local inference; external provider rejected")
-            source = strip_fence(raw, task[\"language\"])
+            source = strip_fence(raw, task["language"])
             if not source or len(source) > 20000:
                 raise RuntimeError("generated source is empty or exceeds 20,000 characters")
             path = output_dir / (task["name"] + task["suffix"])
