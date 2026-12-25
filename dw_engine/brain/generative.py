@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 from typing import Any
+from pathlib import Path
 
 from ..inference import LocalLoopbackInferenceEngine
 from .self_development import assess_self_development_request
@@ -117,6 +118,39 @@ def _validate_candidate(payload: Any, source_files: dict, allowed_paths: tuple[s
     }
 
 
+def _read_repository_sources(repository, target_paths, allowed_patterns) -> dict:
+    """Read only explicit existing DW source paths after the owner grant is verified."""
+    root = Path(repository).resolve(strict=True)
+    if not isinstance(target_paths, (list, tuple)) or not target_paths or len(target_paths) > _MAX_FILES:
+        raise GenerativeEngineeringError("target_paths must contain 1..4 explicit repository paths")
+    patterns = tuple(allowed_patterns)
+    result = {}
+    for raw_path in target_paths:
+        if not isinstance(raw_path, str) or not _PATH_RE.fullmatch(raw_path) or ".." in raw_path.split("/"):
+            raise GenerativeEngineeringError("target path is malformed or escapes the repository")
+        if not any(fnmatch.fnmatchcase(raw_path, pattern) for pattern in patterns):
+            raise GenerativeEngineeringError("target path is outside the owner-approved allowlist: " + raw_path)
+        candidate = root / raw_path
+        cursor = candidate
+        while cursor != root:
+            if cursor.is_symlink():
+                raise GenerativeEngineeringError("symlink source paths are prohibited: " + raw_path)
+            cursor = cursor.parent
+        resolved = candidate.resolve(strict=True)
+        if root not in resolved.parents or not resolved.is_file():
+            raise GenerativeEngineeringError("target must be an existing regular file inside the canonical repository")
+        try:
+            content = resolved.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            raise GenerativeEngineeringError("target source must be readable UTF-8: " + raw_path) from None
+        if not content or len(content) > _MAX_SOURCE_CHARS:
+            raise GenerativeEngineeringError("target source is empty or exceeds the per-file limit: " + raw_path)
+        result[raw_path] = content
+    if sum(len(value) for value in result.values()) > _MAX_SOURCE_CHARS:
+        raise GenerativeEngineeringError("combined repository source exceeds the context budget")
+    return result
+
+
 class BrainGenerativeEngineering:
     """Reusable local-only generator, repair loop, and self-development bridge."""
 
@@ -188,13 +222,15 @@ class BrainGenerativeEngineering:
         return self._synthesize(task, source_files, allowed_paths,
                                 validation_feedback=validation_feedback, previous_candidate=candidate)
 
-    def synthesize_self_development(self, repository, task: str, source_files: dict,
-                                    validation_feedback: str = "") -> dict:
+    def synthesize_self_development(self, repository, task: str, source_files: dict | None = None,
+                                    target_paths=None, validation_feedback: str = "") -> dict:
         assessment = assess_self_development_request(repository, task)
         if not assessment.get("eligible"):
             return {"status": "blocked", "assessment": assessment,
                     "execution_started": False, "roadmap_state_mutated": False}
         patterns = assessment.get("allowed_paths", [])
+        if source_files is None:
+            source_files = _read_repository_sources(repository, target_paths, patterns)
         proposal = self._synthesize(task, source_files, patterns, validation_feedback=validation_feedback)
         return {
             "status": "proposal_ready",
