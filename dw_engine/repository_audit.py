@@ -217,7 +217,9 @@ def audit_complete_repository(root: Path) -> dict[str, Any]:
             except (UnicodeDecodeError, OSError):
                 source = ""
                 record["read_error"] = True
-            if suffix in {".py", ".pyi"}:\n                python_source_by_path[path] = source\n                try:
+            if suffix in {".py", ".pyi"}:
+                python_source_by_path[path] = source
+                try:
                     tree = ast.parse(source, filename=path)
                     symbols = [
                         node.name for node in ast.walk(tree)
