@@ -9,6 +9,25 @@ from dw_engine.repository_audit import audit_complete_repository
 
 
 class RepositoryAuditCallerTests(unittest.TestCase):
+
+    def test_resolves_relative_imports_from_package_initializer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            package = root / "sample"
+            package.mkdir()
+            (package / "provider.py").write_text(
+                "def calculate(value):\n    return value + 1\n", encoding="utf-8"
+            )
+            (package / "__init__.py").write_text(
+                "from .provider import calculate\n", encoding="utf-8"
+            )
+            report = audit_complete_repository(root)
+            self.assertIn(
+                {"from": "sample", "to": "sample.provider",
+                 "basis": "resolved imported alias appears in an AST call expression; runtime execution not proven"},
+                report["python_internal_import_call_edges"],
+            )
+
     def test_resolves_imported_symbol_references_and_calls(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
