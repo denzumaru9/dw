@@ -1,6 +1,7 @@
 """Tests for fail-closed isolated execution and experiment evidence."""
 import hashlib
 import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -46,6 +47,21 @@ class NativeSandboxTests(unittest.TestCase):
             self.assertIn("--unshare-all", fake_run.call_args.args[0])
             self.assertIn("--cap-drop", fake_run.call_args.args[0])
             self.assertNotIn("DW_INFERWAY_API_KEY", fake_run.call_args.kwargs["env"])
+
+    @unittest.skipUnless(shutil.which("bwrap"), "bubblewrap is not installed")
+    def test_real_bubblewrap_backend_runs_without_host_home_or_etc(self):
+        with tempfile.TemporaryDirectory() as directory:
+            script = (
+                "from pathlib import Path; "
+                "assert not Path('/etc/passwd').exists(); "
+                "assert not Path('/root/.bashrc').exists(); "
+                "print('sandbox-ok')"
+            )
+            result = run_isolated_python(
+                ["python3", "-I", "-c", script], Path(directory),
+            )
+            self.assertEqual(result.status, "passed", result.stderr)
+            self.assertIn("sandbox-ok", result.stdout)
 
     def test_symlink_workspace_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
