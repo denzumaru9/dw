@@ -225,13 +225,24 @@ class MemorySyncClientTests(unittest.TestCase):
         self.responses.append((
             403,
             json.dumps({"error": "installation_revoked", "detail": "must not be exposed"}).encode("utf-8"),
-            {"x-request-id": "req-abc123", "set-cookie": "private=value"},
+            {
+                "x-request-id": "req-abc123",
+                "cf-ray": "0123456789abcdef-SIN",
+                "server": "cloudflare",
+                "content-type": "text/html; charset=UTF-8",
+                "cf-mitigated": "challenge",
+                "set-cookie": "private=value",
+            },
         ))
         with self.assertRaises(SyncHTTPError) as caught:
             self.client.load_task_ledger_snapshot()
         self.assertEqual(403, caught.exception.status_code)
         self.assertEqual("installation_revoked", caught.exception.error_code)
         self.assertEqual("req-abc123", caught.exception.request_id)
+        self.assertEqual("0123456789abcdef-SIN", caught.exception.edge_ray)
+        self.assertEqual("cloudflare", caught.exception.server)
+        self.assertEqual("text/html", caught.exception.content_type)
+        self.assertTrue(caught.exception.cf_mitigated)
         self.assertNotIn("must not be exposed", str(caught.exception))
         self.assertNotIn("private=value", str(caught.exception))
 
