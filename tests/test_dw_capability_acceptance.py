@@ -49,6 +49,7 @@ class DWNativeCapabilityAcceptanceTests(unittest.TestCase):
         self.assertEqual(analysis.ordered_task_ids, ("implement", "verify", "release"))
         reasons = {item.requirement_id: item.reason for item in analysis.decisions}
         self.assertIn("verify", reasons["release"])
+        self.assertIn("implement", reasons["verify"])
         self.assertIn("No outstanding", reasons["implement"])
 
     def test_problem_analysis_detects_only_explicitly_declared_conflicts(self):
