@@ -2,6 +2,7 @@ import { validateEventEnvelope, canonicalJson, ContractError } from "./contracts
 import { sha256Hex } from "./auth";
 import { bodySha256, verifyGatewaySignature } from "./signing";
 import type { TerminalHubEvent } from "./terminal-hub";
+import { createChatPageResponse } from "./chat-page";
 export { TerminalHub } from "./terminal-hub";
 
 interface D1Meta { changes: number; last_row_id?: number; }
@@ -921,6 +922,11 @@ async function terminalReply(body: Uint8Array, identity: Identity, env: Env, req
 export async function handleMemoryRequest(request: Request, env: Env, executionCtx?: WaitUntilContext): Promise<Response> {
   const requestId = crypto.randomUUID();
   const url = new URL(request.url);
+  if (url.pathname === "/chat") {
+    if (request.method.toUpperCase() !== "GET") return error(405, "method_not_allowed", requestId);
+    if (url.search) return error(400, "unexpected_query", requestId);
+    return createChatPageResponse();
+  }
   let routeName: ReturnType<typeof route>;
   try { routeName = route(url, request.method.toUpperCase()); }
   catch (e) { return error(e instanceof ApiError ? e.status : 400, e instanceof ApiError ? e.code : "invalid_request", requestId); }

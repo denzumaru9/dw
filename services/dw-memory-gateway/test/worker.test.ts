@@ -295,3 +295,50 @@ describe("D1 memory Worker route boundary", () => {
     expect(await response.json()).toEqual({ error: "method_not_allowed" });
   });
 });
+
+
+describe("DW Terminal web chat delivery", () => {
+  it("serves a same-origin chat page with no-store and a strict nonce CSP", async () => {
+    const response = await handleMemoryRequest(new Request("https://dw.example/chat"), env);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/html");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const csp = response.headers.get("content-security-policy") || "";
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).toContain("script-src 'nonce-");
+    expect(csp).toContain("style-src 'nonce-");
+    expect(csp).toContain("connect-src 'self'");
+    expect(csp).toContain("frame-ancestors 'none'");
+    const html = await response.text();
+    expect(html).toContain("DW Terminal");
+    expect(html).toContain('id="login-form"');
+  });
+
+  it("rejects non-GET methods for the browser chat page", async () => {
+    const response = await handleMemoryRequest(
+      new Request("https://dw.example/chat", { method: "POST" }),
+      env,
+    );
+    expect(response.status).toBe(405);
+    expect(await response.json()).toEqual({ error: "method_not_allowed" });
+  });
+it("uses the existing signed terminal APIs without browser credential persistence or HTML injection", async () => {
+    const response = await handleMemoryRequest(new Request("https://dw.example/chat"), env);
+    const html = await response.text();
+    expect(html).toContain("/v1/terminal/messages");
+    expect(html).toContain("/v1/terminal/history");
+    expect(html).toContain("X-DW-Gateway-Signature");
+    expect(html).toContain("crypto.subtle.sign");
+    expect(html).toContain("body.textContent");
+    expect(html).not.toContain("localStorage");
+    expect(html).not.toContain("sessionStorage");
+    expect(html).not.toContain("innerHTML");
+    expect(html).not.toContain("<script src=");
+  });
+
+  it("rejects query strings on the browser chat page", async () => {
+    const response = await handleMemoryRequest(new Request("https://dw.example/chat?token=should-not-be-here"), env);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "unexpected_query" });
+  });
+});
