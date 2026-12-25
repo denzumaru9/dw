@@ -1,6 +1,7 @@
 """Unified Brain: policy-governed coordination of DW specialist capabilities."""
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Callable, Iterable
 
 from ..autonomy import GateEvidence
@@ -12,6 +13,7 @@ from .objectives import ObjectiveEngine
 from .orchestration import CapabilityOrchestrator, CapabilityResult
 from .registry import CapabilityRegistry
 from ..review import verify_review_coverage
+from ..github import build_pull_request_plan
 from llm_provider import local_runtime_status
 from .state import GlobalStateReconciler, create_checkpoint, restore_checkpoint
 
@@ -77,6 +79,8 @@ class UnifiedBrain:
             ),
             ("engineering_memory", "verify_history"): lambda: self.runtime.memory.verify(),
             ("engineering_memory", "append_evidence"): self._append_evidence,
+            ("engineering_memory", "get_verified_learning_context"): lambda limit=12, max_chars=3000: self.runtime.memory.learning_context(limit=limit, max_chars=max_chars),
+            ("github_coordination", "prepare_pull_request_plan"): lambda title, summary, head, changed_paths, checks: asdict(build_pull_request_plan(title=title, summary=summary, head=head, changed_paths=list(changed_paths), checks=list(checks))),
             ("autonomy_governance", "evaluate_transition"): lambda state, evidence, risk="normal": self.runtime.transition(
                 state, evidence, risk=risk
             ),
@@ -135,7 +139,8 @@ class UnifiedBrain:
             CapabilityDescriptor("task_planning", "strategy", ("order_tasks",)),
             CapabilityDescriptor("quality_assurance", "assurance", ("assess_changes",)),
             CapabilityDescriptor("recovery_policy", "continuity", ("classify_failure",)),
-            CapabilityDescriptor("engineering_memory", "continuity", ("append_evidence", "verify_history")),
+            CapabilityDescriptor("engineering_memory", "continuity", ("append_evidence", "verify_history", "get_verified_learning_context")),
+            CapabilityDescriptor("github_coordination", "integration", ("prepare_pull_request_plan",)),
             CapabilityDescriptor("autonomy_governance", "governance", ("evaluate_transition",)),
             CapabilityDescriptor("state_reconciliation", "continuity", ("reconcile_state",)),
             CapabilityDescriptor("checkpoint_management", "continuity", ("create_checkpoint", "restore_checkpoint")),
