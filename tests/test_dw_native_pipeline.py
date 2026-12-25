@@ -24,7 +24,9 @@ class NativeEngineeringPipelineTests(unittest.TestCase):
         self.assertEqual(report.status, "pending_validation")
         self.assertEqual(dict(report.stages)["instruction_understanding"], "completed")
         self.assertEqual(dict(report.stages)["code_synthesis"], "completed")
+        self.assertEqual(dict(report.stages)["debugging"], "no_failure_evidence")
         self.assertEqual(dict(report.stages)["patch_review"], "ready_for_human_review")
+        self.assertEqual(dict(report.stages)["evaluation"], "awaiting_authenticated_execution_and_evidence")
         self.assertEqual(dict(report.stages)["regression_validation"], "pending_validation")
         self.assertEqual(
             report.patch_review.proposal.proposed_sha256,
@@ -102,6 +104,22 @@ class NativeEngineeringPipelineTests(unittest.TestCase):
             "verified_journal_learning_plus_aggregate_knowledge",
         )
         self.assertIn("hash-chain checked", report.draft.knowledge_context.text)
+
+
+
+    def test_debugging_stage_classifies_evidence_without_claiming_root_cause(self):
+        evidence = "pytest failed: AssertionError: expected 3 but got 2"
+        report = prepare_native_engineering_pipeline(
+            self.request, self.before,
+            expected_source_commit_sha=self.commit,
+            expected_base_sha256=self.base_sha,
+            debugging_evidence=evidence,
+        )
+        self.assertEqual(report.debugging_case.failure_code, "TEST_ASSERTION")
+        self.assertEqual(report.debugging_case.evidence, evidence)
+        self.assertFalse(report.debugging_case.root_cause_confirmed)
+        self.assertEqual(dict(report.stages)["debugging"], "classified_unconfirmed")
+        self.assertEqual(report.to_dict()["debugging_case"]["failure_code"], "TEST_ASSERTION")
 
 
 
