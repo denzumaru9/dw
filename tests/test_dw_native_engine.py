@@ -307,3 +307,13 @@ class NaturalLanguageToIRTests(unittest.TestCase):
         )
         self.assertEqual(result.status, "ready_for_review")
         self.assertIn("def increment", result.generated_source)
+
+
+    def test_composed_pipeline_builds_bounded_default_plan(self):
+        from dw_engine.native_engine import prepare_native_engineering_draft
+        result = prepare_native_engineering_draft(
+            "Implement a Python function in src/solver.py that increments a value"
+        )
+        self.assertEqual(result.status, "ready_for_review")
+        self.assertEqual(result.plan_order, ("knowledge", "synthesis", "review"))
+        self.assertIn("def increment", result.generated_source)
