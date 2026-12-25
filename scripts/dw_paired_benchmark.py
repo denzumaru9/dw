@@ -99,15 +99,11 @@ def model_prompt(case):
     )
     structured = ""
     if case.get("requirements"):
-        structured = "
-Task IDs and labels (do not infer relations from these fields):
-" + json.dumps(
+        structured = "\nTask IDs and labels (do not infer relations from these fields):\n" + json.dumps(
             case["requirements"], ensure_ascii=False, sort_keys=True
         )
     if case.get("statements"):
-        structured += "
-Natural-language statements (extract only explicitly stated relations):
-" + json.dumps(
+        structured += "\nNatural-language statements (extract only explicitly stated relations):\n" + json.dumps(
             case["statements"], ensure_ascii=False
         )
     return (
@@ -124,10 +120,8 @@ Natural-language statements (extract only explicitly stated relations):
         "otherwise true. conflict_count counts only explicitly declared conflicts. "
         "For text_problem, extract only explicit relations from the statements; "
         "copy unsupported or ambiguous statements exactly into unparsed_statements. "
-        "Never guess missing relations.
-"
-        f"Request: {case['prompt']}{structured}
-"
+        "Never guess missing relations.\n"
+        f"Request: {case['prompt']}{structured}\n"
         f"Required JSON schema: {schema}"
     )
 
