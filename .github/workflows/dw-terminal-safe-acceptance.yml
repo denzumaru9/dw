@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "dw_engine/conversation.py"
+      - "dw_engine/native_engine.py"
       - "dw_engine/terminal.py"
       - "dw_engine/terminal_runner.py"
       - "dw_engine/brain/**"
@@ -13,6 +14,7 @@ on:
       - "tests/test_brain_conversation_acceptance.py"
       - "tests/test_cross_language_runtime_callers.py"
       - "tests/test_dw_capability_acceptance.py"
+      - "tests/test_dw_native_intake_acceptance.py"
       - "DW_CAPABILITY_ACCEPTANCE.md"
       - ".github/workflows/dw-terminal-safe-acceptance.yml"
   push:
@@ -55,6 +57,7 @@ jobs:
           DW_TERMINAL_INSTALLATION_TOKEN: ""
         run: |
           python -m unittest discover -s tests -p 'test_dw_capability_acceptance.py' -v
+          python -m unittest discover -s tests -p 'test_dw_native_intake_acceptance.py' -v
           python -m unittest discover -s tests -p 'test_conversation.py' -v
           python -m unittest discover -s tests -p 'test_brain_conversation_acceptance.py' -v
           python -m unittest discover -s tests -p 'test_terminal.py' -v
