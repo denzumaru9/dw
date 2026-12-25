@@ -5,8 +5,10 @@ on:
     paths:
       - "dw_engine/native_engine.py"
       - "dw_engine/native_patch.py"
+      - "dw_engine/native_patch_impact.py"
       - "tests/test_dw_native_engine.py"
       - "tests/test_dw_native_patch.py"
+      - "tests/test_dw_native_patch_impact.py"
       - "DW_NATIVE_PATCH_PROPOSAL.md"
       - "benchmarks/dw_native_v1/**"
       - "scripts/dw_native_score.py"
@@ -15,8 +17,10 @@ on:
     paths:
       - "dw_engine/native_engine.py"
       - "dw_engine/native_patch.py"
+      - "dw_engine/native_patch_impact.py"
       - "tests/test_dw_native_engine.py"
       - "tests/test_dw_native_patch.py"
+      - "tests/test_dw_native_patch_impact.py"
       - "DW_NATIVE_PATCH_PROPOSAL.md"
       - "benchmarks/dw_native_v1/**"
       - "scripts/dw_native_score.py"
@@ -27,7 +31,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: dw-native-engineering-\${{ github.head_ref || github.ref_name }}
+  group: dw-native-engineering-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -44,11 +48,13 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile native engineering modules
-        run: python -m py_compile dw_engine/native_engine.py dw_engine/native_patch.py scripts/dw_native_score.py
+        run: python -m py_compile dw_engine/native_engine.py dw_engine/native_patch.py dw_engine/native_patch_impact.py scripts/dw_native_score.py
       - name: Run focused native engineering tests
         run: python -m unittest discover -s tests -p "test_dw_native_engine.py" -v
       - name: Run focused patch proposal tests
         run: python -m unittest discover -s tests -p "test_dw_native_patch.py" -v
+      - name: Run focused patch impact tests
+        run: python -m unittest discover -s tests -p "test_dw_native_patch_impact.py" -v
       - name: Validate frozen suite and scoring CLI
         run: |
           python - <<'PY'
