@@ -15,6 +15,7 @@ from pathlib import Path
 from dw_engine.contracts import Task
 from dw_engine.conversation import ConversationEngine
 from dw_engine.planning import PlanningError, plan_tasks
+from dw_engine.problem_analysis import ProblemRequirement, analyze_problem
 from dw_engine.recovery import classify_recovery
 from dw_engine.runtime import Runtime, RuntimeConfig
 from dw_engine.task_ledger import TaskLedger
@@ -36,6 +37,47 @@ class DWNativeCapabilityAcceptanceTests(unittest.TestCase):
             plan_tasks([
                 Task("a", "A", depends_on=("b",)),
                 Task("b", "B", depends_on=("a",)),
+            ])
+
+    def test_structured_problem_decomposition_orders_steps_and_explains_decisions(self):
+        analysis = analyze_problem([
+            ProblemRequirement("release", "Release", depends_on=("verify",)),
+            ProblemRequirement("verify", "Verify", depends_on=("implement",)),
+            ProblemRequirement("implement", "Implement"),
+        ])
+        self.assertTrue(analysis.ready)
+        self.assertEqual(analysis.ordered_task_ids, ("implement", "verify", "release"))
+        reasons = {item.requirement_id: item.reason for item in analysis.decisions}
+        self.assertIn("verify", reasons["release"])
+        self.assertIn("No outstanding", reasons["implement"])
+
+    def test_problem_analysis_detects_only_explicitly_declared_conflicts(self):
+        analysis = analyze_problem([
+            ProblemRequirement("offline", "Must work offline", conflicts_with=("cloud_only",)),
+            ProblemRequirement("cloud_only", "Must require cloud"),
+        ])
+        self.assertFalse(analysis.ready)
+        self.assertEqual(
+            [(item.left, item.right) for item in analysis.conflicts],
+            [("cloud_only", "offline")],
+        )
+        # Similar-sounding prose is not treated as a contradiction unless the
+        # structured input explicitly declares the relationship.
+        no_declared_conflict = analyze_problem([
+            ProblemRequirement("a", "Prefer offline operation"),
+            ProblemRequirement("b", "May use a cloud gateway"),
+        ])
+        self.assertTrue(no_declared_conflict.ready)
+
+    def test_problem_analysis_rejects_cycles_and_unknown_conflict_targets(self):
+        with self.assertRaises(PlanningError):
+            analyze_problem([
+                ProblemRequirement("a", "A", depends_on=("b",)),
+                ProblemRequirement("b", "B", depends_on=("a",)),
+            ])
+        with self.assertRaises(ValueError):
+            analyze_problem([
+                ProblemRequirement("a", "A", conflicts_with=("missing",)),
             ])
 
     def test_owner_consented_memory_survives_runtime_recreation_and_can_be_forgotten(self):
