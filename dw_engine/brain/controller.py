@@ -100,6 +100,9 @@ class UnifiedBrain:
             ("control_cycle", "run_control_cycle"): self.run_cycle,
             ("review_coverage", "verify_review_coverage"): verify_review_coverage,
             ("native_engineering", "prepare_engineering"): self._prepare_native_engineering,
+            ("native_engineering", "run_debug_experiment"): lambda task_id, source_commit_sha, command, workspace, evidence_directory, limits=None: self.runtime.run_native_debug_experiment(
+                task_id, source_commit_sha, command, workspace, evidence_directory, limits=limits,
+            ),
             ("native_engineering", "evaluate_capability_runs"): lambda suite_payload, bundles, expected_track=None: evaluate_capability_runs(
                 BenchmarkSuite.from_dict(suite_payload), bundles, expected_track=expected_track
             ).to_dict(),
@@ -205,7 +208,7 @@ class UnifiedBrain:
             CapabilityDescriptor("control_cycle", "governance", ("run_control_cycle",)),
             CapabilityDescriptor("review_coverage", "assurance", ("verify_review_coverage",)),
             CapabilityDescriptor("native_engineering", "engineering", (
-                "prepare_engineering", "evaluate_capability_runs", "propose_learning_candidates",
+                "prepare_engineering", "run_debug_experiment", "evaluate_capability_runs", "propose_learning_candidates",
             )),
             CapabilityDescriptor("provider_inference", "inference", ("get_inference_status",)),
             CapabilityDescriptor("conversation", "communication", ("reply_to_message",)),
