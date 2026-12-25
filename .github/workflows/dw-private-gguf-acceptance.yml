@@ -1,16 +1,7 @@
 name: DW Private GGUF Hosting and Acceptance
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/dw-private-gguf-acceptance.yml"
-      - "tests/test_dw_high_level_algorithm.py"
-      - "gemini_runner.py"
-      - "scripts/dw_multilang_model_benchmark.py"
-      - "dw_engine/language_validation.py"
-      - "dw_engine/toolchains.py"
+  # Model acquisition/benchmarking is owner-invoked only; never run on push.
   workflow_dispatch:
     inputs:
       mode:
