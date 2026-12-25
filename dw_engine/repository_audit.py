@@ -114,19 +114,86 @@ def _python_imports(path: str, source: str) -> list[str]:
     return sorted(imports)
 
 
+
+def _resolve_from_module(path: str, node: ast.ImportFrom) -> str:
+    module = _python_module(path)
+    package = module.rpartition(".")[0]
+    if not node.level:
+        return node.module or ""
+    base_parts = package.split(".") if package else []
+    if node.level > 1:
+        base_parts = base_parts[: max(0, len(base_parts) - node.level + 1)]
+    return ".".join([*base_parts, node.module or ""]).strip(".")
+
+
+def _python_import_bindings(path: str, tree: ast.AST, known_modules: set[str],
+                            symbols_by_module: dict[str, set[str]]) -> list[dict[str, Any]]:
+    """Resolve internal imports to referenced names and source-level call expressions."""
+    caller = _python_module(path)
+    nodes = list(ast.walk(tree))
+    bindings: list[dict[str, Any]] = []
+    for node in nodes:
+        if isinstance(node, ast.ImportFrom):
+            base = _resolve_from_module(path, node)
+            for alias in node.names:
+                target, symbol = base, alias.name
+                if alias.name != "*" and base + "." + alias.name in known_modules:
+                    target, symbol = base + "." + alias.name, None
+                if target not in known_modules:
+                    continue
+                local = alias.asname or alias.name
+                if alias.name == "*":
+                    bindings.append({"target_module": target, "symbol": "*", "local_name": "*",
+                                     "line": node.lineno, "reference_count": None,
+                                     "call_count": None, "resolution": "wildcard_import_dynamic"})
+                    continue
+                refs = sum(1 for item in nodes if isinstance(item, ast.Name)
+                           and item.id == local and isinstance(item.ctx, ast.Load))
+                calls = sum(1 for item in nodes if isinstance(item, ast.Call)
+                            and isinstance(item.func, ast.Name) and item.func.id == local)
+                bindings.append({
+                    "target_module": target, "symbol": symbol, "local_name": local,
+                    "line": node.lineno, "reference_count": refs, "call_count": calls,
+                    "resolution": "imported_symbol" if symbol in symbols_by_module.get(target, set())
+                                  else "imported_name_not_indexed",
+                })
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                target = alias.name
+                if target not in known_modules:
+                    continue
+                if alias.asname:
+                    local = alias.asname
+                elif "." not in alias.name:
+                    local = alias.name
+                else:
+                    continue
+                refs = sum(1 for item in nodes if isinstance(item, ast.Name)
+                           and item.id == local and isinstance(item.ctx, ast.Load))
+                target_symbols = symbols_by_module.get(target, set())
+                calls = sum(1 for item in nodes if isinstance(item, ast.Call)
+                            and isinstance(item.func, ast.Attribute)
+                            and isinstance(item.func.value, ast.Name)
+                            and item.func.value.id == local and item.func.attr in target_symbols)
+                bindings.append({
+                    "target_module": target, "symbol": None, "local_name": local,
+                    "line": node.lineno, "reference_count": refs, "call_count": calls,
+                    "resolution": "module_alias",
+                })
+    return bindings
+
 def audit_complete_repository(root: Path) -> dict[str, Any]:
     root = Path(root).resolve(strict=True)
     paths, inventory_source = _tracked_paths(root)
     files: list[dict[str, Any]] = []
-    module_by_path = {p: _python_module(p) for p in paths if p.endswith(".py")}
+    module_by_path = {p: _python_module(p) for p in paths if p.endswith((".py", ".pyi"))}
     known_modules = set(module_by_path.values())
     python_import_edges: set[tuple[str, str]] = set()
     parse_failures: list[dict[str, str]] = []
     total_symbols = 0
     code_count = 0
     python_symbols_by_module: dict[str, set[str]] = {}
-    python_calls_by_module: dict[str, set[str]] = {}
-    for path in paths:
+    python_calls_by_module: dict[str, set[str]] = {}\n    python_source_by_path: dict[str, str] = {}\n    file_records_by_path: dict[str, dict[str, Any]] = {}\n    for path in paths:
         owner, role, activation = _owner(path)
         suffix = Path(path).suffix.lower()
         full_path = root / path
@@ -147,8 +214,7 @@ def audit_complete_repository(root: Path) -> dict[str, Any]:
             except (UnicodeDecodeError, OSError):
                 source = ""
                 record["read_error"] = True
-            if suffix in {".py", ".pyi"}:
-                try:
+            if suffix in {".py", ".pyi"}:\n                python_source_by_path[path] = source\n                try:
                     tree = ast.parse(source, filename=path)
                     symbols = [
                         node.name for node in ast.walk(tree)
@@ -187,7 +253,34 @@ def audit_complete_repository(root: Path) -> dict[str, Any]:
                 **({"call_names": sorted(python_calls_by_module.get(module_by_path.get(path, ""), set()))}
                    if suffix in {".py", ".pyi"} else {}),
             })
+
         files.append(record)
+        file_records_by_path[path] = record
+
+    binding_reference_edges: set[tuple[str, str]] = set()
+    binding_call_edges: set[tuple[str, str]] = set()
+    unused_internal_imports: list[dict[str, Any]] = []
+    for path, source in python_source_by_path.items():
+        try:
+            tree = ast.parse(source, filename=path)
+        except SyntaxError:
+            continue
+        bindings = _python_import_bindings(path, tree, known_modules, python_symbols_by_module)
+        file_records_by_path[path]["internal_import_bindings"] = bindings
+        caller = module_by_path[path]
+        for binding in bindings:
+            target = binding["target_module"]
+            if binding["reference_count"] is None:
+                continue
+            if binding["reference_count"] > 0:
+                binding_reference_edges.add((caller, target))
+            else:
+                unused_internal_imports.append({
+                    "path": path, **binding,
+                    "basis": "internal import alias has no AST load reference; dynamic use is not excluded",
+                })
+            if binding["call_count"] and binding["call_count"] > 0:
+                binding_call_edges.add((caller, target))
 
     owner_counts = Counter(item["owner"] for item in files)
     role_counts = Counter(item["role"] for item in files)
@@ -227,6 +320,18 @@ def audit_complete_repository(root: Path) -> dict[str, Any]:
         "python_parse_failures": parse_failures,
         "python_internal_import_edge_count": len(edges),
         "python_internal_import_edges": edges,
+        "python_internal_import_reference_edge_count": len(binding_reference_edges),
+        "python_internal_import_reference_edges": [
+            {"from": caller, "to": target, "basis": "resolved imported alias has AST load references; runtime execution not proven"}
+            for caller, target in sorted(binding_reference_edges)
+        ],
+        "python_internal_import_call_edge_count": len(binding_call_edges),
+        "python_internal_import_call_edges": [
+            {"from": caller, "to": target, "basis": "resolved imported alias appears in an AST call expression; runtime execution not proven"}
+            for caller, target in sorted(binding_call_edges)
+        ],
+        "python_unreferenced_internal_import_count": len(unused_internal_imports),
+        "python_unreferenced_internal_imports": unused_internal_imports,
         "python_potential_call_edge_count": len(call_edges),
         "python_potential_call_edges": [
             {"from": caller, "to": target, "basis": "same-name AST call candidate; runtime trace not proven"}
@@ -235,7 +340,8 @@ def audit_complete_repository(root: Path) -> dict[str, Any]:
         "files": files,
         "limitations": [
             "Complete tracked-file accounting is not proof that every file is behaviorally integrated.",
-            "Python internal import edges are static dependencies, not runtime call traces.",
+            "Python internal import edges and alias-reference/call edges are static source evidence, not runtime execution traces.",
+            "Unreferenced imports are candidates for unused-import review; dynamic loading, reflection and plugin registration can make apparently unused imports intentional.",
             "TypeScript, Kotlin, shell and SQL symbols/imports are lexically indexed, not compiler-resolved.",
             "Human documentation, fixtures and configuration are assigned explicit owners and activation boundaries; they are not runtime-callable modules.",
             "Unreferenced files require human/contract classification; they must not be auto-wired merely to increase graph density.",
