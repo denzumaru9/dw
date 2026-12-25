@@ -30,7 +30,7 @@ class NativeProductionOrchestrationTests(unittest.TestCase):
             report = result.output
             self.assertEqual(report["draft"]["status"], "ready_for_review")
             self.assertIn("def max_of_two", report["draft"]["generated_source"])
-            self.assertEqual(report["continuity"]["ledger_status"], "queued")
+            self.assertEqual(report["continuity"]["task_ledger"]["status"], "queued")
             self.assertFalse(report["continuity"]["completion_claimed"])
             self.assertTrue(runtime.memory.verify() >= 1)
 
