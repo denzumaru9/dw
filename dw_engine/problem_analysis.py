@@ -209,6 +209,8 @@ def analyze_problem_text(
                     (rf"{lpat}\s+(?:can|may)\s+(?:start|begin)\s+after\s+{rpat}\s+(?:is\s+)?(?:finished|complete|completed)", ("depends", left, right)),
                     (rf"once\s+{rpat}\s+(?:is\s+)?(?:frozen|finalized|approved|complete)[,;:]?\s*{lpat}\s+(?:can|may)\s+(?:start|begin|proceed)", ("depends", left, right)),
                     (rf"{lpat}\s+tidak\s+(?:dapat|bisa)\s+berjalan\s+bersama\s+{rpat}", ("conflicts", left, right)),
+
+                    (rf"{lpat}\s+(?:deployment|mode|operation)\s+excludes\s+{rpat}", ("conflicts", left, right)),
                     (rf"{lpat}\s+(?:excludes|tidak\s+termasuk)\s+{rpat}", ("conflicts", left, right)),
                 )
                 for pattern, relation in patterns:
