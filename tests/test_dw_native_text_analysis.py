@@ -83,6 +83,43 @@ class DWNativeTextProblemAnalysisTests(unittest.TestCase):
                 ["build depends on test", "test depends on build"],
             )
 
+    def test_understands_paraphrased_prerequisite_and_conflict_phrases(self):
+        requirements = [
+            ProblemRequirement(id="compile", title="Compile"),
+            ProblemRequirement(id="qa", title="Quality assurance"),
+            ProblemRequirement(id="approval", title="Approval"),
+            ProblemRequirement(id="release", title="Release"),
+            ProblemRequirement(id="local_only", title="Local-only mode"),
+            ProblemRequirement(id="cloud", title="Cloud gateway"),
+        ]
+        statements = [
+            "Quality assurance may start only once compilation has finished.",
+            "Approval is a prerequisite for release.",
+            "Local-only mode excludes cloud gateway.",
+        ]
+        result = analyze_problem_text(requirements, statements)
+        self.assertEqual(len(result.parsed_statements), 3)
+        self.assertEqual(result.unparsed_statements, ())
+        self.assertIn(("depends", "qa", "compile"), result.extracted_relations)
+        self.assertIn(("depends", "release", "approval"), result.extracted_relations)
+        self.assertIn(("conflicts", "local_only", "cloud"), result.extracted_relations)
+        self.assertFalse(result.analysis.ready)
+
+    def test_understands_blocked_pending_and_conditional_phrases(self):
+        requirements = [
+            ProblemRequirement(id="verify", title="Verification"),
+            ProblemRequirement(id="rollout", title="Rollout"),
+            ProblemRequirement(id="signoff", title="Sign-off"),
+            ProblemRequirement(id="deploy", title="Deploy"),
+        ]
+        result = analyze_problem_text(requirements, [
+            "Rollout is blocked pending verification.",
+            "Deployment is conditional on sign-off.",
+        ])
+        self.assertEqual(result.unparsed_statements, ())
+        self.assertIn(("depends", "rollout", "verify"), result.extracted_relations)
+        self.assertIn(("depends", "deploy", "signoff"), result.extracted_relations)
+
     def test_invalid_empty_statement_is_rejected(self):
         with self.assertRaises(ValueError):
             analyze_problem_text(self.requirements(), ["  "])
