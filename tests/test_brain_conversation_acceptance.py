@@ -23,7 +23,7 @@ class BrainConversationAcceptanceTests(unittest.TestCase):
             mailbox = TerminalMailbox(state / "terminal.sqlite3")
 
             def unavailable(_prompt, *, json_mode=False):
-                raise ProviderError("local inference is not configured")
+                raise ProviderError("fixture", "local inference is not configured")
 
             responder = TerminalResponder(
                 mailbox, runtime, conversation=ConversationEngine(infer=unavailable)
