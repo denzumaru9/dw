@@ -617,7 +617,28 @@ async function syncState(identity: Identity, env: Env, requestId: string): Promi
 
 const WORKERS_AI_MODEL = "@cf/zai-org/glm-4.7-flash";
 
-export async function runTerminalInference(
+export function extractWorkersAiText(value: unknown, depth = 0): string {
+  if (depth > 4 || value === null || value === undefined) return "";
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) {
+    return value
+      .map((part) => extractWorkersAiText(part, depth + 1))
+      .filter(Boolean)
+      .join("\\n");
+  }
+  if (typeof value !== "object") return "";
+  const record = value as Record<string, unknown>;
+  // Workers AI models may return structured content blocks rather than a plain string.
+  for (const key of ["text", "content", "output_text", "response"]) {
+    if (key in record) {
+      const text = extractWorkersAiText(record[key], depth + 1);
+      if (text.trim()) return text;
+    }
+  }
+  return "";
+}
+
+async function runTerminalInference(
   prompt: unknown,
   env: Env,
   maxTokens = 2048,
@@ -645,14 +666,13 @@ export async function runTerminalInference(
     throw new ApiError(503, "workers_ai_invalid_response");
   }
   const payload = result as Record<string, unknown>;
-  let answer = typeof payload.response === "string" ? payload.response : "";
+  let answer = extractWorkersAiText(payload.response);
   if (!answer) {
     const choices = payload.choices;
     if (Array.isArray(choices) && choices.length && choices[0] && typeof choices[0] === "object") {
       const message = (choices[0] as Record<string, unknown>).message;
       if (message && typeof message === "object") {
-        const content = (message as Record<string, unknown>).content;
-        if (typeof content === "string") answer = content;
+        answer = extractWorkersAiText((message as Record<string, unknown>).content);
       }
     }
   }
