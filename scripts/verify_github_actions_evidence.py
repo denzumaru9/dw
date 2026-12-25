@@ -76,6 +76,7 @@ def verify_github_actions_evidence(
     *,
     get_json: Callable[[str], dict[str, Any]] = _http_json,
     get_bytes: Callable[[str], bytes] = _http_bytes,
+    allow_in_progress_run: bool = False,
 ) -> dict[str, Any]:
     """Cross-check a downloaded artifact against GitHub's run/job/PR metadata.
 
@@ -94,8 +95,10 @@ def verify_github_actions_evidence(
     _require(run.get("id") == run_id, "run ID mismatch")
     _require(run.get("repository", {}).get("full_name", repository) == repository,
              "run repository mismatch")
-    _require(run.get("status") == "completed" and run.get("conclusion") == "success",
-             "workflow run is not completed successfully")
+    completed_success = run.get("status") == "completed" and run.get("conclusion") == "success"
+    pending_success = allow_in_progress_run and run.get("status") == "in_progress" and run.get("conclusion") is None
+    _require(completed_success or pending_success,
+             "workflow run is neither completed successfully nor an allowed in-progress verification run")
     _require(run.get("event") == "pull_request", "run event must be pull_request")
     linked_prs = run.get("pull_requests", [])
     _require(any(item.get("number") == pull_number for item in linked_prs),
@@ -232,10 +235,13 @@ def main() -> int:
     parser.add_argument("--repository", required=True)
     parser.add_argument("--run-id", required=True, type=int)
     parser.add_argument("--pull-number", required=True, type=int)
+    parser.add_argument("--allow-in-progress", action="store_true",
+                        help="allow verification after the native job succeeds but before the overall run completes")
     args = parser.parse_args()
     try:
         result = verify_github_actions_evidence(
-            args.repository, args.run_id, args.pull_number
+            args.repository, args.run_id, args.pull_number,
+            allow_in_progress_run=args.allow_in_progress,
         )
     except EvidenceVerificationError as exc:
         print(json.dumps({"status": "rejected", "reason": str(exc)}, indent=2))
