@@ -19,6 +19,14 @@ from ..native_learning import create_learning_candidates, evaluate_capability_ru
 from ..conversation import ConversationEngine
 from ..domain_knowledge import retrieve_domain_knowledge
 from ..problem_analysis import ProblemRequirement
+from ..reasoning import diagnose_validation_failure, structure_validation_feedback, engineering_reasoning_protocol
+from ..algorithm_verification import verify_algorithm
+from ..architecture_analysis import analyze_python_architecture
+from ..sql_migration_review import review_postgres_migration, review_migration_directory
+from ..knowledge_retrieval import retrieve_technical_knowledge
+from ..intent import classify_task_intent
+from ..clarification import normalize_request
+from ..code_extraction import extract_code
 import hashlib
 from llm_provider import local_runtime_status
 from .state import GlobalStateReconciler, create_checkpoint, restore_checkpoint
@@ -115,6 +123,34 @@ class UnifiedBrain:
                     BenchmarkSuite.from_dict(suite_payload), bundle
                 )
             ],
+            ("coding_engine", "inspect_codebase"): self.runtime.inspect_codebase,
+            ("coding_engine", "run_coding_validators"): self.runtime.run_coding_validators,
+            ("coding_engine", "extract_code"): lambda raw, language: extract_code(raw, language),
+            ("reasoning_engine", "diagnose_validation_failure"): lambda feedback: diagnose_validation_failure(feedback),
+            ("reasoning_engine", "structure_validation_feedback"): lambda feedback, limit=12000: structure_validation_feedback(feedback, limit=limit),
+            ("reasoning_engine", "engineering_reasoning_protocol"): lambda task, validation_feedback="": engineering_reasoning_protocol(task, validation_feedback),
+            ("algorithm_verification", "verify_algorithm"): lambda candidate, oracle, cases, properties=(), max_cases=500, max_failures=20, check_immutability=True: verify_algorithm(
+                candidate, oracle, cases, properties=properties, max_cases=max_cases,
+                max_failures=max_failures, check_immutability=check_immutability,
+            ),
+            ("architecture_analysis", "analyze_python_architecture"): lambda layers=None, allowed_dependencies=None: analyze_python_architecture(
+                self.runtime.config.repository,
+                layers=layers,
+                allowed_dependencies=({key: set(value) for key, value in allowed_dependencies.items()} if allowed_dependencies else None),
+            ),
+            ("sql_migration_review", "review_postgres_migration"): lambda sql, path="<memory>": review_postgres_migration(sql, path=path),
+            ("sql_migration_review", "review_migration_directory"): lambda: review_migration_directory(
+                self.runtime.config.repository / "services" / "dw-memory-service" / "migrations"
+            ),
+            ("knowledge_retrieval", "retrieve_technical_knowledge"): lambda task, limit=5, max_chars=5000: retrieve_technical_knowledge(
+                task, db_path=self.runtime.config.memory_path.with_name("knowledge.sqlite3"),
+                limit=limit, max_chars=max_chars,
+            ),
+            ("knowledge_retrieval", "retrieve_domain_knowledge"): lambda task, max_chars=3500: retrieve_domain_knowledge(
+                task, max_chars=max_chars,
+            ),
+            ("request_understanding", "classify_task_intent"): lambda task: classify_task_intent(task),
+            ("request_understanding", "normalize_clarification_request"): lambda data, task="": normalize_request(data, task=task),
             ("provider_inference", "get_inference_status"): lambda: local_runtime_status(),
             ("conversation", "reply_to_message"): self._reply_to_conversation,
             ("self_awareness", "describe_self"): lambda: self.runtime.describe_self(),
@@ -325,6 +361,13 @@ class UnifiedBrain:
             CapabilityDescriptor("native_engineering", "engineering", (
                 "inspect", "prepare_engineering", "run_debug_experiment", "evaluate_capability_runs", "propose_learning_candidates",
             )),
+            CapabilityDescriptor("coding_engine", "engineering", ("inspect_codebase", "run_coding_validators", "extract_code")),
+            CapabilityDescriptor("reasoning_engine", "reasoning", ("diagnose_validation_failure", "structure_validation_feedback", "engineering_reasoning_protocol")),
+            CapabilityDescriptor("algorithm_verification", "assurance", ("verify_algorithm",), metadata={"execution_sandboxed": False, "requires_trusted_callable_inputs": True}),
+            CapabilityDescriptor("architecture_analysis", "understanding", ("analyze_python_architecture",)),
+            CapabilityDescriptor("sql_migration_review", "assurance", ("review_postgres_migration", "review_migration_directory")),
+            CapabilityDescriptor("knowledge_retrieval", "continuity", ("retrieve_technical_knowledge", "retrieve_domain_knowledge")),
+            CapabilityDescriptor("request_understanding", "planning", ("classify_task_intent", "normalize_clarification_request")),
             CapabilityDescriptor("provider_inference", "inference", ("get_inference_status",)),
             CapabilityDescriptor("conversation", "communication", ("reply_to_message",)),
             CapabilityDescriptor("self_awareness", "introspection", ("describe_self",)),
