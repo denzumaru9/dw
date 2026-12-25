@@ -98,7 +98,7 @@ class RegressionEvidenceTests(unittest.TestCase):
             expected_base_sha256=hashlib.sha256(before.encode()).hexdigest(),
         )
         report = validate_patch_review_regression_evidence(
-            review, (record(),), source_commit_sha=COMMIT,
+            review, (record(base_sha256=review.proposal.base_sha256,\n                         proposed_sha256=review.proposal.proposed_sha256),),\n            source_commit_sha=COMMIT,
         )
         self.assertEqual(report.base_sha256, review.proposal.base_sha256)
         self.assertEqual(report.proposed_sha256, review.proposal.proposed_sha256)
