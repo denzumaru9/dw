@@ -99,6 +99,7 @@ class UnifiedBrain:
             ("objective_management", "accept_objective"): self.accept_objective,
             ("control_cycle", "run_control_cycle"): self.run_cycle,
             ("review_coverage", "verify_review_coverage"): verify_review_coverage,
+            ("native_engineering", "inspect"): self._self_modification_status,
             ("native_engineering", "prepare_engineering"): self._prepare_native_engineering,
             ("native_engineering", "run_debug_experiment"): lambda task_id, source_commit_sha, command, workspace, evidence_directory, limits=None: self.runtime.run_native_debug_experiment(
                 task_id, source_commit_sha, command, workspace, evidence_directory, limits=limits,
@@ -162,6 +163,55 @@ class UnifiedBrain:
             })
             raise
 
+    def _self_modification_status(self) -> dict:
+        """Report whether this Brain runtime is attached to the authorized DW checkout."""
+        import json
+        from pathlib import Path
+        from ..execution import is_dw_repository, dw_self_modification_paths
+
+        root = Path(self.runtime.config.repository).resolve(strict=True)
+        is_dw = is_dw_repository(root)
+        if not is_dw:
+            return {
+                "status": "blocked",
+                "reason": "Brain runtime is attached to an isolated workspace, not the DW repository checkout.",
+                "repository_detected": False,
+                "owner_roadmap_grant": False,
+                "authorized_phases": [],
+                "path_allowlist_available": False,
+                "execution_connected": False,
+            }
+        try:
+            state = json.loads((root / "roadmap_execution.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            state = {}
+        authorization = state.get("authorization", {}) if isinstance(state, dict) else {}
+        queue = state.get("implementation_queue", []) if isinstance(state, dict) else []
+        authorized = state.get("authorized_phases", []) if isinstance(state, dict) else []
+        paths = dw_self_modification_paths()
+        grant = (
+            isinstance(authorization, dict)
+            and authorization.get("granted") is True
+            and state.get("dispatch_mode") == "implementation_queue"
+            and isinstance(queue, list)
+            and queue == sorted(set(queue))
+            and isinstance(authorized, list)
+            and all(isinstance(phase, int) and not isinstance(phase, bool) for phase in authorized)
+        )
+        ready = bool(grant and paths and any(phase in queue and 1 <= phase <= 9 for phase in authorized))
+        return {
+            "status": "ready" if ready else "blocked",
+            "repository_detected": True,
+            "owner_roadmap_grant": bool(grant),
+            "authorized_phases": sorted(set(authorized)) if isinstance(authorized, list) and all(isinstance(x, int) and not isinstance(x, bool) for x in authorized) else [],
+            "implementation_queue_phases": sorted(set(queue)) if isinstance(queue, list) and all(isinstance(x, int) and not isinstance(x, bool) for x in queue) else [],
+            "path_allowlist_available": bool(paths),
+            "path_allowlist_pattern_count": len(paths),
+            "execution_connected": False,
+            "execution_entrypoint": "dw_engine.workflow.run_lifecycle",
+            "reason": "Self-modification lifecycle is not yet exposed as a Brain execution operation; status is read-only.",
+        }
+
     def _prepare_native_engineering(self, request: str, original_content: str, *, expected_source_commit_sha: str, expected_base_sha256: str, task_id: str | None = None, **options):
         """Prepare a proposal through Runtime and preserve its ledger/journal continuity."""
         return self.runtime.prepare_native_engineering(
@@ -208,7 +258,7 @@ class UnifiedBrain:
             CapabilityDescriptor("control_cycle", "governance", ("run_control_cycle",)),
             CapabilityDescriptor("review_coverage", "assurance", ("verify_review_coverage",)),
             CapabilityDescriptor("native_engineering", "engineering", (
-                "prepare_engineering", "run_debug_experiment", "evaluate_capability_runs", "propose_learning_candidates",
+                "inspect", "prepare_engineering", "run_debug_experiment", "evaluate_capability_runs", "propose_learning_candidates",
             )),
             CapabilityDescriptor("provider_inference", "inference", ("get_inference_status",)),
             CapabilityDescriptor("conversation", "communication", ("reply_to_message",)),
