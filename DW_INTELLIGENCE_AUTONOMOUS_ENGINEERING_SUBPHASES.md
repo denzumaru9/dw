@@ -97,6 +97,29 @@ The repository already contains substantial deterministic foundations, but the a
 - Track regressions and benchmark performance across held-out tasks.
 - Compare native DW, Qwen-only, and optional hybrid results without combining their scores.
 
+
+## Implementation status — PR #118 work-in-progress
+
+The following executable foundations have now been added on this PR branch:
+
+| Area | Delivered component | Evidence / boundary |
+|---|---|---|
+| IEC-0 benchmark contract | `benchmarks/dw_native_v1/suite.json`, `score_run_bundle`, `score_results`, `compare_paired`, `scripts/dw_native_score.py` | Seven public development tasks; exact suite coverage; category scores; paired wins/ties/losses; cancelled runs, missing results and unproven native-mode claims are rejected. This is not a hidden holdout and has no model outputs. |
+| IEC-1 instruction understanding | `parse_task_spec` in `dw_engine/native_engine.py` | Typed task spec, bilingual intent reuse, target extraction, negative constraints, no-write default for non-code intent, and rejection of traversal targets. |
+| IEC-3 planning | `EngineeringPlan`, `PlanStep` | Validates unique steps, dependency existence, cycles and observable acceptance criteria; returns deterministic topological order. |
+| IEC-4 synthesis | `synthesize_python_function` | Narrow Python AST/IR generator with allowlisted operators and builtins. It compiles the AST but does not execute generated code. This is a constrained primitive, not natural-language-to-code general intelligence. |
+| Native isolation | `enforce_native_mode` | Fail-closed helper rejects model calls, network requests and unsafe override flags. Callers must enforce it at every provider/network boundary; it is not yet a repository-wide network sandbox. |
+| IEC-7 CI gate | `.github/workflows/dw-native-engineering.yml` | Adds model-free focused tests, suite validation, CLI help check and full repository regression. No Qwen inference step is included. |
+
+### Honest remaining gaps
+
+- The new typed task parser and AST generator are foundations; the production DW orchestration path does not yet translate arbitrary natural-language requests into the IR or invoke the synthesizer end-to-end.
+- Existing knowledge retrieval and debugging classification remain separate modules; per-record source provenance and an end-to-end evidence/hypothesis experiment loop are not yet integrated.
+- No secure execution sandbox for untrusted generated code is claimed. The synthesizer emits code and compiles its AST only; runtime execution must remain in a separately hardened environment.
+- No Qwen benchmark or DW-vs-Qwen score has been run. The public suite is a development fixture, not the hidden comparison set.
+- The new PR-specific CI workflow must complete successfully before these increments can be treated as repository-verified.
+
+
 ## Implementation order and exit deliverables
 
 The sequence below is the recommended critical path. Each item is a separately reviewable implementation increment; do not start all layers at once.
