@@ -18,17 +18,25 @@ Native engineering is callable through the Brain registry, but remains proposal-
 | Composition | Runtime | runtime, workflow, CLI | Runtime |
 | Conversation | Unified Brain + Conversation Engine | multi-turn session, mailbox history, bounded knowledge | Runtime; inference provider separately configured |
 | Repository understanding | Repository intelligence | inventory, graph, search, context | Runtime |
-| Intent/planning | Planning | intent, clarification, goals, planning, contracts | Runtime |
-| Native engineering | Engineering | native engine/pipeline/patch/review/validation/learning | Runtime, proposal-only |
-| Model coding | Provider adapters | provider config, runner, extraction | Explicit provider configuration |
+| Coding | Local coding engine | source index, AST analysis, fixed validators, code extraction | Brain-bound; validators explicitly invoked |
+| Intent/planning | Planning | goals, task planning, problem analysis, contracts | Runtime |
+| Request understanding | Intent/clarification | intent classification and clarification contracts | Brain-bound |
+| Native engineering | Engineering | native engine/pipeline/patch/review/validation/learning | Brain-bound, proposal-only |
+| Provider inference | Provider adapters | loopback inference interface and provider status | Explicit local provider configuration |
 | Execution | Executor | confined patches, worker, external worktree | Explicit task authorization |
-| Validation | Assurance | validation, quality, review, algorithm/language checks | Runtime |
-| Memory/knowledge | Continuity | journal, knowledge, ledger, sync/outbox | Local Runtime; sync operator-invoked |
+| Validation | Assurance | validation, quality, review, language checks | Runtime |
+| Reasoning | Reasoning engine | validation diagnosis and evidence-first repair protocol | Brain-bound |
+| Algorithm assurance | Algorithm verification | differential and property verification for trusted callables | Brain-bound; not sandboxed |
+| Architecture | Architecture analysis | static imports, cycles, layer boundaries | Brain-bound |
+| Database review | SQL migration review | heuristic migration risk analysis | Brain-bound |
+| Memory/knowledge | Continuity | journal, knowledge store, ledger, sync/outbox | Local Runtime; sync operator-invoked |
+| Knowledge retrieval | Retrieval | curated and owner-approved technical context | Brain-bound |
 | Recovery/evolution | Continuity | recovery, autonomy, evolution | Runtime and evidence gates |
 | GitHub | Integration | PR plan, GitHub CLI, memory adapters | Explicit GitHub action |
 | Terminal/Android | Transport | mailbox, runner, Android client/outbox | Manual workflow/device acceptance |
 | Hosted memory | Infrastructure | Workers gateway, D1 schema, memory service | External service |
 | Operations/identity | Operations | health, identity, release evidence | Local Runtime |
+| Multimodal intake | Media processing | consent, MIME/size/digest checks, text-document extraction | Brain-bound; image/audio/video processors unavailable |
 
 ## Integration rules
 1. Runtime is the single composition root for local deterministic services.
