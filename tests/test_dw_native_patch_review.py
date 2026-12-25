@@ -2,7 +2,7 @@
 import hashlib
 import unittest
 
-from dw_engine.native_engine import NativeEngineeringDraft
+from dw_engine.native_engine import NativeEngineeringDraft, prepare_native_engineering_draft
 from dw_engine.native_patch import PatchProposalError
 from dw_engine.native_patch_review import (
     prepare_native_patch_review,
@@ -71,6 +71,22 @@ class NativePatchReviewTests(unittest.TestCase):
         self.assertEqual(review.proposal.target_path, draft.target_path)
         self.assertEqual(review.proposal.proposed_sha256,
                          hashlib.sha256(generated.encode()).hexdigest())
+
+    def test_native_pipeline_output_connects_directly_to_patch_review(self):
+        request = (
+            "Implement a Python function named add_numbers that adds two numbers "
+            "in src/math_ops.py"
+        )
+        draft = prepare_native_engineering_draft(request)
+        self.assertEqual(draft.status, "ready_for_review")
+        before = "# implementation pending\\n"
+        review = prepare_synthesis_patch_review(
+            draft, before,
+            expected_base_sha256=hashlib.sha256(before.encode()).hexdigest(),
+        )
+        self.assertEqual(review.status, "ready_for_human_review")
+        self.assertEqual(review.proposal.target_path, "src/math_ops.py")
+        self.assertTrue(review.proposal.verified_in_memory)
 
     def test_non_ready_or_path_mismatched_draft_is_rejected(self):
         base = "# pending\n"
