@@ -1,0 +1,90 @@
+"""Tests for fail-closed isolated execution and experiment evidence."""
+import hashlib
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from dw_engine.native_sandbox import (
+    SandboxError, SandboxLimits, SandboxResult, SandboxUnavailable,
+    run_isolated_python,
+)
+from dw_engine.native_experiments import run_debug_experiment
+
+
+class NativeSandboxTests(unittest.TestCase):
+    def test_shell_commands_are_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(SandboxError):
+                run_isolated_python(["sh", "-c", "echo unsafe"], Path(directory))
+
+    def test_missing_bubblewrap_fails_closed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch("dw_engine.native_sandbox.shutil.which", side_effect=lambda name: "/usr/bin/python3" if name == "python3" else None):
+                with self.assertRaises(SandboxUnavailable):
+                    run_isolated_python(["python3", "-I", "-c", "print(1)"], Path(directory))
+
+    def test_execution_uses_isolated_namespaces_and_bounded_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            def fake_run(args, **kwargs):
+                kwargs["stdout"].write(b"ok")
+                kwargs["stderr"].write(b"")
+                return SimpleNamespace(returncode=0)
+            def which(name):
+                return "/usr/bin/python3" if name == "python3" else ("/usr/bin/bwrap" if name == "bwrap" else None)
+            with patch("dw_engine.native_sandbox.shutil.which", side_effect=which), patch(
+                "dw_engine.native_sandbox.subprocess.run", side_effect=fake_run
+            ):
+                result = run_isolated_python(
+                    ["python3", "-I", "-c", "print('ok')"], Path(directory),
+                    limits=SandboxLimits(timeout_seconds=5, output_bytes=1024),
+                )
+            self.assertEqual(result.status, "passed")
+            self.assertEqual(result.stdout, "ok")
+            self.assertIn("--unshare-all", fake_run.call_args.args[0])
+            self.assertIn("--cap-drop", fake_run.call_args.args[0])
+            self.assertNotIn("DW_INFERWAY_API_KEY", fake_run.call_args.kwargs["env"])
+
+    def test_symlink_workspace_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            actual = root / "actual"
+            actual.mkdir()
+            link = root / "link"
+            link.symlink_to(actual, target_is_directory=True)
+            with self.assertRaises(SandboxError):
+                run_isolated_python(["python3", "-I", "-c", "pass"], link)
+
+
+class NativeExperimentTests(unittest.TestCase):
+    def test_experiment_persists_hash_bound_logs_without_applying_patch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            workspace = root / "workspace"
+            evidence = root / "evidence"
+            workspace.mkdir()
+            fake = SandboxResult(
+                "failed", 1, False, "assertion failed", "traceback",
+                0.125, "bubblewrap_test_backend", SandboxLimits().to_dict() if hasattr(SandboxLimits(), "to_dict") else {
+                    "timeout_seconds": 20, "memory_bytes": 536870912, "output_bytes": 1000000,
+                    "file_bytes": 8000000, "process_count": 16,
+                },
+            )
+            with patch("dw_engine.native_experiments.run_isolated_python", return_value=fake):
+                result = run_debug_experiment(
+                    "debug-1", "a" * 40, ["python3", "-I", "-m", "unittest"],
+                    workspace, evidence,
+                )
+            path = Path(result["evidence_path"])
+            payload = json.loads(path.read_text())
+            self.assertEqual(payload["record"]["status"], "failed")
+            self.assertEqual(payload["record"]["stdout_sha256"], hashlib.sha256(b"assertion failed").hexdigest())
+            self.assertFalse(payload["patch_applied"])
+            self.assertEqual(payload["evidence_trust"], "local_sandbox_observation_not_external_attestation")
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+
+if __name__ == "__main__":
+    unittest.main()
