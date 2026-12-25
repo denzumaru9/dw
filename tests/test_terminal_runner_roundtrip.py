@@ -105,6 +105,7 @@ class TerminalRunnerRoundTripTests(unittest.TestCase):
                 "DW_CODING_PROVIDER": "local",
                 "DW_EXTERNAL_AI_ENABLED": "false",
                 "DW_WORKERS_AI_FALLBACK_ENABLED": "false",
+                "DW_TASK_LEDGER_SNAPSHOT_ENABLED": "false",
             }
             with (
                 patch.dict("os.environ", environment, clear=False),
