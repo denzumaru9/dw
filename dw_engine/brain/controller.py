@@ -57,9 +57,10 @@ class UnifiedBrain:
             ("continuous_evolution", "evaluate_release_gate"): lambda expected_commit_sha: self.runtime.evaluate_release_gate(expected_commit_sha=expected_commit_sha),
             ("media_processing", "validate_media_input"): lambda item: self.runtime.validate_media(item),
             ("media_processing", "process_local_media_bytes"): lambda item, content: self.runtime.process_media(item, content),
-            ("knowledge_memory", "remember_knowledge"): lambda content, category, provenance, owner_consented=False, tags=(), retention_days=90: self.runtime.remember(
+            ("knowledge_memory", "remember_knowledge"): lambda content, category, provenance, owner_consented=False, tags=(), retention_days=90, source_id=None, source_version="1", confidence=0.5: self.runtime.remember(
                 content, category=category, provenance=provenance, owner_consented=owner_consented,
-                tags=tags, retention_days=retention_days,
+                tags=tags, retention_days=retention_days, source_id=source_id,
+                source_version=source_version, confidence=confidence,
             ),
             ("knowledge_memory", "recall_knowledge"): lambda query, category=None, limit=10: self.runtime.recall(
                 query, category=category, limit=limit,
