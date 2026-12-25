@@ -274,7 +274,7 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
     if assessment is None or assessment.get("state")!="accepted":
         runtime.memory.append("workflow_generation_blocked",assessment or {"reason":"no assessment evidence"})
         from .terminal import notify_owner
-        notify_owner("DW generation blocked by validation/review gates: "+str((assessment or {}).get("reason","unknown"))[:500])
+        notify_owner("DW generation blocked by acceptance gates: "+str((assessment or {}).get("reason","unknown"))[:500])
         raise RuntimeError("Unified EngineeringPipeline blocked generated changes after bounded repair: "+str((assessment or {}).get("reason","unknown")))
     assurance_paths=assessment.get("validated_paths",assessment.get("reviewed_paths",[]))
     runtime.memory.append("workflow_generation_accepted",{
