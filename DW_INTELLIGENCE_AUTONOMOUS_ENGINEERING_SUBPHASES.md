@@ -231,3 +231,13 @@ Remaining IEC-6 work: connect this review contract to a trusted repository snaps
 - This is an evaluator only: it does not download a model, invoke inference, contact Hugging Face, or modify artifacts/knowledge stores. A new Qwen run still requires fresh explicit authorization.
 - The report records both commits, run IDs, model ID metadata, suite hash, and the explicit `generalization_claim=not_established`. The function does not authenticate artifact references or prove the declared model identity; those remain evidence-provenance gaps.
 - Tests cover a paired comparison and reject same-track or duplicate-run comparisons. The PR CI run is the required validation gate before treating this increment as verified.
+
+
+### Read-only engineering pipeline composition — latest increment
+
+- Added `dw_engine/native_pipeline.py` with `prepare_native_engineering_pipeline`, composing the existing deterministic task parser, knowledge/planning/synthesis draft, hash-bound patch review, and regression-evidence intake into one structured report.
+- The report exposes per-stage states and limitations. Unsupported or unauthorized requests stop before patch review; supported requests return a review-only patch and a pending validation state when no regression evidence is supplied.
+- Caller-supplied regression records are checked against the source commit and exact base/proposed hashes. Even all-passed records remain `provided_unverified`; failed or skipped records block validation.
+- The pipeline uses caller-supplied source content. It does not fetch repository files, apply or commit patches, execute generated code or tests, call a model, or access the network.
+- Added focused acceptance tests for complete composition, unverified pass claims, failed evidence, blocked requests, stale snapshots, and report serialization; included the module and tests in the model-free CI workflow.
+- This is a deterministic proposal pipeline, not autonomous repository engineering. Trusted repository snapshot resolution, secure test execution, authenticated evidence, broader natural-language/algorithm coverage, and permission-gated patch application remain unfinished.
