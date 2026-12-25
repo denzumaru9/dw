@@ -42,9 +42,9 @@ class SystemIntegrationTests(unittest.TestCase):
             root=Path(__file__).resolve().parents[1]
             runtime=Runtime(RuntimeConfig(root,Path(d)/"memory.sqlite3"))
             report=runtime.integration_report()
-            self.assertEqual(report["status"],"integration_gaps")
+            self.assertEqual(report["status"],"integrated_with_gated_boundaries")
             self.assertEqual(report["brain_binding_gaps"],[])
-            self.assertGreater(report["source_inventory"]["unclassified_source_file_count"],0)
+            self.assertEqual(report["source_inventory"]["unclassified_source_file_count"],0)
             by_name={x["name"]:x for x in report["components"]}
             self.assertEqual(by_name["native_engineering"]["binding_status"],"brain_bound")
             self.assertEqual(by_name["model_coding"]["binding_status"],"brain_bound")
