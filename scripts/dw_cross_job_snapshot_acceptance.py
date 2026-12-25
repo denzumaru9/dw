@@ -20,7 +20,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 if str(REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_ROOT))
 
-from dw_engine.memory_sync_client import MemorySyncClient
+from dw_engine.memory_sync_client import MemorySyncClient, SyncHTTPError
 from dw_engine.task_ledger import TaskLedger
 
 
@@ -129,6 +129,10 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
+    except SyncHTTPError as exc:
+        # Status codes are safe diagnostics; never emit response bodies/headers.
+        print(f"FAIL: memory gateway returned HTTP {exc.status_code}.", file=sys.stderr)
+        raise SystemExit(1)
     except Exception as exc:
         # Never print exception text: transport and configuration failures must
         # not leak credential-bearing URLs, headers, or response content.
