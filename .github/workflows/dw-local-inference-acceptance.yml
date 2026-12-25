@@ -12,8 +12,15 @@ on:
       - "dw_engine/problem_analysis.py"
       - "dw_engine/runtime.py"
       - "dw_engine/brain/controller.py"
+      - "dw_engine/self_model.py"
+      - "dw_engine/identity.py"
+      - "tests/test_dw_self_model_and_coding_acceptance.py"
+      - "tests/test_dw_native_text_analysis.py"
+      - "benchmarks/dw_native_qwen_heldout_v4.json"
+      - "tests/test_dw_native_heldout_v4_acceptance.py"
       - "benchmarks/dw_native_qwen_v2.json"
       - "benchmarks/dw_native_qwen_heldout_v3.json"
+      - "benchmarks/dw_native_qwen_heldout_v4.json"
       - "tests/test_dw_native_heldout_acceptance.py"
       - "dw_engine/inference.py"
       - "dw_engine/conversation.py"
@@ -62,6 +69,7 @@ jobs:
         run: |
           DW_PAIRED_BENCHMARK_OUTPUT=dw-paired-benchmark-v2.json python3 scripts/dw_paired_benchmark.py
           DW_PAIRED_BENCHMARK_SUITE=benchmarks/dw_native_qwen_heldout_v3.json DW_PAIRED_BENCHMARK_OUTPUT=dw-paired-benchmark-heldout-v3.json python3 scripts/dw_paired_benchmark.py
+          DW_PAIRED_BENCHMARK_SUITE=benchmarks/dw_native_qwen_heldout_v4.json DW_PAIRED_BENCHMARK_OUTPUT=dw-paired-benchmark-heldout-v4.json python3 scripts/dw_paired_benchmark.py
       - name: Upload paired benchmark evidence
         uses: actions/upload-artifact@v4
         with:
@@ -69,5 +77,6 @@ jobs:
           path: |
             dw-paired-benchmark-v2.json
             dw-paired-benchmark-heldout-v3.json
+            dw-paired-benchmark-heldout-v4.json
           if-no-files-found: error
           retention-days: 30
