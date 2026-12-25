@@ -68,7 +68,7 @@ class SystemIntegrationTests(unittest.TestCase):
             root=Path(__file__).resolve().parents[1]
             memory_path=Path(d)/"memory.sqlite3"
             runtime=Runtime(RuntimeConfig(root,memory_path))
-            original="# implementation pending\\n"
+            original="# implementation pending\n"
             result=runtime.brain.orchestrator.invoke(
                 "native_engineering","prepare_engineering",
                 request="Implement a Python function named add_numbers that adds two numbers in src/math_ops.py",
