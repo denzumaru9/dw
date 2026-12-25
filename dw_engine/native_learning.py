@@ -13,8 +13,8 @@ from typing import Any, Iterable
 
 from .native_engine import BenchmarkSuite, score_run_bundle
 
-_SHA40 = re.compile(r"[0-9a-f]{40}\\Z")
-_SHA64 = re.compile(r"[0-9a-f]{64}\\Z")
+_SHA40 = re.compile(r"[0-9a-f]{40}\Z")
+_SHA64 = re.compile(r"[0-9a-f]{64}\Z")
 
 
 class LearningEvaluationError(ValueError):
