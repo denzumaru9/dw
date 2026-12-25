@@ -25,7 +25,7 @@ from dw_engine.planning import PlanningError  # noqa: E402
 from dw_engine.problem_analysis import ProblemRequirement, analyze_problem, analyze_problem_text  # noqa: E402
 from llm_provider import generate_json, local_runtime_status  # noqa: E402
 
-SUITE_PATH = ROOT / "benchmarks" / "dw_native_qwen_v2.json"
+SUITE_PATH = Path(os.environ.get("DW_PAIRED_BENCHMARK_SUITE", str(ROOT / "benchmarks" / "dw_native_qwen_v2.json")))\nif not SUITE_PATH.is_absolute():\n    SUITE_PATH = ROOT / SUITE_PATH
 OUTPUT_PATH = Path(os.environ.get("DW_PAIRED_BENCHMARK_OUTPUT", "dw-paired-benchmark.json"))
 
 
