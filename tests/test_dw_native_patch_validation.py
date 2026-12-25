@@ -89,16 +89,20 @@ class RegressionEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(RegressionEvidenceError, "GitHub Actions"):
             self.validate((record(run_url="https://example.com/run/1"),))
 
-
     def test_review_wrapper_binds_records_to_exact_patch_hashes(self):
-        before = "def value():\n    return 1\n"
-        after = "def value():\n    return 2\n"
+        before = "def value():\\n    return 1\\n"
+        after = "def value():\\n    return 2\\n"
         review = prepare_native_patch_review(
             "src/value.py", before, after,
             expected_base_sha256=hashlib.sha256(before.encode()).hexdigest(),
         )
         report = validate_patch_review_regression_evidence(
-            review, (record(base_sha256=review.proposal.base_sha256,\n                         proposed_sha256=review.proposal.proposed_sha256),),\n            source_commit_sha=COMMIT,
+            review,
+            (record(
+                base_sha256=review.proposal.base_sha256,
+                proposed_sha256=review.proposal.proposed_sha256,
+            ),),
+            source_commit_sha=COMMIT,
         )
         self.assertEqual(report.base_sha256, review.proposal.base_sha256)
         self.assertEqual(report.proposed_sha256, review.proposal.proposed_sha256)
