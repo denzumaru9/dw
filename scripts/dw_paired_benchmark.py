@@ -204,7 +204,7 @@ def main():
         "qwen": {"bundle": qwen_bundle, "score": qwen_score},
         "paired_comparison": paired,
         "limitations": [
-            "This twelve-case suite measures conservative task intake, structured planning, and explicit relation extraction from a small set of English/Indonesian templates.",
+            f"This {len(payload['tasks'])}-case frozen suite measures only its stated tasks.",\n            "Held-out misses are capability gaps; conservative unparsed output is not semantic understanding.",
             "It does not establish general intelligence or unrestricted free-form reasoning; unsupported statements remain unparsed.",
             "Qwen is a temporary local comparator, not DW's identity or architecture.",
         ],
