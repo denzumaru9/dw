@@ -4,6 +4,16 @@ on:
   pull_request:
     paths:
       - "dw_engine/native_engine.py"
+      - "dw_engine/native_sandbox.py"
+      - "dw_engine/native_experiments.py"
+      - "dw_engine/knowledge.py"
+      - "dw_engine/knowledge_retrieval.py"
+      - "tests/test_dw_native_sandbox.py"
+      - "tests/test_knowledge_provenance.py"
+      - "tests/test_dw_native_nl_ir.py"
+      - "tests/test_dw_native_orchestration_acceptance.py"
+      - "scripts/dw_native_benchmark.py"
+      - "benchmarks/dw_native_coding_v1/**"
       - "dw_engine/conversation.py"
       - "dw_engine/native_patch.py"
       - "dw_engine/native_patch_impact.py"
@@ -94,14 +104,22 @@ jobs:
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
+      - name: Install bubblewrap isolation backend
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
       - name: Compile native engineering modules
         id: compile
-        run: python -m py_compile dw_engine/native_engine.py dw_engine/conversation.py dw_engine/native_patch.py dw_engine/native_patch_impact.py dw_engine/native_patch_review.py dw_engine/native_patch_validation.py dw_engine/native_learning.py dw_engine/native_pipeline.py dw_engine/integration.py dw_engine/repository_audit.py dw_engine/runtime.py dw_engine/brain/controller.py dw_engine/brain/governance.py scripts/dw_native_score.py scripts/dw_native_capability_probe.py scripts/dw_repository_audit.py scripts/verify_github_actions_evidence.py
+        run: python -m py_compile dw_engine/native_sandbox.py dw_engine/native_experiments.py scripts/dw_native_benchmark.py dw_engine/knowledge.py dw_engine/knowledge_retrieval.py dw_engine/native_engine.py dw_engine/conversation.py dw_engine/native_patch.py dw_engine/native_patch_impact.py dw_engine/native_patch_review.py dw_engine/native_patch_validation.py dw_engine/native_learning.py dw_engine/native_pipeline.py dw_engine/integration.py dw_engine/repository_audit.py dw_engine/runtime.py dw_engine/brain/controller.py dw_engine/brain/governance.py scripts/dw_native_score.py scripts/dw_native_capability_probe.py scripts/dw_repository_audit.py scripts/verify_github_actions_evidence.py
       - name: Run focused native engineering tests
         id: native_tests
         run: |
           python -m unittest discover -s tests -p "test_dw_native_engine.py" -v
           python -m unittest discover -s tests -p "test_dw_native_pipeline.py" -v
+          python -m unittest discover -s tests -p "test_dw_native_nl_ir.py" -v
+          python -m unittest discover -s tests -p "test_dw_native_orchestration_acceptance.py" -v
+          python -m unittest discover -s tests -p "test_dw_native_sandbox.py" -v
+          python -m unittest discover -s tests -p "test_knowledge_provenance.py" -v
           python -m unittest discover -s tests -p "test_dw_system_integration.py" -v
       - name: Verify resolved Python module consumers
         run: python -m unittest discover -s tests -p "test_repository_audit_callers.py" -v
@@ -144,8 +162,14 @@ jobs:
           print(f"Validated {len(suite.task_categories)} frozen public development tasks.")
           PY
           python scripts/dw_native_score.py --help
+          python scripts/dw_native_benchmark.py --help
           python scripts/dw_native_capability_probe.py --suite benchmarks/dw_native_v1/suite.json | tee dw-native-capability-probe.json
           python scripts/dw_repository_audit.py --root . --output dw-repository-audit.json
+      - name: Run DW through production Brain and isolated coding benchmark
+        id: coding_benchmark
+        run: |
+          python scripts/dw_native_benchmark.py --track dw_native --output dw-native-coding-run.json
+          python scripts/dw_native_score.py --suite benchmarks/dw_native_coding_v1/suite.json --run dw-native-coding-run.json
       - name: Run full repository regression suite
         id: full_regression
         run: python -m unittest discover -s tests -v
@@ -165,6 +189,7 @@ jobs:
           RUNTIME_CALLERS_OUTCOME: ${{ steps.runtime_callers.outcome }}
           SUITE_VALIDATION_OUTCOME: ${{ steps.suite_validation.outcome }}
           FULL_REGRESSION_OUTCOME: ${{ steps.full_regression.outcome }}
+          CODING_BENCHMARK_OUTCOME: ${{ steps.coding_benchmark.outcome }}
         run: |
           python - <<'PY'
           import hashlib
@@ -185,6 +210,7 @@ jobs:
               ("conversation_acceptance", "python -m unittest discover -s tests -p test_brain_conversation_acceptance.py -v"),
               ("runtime_callers", "python -m unittest discover -s tests -p test_cross_language_runtime_callers.py -v"),
               ("suite_validation", "validate frozen dw-native-v1 suite and run scoring CLI --help"),
+              ("coding_benchmark", "python scripts/dw_native_benchmark.py --track dw_native --output dw-native-coding-run.json && score with dw_native_score.py"),
               ("full_regression", "python -m unittest discover -s tests -v"),
           ]
           outcome_keys = {
@@ -200,6 +226,7 @@ jobs:
               "runtime_callers": "RUNTIME_CALLERS_OUTCOME",
               "suite_validation": "SUITE_VALIDATION_OUTCOME",
               "full_regression": "FULL_REGRESSION_OUTCOME",
+              "coding_benchmark": "CODING_BENCHMARK_OUTCOME",
           }
           manifest = {
               "schema": "dw-native-ci-evidence-v1",
@@ -241,6 +268,8 @@ jobs:
             dw-native-ci-evidence.json
             dw-native-capability-probe.json
             dw-repository-audit.json
+            dw-native-coding-run.json
+            dw-native-coding-run_evidence/**
           if-no-files-found: error
           retention-days: 14
 
