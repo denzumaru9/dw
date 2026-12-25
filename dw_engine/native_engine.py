@@ -292,11 +292,11 @@ def infer_python_ir(request: str) -> dict[str, Any] | None:
     def make(name, args, body):
         return {"name": explicit_name.group(1) if explicit_name else name, "args": args, "body": body}
     left, right = {"name": "a"}, {"name": "b"}
-    if re.search(r"\b(?:add|sum|jumlahkan|menjumlahkan|tambahkan|menambahkan)\b", text) and re.search(r"\b(?:two|2|dua)\s+(?:numbers?|angka|bilangan)\b", text):
+    if re.search(r"\b(?:add|adds|adding|sum|sums|summed|jumlahkan|menjumlahkan|tambahkan|menambahkan)\b", text) and re.search(r"\b(?:two|2|dua)\s+(?:numbers?|angka|bilangan)\b", text):
         return make("add_numbers", ["a", "b"], [{"return": {"binop": {"op": "add", "left": left, "right": right}}}])
-    if re.search(r"\b(?:subtract|kurangkan|mengurangi)\b", text) and re.search(r"\b(?:two|2|dua)\s+(?:numbers?|angka|bilangan)\b", text):
+    if re.search(r"\b(?:subtract|subtracts|subtracting|kurangkan|mengurangi)\b", text) and re.search(r"\b(?:two|2|dua)\s+(?:numbers?|angka|bilangan)\b", text):
         return make("subtract_numbers", ["a", "b"], [{"return": {"binop": {"op": "sub", "left": left, "right": right}}}])
-    if re.search(r"\b(?:multiply|kalikan|mengalikan)\b", text) and re.search(r"\b(?:two|2|dua)\s+(?:numbers?|angka|bilangan)\b", text):
+    if re.search(r"\b(?:multiply|multiplies|multiplying|kalikan|mengalikan)\b", text) and re.search(r"\b(?:two|2|dua)\s+(?:numbers?|angka|bilangan)\b", text):
         return make("multiply_numbers", ["a", "b"], [{"return": {"binop": {"op": "mul", "left": left, "right": right}}}])
     if re.search(r"\b(?:even|genap)\b", text) and re.search(r"\b(?:check|test|determine|cek|periksa|tentukan|bilangan|number|integer)\b", text):
         return make("is_even", ["value"], [{"return": {"compare": {
