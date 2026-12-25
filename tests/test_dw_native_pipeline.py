@@ -88,5 +88,22 @@ class NativeEngineeringPipelineTests(unittest.TestCase):
         self.assertFalse(payload["patch_review"]["review_required"] is False)
 
 
+    def test_verified_learning_context_is_carried_into_the_review_draft(self):
+        context = '{"kind":"pipeline_repair_result","validation_passed":true,"quality_passed":true}'
+        report = prepare_native_engineering_pipeline(
+            self.request, self.before,
+            expected_source_commit_sha=self.commit,
+            expected_base_sha256=self.base_sha,
+            verified_learning_context=context,
+        )
+        self.assertIn(context, report.draft.knowledge_context.text)
+        self.assertEqual(
+            report.draft.knowledge_context.provenance_status,
+            "verified_journal_learning_plus_aggregate_knowledge",
+        )
+        self.assertIn("hash-chain checked", report.draft.knowledge_context.text)
+
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
