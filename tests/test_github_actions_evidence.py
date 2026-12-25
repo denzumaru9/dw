@@ -33,7 +33,10 @@ def make_fixture():
         "source_commit_sha": MERGE,
         "job": "native-engineering",
         "job_outcome": "success",
-        "suite_id": "dw-native-v1",
+        "suite_id": "dw-native-coding-v1",
+        "coding_benchmark_status": "blocked",
+        "coding_benchmark_blockers": ["environment_blocked"],
+        "coding_benchmark_is_score": False,
         "suite_sha256": "a" * 64,
         "steps": [
             {"step_id": step_id, "command": "python -m unittest", "outcome": "success"}
