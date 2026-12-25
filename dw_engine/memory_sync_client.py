@@ -35,10 +35,23 @@ class SyncClientError(RuntimeError):
 class SyncHTTPError(SyncClientError):
     """HTTP failure with bounded, non-sensitive gateway diagnostics."""
 
-    def __init__(self, status_code: int, error_code: str | None = None, request_id: str | None = None):
+    def __init__(
+        self,
+        status_code: int,
+        error_code: str | None = None,
+        request_id: str | None = None,
+        edge_ray: str | None = None,
+        server: str | None = None,
+        content_type: str | None = None,
+        cf_mitigated: bool = False,
+    ):
         self.status_code = status_code
         self.error_code = error_code
         self.request_id = request_id
+        self.edge_ray = edge_ray
+        self.server = server
+        self.content_type = content_type
+        self.cf_mitigated = cf_mitigated
         details = f"Memory gateway returned HTTP {status_code}"
         if error_code:
             details += f" ({error_code})"
@@ -190,6 +203,27 @@ class MemorySyncClient:
                     and re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", request_id_value.strip())
                     else None
                 )
+                edge_ray_value = normalized_headers.get("cf-ray")
+                edge_ray = (
+                    edge_ray_value.strip()
+                    if isinstance(edge_ray_value, str)
+                    and re.fullmatch(r"[A-Fa-f0-9]{16,32}-[A-Za-z0-9]{3,5}", edge_ray_value.strip())
+                    else None
+                )
+                server_value = normalized_headers.get("server")
+                server = (
+                    server_value.strip().lower()
+                    if isinstance(server_value, str)
+                    and re.fullmatch(r"[A-Za-z0-9._-]{1,64}", server_value.strip())
+                    else None
+                )
+                content_type_value = normalized_headers.get("content-type")
+                content_type = None
+                if isinstance(content_type_value, str):
+                    media_type = content_type_value.split(";", 1)[0].strip().lower()
+                    if re.fullmatch(r"[a-z0-9.+-]+/[a-z0-9.+-]+", media_type):
+                        content_type = media_type
+                cf_mitigated = normalized_headers.get("cf-mitigated") == "challenge"
                 error_code = None
                 if isinstance(response_body, bytes) and len(response_body) <= 16_384:
                     try:
@@ -211,12 +245,12 @@ class MemorySyncClient:
                 raise SyncClientError("Memory gateway transport returned an invalid status.")
             if status in self.RETRYABLE_STATUSES:
                 if attempt + 1 >= self.max_attempts:
-                    raise SyncHTTPError(status, error_code, request_id)
+                    raise SyncHTTPError(status, error_code, request_id, edge_ray, server, content_type, cf_mitigated)
                 maximum = min(0.25 * (2 ** attempt), 4.0)
                 self._sleep(max(0.0, min(float(self._jitter(maximum)), maximum)))
                 continue
             if status < 200 or status >= 300:
-                raise SyncHTTPError(status, error_code, request_id)
+                raise SyncHTTPError(status, error_code, request_id, edge_ray, server, content_type, cf_mitigated)
             if not isinstance(response_body, bytes) or len(response_body) > self.MAX_RESPONSE_BYTES:
                 raise SyncClientError("Memory gateway response exceeds the configured size limit.")
             try:
