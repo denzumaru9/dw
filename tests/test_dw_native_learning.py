@@ -5,6 +5,7 @@ from dw_engine.native_learning import (
     LearningEvaluationError,
     create_learning_candidates,
     evaluate_capability_runs,
+    compare_capability_bundles,
 )
 
 
@@ -89,6 +90,29 @@ class NativeLearningTests(unittest.TestCase):
         qwen = make_run(suite, "qwen-1", track="qwen_only")
         with self.assertRaises(LearningEvaluationError):
             evaluate_capability_runs(suite, [make_run(suite), qwen])
+
+    def test_paired_dw_qwen_comparison_uses_existing_bundles_only(self):
+        suite = make_suite()
+        native = make_run(suite, "native-run", track="dw_native", passed=True)
+        qwen = make_run(suite, "qwen-run", track="qwen_only", passed=False)
+        report = compare_capability_bundles(suite, native, qwen)
+        self.assertEqual(report.left_track, "dw_native")
+        self.assertEqual(report.right_track, "qwen_only")
+        self.assertEqual(report.left_passed, 1)
+        self.assertEqual(report.right_passed, 1)
+        self.assertEqual(report.paired["left_wins"], 1)
+        self.assertEqual(report.paired["right_wins"], 1)
+        self.assertEqual(report.generalization_claim, "not_established")
+
+    def test_paired_comparison_rejects_same_track_and_duplicate_run(self):
+        suite = make_suite()
+        native = make_run(suite, "same-run", track="dw_native")
+        qwen = make_run(suite, "qwen-run", track="qwen_only")
+        with self.assertRaises(LearningEvaluationError):
+            compare_capability_bundles(suite, native, qwen, left_track="dw_native", right_track="dw_native")
+        qwen["run_id"] = "same-run"
+        with self.assertRaises(LearningEvaluationError):
+            compare_capability_bundles(suite, native, qwen)
 
     def test_empty_and_wrong_expected_track_are_rejected(self):
         suite = make_suite()
