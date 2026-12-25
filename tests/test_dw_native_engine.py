@@ -30,7 +30,11 @@ class TaskContractTests(unittest.TestCase):
         self.assertEqual(spec.target_paths, ())
         self.assertIn("unsafe_target_rejected", spec.hard_constraints)
 
-    def test_absolute_and_windows_targets_rejected(self):\n        for request in ("Fix /etc/private.py", "Fix C:\\\\secrets\\\\private.py"):\n            self.assertFalse(parse_task_spec(request).write_permission)\n\n    def test_invalid_request_rejected(self):
+    def test_absolute_and_windows_targets_rejected(self):
+        for request in ("Fix /etc/private.py", "Fix C:\\secrets\\private.py"):
+            self.assertFalse(parse_task_spec(request).write_permission)
+
+    def test_invalid_request_rejected(self):
         with self.assertRaises(ValueError):
             parse_task_spec(" ")
         with self.assertRaises(TypeError):
@@ -120,13 +124,13 @@ class BenchmarkTests(unittest.TestCase):
 
     def test_cancelled_and_unproven_native_runs_not_scored(self):
         bundle = {
-            "suite_id": "suite-v1", "track": "dw_native", "status": "completed",
+            "suite_id": "suite-v1", "suite_sha256": self.suite.suite_sha256, "track": "dw_native", "status": "completed",
             "commit_sha": "a" * 40, "config": {}, "environment": {},
             "model_calls": False, "network_access": False,
             "results": [{"task_id": key, "passed": True, "evidence": "artifact://" + key} for key in ("i", "a", "d")],
         }
         self.assertEqual(score_run_bundle(self.suite, bundle)["passed"], 3)
-        for change in ({"status": "cancelled"}, {"network_access": True}, {"model_calls": True}, {"commit_sha": "bad"}):
+        for change in ({"status": "cancelled"}, {"network_access": True}, {"model_calls": True}, {"commit_sha": "bad"}, {"suite_sha256": "0" * 64}):
             invalid = dict(bundle)
             invalid.update(change)
             with self.assertRaises(ValueError):
