@@ -47,6 +47,7 @@ def make_fixture():
         "id": RUN_ID, "name": "DW Native Engineering Validation",
         "repository": {"full_name": REPO}, "status": "completed",
         "conclusion": "success", "event": "pull_request",
+        "pull_requests": [{"number": PR}],
         "path": ".github/workflows/dw-native-engineering.yml",
         "head_sha": HEAD, "run_attempt": 1,
         "html_url": manifest["run_url"],
@@ -65,7 +66,7 @@ def make_fixture():
     }]}
     artifacts = {"artifacts": [{
         "id": 789, "name": "dw-native-ci-evidence", "expired": False,
-        "digest": digest, "archive_download_url": "https://api.github.test/artifact",
+        "digest": digest, "archive_download_url": f"https://api.github.com/repos/{REPO}/actions/artifacts/789/zip",
         "workflow_run": {"id": RUN_ID, "head_sha": HEAD},
     }]}
     payloads = {
@@ -79,7 +80,7 @@ def make_fixture():
         return payloads[url]
 
     def get_bytes(url):
-        if url != "https://api.github.test/artifact":
+        if url != f"https://api.github.com/repos/{REPO}/actions/artifacts/789/zip":
             raise AssertionError(url)
         return archive_bytes
 
