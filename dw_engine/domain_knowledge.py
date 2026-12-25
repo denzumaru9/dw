@@ -163,18 +163,50 @@ _DOMAIN_KNOWLEDGE = {
             "mutation testing", "regression test", "debugging", "debug",
             "root cause", "edge case", "boundary case", "test coverage",
             "test strategy", "acceptance test", "differential testing",
-            "metamorphic testing", "invariant testing",
+            "metamorphic testing", "invariant testing", "bug", "bugs",
+            "test failure", "failing test", "reproduce failure",
         ),
         "content": """Testing and debugging reference:
-- Derive tests from contracts and invariants, not only examples. Cover nominal, boundary, empty, singleton, duplicate, malformed, extreme-size, and failure cases.
+- Derive tests from contracts and invariants, not only examples. Cover nominal, boundary, empty, singleton, duplicate, malformed, extreme-size, concurrency, and failure cases.
 - Use unit tests for local behavior, integration tests for component contracts, and end-to-end tests for user-visible workflows. Keep protected acceptance tests independent from generated implementation code.
 - Property-based tests generate broad input families; fuzzing targets parser/state robustness; differential tests compare independent implementations; metamorphic tests verify relations when exact outputs are hard to obtain.
 - Use mutation testing or deliberate fault injection to check whether tests detect meaningful defects. High line coverage does not establish strong assertions.
 - For algorithms, compare against a simple trusted oracle on small random inputs, then use stress/adversarial inputs for scale. Validate invariants such as sortedness, conservation, path validity, and input immutability.
 - Debug from the earliest incorrect state: reproduce, minimize the failing input, inspect state transitions, form a falsifiable hypothesis, change one cause, and add a regression test.
+- Preserve the original failure evidence and classify it accurately: syntax/format, patch precondition, no-op candidate, assertion, runtime exception, timeout, environment, or authorization. Do not label every rejected patch a context mismatch.
 - Keep model-generated code untrusted until syntax, static checks, tests, and any required runtime/security checks pass. A timeout, skipped test, missing compiler, or unavailable model is not a pass.""",
     },
-}
+    "debugging_methodology": {
+        "triggers": (
+            "debug", "debugging", "debugger", "bug", "bugs", "defect",
+            "diagnose", "diagnosis", "diagnostic", "root cause", "root-cause",
+            "traceback", "stack trace", "exception", "runtime error", "syntax error",
+            "error log", "logs", "log analysis", "failing test", "test failure",
+            "reproduce", "reproduction", "minimal reproduction", "regression",
+            "bisect", "fault isolation", "state transition", "race condition",
+            "hang", "deadlock", "crash", "segfault", "memory leak",
+            "candidate", "no-op", "noop", "patch rejection", "patch rejected",
+            "validator rejection", "generation failure", "patch context mismatch",
+            "tidak ada perubahan", "tidak berubah", "penolakan patch",
+            "perbaiki bug", "kesalahan", "galat", "lacak error", "telusuri error",
+            "akar masalah", "penyebab utama", "jejak stack", "log error",
+            "uji gagal", "reproduksi bug", "perbaikan bug", "kerusakan",
+        ),
+        "content": """DW debugging methodology — evidence-first root-cause playbook:
+1. Establish the symptom precisely. Record expected vs actual behavior, exact command/request, exit code, timestamp, environment, relevant version/commit, and the first meaningful error. Redact credentials and personal data before retaining logs.
+2. Reproduce before editing. Use the smallest safe deterministic reproduction; preserve the failing input and environment. If it is intermittent, repeat with correlation IDs and record frequency rather than claiming a deterministic cause.
+3. Find the earliest incorrect state. Trace the call path from entry point through inputs, transformations, state changes, I/O boundaries, and output. Compare the last known-good state with the first bad state; inspect the responsible invariant, not only the final stack frame.
+4. Classify evidence without conflating categories: parse/format failure; invalid patch precondition; no-op or out-of-scope candidate; failed assertion/contract; runtime exception; timeout/performance; dependency/environment; concurrency/distributed-state; or authorization/security block. A no-op candidate is not a patch-context mismatch. An unavailable tool is not a code defect.
+5. Form one falsifiable hypothesis at a time. State the evidence that supports it, what observation would disprove it, and the smallest experiment that distinguishes it from alternatives. Avoid changing several variables at once.
+6. Localize efficiently. Read the complete relevant traceback and nearby source; inspect callers and data contracts; add temporary diagnostics only when safe; use binary search/git bisect for regressions; inspect diffs and dependency versions. Do not dump secrets, entire environments, or private user data into logs.
+7. Minimize the failure. Reduce inputs, steps, concurrency, and involved modules while preserving the symptom. For algorithm bugs, compare against a simple trusted oracle on small inputs and check invariants after each transition. For distributed bugs, inspect ordering, retries, idempotency keys, leases, clocks, and partial failures.
+8. Repair the cause with the smallest compatible change. Preserve public contracts and unrelated behavior. Do not suppress exceptions, weaken assertions, loosen security, increase timeouts blindly, or rewrite broad modules to hide symptoms.
+9. Prove the repair. Add a regression test that fails before and passes after; run the narrow test first, then relevant integration/acceptance checks. Include boundary, invalid, duplicate, concurrency, and recovery cases appropriate to the defect. Re-run the original reproduction.
+10. Report evidence honestly: root cause (confirmed or still a hypothesis), changed files/behavior, tests actually run and results, tests not run, residual risks, and rollback/recovery considerations.
+- Retry rule: each repair attempt must differ materially and explain which evidence invalidated the previous attempt. Never repeat an identical patch or claim progress from a new prompt alone.
+- Tool discipline: prefer existing repository-declared tools and read-only inspection first. Do not install dependencies, contact production systems, mutate databases, rotate secrets, deploy, or incur costs without explicit authorization.
+- Knowledge quality: promote a repair pattern into reusable knowledge only after a regression test or independent reproduction verifies it. Store provenance, version, scope, and expiry; never learn from unverified model guesses.""",
+    },}
 
 
 
@@ -198,6 +230,12 @@ _CONCEPT_GROUPS = {
                      "system design", "arsitektur perangkat lunak"),
     "testing": ("testing", "test", "tests", "pengujian", "uji", "tes",
                 "fuzzing", "property-based"),
+    "debugging": ("debugging", "debug", "debugger", "bug", "bugs", "diagnose",
+                  "diagnosis", "root cause", "traceback", "stack trace", "error log",
+                  "log analysis", "fault isolation", "reproduce", "reproduction",
+                  "perbaiki bug", "kesalahan", "galat", "lacak error", "telusuri error",
+                  "akar masalah", "penyebab utama", "jejak stack", "log error",
+                  "uji gagal", "reproduksi bug"),
     "knowledge_retrieval": ("knowledge retrieval", "retrieval", "knowledge base",
                              "basis pengetahuan", "pencarian pengetahuan", "memory", "memori"),
     "security": ("security", "keamanan", "authentication", "autentikasi",
@@ -210,6 +248,7 @@ _CONCEPT_RELATIONS = {
     "database": ("architecture", "testing"),
     "orchestration": ("architecture", "testing"),
     "knowledge_retrieval": ("database", "architecture"),
+    "debugging": ("testing", "architecture"),
     "security": ("architecture", "testing"),
 }
 

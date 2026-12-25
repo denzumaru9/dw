@@ -36,6 +36,15 @@ class ReasoningDiagnosisTests(unittest.TestCase):
         self.assertNotIn("supersecretvalue", result)
         self.assertIn("AssertionError", result)
 
+    def test_repair_protocol_requires_evidence_first_debugging(self):
+        prompt = engineering_reasoning_protocol(
+            "Fix the failing parser",
+            "Traceback: ValueError while parsing malformed input",
+        )
+        self.assertIn("EVIDENCE-FIRST DEBUGGING WORKFLOW", prompt)
+        self.assertIn("earliest incorrect state", prompt)
+        self.assertIn("no-op candidate is not patch-context mismatch", prompt)
+
     def test_protocol_rejects_generic_question_after_mechanical_failure(self):
         prompt = engineering_reasoning_protocol(
             "Implement status behavior",
