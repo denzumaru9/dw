@@ -147,16 +147,16 @@ def analyze_problem_text(
     parsed: list[str] = []
     unparsed: list[str] = []
     dependency_verbs = (
-        r"depends\\s+on|requires|must\\s+follow|bergantung\\s+pada|"
-        r"membutuhkan|harus\\s+setelah"
+        r"depends\s+on|requires|must\s+follow|bergantung\s+pada|"
+        r"membutuhkan|harus\s+setelah"
     )
     before_verbs = (
-        r"must\\s+(?:happen\\s+|be\\s+done\\s+)?before|precedes|"
-        r"harus\\s+(?:dilakukan\\s+)?sebelum"
+        r"must\s+(?:happen\s+|be\s+done\s+)?before|precedes|"
+        r"harus\s+(?:dilakukan\s+)?sebelum"
     )
     conflict_verbs = (
-        r"conflicts\\s+with|is\\s+incompatible\\s+with|cannot\\s+coexist\\s+with|"
-        r"bertentangan\\s+dengan|tidak\\s+(?:bisa|dapat)\\s+bersamaan\\s+dengan"
+        r"conflicts\s+with|is\s+incompatible\s+with|cannot\s+coexist\s+with|"
+        r"bertentangan\s+dengan|tidak\s+(?:bisa|dapat)\s+bersamaan\s+dengan"
     )
 
     for statement in statements:
@@ -165,12 +165,12 @@ def analyze_problem_text(
             for right in by_id:
                 if left == right:
                     continue
-                lpat = rf"(?<![\\w-]){re.escape(left)}(?![\\w-])"
-                rpat = rf"(?<![\\w-]){re.escape(right)}(?![\\w-])"
+                lpat = rf"(?<![\w-]){re.escape(left)}(?![\w-])"
+                rpat = rf"(?<![\w-]){re.escape(right)}(?![\w-])"
                 patterns = (
-                    (rf"{lpat}\\s+(?:{dependency_verbs})\\s+{rpat}", ("depends", left, right)),
-                    (rf"{lpat}\\s+(?:{before_verbs})\\s+{rpat}", ("depends", right, left)),
-                    (rf"{lpat}\\s+(?:{conflict_verbs})\\s+{rpat}", ("conflicts", left, right)),
+                    (rf"{lpat}\s+(?:{dependency_verbs})\s+{rpat}", ("depends", left, right)),
+                    (rf"{lpat}\s+(?:{before_verbs})\s+{rpat}", ("depends", right, left)),
+                    (rf"{lpat}\s+(?:{conflict_verbs})\s+{rpat}", ("conflicts", left, right)),
                 )
                 for pattern, relation in patterns:
                     if re.search(pattern, statement, re.IGNORECASE):
