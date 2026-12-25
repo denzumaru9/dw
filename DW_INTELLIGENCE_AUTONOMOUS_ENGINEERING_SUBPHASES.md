@@ -203,3 +203,10 @@ No phase is considered complete based only on documentation, prompt additions, o
 6. Synthesizes a bounded Python function from caller-supplied typed IR and returns a review-only source draft.
 
 This is a meaningful composition test, not yet production orchestration: the typed IR still has to be supplied by a deterministic planner; no file is written, no generated code is run by the pipeline, and no automatic patch or verification stage is invoked. The new focused tests cover successful composition, review-only requests, unsupported languages, target-scope expansion and native-mode override rejection.
+
+
+### Bounded natural-language-to-IR increment
+
+The preparation path now includes `infer_python_ir`, a deterministic bilingual rule set for a small set of explicitly phrased Python tasks (two-number addition/subtraction/multiplication, even-number checks, increment-by-one, and squaring). It feeds the existing typed-IR AST synthesizer without a generative model. Unknown or unsupported wording returns an unsupported result rather than guessed code. Tests exercise English and Indonesian examples with functional oracles.
+
+This is an initial grammar-backed capability only. It does not yet perform broad requirement decomposition, infer arbitrary algorithms, or replace a general-purpose reasoning model. The task planner remains explicitly supplied to the composed pipeline; production orchestration, patch application, and isolated verification remain separate unfinished integration steps.
