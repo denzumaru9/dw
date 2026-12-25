@@ -12,6 +12,8 @@ from .objectives import ObjectiveEngine
 from .orchestration import CapabilityOrchestrator, CapabilityResult
 from .registry import CapabilityRegistry
 from ..review import verify_review_coverage
+from ..native_pipeline import prepare_native_engineering_pipeline
+from llm_provider import local_runtime_status
 from .state import GlobalStateReconciler, create_checkpoint, restore_checkpoint
 
 
@@ -88,6 +90,8 @@ class UnifiedBrain:
             ("objective_management", "accept_objective"): self.accept_objective,
             ("control_cycle", "run_control_cycle"): self.run_cycle,
             ("review_coverage", "verify_review_coverage"): verify_review_coverage,
+            ("native_engineering", "prepare_engineering"): self._prepare_native_engineering,
+            ("provider_inference", "get_inference_status"): lambda: local_runtime_status(),
         }
         for (capability, operation), handler in bindings.items():
             try:
@@ -96,6 +100,11 @@ class UnifiedBrain:
                 continue
             if operation in descriptor.operations:
                 self.orchestrator.bind(capability, operation, handler)
+
+    @staticmethod
+    def _prepare_native_engineering(request: str, original_content: str, *, expected_source_commit_sha: str, expected_base_sha256: str, **options):
+        """Prepare a read-only native engineering proposal through the Brain."""
+        return prepare_native_engineering_pipeline(request, original_content, expected_source_commit_sha=expected_source_commit_sha, expected_base_sha256=expected_base_sha256, **options)
 
     def _append_evidence(self, evidence: EvidenceRecord) -> str:
         if not isinstance(evidence, EvidenceRecord):
@@ -131,6 +140,8 @@ class UnifiedBrain:
             )),
             CapabilityDescriptor("control_cycle", "governance", ("run_control_cycle",)),
             CapabilityDescriptor("review_coverage", "assurance", ("verify_review_coverage",)),
+            CapabilityDescriptor("native_engineering", "engineering", ("prepare_engineering",)),
+            CapabilityDescriptor("provider_inference", "inference", ("get_inference_status",)),
         )
         for capability in capabilities:
             registry.register(capability)

@@ -1,0 +1,50 @@
+# DW System Integration Map
+
+## Purpose
+DW is one system with specialist modules, not a collection of independent scripts. Unified Brain is the control plane; Runtime is the composition root; specialist packages retain domain logic and expose narrow contracts.
+
+## System flow
+Owner authority -> Unified Brain -> Runtime observation and reconciliation -> objective/task planning -> capability orchestration -> specialist adapter -> evidence/validation -> task ledger and journal -> checkpoint/recovery.
+
+Engineering flow:
+instruction contract -> knowledge retrieval -> plan validation -> bounded synthesis -> hash-bound patch proposal -> impact/review -> regression evidence intake -> acceptance gate.
+
+Native engineering is callable through the Brain registry, but remains proposal-only: it does not write repository files, execute generated code, run tests, or invoke a model.
+
+## Component ownership
+| Domain | Owner | Components | Activation |
+|---|---|---|---|
+| Governance/control | Unified Brain | controller, registry, policy, objectives, state | Runtime |
+| Composition | Runtime | runtime, workflow, CLI | Runtime |
+| Repository understanding | Repository intelligence | inventory, graph, search, context | Runtime |
+| Intent/planning | Planning | intent, clarification, goals, planning, contracts | Runtime |
+| Native engineering | Engineering | native engine/pipeline/patch/review/validation/learning | Runtime, proposal-only |
+| Model coding | Provider adapters | provider config, runner, extraction | Explicit provider configuration |
+| Execution | Executor | confined patches, worker, external worktree | Explicit task authorization |
+| Validation | Assurance | validation, quality, review, algorithm/language checks | Runtime |
+| Memory/knowledge | Continuity | journal, knowledge, ledger, sync/outbox | Local Runtime; sync operator-invoked |
+| Recovery/evolution | Continuity | recovery, autonomy, evolution | Runtime and evidence gates |
+| GitHub | Integration | PR plan, GitHub CLI, memory adapters | Explicit GitHub action |
+| Terminal/Android | Transport | mailbox, runner, Android client/outbox | Manual workflow/device acceptance |
+| Hosted memory | Infrastructure | Workers gateway, D1 schema, memory service | External service |
+| Operations/identity | Operations | health, identity, release evidence | Local Runtime |
+
+## Integration rules
+1. Runtime is the single composition root for local deterministic services.
+2. Unified Brain selects registered capabilities and enforces authority policy before invoking handlers.
+3. Capability metadata alone never grants execution rights.
+4. Native engineering and provider status are exposed as distinct Brain capabilities; checking provider status never triggers inference.
+5. Task lifecycle, memory, knowledge, recovery and checkpoints retain their data contracts while Runtime/Brain coordinates them.
+6. GitHub writes, patch application, provider calls, memory sync, terminal execution, device work and production services remain explicit activation boundaries.
+7. File presence or handler registration is not proof of end-to-end behavior.
+8. Owner authority, zero-cost budget, secret boundaries, repository target restrictions and merge/deploy gates remain mandatory.
+
+## Runtime audit
+Runtime.integration_report() compares catalog coverage with actual Unified Brain handler health. It distinguishes brain_bound, separate_activation_boundary, and missing/unbound components. It is local and read-only; it does not contact Cloudflare, GitHub, model providers or Android devices.
+
+## Honest limits
+- Native synthesis is constrained, not arbitrary natural-language coding.
+- Provider status is configuration metadata; process reachability and model quality require separately authorized tests.
+- External execution and patch application remain separate from proposal generation.
+- GitHub, memory sync, terminal and hosted services are mapped but not automatically invoked.
+- Android and hosted-service end-to-end acceptance remain separate campaigns.

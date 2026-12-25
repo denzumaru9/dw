@@ -1,0 +1,51 @@
+"""Repository-wide composition and integration-contract acceptance tests."""
+import tempfile
+import unittest
+from pathlib import Path
+from dw_engine.integration import COMPONENTS, audit_repository_integration
+from dw_engine.runtime import Runtime, RuntimeConfig
+
+class SystemIntegrationTests(unittest.TestCase):
+    def test_catalog_covers_distinct_domains_and_cross_platform_components(self):
+        self.assertEqual(len({x.name for x in COMPONENTS}),len(COMPONENTS))
+        paths=[p for x in COMPONENTS for p in x.modules]
+        self.assertGreaterEqual(len(paths),50)
+        self.assertIn("dw_engine/brain/controller.py",paths)
+        self.assertIn("services/dw-memory-gateway/src/worker.ts",paths)
+        self.assertIn("android/app/src/main/AndroidManifest.xml",paths)
+
+    def test_complete_fixture_reports_brain_bindings_and_gated_lanes(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            for spec in COMPONENTS:
+                for relative in spec.modules:
+                    path=root/relative; path.parent.mkdir(parents=True,exist_ok=True); path.write_text("# fixture\n")
+            health=[{"name":x.brain_capability,"healthy":True} for x in COMPONENTS if x.brain_capability]
+            report=audit_repository_integration(root,capability_health=health)
+            self.assertEqual(report["status"],"integrated_with_gated_boundaries")
+            self.assertEqual(report["missing_catalog_files"],[])
+            self.assertIn("explicit_patch_execution",report["gated_activation_lanes"])
+
+    def test_missing_runtime_component_is_an_integration_gap(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            for spec in COMPONENTS:
+                for relative in spec.modules:
+                    if relative=="dw_engine/runtime.py": continue
+                    path=root/relative; path.parent.mkdir(parents=True,exist_ok=True); path.write_text("# fixture\n")
+            report=audit_repository_integration(root)
+            self.assertEqual(report["status"],"integration_gaps")
+            self.assertIn("dw_engine/runtime.py",report["missing_runtime_files"])
+
+    def test_runtime_brain_exposes_native_pipeline_and_provider_status(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/"repo"; root.mkdir(); (root/"README.md").write_text("# fixture\n")
+            runtime=Runtime(RuntimeConfig(root,Path(d)/"memory.sqlite3"))
+            report=runtime.integration_report()
+            self.assertEqual(report["status"],"integrated_with_gated_boundaries")
+            self.assertEqual(report["brain_binding_gaps"],[])
+            by_name={x["name"]:x for x in report["components"]}
+            self.assertEqual(by_name["native_engineering"]["binding_status"],"brain_bound")
+            self.assertEqual(by_name["model_coding"]["binding_status"],"brain_bound")
+
+if __name__=="__main__": unittest.main()

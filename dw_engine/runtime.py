@@ -124,6 +124,12 @@ class Runtime:
                 self.config.memory_path.with_name("task-ledger.sqlite3"),
             ),
         )
+    def integration_report(self):
+        """Audit repository component coverage and actual Unified Brain bindings."""
+        from .integration import audit_repository_integration
+        brain = self.brain
+        return audit_repository_integration(self.config.repository, capability_health=brain.orchestrator.health_report())
+
     def validate_media(self,item:MediaInput)->MediaIntakeResult:
         return validate_media_input(item)
     def process_media(self,item:MediaInput,content:bytes)->MediaProcessingResult:
