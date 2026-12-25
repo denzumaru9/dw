@@ -213,10 +213,16 @@ class StructuredPatchTests(unittest.TestCase):
                 (json.dumps(rejected), "local", "coder-a"),
                 (json.dumps(accepted), "local", "coder-a"),
             ]))
+            knowledge = stack.enter_context(patch.object(
+                gemini_runner, "retrieve_technical_knowledge", return_value="DEBUGGING_CONTEXT_MARKER"
+            ))
             stack.enter_context(patch.dict(os.environ, {"USER_TASK": "Implement status behavior"}, clear=True))
             gemini_runner.main()
         self.assertEqual(generate.call_count, 2)
+        self.assertEqual(knowledge.call_count, 2)
+        self.assertIn("candidate", knowledge.call_args_list[1].args[0].lower())
         retry_prompt = generate.call_args_list[1].args[0]
+        self.assertIn("DEBUGGING_CONTEXT_MARKER", retry_prompt)
         self.assertIn("PREVIOUS VALIDATOR REJECTION", retry_prompt)
         self.assertIn("GENERATION ROUND 2/5", retry_prompt)
         self.assertIn("UNIFIED DIFF", retry_prompt)
