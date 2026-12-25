@@ -16,6 +16,9 @@ from ..review import verify_review_coverage
 from ..github import build_pull_request_plan
 from ..native_engine import BenchmarkSuite
 from ..native_learning import create_learning_candidates, evaluate_capability_runs
+from ..conversation import ConversationEngine
+from ..domain_knowledge import retrieve_domain_knowledge
+import hashlib
 from llm_provider import local_runtime_status
 from .state import GlobalStateReconciler, create_checkpoint, restore_checkpoint
 
@@ -105,6 +108,7 @@ class UnifiedBrain:
                 )
             ],
             ("provider_inference", "get_inference_status"): lambda: local_runtime_status(),
+            ("conversation", "reply_to_message"): self._reply_to_conversation,
         }
         for (capability, operation), handler in bindings.items():
             try:
@@ -113,6 +117,46 @@ class UnifiedBrain:
                 continue
             if operation in descriptor.operations:
                 self.orchestrator.bind(capability, operation, handler)
+
+    def _reply_to_conversation(self, mailbox, message: str, conversation=None) -> str:
+        """Answer one owner message through Brain, durable mailbox history and bounded knowledge."""
+        if not isinstance(message, str) or not message.strip() or len(message) > 4000:
+            raise ValueError("Conversation message must contain 1..4000 characters.")
+        engine = conversation or ConversationEngine()
+        knowledge = []
+        try:
+            built_in = retrieve_domain_knowledge(message, max_chars=1800)
+            if built_in:
+                knowledge.append({
+                    "category": "referensi teknis bawaan DW",
+                    "provenance": "DW curated domain knowledge v1",
+                    "content": built_in,
+                })
+        except (TypeError, ValueError):
+            pass
+        try:
+            knowledge.extend(self.runtime.recall_relevant(message, limit=2))
+        except (ValueError, PermissionError, OSError, RuntimeError):
+            pass
+        try:
+            answer = engine.reply(mailbox, message, knowledge=knowledge)
+            if not isinstance(answer, str) or not answer.strip():
+                raise ValueError("Conversation engine returned an empty response.")
+            self.runtime.memory.append("conversation_turn_completed", {
+                "input_sha256": hashlib.sha256(message.encode("utf-8")).hexdigest(),
+                "output_sha256": hashlib.sha256(answer.encode("utf-8")).hexdigest(),
+                "input_chars": len(message),
+                "output_chars": len(answer),
+                "knowledge_items": len(knowledge),
+                "history_window": "terminal_mailbox",
+            })
+            return answer
+        except Exception as exc:
+            self.runtime.memory.append("conversation_turn_failed", {
+                "input_sha256": hashlib.sha256(message.encode("utf-8")).hexdigest(),
+                "error_type": type(exc).__name__,
+            })
+            raise
 
     def _prepare_native_engineering(self, request: str, original_content: str, *, expected_source_commit_sha: str, expected_base_sha256: str, task_id: str | None = None, **options):
         """Prepare a proposal through Runtime and preserve its ledger/journal continuity."""
@@ -163,6 +207,7 @@ class UnifiedBrain:
                 "prepare_engineering", "evaluate_capability_runs", "propose_learning_candidates",
             )),
             CapabilityDescriptor("provider_inference", "inference", ("get_inference_status",)),
+            CapabilityDescriptor("conversation", "communication", ("reply_to_message",)),
         )
         for capability in capabilities:
             registry.register(capability)

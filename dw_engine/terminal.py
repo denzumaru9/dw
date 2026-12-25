@@ -374,29 +374,18 @@ class TerminalResponder:
             except (ValueError, PermissionError, OSError, RuntimeError) as exc:
                 return f"Penghapusan memori gagal: {str(exc)[:240]}"
             return "Memori dihapus dari penyimpanan aktif." if deleted else "ID memori tidak ditemukan."
-        # Retrieve curated built-in references and owner-consented local notes.
-        # Failures do not block conversation or trigger a remote fallback.
-        # Curated DW references and owner-consented notes are both available
-        # to ordinary conversation. Curated references are read-only and bounded.
-        knowledge = []
-        try:
-            built_in = retrieve_domain_knowledge(text, max_chars=1800)
-            if built_in:
-                knowledge.append({
-                    "category": "referensi teknis bawaan DW",
-                    "provenance": "DW curated domain knowledge v1",
-                    "content": built_in,
-                })
-        except (TypeError, ValueError):
-            pass
-        try:
-            knowledge.extend(self.runtime.recall_relevant(text, limit=2))
-        except (ValueError, PermissionError, OSError, RuntimeError, sqlite3.Error):
-            pass
-        try:
-            return self.conversation.reply(self.mailbox, text, knowledge=knowledge)
-        except ConversationUnavailable as exc:
-            return str(exc)
+        # Route free-form conversation through the Brain capability boundary.
+        # The mailbox owns durable turn history; the engineering journal stores hashes only.
+        result = self.runtime.brain.invoke(
+            "conversation",
+            "reply_to_message",
+            mailbox=self.mailbox,
+            message=text,
+            conversation=self.conversation,
+        )
+        if not result.success or not isinstance(result.output, str):
+            return "DW belum dapat menyusun balasan percakapan melalui runtime yang tersedia."
+        return result.output
 
     def process_pending(self) -> int:
         processed = 0
