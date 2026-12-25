@@ -104,17 +104,17 @@ The following executable foundations have now been added on this PR branch:
 
 | Area | Delivered component | Evidence / boundary |
 |---|---|---|
-| IEC-0 benchmark contract | `benchmarks/dw_native_v1/suite.json`, `score_run_bundle`, `score_results`, `compare_paired`, `scripts/dw_native_score.py` | Seven public development tasks; exact suite coverage; category scores; paired wins/ties/losses; cancelled runs, missing results and unproven native-mode claims are rejected. This is not a hidden holdout and has no model outputs. |
+| IEC-0 benchmark contract | `benchmarks/dw_native_v1/suite.json`, `score_run_bundle`, `score_results`, `compare_paired`, `scripts/dw_native_score.py` | Seven public development tasks; exact suite coverage; SHA-256 binding to the frozen suite; category scores; paired wins/ties/losses; cancelled runs, missing evidence, changed suite hashes and unproven native-mode claims are rejected. Model-backed tracks must declare model ID and model-call status. This is not a hidden holdout and has no model outputs. |
 | IEC-1 instruction understanding | `parse_task_spec` in `dw_engine/native_engine.py` | Typed task spec, bilingual intent reuse, target extraction, negative constraints, no-write default for non-code intent, and rejection of traversal targets. |
-| IEC-3 planning | `EngineeringPlan`, `PlanStep` | Validates unique steps, dependency existence, cycles and observable acceptance criteria; returns deterministic topological order. |
-| IEC-4 synthesis | `synthesize_python_function` | Narrow Python AST/IR generator with allowlisted operators and builtins. It compiles the AST but does not execute generated code. This is a constrained primitive, not natural-language-to-code general intelligence. |
+| IEC-2 knowledge bridge | `retrieve_knowledge_context` | Read-only adapter over the existing knowledge retrieval path. It explicitly reports aggregate-only provenance because the underlying API does not expose per-record IDs. |\n| IEC-3 planning | `EngineeringPlan`, `PlanStep` | Validates unique steps, dependency existence, cycles and observable acceptance criteria; returns deterministic topological order. |
+| IEC-4 synthesis | `synthesize_python_function` | Narrow Python AST/IR generator with allowlisted operators and builtins. It compiles the AST but does not execute generated code. This is a constrained primitive, not natural-language-to-code general intelligence. |\n| IEC-5 debugging | `open_debugging_case`, `DebuggingCase`, `DebugHypothesis` | Wraps DW's failure classifier and requires concrete evidence plus a falsifiable experiment before a root cause can be marked confirmed. It does not run experiments automatically. |
 | Native isolation | `enforce_native_mode` | Fail-closed helper rejects model calls, network requests and unsafe override flags. Callers must enforce it at every provider/network boundary; it is not yet a repository-wide network sandbox. |
 | IEC-7 CI gate | `.github/workflows/dw-native-engineering.yml` | Adds model-free focused tests, suite validation, CLI help check and full repository regression. No Qwen inference step is included. |
 
 ### Honest remaining gaps
 
 - The new typed task parser and AST generator are foundations; the production DW orchestration path does not yet translate arbitrary natural-language requests into the IR or invoke the synthesizer end-to-end.
-- Existing knowledge retrieval and debugging classification remain separate modules; per-record source provenance and an end-to-end evidence/hypothesis experiment loop are not yet integrated.
+- The knowledge bridge is connected to the existing retriever, but per-record source IDs, versions and confidence are still unavailable. Debugging cases now support evidence-backed hypotheses, but experiment execution and result capture are not yet automated.
 - No secure execution sandbox for untrusted generated code is claimed. The synthesizer emits code and compiles its AST only; runtime execution must remain in a separately hardened environment.
 - No Qwen benchmark or DW-vs-Qwen score has been run. The public suite is a development fixture, not the hidden comparison set.
 - The new PR-specific CI workflow must complete successfully before these increments can be treated as repository-verified.
@@ -122,7 +122,7 @@ The following executable foundations have now been added on this PR branch:
 
 ## Implementation order and exit deliverables
 
-The sequence below is the recommended critical path. Each item is a separately reviewable implementation increment; do not start all layers at once.
+The sequence below is the dependency-aware critical path. Independent work may proceed in parallel, but each layer must pass its own evidence gate before dependent layers rely on it.
 
 1. **Foundation inventory and contracts (IEC-0):** freeze task schema, result schema, permission schema, artifact layout, environment limits and deterministic-mode guard. Deliver a reproducible harness that can run without model inference.
 2. **Task understanding (IEC-1):** typed task brief + bilingual/negative-constraint/ambiguity tests. Exit only when false write-routing is zero in the safety fixture set.
