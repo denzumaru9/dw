@@ -168,3 +168,8 @@ Validation on code commit e40b22bb0a65a92663d1e7966bc92e7f3aaecc27:
 - DW Native Engineering Validation was cancelled by workflow concurrency before its focused native-engineering stage completed; its separate benchmark/evidence campaign is therefore not claimed as passed here.
 
 The checkpoint remains OPEN. This sweep closes the previously missing in-process Brain links for the named specialist engines; it does not prove unattended autonomy, general-purpose reasoning, semantic image/audio/video processing, or live terminal/hosted-service operation.
+
+
+### Branch-only capability disposition
+
+The branch sweep also found an experimental controlled self-development engine on feat/controlled-self-development-mode, with policy tests and PR #102 (closed unmerged); PR #103 merged its CI adjustment into the older phase-0 continuation branch, not main. It requires a hard-coded dedicated branch, explicit --self-development invocation, a clean canonical checkout, a detached disposable worktree, and a narrow allowlist. It exports a patch only and does not apply, commit, push, merge, or deploy. This capability is therefore recorded as branch-only and not represented as a mainline Brain capability. Porting it requires a separate review of its branch binding and owner-approval contract; the divergent branch is not merged wholesale.
