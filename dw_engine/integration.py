@@ -10,6 +10,8 @@ from pathlib import Path
 import subprocess
 from typing import Iterable
 
+from .repository_audit import audit_complete_repository
+
 
 @dataclass(frozen=True)
 class ComponentSpec:
@@ -91,6 +93,7 @@ def _owner_for_path(path: str, module_owners: dict[str, str]) -> str | None:
 def audit_repository_integration(repository: Path, *, capability_health: Iterable[dict] = ()) -> dict:
     """Report file ownership, real Brain handler bindings, and gated integrations."""
     root = Path(repository).resolve(strict=True)
+    repository_audit = audit_complete_repository(root)
     health = {item.get("name"): item for item in capability_health}
     module_owners = {
         path: spec.name for spec in COMPONENTS for path in spec.modules
@@ -135,7 +138,11 @@ def audit_repository_integration(repository: Path, *, capability_health: Iterabl
     classified = len(source_paths) - len(unclassified)
     gaps = [item["name"] for item in components
             if item["brain_capability"] and item["binding_status"] != "brain_bound"]
-    status = "integration_gaps" if missing_runtime or gaps or unclassified else "integrated_with_gated_boundaries"
+    status = (
+        "integration_gaps"
+        if missing_runtime or gaps or unclassified or repository_audit["status"] != "inventory_complete"
+        else "integrated_with_gated_boundaries"
+    )
     return {
         "schema_version": 2,
         "repository": root.name,
@@ -146,6 +153,7 @@ def audit_repository_integration(repository: Path, *, capability_health: Iterabl
         "brain_binding_gaps": gaps,
         "missing_runtime_files": sorted(set(missing_runtime)),
         "missing_catalog_files": sorted(set(missing_all)),
+        "repository_audit": repository_audit,
         "source_inventory": {
             "source": inventory_source,
             "source_file_count": len(source_paths),
