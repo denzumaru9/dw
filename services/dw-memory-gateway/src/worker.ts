@@ -32,6 +32,7 @@ interface WaitUntilContext {
 }
 export interface Env {
   DB: D1Database;
+  AI?: { run(model: string, input: Record<string, unknown>): Promise<unknown> };
   TERMINAL_HUB?: TerminalHubBinding;
   DW_MEMORY_ENCRYPTION_KEYS?: string;
   DW_MEMORY_ENCRYPTION_ACTIVE_KEY_ID?: string;
@@ -269,7 +270,7 @@ async function authenticate(request: Request, body: Uint8Array, env: Env, reques
   if (reservation[0]?.results?.length !== 1) throw new ApiError(409, "gateway_nonce_replayed");
   return { installationId, ownerId: installation.owner_id, keyId };
 }
-function route(url: URL, method: string): "upload" | "download" | "state" | "snapshot_save" | "snapshot_load" | "health" | "ready" | "terminal_send" | "terminal_history" | "terminal_claim" | "terminal_reply" | "terminal_stream" | null {
+function route(url: URL, method: string): "upload" | "download" | "state" | "snapshot_save" | "snapshot_load" | "health" | "ready" | "terminal_send" | "terminal_history" | "terminal_claim" | "terminal_reply" | "terminal_stream" | "terminal_inference" | null {
   if (url.pathname === "/v1/health") {
     if (method !== "GET") throw new ApiError(405, "method_not_allowed");
     if (url.search) throw new ApiError(400, "unexpected_query");
@@ -299,6 +300,11 @@ function route(url: URL, method: string): "upload" | "download" | "state" | "sna
     if (method !== "GET") throw new ApiError(405, "method_not_allowed");
     if (url.search) throw new ApiError(400, "unexpected_query");
     return "state";
+  }
+  if (url.pathname === "/v1/terminal/inference") {
+    if (method !== "POST") throw new ApiError(405, "method_not_allowed");
+    if (url.search) throw new ApiError(400, "unexpected_query");
+    return "terminal_inference";
   }
   if (url.pathname === "/v1/terminal/messages") {
     if (method !== "POST") throw new ApiError(405, "method_not_allowed");
@@ -716,6 +722,63 @@ async function syncState(identity: Identity, env: Env, requestId: string): Promi
 }
 
 // Terminal messages are encrypted with owner/install/direction/message-bound AES-GCM AAD. The mailbox is independent of memory-event sync.
+const WORKERS_AI_MODEL = "@cf/zai-org/glm-4.7-flash";
+
+export function extractWorkersAiText(value: unknown, depth = 0): string {
+  if (depth > 4 || value === null || value === undefined) return "";
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) return value.map((part) => extractWorkersAiText(part, depth + 1)).filter(Boolean).join("\n");
+  if (typeof value !== "object") return "";
+  const record = value as Record<string, unknown>;
+  for (const key of ["text", "content", "output_text", "response"]) {
+    if (key in record) {
+      const text = extractWorkersAiText(record[key], depth + 1);
+      if (text.trim()) return text;
+    }
+  }
+  return "";
+}
+
+export async function runTerminalInference(prompt: unknown, env: Env, maxTokens = 2048, temperature = 0.1): Promise<string> {
+  if (typeof prompt !== "string" || prompt.trim().length < 1 || prompt.length > 20_000) throw new ApiError(400, "invalid_inference_prompt");
+  if (!Number.isSafeInteger(maxTokens) || maxTokens < 1 || maxTokens > 2048 || !Number.isFinite(temperature) || temperature < 0 || temperature > 1) {
+    throw new ApiError(400, "invalid_inference_options");
+  }
+  if (!env.AI || typeof env.AI.run !== "function") throw new ApiError(503, "workers_ai_unavailable");
+  let result: unknown;
+  try {
+    result = await env.AI.run(WORKERS_AI_MODEL, {
+      messages: [{ role: "user", content: prompt }],
+      max_tokens: maxTokens,
+      temperature,
+    });
+  } catch { throw new ApiError(503, "workers_ai_inference_failed"); }
+  if (!result || typeof result !== "object" || Array.isArray(result)) throw new ApiError(503, "workers_ai_invalid_response");
+  const payload = result as Record<string, unknown>;
+  let answer = extractWorkersAiText(payload.response);
+  if (!answer && Array.isArray(payload.choices) && payload.choices.length && payload.choices[0] && typeof payload.choices[0] === "object") {
+    const message = (payload.choices[0] as Record<string, unknown>).message;
+    if (message && typeof message === "object") answer = extractWorkersAiText((message as Record<string, unknown>).content);
+  }
+  if (!answer.trim()) throw new ApiError(503, "workers_ai_empty_response");
+  return answer.trim().slice(0, 4000);
+}
+
+async function terminalInference(body: Uint8Array, env: Env, requestId: string): Promise<Response> {
+  if (body.byteLength < 2 || body.byteLength > 96_000) throw new ApiError(400, "invalid_inference_body");
+  let data: unknown;
+  try { data = JSON.parse(new TextDecoder().decode(body)); }
+  catch { throw new ApiError(400, "invalid_inference_body"); }
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new ApiError(400, "invalid_inference_body");
+  const input = data as Record<string, unknown>;
+  if (Object.keys(input).some((key) => !["prompt", "max_tokens", "temperature"].includes(key))) throw new ApiError(400, "invalid_inference_body");
+  const maxTokens = input.max_tokens === undefined ? 2048 : input.max_tokens;
+  const temperature = input.temperature === undefined ? 0.1 : input.temperature;
+  if (typeof maxTokens !== "number" || typeof temperature !== "number") throw new ApiError(400, "invalid_inference_options");
+  const text = await runTerminalInference(input.prompt, env, maxTokens, temperature);
+  return response({ text, model: WORKERS_AI_MODEL }, 200, requestId);
+}
+
 async function terminalStream(request: Request, identity: Identity, env: Env): Promise<Response> {
   if (!env.TERMINAL_HUB) throw new ApiError(503, "terminal_stream_unavailable");
   const id = env.TERMINAL_HUB.idFromName(identity.ownerId);
@@ -916,8 +979,8 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
   let body: Uint8Array;
   try { body = await readBody(request); }
   catch (e) { return error(e instanceof ApiError ? e.status : 400, e instanceof ApiError ? e.code : "invalid_request", requestId); }
-  if (routeName !== "upload" && routeName !== "snapshot_save" && routeName !== "terminal_send" && routeName !== "terminal_claim" && routeName !== "terminal_reply" && body.byteLength > 0) return error(400, "unexpected_request_body", requestId);
-  if ((routeName === "upload" || routeName === "snapshot_save" || routeName === "terminal_send" || routeName === "terminal_claim" || routeName === "terminal_reply") && request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+  if (routeName !== "upload" && routeName !== "snapshot_save" && routeName !== "terminal_send" && routeName !== "terminal_claim" && routeName !== "terminal_reply" && routeName !== "terminal_inference" && body.byteLength > 0) return error(400, "unexpected_request_body", requestId);
+  if ((routeName === "upload" || routeName === "snapshot_save" || routeName === "terminal_send" || routeName === "terminal_claim" || routeName === "terminal_reply" || routeName === "terminal_inference") && request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     return error(415, "invalid_content_type", requestId);
   }
   let identity: Identity;
@@ -932,6 +995,7 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
     if (routeName === "upload") return await upload(request, body, identity, env, requestId);
     if (routeName === "snapshot_save") return await saveTaskLedgerSnapshot(body, identity, env, requestId);
     if (routeName === "snapshot_load") return await loadTaskLedgerSnapshot(identity, env, requestId);
+    if (routeName === "terminal_inference") return await terminalInference(body, env, requestId);
     if (routeName === "terminal_send") return await terminalSend(body, identity, env, requestId, executionCtx);
     if (routeName === "terminal_history") return await terminalHistory(url, identity, env, requestId);
     if (routeName === "terminal_claim") return await terminalClaim(body, identity, env, requestId);

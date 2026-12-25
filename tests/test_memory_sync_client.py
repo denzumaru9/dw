@@ -125,6 +125,22 @@ class MemorySyncClientTests(unittest.TestCase):
         self.assertEqual(headers["X-DW-Body-SHA256"], body_digest)
         self.assertEqual(headers["X-DW-Gateway-Signature"], expected)
 
+    def test_terminal_inference_uses_signed_gateway_endpoint_once(self):
+        self.responses.append(self.response({"text": "fallback answer", "model": "@cf/model"}))
+        result = self.client.terminal_inference("prompt", max_tokens=700, temperature=0.1)
+        self.assertEqual(result, {"text": "fallback answer", "model": "@cf/model"})
+        self.assertEqual(1, len(self.calls))
+        method, url, headers, body, _timeout = self.calls[0]
+        self.assertEqual("POST", method)
+        self.assertTrue(url.endswith("/v1/terminal/inference"))
+        self.assertEqual("Bearer installation-secret-012345678901234567890123", headers["Authorization"])
+        self.assertEqual({"prompt": "prompt", "max_tokens": 700, "temperature": 0.1}, json.loads(body))
+
+    def test_terminal_inference_rejects_invalid_response(self):
+        self.responses.append(self.response({"text": "", "model": "@cf/model"}))
+        with self.assertRaises(SyncClientError):
+            self.client.terminal_inference("prompt")
+
     def test_sync_state_rejects_unknown_schema_version(self):
         self.responses.append(self.response({
             "schema_version": 99,

@@ -10,6 +10,8 @@ export default defineConfig({
       TerminalHub: exports.durableObject({ storage: "sqlite" }),
     },
     env: {
+      // Cloudflare Workers AI is the explicitly configured fallback inference provider.
+      AI: bindings.ai(),
       // Dedicated DW-only D1 database provisioned and schema-migrated after the zero-cost gate passed.
       DB: bindings.d1({
         id: "19ca4701-b985-45b0-81da-f2870e9a88c4",

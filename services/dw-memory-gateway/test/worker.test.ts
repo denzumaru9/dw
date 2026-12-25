@@ -2,22 +2,40 @@ import { env as workerEnv } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { sha256Hex } from "../src/auth";
 import { signGatewayRequest } from "../src/signing";
-import { handleMemoryRequest, type Env } from "../src/worker";
+import { handleMemoryRequest, runTerminalInference, type Env } from "../src/worker";
 
 const env = {} as Env;
 
 describe("D1 memory Worker route boundary", () => {
-  it("does not expose a hosted AI inference route", async () => {
+  it("exposes Workers AI only behind the authenticated gateway boundary", async () => {
+    const protectedEnv = { RATE_LIMITER: { limit: async () => ({ success: true }) } } as unknown as Env;
     const response = await handleMemoryRequest(
       new Request("https://dw.example/v1/terminal/inference", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ prompt: "hello" }),
       }),
-      env,
+      protectedEnv,
     );
-    expect(response.status).toBe(404);
-    expect(await response.json()).toEqual({ error: "not_found" });
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "gateway_auth_invalid" });
+  });
+
+  it("extracts structured Workers AI text blocks and separates them with real newlines", async () => {
+    const result = await runTerminalInference("hello", {
+      AI: { run: async () => ({
+        choices: [{ message: { content: [
+          { type: "text", text: "first" },
+          { type: "metadata", value: "ignored" },
+          { type: "text", text: "second" },
+        ] } }],
+      }) },
+    } as unknown as Env);
+    expect(result).toBe("first\nsecond");
+  });
+
+  it("fails explicitly when Workers AI is not configured", async () => {
+    await expect(runTerminalInference("hello", {} as Env)).rejects.toMatchObject({ code: "workers_ai_unavailable" });
   });
 
   it("serves minimal unauthenticated liveness without disclosing configuration", async () => {
