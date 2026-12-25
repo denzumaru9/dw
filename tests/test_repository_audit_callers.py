@@ -24,9 +24,13 @@ class RepositoryAuditCallerTests(unittest.TestCase):
             report = audit_complete_repository(root)
             self.assertIn(
                 {"from": "sample", "to": "sample.provider",
-                 "basis": "resolved imported alias appears in an AST call expression; runtime execution not proven"},
-                report["python_internal_import_call_edges"],
+                 "basis": "resolved imported alias has AST load references; runtime execution not proven"},
+                report["python_internal_import_reference_edges"],
             )
+            self.assertFalse(any(
+                item["path"] == "sample/__init__.py"
+                for item in report["python_unreferenced_internal_imports"]
+            ))
 
     def test_resolves_imported_symbol_references_and_calls(self):
         with tempfile.TemporaryDirectory() as directory:
