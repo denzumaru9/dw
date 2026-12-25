@@ -7,6 +7,7 @@ that a component's runtime contract or acceptance behavior has been validated.
 from __future__ import annotations
 
 import ast
+import hashlib
 from collections import Counter
 from pathlib import Path
 import re
@@ -123,14 +124,22 @@ def audit_complete_repository(root: Path) -> dict[str, Any]:
     parse_failures: list[dict[str, str]] = []
     total_symbols = 0
     code_count = 0
+    python_symbols_by_module: dict[str, set[str]] = {}
+    python_calls_by_module: dict[str, set[str]] = {}
     for path in paths:
         owner, role, activation = _owner(path)
         suffix = Path(path).suffix.lower()
+        full_path = root / path
+        exists = full_path.is_file()
         record: dict[str, Any] = {
             "path": path, "owner": owner, "role": role,
             "activation_boundary": activation, "suffix": suffix or "[none]",
-            "exists": (root / path).is_file(),
+            "exists": exists,
         }
+        if exists:
+            raw = full_path.read_bytes()
+            record["byte_size"] = len(raw)
+            record["sha256"] = hashlib.sha256(raw).hexdigest()
         if suffix in CODE_SUFFIXES and record["exists"]:
             code_count += 1
             try:
@@ -145,6 +154,15 @@ def audit_complete_repository(root: Path) -> dict[str, Any]:
                         node.name for node in ast.walk(tree)
                         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
                     ]
+                    calls = set()
+                    for node in ast.walk(tree):
+                        if isinstance(node, ast.Call):
+                            if isinstance(node.func, ast.Name):
+                                calls.add(node.func.id)
+                            elif isinstance(node.func, ast.Attribute):
+                                calls.add(node.func.attr)
+                    python_symbols_by_module[module_by_path[path]] = set(symbols)
+                    python_calls_by_module[module_by_path[path]] = calls
                     imports = _python_imports(path, source)
                     parse_status = "parsed"
                     for imported in imports:
@@ -166,6 +184,8 @@ def audit_complete_repository(root: Path) -> dict[str, Any]:
                 "symbol_count": len(symbols),
                 "symbols": sorted(set(symbols)),
                 "imports": imports,
+                **({"call_names": sorted(python_calls_by_module.get(module_by_path.get(path, ""), set()))}
+                   if suffix in {".py", ".pyi"} else {}),
             })
         files.append(record)
 
@@ -175,6 +195,17 @@ def audit_complete_repository(root: Path) -> dict[str, Any]:
     missing = [item["path"] for item in files if not item["exists"]]
     unowned = [item["path"] for item in files if item["owner"] == "unclassified"]
     edges = [{"from": a, "to": b} for a, b in sorted(python_import_edges)]
+    symbol_owners: dict[str, set[str]] = {}
+    for module, symbols in python_symbols_by_module.items():
+        for symbol in symbols:
+            symbol_owners.setdefault(symbol, set()).add(module)
+    call_edges = sorted({
+        (caller, target)
+        for caller, calls in python_calls_by_module.items()
+        for call in calls
+        for target in symbol_owners.get(call, set())
+        if target != caller
+    })
     status = "inventory_complete" if not missing and not unowned and not parse_failures else "inventory_gaps"
     return {
         "schema_version": 1,
@@ -196,6 +227,11 @@ def audit_complete_repository(root: Path) -> dict[str, Any]:
         "python_parse_failures": parse_failures,
         "python_internal_import_edge_count": len(edges),
         "python_internal_import_edges": edges,
+        "python_potential_call_edge_count": len(call_edges),
+        "python_potential_call_edges": [
+            {"from": caller, "to": target, "basis": "same-name AST call candidate; runtime trace not proven"}
+            for caller, target in call_edges
+        ],
         "files": files,
         "limitations": [
             "Complete tracked-file accounting is not proof that every file is behaviorally integrated.",
