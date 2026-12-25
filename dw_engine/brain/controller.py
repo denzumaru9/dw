@@ -18,6 +18,7 @@ from ..native_engine import BenchmarkSuite
 from ..native_learning import create_learning_candidates, evaluate_capability_runs
 from ..conversation import ConversationEngine
 from ..domain_knowledge import retrieve_domain_knowledge
+from ..problem_analysis import ProblemRequirement
 import hashlib
 from llm_provider import local_runtime_status
 from .state import GlobalStateReconciler, create_checkpoint, restore_checkpoint
@@ -79,6 +80,7 @@ class UnifiedBrain:
             ("task_lifecycle", "get_task"): lambda task_id: self.runtime.task_ledger.get(task_id),
             ("repository_intelligence", "search_code"): lambda query, path_prefix=None, limit=50: self.runtime.search_code(query, path_prefix=path_prefix, limit=limit),
             ("task_planning", "order_tasks"): lambda tasks, completed=None: tuple(self.runtime.plan(list(tasks), completed)),
+            ("task_planning", "analyze_problem"): self._analyze_structured_problem,
             ("quality_assurance", "assess_changes"): lambda changed_paths: self.runtime.quality(list(changed_paths)),
             ("recovery_policy", "classify_failure"): lambda failure_kind, attempts, risk, validation_failed=False: self.runtime.recover(
                 failure_kind=failure_kind, attempts=attempts, risk=risk, validation_failed=validation_failed
@@ -122,6 +124,28 @@ class UnifiedBrain:
                 continue
             if operation in descriptor.operations:
                 self.orchestrator.bind(capability, operation, handler)
+
+    def _analyze_structured_problem(self, requirements, completed=None):
+        """Validate structured requirements through the deterministic problem analyzer."""
+        if not isinstance(requirements, (list, tuple)):
+            raise ValueError("Requirements must be a list or tuple of objects.")
+        allowed = {"id", "title", "description", "depends_on", "acceptance", "conflicts_with", "risk"}
+        parsed = []
+        for item in requirements:
+            if not isinstance(item, dict) or set(item) - allowed:
+                raise ValueError("Each requirement must be an object with supported fields only.")
+            values = dict(item)
+            for field in ("depends_on", "acceptance", "conflicts_with"):
+                if field in values:
+                    values[field] = tuple(values[field])
+            parsed.append(ProblemRequirement(**values))
+        result = self.runtime.analyze_problem(parsed, completed=set(completed or ()))
+        return {
+            "ready": result.ready,
+            "ordered_task_ids": list(result.ordered_task_ids),
+            "conflicts": [asdict(item) for item in result.conflicts],
+            "decisions": [asdict(item) for item in result.decisions],
+        }
 
     def _reply_to_conversation(self, mailbox, message: str, conversation=None) -> str:
         """Answer one owner message through Brain, durable mailbox history and bounded knowledge."""
@@ -255,7 +279,7 @@ class UnifiedBrain:
                 "remember_knowledge", "recall_knowledge", "recall_relevant_knowledge",
                 "forget_knowledge", "prune_knowledge",
             )),
-            CapabilityDescriptor("task_planning", "strategy", ("order_tasks",)),
+            CapabilityDescriptor("task_planning", "strategy", ("order_tasks", "analyze_problem")),
             CapabilityDescriptor("quality_assurance", "assurance", ("assess_changes",)),
             CapabilityDescriptor("recovery_policy", "continuity", ("classify_failure",)),
             CapabilityDescriptor("engineering_memory", "continuity", ("append_evidence", "verify_history", "get_verified_learning_context")),
