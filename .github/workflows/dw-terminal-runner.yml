@@ -25,7 +25,7 @@ jobs:
       DW_LOCAL_TIMEOUT_SECONDS: "150"
       DW_MAX_OUTPUT_TOKENS: "700"
       OLLAMA_HOST: 127.0.0.1:11434
-      OLLAMA_MODELS: ${{ runner.temp }}/dw-ollama-models
+      OLLAMA_MODELS: ${{ github.workspace }}/.dw-ollama-models
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -36,7 +36,7 @@ jobs:
       - name: Restore cached local model weights
         uses: actions/cache@v4
         with:
-          path: ${{ runner.temp }}/dw-ollama-models
+          path: ${{ github.workspace }}/.dw-ollama-models
           key: dw-ollama-${{ runner.os }}-qwen2.5-coder-1.5b-instruct-q5_0-v1
       - name: Install local Ollama runtime
         shell: bash
