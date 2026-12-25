@@ -37,7 +37,7 @@ The tests cover:
    contradiction detection in arbitrary natural language remains unproven.
 4. Owner-consented knowledge persistence across Runtime recreation and
    physical deletion (DW-native).
-3. Refusal to store knowledge without explicit consent (DW-native).
+5. Refusal to store knowledge without explicit consent (DW-native).
 6. Task-ledger retry, completion, and evidence persistence across instances
    (DW-native).
 7. Bounded recovery classification and protected-work escalation (DW-native).
