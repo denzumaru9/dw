@@ -6,7 +6,8 @@ and explains those inputs without asking a language model to decide them.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+import re
 
 from .contracts import Task
 from .planning import PlanningError, plan_tasks
@@ -111,4 +112,96 @@ def analyze_problem(requirements: list[ProblemRequirement] | tuple[ProblemRequir
         ordered_task_ids=order,
         conflicts=conflict_records,
         decisions=tuple(decisions),
+    )
+
+
+@dataclass(frozen=True)
+class TextProblemAnalysis:
+    """Result of conservative relation extraction from explicit natural-language statements."""
+    analysis: ProblemAnalysis
+    parsed_statements: tuple[str, ...]
+    unparsed_statements: tuple[str, ...]
+    extracted_relations: tuple[tuple[str, str, str], ...]
+
+
+def analyze_problem_text(
+    requirements: list[ProblemRequirement] | tuple[ProblemRequirement, ...],
+    statements: list[str] | tuple[str, ...],
+) -> TextProblemAnalysis:
+    """Extract only explicitly phrased task relations, then run the native planner.
+
+    Supported forms are deliberately narrow and bilingual (English/Indonesian).
+    Unknown task names, implicit semantics, and statements with zero or multiple
+    recognized relations are preserved as unparsed instead of guessed.
+    """
+    items = tuple(requirements)
+    by_id = {item.id: item for item in items}
+    if len(by_id) != len(items):
+        raise ValueError("Requirement identifiers must be unique.")
+    if not isinstance(statements, (list, tuple)) or any(
+        not isinstance(value, str) or not value.strip() for value in statements
+    ):
+        raise ValueError("Statements must be a list or tuple of non-empty strings.")
+
+    extracted: set[tuple[str, str, str]] = set()
+    parsed: list[str] = []
+    unparsed: list[str] = []
+    dependency_verbs = (
+        r"depends\\s+on|requires|must\\s+follow|bergantung\\s+pada|"
+        r"membutuhkan|harus\\s+setelah"
+    )
+    before_verbs = (
+        r"must\\s+(?:happen\\s+|be\\s+done\\s+)?before|precedes|"
+        r"harus\\s+(?:dilakukan\\s+)?sebelum"
+    )
+    conflict_verbs = (
+        r"conflicts\\s+with|is\\s+incompatible\\s+with|cannot\\s+coexist\\s+with|"
+        r"bertentangan\\s+dengan|tidak\\s+(?:bisa|dapat)\\s+bersamaan\\s+dengan"
+    )
+
+    for statement in statements:
+        found: set[tuple[str, str, str]] = set()
+        for left in by_id:
+            for right in by_id:
+                if left == right:
+                    continue
+                lpat = rf"(?<![\\w-]){re.escape(left)}(?![\\w-])"
+                rpat = rf"(?<![\\w-]){re.escape(right)}(?![\\w-])"
+                patterns = (
+                    (rf"{lpat}\\s+(?:{dependency_verbs})\\s+{rpat}", ("depends", left, right)),
+                    (rf"{lpat}\\s+(?:{before_verbs})\\s+{rpat}", ("depends", right, left)),
+                    (rf"{lpat}\\s+(?:{conflict_verbs})\\s+{rpat}", ("conflicts", left, right)),
+                )
+                for pattern, relation in patterns:
+                    if re.search(pattern, statement, re.IGNORECASE):
+                        found.add(relation)
+        if len(found) == 1:
+            parsed.append(statement)
+            extracted.update(found)
+        else:
+            unparsed.append(statement)
+
+    dependencies: dict[str, set[str]] = {key: set(item.depends_on) for key, item in by_id.items()}
+    conflicts: dict[str, set[str]] = {key: set(item.conflicts_with) for key, item in by_id.items()}
+    for kind, left, right in extracted:
+        if kind == "depends":
+            dependencies[left].add(right)
+        else:
+            conflicts[left].add(right)
+            conflicts[right].add(left)
+
+    enriched = tuple(
+        replace(
+            item,
+            depends_on=tuple(sorted(dependencies[item.id])),
+            conflicts_with=tuple(sorted(conflicts[item.id])),
+        )
+        for item in items
+    )
+    analysis = analyze_problem(enriched)
+    return TextProblemAnalysis(
+        analysis=analysis,
+        parsed_statements=tuple(parsed),
+        unparsed_statements=tuple(unparsed),
+        extracted_relations=tuple(sorted(extracted)),
     )
