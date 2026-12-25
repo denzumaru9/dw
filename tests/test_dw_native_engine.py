@@ -6,6 +6,7 @@ from dw_engine.native_engine import (
     BenchmarkSuite, EngineeringPlan, PlanStep, NativeModeError,
     enforce_native_mode, parse_task_spec, score_results, score_run_bundle,
     compare_paired, synthesize_python_function, SynthesisError,
+    retrieve_knowledge_context, open_debugging_case, DebuggingCase, DebugHypothesis,
 )
 
 class TaskContractTests(unittest.TestCase):
