@@ -8,11 +8,13 @@ on:
       - "dw_engine/native_patch_impact.py"
       - "dw_engine/native_patch_review.py"
       - "dw_engine/native_patch_validation.py"
+      - "dw_engine/native_learning.py"
       - "tests/test_dw_native_engine.py"
       - "tests/test_dw_native_patch.py"
       - "tests/test_dw_native_patch_impact.py"
       - "tests/test_dw_native_patch_review.py"
       - "tests/test_dw_native_patch_validation.py"
+      - "tests/test_dw_native_learning.py"
       - "DW_NATIVE_PATCH_PROPOSAL.md"
       - "benchmarks/dw_native_v1/**"
       - "scripts/dw_native_score.py"
@@ -61,7 +63,7 @@ jobs:
           python-version: "3.12"
       - name: Compile native engineering modules
         id: compile
-        run: python -m py_compile dw_engine/native_engine.py dw_engine/native_patch.py dw_engine/native_patch_impact.py dw_engine/native_patch_review.py dw_engine/native_patch_validation.py scripts/dw_native_score.py scripts/verify_github_actions_evidence.py
+        run: python -m py_compile dw_engine/native_engine.py dw_engine/native_patch.py dw_engine/native_patch_impact.py dw_engine/native_patch_review.py dw_engine/native_patch_validation.py dw_engine/native_learning.py scripts/dw_native_score.py scripts/verify_github_actions_evidence.py
       - name: Run focused native engineering tests
         id: native_tests
         run: python -m unittest discover -s tests -p "test_dw_native_engine.py" -v
@@ -77,6 +79,9 @@ jobs:
       - name: Run focused regression evidence tests
         id: evidence_tests
         run: python -m unittest discover -s tests -p "test_dw_native_patch_validation.py" -v
+      - name: Run IEC-8 learning and capability evaluation tests
+        id: learning_tests
+        run: python -m unittest discover -s tests -p "test_dw_native_learning.py" -v
       - name: Run GitHub Actions evidence verifier tests
         id: github_evidence_tests
         run: python -m unittest discover -s tests -p "test_github_actions_evidence.py" -v
@@ -107,6 +112,7 @@ jobs:
           REVIEW_TESTS_OUTCOME: ${{ steps.review_tests.outcome }}
           EVIDENCE_TESTS_OUTCOME: ${{ steps.evidence_tests.outcome }}
           GITHUB_EVIDENCE_TESTS_OUTCOME: ${{ steps.github_evidence_tests.outcome }}
+          LEARNING_TESTS_OUTCOME: ${{ steps.learning_tests.outcome }}
           SUITE_VALIDATION_OUTCOME: ${{ steps.suite_validation.outcome }}
           FULL_REGRESSION_OUTCOME: ${{ steps.full_regression.outcome }}
         run: |
@@ -125,6 +131,7 @@ jobs:
               ("review_tests", "python -m unittest discover -s tests -p test_dw_native_patch_review.py -v"),
               ("evidence_tests", "python -m unittest discover -s tests -p test_dw_native_patch_validation.py -v"),
               ("github_evidence_tests", "python -m unittest discover -s tests -p test_github_actions_evidence.py -v"),
+              ("learning_tests", "python -m unittest discover -s tests -p test_dw_native_learning.py -v"),
               ("suite_validation", "validate frozen dw-native-v1 suite and run scoring CLI --help"),
               ("full_regression", "python -m unittest discover -s tests -v"),
           ]
@@ -136,6 +143,7 @@ jobs:
               "review_tests": "REVIEW_TESTS_OUTCOME",
               "evidence_tests": "EVIDENCE_TESTS_OUTCOME",
               "github_evidence_tests": "GITHUB_EVIDENCE_TESTS_OUTCOME",
+              "learning_tests": "LEARNING_TESTS_OUTCOME",
               "suite_validation": "SUITE_VALIDATION_OUTCOME",
               "full_regression": "FULL_REGRESSION_OUTCOME",
           }
