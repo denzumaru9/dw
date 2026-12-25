@@ -160,6 +160,8 @@ class SystemIntegrationTests(unittest.TestCase):
         self.assertGreater(report["python_internal_import_edge_count"],100)
         paths=[item["path"] for item in report["files"]]
         self.assertEqual(len(paths),len(set(paths)))
+        self.assertTrue(all(len(item["sha256"])==64 for item in report["files"]))
+        self.assertGreater(report["python_potential_call_edge_count"],0)
         self.assertIn("android/app/src/main/java/id/dw/terminal/MainActivity.kt",paths)
         self.assertIn("services/dw-memory-gateway/src/worker.ts",paths)
         self.assertIn("dw_engine/repository_audit.py",paths)
