@@ -128,3 +128,32 @@ intelligence.
 The paired runner accepts `DW_PAIRED_BENCHMARK_SUITE` so the same local-only Qwen adapter and scoring code can execute v2 and v3 without changing the implementation. The local-inference workflow runs both suites against the same commit and uploads separate evidence files. DW-native is expected to leave unsupported phrases unparsed; those are scored as misses when the rubric requires a semantic relation. This makes the capability gap visible instead of granting credit for safe refusal.
 
 The native acceptance test verifies that the seven novel relations are not fabricated and remain explicitly unparsed, while the ambiguous statement remains unparsed as well. This is a fail-closed safety result, not a claim that DW understands those seven paraphrases. The paired v3 result must be reported independently from v2; neither score establishes general intelligence or broad language understanding.
+
+## Inspectable DW self-model
+
+DW exposes a read-only `self_awareness.describe_self` Brain capability and
+`Runtime.describe_self()`. The report is assembled from the canonical identity
+contract and the Brain's registered capability descriptors. It distinguishes
+DW-native operations from model-assisted conversation/inference, reports
+authority boundaries, and states known limitations. This is operational
+introspection, not evidence of subjective experience or human-like
+consciousness. A registered capability is not proof that it is available or
+successful in every runtime.
+
+## Native coding acceptance
+
+`tests/test_dw_self_model_and_coding_acceptance.py` validates the bounded
+typed-IR Python synthesizer with arithmetic, collection aggregation, conditional
+logic, execution checks, and rejection of unapproved calls/identifiers. This
+proves constrained code generation from a structured IR; it does not yet prove
+that DW can translate arbitrary natural-language coding requests into correct
+programs without model assistance.
+
+## Fresh held-out natural-language v4
+
+`benchmarks/dw_native_qwen_heldout_v4.json` adds seven fresh cases for wait
+conditions, gating, negative sequencing, finalized-contract sequencing,
+post-migration release, Indonesian incompatibility, and ambiguity. The same
+suite is run through DW-native and the configured local Qwen comparator. Only
+explicit relations receive credit; the ambiguous statement must remain
+unparsed. Report v4 separately from v2/v3 and do not aggregate their scores.
