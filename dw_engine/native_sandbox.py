@@ -127,7 +127,7 @@ def run_isolated_python(
         "--ro-bind", "/usr", "/usr",
     ]
     for system_path in ("/bin", "/lib", "/lib64"):
-        if Path(system_path).exists():
+        if Path(system_path).exists() and not Path(system_path).is_symlink():
             args.extend(["--ro-bind", system_path, system_path])
     args.extend([
         "--proc", "/proc",
