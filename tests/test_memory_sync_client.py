@@ -221,6 +221,31 @@ class MemorySyncClientTests(unittest.TestCase):
                 self.client.upload_batch([self.event])
             self.assertEqual(1, len(self.calls))
 
+    def test_http_error_exposes_only_allowlisted_code_and_request_id(self):
+        self.responses.append((
+            403,
+            json.dumps({"error": "installation_revoked", "detail": "must not be exposed"}).encode("utf-8"),
+            {"x-request-id": "req-abc123", "set-cookie": "private=value"},
+        ))
+        with self.assertRaises(SyncHTTPError) as caught:
+            self.client.load_task_ledger_snapshot()
+        self.assertEqual(403, caught.exception.status_code)
+        self.assertEqual("installation_revoked", caught.exception.error_code)
+        self.assertEqual("req-abc123", caught.exception.request_id)
+        self.assertNotIn("must not be exposed", str(caught.exception))
+        self.assertNotIn("private=value", str(caught.exception))
+
+    def test_http_error_ignores_untrusted_error_codes_and_request_ids(self):
+        self.responses.append((
+            403,
+            json.dumps({"error": "Bearer_secret-value"}).encode("utf-8"),
+            {"x-request-id": "secret value"},
+        ))
+        with self.assertRaises(SyncHTTPError) as caught:
+            self.client.load_task_ledger_snapshot()
+        self.assertIsNone(caught.exception.error_code)
+        self.assertIsNone(caught.exception.request_id)
+
     def test_upload_rejects_malformed_rejection_event_id(self):
         self.responses.append(self.response({
             "accepted": [],
