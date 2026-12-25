@@ -81,6 +81,7 @@ class UnifiedBrain:
             ("repository_intelligence", "search_code"): lambda query, path_prefix=None, limit=50: self.runtime.search_code(query, path_prefix=path_prefix, limit=limit),
             ("task_planning", "order_tasks"): lambda tasks, completed=None: tuple(self.runtime.plan(list(tasks), completed)),
             ("task_planning", "analyze_problem"): self._analyze_structured_problem,
+            ("task_planning", "analyze_problem_text"): self._analyze_problem_text,
             ("quality_assurance", "assess_changes"): lambda changed_paths: self.runtime.quality(list(changed_paths)),
             ("recovery_policy", "classify_failure"): lambda failure_kind, attempts, risk, validation_failed=False: self.runtime.recover(
                 failure_kind=failure_kind, attempts=attempts, risk=risk, validation_failed=validation_failed
@@ -145,6 +146,34 @@ class UnifiedBrain:
             "ordered_task_ids": list(result.ordered_task_ids),
             "conflicts": [asdict(item) for item in result.conflicts],
             "decisions": [asdict(item) for item in result.decisions],
+        }
+
+
+    def _analyze_problem_text(self, requirements, statements):
+        """Extract conservative text relations and expose every unresolved statement."""
+        if not isinstance(requirements, (list, tuple)):
+            raise ValueError("Requirements must be a list or tuple of objects.")
+        if not isinstance(statements, (list, tuple)) or any(not isinstance(x, str) for x in statements):
+            raise ValueError("Statements must be a list or tuple of strings.")
+        allowed = {"id", "title", "description", "depends_on", "acceptance", "conflicts_with", "risk"}
+        parsed = []
+        for item in requirements:
+            if not isinstance(item, dict) or set(item) - allowed:
+                raise ValueError("Each requirement must be an object with supported fields only.")
+            values = dict(item)
+            for field in ("depends_on", "acceptance", "conflicts_with"):
+                if field in values:
+                    values[field] = tuple(values[field])
+            parsed.append(ProblemRequirement(**values))
+        result = self.runtime.analyze_problem_text(parsed, statements)
+        return {
+            "ready": result.analysis.ready,
+            "ordered_task_ids": list(result.analysis.ordered_task_ids),
+            "conflicts": [asdict(item) for item in result.analysis.conflicts],
+            "decisions": [asdict(item) for item in result.analysis.decisions],
+            "parsed_statements": list(result.parsed_statements),
+            "unparsed_statements": list(result.unparsed_statements),
+            "extracted_relations": [list(item) for item in result.extracted_relations],
         }
 
     def _reply_to_conversation(self, mailbox, message: str, conversation=None) -> str:
@@ -279,7 +308,7 @@ class UnifiedBrain:
                 "remember_knowledge", "recall_knowledge", "recall_relevant_knowledge",
                 "forget_knowledge", "prune_knowledge",
             )),
-            CapabilityDescriptor("task_planning", "strategy", ("order_tasks", "analyze_problem")),
+            CapabilityDescriptor("task_planning", "strategy", ("order_tasks", "analyze_problem", "analyze_problem_text")),
             CapabilityDescriptor("quality_assurance", "assurance", ("assess_changes",)),
             CapabilityDescriptor("recovery_policy", "continuity", ("classify_failure",)),
             CapabilityDescriptor("engineering_memory", "continuity", ("append_evidence", "verify_history", "get_verified_learning_context")),
