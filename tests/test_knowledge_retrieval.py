@@ -118,6 +118,15 @@ class KnowledgeRetrievalTests(unittest.TestCase):
         self.assertIn("falsifiable hypothesis", result)
         self.assertIn("no-op candidate is not a patch-context mismatch", result)
 
+    def test_noop_patch_rejection_retrieves_debugging_methodology(self):
+        result = retrieve_technical_knowledge(
+            "candidate contains no changed production implementation file",
+            db_path=Path("/missing/knowledge.sqlite3"),
+            max_chars=8000,
+        )
+        self.assertIn("DW debugging methodology", result)
+        self.assertIn("no-op candidate is not a patch-context mismatch", result)
+
     def test_indonesian_debugging_terms_retrieve_debugging_methodology(self):
         result = retrieve_technical_knowledge(
             "Telusuri error, reproduksi bug, cari akar masalah dan perbaiki",
