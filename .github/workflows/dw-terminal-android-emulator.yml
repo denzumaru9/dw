@@ -1,11 +1,7 @@
 name: DW Terminal Android Emulator Acceptance
 
+# Emulator acceptance is opt-in only. It is not part of DW runtime PR validation.
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - "android/**"
-      - ".github/workflows/dw-terminal-android-emulator.yml"
   workflow_dispatch:
 
 permissions:
