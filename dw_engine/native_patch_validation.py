@@ -95,7 +95,7 @@ def validate_regression_evidence(
         seen.add(item.test_id)
         if not isinstance(item.command, str) or not item.command.strip():
             raise RegressionEvidenceError("test command must be non-empty")
-        if item.outcome not in _ALLOWED_OUTCOMES:
+        if not isinstance(item.outcome, str) or item.outcome not in _ALLOWED_OUTCOMES:
             raise RegressionEvidenceError("outcome must be passed, failed, or skipped")
         if item.source_commit_sha != expected_source_commit_sha:
             raise RegressionEvidenceError("test evidence references a different source commit")
