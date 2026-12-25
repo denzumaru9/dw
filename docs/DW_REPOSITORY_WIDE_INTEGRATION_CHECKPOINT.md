@@ -65,7 +65,7 @@ The local Python envelope contract and Cloudflare Worker TypeScript contract bot
 
 The PR now:
 - adds `verified_repair_pattern` to the hosted service's Python allowlist and validates task ID, SHA-256 fingerprints, bounded classification metadata, and the verified-check count;
-- adds forward-only migration `002_verified_repair_pattern.sql` to extend the PostgreSQL event-type constraint;
+- adds forward-only migration `003_verified_repair_pattern.sql` to extend the PostgreSQL event-type constraint;
 - adds a service contract acceptance case for valid and invalid verified-repair metadata;
 - adds root cross-language parity tests comparing the local Python contract, hosted-service Python contract, Worker TypeScript event/field allowlists, schema versions, and the latest PostgreSQL event-type constraint.
 
