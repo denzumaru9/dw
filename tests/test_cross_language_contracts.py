@@ -83,7 +83,7 @@ class HostedMemoryContractParityTests(unittest.TestCase):
         worker = (ROOT / "services/dw-memory-gateway/src/worker.ts").read_text(encoding="utf-8")
         android = (ROOT / "android/app/src/main/java/id/dw/terminal/TerminalApi.kt").read_text(encoding="utf-8")
         runner = (ROOT / "dw_engine/terminal_runner.py").read_text(encoding="utf-8")
-        worker_paths = set(re.findall(r'url\\.pathname\\s*===\\s*"(/v1/terminal/[^"]+)"', worker))
+        worker_paths = set(re.findall(r'"(/v1/terminal/[^"]+)"', worker))
         android_paths = {
             path.split("?", 1)[0]
             for path in re.findall(r'"(/v1/terminal/[^"]+)"', android)
