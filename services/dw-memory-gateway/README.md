@@ -1,6 +1,6 @@
 # DW Memory Worker
 
-This Cloudflare Worker directly serves DW's owner-controlled hosted-memory API using one dedicated D1 database. It replaces the former gateway-to-Railway forwarding hop. The package remains source-only until the zero-cost account gate and explicit provisioning steps are complete.
+This Cloudflare Worker is deployed as `dw-memory-worker` and serves DW's owner-controlled hosted-memory API using one dedicated D1 database. It replaces the former gateway-to-Railway forwarding hop. The repository config describes the Worker and bindings; live deployment state must be verified against the Cloudflare account rather than inferred from source files. Preview URLs are disabled on the deployed Worker while its primary `workers.dev` endpoint remains enabled.
 
 ## Local engineering checks
 
@@ -73,7 +73,7 @@ D1's server sequence is an INTEGER PRIMARY KEY AUTOINCREMENT. Cursor telemetry i
 
 No cloud resource, secret, route, or deployment is created by CI. Workers Free and D1 Free quotas must be confirmed against the actual account. Workers Paid has a monthly minimum; if the account's billing status is unknown or paid, provisioning remains blocked. Do not enable R2, Durable Objects, KV, or paid add-ons. Local SQLite remains authoritative when hosted memory is unavailable.
 
-The current Cloudflare connector lacks Billing Read permission, so account plan and billing status are not verified. Do not replace the sentinel D1 ID, create resources, set production secrets, or deploy until the zero-cost gate is satisfied.
+The existing Worker and D1 resources are already deployed. Keep changes within the existing Free-tier resource footprint; do not create resources, enable paid add-ons, replace database bindings, rotate secrets, or deploy new code unless the owner has authorized that exact operation and the zero-cost constraint remains satisfied. Billing Read is not available on this Free account connection, so do not treat its 403 response as evidence that the account is paid or as a reason to block source-level fixes and read-only runtime checks.
 
 No ENCEP resources are reused or modified. DW resources must be separately named and verified before the previously agreed ENCEP Worker cleanup can even be considered.
 
@@ -89,7 +89,7 @@ The same Worker exposes an owner-authenticated mailbox for the native Android DW
 
 All four routes use the existing installation HMAC contract (Bearer installation token plus timestamp, UUID nonce, body SHA-256, installation ID, key ID and HMAC signature). Nonces are reserved in D1 and replay is rejected. Message bodies are limited to 4,000 characters; queue claims are limited to 10; abandoned claims become eligible again after ten minutes. Mailbox message bodies are AES-256-GCM encrypted at rest using the existing Worker keyring; the owner, installation, direction and message ID are authenticated as additional data. The mailbox is separate from engineering-memory events and never stores repository credentials or secrets.
 
-The `DW Terminal Runner` GitHub Actions workflow is intentionally disabled: it has only a manual discovery trigger and its job is gated by `if: false`. Do not dispatch, enable, or modify it without separate owner authorization. No scheduled mailbox processing is active. This is separate from the Worker API itself.
+The `DW Terminal Runner` GitHub Actions workflow is enabled and has a five-minute schedule plus manual dispatch. The scheduled job processes at most one owner-authenticated mailbox message per run, uses the dedicated DW installation credentials, and runs in an ephemeral hosted runtime directory rather than the checked-out repository. Keep the workflow, mailbox limits, authentication contract, and least-privilege permissions synchronized; do not widen its scope or allow repository writes, shell-command execution, secret disclosure, or paid infrastructure.
 
 ### Owner enrollment
 
