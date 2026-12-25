@@ -35,39 +35,21 @@ def configured_providers(env=None, review=False, exclude_provider=None):
     """Return only the explicitly selected and fully configured backend."""
     env = os.environ if env is None else env
     selected = str(env.get("DW_CODING_PROVIDER", "local")).strip().lower()
-    if selected not in {"local", "inferway"} or selected == str(exclude_provider or "").strip().lower():
+    if selected != "local" or selected == str(exclude_provider or "").strip().lower():
         return []
-    if selected == "local":
-        endpoint = str(env.get("DW_LOCAL_MODEL_URL", "")).strip()
-        coder = str(env.get("DW_LOCAL_MODEL", "")).strip()
-        if not endpoint or not coder:
-            return []
-        if review:
-            reviewer = str(env.get("DW_REVIEW_LOCAL_MODEL", "")).strip()
-            if not reviewer or reviewer.casefold() == coder.casefold():
-                return []
-        return ["local"]
-    key = str(env.get("DW_INFERWAY_API_KEY", "")).strip()
-    coder = str(env.get("DW_INFERWAY_MODEL", "qwen/qwen4-35b-a3b-uncensored")).strip()
-    if not key or not coder:
+    endpoint = str(env.get("DW_LOCAL_MODEL_URL", "")).strip()
+    coder = str(env.get("DW_LOCAL_MODEL", "")).strip()
+    if not endpoint or not coder:
         return []
     if review:
-        reviewer = str(env.get("DW_INFERWAY_REVIEW_MODEL", "")).strip()
+        reviewer = str(env.get("DW_REVIEW_LOCAL_MODEL", "")).strip()
         if not reviewer or reviewer.casefold() == coder.casefold():
             return []
-    return ["inferway"]
+    return ["local"]
 
 
 def model_for(provider="local", env=None, review=False):
     env = os.environ if env is None else env
-    if provider == "inferway":
-        model = str(env.get("DW_INFERWAY_REVIEW_MODEL", "") if review else env.get("DW_INFERWAY_MODEL", "qwen/qwen4-35b-a3b-uncensored")).strip()
-        coder = str(env.get("DW_INFERWAY_MODEL", "")).strip()
-        if not model:
-            raise ProviderError("inferway", "an explicit Inferway reviewer model is required; coder fallback is forbidden" if review else "an explicit Inferway coder model is required")
-        if review and (not coder or model.casefold() == coder.casefold()):
-            raise ProviderError("inferway", "reviewer model must be explicitly configured and distinct from the coder model")
-        return model
     if provider != "local":
         raise ProviderError(provider, "unsupported inference backend")
     if review:
@@ -85,10 +67,10 @@ def model_for(provider="local", env=None, review=False):
 
 
 def provider_timeout_seconds(provider="local", env=None):
-    if provider not in {"local", "inferway"}:
+    if provider != "local":
         raise ProviderError(provider, "unsupported inference backend")
     env = os.environ if env is None else env
-    variable = "DW_INFERWAY_TIMEOUT_SECONDS" if provider == "inferway" else "DW_LOCAL_TIMEOUT_SECONDS"
+    variable = "DW_LOCAL_TIMEOUT_SECONDS"
     try:
         configured = int(env.get(variable, "90"))
     except (TypeError, ValueError) as exc:
@@ -151,17 +133,10 @@ def _local_endpoint(env):
 
 
 def _openai_request(provider, prompt, model, env, json_mode):
-    if provider == "local":
-        url = _local_endpoint(env)
-        headers = {"Content-Type": "application/json"}
-    elif provider == "inferway":
-        key = str(env.get("DW_INFERWAY_API_KEY", "")).strip()
-        if not key:
-            raise ProviderError("inferway", "DW_INFERWAY_API_KEY is required")
-        url = "https://api.inferway.ai/v1/chat/completions"
-        headers = {"Content-Type": "application/json", "Authorization": "Bearer " + key}
-    else:
+    if provider != "local":
         raise ProviderError(provider, "unsupported inference backend")
+    url = _local_endpoint(env)
+    headers = {"Content-Type": "application/json"}
     body = {
         "model": model,
         "messages": [{"role": "user", "content": str(prompt)}],
@@ -189,7 +164,7 @@ def _openai_request(provider, prompt, model, env, json_mode):
         raise ProviderError(provider, f"HTTP {exc.code}", exc.code,
                             exc.code in {408, 429, 500, 502, 503, 504}) from None
     except (URLError, TimeoutError, OSError) as exc:
-        detail = f"loopback request failed: {type(exc).__name__}" if provider == "local" else f"remote request failed: {type(exc).__name__}"
+        detail = f"loopback request failed: {type(exc).__name__}"
         raise ProviderError(provider, detail, retryable=True) from None
     try:
         return extract_text(provider, json.loads(raw.decode("utf-8")))
@@ -397,14 +372,6 @@ def generate_text_stream(prompt, *, json_mode=False, review=False, env=None,
         role = "reviewer" if review else "coder"
         raise ProviderError(str(env.get("DW_CODING_PROVIDER", "local")), f"selected backend is not configured for {role}")
     backend = providers[0]
-    if backend == "inferway":
-        # Inferway is currently consumed as a bounded complete response; yield one
-        # chunk so existing streaming callers remain functional without SSE assumptions.
-        answer, _, model = generate_text(prompt, json_mode=json_mode, review=review, env=env)
-        if cancel_event is not None and cancel_event.is_set():
-            raise InferenceCancelled("Inference was cancelled.")
-        yield answer[:max_output_chars]
-        return
     model = model_for("local", env, review=review)
     started = time.monotonic()
     yield from _openai_stream_request(
