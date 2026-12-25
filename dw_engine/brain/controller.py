@@ -12,7 +12,6 @@ from .objectives import ObjectiveEngine
 from .orchestration import CapabilityOrchestrator, CapabilityResult
 from .registry import CapabilityRegistry
 from ..review import verify_review_coverage
-from ..native_pipeline import prepare_native_engineering_pipeline
 from llm_provider import local_runtime_status
 from .state import GlobalStateReconciler, create_checkpoint, restore_checkpoint
 
@@ -101,10 +100,15 @@ class UnifiedBrain:
             if operation in descriptor.operations:
                 self.orchestrator.bind(capability, operation, handler)
 
-    @staticmethod
-    def _prepare_native_engineering(request: str, original_content: str, *, expected_source_commit_sha: str, expected_base_sha256: str, **options):
-        """Prepare a read-only native engineering proposal through the Brain."""
-        return prepare_native_engineering_pipeline(request, original_content, expected_source_commit_sha=expected_source_commit_sha, expected_base_sha256=expected_base_sha256, **options)
+    def _prepare_native_engineering(self, request: str, original_content: str, *, expected_source_commit_sha: str, expected_base_sha256: str, task_id: str | None = None, **options):
+        """Prepare a proposal through Runtime and preserve its ledger/journal continuity."""
+        return self.runtime.prepare_native_engineering(
+            request, original_content,
+            expected_source_commit_sha=expected_source_commit_sha,
+            expected_base_sha256=expected_base_sha256,
+            task_id=task_id,
+            **options,
+        )
 
     def _append_evidence(self, evidence: EvidenceRecord) -> str:
         if not isinstance(evidence, EvidenceRecord):
