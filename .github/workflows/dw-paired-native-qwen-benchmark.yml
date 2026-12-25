@@ -2,16 +2,6 @@ name: DW Paired Native vs Local Qwen Benchmark
 
 on:
   workflow_dispatch:
-  push:
-    branches: [feat/direct-runtime-messaging]
-    paths:
-      - "benchmarks/dw_native_qwen_v1.json"
-      - "dw_engine/native_engine.py"
-      - "dw_engine/problem_analysis.py"
-      - "scripts/dw_paired_benchmark.py"
-      - "scripts/prepare_local_inference.sh"
-      - "llm_provider.py"
-      - ".github/workflows/dw-paired-native-qwen-benchmark.yml"
 
 permissions:
   contents: read
