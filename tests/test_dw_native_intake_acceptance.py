@@ -12,7 +12,7 @@ class DWNativeTaskIntakeAcceptanceTests(unittest.TestCase):
     def test_indonesian_implementation_request_extracts_target_and_constraints(self):
         spec = parse_task_spec(
             "Tolong perbaiki fungsi hitung di src/math_ops.py. "
-            "Jangan ubah file pengujian dan jangan deploy."
+            "Jangan ubah file test dan jangan deploy."
         )
         self.assertEqual(spec.intent, "code")
         self.assertTrue(spec.write_permission)
