@@ -8,8 +8,8 @@ Ref yang diperiksa: `feat/direct-runtime-messaging` (PR #121, head `b83ab2569373
 **Status: belum ada satu jalur produksi yang memenuhi batasan "hanya mesin AI DW".** Source saat ini memiliki beberapa jalur inferensi yang terpisah:
 
 1. Jalur DW Terminal yang dipakai oleh Android saat ini mengirim pesan ke Cloudflare Worker, lalu GitHub Actions Terminal Runner memanggil Cloudflare Workers AI. Ini adalah AI eksternal.
-2. Modul Python `llm_provider.py` menyediakan backend lokal loopback, tetapi juga masih menyediakan backend Inferway. Jalur lokal membutuhkan proses model yang berjalan pada host yang sama.
-3. Android memiliki integrasi native `llama.cpp` dan antarmuka `LocalInferenceEngine`, tetapi dokumentasi menyatakan pemilihan/pemasangan model dan inferensi pada perangkat belum terverifikasi. Jalur ini masih terpisah dari alur pesan DW Terminal.
+2. Modul Python `llm_provider.py` pada HEAD audit awal menyediakan backend lokal loopback dan Inferway. Dalam pekerjaan lanjutan PR ini, dukungan Inferway sudah dihapus dari adapter Python dan tesnya; backend Python yang tersisa hanya loopback lokal.
+3. Dokumen lama menyatakan Android memiliki integrasi native `llama.cpp`, tetapi pada pohon source branch PR #121 yang diperiksa, file Kotlin/JNI untuk `LocalInferenceEngine` dan native build source tidak ditemukan. Yang tersedia di branch ini adalah UI Terminal, API mailbox, dan dokumentasi integrasi. Klaim implementasi Android harus dianggap belum terbukti sampai source tersebut benar-benar ada dan terhubung.
 4. Tidak ditemukan bukti source bahwa DW memiliki bobot model generatif proprietary sendiri. DW saat ini adalah runtime/orchestrator, conversation, brain, memory, dan adapter inferensi yang mengandalkan model eksternal/lokal yang dipasang.
 
 Kesimpulan: **Qwen dapat diganti tanpa membuang orkestrasi DW**, karena adapter inferensi dirancang untuk model lokal yang kompatibel. Namun, menghapus Qwen tidak berarti DW dapat menghasilkan bahasa tanpa model inferensi. Model lokal alternatif tetap diperlukan, kecuali DW kelak memiliki model generatif sendiri yang benar-benar dibangun dan diuji.
@@ -48,11 +48,11 @@ Jadi jalur Terminal Runner yang aktif **tidak memakai Qwen lokal** dan tidak mem
 
 ## 3. Provider Python dan status Qwen
 
-Di `llm_provider.py`:
+Di `llm_provider.py` setelah perubahan pada PR ini:
 - backend `local` mengirim permintaan ke endpoint HTTP loopback yang wajib menunjuk ke localhost/127.0.0.1 dengan port eksplisit;
-- backend `inferway` masih tersedia melalui `https://api.inferway.ai/v1/chat/completions`;
-- pemilihan provider dikontrol oleh `DW_CODING_PROVIDER`;
-- tidak ada bukti bahwa nama model Qwen diwajibkan oleh adapter lokal. Nama model lokal diberikan melalui `DW_LOCAL_MODEL`.
+- dukungan Inferway, endpoint HTTPS, header API key, dan cabang streaming Inferway telah dihapus;
+- provider selain `local` ditolak;
+- nama model lokal diberikan melalui `DW_LOCAL_MODEL`; tidak ada ketergantungan kode pada nama Qwen.
 
 Dokumen model:
 - `docs/GGUF_LOCAL_INFERENCE.md` menyebut artefak Qwen2.5-Coder 0.5B GGUF dan bootstrap llama.cpp.
@@ -97,15 +97,15 @@ Perubahan AI berikutnya harus mempertahankan kontrak autentikasi, otorisasi, enk
 | Cloudflare Worker | Sudah berfungsi sebagai gateway, auth, D1, mailbox, notifikasi | Boleh dipertahankan sebagai infrastruktur; Workers AI tidak boleh menjadi mesin AI |
 | GitHub Actions Runner | Menjalankan job terjadwal/dispatch, proses bersifat sementara | Bukan jalur komunikasi langsung atau host inference persisten yang telah dibuktikan |
 | `dw-memory-service` Docker | Layanan data/migrasi PostgreSQL legacy | Bukan runtime inferensi; jangan deploy |
-| Inferway | Provider HTTPS eksternal masih ada di adapter Python | Harus dikeluarkan dari arsitektur aktif sesuai keputusan pemilik |
+| Inferway | Dukungan di adapter Python sudah dihapus pada PR ini; konfigurasi environment lama tidak dibaca oleh adapter | Tidak lagi menjadi backend Python yang dapat dipilih |
 
 Tidak ada layanan hosting gratis yang telah dibuktikan cocok untuk menjalankan proses model DW secara persisten. Tidak ada resource dibuat, deployment dilakukan, atau biaya ditimbulkan selama audit.
 
 ## 8. Inventaris perubahan yang diperlukan
 
-1. Hapus/putuskan rute inferensi Cloudflare Workers AI dari jalur aktif DW Terminal; pertahankan Worker untuk gateway/mailbox/auth/persistence.
-2. Hapus dukungan Inferway dari `llm_provider.py`, konfigurasi provider, dokumentasi, dan tes; jangan membaca atau mengubah secrets.
-3. Jadikan satu interface inferensi DW yang eksplisit dan transport-independent. Backend aktifnya harus hanya mesin lokal yang dipilih; tidak boleh fallback ke provider eksternal.
+1. Rute Cloudflare Workers AI dan callback Runner masih merupakan jalur pesan produksi saat ini. Belum dihapus karena pengganti lokal belum tersedia; menghapusnya sekarang akan membuat pesan antrean tidak dapat dijawab. Ini adalah blocker cutover, bukan desain target.
+2. Dukungan Inferway telah dihapus dari `llm_provider.py` dan tes terkait; konfigurasi/secret lama tidak dibaca atau diubah.
+3. Interface `DWInferenceEngine` dan adapter `LocalLoopbackInferenceEngine` telah ditambahkan pada PR ini; `ConversationEngine` sekarang menerima engine melalui dependency injection. Backend lokal tetap hanya adapter Python loopback, belum terhubung ke Android.
 4. Hubungkan Android `LocalInferenceEngine` (atau satu runtime lokal terverifikasi lain) ke `ConversationEngine`/Brain dan alur pesan Terminal.
 5. Tentukan lifecycle untuk context/history/task ledger/memory agar tidak hilang saat Runner berakhir atau aplikasi Android berpindah ke background.
 6. Implementasikan request-response langsung atau stream yang teruji; jangan mengembalikan HTTP 202 sebagai seolah-olah jawaban AI selesai.
@@ -114,12 +114,14 @@ Tidak ada layanan hosting gratis yang telah dibuktikan cocok untuk menjalankan p
 
 ## 9. Urutan pekerjaan yang direkomendasikan
 
-**Tahap A — rapikan batas inferensi (tanpa mengubah security):**
-- tetapkan kontrak tunggal `DWInferenceEngine`;
-- hapus jalur Cloudflare Workers AI dan Inferway dari jalur aktif serta update tes;
-- pastikan jika local engine belum siap, DW mengembalikan status unavailable secara jujur, bukan fallback.
+**Tahap A — rapikan batas inferensi (berjalan):**
+- kontrak `DWInferenceEngine` dan adapter `LocalLoopbackInferenceEngine` sudah ditambahkan;
+- `ConversationEngine` sudah menerima engine melalui dependency injection;
+- Inferway sudah dihapus dari adapter Python dan tesnya;
+- rute Cloudflare Workers AI masih tertanam pada jalur Runner produksi dan belum dapat diputus aman sebelum ada pengganti yang teruji.
 
 **Tahap B — bukti mesin lokal:**
+- implementasi Android llama.cpp yang disebut dokumen belum ditemukan pada source branch PR #121; pulihkan/implementasikan source native dan Kotlin yang nyata sebelum validasi;
 - validasi interface llama.cpp Android dengan model GGUF yang dipilih (tidak harus Qwen);
 - jalankan inference nyata pada perangkat dan ukur stabilitas/resource;
 - sambungkan ke ConversationEngine/Brain dengan konteks percakapan.
@@ -135,4 +137,4 @@ Tidak ada layanan hosting gratis yang telah dibuktikan cocok untuk menjalankan p
 
 ## Batas audit
 
-Audit ini berbasis source dan dokumentasi pada branch PR #121. Ini bukan uji inferensi runtime, tidak mengukur performa model, tidak memeriksa nilai secret, tidak memeriksa konfigurasi rahasia/produksi, dan tidak membuktikan deployment aktif. Tidak ada kode produksi, autentikasi, secret, atau workflow yang diubah.
+Audit ini berbasis source dan dokumentasi pada branch PR #121. Perubahan lanjutan menambahkan interface inferensi lokal dan menghapus Inferway dari adapter Python, tetapi belum mengubah Worker/Runner yang melayani jalur produksi. Ini bukan uji inferensi runtime, tidak mengukur performa model, tidak memeriksa nilai secret, tidak memeriksa konfigurasi rahasia/produksi, dan tidak membuktikan deployment aktif. Tidak ada autentikasi, secret, workflow, atau deployment produksi yang diubah.
