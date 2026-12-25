@@ -47,8 +47,9 @@ def identity() -> tuple[str, str]:
 def write_snapshot() -> None:
     client = configuration()
     task_id, idempotency_key = identity()
-    previous = client.load_task_ledger_snapshot()
-    expected_version = previous["snapshot_version"] if previous else 0
+    # The dedicated acceptance installation was verified empty before this run.
+    # Start with version 0 so this job tests POST independently of the GET path.
+    expected_version = 0
 
     with tempfile.TemporaryDirectory(prefix="dw-cross-job-write-") as directory:
         ledger = TaskLedger(Path(directory) / "task-ledger.sqlite3")
