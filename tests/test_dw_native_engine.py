@@ -191,3 +191,79 @@ class KnowledgeAndDebuggingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class ComposedNativePipelineTests(unittest.TestCase):
+    def setUp(self):
+        from dw_engine.native_engine import EngineeringPlan, PlanStep
+        self.plan = EngineeringPlan(
+            "Create a Python increment helper",
+            (PlanStep("synthesize", "Build function", target_paths=("src/solver.py",),
+                      expected_result="A compilable Python function"),),
+            acceptance_criteria=("Function returns input plus one",),
+        )
+        self.ir = {
+            "name": "increment", "args": ["value"],
+            "body": [{"return": {"binop": {
+                "op": "add", "left": {"name": "value"}, "right": {"const": 1},
+            }}}],
+        }
+
+    def test_composed_pipeline_returns_review_only_source(self):
+        from dw_engine.native_engine import prepare_native_engineering_draft
+        result = prepare_native_engineering_draft(
+            "Implement a Python function in src/solver.py that increments a value",
+            plan=self.plan, ir=self.ir,
+        )
+        self.assertEqual(result.status, "ready_for_review")
+        self.assertEqual(result.target_path, "src/solver.py")
+        self.assertEqual(result.plan_order, ("synthesize",))
+        self.assertIn("def increment", result.generated_source)
+        self.assertIn("review-only", result.reason)
+        namespace = {}
+        exec(compile(result.generated_source, "<dw-native-review-test>", "exec"), {}, namespace)
+        self.assertEqual(namespace["increment"](41), 42)
+
+    def test_review_request_is_blocked_without_write_permission(self):
+        from dw_engine.native_engine import prepare_native_engineering_draft
+        result = prepare_native_engineering_draft(
+            "Review src/solver.py and explain the bug",
+            plan=self.plan, ir=self.ir,
+        )
+        self.assertEqual(result.status, "blocked")
+        self.assertIsNone(result.generated_source)
+
+    def test_unsupported_language_is_not_silently_generated(self):
+        from dw_engine.native_engine import prepare_native_engineering_draft
+        result = prepare_native_engineering_draft(
+            "Implement a JavaScript function in src/solver.js",
+            plan=self.plan, ir=self.ir,
+        )
+        self.assertEqual(result.status, "unsupported")
+        self.assertIsNone(result.generated_source)
+
+    def test_plan_cannot_expand_explicit_target_scope(self):
+        from dw_engine.native_engine import prepare_native_engineering_draft, EngineeringPlan, PlanStep
+        plan = EngineeringPlan(
+            "Create helper",
+            (PlanStep("synthesize", "Build function",
+                      target_paths=("src/other.py",), expected_result="A function"),),
+            acceptance_criteria=("Function works",),
+        )
+        result = prepare_native_engineering_draft(
+            "Implement a Python function in src/solver.py",
+            plan=plan, ir=self.ir,
+        )
+        self.assertEqual(result.status, "blocked")
+        self.assertIsNone(result.generated_source)
+        self.assertIn("outside", result.reason)
+
+    def test_native_pipeline_fails_closed_on_model_override(self):
+        from dw_engine.native_engine import prepare_native_engineering_draft, NativeModeError
+        with patch.dict(os.environ, {"DW_NATIVE_ALLOW_MODEL": "true"}):
+            with self.assertRaises(NativeModeError):
+                prepare_native_engineering_draft(
+                    "Implement a Python function in src/solver.py",
+                    plan=self.plan, ir=self.ir,
+                )
+
