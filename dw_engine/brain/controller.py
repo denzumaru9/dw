@@ -30,6 +30,7 @@ from ..code_extraction import extract_code
 import hashlib
 from llm_provider import local_runtime_status
 from .state import GlobalStateReconciler, create_checkpoint, restore_checkpoint
+from .self_development import assess_self_development_request
 
 
 class UnifiedBrain:
@@ -111,6 +112,7 @@ class UnifiedBrain:
             ("control_cycle", "run_control_cycle"): self.run_cycle,
             ("review_coverage", "verify_review_coverage"): verify_review_coverage,
             ("native_engineering", "inspect"): self._self_modification_status,
+            ("native_engineering", "assess_self_development"): lambda task, validation_evidence=None: assess_self_development_request(self.runtime.config.repository, task, validation_evidence=validation_evidence),
             ("native_engineering", "prepare_engineering"): self._prepare_native_engineering,
             ("native_engineering", "run_debug_experiment"): lambda task_id, source_commit_sha, command, workspace, evidence_directory, limits=None: self.runtime.run_native_debug_experiment(
                 task_id, source_commit_sha, command, workspace, evidence_directory, limits=limits,
@@ -309,8 +311,9 @@ class UnifiedBrain:
             "path_allowlist_pattern_count": len(paths),
             "brain_policy_enabled": policy_enabled,
             "execution_connected": False,
+            "assessment_connected": True,
             "execution_entrypoint": "dw_engine.workflow.run_lifecycle",
-            "reason": "Self-modification lifecycle is not yet exposed as a Brain execution operation; status is read-only.",
+            "reason": "Brain can assess grant and path eligibility read-only; execution remains gated until the workflow can enforce protected roadmap-state exclusions.",
         }
 
     def _prepare_native_engineering(self, request: str, original_content: str, *, expected_source_commit_sha: str, expected_base_sha256: str, task_id: str | None = None, **options):
@@ -359,7 +362,7 @@ class UnifiedBrain:
             CapabilityDescriptor("control_cycle", "governance", ("run_control_cycle",)),
             CapabilityDescriptor("review_coverage", "assurance", ("verify_review_coverage",)),
             CapabilityDescriptor("native_engineering", "engineering", (
-                "inspect", "prepare_engineering", "run_debug_experiment", "evaluate_capability_runs", "propose_learning_candidates",
+                "inspect", "assess_self_development", "prepare_engineering", "run_debug_experiment", "evaluate_capability_runs", "propose_learning_candidates",
             )),
             CapabilityDescriptor("coding_engine", "engineering", ("inspect_codebase", "run_coding_validators", "extract_code")),
             CapabilityDescriptor("reasoning_engine", "reasoning", ("diagnose_validation_failure", "structure_validation_feedback", "engineering_reasoning_protocol")),
