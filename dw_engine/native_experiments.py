@@ -22,7 +22,9 @@ class ExperimentRecord:
     experiment_id: str
     task_id: str
     source_commit_sha: str
-    command: tuple[str, ...]
+    command_sha256: str
+    executable: str
+    argument_count: int
     status: str
     exit_code: int | None
     timed_out: bool
@@ -65,7 +67,9 @@ def run_debug_experiment(
     stdout_bytes = result.stdout.encode("utf-8")
     stderr_bytes = result.stderr.encode("utf-8")
     record = ExperimentRecord(
-        run_id, task_id, source_commit_sha, tuple(command), result.status,
+        run_id, task_id, source_commit_sha,
+        hashlib.sha256(json.dumps(list(command), separators=(",", ":"), ensure_ascii=True).encode("utf-8")).hexdigest(),
+        Path(command[0]).name, len(command), result.status,
         result.exit_code, result.timed_out, started_at, result.duration_seconds,
         hashlib.sha256(stdout_bytes).hexdigest(),
         hashlib.sha256(stderr_bytes).hexdigest(),
