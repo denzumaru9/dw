@@ -12,7 +12,7 @@ on:
       - "dw_engine/problem_analysis.py"
       - "dw_engine/runtime.py"
       - "dw_engine/brain/controller.py"
-      - "benchmarks/dw_native_qwen_v2.json"
+      - "benchmarks/dw_native_qwen_v2.json"\n      - "benchmarks/dw_native_qwen_heldout_v3.json"\n      - "tests/test_dw_native_heldout_acceptance.py"
       - "dw_engine/inference.py"
       - "dw_engine/conversation.py"
       - "llm_provider.py"
@@ -62,6 +62,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: dw-paired-benchmark-${{ github.sha }}
-          path: dw-paired-benchmark.json
+          path: |\n            dw-paired-benchmark-v2.json\n            dw-paired-benchmark-heldout-v3.json
           if-no-files-found: error
           retention-days: 30
