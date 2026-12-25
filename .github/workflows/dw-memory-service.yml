@@ -5,6 +5,16 @@ on:
     branches: [main]
     paths:
       - "services/dw-memory-service/**"
+      - "dw_engine/integration.py"
+      - "dw_engine/memory_outbox.py"
+      - "dw_engine/memory_sync.py"
+      - "dw_engine/memory_sync_client.py"
+      - "dw_engine/memory_sync_contracts.py"
+      - "dw_engine/verified_learning_sync.py"
+      - "tests/test_memory_outbox.py"
+      - "tests/test_memory_sync.py"
+      - "tests/test_memory_sync_client.py"
+      - "tests/test_verified_learning_sync.py"
       - ".github/workflows/dw-memory-service.yml"
       - "WORK_LOG.md"
       - "docs/DW_HOSTED_MEMORY_ARCHITECTURE.md"
