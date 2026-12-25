@@ -32,7 +32,7 @@ def _typescript_fields(path: Path):
     if not mapping:
         raise AssertionError("TypeScript allowedFields map is missing")
     fields = {}
-    for event_type, raw in re.findall(r'"([a-z_]+)"\s*:\s*new Set\(\[([\s\S]*?)\]\)', mapping.group(1)):
+    for event_type, raw in re.findall(r'([a-z_]+)\s*:\s*new Set\(\[([\s\S]*?)\]\)', mapping.group(1)):
         fields[event_type] = set(re.findall(r'"([a-z_]+)"', raw))
     if set(fields) != event_types:
         raise AssertionError(f"TypeScript event union/map mismatch: {event_types ^ set(fields)}")
