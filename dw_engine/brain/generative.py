@@ -195,7 +195,7 @@ class BrainGenerativeEngineering:
             return {"status": "blocked", "assessment": assessment,
                     "execution_started": False, "roadmap_state_mutated": False}
         patterns = assessment.get("allowed_paths", [])
-        proposal = self.generate_patch(task, source_files, patterns)
+        proposal = self._synthesize(task, source_files, patterns, validation_feedback=validation_feedback)
         return {
             "status": "proposal_ready",
             "assessment": assessment,
