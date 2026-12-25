@@ -56,8 +56,12 @@ def assess_self_development_request(repository: Path, task: str, *, validation_e
     grant = (isinstance(authorization, dict) and authorization.get("granted") is True
              and state.get("dispatch_mode") == "implementation_queue" and valid_lists
              and phase in queue and phase in authorized and 1 <= phase <= 9)
+    phase_rows = state.get("phase_status", []) if isinstance(state, dict) else []
+    phase_name = next((str(item.get("name", "")) for item in phase_rows
+                       if isinstance(item, dict) and item.get("phase") == phase), "")
+    android_phase = bool(re.search(r"android|\\bapk\\b", phase_name, re.IGNORECASE))
     paths = sorted(dw_self_modification_paths())
-    eligible = bool(grant and paths)
+    eligible = bool(grant and paths and not android_phase)
     evidence = []
     if isinstance(validation_evidence, dict):
         checks = validation_evidence.get("checks", [])
@@ -68,13 +72,15 @@ def assess_self_development_request(repository: Path, task: str, *, validation_e
         "status": "eligible" if eligible else "blocked",
         "eligible": eligible,
         "reason": "Owner roadmap grant and explicit path allowlist verified." if eligible
-                  else "Owner roadmap grant, phase authorization, or explicit path allowlist is missing.",
+                  else ("Android roadmap phase is separately gated." if android_phase
+                        else "Owner roadmap grant, phase authorization, or explicit path allowlist is missing."),
         "repository_detected": True,
         "owner_roadmap_grant": bool(authorization.get("granted") is True) if isinstance(authorization, dict) else False,
         "phase": phase,
         "task_id": task_id_match.group(0)[1:-1],
         "allowed_paths": paths if eligible else [],
         "validation_evidence": evidence,
+        "validation_evidence_verified": False,
         "execution_started": False,
         "roadmap_state_mutated": False,
         "protected_roadmap_files": sorted(_PROTECTED_STATE),
