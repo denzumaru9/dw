@@ -95,7 +95,7 @@ class GitHubActionsEvidenceTests(unittest.TestCase):
         )
         self.assertEqual(result["status"], "verified_from_github_api")
         self.assertEqual(result["trust_level"], "github_api_and_artifact_consistent")
-        self.assertEqual(len(result["verified_steps"]), 8)
+        self.assertEqual(len(result["verified_steps"]), 9)
 
     def test_rejects_failed_job(self):
         get_json, get_bytes, payloads, _ = make_fixture()
