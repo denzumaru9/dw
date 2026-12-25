@@ -7,7 +7,7 @@
     "qwen_track_requires_loopback_openai_compatible_endpoint": true,
     "execution_backend": "bubblewrap_only",
     "same_task_inputs_and_oracles": true,
-    "failed_or_cancelled_runs_are_not_scores": false
+    "failed_or_cancelled_runs_are_not_scores": true
   },
   "tasks": [
     {

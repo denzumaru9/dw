@@ -209,10 +209,23 @@ def verify_github_actions_evidence(
              "manifest source commit does not match pull request merge commit")
     _require(manifest.get("job") == "native-engineering", "manifest job mismatch")
     _require(manifest.get("job_outcome") == "success", "manifest job outcome is not success")
-    _require(manifest.get("suite_id") == "dw-native-v1", "unexpected benchmark suite")
+    _require(manifest.get("suite_id") == "dw-native-coding-v1", "unexpected benchmark suite")
     _require(isinstance(manifest.get("suite_sha256"), str)
              and SHA256.fullmatch(manifest["suite_sha256"]) is not None,
              "manifest suite SHA-256 is invalid")
+    benchmark_status = manifest.get("coding_benchmark_status")
+    _require(benchmark_status in {"completed", "blocked", "failed"},
+             "coding benchmark status is missing or invalid")
+    _require(isinstance(manifest.get("coding_benchmark_blockers"), list),
+             "coding benchmark blockers must be a list")
+    _require(manifest.get("coding_benchmark_is_score") is (benchmark_status == "completed"),
+             "coding benchmark score flag contradicts run status")
+    if benchmark_status == "blocked":
+        _require(bool(manifest["coding_benchmark_blockers"]),
+                 "blocked benchmark must record its environment blocker")
+    if benchmark_status == "completed":
+        _require(not manifest["coding_benchmark_blockers"],
+                 "completed benchmark cannot contain blockers")
 
     steps = manifest.get("steps")
     _require(isinstance(steps, list), "manifest steps must be a list")

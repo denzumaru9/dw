@@ -55,6 +55,10 @@ on:
   push:
     paths:
       - "dw_engine/native_engine.py"
+      - "dw_engine/native_sandbox.py"
+      - "dw_engine/native_experiments.py"
+      - "tests/test_dw_native_sandbox.py"
+      - "tests/test_dw_native_experiments.py"
       - "dw_engine/native_patch.py"
       - "dw_engine/native_patch_impact.py"
       - "dw_engine/native_patch_review.py"
@@ -169,7 +173,22 @@ jobs:
         id: coding_benchmark
         run: |
           python scripts/dw_native_benchmark.py --track dw_native --output dw-native-coding-run.json
-          python scripts/dw_native_score.py --suite benchmarks/dw_native_coding_v1/suite.json --run dw-native-coding-run.json
+          python - <<'PY'
+          import json
+          import subprocess
+          from pathlib import Path
+          bundle = json.loads(Path("dw-native-coding-run.json").read_text())
+          if bundle.get("status") == "completed":
+              raise SystemExit(subprocess.call([
+                  "python", "scripts/dw_native_score.py",
+                  "--suite", "benchmarks/dw_native_coding_v1/suite.json",
+                  "--run", "dw-native-coding-run.json",
+              ]))
+          if bundle.get("status") == "blocked":
+              print("Coding score omitted: sandbox host capability blocked execution.")
+          else:
+              raise SystemExit("Coding benchmark failed; see evidence bundle.")
+          PY
       - name: Run full repository regression suite
         id: full_regression
         run: python -m unittest discover -s tests -v
@@ -198,6 +217,10 @@ jobs:
           from pathlib import Path
 
           suite_path = Path("benchmarks/dw_native_v1/suite.json")
+          benchmark_suite_path = Path("benchmarks/dw_native_coding_v1/suite.json")
+          benchmark_suite = json.loads(benchmark_suite_path.read_text())
+          benchmark_run_path = Path("dw-native-coding-run.json")
+          benchmark_run = json.loads(benchmark_run_path.read_text()) if benchmark_run_path.exists() else {}
           commands = [
               ("compile", "python -m py_compile dw_engine/native_sandbox.py dw_engine/native_experiments.py scripts/dw_native_benchmark.py dw_engine/knowledge.py dw_engine/knowledge_retrieval.py dw_engine/native_engine.py dw_engine/native_patch.py dw_engine/native_patch_impact.py dw_engine/native_patch_review.py dw_engine/native_patch_validation.py dw_engine/native_learning.py dw_engine/native_pipeline.py dw_engine/repository_audit.py scripts/dw_native_score.py scripts/dw_repository_audit.py scripts/verify_github_actions_evidence.py"),
               ("native_tests", "python -m unittest discover -s tests -p test_dw_native_engine.py -v && python -m unittest discover -s tests -p test_dw_native_pipeline.py -v && python -m unittest discover -s tests -p test_dw_native_nl_ir.py -v && python -m unittest discover -s tests -p test_dw_native_orchestration_acceptance.py -v && python -m unittest discover -s tests -p test_dw_native_sandbox.py -v && python -m unittest discover -s tests -p test_knowledge_provenance.py -v"),
@@ -241,8 +264,11 @@ jobs:
               "source_commit_sha": os.environ["GITHUB_SHA"],
               "job": "native-engineering",
               "job_outcome": os.environ["JOB_OUTCOME"],
-              "suite_id": "dw-native-v1",
-              "suite_sha256": hashlib.sha256(suite_path.read_bytes()).hexdigest(),
+              "suite_id": benchmark_suite["suite_id"],
+              "suite_sha256": hashlib.sha256(benchmark_suite_path.read_bytes()).hexdigest(),
+              "coding_benchmark_status": benchmark_run.get("status", "not_run"),
+              "coding_benchmark_blockers": benchmark_run.get("blockers", []),
+              "coding_benchmark_is_score": benchmark_run.get("status") == "completed",
               "steps": [
                   {"step_id": step_id, "command": command,
                    "outcome": os.environ.get(outcome_keys[step_id], "missing")}

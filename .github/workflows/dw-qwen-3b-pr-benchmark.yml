@@ -1,18 +1,7 @@
 name: DW Qwen 3B PR Held-out Algorithm Benchmark
 
 on:
-  push:
-    branches:
-      - feature/algorithm-mastery-foundation
-    paths:
-      - ".github/workflows/dw-qwen-3b-pr-benchmark.yml"
-      - "scripts/dw_unseen_algorithm_benchmark.py"
-      - "scripts/dw_hosted_gguf.py"
-      - "tests/test_dw_hosted_gguf.py"
-      - "gemini_runner.py"
-      - "dw_engine/domain_knowledge.py"
-      - "dw_engine/knowledge_retrieval.py"
-      - "tests/test_dw_algorithm_levels.py"
+  # Model acquisition/benchmarking is owner-invoked only; never run on push.
   workflow_dispatch:
 
 permissions:

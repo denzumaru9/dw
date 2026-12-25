@@ -1,15 +1,7 @@
 name: DW Qwen Coder 1.5B Real Coding Benchmark
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/dw-qwen-15b-benchmark.yml"
-      - "scripts/dw_hosted_gguf.py"
-      - "scripts/dw_multilang_model_benchmark.py"
-      - "tests/test_dw_hosted_gguf.py"
-      - "tests/test_dw_high_level_algorithm.py"
+  # Model acquisition/benchmarking is owner-invoked only; never run on push.
   workflow_dispatch:
 
 permissions:
