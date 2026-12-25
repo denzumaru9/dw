@@ -9,7 +9,7 @@ Ref yang diperiksa: `feat/direct-runtime-messaging` (PR #121, head `b83ab2569373
 
 1. Jalur DW Terminal yang dipakai oleh Android saat ini mengirim pesan ke Cloudflare Worker, lalu GitHub Actions Terminal Runner memanggil Cloudflare Workers AI. Ini adalah AI eksternal.
 2. Modul Python `llm_provider.py` pada HEAD audit awal menyediakan backend lokal loopback dan Inferway. Dalam pekerjaan lanjutan PR ini, dukungan Inferway sudah dihapus dari adapter Python dan tesnya; backend Python yang tersisa hanya loopback lokal.
-3. Dokumen lama menyatakan Android memiliki integrasi native `llama.cpp`, tetapi pada pohon source branch PR #121 yang diperiksa, file Kotlin/JNI untuk `LocalInferenceEngine` dan native build source tidak ditemukan. Yang tersedia di branch ini adalah UI Terminal, API mailbox, dan dokumentasi integrasi. Klaim implementasi Android harus dianggap belum terbukti sampai source tersebut benar-benar ada dan terhubung.
+3. Pada awal audit PR #121, file Kotlin/JNI `LocalInferenceEngine` dan native build source belum ada pada branch aktif. Penelusuran riwayat menemukan scaffold native pada branch lama `feat/android-llama-cpp-runtime`; scaffold tersebut kini telah dipulihkan ke PR #121: `LocalInferenceEngine`, `LlamaCppLocalInferenceEngine`, JNI bridge, CMake, dan pinned llama.cpp source. Ini membuktikan source scaffold tersedia, tetapi belum membuktikan native build berhasil, model dapat dimuat di perangkat, atau Terminal memanggilnya.
 4. Tidak ditemukan bukti source bahwa DW memiliki bobot model generatif proprietary sendiri. DW saat ini adalah runtime/orchestrator, conversation, brain, memory, dan adapter inferensi yang mengandalkan model eksternal/lokal yang dipasang.
 
 Kesimpulan: **Qwen dapat diganti tanpa membuang orkestrasi DW**, karena adapter inferensi dirancang untuk model lokal yang kompatibel. Namun, menghapus Qwen tidak berarti DW dapat menghasilkan bahasa tanpa model inferensi. Model lokal alternatif tetap diperlukan, kecuali DW kelak memiliki model generatif sendiri yang benar-benar dibangun dan diuji.
@@ -63,14 +63,14 @@ Dengan demikian, Qwen adalah model kandidat/artefak pada jalur lokal yang terdok
 
 ## 4. Android llama.cpp
 
-Dokumen `docs/local-inference-runtime-options.md` menyatakan:
+Riwayat branch lama dan source yang kini dipulihkan pada PR #121 menyediakan implementasi scaffold berikut:
 - integrasi native llama.cpp melalui NDK/CMake dan JNI telah ditulis;
 - model dapat diimpor ke penyimpanan privat aplikasi dan dimuat secara eksplisit;
 - jalur Android dan Python loopback masih terpisah;
 - transport Android/Gateway/Runner belum menghubungkan inferensi lokal tersebut;
 - inferensi pada perangkat dan performa aktual belum diverifikasi.
 
-Ini adalah kandidat paling jelas untuk inferensi tanpa layanan AI eksternal dan tanpa biaya API, tetapi belum boleh dianggap siap produksi. Perlu menyambungkan interface lokal ke conversation/terminal message flow, lalu menjalankan acceptance pada perangkat dengan model yang dipilih. Tidak boleh mengasumsikan Qwen harus dipakai.
+Ini kandidat paling jelas untuk inferensi tanpa layanan AI eksternal dan tanpa biaya API. Scaffold native kini ada di PR #121, tetapi masih belum terhubung ke UI Terminal, ConversationEngine, mailbox, atau jalur reply Worker. Android CI harus membuktikan kompilasi native; perangkat harus membuktikan pemuatan model dan inferensi offline. Tidak boleh mengasumsikan Qwen harus dipakai.
 
 ## 5. Memori, runtime, dan batas proses
 
