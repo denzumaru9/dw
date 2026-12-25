@@ -177,6 +177,12 @@ def _python_import_bindings(path: str, tree: ast.AST, known_modules: set[str],
                 refs = sum(1 for item in nodes if isinstance(item, ast.Name)
                            and item.id == local and isinstance(item.ctx, ast.Load))
                 target_symbols = symbols_by_module.get(target, set())
+                referenced_symbols = sorted({
+                    item.attr for item in nodes
+                    if isinstance(item, ast.Attribute)
+                    and isinstance(item.value, ast.Name)
+                    and item.value.id == local
+                })
                 calls = sum(1 for item in nodes if isinstance(item, ast.Call)
                             and isinstance(item.func, ast.Attribute)
                             and isinstance(item.func.value, ast.Name)
@@ -184,6 +190,7 @@ def _python_import_bindings(path: str, tree: ast.AST, known_modules: set[str],
                 bindings.append({
                     "target_module": target, "symbol": None, "local_name": local,
                     "line": node.lineno, "reference_count": refs, "call_count": calls,
+                    "referenced_symbols": referenced_symbols,
                     "resolution": "module_alias",
                 })
     return bindings
@@ -296,6 +303,100 @@ def audit_complete_repository(root: Path) -> dict[str, Any]:
             if binding["call_count"] and binding["call_count"] > 0:
                 binding_call_edges.add((caller, target))
 
+
+    symbol_reference_counts: dict[tuple[str, str], int] = {}
+    for record in file_records_by_path.values():
+        for binding in record.get("internal_import_bindings", []):
+            if binding.get("resolution") in {"imported_symbol", "package_reexport"} and binding.get("symbol"):
+                symbol_reference_counts[(binding["target_module"], binding["symbol"])] = (
+                    symbol_reference_counts.get((binding["target_module"], binding["symbol"]), 0)
+                    + (binding.get("reference_count") or 1)
+                )
+            elif binding.get("resolution") == "module_alias":
+                for symbol in binding.get("referenced_symbols", []):
+                    symbol_reference_counts[(binding["target_module"], symbol)] = (
+                        symbol_reference_counts.get((binding["target_module"], symbol), 0) + 1
+                    )
+
+    top_level_definitions: list[dict[str, Any]] = []
+    unreferenced_definitions: list[dict[str, Any]] = []
+    duplicate_definitions: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    entrypoint_names = {
+        "main", "cli", "app", "application", "create_app", "create_worker",
+        "handler", "lambda_handler", "worker", "run", "setup", "teardown",
+        "__getattr__", "__dir__",
+    }
+    for path, source in python_source_by_path.items():
+        try:
+            tree = ast.parse(source, filename=path)
+        except SyntaxError:
+            continue
+        module = module_by_path[path]
+        local_loads = Counter(
+            item.id for item in ast.walk(tree)
+            if isinstance(item, ast.Name) and isinstance(item.ctx, ast.Load)
+        )
+        exported_names: set[str] = set()
+        for statement in tree.body:
+            value = None
+            targets = []
+            if isinstance(statement, ast.Assign):
+                targets = statement.targets
+                value = statement.value
+            elif isinstance(statement, ast.AnnAssign):
+                targets = [statement.target]
+                value = statement.value
+            if any(isinstance(target, ast.Name) and target.id == "__all__" for target in targets):
+                if isinstance(value, (ast.List, ast.Tuple, ast.Set)):
+                    exported_names.update(
+                        item.value for item in value.elts
+                        if isinstance(item, ast.Constant) and isinstance(item.value, str)
+                    )
+        for node in tree.body:
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                continue
+            kind = "class" if isinstance(node, ast.ClassDef) else "function"
+            name = node.name
+            local_refs = local_loads[name]
+            imported_refs = symbol_reference_counts.get((module, name), 0)
+            fingerprint = hashlib.sha256(
+                ast.dump(node, include_attributes=False).encode("utf-8")
+            ).hexdigest()
+            definition = {
+                "path": path, "module": module, "name": name, "kind": kind,
+                "line": node.lineno, "ast_sha256": fingerprint,
+                "local_reference_count": local_refs,
+                "imported_reference_count": imported_refs,
+                "reference_count": local_refs + imported_refs,
+            }
+            top_level_definitions.append(definition)
+            duplicate_definitions.setdefault((kind, fingerprint), []).append(definition)
+            public_or_entrypoint = (
+                name in entrypoint_names or name in exported_names
+                or name.startswith("test_") or name.startswith("Test")
+                or bool(node.decorator_list)
+            )
+            if definition["reference_count"] == 0 and not public_or_entrypoint:
+                unreferenced_definitions.append({
+                    **definition,
+                    "basis": "no local or resolved internal import references; dynamic or external consumers are not excluded",
+                })
+
+    exact_duplicate_groups = [
+        {
+            "kind": kind,
+            "name": definitions[0]["name"],
+            "ast_sha256": fingerprint,
+            "definitions": [
+                {"path": item["path"], "module": item["module"], "line": item["line"]}
+                for item in definitions
+            ],
+            "basis": "exact normalized AST match; semantic equivalence is not inferred",
+        }
+        for (kind, fingerprint), definitions in duplicate_definitions.items()
+        if len(definitions) > 1
+    ]
+
     owner_counts = Counter(item["owner"] for item in files)
     role_counts = Counter(item["role"] for item in files)
     suffix_counts = Counter(item["suffix"] for item in files)
@@ -349,6 +450,11 @@ def audit_complete_repository(root: Path) -> dict[str, Any]:
         ],
         "python_unreferenced_internal_import_count": len(unused_internal_imports),
         "python_unreferenced_internal_imports": unused_internal_imports,
+        "python_top_level_definition_count": len(top_level_definitions),
+        "python_unreferenced_definition_candidate_count": len(unreferenced_definitions),
+        "python_unreferenced_definition_candidates": unreferenced_definitions,
+        "python_exact_duplicate_definition_group_count": len(exact_duplicate_groups),
+        "python_exact_duplicate_definition_groups": exact_duplicate_groups,
         "python_potential_call_edge_count": len(call_edges),
         "python_potential_call_edges": [
             {"from": caller, "to": target, "basis": "same-name AST call candidate; runtime trace not proven"}
@@ -358,7 +464,8 @@ def audit_complete_repository(root: Path) -> dict[str, Any]:
         "limitations": [
             "Complete tracked-file accounting is not proof that every file is behaviorally integrated.",
             "Python internal import edges and alias-reference/call edges are static source evidence, not runtime execution traces.",
-            "Unreferenced imports are candidates for unused-import review; dynamic loading, reflection and plugin registration can make apparently unused imports intentional.",
+            "Unreferenced imports and top-level definitions are review candidates, not deletion instructions; dynamic loading, reflection, decorators and external APIs can create consumers invisible to this static pass.",
+            "Exact duplicate definitions require identical normalized AST; semantic duplicates with different syntax are not detected.",
             "TypeScript, Kotlin, shell and SQL symbols/imports are lexically indexed, not compiler-resolved.",
             "Human documentation, fixtures and configuration are assigned explicit owners and activation boundaries; they are not runtime-callable modules.",
             "Unreferenced files require human/contract classification; they must not be auto-wired merely to increase graph density.",
