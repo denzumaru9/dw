@@ -79,7 +79,7 @@ class NativePatchReviewTests(unittest.TestCase):
         )
         draft = prepare_native_engineering_draft(request)
         self.assertEqual(draft.status, "ready_for_review")
-        before = "# implementation pending\\n"
+        before = "# implementation pending\n"
         review = prepare_synthesis_patch_review(
             draft, before,
             expected_base_sha256=hashlib.sha256(before.encode()).hexdigest(),
