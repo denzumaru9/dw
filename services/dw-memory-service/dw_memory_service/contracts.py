@@ -30,8 +30,8 @@ _FORBIDDEN_KEY = re.compile(
 )
 _SENSITIVE_VALUE = re.compile(
     r"(-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|"
-    r"\\bBearer\\s+[A-Za-z0-9._~+/=-]{12,}|"
-    r"\\b(?:sk|gh[pousr]_[A-Za-z0-9]{12,})\\b)",
+    r"\bBearer\s+[A-Za-z0-9._~+/=-]{12,}|"
+    r"\b(?:sk|gh[pousr]_[A-Za-z0-9]{12,})\b)",
     re.IGNORECASE,
 )
 
