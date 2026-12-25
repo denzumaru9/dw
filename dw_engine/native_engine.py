@@ -268,3 +268,72 @@ def open_debugging_case(feedback: str) -> DebuggingCase:
     diagnosis=diagnose_validation_failure(evidence)
     return DebuggingCase(str(diagnosis.get("code","NO_EVIDENCE")),evidence[:12000],
         str(diagnosis.get("repair","Obtain concrete validator evidence before proposing a repair.")))
+
+
+@dataclass(frozen=True)
+class NativeEngineeringDraft:
+    """Review-only output of the composed DW-native preparation path."""
+    status: str
+    task_spec: dict[str, Any]
+    plan_order: tuple[str, ...]
+    knowledge_context: KnowledgeContext | None
+    target_path: str | None
+    generated_source: str | None
+    reason: str
+
+
+def prepare_native_engineering_draft(
+    request: str,
+    *,
+    plan: EngineeringPlan,
+    ir: dict[str, Any],
+    db_path=None,
+    max_knowledge_chars: int = 5000,
+) -> NativeEngineeringDraft:
+    """Compose DW-native understanding → retrieval → planning → Python synthesis.
+
+    This prepares a reviewable draft only. It never writes files, executes generated
+    code, calls a model, or accesses the network. The IR must be supplied by a
+    deterministic DW planner; natural-language-to-IR generation is not claimed.
+    """
+    enforce_native_mode()
+    spec = parse_task_spec(request)
+    if not spec.write_permission:
+        return NativeEngineeringDraft(
+            "blocked", spec.to_dict(), (), None, None, None,
+            "No explicit implementation permission was detected.",
+        )
+    if spec.language != "python":
+        return NativeEngineeringDraft(
+            "unsupported", spec.to_dict(), (), None, None, None,
+            "The current native synthesizer supports Python only.",
+        )
+    if len(spec.target_paths) != 1 or not spec.target_paths[0].lower().endswith(".py"):
+        return NativeEngineeringDraft(
+            "blocked", spec.to_dict(), (), None, None, None,
+            "Exactly one repository-relative Python target path is required.",
+        )
+    if not isinstance(plan, EngineeringPlan):
+        raise TypeError("plan must be an EngineeringPlan")
+    order = tuple(plan.validate())
+    requested_path = spec.target_paths[0]
+    for step in plan.steps:
+        if any(path != requested_path for path in step.target_paths):
+            return NativeEngineeringDraft(
+                "blocked", spec.to_dict(), order, None, requested_path, None,
+                "The plan contains a target outside the user's explicitly named path.",
+            )
+    context = retrieve_knowledge_context(
+        request, db_path=db_path, max_chars=max_knowledge_chars,
+    )
+    try:
+        source = synthesize_python_function(ir)
+    except SynthesisError as exc:
+        return NativeEngineeringDraft(
+            "unsupported", spec.to_dict(), order, context, requested_path, None,
+            f"The supplied typed IR is outside the supported synthesis subset: {exc}",
+        )
+    return NativeEngineeringDraft(
+        "ready_for_review", spec.to_dict(), order, context, requested_path, source,
+        "Generated source is a review-only draft; no file was changed and no code was executed.",
+    )
