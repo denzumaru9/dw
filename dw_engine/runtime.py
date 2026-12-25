@@ -188,6 +188,14 @@ class Runtime:
         }
         return payload
 
+    def run_native_debug_experiment(self, task_id: str, source_commit_sha: str, command, workspace: Path, evidence_directory: Path, *, limits=None):
+        """Run one explicitly requested experiment through the fail-closed OS sandbox."""
+        from .native_experiments import run_debug_experiment
+        return run_debug_experiment(
+            task_id, source_commit_sha, command, workspace, evidence_directory,
+            limits=limits,
+        )
+
     def integration_report(self):
         """Audit repository component coverage and actual Unified Brain bindings."""
         from .integration import audit_repository_integration
