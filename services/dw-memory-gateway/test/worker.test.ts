@@ -154,6 +154,55 @@ describe("D1 memory Worker route boundary", () => {
     expect(stored).toEqual({ status: "pending", direction: "owner_to_dw" });
   });
 
+  it("persists an encrypted task-ledger snapshot across independent runner requests", async () => {
+    const db = workerEnv.DB;
+    const id = crypto.randomUUID().replace(/-/g, "");
+    const installationId = `snapshot-${id}`;
+    const ownerId = `owner-${id}`;
+    const token = `snapshot-integration-${id}-credential`;
+    await db.prepare(
+      "INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status) VALUES (?, ?, ?, 'active')",
+    ).bind(installationId, ownerId, await sha256Hex(token)).run();
+    const signed = async (method: "GET" | "POST", path: string, body?: string) => {
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      const nonce = crypto.randomUUID();
+      const bodyDigest = await sha256Hex(new TextEncoder().encode(body || ""));
+      const signature = await signGatewayRequest({
+        method, pathAndQuery: path, timestamp, nonce, bodyDigest,
+        installationId, keyId: "installation-v1", secret: token,
+      });
+      return handleMemoryRequest(new Request("https://dw.example" + path, {
+        method,
+        headers: {
+          authorization: `Bearer ${token}`,
+          ...(body ? { "content-type": "application/json" } : {}),
+          "x-dw-installation-id": installationId,
+          "x-dw-gateway-key-id": "installation-v1",
+          "x-dw-gateway-timestamp": timestamp,
+          "x-dw-gateway-nonce": nonce,
+          "x-dw-body-sha256": bodyDigest,
+          "x-dw-gateway-signature": signature,
+        },
+        body: body || undefined,
+      }), workerEnv as unknown as Env);
+    };
+    const snapshot = { schema_version: 1, tasks: [
+      { task_id: "task-ci", idempotency_key: "idem-ci", risk: "normal", approval_required: false,
+        approval_ref_hash: null, status: "running", attempts: 1, max_attempts: 2,
+        last_error_kind: null, evidence_ref: null, created_at: "2026-12-25T00:00:00+00:00",
+        updated_at: "2026-12-25T00:00:00+00:00" },
+    ] };
+    const saved = await signed("POST", "/v1/memory/snapshots", JSON.stringify({ expected_version: 0, payload: snapshot }));
+    expect(saved.status).toBe(201);
+    const restoredByFreshRuntime = await signed("GET", "/v1/memory/snapshots/latest");
+    expect(restoredByFreshRuntime.status).toBe(200);
+    const payload = await restoredByFreshRuntime.json() as { snapshot_version: number; payload: unknown };
+    expect(payload.snapshot_version).toBe(1);
+    expect(payload.payload).toEqual(snapshot);
+    const staleWrite = await signed("POST", "/v1/memory/snapshots", JSON.stringify({ expected_version: 0, payload: snapshot }));
+    expect(staleWrite.status).toBe(409);
+  });
+
   it("requires HMAC authentication for the real-time terminal stream", async () => {
     const limitedEnv = { RATE_LIMITER: { limit: async () => ({ success: true }) } } as unknown as Env;
     const response = await handleMemoryRequest(

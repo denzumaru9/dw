@@ -31,6 +31,8 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          path: dw-repository
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
@@ -41,12 +43,14 @@ jobs:
           path: ${{ github.workspace }}/.dw-ollama-models
           key: dw-ollama-${{ runner.os }}-qwen2.5-coder-1.5b-instruct-q5_0-v1
       - name: Prepare local-only DW inference runtime
+        working-directory: dw-repository
         run: bash scripts/prepare_local_inference.sh
       - name: Process one authenticated DW Terminal message with local inference
         env:
           DW_TERMINAL_GATEWAY_URL: ${{ secrets.DW_TERMINAL_GATEWAY_URL }}
           DW_TERMINAL_INSTALLATION_ID: ${{ secrets.DW_TERMINAL_INSTALLATION_ID }}
           DW_TERMINAL_INSTALLATION_TOKEN: ${{ secrets.DW_TERMINAL_INSTALLATION_TOKEN }}
-          DW_TERMINAL_RUNTIME_ROOT: ${{ runner.temp }}/dw-terminal/runtime-context
+          DW_REPOSITORY_ROOT: ${{ github.workspace }}/dw-repository
           RUNNER_TEMP: ${{ runner.temp }}
+        working-directory: dw-repository
         run: python -m dw_engine.terminal_runner

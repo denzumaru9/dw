@@ -273,6 +273,93 @@ class TaskLedger:
                 recovered.append(self._record(self._select(db, task_id)))
         return recovered
 
+    def export_snapshot(self) -> dict:
+        """Export bounded task state without storing raw approval references."""
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT task_id,idempotency_key,risk,approval_required,approval_ref_hash,status,"
+                "attempts,max_attempts,last_error_kind,evidence_ref,created_at,updated_at "
+                "FROM tasks ORDER BY task_id ASC"
+            ).fetchall()
+        return {"schema_version": 1, "tasks": [self._record(row) for row in rows]}
+
+    def restore_snapshot(self, snapshot: dict, *, now: datetime | None = None) -> dict:
+        """Restore into a fresh ledger and convert interrupted running tasks to fail-closed states."""
+        if not isinstance(snapshot, dict) or set(snapshot) != {"schema_version", "tasks"}:
+            raise TaskLedgerError("Task ledger snapshot shape is invalid.")
+        if snapshot.get("schema_version") != 1 or not isinstance(snapshot.get("tasks"), list):
+            raise TaskLedgerError("Task ledger snapshot version is unsupported.")
+        tasks = snapshot["tasks"]
+        if len(tasks) > 500:
+            raise TaskLedgerError("Task ledger snapshot exceeds the task limit.")
+        current = now or datetime.now(timezone.utc)
+        if current.tzinfo is None:
+            raise ValueError("now must be timezone-aware.")
+        required = {"task_id", "idempotency_key", "risk", "approval_required", "approval_ref_hash",
+                    "status", "attempts", "max_attempts", "last_error_kind", "evidence_ref",
+                    "created_at", "updated_at"}
+        statuses = {"queued", "running", "needs_input", "failed", "blocked", "completed", "cancelled"}
+        restored, interrupted = [], 0
+        for item in tasks:
+            if not isinstance(item, dict) or set(item) != required:
+                raise TaskLedgerError("Task ledger snapshot record is malformed.")
+            task_id = self._validate_id(item["task_id"], "task_id")
+            key = self._validate_id(item["idempotency_key"], "idempotency_key", 128)
+            if item["risk"] not in {"low", "normal", "high", "critical"}:
+                raise TaskLedgerError("Task ledger snapshot risk is invalid.")
+            if not isinstance(item["approval_required"], bool):
+                raise TaskLedgerError("Task ledger snapshot approval flag is invalid.")
+            approval_hash = item["approval_ref_hash"]
+            if approval_hash is not None and (not isinstance(approval_hash, str)
+                    or not re.fullmatch(r"[0-9a-f]{64}", approval_hash)):
+                raise TaskLedgerError("Task ledger snapshot approval digest is invalid.")
+            status = item["status"]
+            if status not in statuses:
+                raise TaskLedgerError("Task ledger snapshot status is invalid.")
+            attempts, maximum = item["attempts"], item["max_attempts"]
+            if (isinstance(attempts, bool) or not isinstance(attempts, int) or attempts < 0
+                    or isinstance(maximum, bool) or not isinstance(maximum, int)
+                    or not 1 <= maximum <= 3 or attempts > maximum):
+                raise TaskLedgerError("Task ledger snapshot retry counters are invalid.")
+            error_kind = item["last_error_kind"]
+            if error_kind is not None:
+                error_kind = self._validate_id(error_kind, "error_kind", 64)
+            evidence = item["evidence_ref"]
+            if evidence is not None and (not isinstance(evidence, str) or not evidence.strip()
+                    or len(evidence) > 300 or "\\n" in evidence):
+                raise TaskLedgerError("Task ledger snapshot evidence reference is invalid.")
+            times = []
+            for field in ("created_at", "updated_at"):
+                value = item[field]
+                if not isinstance(value, str) or len(value) > 64:
+                    raise TaskLedgerError("Task ledger snapshot timestamp is invalid.")
+                try:
+                    parsed = datetime.fromisoformat(value)
+                except ValueError:
+                    raise TaskLedgerError("Task ledger snapshot timestamp is invalid.") from None
+                if parsed.tzinfo is None:
+                    raise TaskLedgerError("Task ledger snapshot timestamp must include a timezone.")
+                times.append(value)
+            if status == "running":
+                status = "blocked" if attempts >= maximum else "failed"
+                error_kind = "worker_interrupted"
+                times[1] = current.isoformat()
+                interrupted += 1
+            restored.append((task_id, key, item["risk"], int(item["approval_required"]), approval_hash,
+                             status, attempts, maximum, error_kind, evidence, times[0], times[1]))
+        if len({row[0] for row in restored}) != len(restored) or len({row[1] for row in restored}) != len(restored):
+            raise TaskLedgerError("Task ledger snapshot contains duplicate identifiers.")
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM tasks LIMIT 1").fetchone():
+                raise TaskLedgerError("Task ledger restore requires a fresh local ledger.")
+            db.executemany(
+                "INSERT INTO tasks(task_id,idempotency_key,risk,approval_required,approval_ref_hash,status,"
+                "attempts,max_attempts,last_error_kind,evidence_ref,created_at,updated_at) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", restored,
+            )
+        return {"restored": len(restored), "interrupted": interrupted}
+
     def get(self, task_id: str) -> dict | None:
         task_id = self._validate_id(task_id, "task_id")
         with self._connect() as db:

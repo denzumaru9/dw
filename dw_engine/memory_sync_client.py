@@ -343,3 +343,27 @@ class MemorySyncClient:
         ):
             raise SyncClientError("Sync state has an invalid tombstone cutoff.")
         return result
+
+    def load_task_ledger_snapshot(self) -> dict[str, Any] | None:
+        """Load the latest authenticated and encrypted task-ledger snapshot."""
+        try:
+            result = self._request_json("GET", "/v1/memory/snapshots/latest")
+        except SyncHTTPError as exc:
+            if exc.status_code == 404:
+                return None
+            raise
+        version, payload = result.get("snapshot_version"), result.get("payload")
+        if isinstance(version, bool) or not isinstance(version, int) or version < 1 or not isinstance(payload, dict):
+            raise SyncClientError("Task ledger snapshot response is malformed.")
+        return {"snapshot_version": version, "payload": payload}
+
+    def save_task_ledger_snapshot(self, payload: dict[str, Any], *, expected_version: int) -> dict[str, Any]:
+        """Persist a versioned ledger snapshot using compare-and-swap."""
+        if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 0:
+            raise ValueError("Snapshot version must be a non-negative integer.")
+        result = self._request_json("POST", "/v1/memory/snapshots",
+                                    payload={"expected_version": expected_version, "payload": payload})
+        version = result.get("snapshot_version")
+        if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+            raise SyncClientError("Task ledger snapshot acknowledgement is malformed.")
+        return {"snapshot_version": version, "created": bool(result.get("created", False))}

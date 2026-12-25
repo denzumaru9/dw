@@ -5,6 +5,7 @@ from pathlib import Path
 from .runtime import Runtime, RuntimeConfig
 from .terminal import TerminalMailbox, TerminalResponder
 from .conversation import ConversationEngine
+from .memory_sync_client import MemorySyncClient
 
 def _request(base_url: str, installation_id: str, token: str, method: str, path: str, payload: dict | None = None, *, timeout_seconds: int = 15) -> dict:
     body = b"" if payload is None else json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8")
@@ -151,12 +152,22 @@ def main() -> int:
     temp = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "dw-terminal"
     temp.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(temp, 0o700)
-    # Never point the hosted responder at the checked-out DW engine repository.
-    # Its runtime context is an isolated, ephemeral directory under RUNNER_TEMP.
-    root = Path(os.environ.get("DW_TERMINAL_RUNTIME_ROOT", temp / "runtime-context")).resolve()
-    root.mkdir(mode=0o700, parents=True, exist_ok=True)
-    os.chmod(root, 0o700)
+    # Engineering runs against the actual checkout; mutable runtime state stays in RUNNER_TEMP.
+    root = Path(os.environ.get("DW_REPOSITORY_ROOT") or Path(__file__).resolve().parents[1]).resolve()
+    if not (root / ".git").exists() or not (root / "dw_engine").is_dir() or not (root / "ROADMAP.txt").is_file():
+        raise SystemExit("DW repository checkout is unavailable or does not match the expected repository.")
     runtime = Runtime(RuntimeConfig(root, temp / "dw-terminal-runtime.sqlite3"))
+    sync_client = MemorySyncClient(base, token, installation_id=installation)
+    remote_snapshot = sync_client.load_task_ledger_snapshot()
+    snapshot_version = remote_snapshot["snapshot_version"] if remote_snapshot else 0
+    if remote_snapshot:
+        runtime.task_ledger.restore_snapshot(remote_snapshot["payload"])
+    # A prior job's running task is marked interrupted, never silently replayed.
+    runtime.task_ledger.recover_stale_running(stale_after_seconds=1)
+    saved_snapshot = sync_client.save_task_ledger_snapshot(
+        runtime.task_ledger.export_snapshot(), expected_version=snapshot_version
+    )
+    snapshot_version = saved_snapshot["snapshot_version"]
     mailbox = TerminalMailbox(temp / "dw-terminal-mailbox.sqlite3")
     # Inference is local to the Runner host; no Worker/hosted AI route or fallback.
     conversation = ConversationEngine()
@@ -225,6 +236,10 @@ def main() -> int:
                 f"DW pemrosesan internal gagal ({type(exc).__name__}). "
                 "Tidak ada tugas yang dijalankan. Periksa /status dan coba lagi setelah kendala diperbaiki."
             )
+        saved_snapshot = sync_client.save_task_ledger_snapshot(
+            runtime.task_ledger.export_snapshot(), expected_version=snapshot_version
+        )
+        snapshot_version = saved_snapshot["snapshot_version"]
         _request(base, installation, token, "POST", "/v1/terminal/runner/reply", {"message_id": item["id"], "text": reply[:4000]})
     print(f"DW Terminal runner completed; processed={len(messages)}")
     return 0

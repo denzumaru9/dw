@@ -269,7 +269,7 @@ async function authenticate(request: Request, body: Uint8Array, env: Env, reques
   if (reservation[0]?.results?.length !== 1) throw new ApiError(409, "gateway_nonce_replayed");
   return { installationId, ownerId: installation.owner_id, keyId };
 }
-function route(url: URL, method: string): "upload" | "download" | "state" | "health" | "ready" | "terminal_send" | "terminal_history" | "terminal_claim" | "terminal_reply" | "terminal_stream" | null {
+function route(url: URL, method: string): "upload" | "download" | "state" | "snapshot_save" | "snapshot_load" | "health" | "ready" | "terminal_send" | "terminal_history" | "terminal_claim" | "terminal_reply" | "terminal_stream" | null {
   if (url.pathname === "/v1/health") {
     if (method !== "GET") throw new ApiError(405, "method_not_allowed");
     if (url.search) throw new ApiError(400, "unexpected_query");
@@ -284,6 +284,16 @@ function route(url: URL, method: string): "upload" | "download" | "state" | "hea
     if (method !== "POST") throw new ApiError(405, "method_not_allowed");
     if (url.search) throw new ApiError(400, "unexpected_query");
     return "upload";
+  }
+  if (url.pathname === "/v1/memory/snapshots") {
+    if (method !== "POST") throw new ApiError(405, "method_not_allowed");
+    if (url.search) throw new ApiError(400, "unexpected_query");
+    return "snapshot_save";
+  }
+  if (url.pathname === "/v1/memory/snapshots/latest") {
+    if (method !== "GET") throw new ApiError(405, "method_not_allowed");
+    if (url.search) throw new ApiError(400, "unexpected_query");
+    return "snapshot_load";
   }
   if (url.pathname === "/v1/memory/sync-state") {
     if (method !== "GET") throw new ApiError(405, "method_not_allowed");
@@ -588,6 +598,105 @@ async function download(url: URL, identity: Identity, env: Env, requestId: strin
     has_more: rows.length > limit,
   }, 200, requestId);
 }
+async function validateTaskLedgerSnapshotPayload(value: unknown): Promise<Record<string, unknown>> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) throw new ApiError(400, "invalid_snapshot_payload");
+  const payload = value as Record<string, unknown>;
+  if (Object.keys(payload).length !== 2 || payload.schema_version !== 1
+      || !Array.isArray(payload.tasks) || payload.tasks.length > 500) throw new ApiError(400, "invalid_snapshot_payload");
+  const size = encoder.encode(canonicalJson(payload)).byteLength;
+  if (size < 2 || size > MAX_REQUEST_BYTES - 4096) throw new ApiError(413, "snapshot_payload_too_large");
+  return payload;
+}
+async function saveTaskLedgerSnapshot(body: Uint8Array, identity: Identity, env: Env, requestId: string): Promise<Response> {
+  let parsed: unknown;
+  try { parsed = JSON.parse(new TextDecoder().decode(body)); }
+  catch { throw new ApiError(400, "invalid_snapshot_request"); }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new ApiError(400, "invalid_snapshot_request");
+  const request = parsed as Record<string, unknown>;
+  if (Object.keys(request).length !== 2 || !Object.hasOwn(request, "expected_version") || !Object.hasOwn(request, "payload")) {
+    throw new ApiError(400, "invalid_snapshot_request");
+  }
+  const expected = request.expected_version;
+  if (typeof expected !== "number" || !Number.isSafeInteger(expected) || expected < 0) throw new ApiError(400, "invalid_snapshot_version");
+  const payload = await validateTaskLedgerSnapshotPayload(request.payload);
+  const [head, cursor, cutoffRow] = await env.DB.batch([
+    env.DB.prepare(
+      "SELECT h.snapshot_id,h.snapshot_version,h.covered_server_sequence,s.payload_digest,s.tombstone_through_server_sequence " +
+      "FROM dw_snapshot_heads h JOIN dw_memory_snapshots s ON s.snapshot_id=h.snapshot_id " +
+      "WHERE h.installation_id=? AND h.owner_id=?"
+    ).bind(identity.installationId, identity.ownerId),
+    env.DB.prepare("SELECT COALESCE(MAX(server_sequence),0) AS latest FROM dw_memory_events WHERE owner_id=?").bind(identity.ownerId),
+    env.DB.prepare("SELECT COALESCE(MAX(through_server_sequence),0) AS cutoff FROM dw_memory_tombstones WHERE owner_id=?").bind(identity.ownerId),
+  ]);
+  const current = head?.results?.[0] as Record<string, unknown> | undefined;
+  const version = Number(current?.snapshot_version || 0);
+  if (expected !== version) throw new ApiError(409, "snapshot_version_conflict");
+  const covered = Number(cursor?.results?.[0]?.latest || 0);
+  const tombstone = Number(cutoffRow?.results?.[0]?.cutoff || 0);
+  if (tombstone > 0 && covered <= tombstone) throw new ApiError(409, "snapshot_covered_by_tombstone");
+  const snapshotId = crypto.randomUUID();
+  const nextVersion = version + 1;
+  const aad = {
+    snapshot_id: snapshotId, installation_id: identity.installationId, owner_id: identity.ownerId,
+    schema_version: 1, covered_server_sequence: covered, snapshot_version: nextVersion,
+    tombstone_through_server_sequence: tombstone,
+  };
+  const encrypted = await encryptPayload(payload, aad, await resolveKeyring(env));
+  if (current && Number(current.covered_server_sequence) === covered
+      && Number(current.tombstone_through_server_sequence) === tombstone
+      && current.payload_digest === encrypted.payloadDigest) {
+    return response({ snapshot_version: version, created: false }, 200, requestId);
+  }
+  const previous = typeof current?.snapshot_id === "string" ? current.snapshot_id : null;
+  try {
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO dw_memory_snapshots (snapshot_id,owner_id,installation_id,schema_version,covered_server_sequence," +
+        "payload_ciphertext,payload_nonce,encryption_key_id,payload_digest,snapshot_version,previous_snapshot_id,tombstone_through_server_sequence) " +
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)"
+      ).bind(snapshotId, identity.ownerId, identity.installationId, 1, covered, encrypted.ciphertext,
+        encrypted.nonce, encrypted.keyId, encrypted.payloadDigest, nextVersion, previous, tombstone),
+      env.DB.prepare(
+        "INSERT INTO dw_snapshot_heads (installation_id,owner_id,snapshot_id,snapshot_version,covered_server_sequence,updated_at) " +
+        "VALUES (?,?,?,?,?,unixepoch()) ON CONFLICT(installation_id) DO UPDATE SET owner_id=excluded.owner_id," +
+        "snapshot_id=excluded.snapshot_id,snapshot_version=excluded.snapshot_version," +
+        "covered_server_sequence=excluded.covered_server_sequence,updated_at=unixepoch() " +
+        "WHERE dw_snapshot_heads.owner_id=excluded.owner_id"
+      ).bind(identity.installationId, identity.ownerId, snapshotId, nextVersion, covered),
+    ]);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message.includes("snapshot_version_conflict") || message.includes("snapshot_head_conflict")) {
+      throw new ApiError(409, "snapshot_version_conflict");
+    }
+    throw new ApiError(503, "snapshot_store_unavailable");
+  }
+  return response({ snapshot_version: nextVersion, created: true }, 201, requestId);
+}
+async function loadTaskLedgerSnapshot(identity: Identity, env: Env, requestId: string): Promise<Response> {
+  const row = await env.DB.prepare(
+    "SELECT s.snapshot_id,s.schema_version,s.covered_server_sequence,s.payload_ciphertext,s.payload_nonce," +
+    "s.encryption_key_id,s.payload_digest,s.snapshot_version,s.tombstone_through_server_sequence " +
+    "FROM dw_snapshot_heads h JOIN dw_memory_snapshots s ON s.snapshot_id=h.snapshot_id " +
+    "WHERE h.installation_id=? AND h.owner_id=?"
+  ).bind(identity.installationId, identity.ownerId).first<Record<string, unknown>>();
+  if (!row) throw new ApiError(404, "snapshot_not_found");
+  const cutoffRow = await env.DB.prepare(
+    "SELECT COALESCE(MAX(through_server_sequence),0) AS cutoff FROM dw_memory_tombstones WHERE owner_id=?"
+  ).bind(identity.ownerId).first<{ cutoff: number }>();
+  const cutoff = Number(cutoffRow?.cutoff || 0);
+  if (Number(row.tombstone_through_server_sequence) !== cutoff
+      || (cutoff > 0 && Number(row.covered_server_sequence) <= cutoff)) throw new ApiError(410, "snapshot_invalidated");
+  const aad = {
+    snapshot_id: String(row.snapshot_id), installation_id: identity.installationId, owner_id: identity.ownerId,
+    schema_version: Number(row.schema_version), covered_server_sequence: Number(row.covered_server_sequence),
+    snapshot_version: Number(row.snapshot_version), tombstone_through_server_sequence: cutoff,
+  };
+  const payload = await decryptPayload(row.payload_ciphertext, row.payload_nonce, String(row.encryption_key_id),
+    aad, String(row.payload_digest), await resolveKeyring(env));
+  await validateTaskLedgerSnapshotPayload(payload);
+  return response({ snapshot_version: Number(row.snapshot_version), covered_server_sequence: Number(row.covered_server_sequence), payload }, 200, requestId);
+}
 async function syncState(identity: Identity, env: Env, requestId: string): Promise<Response> {
   const [cursor, cutoff] = await env.DB.batch([
     env.DB.prepare(
@@ -756,7 +865,7 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
   if (routeName === "health") return response({ status: "ok", service: "dw-memory-worker" }, 200, requestId);
   const submittedInstallationId = request.headers.get("x-dw-installation-id") || "";
   const validSubmittedInstallationId = /^[A-Za-z0-9_-]{1,96}$/.test(submittedInstallationId);
-  if (routeName === "ready" || routeName === "upload" || routeName === "download" || routeName === "state" || routeName.startsWith("terminal_")) {
+  if (routeName === "ready" || routeName === "upload" || routeName === "download" || routeName === "state" || routeName === "snapshot_save" || routeName === "snapshot_load" || routeName.startsWith("terminal_")) {
     if (!env.RATE_LIMITER || typeof env.RATE_LIMITER.limit !== "function") {
       return error(503, "rate_limiter_unavailable", requestId);
     }
@@ -807,8 +916,8 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
   let body: Uint8Array;
   try { body = await readBody(request); }
   catch (e) { return error(e instanceof ApiError ? e.status : 400, e instanceof ApiError ? e.code : "invalid_request", requestId); }
-  if (routeName !== "upload" && routeName !== "terminal_send" && routeName !== "terminal_claim" && routeName !== "terminal_reply" && body.byteLength > 0) return error(400, "unexpected_request_body", requestId);
-  if ((routeName === "upload" || routeName === "terminal_send" || routeName === "terminal_claim" || routeName === "terminal_reply") && request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+  if (routeName !== "upload" && routeName !== "snapshot_save" && routeName !== "terminal_send" && routeName !== "terminal_claim" && routeName !== "terminal_reply" && body.byteLength > 0) return error(400, "unexpected_request_body", requestId);
+  if ((routeName === "upload" || routeName === "snapshot_save" || routeName === "terminal_send" || routeName === "terminal_claim" || routeName === "terminal_reply") && request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     return error(415, "invalid_content_type", requestId);
   }
   let identity: Identity;
@@ -821,6 +930,8 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
   } catch { return error(503, "rate_limiter_unavailable", requestId); }
   try {
     if (routeName === "upload") return await upload(request, body, identity, env, requestId);
+    if (routeName === "snapshot_save") return await saveTaskLedgerSnapshot(body, identity, env, requestId);
+    if (routeName === "snapshot_load") return await loadTaskLedgerSnapshot(identity, env, requestId);
     if (routeName === "terminal_send") return await terminalSend(body, identity, env, requestId, executionCtx);
     if (routeName === "terminal_history") return await terminalHistory(url, identity, env, requestId);
     if (routeName === "terminal_claim") return await terminalClaim(body, identity, env, requestId);

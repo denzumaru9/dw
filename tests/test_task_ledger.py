@@ -12,6 +12,35 @@ class TaskLedgerTests(unittest.TestCase):
         state.mkdir(mode=0o700)
         return TaskLedger(state / "tasks.sqlite3", approval_verifier=verifier)
 
+    def test_snapshot_restores_across_fresh_job_and_fails_closed_for_running_task(self):
+        with tempfile.TemporaryDirectory() as first_dir, tempfile.TemporaryDirectory() as second_dir:
+            first = self.make_ledger(Path(first_dir))
+            first.register("task-running", "idem-running", max_attempts=2)
+            first.start("task-running")
+            first.register("task-complete", "idem-complete")
+            first.start("task-complete")
+            first.complete("task-complete", "sha256:proof")
+            second = self.make_ledger(Path(second_dir))
+            restored = second.restore_snapshot(first.export_snapshot())
+            self.assertEqual({"restored": 2, "interrupted": 1}, restored)
+            self.assertEqual("failed", second.get("task-running")["status"])
+            self.assertEqual("worker_interrupted", second.get("task-running")["last_error_kind"])
+            self.assertEqual(1, second.get("task-running")["attempts"])
+            self.assertEqual("completed", second.get("task-complete")["status"])
+            self.assertEqual("sha256:proof", second.get("task-complete")["evidence_ref"])
+            self.assertEqual("queued", second.retry("task-running")["status"])
+
+    def test_snapshot_restore_requires_fresh_ledger_and_valid_records(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = self.make_ledger(Path(tmp))
+            ledger.register("task-existing", "idem-existing")
+            with self.assertRaises(TaskLedgerError):
+                ledger.restore_snapshot({"schema_version": 1, "tasks": []})
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = self.make_ledger(Path(tmp))
+            with self.assertRaises(TaskLedgerError):
+                ledger.restore_snapshot({"schema_version": 1, "tasks": [{"task_id": "bad"}]})
+
     def test_registration_is_idempotent(self):
         with tempfile.TemporaryDirectory() as tmp:
             ledger = self.make_ledger(Path(tmp))
