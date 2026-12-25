@@ -137,6 +137,8 @@ if __name__ == "__main__":
         details = [f"HTTP {exc.status_code}"]
         if exc.error_code:
             details.append(f"code={exc.error_code}")
+        if exc.request_method and exc.request_path:
+            details.append(f"request={exc.request_method} {exc.request_path}")
         if exc.request_id:
             details.append(f"request_id={exc.request_id}")
         if exc.edge_ray:
