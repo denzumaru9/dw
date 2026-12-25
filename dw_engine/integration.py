@@ -39,6 +39,7 @@ COMPONENTS = (
     ComponentSpec("terminal_and_android", "transport", ("dw_engine/terminal.py", "dw_engine/terminal_runner.py", "android/app/src/main/AndroidManifest.xml", "android/app/src/main/java/id/dw/terminal/MainActivity.kt", "android/app/src/main/java/id/dw/terminal/TerminalApi.kt", "android/app/src/main/java/id/dw/terminal/TerminalOutbox.kt"), "device_or_manual_workflow", None, "Authenticated mailbox and Android client."),
     ComponentSpec("hosted_memory_services", "infrastructure", ("services/dw-memory-gateway/src/worker.ts", "services/dw-memory-gateway/src/auth.ts", "services/dw-memory-service/dw_memory_service/app.py", "services/dw-memory-service/dw_memory_service/integrity.py"), "external_service", None, "Hosted gateway and memory service."),
     ComponentSpec("operations_and_identity", "operations", ("dw_engine/health.py", "dw_engine/identity.py", "dw_engine/media.py"), "runtime", "operations_readiness", "Local diagnostics and identity."),
+    ComponentSpec("self_model_introspection", "introspection", ("dw_engine/self_model.py",), "runtime", "self_awareness", "Read-only self-description from identity and registered capability contracts."),
 )
 
 _SOURCE_SUFFIXES = {
