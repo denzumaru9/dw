@@ -40,7 +40,7 @@ def _typescript_fields(path: Path):
 
 
 def _sql_event_types(migrations_dir: Path):
-    migrations = sorted(migrations_dir.glob("[0-9][0-9][0-9]_*.sql"))
+    migrations = sorted(migrations_dir.glob("*.sql"))
     if not migrations:
         raise AssertionError("No hosted memory SQL migrations found")
     checks = []
@@ -77,6 +77,51 @@ class HostedMemoryContractParityTests(unittest.TestCase):
     def test_latest_postgres_event_constraint_covers_every_contract_event(self):
         sql_types = _sql_event_types(ROOT / "services/dw-memory-service/migrations")
         self.assertEqual(set(LOCAL_FIELDS), sql_types)
+
+
+    def test_android_and_runner_routes_match_gateway_routes(self):
+        worker = (ROOT / "services/dw-memory-gateway/src/worker.ts").read_text(encoding="utf-8")
+        android = (ROOT / "android/app/src/main/java/id/dw/terminal/TerminalApi.kt").read_text(encoding="utf-8")
+        runner = (ROOT / "dw_engine/terminal_runner.py").read_text(encoding="utf-8")
+        worker_paths = set(re.findall(r'url\\.pathname\\s*===\\s*"(/v1/terminal/[^"]+)"', worker))
+        android_paths = {
+            path.split("?", 1)[0]
+            for path in re.findall(r'"(/v1/terminal/[^"]+)"', android)
+        }
+        runner_paths = set(re.findall(r'"(/v1/terminal/[^"]+)"', runner))
+        self.assertTrue(android_paths)
+        self.assertTrue(runner_paths)
+        self.assertLessEqual(android_paths, worker_paths)
+        self.assertLessEqual(runner_paths, worker_paths)
+
+    def test_terminal_hmac_canonical_fields_and_owner_identity_match(self):
+        android = (ROOT / "android/app/src/main/java/id/dw/terminal/TerminalApi.kt").read_text(encoding="utf-8")
+        runner = (ROOT / "dw_engine/terminal_runner.py").read_text(encoding="utf-8")
+        signing = (ROOT / "services/dw-memory-gateway/src/signing.ts").read_text(encoding="utf-8")
+        owner_doc = (ROOT / "docs/DW_TERMINAL_OWNER_LOGIN.md").read_text(encoding="utf-8")
+        self.assertIn("method.upper(), path, timestamp, nonce, digest, installation_id, key_id", runner)
+        self.assertIn("method.uppercase(), path, timestamp, nonce, digest, installationId, keyId", android)
+        ordered = ["method.toUpperCase()", "pathAndQuery", "timestamp", "nonce", "bodyDigest", "installationId", "keyId"]
+        positions = [signing.index(item) for item in ordered]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn('installationId = "dw-owner"', android)
+        self.assertIn("exact existing `dw-owner` row", owner_doc)
+
+    def test_terminal_workflow_secrets_and_activation_are_documented(self):
+        workflow = (ROOT / ".github/workflows/dw-terminal-runner.yml").read_text(encoding="utf-8")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        runner = (ROOT / "dw_engine/terminal_runner.py").read_text(encoding="utf-8")
+        self.assertIn('cron: "*/5 * * * *"', workflow)
+        self.assertIn("workflow_dispatch:", workflow)
+        self.assertNotIn("if: false", workflow)
+        self.assertIn("five-minute schedule", readme)
+        for name in (
+            "DW_TERMINAL_GATEWAY_URL",
+            "DW_TERMINAL_INSTALLATION_ID",
+            "DW_TERMINAL_INSTALLATION_TOKEN",
+        ):
+            self.assertIn("secrets." + name, workflow)
+            self.assertIn('os.environ.get("' + name + '"', runner)
 
     def test_latest_d1_event_constraint_covers_every_contract_event(self):
         sql_types = _sql_event_types(ROOT / "services/dw-memory-gateway/migrations")
