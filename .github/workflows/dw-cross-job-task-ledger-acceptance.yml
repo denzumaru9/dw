@@ -1,0 +1,68 @@
+name: DW Cross-Job Task Ledger Acceptance
+
+# This test intentionally uses a dedicated acceptance installation, never the
+# owner's live mailbox installation. Enable only after provisioning that
+# isolated installation and its three repository Actions secrets.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "dw_engine/memory_sync_client.py"
+      - "dw_engine/task_ledger.py"
+      - "scripts/dw_cross_job_snapshot_acceptance.py"
+      - ".github/workflows/dw-cross-job-task-ledger-acceptance.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dw-cross-job-task-ledger-acceptance
+  cancel-in-progress: false
+
+jobs:
+  persist-snapshot:
+    if: vars.DW_CROSS_JOB_ACCEPTANCE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      snapshot_version: ${{ steps.persist.outputs.snapshot_version }}
+      task_id: ${{ steps.persist.outputs.task_id }}
+      evidence_ref: ${{ steps.persist.outputs.evidence_ref }}
+    env:
+      DW_ACCEPTANCE_GATEWAY_URL: ${{ secrets.DW_ACCEPTANCE_GATEWAY_URL }}
+      DW_ACCEPTANCE_INSTALLATION_ID: ${{ secrets.DW_ACCEPTANCE_INSTALLATION_ID }}
+      DW_ACCEPTANCE_INSTALLATION_TOKEN: ${{ secrets.DW_ACCEPTANCE_INSTALLATION_TOKEN }}
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Persist synthetic task ledger snapshot to dedicated D1 installation
+        id: persist
+        run: python scripts/dw_cross_job_snapshot_acceptance.py write
+
+  restore-on-fresh-runner:
+    needs: persist-snapshot
+    if: needs.persist-snapshot.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      DW_ACCEPTANCE_GATEWAY_URL: ${{ secrets.DW_ACCEPTANCE_GATEWAY_URL }}
+      DW_ACCEPTANCE_INSTALLATION_ID: ${{ secrets.DW_ACCEPTANCE_INSTALLATION_ID }}
+      DW_ACCEPTANCE_INSTALLATION_TOKEN: ${{ secrets.DW_ACCEPTANCE_INSTALLATION_TOKEN }}
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Fetch D1 snapshot and restore into a fresh task ledger
+        run: >-
+          python scripts/dw_cross_job_snapshot_acceptance.py restore
+          --expected-version "${{ needs.persist-snapshot.outputs.snapshot_version }}"
