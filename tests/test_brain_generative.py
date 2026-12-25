@@ -28,7 +28,7 @@ class FakeLocalEngine:
 
 class BrainGenerativeTests(unittest.TestCase):
     def test_patch_generation_returns_source_anchored_proposal_without_mutation(self):
-        source = "def add(a, b):\\n    return a - b\\n"
+        source = "def add(a, b):\n    return a - b\n"
         engine = FakeLocalEngine([{
             "summary": "Correct addition behavior",
             "edits": [{"path": "src/math_ops.py", "old": "return a - b", "new": "return a + b"}],
@@ -41,10 +41,10 @@ class BrainGenerativeTests(unittest.TestCase):
         self.assertFalse(result["validation"]["patch_applied"])
         self.assertFalse(result["validation"]["tests_executed"])
         self.assertIn("return a + b", result["changes"][0]["content"])
-        self.assertEqual(source, "def add(a, b):\\n    return a - b\\n")
+        self.assertEqual(source, "def add(a, b):\n    return a - b\n")
 
     def test_repair_retries_with_validation_feedback_after_rejected_candidate(self):
-        source = "def value():\\n    return 1\\n"
+        source = "def value():\n    return 1\n"
         engine = FakeLocalEngine([
             {"summary": "Bad anchor", "edits": [{"path": "src/value.py", "old": "missing", "new": "2"}]},
             {"summary": "Repair return value", "edits": [{"path": "src/value.py", "old": "return 1", "new": "return 2"}]},
@@ -64,7 +64,7 @@ class BrainGenerativeTests(unittest.TestCase):
             generator = BrainGenerativeEngineering(engine=engine)
             result = generator.synthesize_self_development(
                 Path(directory), "[DW_TASK_ID=phase-01-task-01] [ROADMAP_PHASE=1] Improve a bounded feature",
-                {"src/example.py": "def value():\\n    return 1\\n"},
+                {"src/example.py": "def value():\n    return 1\n"},
             )
             self.assertEqual(result["status"], "blocked")
             self.assertFalse(result["execution_started"])
@@ -87,7 +87,7 @@ class BrainGenerativeTests(unittest.TestCase):
             )
             result = brain.invoke(
                 "generative_engineering", "generate_patch",
-                task="Fix addition", source_files={"src/math_ops.py": "def add(a, b):\\n    return a - b\\n"},
+                task="Fix addition", source_files={"src/math_ops.py": "def add(a, b):\n    return a - b\n"},
                 allowed_paths=["src/*.py"],
             )
             self.assertTrue(result.success, result.reason)
