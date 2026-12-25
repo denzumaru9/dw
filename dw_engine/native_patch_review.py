@@ -1,9 +1,10 @@
-"""Compose a review-only patch proposal and structural impact report."""
+"""Compose DW-native synthesis output into a review-only patch report."""
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from typing import Any
 
+from .native_engine import NativeEngineeringDraft
 from .native_patch import PatchProposal, create_patch_proposal
 from .native_patch_impact import PatchImpactReport, analyze_python_patch_impact
 
@@ -47,4 +48,29 @@ def prepare_native_patch_review(
         proposal=proposal,
         impact=impact,
         review_required=True,
+    )
+
+
+def prepare_synthesis_patch_review(
+    draft: NativeEngineeringDraft,
+    original_content: str,
+    *,
+    expected_base_sha256: str,
+) -> NativePatchReview:
+    """Turn a ready native synthesis draft into a review-only patch report.
+
+    The target must be the single path explicitly accepted by draft preparation.
+    No source file is opened or modified; original_content is caller supplied.
+    """
+    if not isinstance(draft, NativeEngineeringDraft):
+        raise TypeError("draft must be a NativeEngineeringDraft")
+    if draft.status != "ready_for_review" or not draft.target_path or not draft.generated_source:
+        raise ValueError("only a ready native engineering draft can become a patch review")
+    if tuple(draft.task_spec.get("target_paths", ())) != (draft.target_path,):
+        raise ValueError("draft target does not match its explicit task-spec path")
+    return prepare_native_patch_review(
+        draft.target_path,
+        original_content,
+        draft.generated_source,
+        expected_base_sha256=expected_base_sha256,
     )
