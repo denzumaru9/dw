@@ -142,5 +142,36 @@ class BenchmarkTests(unittest.TestCase):
         result = compare_paired(self.suite, left, right)
         self.assertEqual((result["left_wins"], result["ties"], result["right_wins"]), (1, 1, 1))
 
+
+class KnowledgeAndDebuggingTests(unittest.TestCase):
+    def test_knowledge_bridge_discloses_aggregate_provenance(self):
+        from pathlib import Path
+        context = retrieve_knowledge_context(
+            "Design PostgreSQL schema migrations and query indexes",
+            db_path=Path("/missing/dw-knowledge.sqlite3"),
+        )
+        self.assertGreater(context.character_count, 0)
+        self.assertEqual(context.provenance_status, "aggregate_only")
+        self.assertEqual(context.source_ids, ())
+        self.assertIn("per-record IDs", context.limitation)
+
+    def test_debugging_case_does_not_claim_unverified_root_cause(self):
+        case = open_debugging_case("AssertionError: expected 5, actual 4")
+        case.validate()
+        self.assertEqual(case.failure_code, "TEST_ASSERTION")
+        self.assertFalse(case.root_cause_confirmed)
+
+    def test_confirmed_root_cause_requires_evidence_and_experiment(self):
+        invalid = DebuggingCase("TEST_ASSERTION", "assertion failed", "inspect", (), True)
+        with self.assertRaises(ValueError):
+            invalid.validate()
+        valid = DebuggingCase(
+            "TEST_ASSERTION", "assertion failed", "inspect",
+            (DebugHypothesis("h1", "boundary condition is wrong", ("test-case-7",),
+                             "run boundary fixture", "confirmed"),),
+            True,
+        )
+        valid.validate()
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
