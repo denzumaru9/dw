@@ -358,6 +358,11 @@ class SystemIntegrationTests(unittest.TestCase):
                     root, "Implement parser [DW_TASK_ID=phase-02-task-01] [ROADMAP_PHASE=1]"
                 )
                 self.assertFalse(mismatched["eligible"])
+                android_phase = assess_self_development_request(
+                    root, "Implement a local module [DW_TASK_ID=phase-07-task-01] [ROADMAP_PHASE=7]"
+                )
+                self.assertFalse(android_phase["eligible"])
+                self.assertIn("Android", android_phase["reason"])
             self.assertEqual((roadmap.read_bytes(), evidence.read_bytes()), before)
 
     def test_brain_exposes_read_only_self_development_assessment(self):
