@@ -148,7 +148,7 @@ def analyze_problem_text(
     unparsed: list[str] = []
     dependency_verbs = (
         r"depends\s+on|requires|must\s+follow|bergantung\s+pada|"
-        r"membutuhkan|harus\s+setelah"
+        r"membutuhkan|harus\s+(?:dilakukan\s+)?setelah"
     )
     before_verbs = (
         r"must\s+(?:happen\s+|be\s+done\s+)?before|precedes|"
