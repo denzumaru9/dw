@@ -1,7 +1,8 @@
-"""Bounded text conversation for DW Terminal.
+"""Bounded text conversation engine used by the Unified Brain.
 
-Hosted terminal inference is injected through the authenticated Cloudflare Worker gateway.
-This module has no tools, shell access, repository write access, or provider fallback.
+Inference is injected through DWInferenceEngine and defaults to the local
+loopback runtime. This module has no tools, shell access, repository write
+access, or provider fallback.
 """
 from __future__ import annotations
 
