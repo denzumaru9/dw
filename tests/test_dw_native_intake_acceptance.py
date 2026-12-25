@@ -53,6 +53,22 @@ class DWNativeTaskIntakeAcceptanceTests(unittest.TestCase):
             ("pastikan hasilnya benar untuk input negatif",),
         )
 
+    def test_terminal_sentence_punctuation_does_not_drop_target_path(self):
+        for punctuation in (".", ",", ";", ":", "!", "?"):
+            with self.subTest(punctuation=punctuation):
+                spec = parse_task_spec(
+                    f"Tolong perbaiki fungsi hitung di src/math_ops.py{punctuation}"
+                )
+                self.assertEqual(spec.target_paths, ("src/math_ops.py",))
+                self.assertTrue(spec.write_permission)
+
+    def test_path_in_read_only_review_is_extracted_without_write_permission(self):
+        spec = parse_task_spec(
+            "Tolong analisis src/math_ops.py. Jelaskan penyebab hasilnya salah."
+        )
+        self.assertEqual(spec.target_paths, ("src/math_ops.py",))
+        self.assertFalse(spec.write_permission)
+
     def test_parent_directory_traversal_is_rejected(self):
         spec = parse_task_spec("Please fix src/../../secrets.py")
         self.assertFalse(spec.write_permission)
