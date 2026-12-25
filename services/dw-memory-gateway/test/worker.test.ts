@@ -71,7 +71,7 @@ describe("D1 memory Worker route boundary", () => {
         }),
       },
     } as unknown as Env;
-    await expect(runTerminalInference("prompt", fakeEnv)).resolves.toBe("bagian pertama\\nbagian kedua");
+    await expect(runTerminalInference("prompt", fakeEnv)).resolves.toBe("bagian pertama\nbagian kedua");
   });
 
   it("fails closed without a Workers AI binding and rejects oversized prompts before inference", async () => {

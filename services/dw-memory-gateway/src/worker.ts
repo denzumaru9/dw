@@ -624,7 +624,7 @@ export function extractWorkersAiText(value: unknown, depth = 0): string {
     return value
       .map((part) => extractWorkersAiText(part, depth + 1))
       .filter(Boolean)
-      .join("\\n");
+      .join("\n");
   }
   if (typeof value !== "object") return "";
   const record = value as Record<string, unknown>;
