@@ -106,8 +106,10 @@ The following executable foundations have now been added on this PR branch:
 |---|---|---|
 | IEC-0 benchmark contract | `benchmarks/dw_native_v1/suite.json`, `score_run_bundle`, `score_results`, `compare_paired`, `scripts/dw_native_score.py` | Seven public development tasks; exact suite coverage; SHA-256 binding to the frozen suite; category scores; paired wins/ties/losses; cancelled runs, missing evidence, changed suite hashes and unproven native-mode claims are rejected. Model-backed tracks must declare model ID and model-call status. This is not a hidden holdout and has no model outputs. |
 | IEC-1 instruction understanding | `parse_task_spec` in `dw_engine/native_engine.py` | Typed task spec, bilingual intent reuse, target extraction, negative constraints, no-write default for non-code intent, and rejection of traversal targets. |
-| IEC-2 knowledge bridge | `retrieve_knowledge_context` | Read-only adapter over the existing knowledge retrieval path. It explicitly reports aggregate-only provenance because the underlying API does not expose per-record IDs. |\n| IEC-3 planning | `EngineeringPlan`, `PlanStep` | Validates unique steps, dependency existence, cycles and observable acceptance criteria; returns deterministic topological order. |
-| IEC-4 synthesis | `synthesize_python_function` | Narrow Python AST/IR generator with allowlisted operators and builtins. It compiles the AST but does not execute generated code. This is a constrained primitive, not natural-language-to-code general intelligence. |\n| IEC-5 debugging | `open_debugging_case`, `DebuggingCase`, `DebugHypothesis` | Wraps DW's failure classifier and requires concrete evidence plus a falsifiable experiment before a root cause can be marked confirmed. It does not run experiments automatically. |
+| IEC-2 knowledge bridge | `retrieve_knowledge_context` | Read-only adapter over the existing knowledge retrieval path. It explicitly reports aggregate-only provenance because the underlying API does not expose per-record IDs. |
+| IEC-3 planning | `EngineeringPlan`, `PlanStep` | Validates unique steps, dependency existence, cycles and observable acceptance criteria; returns deterministic topological order. |
+| IEC-4 synthesis | `synthesize_python_function` | Narrow Python AST/IR generator with allowlisted operators and builtins. It compiles the AST but does not execute generated code. This is a constrained primitive, not natural-language-to-code general intelligence. |
+| IEC-5 debugging | `open_debugging_case`, `DebuggingCase`, `DebugHypothesis` | Wraps DW's failure classifier and requires concrete evidence plus a falsifiable experiment before a root cause can be marked confirmed. It does not run experiments automatically. |
 | Native isolation | `enforce_native_mode` | Fail-closed helper rejects model calls, network requests and unsafe override flags. Callers must enforce it at every provider/network boundary; it is not yet a repository-wide network sandbox. |
 | IEC-7 CI gate | `.github/workflows/dw-native-engineering.yml` | Adds model-free focused tests, suite validation, CLI help check and full repository regression. No Qwen inference step is included. |
 
@@ -210,3 +212,13 @@ This is a bounded preparation path, not yet the full production engineering loop
 The preparation path now includes `infer_python_ir`, a deterministic bilingual rule set for a small set of explicitly phrased Python tasks (two-number addition/subtraction/multiplication, even-number checks, increment-by-one, and squaring). It feeds the existing typed-IR AST synthesizer without a generative model. Unknown or unsupported wording returns an unsupported result rather than guessed code. Tests exercise English and Indonesian examples with functional oracles.
 
 This is an initial grammar-backed capability only. It does not yet perform broad requirement decomposition, infer arbitrary algorithms, or replace a general-purpose reasoning model. The default plan can now be generated internally for supported one-file tasks, while callers may still supply a richer explicit plan. General planning, production orchestration, patch application, and isolated verification remain separate unfinished integration steps.
+
+
+### IEC-6 patch review increments
+
+- `dw_engine/native_patch.py` creates a one-file unified diff with a SHA-256 precondition and exact in-memory reapplication check.
+- `dw_engine/native_patch_impact.py` compares Python AST symbols/imports and flags selected structural risk signals. It is triage, not a correctness or security verdict.
+- `dw_engine/native_patch_review.py` composes both into a review-only report. The caller supplies both source snapshots; no repository file is read or modified.
+- Focused tests cover stale hashes, target path rejection, symbol/import changes, module-level execution additions, no-op behavior, and no mutation.
+
+Remaining IEC-6 work: connect this review contract to a trusted repository snapshot provider, add multi-file dependency analysis, and feed exact regression evidence into the report. Applying a proposal remains a separate permission-gated operation.
