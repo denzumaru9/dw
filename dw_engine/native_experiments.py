@@ -14,7 +14,7 @@ from typing import Sequence
 from .native_sandbox import SandboxLimits, run_isolated_python
 
 
-_SHA = re.compile(r"[0-9a-f]{40}\\Z")
+_SHA = re.compile(r"[0-9a-f]{40}\Z")
 
 
 @dataclass(frozen=True)
