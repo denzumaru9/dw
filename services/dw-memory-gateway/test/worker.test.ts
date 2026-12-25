@@ -1,66 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { handleMemoryRequest, runTerminalInference, type Env } from "../src/worker";
+import { handleMemoryRequest, type Env } from "../src/worker";
 
 const env = {} as Env;
 
 describe("D1 memory Worker route boundary", () => {
-  it("requires installation HMAC authentication before invoking Workers AI", async () => {
-    let invoked = false;
-    const securedEnv = {
-      RATE_LIMITER: { limit: async () => ({ success: true }) },
-      AI: { run: async () => { invoked = true; return { response: "must not run" }; } },
-    } as unknown as Env;
+  it("does not expose a hosted AI inference route", async () => {
     const response = await handleMemoryRequest(
       new Request("https://dw.example/v1/terminal/inference", {
         method: "POST",
-        headers: { "content-type": "application/json", "x-dw-installation-id": "dw-owner" },
-        body: JSON.stringify({ prompt: "hello", max_tokens: 64, temperature: 0.1 }),
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ prompt: "hello" }),
       }),
-      securedEnv,
+      env,
     );
-    expect(response.status).toBe(401);
-    expect(await response.json()).toMatchObject({ error: "gateway_auth_invalid" });
-    expect(invoked).toBe(false);
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "not_found" });
   });
-
-  it("pins terminal inference to the single Cloudflare Workers AI model", async () => {
-    const calls: Array<{ model: string; input: Record<string, unknown> }> = [];
-    const fakeEnv = {
-      AI: {
-        run: async (model: string, input: Record<string, unknown>) => {
-          calls.push({ model, input });
-          return { response: "  jawaban DW  " };
-        },
-      },
-    } as unknown as Env;
-    const answer = await runTerminalInference("prompt uji", fakeEnv, 512, 0.2);
-    expect(answer).toBe("jawaban DW");
-    expect(calls).toHaveLength(1);
-    expect(calls[0].model).toBe("@cf/zai-org/glm-4.7-flash");
-    expect(calls[0].input).toEqual({
-      messages: [{ role: "user", content: "prompt uji" }],
-      max_tokens: 512,
-      temperature: 0.2,
-    });
-  });
-
-  it("fails closed without a Workers AI binding and rejects oversized prompts before inference", async () => {
-    await expect(runTerminalInference("prompt", {} as Env)).rejects.toThrow("workers_ai_unavailable");
-    let invoked = false;
-    const fakeEnv = {
-      AI: { run: async () => { invoked = true; return { response: "unexpected" }; } },
-    } as unknown as Env;
-    await expect(runTerminalInference("x".repeat(20_001), fakeEnv)).rejects.toThrow("invalid_inference_prompt");
-    expect(invoked).toBe(false);
-  });
-
-  it("does not leak Workers AI provider errors or prompt contents", async () => {
-    const fakeEnv = {
-      AI: { run: async () => { throw new Error("private prompt and provider detail"); } },
-    } as unknown as Env;
-    await expect(runTerminalInference("private prompt", fakeEnv)).rejects.toThrow("workers_ai_inference_failed");
-  });
-
 
   it("serves minimal unauthenticated liveness without disclosing configuration", async () => {
     const response = await handleMemoryRequest(new Request("https://dw.example/v1/health"), env);
