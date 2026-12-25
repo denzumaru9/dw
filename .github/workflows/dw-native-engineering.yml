@@ -118,7 +118,7 @@ jobs:
 
           suite_path = Path("benchmarks/dw_native_v1/suite.json")
           commands = [
-              ("compile", "python -m py_compile dw_engine/native_engine.py dw_engine/native_patch.py dw_engine/native_patch_impact.py dw_engine/native_patch_review.py dw_engine/native_patch_validation.py scripts/dw_native_score.py"),
+              ("compile", "python -m py_compile dw_engine/native_engine.py dw_engine/native_patch.py dw_engine/native_patch_impact.py dw_engine/native_patch_review.py dw_engine/native_patch_validation.py scripts/dw_native_score.py scripts/verify_github_actions_evidence.py"),
               ("native_tests", "python -m unittest discover -s tests -p test_dw_native_engine.py -v"),
               ("patch_tests", "python -m unittest discover -s tests -p test_dw_native_patch.py -v"),
               ("impact_tests", "python -m unittest discover -s tests -p test_dw_native_patch_impact.py -v"),
