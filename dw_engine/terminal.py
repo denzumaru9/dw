@@ -286,7 +286,7 @@ class _ThreadingWSGIServer(ThreadingMixIn, WSGIServer):
 
 
 class TerminalResponder:
-    """Poll owner messages and answer only bounded, read-only DW commands."""
+    """Adapt authenticated mailbox messages to Unified Brain capabilities."""
 
     def __init__(self, mailbox: TerminalMailbox, runtime, conversation: ConversationEngine | None = None):
         self.mailbox = mailbox
@@ -304,8 +304,8 @@ class TerminalResponder:
         command = text.strip().lower()
         if command in {"/help", "help"}:
             return (
-                "DW Terminal siap. Perintah aman: /status, /health, /evolution status, /memory verify, /remember kategori | sumber | isi, /recall kata kunci, /forget ID, /brain cycle, /help. "
-                "Pesan bebas diterima sebagai komunikasi; pesan tersebut tidak mengeksekusi shell atau mengubah repository."
+                "DW Terminal siap. Perintah: /status, /health, /evolution status, /memory verify, /remember kategori | sumber | isi, /recall kata kunci, /forget ID, /brain cycle, /help. "
+                "Memori hanya berubah melalui perintah owner yang eksplisit; pesan bebas adalah percakapan dan tidak menjalankan shell atau mengubah repository."
             )
         if command in {"/evolution status", "evolution status"}:
             try:
@@ -339,7 +339,10 @@ class TerminalResponder:
                 "events": self._invoke_brain("engineering_memory", "verify_history"),
             }, ensure_ascii=False)
         if command in {"/brain cycle", "brain cycle"}:
-            result = self.runtime.brain.run_cycle()
+            try:
+                result = self._invoke_brain("control_cycle", "run_control_cycle")
+            except (RuntimeError, ValueError, PermissionError) as exc:
+                return f"Siklus Brain tidak dijalankan: {str(exc)[:240]}"
             return json.dumps({
                 "status": result["status"],
                 "decision": result["decision"],
