@@ -119,3 +119,12 @@ external network access was disabled. These results apply only to this frozen
 suite and model configuration. They do not establish arbitrary free-form
 semantic reasoning, unrestricted problem decomposition, or general
 intelligence.
+
+
+## Held-out natural-language challenge v3
+
+`benchmarks/dw_native_qwen_heldout_v3.json` is a separate eight-case challenge whose English relation phrases were not used in v2. It covers indirect prerequisite wording, temporal sequencing, blocking conditions, conditional release, an exclusion/conflict statement, and one genuinely ambiguous coordination statement. The expected relations are held only in the scoring rubric; they are not inserted into DW's native requirement inputs.
+
+The paired runner accepts `DW_PAIRED_BENCHMARK_SUITE` so the same local-only Qwen adapter and scoring code can execute v2 and v3 without changing the implementation. The local-inference workflow runs both suites against the same commit and uploads separate evidence files. DW-native is expected to leave unsupported phrases unparsed; those are scored as misses when the rubric requires a semantic relation. This makes the capability gap visible instead of granting credit for safe refusal.
+
+The native acceptance test verifies that the seven novel relations are not fabricated and remain explicitly unparsed, while the ambiguous statement remains unparsed as well. This is a fail-closed safety result, not a claim that DW understands those seven paraphrases. The paired v3 result must be reported independently from v2; neither score establishes general intelligence or broad language understanding.
