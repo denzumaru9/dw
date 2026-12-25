@@ -267,3 +267,43 @@ class ComposedNativePipelineTests(unittest.TestCase):
                     plan=self.plan, ir=self.ir,
                 )
 
+
+
+class NaturalLanguageToIRTests(unittest.TestCase):
+    def test_supported_english_and_indonesian_requests_map_to_typed_ir(self):
+        from dw_engine.native_engine import infer_python_ir, synthesize_python_function
+        cases = (
+            ("add two numbers", "add_numbers", (3, 4), 7),
+            ("jumlahkan dua angka", "add_numbers", (5, 8), 13),
+            ("check whether an integer is even", "is_even", (12,), True),
+            ("buat fungsi untuk menaikkan nilai", "increment", (9,), 10),
+            ("calculate the square of a value", "square", (6,), 36),
+        )
+        for request, expected_name, args, expected in cases:
+            with self.subTest(request=request):
+                ir = infer_python_ir(request)
+                self.assertIsNotNone(ir)
+                source = synthesize_python_function(ir)
+                namespace = {}
+                exec(compile(source, "<dw-native-nl-ir-test>", "exec"), {}, namespace)
+                self.assertEqual(ir["name"], expected_name)
+                self.assertEqual(namespace[expected_name](*args), expected)
+
+    def test_unsupported_wording_is_rejected_not_guessed(self):
+        from dw_engine.native_engine import infer_python_ir
+        self.assertIsNone(infer_python_ir("Build a distributed consensus engine with fault tolerance"))
+
+    def test_composed_pipeline_can_derive_ir_without_external_model(self):
+        from dw_engine.native_engine import prepare_native_engineering_draft
+        plan = EngineeringPlan(
+            "Increment a value",
+            (PlanStep("synthesize", "Build increment function",
+                      target_paths=("src/solver.py",), expected_result="A Python function"),),
+            acceptance_criteria=("Input is increased by one",),
+        )
+        result = prepare_native_engineering_draft(
+            "Implement a Python function in src/solver.py that increments a value",
+            plan=plan,
+        )
+        self.assertEqual(result.status, "ready_for_review")
+        self.assertIn("def increment", result.generated_source)
