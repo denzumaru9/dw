@@ -4,7 +4,7 @@ This module is deterministic. It does not call generative models, access the net
 or execute generated code. Its Python synthesizer consumes a typed IR, not raw natural language.
 """
 from __future__ import annotations
-import ast, keyword, os, re
+import ast, hashlib, json, keyword, os, re
 from dataclasses import asdict, dataclass
 from typing import Any
 from .intent import classify_task_intent
@@ -43,7 +43,7 @@ def parse_task_spec(request: str) -> TaskSpec:
     intent = classify_task_intent(text).get("intent", "ambiguous")
     if _NEGATED.search(text): intent = "ambiguous"
     paths = tuple(dict.fromkeys(m.group(0).replace("\\", "/") for m in _PATH.finditer(text)))
-    unsafe = any(p.startswith("/") or ".." in p.split("/") or "\\" in p for p in paths)
+    unsafe = (any(p.startswith("/") or ".." in p.split("/") or "\\" in p for p in paths)\n              or bool(re.search(r"(?<![A-Za-z0-9_.-])/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\\.[A-Za-z0-9]+", text))\n              or bool(re.search(r"\\b[A-Za-z]:[\\\\/]", text)))
     if unsafe: paths = (); intent = "ambiguous"
     write = intent == "code"
     lang = next((name for name, pattern in _LANG if re.search(pattern, text, re.I)), None)
@@ -167,7 +167,7 @@ class BenchmarkSuite:
             if not isinstance(task,dict) or not isinstance(task.get("id"),str) or not task["id"].strip() or not isinstance(task.get("category"),str) or not task["category"].strip(): raise ValueError("each task requires id and category")
             if task["id"] in result: raise ValueError(f"duplicate task ID: {task['id']}")
             result[task["id"]]=task["category"]
-        return cls(payload["suite_id"],result)
+        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")\n        return cls(payload["suite_id"],result,hashlib.sha256(canonical).hexdigest())
 def score_results(suite,track,results):
     if track not in {"qwen_only","dw_native","hybrid"}: raise ValueError("invalid track")
     observed={}
