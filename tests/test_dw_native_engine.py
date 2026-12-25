@@ -317,3 +317,11 @@ class NaturalLanguageToIRTests(unittest.TestCase):
         self.assertEqual(result.status, "ready_for_review")
         self.assertEqual(result.plan_order, ("knowledge", "synthesis", "review"))
         self.assertIn("def increment", result.generated_source)
+
+
+    def test_explicit_function_name_is_preserved_by_ir_inference(self):
+        from dw_engine.native_engine import infer_python_ir
+        ir = infer_python_ir(
+            "Implement a Python function named combine that adds two numbers"
+        )
+        self.assertEqual(ir["name"], "combine")
