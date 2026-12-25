@@ -15,6 +15,7 @@ on:
       - "tests/test_memory_sync.py"
       - "tests/test_memory_sync_client.py"
       - "tests/test_verified_learning_sync.py"
+      - "tests/test_cross_language_contracts.py"
       - ".github/workflows/dw-memory-service.yml"
       - "WORK_LOG.md"
       - "docs/DW_HOSTED_MEMORY_ARCHITECTURE.md"
@@ -63,6 +64,8 @@ jobs:
       - name: Install isolated service dependencies
         working-directory: services/dw-memory-service
         run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Run cross-language memory contract parity tests
+        run: python -m unittest discover -s tests -p "test_cross_language_contracts.py" -v
       - name: Run PostgreSQL migration and schema tests
         working-directory: services/dw-memory-service
         env:
