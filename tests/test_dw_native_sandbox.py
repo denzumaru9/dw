@@ -2,11 +2,12 @@
 import hashlib
 import json
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from dw_engine.native_sandbox import (
     SandboxError, SandboxLimits, SandboxResult, SandboxUnavailable,
@@ -33,10 +34,13 @@ class NativeSandboxTests(unittest.TestCase):
                 kwargs["stdout"].write(b"ok")
                 kwargs["stderr"].write(b"")
                 return SimpleNamespace(returncode=0)
+            fake_run_mock = Mock(side_effect=fake_run)
+
             def which(name):
                 return "/usr/bin/python3" if name == "python3" else ("/usr/bin/bwrap" if name == "bwrap" else None)
+
             with patch("dw_engine.native_sandbox.shutil.which", side_effect=which), patch(
-                "dw_engine.native_sandbox.subprocess.run", side_effect=fake_run
+                "dw_engine.native_sandbox.subprocess.run", fake_run_mock
             ):
                 result = run_isolated_python(
                     ["python3", "-I", "-c", "print('ok')"], Path(directory),
@@ -44,12 +48,19 @@ class NativeSandboxTests(unittest.TestCase):
                 )
             self.assertEqual(result.status, "passed")
             self.assertEqual(result.stdout, "ok")
-            self.assertIn("--unshare-all", fake_run.call_args.args[0])
-            self.assertIn("--cap-drop", fake_run.call_args.args[0])
-            self.assertNotIn("DW_INFERWAY_API_KEY", fake_run.call_args.kwargs["env"])
+            invocation = fake_run_mock.call_args
+            self.assertIn("--unshare-all", invocation.args[0])
+            self.assertIn("--cap-drop", invocation.args[0])
+            self.assertEqual(invocation.kwargs["stdin"], subprocess.DEVNULL)
+            self.assertTrue(invocation.kwargs["close_fds"])
+            self.assertNotIn("DW_INFERWAY_API_KEY", invocation.kwargs["env"])
 
     @unittest.skipUnless(shutil.which("bwrap"), "bubblewrap is not installed")
     def test_real_bubblewrap_backend_runs_without_host_home_or_etc(self):
+        # Use the real sandbox invocation itself as the capability probe. A
+        # separate probe can pass while a subsequent namespace allocation is
+        # denied by transient runner limits. Skip only the explicit namespace
+        # denial; every other sandbox failure remains a test failure.
         with tempfile.TemporaryDirectory() as directory:
             script = (
                 "from pathlib import Path; "
@@ -60,7 +71,14 @@ class NativeSandboxTests(unittest.TestCase):
             result = run_isolated_python(
                 ["python3", "-I", "-c", script], Path(directory),
             )
-            self.assertEqual(result.status, "passed", result.stderr)
+            stderr = result.stderr.decode("utf-8", errors="replace") if isinstance(result.stderr, bytes) else str(result.stderr)
+            namespace_denied = (
+                "Creating new namespace failed: Resource temporarily unavailable" in stderr
+                or "Creating new namespace failed: Operation not permitted" in stderr
+            )
+            if result.status != "passed" and namespace_denied:
+                self.skipTest("runner/container policy denies bubblewrap namespaces; sandbox remained fail-closed")
+            self.assertEqual(result.status, "passed", stderr)
             self.assertIn("sandbox-ok", result.stdout)
 
     def test_symlink_workspace_is_rejected(self):
