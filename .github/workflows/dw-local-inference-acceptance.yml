@@ -8,6 +8,8 @@ on:
     paths:
       - "scripts/prepare_local_inference.sh"
       - "scripts/dw_local_acceptance.py"
+      - "scripts/dw_paired_benchmark.py"
+      - "benchmarks/dw_native_qwen_v1.json"
       - "dw_engine/inference.py"
       - "dw_engine/conversation.py"
       - "llm_provider.py"
@@ -19,7 +21,7 @@ permissions:
 jobs:
   local-inference:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       DW_CODING_PROVIDER: local
       DW_EXTERNAL_AI_ENABLED: "false"
@@ -44,3 +46,19 @@ jobs:
           key: dw-ollama-${{ runner.os }}-qwen2.5-coder-1.5b-instruct-q5_0-v1
       - name: Run real local inference, memory, task-ledger, and recovery acceptance
         run: bash scripts/prepare_local_inference.sh
+      - name: Run the same frozen cases through DW-native and local Qwen
+        env:
+          DW_EXTERNAL_AI_ENABLED: "false"
+          DW_CODING_PROVIDER: local
+          DW_LOCAL_MODEL: qwen2.5-coder:1.5b-instruct-q5_0
+          DW_LOCAL_MODEL_URL: http://127.0.0.1:11434/v1/chat/completions
+          DW_LOCAL_TIMEOUT_SECONDS: "150"
+          DW_MAX_OUTPUT_TOKENS: "700"
+        run: python3 scripts/dw_paired_benchmark.py
+      - name: Upload paired benchmark evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: dw-paired-benchmark-${{ github.sha }}
+          path: dw-paired-benchmark.json
+          if-no-files-found: error
+          retention-days: 30
