@@ -204,12 +204,12 @@ def main():
         "qwen": {"bundle": qwen_bundle, "score": qwen_score},
         "paired_comparison": paired,
         "limitations": [
-            f"This {len(payload['tasks'])}-case frozen suite measures only its stated tasks.",\n            "Held-out misses are capability gaps; conservative unparsed output is not semantic understanding.",
+            f"This {len(payload['tasks'])}-case frozen suite measures only its stated tasks.",
+            "Held-out misses are capability gaps; conservative unparsed output is not semantic understanding.",
             "It does not establish general intelligence or unrestricted free-form reasoning; unsupported statements remain unparsed.",
             "Qwen is a temporary local comparator, not DW's identity or architecture.",
         ],
-    }
-    OUTPUT_PATH.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "
+    OUTPUT_PATH.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 ", encoding="utf-8")
     print(json.dumps({
         "status": "PASS",
