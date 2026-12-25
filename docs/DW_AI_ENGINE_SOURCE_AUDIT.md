@@ -80,6 +80,14 @@ Model dapat diganti dengan model lokal lain yang kompatibel melalui konfigurasi 
 
 Jadi, event dispatch mengurangi waktu tunggu dibanding hanya polling lima menit, tetapi tidak sama dengan satu proses DW persisten. Local inference acceptance sudah lulus; yang masih harus dibuktikan adalah event-triggered Worker message → GitHub workflow dispatch produksi dengan secret yang sudah dikonfigurasi → claim mailbox → local model inference → reply melalui Worker, termasuk recovery bila dispatch/runtime gagal. Unit test DO tidak membuktikan secret produksi terpasang atau dispatch live berhasil.
 
+### Brain dan self-modification
+
+- Jalur pesan bebas pada `TerminalResponder.handle()` memanggil `runtime.brain.invoke("conversation", "reply_to_message", ...)`. Unified Brain mengikat handler percakapan, mengambil pengetahuan yang relevan, lalu memanggil `ConversationEngine` dengan adapter inferensi lokal.
+- Jadi, inferensi dan orkestrasi percakapan sudah melalui Brain; Terminal Runner masih menjadi transport/trigger GitHub Actions, bukan otak dan bukan server DW yang selalu hidup.
+- Self-modification belum tersambung ke jalur pesan/Brain. `Runtime.prepare_native_engineering()` dan `native_pipeline` hanya menyiapkan proposal; `runner.run_external()` menolak DW sebagai target; `workflow.generate()` memiliki jalur self-edit terpisah yang membutuhkan roadmap owner grant dan path allowlist. Workflow messaging saat ini hanya menjalankan `dw_engine.terminal_runner`, bukan lifecycle self-edit.
+- Jalur self-edit tersebut masih memakai independent reviewer sebagai gate, sehingga belum sesuai preferensi proyek yang menggunakan validation dan acceptance tanpa independent-review gate. Ini harus diperbaiki sebelum menyebut self-modification siap.
+- Sisa env pass-through Inferway pada `workflow.py` dan workflow Inferway lama telah ditemukan; cleanup branch ini menghapus pass-through dan workflow lama. `llm_provider.py` sendiri hanya menerima local loopback.
+
 ## 6. Android/APK — ditunda
 
 Source Android dan scaffold llama.cpp yang sudah ada hanya artefak lama/terpisah. Tidak boleh:
