@@ -71,3 +71,11 @@ Recovery remains fail-closed. Stale running leases are reconciled to failed/bloc
 | Hosted memory | Gateway typecheck/build/runtime tests, memory-service PostgreSQL tests, read-only Worker health/readiness check | Production data mutation, sync correctness under every failure mode, or deployment |
 
 The Android and hosted-memory workflows are included in this PR's acceptance path filters. The terminal runner workflow is deliberately not dispatched: it processes owner messages using external credentials. No live mailbox messages are claimed or modified by this campaign.
+
+
+## Verified learning and GitHub contracts
+
+- `engineering_memory.get_verified_learning_context` is a Brain-bound read contract. It calls the journal's hash-chain verifier and exposes only successful repair outcomes whose validation and quality gates both passed, plus validated hosted repair envelopes.
+- Runtime obtains this context through the Brain contract before preparing a native engineering proposal. The pipeline carries the bounded context into its review draft and records only its digest/count in the journal. It does not treat a proposed or failed repair as learning.
+- `github_coordination.prepare_pull_request_plan` is a Brain-bound, read-only contract. It creates a validated PR plan; the GitHub CLI write adapter remains behind its separate explicit action boundary. The Brain does not create, merge, or deploy a PR through this contract.
+- Native engineering proposal preparation registers a stable task-ledger item as `queued`. It is intentionally not advanced to `completed` until a separately authorized execution path and independently verified acceptance evidence exist.
