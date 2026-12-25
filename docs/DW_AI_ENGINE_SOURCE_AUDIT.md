@@ -1,7 +1,7 @@
 # DW AI Engine Source Audit
 
 Tanggal audit: 2026-12-25
-Ref yang diperiksa: `feat/direct-runtime-messaging` (PR #121, head `b83ab256937360f91cc7f1500e0a9797f0cf6e1b`).
+Ref yang diperiksa: `feat/direct-runtime-messaging` (PR #121; hasil audit diperbarui setelah penyelarasan acceptance tests).
 
 ## Ringkasan keputusan
 
@@ -70,7 +70,7 @@ Riwayat branch lama dan source yang kini dipulihkan pada PR #121 menyediakan imp
 - transport Android/Gateway/Runner belum menghubungkan inferensi lokal tersebut;
 - inferensi pada perangkat dan performa aktual belum diverifikasi.
 
-Ini kandidat paling jelas untuk inferensi tanpa layanan AI eksternal dan tanpa biaya API. Scaffold native kini ada di PR #121, tetapi masih belum terhubung ke UI Terminal, ConversationEngine, mailbox, atau jalur reply Worker. Android CI harus membuktikan kompilasi native; perangkat harus membuktikan pemuatan model dan inferensi offline. Tidak boleh mengasumsikan Qwen harus dipakai.
+Ini kandidat paling jelas untuk inferensi tanpa layanan AI eksternal dan tanpa biaya API. Scaffold native kini ada di PR #121, tetapi masih belum terhubung ke UI Terminal, ConversationEngine, mailbox, atau jalur reply Worker. Scaffold Android dipertahankan sebagai kandidat terpisah, bukan target validasi workstream ini. Validasi emulator Android dibatalkan sesuai keputusan pengguna. Fokus saat ini adalah runtime Python lokal pada host GitHub/Codespaces dan bukti request → inferensi lokal → response. Tidak boleh mengasumsikan Qwen harus dipakai.
 
 ## 5. Memori, runtime, dan batas proses
 
@@ -121,10 +121,10 @@ Tidak ada layanan hosting gratis yang telah dibuktikan cocok untuk menjalankan p
 - branch kandidat PR #121 sudah menghapus rute Cloudflare Workers AI; baseline produksi belum berubah sampai PR di-merge/deploy. Jalur lokal kandidat masih membutuhkan runtime model pada host yang sama dan acceptance end-to-end.
 
 **Tahap B — bukti mesin lokal:**
-- implementasi Android llama.cpp yang disebut dokumen belum ditemukan pada source branch PR #121; pulihkan/implementasikan source native dan Kotlin yang nyata sebelum validasi;
-- validasi interface llama.cpp Android dengan model GGUF yang dipilih (tidak harus Qwen);
-- jalankan inference nyata pada perangkat dan ukur stabilitas/resource;
-- sambungkan ke ConversationEngine/Brain dengan konteks percakapan.
+- jangan menjadikan emulator Android sebagai acceptance untuk pekerjaan ini;
+- konfigurasi dan jalankan runtime Python + llama.cpp lokal pada host GitHub/Codespaces yang sama, dengan model GGUF yang kompatibel dan tanpa provider eksternal;
+- buktikan satu request nyata menghasilkan jawaban melalui `ConversationEngine`;
+- sambungkan bukti inferensi ke konteks percakapan, memory, dan task ledger DW. Scaffold Android tetap terpisah dan tidak menjadi blocker workstream ini.
 
 **Tahap C — direct messaging:**
 - ubah transport Android agar pesan dapat diproses oleh runtime lokal dan respons langsung tampil/tersimpan;
@@ -137,4 +137,4 @@ Tidak ada layanan hosting gratis yang telah dibuktikan cocok untuk menjalankan p
 
 ## Batas audit
 
-Audit ini berbasis source dan dokumentasi pada branch PR #121. Perubahan lanjutan menambahkan interface inferensi lokal dan menghapus Inferway dari adapter Python, tetapi belum mengubah Worker/Runner yang melayani jalur produksi. Ini bukan uji inferensi runtime, tidak mengukur performa model, tidak memeriksa nilai secret, tidak memeriksa konfigurasi rahasia/produksi, dan tidak membuktikan deployment aktif. Tidak ada autentikasi, secret, workflow, atau deployment produksi yang diubah.
+Audit ini berbasis source dan dokumentasi pada branch PR #121. Perubahan kandidat menghapus Workers AI dan Inferway dari jalur aktif pada branch, tetapi baseline `main`/produksi belum berubah sebelum merge/deploy. Runner kandidat masih memakai adapter lokal loopback; belum ada bukti runtime model tersedia di GitHub-hosted Runner. Emulator Android tidak termasuk acceptance workstream ini. Ini bukan uji inferensi runtime, tidak mengukur performa model, tidak memeriksa nilai secret, tidak memeriksa konfigurasi rahasia/produksi, dan tidak membuktikan deployment aktif. Tidak ada autentikasi, secret, workflow, atau deployment produksi yang diubah.
