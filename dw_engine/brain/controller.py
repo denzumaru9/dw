@@ -31,6 +31,7 @@ import hashlib
 from llm_provider import local_runtime_status
 from .state import GlobalStateReconciler, create_checkpoint, restore_checkpoint
 from .self_development import assess_self_development_request
+from .generative import BrainGenerativeEngineering
 
 
 class UnifiedBrain:
@@ -45,6 +46,7 @@ class UnifiedBrain:
         evidence_verifier: Callable[[EvidenceRecord], bool] | None = None,
     ) -> None:
         self.runtime = runtime
+        self.generative = BrainGenerativeEngineering()
         self.registry = registry or self._default_registry()
         self.policy = policy or AuthorityPolicy.from_environment(repository_id="denzumaru9/dw")
         self.orchestrator = CapabilityOrchestrator(self.registry, self.policy)
@@ -111,6 +113,12 @@ class UnifiedBrain:
             ("objective_management", "accept_objective"): self.accept_objective,
             ("control_cycle", "run_control_cycle"): self.run_cycle,
             ("review_coverage", "verify_review_coverage"): verify_review_coverage,
+            ("generative_engineering", "generate_natural_language"): self.generative.generate_natural_language,
+            ("generative_engineering", "generate_patch"): self.generative.generate_patch,
+            ("generative_engineering", "repair_patch"): self.generative.repair_patch,
+            ("generative_engineering", "synthesize_self_development"): lambda task, source_files, validation_feedback="": self.generative.synthesize_self_development(
+                self.runtime.config.repository, task, source_files, validation_feedback=validation_feedback,
+            ),
             ("native_engineering", "inspect"): self._self_modification_status,
             ("native_engineering", "assess_self_development"): lambda task, validation_evidence=None: assess_self_development_request(self.runtime.config.repository, task, validation_evidence=validation_evidence),
             ("native_engineering", "prepare_engineering"): self._prepare_native_engineering,
@@ -361,6 +369,9 @@ class UnifiedBrain:
             )),
             CapabilityDescriptor("control_cycle", "governance", ("run_control_cycle",)),
             CapabilityDescriptor("review_coverage", "assurance", ("verify_review_coverage",)),
+            CapabilityDescriptor("generative_engineering", "generative_engineering", (
+                "generate_natural_language", "generate_patch", "repair_patch", "synthesize_self_development",
+            )),
             CapabilityDescriptor("native_engineering", "engineering", (
                 "inspect", "assess_self_development", "prepare_engineering", "run_debug_experiment", "evaluate_capability_runs", "propose_learning_candidates",
             )),
