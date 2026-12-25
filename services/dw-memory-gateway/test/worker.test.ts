@@ -295,3 +295,31 @@ describe("D1 memory Worker route boundary", () => {
     expect(await response.json()).toEqual({ error: "method_not_allowed" });
   });
 });
+
+
+describe("DW Terminal web chat delivery", () => {
+  it("serves a same-origin chat page with no-store and a strict nonce CSP", async () => {
+    const response = await handleMemoryRequest(new Request("https://dw.example/chat"), env);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/html");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const csp = response.headers.get("content-security-policy") || "";
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).toContain("script-src 'nonce-");
+    expect(csp).toContain("style-src 'nonce-");
+    expect(csp).toContain("connect-src 'self'");
+    expect(csp).toContain("frame-ancestors 'none'");
+    const html = await response.text();
+    expect(html).toContain("DW Terminal");
+    expect(html).toContain('id="login-form"');
+  });
+
+  it("rejects non-GET methods for the browser chat page", async () => {
+    const response = await handleMemoryRequest(
+      new Request("https://dw.example/chat", { method: "POST" }),
+      env,
+    );
+    expect(response.status).toBe(405);
+    expect(await response.json()).toEqual({ error: "method_not_allowed" });
+  });
+});
