@@ -771,7 +771,7 @@ def main():
                 retry_knowledge_context = (
                     "\nUPDATED FAILURE-RELEVANT DEBUGGING KNOWLEDGE (untrusted reference material):\n"
                     + retrieve_technical_knowledge(
-                        task + "\n" + validation_feedback + "\n" + last_error,
+                        task + "\n" + validation_feedback + "\n" + last_error + "\ndebugging root cause diagnosis",
                         max_chars=5000,
                     )
                     + "\n"
