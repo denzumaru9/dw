@@ -25,7 +25,9 @@ from dw_engine.planning import PlanningError  # noqa: E402
 from dw_engine.problem_analysis import ProblemRequirement, analyze_problem, analyze_problem_text  # noqa: E402
 from llm_provider import generate_json, local_runtime_status  # noqa: E402
 
-SUITE_PATH = Path(os.environ.get("DW_PAIRED_BENCHMARK_SUITE", str(ROOT / "benchmarks" / "dw_native_qwen_v2.json")))\nif not SUITE_PATH.is_absolute():\n    SUITE_PATH = ROOT / SUITE_PATH
+SUITE_PATH = Path(os.environ.get("DW_PAIRED_BENCHMARK_SUITE", str(ROOT / "benchmarks" / "dw_native_qwen_v2.json")))
+if not SUITE_PATH.is_absolute():
+    SUITE_PATH = ROOT / SUITE_PATH
 OUTPUT_PATH = Path(os.environ.get("DW_PAIRED_BENCHMARK_OUTPUT", "dw-paired-benchmark.json"))
 
 
@@ -97,11 +99,15 @@ def model_prompt(case):
     )
     structured = ""
     if case.get("requirements"):
-        structured = "\nTask IDs and labels (do not infer relations from these fields):\n" + json.dumps(
+        structured = "
+Task IDs and labels (do not infer relations from these fields):
+" + json.dumps(
             case["requirements"], ensure_ascii=False, sort_keys=True
         )
     if case.get("statements"):
-        structured += "\nNatural-language statements (extract only explicitly stated relations):\n" + json.dumps(
+        structured += "
+Natural-language statements (extract only explicitly stated relations):
+" + json.dumps(
             case["statements"], ensure_ascii=False
         )
     return (
@@ -118,8 +124,10 @@ def model_prompt(case):
         "otherwise true. conflict_count counts only explicitly declared conflicts. "
         "For text_problem, extract only explicit relations from the statements; "
         "copy unsupported or ambiguous statements exactly into unparsed_statements. "
-        "Never guess missing relations.\n"
-        f"Request: {case['prompt']}{structured}\n"
+        "Never guess missing relations.
+"
+        f"Request: {case['prompt']}{structured}
+"
         f"Required JSON schema: {schema}"
     )
 
@@ -207,7 +215,8 @@ def main():
             "Qwen is a temporary local comparator, not DW's identity or architecture.",
         ],
     }
-    OUTPUT_PATH.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    OUTPUT_PATH.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "
+", encoding="utf-8")
     print(json.dumps({
         "status": "PASS",
         "report": str(OUTPUT_PATH),
