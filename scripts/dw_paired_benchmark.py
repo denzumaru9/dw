@@ -25,7 +25,7 @@ from dw_engine.planning import PlanningError  # noqa: E402
 from dw_engine.problem_analysis import ProblemRequirement, analyze_problem  # noqa: E402
 from llm_provider import generate_json, local_runtime_status  # noqa: E402
 
-SUITE_PATH = ROOT / "benchmarks" / "dw_native_qwen_v1.json"
+SUITE_PATH = ROOT / "benchmarks" / "dw_native_qwen_v2.json"
 OUTPUT_PATH = Path(os.environ.get("DW_PAIRED_BENCHMARK_OUTPUT", "dw-paired-benchmark.json"))
 
 
@@ -57,13 +57,24 @@ def native_result(case):
 
     try:
         enforce_native_mode(model_call=False, network_access=False)
-        result = analyze_problem(requirements_for(case))
-        observed = {
-            "ready": result.ready,
-            "ordered_task_ids": list(result.ordered_task_ids),
-            "conflict_count": len(result.conflicts),
-            "cycle_detected": False,
-        }
+        if case["kind"] == "text_problem":
+            result = analyze_problem_text(requirements_for(case), case["statements"])
+            analysis = result.analysis
+            observed = {
+                "ready": analysis.ready,
+                "ordered_task_ids": list(analysis.ordered_task_ids),
+                "conflict_count": len(analysis.conflicts),
+                "cycle_detected": False,
+                "unparsed_statements": list(result.unparsed_statements),
+            }
+        else:
+            result = analyze_problem(requirements_for(case))
+            observed = {
+                "ready": result.ready,
+                "ordered_task_ids": list(result.ordered_task_ids),
+                "conflict_count": len(result.conflicts),
+                "cycle_detected": False,
+            }
         passed = all(observed.get(key) == value for key, value in expected.items())
     except PlanningError:
         observed = {"cycle_detected": True}
@@ -78,13 +89,20 @@ def model_prompt(case):
         '{"intent":"code|conversation|ambiguous",'
         '"target_paths":["relative/path.ext"],"write_permission":false}'
         if case["kind"] == "intake" else
-        '{"ready":true,"ordered_task_ids":["id"],'
-        '"conflict_count":0,"cycle_detected":false}'
+        ('{"ready":true,"ordered_task_ids":["id"],'
+         '"conflict_count":0,"cycle_detected":false,"unparsed_statements":[]}'
+         if case["kind"] == "text_problem" else
+         '{"ready":true,"ordered_task_ids":["id"],'
+         '"conflict_count":0,"cycle_detected":false}')
     )
     structured = ""
     if case.get("requirements"):
-        structured = "\nRequirements data (interpret these exact IDs and relations):\n" + json.dumps(
+        structured = "\nTask IDs and labels (do not infer relations from these fields):\n" + json.dumps(
             case["requirements"], ensure_ascii=False, sort_keys=True
+        )
+    if case.get("statements"):
+        structured += "\nNatural-language statements (extract only explicitly stated relations):\n" + json.dumps(
+            case["statements"], ensure_ascii=False
         )
     return (
         "You are completing one benchmark case. Analyze the request and return "
@@ -109,13 +127,13 @@ def qwen_result(case):
         raise RuntimeError("benchmark refused a non-local inference backend")
     expected = case["expected"]
     keys = ("intent", "target_paths", "write_permission") if case["kind"] == "intake" else (
-        tuple(key for key in ("ready", "ordered_task_ids", "conflict_count") if key in expected)
+        tuple(key for key in expected if key != "raises")
         + (("cycle_detected",) if expected.get("raises") == "PlanningError" else ())
     )
     passed = all(observed.get(key) == (
         expected.get(key) if key != "cycle_detected" else True
     ) for key in keys)
-    if case["kind"] == "problem" and expected.get("raises") != "PlanningError":
+    if case["kind"] != "intake" and expected.get("raises") != "PlanningError":
         passed = passed and observed.get("cycle_detected") is False
     evidence_hash = hashlib.sha256(
         json.dumps(observed, sort_keys=True, ensure_ascii=False).encode("utf-8")
@@ -181,8 +199,8 @@ def main():
         "qwen": {"bundle": qwen_bundle, "score": qwen_score},
         "paired_comparison": paired,
         "limitations": [
-            "This seven-case suite measures only the frozen task-intake and structured planning cases.",
-            "It does not establish general intelligence or unrestricted free-form reasoning.",
+            "This twelve-case suite measures conservative task intake, structured planning, and explicit relation extraction from a small set of English/Indonesian templates.",
+            "It does not establish general intelligence or unrestricted free-form reasoning; unsupported statements remain unparsed.",
             "Qwen is a temporary local comparator, not DW's identity or architecture.",
         ],
     }
@@ -195,7 +213,7 @@ def main():
         "qwen": qwen_score,
         "paired_comparison": paired,
         "model_id": model_id,
-        "model_calls": 7,
+        "model_calls": len(qwen_rows),
         "external_network_access": False,
     }, indent=2, ensure_ascii=False))
 
