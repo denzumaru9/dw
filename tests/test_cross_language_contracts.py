@@ -101,8 +101,9 @@ class HostedMemoryContractParityTests(unittest.TestCase):
         owner_doc = (ROOT / "docs/DW_TERMINAL_OWNER_LOGIN.md").read_text(encoding="utf-8")
         self.assertIn("method.upper(), path, timestamp, nonce, digest, installation_id, key_id", runner)
         self.assertIn("method.uppercase(), path, timestamp, nonce, digest, installationId, keyId", android)
-        ordered = ["method.toUpperCase()", "pathAndQuery", "timestamp", "nonce", "bodyDigest", "installationId", "keyId"]
-        positions = [signing.index(item) for item in ordered]
+        canonical_body = re.search(r"export function canonicalGatewayRequest[\\s\\S]*?return \\[([\\s\\S]*?)\\]\\.join", signing).group(1)
+        ordered = ["input.method.toUpperCase()", "input.pathAndQuery", "input.timestamp", "input.nonce", "input.bodyDigest", "input.installationId", "input.keyId"]
+        positions = [canonical_body.index(item) for item in ordered]
         self.assertEqual(positions, sorted(positions))
         self.assertIn('installationId = "dw-owner"', android)
         self.assertIn("exact existing `dw-owner` row", owner_doc)
