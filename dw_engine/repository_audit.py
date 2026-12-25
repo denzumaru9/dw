@@ -310,7 +310,7 @@ def audit_complete_repository(root: Path) -> dict[str, Any]:
             if binding.get("resolution") in {"imported_symbol", "package_reexport"} and binding.get("symbol"):
                 symbol_reference_counts[(binding["target_module"], binding["symbol"])] = (
                     symbol_reference_counts.get((binding["target_module"], binding["symbol"]), 0)
-                    + (binding.get("reference_count") or 1)
+                    + (1 if binding.get("resolution") == "package_reexport" else (binding.get("reference_count") or 0))
                 )
             elif binding.get("resolution") == "module_alias":
                 for symbol in binding.get("referenced_symbols", []):
