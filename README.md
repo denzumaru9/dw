@@ -128,6 +128,10 @@ DW has a canonical, versioned identity and operating charter distinct from ENCEP
 
 See [Standalone Architecture](docs/LOCAL_CODING_ARCHITECTURE.md), [DW Roadmap](ROADMAP.txt), and [WORK_LOG.md](WORK_LOG.md). The roadmap defines phases 0–9; `roadmap_execution.json` is the execution authority, with Phase 0 active and the only authorized dispatch phase. No phase is accepted until its measurable evidence is recorded in `roadmap_evidence.json`.
 
+## Qwen2.5 1.5B Instruct profile
+
+DW includes an optional, separate `1.5b-instruct` GGUF profile for the official Qwen2.5 1.5B Instruct model. It is distinct from the existing coding-specialized `1.5b` profile and does not change the default model. See [Qwen2.5 1.5B Instruct integration and acceptance](docs/QWEN25_15B_INSTRUCT_INTEGRATION.md).
+
 ## Local model runtime and coding
 
 Normal GitHub-hosted CI does not share the Codespaces loopback network and does not imply that a Codespaces model server is available. A separate, explicitly named workflow, `.github/workflows/dw-qwen-15b-benchmark.yml`, is an exception: it downloads the verified private GGUF to its own ephemeral runner, starts a pinned local llama.cpp CPU server, and attempts real coding benchmarks there. See [DW Engineering Status](docs/DW_ENGINEERING_STATUS.md) for the latest run evidence. Other actual generation workflows still require a reachable local model server in their own execution environment.
