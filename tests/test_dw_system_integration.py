@@ -39,7 +39,7 @@ class SystemIntegrationTests(unittest.TestCase):
 
     def test_runtime_brain_exposes_native_pipeline_and_provider_status(self):
         with tempfile.TemporaryDirectory() as d:
-            root=Path(d)/"repo"; root.mkdir(); (root/"README.md").write_text("# fixture\n")
+            root=Path(__file__).resolve().parents[1]
             runtime=Runtime(RuntimeConfig(root,Path(d)/"memory.sqlite3"))
             report=runtime.integration_report()
             self.assertEqual(report["status"],"integrated_with_gated_boundaries")
