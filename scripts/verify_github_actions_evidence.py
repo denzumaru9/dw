@@ -28,6 +28,7 @@ STEP_NAMES = {
     "impact_tests": "Run focused patch impact tests",
     "review_tests": "Run focused composed patch review tests",
     "evidence_tests": "Run focused regression evidence tests",
+    "github_evidence_tests": "Run GitHub Actions evidence verifier tests",
     "suite_validation": "Validate frozen suite and scoring CLI",
     "full_regression": "Run full repository regression suite",
 }
