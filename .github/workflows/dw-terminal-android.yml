@@ -57,6 +57,11 @@ jobs:
       - name: Run Android emulator device acceptance
         uses: reactivecircus/android-emulator-runner@v2
         with:
+          # GitHub's Linux hosted runner disables KVM; force QEMU TCG instead of
+          # letting the emulator exit immediately when acceleration is unavailable.
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
           api-level: 31
           disable-animations: true
           arch: x86_64
