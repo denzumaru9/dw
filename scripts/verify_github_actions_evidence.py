@@ -42,6 +42,16 @@ class EvidenceVerificationError(ValueError):
     """GitHub Actions metadata or its evidence artifact did not match."""
 
 
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Do not forward GitHub credentials to the external artifact storage host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if redirected and urlparse(req.full_url).netloc != urlparse(newurl).netloc:
+            redirected.remove_header("Authorization")
+        return redirected
+
+
 def _http_bytes(url: str) -> bytes:
     headers = {
         "Accept": "application/vnd.github+json",
@@ -53,7 +63,8 @@ def _http_bytes(url: str) -> bytes:
         headers["Authorization"] = "Bearer " + token
     request = urllib.request.Request(url, headers=headers)
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        opener = urllib.request.build_opener(_SafeRedirectHandler())
+        with opener.open(request, timeout=30) as response:
             return response.read()
     except (urllib.error.URLError, TimeoutError) as exc:
         raise EvidenceVerificationError("GitHub read failed: " + str(exc)) from exc
