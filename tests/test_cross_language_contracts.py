@@ -101,7 +101,9 @@ class HostedMemoryContractParityTests(unittest.TestCase):
         owner_doc = (ROOT / "docs/DW_TERMINAL_OWNER_LOGIN.md").read_text(encoding="utf-8")
         self.assertIn("method.upper(), path, timestamp, nonce, digest, installation_id, key_id", runner)
         self.assertIn("method.uppercase(), path, timestamp, nonce, digest, installationId, keyId", android)
-        canonical_body = re.search(r"export function canonicalGatewayRequest[\\s\\S]*?return \\[([\\s\\S]*?)\\]\\.join", signing).group(1)
+        start = signing.index("export function canonicalGatewayRequest")
+        end = signing.index("async function importSigningKey", start)
+        canonical_body = signing[start:end]
         ordered = ["input.method.toUpperCase()", "input.pathAndQuery", "input.timestamp", "input.nonce", "input.bodyDigest", "input.installationId", "input.keyId"]
         positions = [canonical_body.index(item) for item in ordered]
         self.assertEqual(positions, sorted(positions))
