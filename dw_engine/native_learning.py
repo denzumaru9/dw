@@ -209,3 +209,91 @@ def evaluate_capability_runs(
             "No knowledge store, model weights, or external service was modified.",
         ),
     )
+
+
+
+@dataclass(frozen=True)
+class PairedCapabilityComparison:
+    suite_id: str
+    suite_sha256: str
+    left_track: str
+    right_track: str
+    left_run_id: str
+    right_run_id: str
+    left_commit_sha: str
+    right_commit_sha: str
+    left_model_id: str | None
+    right_model_id: str | None
+    left_passed: int
+    right_passed: int
+    task_count: int
+    paired: dict[str, Any]
+    status: str = "measured_paired_development_comparison"
+    generalization_claim: str = "not_established"
+    limitations: tuple[str, ...] = (
+        "Both bundles must be completed runs over the exact same frozen public suite.",
+        "This is a paired development-suite comparison, not a sealed holdout result.",
+        "The evaluator validates metadata shape but does not authenticate artifact references or model identity.",
+        "A small task set cannot establish broad capability parity or generalization.",
+        "No model inference, training, network call, or persistent write is performed.",
+    )
+
+    def to_dict(self) -> dict[str, Any]:
+        result = asdict(self)
+        result["limitations"] = list(self.limitations)
+        return result
+
+
+def compare_capability_bundles(
+    suite: BenchmarkSuite,
+    left: dict[str, Any],
+    right: dict[str, Any],
+    *,
+    left_track: str = "dw_native",
+    right_track: str = "qwen_only",
+) -> PairedCapabilityComparison:
+    """Compare two already-produced runs task-by-task; this function runs no models."""
+    from .native_engine import compare_paired
+
+    if left_track == right_track:
+        raise LearningEvaluationError("paired comparison requires two distinct tracks")
+    if {left_track, right_track} != {"dw_native", "qwen_only"}:
+        raise LearningEvaluationError("this comparison gate accepts DW-native versus Qwen-only only")
+    validated: dict[str, tuple[str, str, dict[str, Any]]] = {}
+    for label, bundle, expected in (
+        ("left", left, left_track),
+        ("right", right, right_track),
+    ):
+        try:
+            score = score_run_bundle(suite, bundle)
+        except (TypeError, ValueError, KeyError) as exc:
+            raise LearningEvaluationError(f"{label} run bundle rejected: {exc}") from exc
+        run_id, commit = _validate_run_identity(bundle)
+        if bundle["track"] != expected:
+            raise LearningEvaluationError(f"{label} run is not the declared {expected} track")
+        validated[label] = (run_id, commit, score)
+
+    left_id, left_commit, left_score = validated["left"]
+    right_id, right_commit, right_score = validated["right"]
+    if left_id == right_id:
+        raise LearningEvaluationError("paired runs must have distinct run IDs")
+    if left_score["attempted"] != right_score["attempted"]:
+        raise LearningEvaluationError("paired runs must cover the same exact suite")
+    left_model = left["config"].get("model_id")
+    right_model = right["config"].get("model_id")
+    return PairedCapabilityComparison(
+        suite_id=suite.suite_id,
+        suite_sha256=suite.suite_sha256,
+        left_track=left_track,
+        right_track=right_track,
+        left_run_id=left_id,
+        right_run_id=right_id,
+        left_commit_sha=left_commit,
+        right_commit_sha=right_commit,
+        left_model_id=left_model,
+        right_model_id=right_model,
+        left_passed=left_score["passed"],
+        right_passed=right_score["passed"],
+        task_count=left_score["attempted"],
+        paired=compare_paired(suite, left["results"], right["results"]),
+    )
