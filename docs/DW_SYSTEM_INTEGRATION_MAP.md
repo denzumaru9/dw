@@ -16,6 +16,7 @@ Native engineering is callable through the Brain registry, but remains proposal-
 |---|---|---|---|
 | Governance/control | Unified Brain | controller, registry, policy, objectives, state | Runtime |
 | Composition | Runtime | runtime, workflow, CLI | Runtime |
+| Conversation | Unified Brain + Conversation Engine | multi-turn session, mailbox history, bounded knowledge | Runtime; inference provider separately configured |
 | Repository understanding | Repository intelligence | inventory, graph, search, context | Runtime |
 | Intent/planning | Planning | intent, clarification, goals, planning, contracts | Runtime |
 | Native engineering | Engineering | native engine/pipeline/patch/review/validation/learning | Runtime, proposal-only |
@@ -33,7 +34,7 @@ Native engineering is callable through the Brain registry, but remains proposal-
 1. Runtime is the single composition root for local deterministic services.
 2. Unified Brain selects registered capabilities and enforces authority policy before invoking handlers.
 3. Capability metadata alone never grants execution rights.
-4. Native engineering and provider status are exposed as distinct Brain capabilities; checking provider status never triggers inference.
+4. Native engineering, conversation, and provider status are exposed as distinct Brain capabilities; checking provider status never triggers inference. Conversation replies are routed through Brain policy and recorded with content hashes only; raw conversation history stays in the private mailbox.
 5. Task lifecycle, memory, knowledge, recovery and checkpoints retain their data contracts while Runtime/Brain coordinates them.
 6. GitHub writes, patch application, provider calls, memory sync, terminal execution, device work and production services remain explicit activation boundaries.
 7. File presence or handler registration is not proof of end-to-end behavior.
@@ -44,7 +45,7 @@ Runtime.integration_report() compares catalog coverage with actual Unified Brain
 
 ## Honest limits
 - Native synthesis is constrained, not arbitrary natural-language coding.
-- Provider status is configuration metadata; process reachability and model quality require separately authorized tests.
+- Conversation continuity acceptance uses deterministic fixture inference; model-driven conversation quality, process reachability and provider model quality require separately authorized tests.
 - External execution and patch application remain separate from proposal generation.
 - GitHub, memory sync, terminal and hosted services are mapped but not automatically invoked.
 - Android and hosted-service end-to-end acceptance remain separate campaigns.
