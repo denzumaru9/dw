@@ -200,7 +200,7 @@ def analyze_problem_text(
                     (rf"{lpat}\s+(?:may|can|should)?\s*(?:only\s+)?(?:start|begin|proceed|run)\s+only\s+once\s+(?:the\s+)?{rpat}\s+(?:has\s+)?(?:finished|completed|passed|is\s+green)", ("depends", left, right)),
                     (rf"{rpat}\s+is\s+(?:a\s+)?prerequisite\s+for\s+{lpat}", ("depends", left, right)),
                     (rf"{lpat}\s+is\s+blocked\s+pending\s+{rpat}", ("depends", left, right)),
-                    (rf"(?:do\s+not|don't|jangan)\s+(?:begin|start|mulai)\s+{lpat}\s+until\s+{rpat}\b", ("depends", left, right)),
+                    (rf"(?:do\s+not|don't|jangan)\s+(?:begin|start|mulai)\s+{lpat}\s+until\s+(?:the\s+)?{rpat}\b", ("depends", left, right)),
                     (rf"{lpat}\s+is\s+conditional\s+on\s+(?:(?:a|the)\s+)?(?:recorded\s+|formal\s+|written\s+)?{rpat}", ("depends", left, right)),
                     (rf"{rpat}\s+comes\s+first[;,]\s*{lpat}\s+follows\s+(?:it|that)", ("depends", left, right)),
                     (rf"{lpat}\s+(?:must|has\s+to|needs\s+to)\s+wait\s+for\s+{rpat}", ("depends", left, right)),
@@ -210,8 +210,8 @@ def analyze_problem_text(
                     (rf"once\s+{rpat}\s+(?:is\s+)?(?:frozen|finalized|approved|complete)[,;:]?\s*{lpat}\s+(?:can|may)\s+(?:start|begin|proceed)", ("depends", left, right)),
                     (rf"{lpat}\s+tidak\s+(?:dapat|bisa)\s+berjalan\s+bersama\s+{rpat}", ("conflicts", left, right)),
 
-                    (rf"{lpat}\s+(?:deployment|mode|operation)\s+excludes\s+{rpat}", ("conflicts", left, right)),
-                    (rf"{lpat}\s+(?:excludes|tidak\s+termasuk)\s+{rpat}", ("conflicts", left, right)),
+                    (rf"{lpat}\s+(?:deployment|mode|operation)\s+excludes\s+(?:the\s+)?{rpat}", ("conflicts", left, right)),
+                    (rf"{lpat}\s+(?:excludes|tidak\s+termasuk)\s+(?:the\s+)?{rpat}", ("conflicts", left, right)),
                 )
                 for pattern, relation in patterns:
                     if re.search(pattern, statement, re.IGNORECASE):
