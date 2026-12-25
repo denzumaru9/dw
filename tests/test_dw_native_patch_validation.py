@@ -1,10 +1,12 @@
 """Tests for hash-bound but explicitly unverified regression evidence."""
 import unittest
 
+from dw_engine.native_patch_review import prepare_native_patch_review
 from dw_engine.native_patch_validation import (
     RegressionEvidenceError,
     RegressionTestEvidence,
     validate_regression_evidence,
+    validate_patch_review_regression_evidence,
 )
 
 
@@ -85,6 +87,27 @@ class RegressionEvidenceTests(unittest.TestCase):
     def test_invalid_run_url_is_rejected(self):
         with self.assertRaisesRegex(RegressionEvidenceError, "GitHub Actions"):
             self.validate((record(run_url="https://example.com/run/1"),))
+
+
+    def test_review_wrapper_binds_records_to_exact_patch_hashes(self):
+        before = "def value():\\n    return 1\\n"
+        after = "def value():\\n    return 2\\n"
+        review = prepare_native_patch_review(
+            "src/value.py", before, after,
+            expected_base_sha256=__import__("hashlib").sha256(before.encode()).hexdigest(),
+        )
+        report = validate_patch_review_regression_evidence(
+            review, (record(),), source_commit_sha=COMMIT,
+        )
+        self.assertEqual(report.base_sha256, review.proposal.base_sha256)
+        self.assertEqual(report.proposed_sha256, review.proposal.proposed_sha256)
+        self.assertEqual(report.status, "provided_unverified")
+
+    def test_review_wrapper_rejects_wrong_review_type(self):
+        with self.assertRaisesRegex(RegressionEvidenceError, "NativePatchReview"):
+            validate_patch_review_regression_evidence(
+                object(), (), source_commit_sha=COMMIT,
+            )
 
     def test_mapping_or_arbitrary_claim_cannot_be_treated_as_evidence(self):
         with self.assertRaisesRegex(RegressionEvidenceError, "RegressionTestEvidence"):
