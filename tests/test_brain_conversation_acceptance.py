@@ -30,7 +30,7 @@ class BrainConversationAcceptanceTests(unittest.TestCase):
             )
             mailbox.send_from_owner("provider-down", "Tolong jelaskan status aplikasi.")
             answer = responder.handle("Tolong jelaskan status aplikasi.")
-            self.assertIn("Cloudflare Workers AI tidak tersedia", answer)
+            self.assertIn("Runtime inferensi lokal DW tidak tersedia", answer)
             self.assertIn("Tidak ada fallback eksternal", answer)
             self.assertNotEqual(runtime.brain.status, BrainStatus.BLOCKED)
             failures = [
