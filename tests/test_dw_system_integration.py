@@ -37,6 +37,25 @@ class SystemIntegrationTests(unittest.TestCase):
             self.assertEqual(report["status"],"integration_gaps")
             self.assertIn("dw_engine/runtime.py",report["missing_runtime_files"])
 
+    def test_brain_routes_structured_problem_analysis_without_model_inference(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(__file__).resolve().parents[1]
+            runtime=Runtime(RuntimeConfig(root,Path(d)/"memory.sqlite3"))
+            result=runtime.brain.invoke(
+                "task_planning","analyze_problem",
+                requirements=[
+                    {"id":"ship","title":"Ship","depends_on":["verify"]},
+                    {"id":"verify","title":"Verify","depends_on":["build"]},
+                    {"id":"build","title":"Build"},
+                ],
+            )
+            self.assertTrue(result.success,result.reason)
+            self.assertEqual(result.output["ordered_task_ids"],["build","verify","ship"])
+            self.assertTrue(result.output["ready"])
+            self.assertIn("verify",result.output["decisions"][2]["reason"])
+            health={item["name"]:item for item in runtime.brain.orchestrator.health_report()}
+            self.assertIn("analyze_problem",health["task_planning"]["bound_operations"])
+
     def test_runtime_brain_exposes_native_pipeline_and_provider_status(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(__file__).resolve().parents[1]
