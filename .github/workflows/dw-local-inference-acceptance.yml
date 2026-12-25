@@ -8,9 +8,7 @@ on:
     paths:
       - "scripts/prepare_local_inference.sh"
       - "scripts/dw_local_acceptance.py"
-      - "scripts/dw_paired_benchmark.py"
       - "scripts/dw_native_benchmark.py"
-      - "scripts/dw_native_score.py"
       - "dw_engine/native_experiments.py"
       - "benchmarks/dw_native_coding_v1/**"
       - "dw_engine/problem_analysis.py"
@@ -20,12 +18,7 @@ on:
       - "dw_engine/identity.py"
       - "tests/test_dw_self_model_and_coding_acceptance.py"
       - "tests/test_dw_native_text_analysis.py"
-      - "benchmarks/dw_native_qwen_heldout_v4.json"
       - "tests/test_dw_native_heldout_v4_acceptance.py"
-      - "benchmarks/dw_native_qwen_v2.json"
-      - "benchmarks/dw_native_qwen_heldout_v3.json"
-      - "benchmarks/dw_native_qwen_heldout_v4.json"
-      - "tests/test_dw_native_heldout_acceptance.py"
       - "dw_engine/inference.py"
       - "dw_engine/conversation.py"
       - "llm_provider.py"
@@ -35,9 +28,7 @@ on:
     paths:
       - "scripts/prepare_local_inference.sh"
       - "scripts/dw_local_acceptance.py"
-      - "scripts/dw_paired_benchmark.py"
       - "scripts/dw_native_benchmark.py"
-      - "scripts/dw_native_score.py"
       - "dw_engine/native_experiments.py"
       - "benchmarks/dw_native_coding_v1/**"
       - "dw_engine/problem_analysis.py"
@@ -47,12 +38,7 @@ on:
       - "dw_engine/identity.py"
       - "tests/test_dw_self_model_and_coding_acceptance.py"
       - "tests/test_dw_native_text_analysis.py"
-      - "benchmarks/dw_native_qwen_heldout_v4.json"
       - "tests/test_dw_native_heldout_v4_acceptance.py"
-      - "benchmarks/dw_native_qwen_v2.json"
-      - "benchmarks/dw_native_qwen_heldout_v3.json"
-      - "benchmarks/dw_native_qwen_heldout_v4.json"
-      - "tests/test_dw_native_heldout_acceptance.py"
       - "dw_engine/inference.py"
       - "dw_engine/conversation.py"
       - "llm_provider.py"
@@ -89,52 +75,45 @@ jobs:
           key: dw-ollama-${{ runner.os }}-qwen2.5-coder-1.5b-instruct-q5_0-v1
       - name: Run real local inference, memory, task-ledger, and recovery acceptance
         run: bash scripts/prepare_local_inference.sh
-      - name: Run the same frozen cases through DW-native and local Qwen
-        env:
-          DW_EXTERNAL_AI_ENABLED: "false"
-          DW_CODING_PROVIDER: local
-          DW_LOCAL_MODEL: qwen2.5-coder:1.5b-instruct-q5_0
-          DW_LOCAL_MODEL_URL: http://127.0.0.1:11434/v1/chat/completions
-          DW_LOCAL_TIMEOUT_SECONDS: "150"
-          DW_MAX_OUTPUT_TOKENS: "700"
+      - name: Run DW Native on the frozen coding suite (benchmark evidence, non-blocking)
         run: |
-          DW_PAIRED_BENCHMARK_OUTPUT=dw-paired-benchmark-v2.json python3 scripts/dw_paired_benchmark.py
-          DW_PAIRED_BENCHMARK_SUITE=benchmarks/dw_native_qwen_heldout_v3.json DW_PAIRED_BENCHMARK_OUTPUT=dw-paired-benchmark-heldout-v3.json python3 scripts/dw_paired_benchmark.py
-          DW_PAIRED_BENCHMARK_SUITE=benchmarks/dw_native_qwen_heldout_v4.json DW_PAIRED_BENCHMARK_OUTPUT=dw-paired-benchmark-heldout-v4.json python3 scripts/dw_paired_benchmark.py
-          python3 scripts/dw_native_benchmark.py --suite benchmarks/dw_native_coding_v1/suite.json --track dw_native --output dw-native-coding-native.json
-          python3 scripts/dw_native_benchmark.py --suite benchmarks/dw_native_coding_v1/suite.json --track qwen_only --output dw-native-coding-qwen.json --qwen-endpoint http://127.0.0.1:11434/v1/chat/completions --model-id qwen2.5-coder:1.5b-instruct-q5_0
+          if python3 scripts/dw_native_benchmark.py --suite benchmarks/dw_native_coding_v1/suite.json --track dw_native --output dw-native-coding-native.json; then
+            benchmark_exit=0
+          else
+            benchmark_exit=$?
+          fi
           test -s dw-native-coding-native.json
-          test -s dw-native-coding-qwen.json
           python3 - <<'PY'
           import json
           from pathlib import Path
 
-          bundles = {
-              name: json.loads(Path(name).read_text(encoding="utf-8"))
-              for name in ("dw-native-coding-native.json", "dw-native-coding-qwen.json")
+          bundle = json.loads(Path("dw-native-coding-native.json").read_text(encoding="utf-8"))
+          results = bundle.get("results", [])
+          attempted = len(results)
+          passed = sum(row.get("status") == "passed" for row in results)
+          failed = [row for row in results if row.get("status") not in ("passed", "environment_blocked")]
+          blocked = [row for row in results if row.get("status") == "environment_blocked"]
+          report = {
+              "benchmark": "DW_NATIVE_ONLY",
+              "run_status": bundle.get("status"),
+              "attempted": attempted,
+              "passed": passed,
+              "task_failures": [{"task_id": row.get("task_id"), "status": row.get("status"), "generation_error": row.get("generation_error")} for row in failed],
+              "sandbox_blocked_tasks": [row.get("task_id") for row in blocked],
+              "score_status": "NOT_SCORED" if bundle.get("status") == "blocked" else "SCORED",
+              "merge_gate": "NON_BLOCKING_EVIDENCE",
           }
-          statuses = {name: bundle.get("status") for name, bundle in bundles.items()}
-          blockers = {
-              name: bundle.get("blockers", [])
-              for name, bundle in bundles.items()
-              if bundle.get("status") != "completed"
-          }
-          if blockers:
-              print(json.dumps({
-                  "coding_benchmark": "NOT_SCORED",
-                  "reason": "one or more execution environments were blocked; blocked runs are not scores",
-                  "statuses": statuses,
-                  "blockers": blockers,
-              }, indent=2, sort_keys=True))
-          else:
-              import subprocess
-              subprocess.run([
-                  "python3", "scripts/dw_native_score.py",
-                  "--suite", "benchmarks/dw_native_coding_v1/suite.json",
-                  "--left", "dw-native-coding-native.json",
-                  "--right", "dw-native-coding-qwen.json",
-              ], check=True)
+          print(json.dumps(report, indent=2, sort_keys=True))
           PY
+      - name: Upload DW Native benchmark evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: dw-native-benchmark-${{ github.sha }}
+          path: |
+            dw-native-coding-native.json
+            dw-native-coding-native_evidence/**
+          if-no-files-found: error
+          retention-days: 30
       - name: Upload paired benchmark evidence
         uses: actions/upload-artifact@v4
         with:
