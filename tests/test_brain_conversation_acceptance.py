@@ -24,12 +24,12 @@ class BrainConversationAcceptanceTests(unittest.TestCase):
             def infer(prompt, *, json_mode=False):
                 self.assertFalse(json_mode)
                 prompts.append(prompt)
-                if "Bukan sekadar menyimpan data lokal" in prompt:
+                if "Apa batasan utama yang tadi saya tekankan" in prompt:
+                    answer = "Batasan utamanya: aplikasi tetap offline, transaksi konsisten, dan data bertahan setelah restart."
+                elif "Bukan sekadar menyimpan data lokal" in prompt:
                     answer = "Baik, saya koreksi: konsistensi transaksi dan pemulihan setelah aplikasi dibuka kembali juga wajib dijaga."
                 elif "Apa yang harus terjadi ketika internet terputus" in prompt:
                     answer = "Transaksi harus tetap tercatat secara lokal dan konsisten; sinkronisasi dapat menunggu jaringan pulih."
-                elif "Apa batasan utama yang tadi saya tekankan" in prompt:
-                    answer = "Batasan utamanya: aplikasi tetap offline, transaksi konsisten, dan data bertahan setelah restart."
                 else:
                     answer = "Saya memahami konteks aplikasi kasir offline dan akan mempertahankan konteks itu dalam percakapan."
                 return answer, "test", "deterministic-fixture"

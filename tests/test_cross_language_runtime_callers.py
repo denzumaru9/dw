@@ -60,7 +60,7 @@ class CrossLanguageRuntimeCallerTests(unittest.TestCase):
         worker = self.read("services/dw-memory-gateway/src/worker.ts")
         self.assertRegex(worker, r"fetch\(request: Request, env: Env")
         self.assertIn("return handleMemoryRequest(request, env, executionCtx)", worker)
-        self.assertIn("authenticateGatewayRequest", worker)
+        self.assertIn("identity = await authenticate(request, body, env, requestId)", worker)
         self.assertIn("terminalInference", worker)
 
 

@@ -30,6 +30,26 @@ class _FakeRuntime:
             },
         )
         self.recall_relevant = lambda query, limit=3: []
+        def invoke(capability, operation, **kwargs):
+            from dw_engine.domain_knowledge import retrieve_domain_knowledge
+            if (capability, operation) != ("conversation", "reply_to_message"):
+                return SimpleNamespace(success=False, output=None, reason="unsupported")
+            message = kwargs["message"]
+            knowledge = []
+            built_in = retrieve_domain_knowledge(message, max_chars=1800)
+            if built_in:
+                knowledge.append({
+                    "category": "referensi teknis bawaan DW",
+                    "provenance": "DW curated domain knowledge v1",
+                    "content": built_in,
+                })
+            knowledge.extend(self.recall_relevant(message, limit=2))
+            return SimpleNamespace(
+                success=True,
+                output=kwargs["conversation"].reply(kwargs["mailbox"], message, knowledge=knowledge),
+                reason="Completed.",
+            )
+        self.brain.invoke = invoke
 
 
 class TerminalTests(unittest.TestCase):
