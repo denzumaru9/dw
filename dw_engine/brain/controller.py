@@ -189,14 +189,21 @@ class UnifiedBrain:
         queue = state.get("implementation_queue", []) if isinstance(state, dict) else []
         authorized = state.get("authorized_phases", []) if isinstance(state, dict) else []
         paths = dw_self_modification_paths()
+        valid_queue = (
+            isinstance(queue, list)
+            and all(isinstance(phase, int) and not isinstance(phase, bool) for phase in queue)
+            and queue == sorted(set(queue))
+        )
+        valid_authorized = (
+            isinstance(authorized, list)
+            and all(isinstance(phase, int) and not isinstance(phase, bool) for phase in authorized)
+        )
         grant = (
             isinstance(authorization, dict)
             and authorization.get("granted") is True
             and state.get("dispatch_mode") == "implementation_queue"
-            and isinstance(queue, list)
-            and queue == sorted(set(queue))
-            and isinstance(authorized, list)
-            and all(isinstance(phase, int) and not isinstance(phase, bool) for phase in authorized)
+            and valid_queue
+            and valid_authorized
         )
         ready = bool(grant and paths and any(phase in queue and 1 <= phase <= 9 for phase in authorized))
         return {
