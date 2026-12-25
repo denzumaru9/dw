@@ -5,6 +5,13 @@ name: DW Cross-Job Task Ledger Acceptance
 # isolated installation and its three repository Actions secrets.
 on:
   workflow_dispatch:
+  push:
+    branches: [feat/direct-runtime-messaging]
+    paths:
+      - "dw_engine/memory_sync_client.py"
+      - "dw_engine/task_ledger.py"
+      - "scripts/dw_cross_job_snapshot_acceptance.py"
+      - ".github/workflows/dw-cross-job-task-ledger-acceptance.yml"
   pull_request:
     branches: [main]
     paths:
