@@ -69,7 +69,7 @@ def retrieve_technical_knowledge(
             columns = {row[1] for row in db.execute("PRAGMA table_info(knowledge_items)")}
             required = {
                 "id", "category", "content", "tags_json", "provenance",
-                "created_at", "expires_at",
+                "created_at", "expires_at", "source_id", "source_version", "confidence",
             }
             if not required.issubset(columns):
                 return built_in()
@@ -80,7 +80,7 @@ def retrieve_technical_knowledge(
                 for _ in tokens
             )
             rows = db.execute(
-                "SELECT category, content, provenance, (" + score + ") AS relevance "
+                "SELECT category, content, provenance, source_id, source_version, confidence, (" + score + ") AS relevance "
                 "FROM knowledge_items WHERE (expires_at IS NULL OR expires_at > ?) "
                 "AND (" + clauses + ") "
                 "ORDER BY relevance DESC, created_at DESC LIMIT ?",
@@ -106,9 +106,9 @@ def retrieve_technical_knowledge(
     built_in_context = built_in(max_chars - local_budget)
     blocks = []
     used = 0
-    for category, content, provenance, relevance in usable_rows:
+    for category, content, provenance, source_id, source_version, confidence, relevance in usable_rows:
         block = (
-            f"\n[OWNER KNOWLEDGE: {category}; relevance={relevance}; source={provenance}]\n"
+            f"\n[OWNER KNOWLEDGE: {category}; relevance={relevance}; source={source_id}; version={source_version}; confidence={confidence:.3f}; provenance={provenance}]\n"
             f"{content.strip()}\n"
         )
         remaining = local_budget - used
