@@ -119,6 +119,7 @@ class MemorySyncClientTests(unittest.TestCase):
             canonical.encode("utf-8"),
             hashlib.sha256,
         ).hexdigest()
+        self.assertEqual(headers["User-Agent"], "DW-MemorySyncClient/1.0")
         self.assertEqual(headers["X-DW-Installation-ID"], "install-01")
         self.assertEqual(headers["X-DW-Gateway-Key-ID"], key_id)
         self.assertEqual(headers["X-DW-Body-SHA256"], body_digest)
