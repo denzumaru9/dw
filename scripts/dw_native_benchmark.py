@@ -229,6 +229,9 @@ def main() -> int:
     from dw_engine.native_engine import score_run_bundle
     print(json.dumps({"run_status": bundle["status"], "blockers": bundle["blockers"]}, indent=2, sort_keys=True))
     print("Run bundle:", args.output)
+    if bundle["status"] == "blocked":
+        print("Benchmark is BLOCKED by sandbox host capabilities; this is not a coding score.")
+        return 0
     if bundle["status"] != "completed":
         return 2
     score = score_run_bundle(suite, bundle)
