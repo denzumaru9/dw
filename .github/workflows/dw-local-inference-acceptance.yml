@@ -102,13 +102,39 @@ jobs:
           DW_PAIRED_BENCHMARK_SUITE=benchmarks/dw_native_qwen_heldout_v3.json DW_PAIRED_BENCHMARK_OUTPUT=dw-paired-benchmark-heldout-v3.json python3 scripts/dw_paired_benchmark.py
           DW_PAIRED_BENCHMARK_SUITE=benchmarks/dw_native_qwen_heldout_v4.json DW_PAIRED_BENCHMARK_OUTPUT=dw-paired-benchmark-heldout-v4.json python3 scripts/dw_paired_benchmark.py
           python3 scripts/dw_native_benchmark.py --suite benchmarks/dw_native_coding_v1/suite.json --track dw_native --output dw-native-coding-native.json
-          set +e
           python3 scripts/dw_native_benchmark.py --suite benchmarks/dw_native_coding_v1/suite.json --track qwen_only --output dw-native-coding-qwen.json --qwen-endpoint http://127.0.0.1:11434/v1/chat/completions --model-id qwen2.5-coder:1.5b-instruct-q5_0
-          qwen_coding_exit=$?
-          set -e
+          test -s dw-native-coding-native.json
           test -s dw-native-coding-qwen.json
-          python3 scripts/dw_native_score.py --suite benchmarks/dw_native_coding_v1/suite.json --left dw-native-coding-native.json --right dw-native-coding-qwen.json
-          echo "Qwen coding runner exit code (1 may mean scored task misses): $qwen_coding_exit"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          bundles = {
+              name: json.loads(Path(name).read_text(encoding="utf-8"))
+              for name in ("dw-native-coding-native.json", "dw-native-coding-qwen.json")
+          }
+          statuses = {name: bundle.get("status") for name, bundle in bundles.items()}
+          blockers = {
+              name: bundle.get("blockers", [])
+              for name, bundle in bundles.items()
+              if bundle.get("status") != "completed"
+          }
+          if blockers:
+              print(json.dumps({
+                  "coding_benchmark": "NOT_SCORED",
+                  "reason": "one or more execution environments were blocked; blocked runs are not scores",
+                  "statuses": statuses,
+                  "blockers": blockers,
+              }, indent=2, sort_keys=True))
+          else:
+              import subprocess
+              subprocess.run([
+                  "python3", "scripts/dw_native_score.py",
+                  "--suite", "benchmarks/dw_native_coding_v1/suite.json",
+                  "--left", "dw-native-coding-native.json",
+                  "--right", "dw-native-coding-qwen.json",
+              ], check=True)
+          PY
       - name: Upload paired benchmark evidence
         uses: actions/upload-artifact@v4
         with:
