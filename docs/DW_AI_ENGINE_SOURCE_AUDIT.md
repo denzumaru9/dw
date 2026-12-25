@@ -68,7 +68,7 @@ Workflow `DW Terminal Runner` kini:
 
 Model dapat diganti dengan model lokal lain yang kompatibel melalui konfigurasi dan acceptance terpisah. Qwen bukan bagian dari kontrak `DWInferenceEngine`.
 
-**Status:** perubahan bootstrap sudah masuk branch, tetapi belum dibuktikan melalui eksekusi Runner yang memproses pesan nyata. Cache, instalasi, waktu unduh, kesiapan server, latensi inferensi, dan pengiriman balasan masih perlu diuji.
+**Status local inference: PASS pada commit `8b7d889`.** Workflow `DW Local Inference Acceptance` menjalankan model `qwen2.5-coder:1.5b-instruct-q5_0` pada GitHub-hosted Runner, memanggil `ConversationEngine` melalui Unified Brain, mencatat satu inferensi nyata, menyimpan request dan reply, serta lulus pemeriksaan memory hash-chain, task-ledger retry/completion/stale recovery, dan terminal duplicate-reply recovery. Tidak ada fallback eksternal. Model weights berhasil disimpan di Actions cache untuk pemakaian Runner berikutnya. Bukti ini memvalidasi jalur lokal terisolasi; belum membuktikan Worker dispatch atau pesan nyata pengguna melalui gateway.
 
 ## 5. Lifecycle dan persistence
 
@@ -78,7 +78,7 @@ Model dapat diganti dengan model lokal lain yang kompatibel melalui konfigurasi 
 - Runtime SQLite lokal yang dibuat oleh Runner berada di direktori sementara.
 - Memory/task ledger/recovery telah memiliki acceptance terisolasi, tetapi kesinambungan state operasional antar-job masih harus dibuktikan dan diselaraskan dengan penyimpanan yang memang ditujukan untuk itu.
 
-Jadi, event dispatch mengurangi waktu tunggu dibanding hanya polling lima menit, tetapi tidak sama dengan satu proses DW persisten. PR harus membuktikan event-triggered message → local model inference → reply serta recovery bila dispatch/runtime gagal.
+Jadi, event dispatch mengurangi waktu tunggu dibanding hanya polling lima menit, tetapi tidak sama dengan satu proses DW persisten. Local inference acceptance sudah lulus; yang masih harus dibuktikan adalah event-triggered Worker message → GitHub workflow dispatch → claim mailbox → local model inference → reply melalui Worker, termasuk recovery bila dispatch/runtime gagal.
 
 ## 6. Android/APK — ditunda
 
@@ -111,8 +111,9 @@ Tidak boleh:
 6. Balasan tersimpan di mailbox dan dapat dibaca kembali oleh klien.
 7. Memory, task ledger, idempotensi, timeout, restart, dan recovery teruji.
 8. Kegagalan model/dispatch tidak menghilangkan pesan dan dapat dipulihkan.
-9. Android tetap tidak disentuh sampai PR selesai, acceptance lulus, dan ada izin eksplisit pengguna.
+9. Buktikan bagaimana memory/task ledger yang diperlukan untuk kontinuitas lintas eksekusi Runner dipertahankan; SQLite di `RUNNER_TEMP` bersifat ephemeral dan tidak boleh diklaim sebagai penyimpanan lintas job.
+10. Android tetap tidak disentuh sampai PR selesai, acceptance lulus, dan ada izin eksplisit pengguna.
 
 ## Batas audit
 
-Audit ini berbasis source pada branch PR #121. CI hijau atau unit test tidak membuktikan model lokal nyata telah membalas pesan. Belum ada bukti live end-to-end pada saat audit diperbarui. Tidak ada deployment, cutover, secret read/write, atau perubahan keamanan dilakukan.
+Audit ini berbasis source pada branch PR #121. Local inference acceptance terisolasi telah lulus, tetapi CI hijau tersebut belum membuktikan pesan pengguna melalui Worker sampai balasan diterima klien. Belum ada bukti live end-to-end pada saat audit diperbarui. Tidak ada deployment, cutover, secret read/write, atau perubahan keamanan dilakukan.
