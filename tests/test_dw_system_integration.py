@@ -145,4 +145,24 @@ class SystemIntegrationTests(unittest.TestCase):
             self.assertTrue(all(x["promotion_allowed"] is False for x in proposed.output))
             self.assertTrue(all(x["status"]=="proposal_only" for x in proposed.output))
 
+
+    def test_every_tracked_repository_file_has_owner_and_static_inventory(self):
+        from dw_engine.repository_audit import audit_complete_repository
+        root=Path(__file__).resolve().parents[1]
+        report=audit_complete_repository(root)
+        self.assertEqual(report["status"],"inventory_complete")
+        self.assertGreaterEqual(report["tracked_file_count"],280)
+        self.assertEqual(report["accounted_file_count"],report["tracked_file_count"])
+        self.assertEqual(report["unowned_file_count"],0)
+        self.assertEqual(report["missing_file_count"],0)
+        self.assertGreater(report["code_file_count"],150)
+        self.assertGreater(report["indexed_symbol_count"],100)
+        self.assertGreater(report["python_internal_import_edge_count"],100)
+        paths=[item["path"] for item in report["files"]]
+        self.assertEqual(len(paths),len(set(paths)))
+        self.assertIn("android/app/src/main/java/id/dw/terminal/MainActivity.kt",paths)
+        self.assertIn("services/dw-memory-gateway/src/worker.ts",paths)
+        self.assertIn("dw_engine/repository_audit.py",paths)
+        self.assertIn("README.md",paths)
+
 if __name__=="__main__": unittest.main()
