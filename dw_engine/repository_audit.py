@@ -86,7 +86,7 @@ def _python_module(path: str) -> str:
     p = Path(path)
     if p.name == "__init__.py":
         return ".".join(p.parent.parts)
-    return ".".join((*p.with_suffix("").parts))
+    return ".".join(p.with_suffix("").parts)
 
 
 def _python_imports(path: str, source: str) -> list[str]:
