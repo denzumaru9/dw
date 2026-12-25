@@ -18,7 +18,7 @@ from dw_engine.native_engine import (
     score_run_bundle,
 )
 from dw_engine.planning import PlanningError
-from dw_engine.problem_analysis import ProblemRequirement, analyze_problem
+from dw_engine.problem_analysis import ProblemRequirement, analyze_problem, analyze_problem_text
 from dw_engine.native_engine import parse_task_spec
 
 
@@ -123,7 +123,7 @@ class DWNativePairedBenchmarkAcceptanceTests(unittest.TestCase):
             "results": results,
         }
         scored = score_run_bundle(self.suite, bundle)
-        self.assertEqual(scored["attempted"], 7)
+        self.assertEqual(scored["attempted"], 12)
         bundle["config"] = {}
         with self.assertRaises(ValueError):
             score_run_bundle(self.suite, bundle)
@@ -141,9 +141,9 @@ class DWNativePairedBenchmarkAcceptanceTests(unittest.TestCase):
         ]
         comparison = compare_paired(self.suite, left, right)
         self.assertEqual(comparison["left_wins"], 2)
-        self.assertEqual(comparison["ties"], 5)
+        self.assertEqual(comparison["ties"], 10)
         self.assertEqual(comparison["right_wins"], 0)
-        self.assertEqual(comparison["paired_difference"], 0.285714)
+        self.assertEqual(comparison["paired_difference"], 0.166667)
         with self.assertRaises(ValueError):
             compare_paired(self.suite, left[:-1], right)
 
