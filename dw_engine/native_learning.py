@@ -163,10 +163,11 @@ def evaluate_capability_runs(
         tracks.add(bundle["track"])
         if expected_track is not None and bundle["track"] != expected_track:
             raise LearningEvaluationError("run track differs from expected_track")
-        for task_id, result in score["results"].items():
+        for result in bundle["results"]:
+            task_id = result["task_id"]
             category = suite.task_categories[task_id]
             bucket = category_totals.setdefault(category, {"passed": 0, "failed": 0})
-            if result:
+            if result["passed"]:
                 passed += 1
                 bucket["passed"] += 1
             else:
