@@ -151,7 +151,7 @@ class RepositoryLifecycleContinuityAcceptanceTests(unittest.TestCase):
                 local_sequence=1,
                 event_type="verified_repair_pattern",
                 payload={
-                    "task_id": "task-" + "e" * 64,
+                    "task_id": "task-" + "e" * 16,
                     "failure_fingerprint": "c" * 64,
                     "repair_fingerprint": "d" * 64,
                     "language": "python",
