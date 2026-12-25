@@ -11,6 +11,7 @@ import argparse
 import hashlib
 import io
 import json
+import os
 import re
 import sys
 import urllib.error
@@ -42,11 +43,15 @@ class EvidenceVerificationError(ValueError):
 
 
 def _http_bytes(url: str) -> bytes:
-    request = urllib.request.Request(
-        url, headers={"Accept": "application/vnd.github+json",
-                      "X-GitHub-Api-Version": "2022-11-28",
-                      "User-Agent": "dw-ci-evidence-verifier"}
-    )
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "dw-ci-evidence-verifier",
+    }
+    token = os.environ.get("GITHUB_TOKEN")
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    request = urllib.request.Request(url, headers=headers)
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
             return response.read()
