@@ -80,6 +80,11 @@ class Runtime:
     def identity(self):
         """Return a defensive copy of the canonical identity contract."""
         return get_identity()
+
+    def describe_self(self):
+        """Return DW's inspectable identity, architecture, capabilities and limits."""
+        from .self_model import build_self_model
+        return build_self_model(self, capabilities=self.brain.capabilities)
     def record_development(self,event:str,metadata:dict|None=None):
         """Append a bounded, non-secret development milestone to DW memory."""
         if not isinstance(event,str) or not event.strip() or len(event)>100:
