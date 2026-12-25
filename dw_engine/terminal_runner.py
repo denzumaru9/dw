@@ -5,7 +5,6 @@ from pathlib import Path
 from .runtime import Runtime, RuntimeConfig
 from .terminal import TerminalMailbox, TerminalResponder
 from .conversation import ConversationEngine
-from llm_provider import ProviderError
 
 def _request(base_url: str, installation_id: str, token: str, method: str, path: str, payload: dict | None = None, *, timeout_seconds: int = 15) -> dict:
     body = b"" if payload is None else json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8")
@@ -100,24 +99,6 @@ def _request(base_url: str, installation_id: str, token: str, method: str, path:
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
         raise RuntimeError(f"DW gateway request failed ({type(exc).__name__}).") from None
 
-def _cloudflare_inference(base_url: str, installation_id: str, token: str, prompt: str, *, json_mode: bool = False):
-    """Call the authenticated Worker inference route; no direct provider or fallback path exists."""
-    if json_mode:
-        raise ProviderError("cloudflare_workers_ai", "structured output is not enabled for terminal chat")
-    try:
-        payload = _request(
-            base_url, installation_id, token, "POST", "/v1/terminal/inference",
-            {"prompt": prompt, "max_tokens": 2048, "temperature": 0.1},
-            timeout_seconds=150,
-        )
-    except Exception:
-        raise ProviderError("cloudflare_workers_ai", "authenticated Worker inference request failed") from None
-    answer = payload.get("text")
-    if not isinstance(answer, str) or not answer.strip():
-        raise ProviderError("cloudflare_workers_ai", "Worker inference returned no text")
-    return answer.strip(), "cloudflare_workers_ai", "@cf/zai-org/glm-4.7-flash"
-
-
 class _ResponderDeadlineExceeded(BaseException):
     """Uncatchable by ordinary application exception handlers; abort the run."""
 
@@ -177,11 +158,8 @@ def main() -> int:
     os.chmod(root, 0o700)
     runtime = Runtime(RuntimeConfig(root, temp / "dw-terminal-runtime.sqlite3"))
     mailbox = TerminalMailbox(temp / "dw-terminal-mailbox.sqlite3")
-    conversation = ConversationEngine(
-        infer=lambda prompt, json_mode=False: _cloudflare_inference(
-            base, installation, token, prompt, json_mode=json_mode
-        )
-    )
+    # Inference is local to the Runner host; no Worker/hosted AI route or fallback.
+    conversation = ConversationEngine()
     responder = TerminalResponder(mailbox, runtime, conversation=conversation)
     # Fetch backwards so the 500-row cap preserves the newest conversation context.
     before_cursor = 9_007_199_254_740_991
