@@ -25,6 +25,7 @@ jobs:
       DW_LOCAL_TIMEOUT_SECONDS: "150"
       DW_MAX_OUTPUT_TOKENS: "700"
       DW_LOCAL_SKIP_ACCEPTANCE: "true"
+      DW_TASK_LEDGER_SNAPSHOT_ENABLED: "true"
       DW_OLLAMA_RESTART: "true"
       OLLAMA_HOST: 127.0.0.1:11434
       OLLAMA_MODELS: ${{ github.workspace }}/.dw-ollama-models

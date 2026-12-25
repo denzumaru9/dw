@@ -157,17 +157,20 @@ def main() -> int:
     if not (root / ".git").exists() or not (root / "dw_engine").is_dir() or not (root / "ROADMAP.txt").is_file():
         raise SystemExit("DW repository checkout is unavailable or does not match the expected repository.")
     runtime = Runtime(RuntimeConfig(root, temp / "dw-terminal-runtime.sqlite3"))
-    sync_client = MemorySyncClient(base, token, installation_id=installation)
-    remote_snapshot = sync_client.load_task_ledger_snapshot()
-    snapshot_version = remote_snapshot["snapshot_version"] if remote_snapshot else 0
-    if remote_snapshot:
-        runtime.task_ledger.restore_snapshot(remote_snapshot["payload"])
-    # A prior job's running task is marked interrupted, never silently replayed.
-    runtime.task_ledger.recover_stale_running(stale_after_seconds=1)
-    saved_snapshot = sync_client.save_task_ledger_snapshot(
-        runtime.task_ledger.export_snapshot(), expected_version=snapshot_version
-    )
-    snapshot_version = saved_snapshot["snapshot_version"]
+    sync_client = None
+    snapshot_version = 0
+    if os.environ.get("DW_TASK_LEDGER_SNAPSHOT_ENABLED", "").lower() == "true":
+        sync_client = MemorySyncClient(base, token, installation_id=installation)
+        remote_snapshot = sync_client.load_task_ledger_snapshot()
+        snapshot_version = remote_snapshot["snapshot_version"] if remote_snapshot else 0
+        if remote_snapshot:
+            runtime.task_ledger.restore_snapshot(remote_snapshot["payload"])
+        # A prior job's running task is marked interrupted, never silently replayed.
+        runtime.task_ledger.recover_stale_running(stale_after_seconds=1)
+        saved_snapshot = sync_client.save_task_ledger_snapshot(
+            runtime.task_ledger.export_snapshot(), expected_version=snapshot_version
+        )
+        snapshot_version = saved_snapshot["snapshot_version"]
     mailbox = TerminalMailbox(temp / "dw-terminal-mailbox.sqlite3")
     # Inference is local to the Runner host; no Worker/hosted AI route or fallback.
     conversation = ConversationEngine()
@@ -236,10 +239,11 @@ def main() -> int:
                 f"DW pemrosesan internal gagal ({type(exc).__name__}). "
                 "Tidak ada tugas yang dijalankan. Periksa /status dan coba lagi setelah kendala diperbaiki."
             )
-        saved_snapshot = sync_client.save_task_ledger_snapshot(
-            runtime.task_ledger.export_snapshot(), expected_version=snapshot_version
-        )
-        snapshot_version = saved_snapshot["snapshot_version"]
+        if sync_client is not None:
+            saved_snapshot = sync_client.save_task_ledger_snapshot(
+                runtime.task_ledger.export_snapshot(), expected_version=snapshot_version
+            )
+            snapshot_version = saved_snapshot["snapshot_version"]
         _request(base, installation, token, "POST", "/v1/terminal/runner/reply", {"message_id": item["id"], "text": reply[:4000]})
     print(f"DW Terminal runner completed; processed={len(messages)}")
     return 0
