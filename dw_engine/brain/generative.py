@@ -231,6 +231,13 @@ class BrainGenerativeEngineering:
         patterns = assessment.get("allowed_paths", [])
         if source_files is None:
             source_files = _read_repository_sources(repository, target_paths, patterns)
+        else:
+            if not isinstance(source_files, dict):
+                raise GenerativeEngineeringError("source_files must be an object of explicit repository snapshots")
+            live_sources = _read_repository_sources(repository, list(source_files.keys()), patterns)
+            if live_sources != source_files:
+                raise GenerativeEngineeringError("supplied source snapshots are stale or differ from the canonical DW checkout")
+            source_files = live_sources
         proposal = self._synthesize(task, source_files, patterns, validation_feedback=validation_feedback)
         return {
             "status": "proposal_ready",
