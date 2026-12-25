@@ -17,6 +17,10 @@ _EVENT_FIELDS = {
     "validation_result": {"task_id", "passed", "check_id"},
     "phase_acceptance": {"phase", "status"},
     "decision": {"decision_id"},
+    "verified_repair_pattern": {
+        "task_id", "failure_fingerprint", "repair_fingerprint",
+        "language", "topic", "failure_class", "resolution_class", "verified_checks",
+    },
 }
 _FORBIDDEN_KEY = re.compile(
     r"(secret|token|password|credential|private.?key|api.?key|authorization|"
@@ -26,8 +30,8 @@ _FORBIDDEN_KEY = re.compile(
 )
 _SENSITIVE_VALUE = re.compile(
     r"(-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|"
-    r"\bBearer\s+[A-Za-z0-9._~+/=-]{12,}|"
-    r"\b(?:sk|gh[pousr]_[A-Za-z0-9]{12,})\b)",
+    r"\\bBearer\\s+[A-Za-z0-9._~+/=-]{12,}|"
+    r"\\b(?:sk|gh[pousr]_[A-Za-z0-9]{12,})\\b)",
     re.IGNORECASE,
 )
 
@@ -70,7 +74,7 @@ def _validate_payload(event_type: str, payload: Any) -> dict[str, Any]:
             clean[key] = value
             continue
         raise SyncContractError("Payload values must be scalar metadata.")
-    if event_type in {"engineering_task", "validation_result"}:
+    if event_type in {"engineering_task", "validation_result", "verified_repair_pattern"}:
         task_id = clean.get("task_id")
         if not isinstance(task_id, str) or not re.fullmatch(r"task-[a-z0-9-]{1,64}", task_id):
             raise SyncContractError("Task ID must be a bounded opaque identifier.")
@@ -104,6 +108,16 @@ def _validate_payload(event_type: str, payload: Any) -> dict[str, Any]:
             r"decision-[a-z0-9-]{1,48}", clean["decision_id"]
         ):
             raise SyncContractError("Decision ID is invalid.")
+    if event_type == "verified_repair_pattern":
+        for field in ("failure_fingerprint", "repair_fingerprint"):
+            if not isinstance(clean.get(field), str) or not re.fullmatch(r"[a-f0-9]{64}", clean[field]):
+                raise SyncContractError("Repair fingerprints must be SHA-256 digests.")
+        for field in ("language", "topic", "failure_class", "resolution_class"):
+            if not isinstance(clean.get(field), str) or not 1 <= len(clean[field]) <= 80:
+                raise SyncContractError("Repair classification metadata is invalid.")
+        count = clean.get("verified_checks")
+        if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= 100:
+            raise SyncContractError("Verified check count must be between 1 and 100.")
     if len(canonical_json(clean).encode("utf-8")) > MAX_PAYLOAD_BYTES:
         raise SyncContractError("Payload exceeds the hosted synchronization size limit.")
     return clean
