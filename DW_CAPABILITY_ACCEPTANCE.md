@@ -107,10 +107,10 @@ Attribution rules:
 - A paired comparison is valid only when both result sets cover the exact same
   frozen task IDs. The suite hash changes if a prompt or scoring rubric changes.
 
-The benchmark acceptance tests use synthetic Qwen result rows only to verify
-comparison arithmetic and metadata validation. **They are not Qwen scores.**
-No real Qwen-vs-DW performance conclusion is available until a Qwen-only run
-and a DW-native run are both completed on the same frozen suite and their
-evidence is recorded. The current native cases use structured requirements
-where required by DW's existing algorithms; they do not establish arbitrary
-free-form semantic reasoning.
+The benchmark acceptance tests use synthetic Qwen rows only to verify
+comparison arithmetic and metadata validation; **they are not performance
+results**. A real seven-case run on commit `6b480d0` completed both tracks:
+DW-native scored 7/7 and local Qwen 0/7. This is evidence for that exact frozen
+suite only. The twelve-case v2 run adds five text-relation cases and is pending
+execution on the updated code. Neither suite establishes arbitrary free-form
+semantic reasoning or general intelligence.
