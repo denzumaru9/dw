@@ -115,7 +115,10 @@ def model_prompt(case):
         "topologically and use alphabetical ordering for simultaneously-ready "
         "IDs; set cycle_detected true for dependency cycles. Set ready false when "
         "an explicit conflict exists or a dependency cycle prevents a valid plan; "
-        "otherwise true. conflict_count counts only explicitly declared conflicts.\n"
+        "otherwise true. conflict_count counts only explicitly declared conflicts. "
+        "For text_problem, extract only explicit relations from the statements; "
+        "copy unsupported or ambiguous statements exactly into unparsed_statements. "
+        "Never guess missing relations.\n"
         f"Request: {case['prompt']}{structured}\n"
         f"Required JSON schema: {schema}"
     )
