@@ -30,7 +30,7 @@ class TaskContractTests(unittest.TestCase):
         self.assertEqual(spec.target_paths, ())
         self.assertIn("unsafe_target_rejected", spec.hard_constraints)
 
-    def test_invalid_request_rejected(self):
+    def test_absolute_and_windows_targets_rejected(self):\n        for request in ("Fix /etc/private.py", "Fix C:\\\\secrets\\\\private.py"):\n            self.assertFalse(parse_task_spec(request).write_permission)\n\n    def test_invalid_request_rejected(self):
         with self.assertRaises(ValueError):
             parse_task_spec(" ")
         with self.assertRaises(TypeError):
