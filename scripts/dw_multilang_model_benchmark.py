@@ -54,7 +54,11 @@ TASKS = [
     },
 ]
 
-def strip_fence(raw: str, language: str) -> str:\n    return extract_code(raw, language)\n\n\ndef run_checked(command: list[str], cwd: Path, timeout: int = 20) -> str:
+def strip_fence(raw: str, language: str) -> str:
+    return extract_code(raw, language)
+
+
+def run_checked(command: list[str], cwd: Path, timeout: int = 20) -> str:
     result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=timeout, check=False)
     if result.returncode:
         raise RuntimeError((result.stderr or result.stdout or f"exit={result.returncode}")[-2000:])
