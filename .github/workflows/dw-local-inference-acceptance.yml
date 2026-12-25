@@ -9,6 +9,10 @@ on:
       - "scripts/prepare_local_inference.sh"
       - "scripts/dw_local_acceptance.py"
       - "scripts/dw_paired_benchmark.py"
+      - "scripts/dw_native_benchmark.py"
+      - "scripts/dw_native_score.py"
+      - "dw_engine/native_experiments.py"
+      - "benchmarks/dw_native_coding_v1/**"
       - "dw_engine/problem_analysis.py"
       - "dw_engine/runtime.py"
       - "dw_engine/brain/controller.py"
@@ -70,6 +74,9 @@ jobs:
           DW_PAIRED_BENCHMARK_OUTPUT=dw-paired-benchmark-v2.json python3 scripts/dw_paired_benchmark.py
           DW_PAIRED_BENCHMARK_SUITE=benchmarks/dw_native_qwen_heldout_v3.json DW_PAIRED_BENCHMARK_OUTPUT=dw-paired-benchmark-heldout-v3.json python3 scripts/dw_paired_benchmark.py
           DW_PAIRED_BENCHMARK_SUITE=benchmarks/dw_native_qwen_heldout_v4.json DW_PAIRED_BENCHMARK_OUTPUT=dw-paired-benchmark-heldout-v4.json python3 scripts/dw_paired_benchmark.py
+          python3 scripts/dw_native_benchmark.py --suite benchmarks/dw_native_coding_v1/suite.json --track dw_native --output dw-native-coding-native.json
+          python3 scripts/dw_native_benchmark.py --suite benchmarks/dw_native_coding_v1/suite.json --track qwen_only --output dw-native-coding-qwen.json --qwen-endpoint http://127.0.0.1:11434/v1/chat/completions --model-id qwen2.5-coder:1.5b-instruct-q5_0
+          python3 scripts/dw_native_score.py --suite benchmarks/dw_native_coding_v1/suite.json --left dw-native-coding-native.json --right dw-native-coding-qwen.json
       - name: Upload paired benchmark evidence
         uses: actions/upload-artifact@v4
         with:
@@ -78,5 +85,9 @@ jobs:
             dw-paired-benchmark-v2.json
             dw-paired-benchmark-heldout-v3.json
             dw-paired-benchmark-heldout-v4.json
+            dw-native-coding-native.json
+            dw-native-coding-qwen.json
+            dw-native-coding-native_evidence/**
+            dw-native-coding-qwen_evidence/**
           if-no-files-found: error
           retention-days: 30
