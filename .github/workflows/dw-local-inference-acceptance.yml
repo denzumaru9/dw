@@ -9,7 +9,7 @@ on:
       - "scripts/prepare_local_inference.sh"
       - "scripts/dw_local_acceptance.py"
       - "scripts/dw_paired_benchmark.py"
-      - "benchmarks/dw_native_qwen_v1.json"
+      - "benchmarks/dw_native_qwen_v2.json"
       - "dw_engine/inference.py"
       - "dw_engine/conversation.py"
       - "llm_provider.py"
