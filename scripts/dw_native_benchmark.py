@@ -16,6 +16,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -128,6 +129,7 @@ def run_track(suite_path: Path, track: str, output: Path, endpoint: str | None, 
         for task in tasks:
             source = ""
             generation_error = None
+            generation_started = time.monotonic()
             if track == "dw_native":
                 result = runtime.brain.orchestrator.invoke(
                     "native_engineering", "prepare_engineering",
@@ -147,6 +149,7 @@ def run_track(suite_path: Path, track: str, output: Path, endpoint: str | None, 
                     source = _qwen_source(endpoint, model_id, task["request"], os.environ.get("DW_QWEN_API_KEY"))
                 except RuntimeError as exc:
                     generation_error = str(exc)
+            generation_seconds = round(time.monotonic() - generation_started, 6)
 
             with tempfile.TemporaryDirectory(prefix="dw-benchmark-task-") as directory:
                 workspace = Path(directory)
