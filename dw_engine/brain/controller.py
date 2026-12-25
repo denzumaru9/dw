@@ -14,6 +14,8 @@ from .orchestration import CapabilityOrchestrator, CapabilityResult
 from .registry import CapabilityRegistry
 from ..review import verify_review_coverage
 from ..github import build_pull_request_plan
+from ..native_engine import BenchmarkSuite
+from ..native_learning import create_learning_candidates, evaluate_capability_runs
 from llm_provider import local_runtime_status
 from .state import GlobalStateReconciler, create_checkpoint, restore_checkpoint
 
@@ -94,6 +96,14 @@ class UnifiedBrain:
             ("control_cycle", "run_control_cycle"): self.run_cycle,
             ("review_coverage", "verify_review_coverage"): verify_review_coverage,
             ("native_engineering", "prepare_engineering"): self._prepare_native_engineering,
+            ("native_engineering", "evaluate_capability_runs"): lambda suite_payload, bundles, expected_track=None: evaluate_capability_runs(
+                BenchmarkSuite.from_dict(suite_payload), bundles, expected_track=expected_track
+            ).to_dict(),
+            ("native_engineering", "propose_learning_candidates"): lambda suite_payload, bundle: [
+                candidate.to_dict() for candidate in create_learning_candidates(
+                    BenchmarkSuite.from_dict(suite_payload), bundle
+                )
+            ],
             ("provider_inference", "get_inference_status"): lambda: local_runtime_status(),
         }
         for (capability, operation), handler in bindings.items():
@@ -149,7 +159,9 @@ class UnifiedBrain:
             )),
             CapabilityDescriptor("control_cycle", "governance", ("run_control_cycle",)),
             CapabilityDescriptor("review_coverage", "assurance", ("verify_review_coverage",)),
-            CapabilityDescriptor("native_engineering", "engineering", ("prepare_engineering",)),
+            CapabilityDescriptor("native_engineering", "engineering", (
+                "prepare_engineering", "evaluate_capability_runs", "propose_learning_candidates",
+            )),
             CapabilityDescriptor("provider_inference", "inference", ("get_inference_status",)),
         )
         for capability in capabilities:
