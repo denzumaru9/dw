@@ -237,6 +237,8 @@ class MemorySyncClientTests(unittest.TestCase):
         with self.assertRaises(SyncHTTPError) as caught:
             self.client.load_task_ledger_snapshot()
         self.assertEqual(403, caught.exception.status_code)
+        self.assertEqual("GET", caught.exception.request_method)
+        self.assertEqual("/v1/memory/snapshots/latest", caught.exception.request_path)
         self.assertEqual("installation_revoked", caught.exception.error_code)
         self.assertEqual("req-abc123", caught.exception.request_id)
         self.assertEqual("0123456789abcdef-SIN", caught.exception.edge_ray)
