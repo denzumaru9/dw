@@ -1,17 +1,25 @@
 # DW-native review-only patch proposals
 
-`dw_engine/native_patch.py` provides a bounded IEC-6 patch proposal primitive.
+`dw_engine/native_patch.py` provides a bounded IEC-6 patch proposal primitive. `dw_engine/native_patch_impact.py` adds conservative structural impact analysis for Python proposals.
 
-## Contract
+## Patch proposal contract
 
 - Accepts exactly one normalized repository-relative file path and caller-supplied original/proposed UTF-8 text.
 - Requires the SHA-256 of the original text to match an explicit expected precondition; stale content is rejected.
 - Rejects absolute paths, Windows drive/backslash paths, traversal components, NUL bytes, oversized content, and no-op changes.
-- Emits a unified diff for one named file only.
-- Reapplies the diff to the supplied original text entirely in memory and requires byte-for-byte-equivalent UTF-8 text output.
+- Emits a unified diff for one named file only and reapplies it entirely in memory to verify exact reproduction.
 - Parses proposed Python source for syntax validity; this is parsing only, not execution or semantic verification.
-- Returns a review-only proposal. It does not read repository files, write files, apply patches to the working tree, execute generated code, access the network, or call a model.
+- Does not read repository files, write files, apply patches to the working tree, execute generated code, access the network, or call a model.
+
+## Structural impact report
+
+- Requires the same trusted base-content SHA-256 precondition.
+- Compares top-level function, async-function, and class definitions by normalized AST shape.
+- Reports added, removed, and modified symbols, plus imports added or removed.
+- Counts module-level statements and flags additional module-level executable statements.
+- Emits a conservative `low`, `medium`, or `high` review-triage signal with explicit reasons.
+- Parses source only; analyzed code is never imported or executed.
 
 ## Limits
 
-This is not yet a repository-aware patcher. The caller must obtain the base content and expected hash from a trusted snapshot. It does not resolve merge conflicts, inspect symbols, validate multi-file consistency, run tests, or guarantee semantic correctness. A valid diff is only a structurally applicable candidate and must pass separate review and verification before any application.
+This is not yet a repository-aware patcher. The caller must obtain the base content and expected hash from a trusted snapshot. Impact analysis currently supports one Python file and does not resolve merge conflicts, inspect cross-file references, prove behavior, detect all security issues, or run tests. AST shape changes are signals for human review, not correctness findings. Dynamic imports, reflection, runtime effects, and behavior changes that preserve AST shape can escape detection. A structurally applicable patch and a low-risk report are not approval to apply it.
