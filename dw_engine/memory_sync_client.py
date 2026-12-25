@@ -33,11 +33,16 @@ class SyncClientError(RuntimeError):
 
 
 class SyncHTTPError(SyncClientError):
-    """HTTP failure with status only; response bodies are deliberately omitted."""
+    """HTTP failure with bounded, non-sensitive gateway diagnostics."""
 
-    def __init__(self, status_code: int):
+    def __init__(self, status_code: int, error_code: str | None = None, request_id: str | None = None):
         self.status_code = status_code
-        super().__init__(f"Memory gateway returned HTTP {status_code}.")
+        self.error_code = error_code
+        self.request_id = request_id
+        details = f"Memory gateway returned HTTP {status_code}"
+        if error_code:
+            details += f" ({error_code})"
+        super().__init__(details + ".")
 
 
 class _NoRedirectHandler(HTTPRedirectHandler):
@@ -110,9 +115,9 @@ class MemorySyncClient:
         )
         try:
             with opener.open(request, timeout=timeout) as response:
-                return response.status, response.read(cls.MAX_RESPONSE_BYTES + 1)
+                return response.status, response.read(cls.MAX_RESPONSE_BYTES + 1), dict(response.headers.items())
         except HTTPError as error:
-            return error.code, error.read(cls.MAX_RESPONSE_BYTES + 1)
+            return error.code, error.read(cls.MAX_RESPONSE_BYTES + 1), dict(error.headers.items())
 
     def set_installation_id(self, installation_id: str) -> None:
         if not isinstance(installation_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", installation_id):
@@ -167,9 +172,34 @@ class MemorySyncClient:
             if body is not None:
                 headers["Content-Type"] = "application/json"
             try:
-                status, response_body = self._transport(
-                    method, url, headers, body, self.timeout
+                transport_result = self._transport(method, url, headers, body, self.timeout)
+                if not isinstance(transport_result, tuple) or len(transport_result) not in (2, 3):
+                    raise SyncClientError("Memory gateway transport returned an invalid response.")
+                status, response_body = transport_result[:2]
+                response_headers = transport_result[2] if len(transport_result) == 3 else {}
+                if not isinstance(response_headers, dict):
+                    raise SyncClientError("Memory gateway transport returned invalid response metadata.")
+                normalized_headers = {
+                    str(key).lower(): value for key, value in response_headers.items()
+                    if isinstance(key, str)
+                }
+                request_id_value = normalized_headers.get("x-request-id")
+                request_id = (
+                    request_id_value.strip()
+                    if isinstance(request_id_value, str)
+                    and re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", request_id_value.strip())
+                    else None
                 )
+                error_code = None
+                if isinstance(response_body, bytes) and len(response_body) <= 16_384:
+                    try:
+                        error_payload = json.loads(response_body.decode("utf-8"))
+                    except (UnicodeDecodeError, json.JSONDecodeError):
+                        error_payload = None
+                    if isinstance(error_payload, dict):
+                        candidate = error_payload.get("error")
+                        if isinstance(candidate, str) and re.fullmatch(r"[a-z0-9_]{1,64}", candidate):
+                            error_code = candidate
             except (TimeoutError, OSError) as exc:
                 last_error = exc
                 if attempt + 1 >= self.max_attempts:
@@ -181,12 +211,12 @@ class MemorySyncClient:
                 raise SyncClientError("Memory gateway transport returned an invalid status.")
             if status in self.RETRYABLE_STATUSES:
                 if attempt + 1 >= self.max_attempts:
-                    raise SyncHTTPError(status)
+                    raise SyncHTTPError(status, error_code, request_id)
                 maximum = min(0.25 * (2 ** attempt), 4.0)
                 self._sleep(max(0.0, min(float(self._jitter(maximum)), maximum)))
                 continue
             if status < 200 or status >= 300:
-                raise SyncHTTPError(status)
+                raise SyncHTTPError(status, error_code, request_id)
             if not isinstance(response_body, bytes) or len(response_body) > self.MAX_RESPONSE_BYTES:
                 raise SyncClientError("Memory gateway response exceeds the configured size limit.")
             try:
