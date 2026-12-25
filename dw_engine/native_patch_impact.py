@@ -50,7 +50,6 @@ def _symbol_map(tree: ast.Module) -> dict[tuple[str, str], str]:
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             kind = "class" if isinstance(node, ast.ClassDef) else "function"
-            # Ignore source locations and formatting; retain semantic AST shape.
             normalized = ast.dump(node, annotate_fields=True, include_attributes=False)
             found[(kind, node.name)] = normalized
     return found
@@ -116,18 +115,23 @@ def analyze_python_patch_impact(
         reasons.append("new_import_dependency")
     if removed_imports:
         reasons.append("import_removed")
-    if len(old_tree.body) != len(new_tree.body):
-        reasons.append("module_top_level_shape_changed")
-    old_exec = sum(not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef,
-                                         ast.ClassDef, ast.Import, ast.ImportFrom))
-                   for node in old_tree.body)
-    new_exec = sum(not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef,
-                                         ast.ClassDef, ast.Import, ast.ImportFrom))
-                   for node in new_tree.body)
+    ignored = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Import, ast.ImportFrom)
+    old_exec = sum(not isinstance(node, ignored) for node in old_tree.body)
+    new_exec = sum(not isinstance(node, ignored) for node in new_tree.body)
+    # A module docstring is documentation, not a new runtime action for triage.
+    if old_tree.body and isinstance(old_tree.body[0], ast.Expr) and isinstance(
+        old_tree.body[0].value, (ast.Str, ast.Constant)
+    ) and isinstance(getattr(old_tree.body[0].value, "value", None), str):
+        old_exec -= 1
+    if new_tree.body and isinstance(new_tree.body[0], ast.Expr) and isinstance(
+        new_tree.body[0].value, (ast.Str, ast.Constant)
+    ) and isinstance(getattr(new_tree.body[0].value, "value", None), str):
+        new_exec -= 1
     if new_exec > old_exec:
         reasons.append("additional_module_level_executable_statements")
+    elif new_exec < old_exec:
+        reasons.append("module_level_executable_statement_removed")
 
-    # Risk is a triage signal, not a security verdict or semantic correctness score.
     if any(item.change == "removed" for item in changes) or new_exec > old_exec:
         risk = "high"
     elif reasons:
