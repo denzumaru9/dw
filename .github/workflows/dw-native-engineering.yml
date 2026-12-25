@@ -87,7 +87,7 @@ jobs:
           python-version: "3.12"
       - name: Compile native engineering modules
         id: compile
-        run: python -m py_compile dw_engine/native_engine.py dw_engine/native_patch.py dw_engine/native_patch_impact.py dw_engine/native_patch_review.py dw_engine/native_patch_validation.py dw_engine/native_learning.py dw_engine/native_pipeline.py dw_engine/integration.py dw_engine/runtime.py dw_engine/brain/controller.py dw_engine/brain/governance.py scripts/dw_native_score.py scripts/dw_native_capability_probe.py scripts/verify_github_actions_evidence.py
+        run: python -m py_compile dw_engine/native_engine.py dw_engine/native_patch.py dw_engine/native_patch_impact.py dw_engine/native_patch_review.py dw_engine/native_patch_validation.py dw_engine/native_learning.py dw_engine/native_pipeline.py dw_engine/integration.py dw_engine/repository_audit.py dw_engine/runtime.py dw_engine/brain/controller.py dw_engine/brain/governance.py scripts/dw_native_score.py scripts/dw_native_capability_probe.py scripts/dw_repository_audit.py scripts/verify_github_actions_evidence.py
       - name: Run focused native engineering tests
         id: native_tests
         run: |
@@ -153,7 +153,7 @@ jobs:
 
           suite_path = Path("benchmarks/dw_native_v1/suite.json")
           commands = [
-              ("compile", "python -m py_compile dw_engine/native_engine.py dw_engine/native_patch.py dw_engine/native_patch_impact.py dw_engine/native_patch_review.py dw_engine/native_patch_validation.py dw_engine/native_learning.py dw_engine/native_pipeline.py scripts/dw_native_score.py scripts/verify_github_actions_evidence.py"),
+              ("compile", "python -m py_compile dw_engine/native_engine.py dw_engine/native_patch.py dw_engine/native_patch_impact.py dw_engine/native_patch_review.py dw_engine/native_patch_validation.py dw_engine/native_learning.py dw_engine/native_pipeline.py dw_engine/repository_audit.py scripts/dw_native_score.py scripts/dw_repository_audit.py scripts/verify_github_actions_evidence.py"),
               ("native_tests", "python -m unittest discover -s tests -p test_dw_native_engine.py -v && python -m unittest discover -s tests -p test_dw_native_pipeline.py -v"),
               ("patch_tests", "python -m unittest discover -s tests -p test_dw_native_patch.py -v"),
               ("impact_tests", "python -m unittest discover -s tests -p test_dw_native_patch_impact.py -v"),
