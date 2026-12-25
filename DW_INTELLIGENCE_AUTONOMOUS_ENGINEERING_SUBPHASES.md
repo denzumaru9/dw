@@ -198,15 +198,15 @@ No phase is considered complete based only on documentation, prompt additions, o
 1. Enforces the DW-native no-model/no-network policy.
 2. Parses the request and blocks non-implementation intent.
 3. Requires exactly one explicitly named repository-relative Python target.
-4. Validates the supplied dependency plan and rejects target-scope expansion.
+4. Builds a bounded three-step default plan or validates a supplied dependency plan; rejects target-scope expansion.
 5. Retrieves bounded DW knowledge through the existing read-only retriever, preserving its aggregate-only provenance warning.
-6. Synthesizes a bounded Python function from caller-supplied typed IR and returns a review-only source draft.
+6. Synthesizes a bounded Python function from the narrow bilingual grammar or caller-supplied typed IR, then returns a review-only source draft.
 
-This is a meaningful composition test, not yet production orchestration: the typed IR still has to be supplied by a deterministic planner; no file is written, no generated code is run by the pipeline, and no automatic patch or verification stage is invoked. The new focused tests cover successful composition, review-only requests, unsupported languages, target-scope expansion and native-mode override rejection.
+This is a bounded preparation path, not yet the full production engineering loop: only a small set of natural-language patterns is translated into IR, and the default plan is a fixed three-step dependency chain rather than general task decomposition. No file is written, no generated code is run by the pipeline, and no automatic patch or isolated verification stage is invoked. Focused tests cover successful composition, default planning, review-only requests, unsupported languages, target-scope expansion and native-mode override rejection.
 
 
 ### Bounded natural-language-to-IR increment
 
 The preparation path now includes `infer_python_ir`, a deterministic bilingual rule set for a small set of explicitly phrased Python tasks (two-number addition/subtraction/multiplication, even-number checks, increment-by-one, and squaring). It feeds the existing typed-IR AST synthesizer without a generative model. Unknown or unsupported wording returns an unsupported result rather than guessed code. Tests exercise English and Indonesian examples with functional oracles.
 
-This is an initial grammar-backed capability only. It does not yet perform broad requirement decomposition, infer arbitrary algorithms, or replace a general-purpose reasoning model. The task planner remains explicitly supplied to the composed pipeline; production orchestration, patch application, and isolated verification remain separate unfinished integration steps.
+This is an initial grammar-backed capability only. It does not yet perform broad requirement decomposition, infer arbitrary algorithms, or replace a general-purpose reasoning model. The default plan can now be generated internally for supported one-file tasks, while callers may still supply a richer explicit plan. General planning, production orchestration, patch application, and isolated verification remain separate unfinished integration steps.
