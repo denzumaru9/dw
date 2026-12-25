@@ -8,7 +8,10 @@ network, host home, credentials, or inherited environment.
 from __future__ import annotations
 
 import os
-import resource
+try:
+    import resource
+except ImportError:  # pragma: no cover - unsupported non-POSIX host
+    resource = None
 import shutil
 import subprocess
 import tempfile
@@ -94,6 +97,8 @@ def run_isolated_python(
     """
     limits = limits or SandboxLimits()
     limits.validate()
+    if os.name != "posix" or resource is None:
+        raise SandboxUnavailable("This sandbox backend requires a POSIX host with resource limits.")
     if not isinstance(command, (list, tuple)) or not command or len(command) > 64:
         raise ValueError("command must be a non-empty argument sequence")
     if any(not isinstance(part, str) or not part or "\x00" in part or len(part) > 4096 for part in command):
