@@ -5,6 +5,7 @@ on:
     paths:
       - "dw_engine/conversation.py"
       - "dw_engine/native_engine.py"
+      - "benchmarks/dw_native_qwen_v1.json"
       - "dw_engine/terminal.py"
       - "dw_engine/terminal_runner.py"
       - "dw_engine/brain/**"
@@ -15,6 +16,7 @@ on:
       - "tests/test_cross_language_runtime_callers.py"
       - "tests/test_dw_capability_acceptance.py"
       - "tests/test_dw_native_intake_acceptance.py"
+      - "tests/test_dw_paired_benchmark_acceptance.py"
       - "DW_CAPABILITY_ACCEPTANCE.md"
       - ".github/workflows/dw-terminal-safe-acceptance.yml"
   push:
@@ -58,6 +60,7 @@ jobs:
         run: |
           python -m unittest discover -s tests -p 'test_dw_capability_acceptance.py' -v
           python -m unittest discover -s tests -p 'test_dw_native_intake_acceptance.py' -v
+          python -m unittest discover -s tests -p 'test_dw_paired_benchmark_acceptance.py' -v
           python -m unittest discover -s tests -p 'test_conversation.py' -v
           python -m unittest discover -s tests -p 'test_brain_conversation_acceptance.py' -v
           python -m unittest discover -s tests -p 'test_terminal.py' -v
