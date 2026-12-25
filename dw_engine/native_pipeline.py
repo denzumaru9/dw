@@ -6,10 +6,10 @@ code or tests, calls a model, or accesses the network.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Any
 
-from .native_engine import EngineeringPlan, NativeEngineeringDraft, prepare_native_engineering_draft
+from .native_engine import EngineeringPlan, KnowledgeContext, NativeEngineeringDraft, prepare_native_engineering_draft
 from .native_patch_review import NativePatchReview, prepare_synthesis_patch_review
 from .native_patch_validation import (
     RegressionEvidenceReport,
@@ -63,6 +63,7 @@ def prepare_native_engineering_pipeline(
     regression_evidence: tuple[RegressionTestEvidence, ...] = (),
     db_path=None,
     max_knowledge_chars: int = 5000,
+    verified_learning_context: str = "",
 ) -> NativePipelineReport:
     """Compose the deterministic path over caller-provided source snapshots.
 
@@ -73,6 +74,26 @@ def prepare_native_engineering_pipeline(
         request, plan=plan, ir=ir, db_path=db_path,
         max_knowledge_chars=max_knowledge_chars,
     )
+    if not isinstance(verified_learning_context, str) or len(verified_learning_context) > 12000:
+        raise ValueError("verified_learning_context must be bounded text")
+    if draft.status == "ready_for_review" and verified_learning_context.strip():
+        existing = draft.knowledge_context
+        base_text = existing.text if existing is not None else ""
+        learning = verified_learning_context.strip()
+        separator = "\\n[VERIFIED ENGINEERING LEARNING — hash-chain checked successful outcomes]\\n"
+        merged = (learning + separator + base_text)[:max_knowledge_chars]
+        draft = replace(draft, knowledge_context=KnowledgeContext(
+            query=request,
+            text=merged,
+            character_count=len(merged),
+            provenance_status="verified_journal_learning_plus_aggregate_knowledge",
+            source_ids=(),
+            limitation=(
+                "Learning context is drawn only from successful validated journal outcomes "
+                "and verified hosted repair envelopes; item-level repository provenance remains limited."
+            ),
+        ))
+
     if draft.status != "ready_for_review":
         return NativePipelineReport(
             status="blocked" if draft.status == "blocked" else "unsupported",
