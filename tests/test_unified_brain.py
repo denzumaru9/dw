@@ -74,6 +74,10 @@ class BrainGovernanceTests(unittest.TestCase):
                                       risk="normal", validation_failed=True)
         self.assertEqual(decision.action, DecisionAction.BLOCK)
         self.assertEqual(self.brain.status, BrainStatus.BLOCKED)
+        from dw_engine.autonomy import next_state
+        self.assertEqual("ready_to_merge", next_state("validating", GateEvidence(validation_passed=True, required_checks_passed=True)))
+        self.assertEqual("blocked", next_state("validating", GateEvidence(validation_passed=True, required_checks_passed=False)))
+        self.assertEqual("ready_to_merge", next_state("reviewing", GateEvidence(required_checks_passed=True)))
 
     def test_transition_delegates_to_fail_closed_autonomy_gate(self):
         state = self.brain.transition("queued", GateEvidence(task_authorized=True), risk="normal")
