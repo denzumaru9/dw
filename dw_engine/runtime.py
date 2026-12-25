@@ -207,6 +207,41 @@ class Runtime:
         brain = self.brain
         return audit_repository_integration(self.config.repository, capability_health=brain.orchestrator.health_report())
 
+    def inspect_codebase(self):
+        """Run DW's offline, read-only coding and architecture inspection engines."""
+        from dataclasses import asdict
+        from local_coding_engine import repository_index, analyze_python
+        from .architecture_analysis import analyze_python_architecture
+        from .sql_migration_review import review_migration_directory
+
+        root = self.config.repository.resolve(strict=True)
+        migrations = root / "services" / "dw-memory-service" / "migrations"
+        return {
+            "schema": 1,
+            "mode": "offline_deterministic",
+            "index": repository_index(root),
+            "findings": [asdict(item) for item in analyze_python(root)],
+            "architecture": analyze_python_architecture(root),
+            "postgres_migration_review": (
+                review_migration_directory(migrations) if migrations.is_dir() else None
+            ),
+            "external_network_used": False,
+            "source_mutated": False,
+        }
+
+    def run_coding_validators(self):
+        """Run only the coding engine's fixed, repository-declared validator set."""
+        from dataclasses import asdict
+        from local_coding_engine import run_validators
+
+        results = run_validators(self.config.repository.resolve(strict=True))
+        serialized = [asdict(item) for item in results]
+        return {
+            "passed": bool(serialized) and all(item["status"] == "PASS" for item in serialized),
+            "validators": serialized,
+            "commands_caller_supplied": False,
+        }
+
     def validate_media(self,item:MediaInput)->MediaIntakeResult:
         return validate_media_input(item)
     def process_media(self,item:MediaInput,content:bytes)->MediaProcessingResult:
