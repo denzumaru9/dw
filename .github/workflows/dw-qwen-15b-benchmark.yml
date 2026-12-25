@@ -53,6 +53,7 @@ jobs:
       - name: Verify model selection and provenance guards
         run: |
           python -m unittest discover -s tests -p "test_dw_hosted_gguf.py" -v
+          python -m unittest discover -s tests -p "test_dw_code_extraction.py" -v
           python -m py_compile scripts/dw_hosted_gguf.py scripts/dw_multilang_model_benchmark.py
 
       - name: Publish and verify private Q4_K_M model
