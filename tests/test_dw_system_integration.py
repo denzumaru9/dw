@@ -42,10 +42,45 @@ class SystemIntegrationTests(unittest.TestCase):
             root=Path(__file__).resolve().parents[1]
             runtime=Runtime(RuntimeConfig(root,Path(d)/"memory.sqlite3"))
             report=runtime.integration_report()
-            self.assertEqual(report["status"],"integrated_with_gated_boundaries")
+            self.assertEqual(report["status"],"integration_gaps")
             self.assertEqual(report["brain_binding_gaps"],[])
+            self.assertGreater(report["source_inventory"]["unclassified_source_file_count"],0)
             by_name={x["name"]:x for x in report["components"]}
             self.assertEqual(by_name["native_engineering"]["binding_status"],"brain_bound")
             self.assertEqual(by_name["model_coding"]["binding_status"],"brain_bound")
+
+
+    def test_audit_finds_unclassified_source_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            for spec in COMPONENTS:
+                for relative in spec.modules:
+                    path=root/relative; path.parent.mkdir(parents=True,exist_ok=True); path.write_text("# fixture\\n")
+            extra=root/"dw_engine"/"unmapped_specialist.py"
+            extra.parent.mkdir(parents=True,exist_ok=True); extra.write_text("# unowned\\n")
+            report=audit_repository_integration(root,capability_health=[])
+            self.assertEqual(report["status"],"integration_gaps")
+            self.assertIn("dw_engine/unmapped_specialist.py",report["source_inventory"]["unclassified_source_files"])
+
+    def test_brain_engineering_pipeline_persists_task_and_journal_continuity(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(__file__).resolve().parents[1]
+            memory_path=Path(d)/"memory.sqlite3"
+            runtime=Runtime(RuntimeConfig(root,memory_path))
+            original="# implementation pending\\n"
+            result=runtime.brain.orchestrator.invoke(
+                "native_engineering","prepare_engineering",
+                request="Implement a Python function named add_numbers that adds two numbers in src/math_ops.py",
+                original_content=original,
+                expected_source_commit_sha="a"*40,
+                expected_base_sha256=hashlib.sha256(original.encode()).hexdigest(),
+            )
+            self.assertTrue(result.success,result.reason)
+            continuity=result.output["continuity"]
+            self.assertEqual(continuity["task_ledger"]["status"],"queued")
+            self.assertFalse(continuity["completion_claimed"])
+            self.assertEqual(runtime.task_ledger.get(continuity["task_ledger"]["task_id"])["status"],"queued")
+            self.assertGreater(runtime.memory.verify(),0)
 
 if __name__=="__main__": unittest.main()
