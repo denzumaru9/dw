@@ -1,8 +1,9 @@
-"""Deterministic analysis for explicitly structured problem requirements.
+"""Deterministic analysis for structured requirements and explicit text relations.
 
-This module does not infer requirements from free-form language. A caller must
-supply requirement boundaries and declared conflicts; DW validates, orders,
-and explains those inputs without asking a language model to decide them.
+Structured analysis validates caller-supplied relations. Text analysis extracts
+only a small allowlist of explicit English/Indonesian relation phrases; unknown
+or ambiguous statements remain unparsed rather than being semantically guessed.
+No language model or network is used.
 """
 from __future__ import annotations
 
