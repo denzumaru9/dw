@@ -5,6 +5,7 @@ from engineering_memory import load_memory, record_run
 from llm_provider import generate_text, ProviderError
 from dw_context_engine import build_roadmap_context, rank_repository_targets, render_context_report
 from dw_engine.paths import confined_path, UnsafePath
+from dw_engine.code_extraction import extract_code
 from dw_engine.contracts import Task as DWTask
 from dw_engine.execution import execute_task_patches, is_dw_self_managed_path, is_dw_repository, is_repository_root, dw_self_modification_paths, _dw_self_path_is_authorized
 from dw_engine.patches import FilePatch, sha256_text
@@ -795,16 +796,14 @@ def main():
             print(f"Generated with provider={provider} model={used_model}")
             if capability_mode:
                 source = raw.strip()
-                # Tiny models sometimes wrap source in a fence and add prose around it.
-                # Extract only one unambiguous Python fence; reject mixed/multiple blocks.
-                fences = list(re.finditer(r"(?m)^\s*```([A-Za-z0-9_+.-]*)\s*\n(.*?)^\s*```\s*$", source, re.DOTALL))
-                if fences:
-                    if len(fences) != 1 or fences[0].group(1).lower() not in {"", "python", "py"}:
-                        last_error = "ambiguous or non-Python fenced output; return one complete Python source file"
-                        data = None
-                        print("PATCH_VALIDATOR_REJECTION:", last_error)
-                        continue
-                    source = fences[0].group(2).strip()
+                # Keep coder output parsing consistent with the benchmark validator.
+                try:
+                    source = extract_code(source, "python")
+                except ValueError as exc:
+                    last_error = str(exc) + "; return one complete Python source file"
+                    data = None
+                    print("PATCH_VALIDATOR_REJECTION:", last_error)
+                    continue
                 if not source:
                     last_error = "model returned empty Python source; regenerate the complete implementation"
                     data = None
