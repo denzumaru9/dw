@@ -271,7 +271,8 @@ def audit_complete_repository(root: Path) -> dict[str, Any]:
 
     binding_reference_edges: set[tuple[str, str]] = set()
     binding_call_edges: set[tuple[str, str]] = set()
-    package_reexport_edges: set[tuple[str, str]] = set()\n    unused_internal_imports: list[dict[str, Any]] = []
+    package_reexport_edges: set[tuple[str, str]] = set()
+    unused_internal_imports: list[dict[str, Any]] = []
     for path, source in python_source_by_path.items():
         try:
             tree = ast.parse(source, filename=path)
