@@ -24,6 +24,9 @@ on:
     branches: [main]
     paths:
       - "services/dw-memory-service/**"
+      - "dw_engine/memory_sync_contracts.py"
+      - "dw_engine/verified_learning_sync.py"
+      - "tests/test_cross_language_contracts.py"
       - ".github/workflows/dw-memory-service.yml"
       - "WORK_LOG.md"
       - "docs/DW_HOSTED_MEMORY_ARCHITECTURE.md"
