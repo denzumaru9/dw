@@ -182,6 +182,9 @@ jobs:
   verify-evidence:
     name: Verify uploaded CI evidence
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
     needs: native-engineering
     if: github.event_name == 'pull_request'
     timeout-minutes: 5
@@ -197,6 +200,7 @@ jobs:
       - name: Verify run, job, pull request, artifact digest, and manifest
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: >-
           python scripts/verify_github_actions_evidence.py
           --repository "$GITHUB_REPOSITORY"
