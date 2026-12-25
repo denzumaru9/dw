@@ -1,0 +1,11 @@
+{
+  "method": "GET",
+  "path_and_query": "/v1/memory/events?after=0&limit=50",
+  "timestamp": "1766300000",
+  "nonce": "00000000-0000-4000-8000-000000000001",
+  "body_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "installation_id": "dw-fixture-installation",
+  "key_id": "installation-v1",
+  "secret": "dw-fixture-secret-32-characters-long",
+  "signature": "64fff3f2a2f9392b8e22aed44dd478a627b20a2b54ba9771f2175069cd6113dd"
+}

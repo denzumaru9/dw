@@ -1,0 +1,259 @@
+name: DW Native Engineering Validation
+
+on:
+  pull_request:
+    paths:
+      - "dw_engine/native_engine.py"
+      - "dw_engine/native_patch.py"
+      - "dw_engine/native_patch_impact.py"
+      - "dw_engine/native_patch_review.py"
+      - "dw_engine/native_patch_validation.py"
+      - "dw_engine/native_learning.py"
+      - "dw_engine/native_pipeline.py"
+      - "dw_engine/integration.py"
+      - "dw_engine/repository_audit.py"
+      - "scripts/dw_repository_audit.py"
+      - "tests/test_dw_system_integration.py"
+      - "tests/test_repository_audit_callers.py"
+      - "tests/test_repository_lifecycle_acceptance.py"
+      - "dw_engine/runtime.py"
+      - "dw_engine/workflow.py"
+      - "dw_engine/brain/**"
+      - "tests/test_dw_system_integration.py"
+      - "tests/test_repository_audit_callers.py"
+      - "tests/test_repository_lifecycle_acceptance.py"
+      - "docs/DW_SYSTEM_INTEGRATION_MAP.md"
+      - "tests/test_dw_native_engine.py"
+      - "tests/test_dw_native_patch.py"
+      - "tests/test_dw_native_patch_impact.py"
+      - "tests/test_dw_native_patch_review.py"
+      - "tests/test_dw_native_patch_validation.py"
+      - "tests/test_dw_native_learning.py"
+      - "tests/test_dw_native_pipeline.py"
+      - "DW_NATIVE_PATCH_PROPOSAL.md"
+      - "benchmarks/dw_native_v1/**"
+      - "scripts/dw_native_score.py"
+      - "scripts/dw_native_capability_probe.py"
+      - "scripts/dw_repository_audit.py"
+      - "dw_engine/repository_audit.py"
+      - "scripts/verify_github_actions_evidence.py"
+      - "tests/test_github_actions_evidence.py"
+      - ".github/workflows/dw-native-engineering.yml"
+  push:
+    paths:
+      - "dw_engine/native_engine.py"
+      - "dw_engine/native_patch.py"
+      - "dw_engine/native_patch_impact.py"
+      - "dw_engine/native_patch_review.py"
+      - "dw_engine/native_patch_validation.py"
+      - "dw_engine/native_learning.py"
+      - "dw_engine/native_pipeline.py"
+      - "dw_engine/integration.py"
+      - "dw_engine/repository_audit.py"
+      - "scripts/dw_repository_audit.py"
+      - "dw_engine/runtime.py"
+      - "dw_engine/workflow.py"
+      - "dw_engine/brain/**"
+      - "tests/test_dw_system_integration.py"
+      - "docs/DW_SYSTEM_INTEGRATION_MAP.md"
+      - "tests/test_dw_native_engine.py"
+      - "tests/test_dw_native_patch.py"
+      - "tests/test_dw_native_patch_impact.py"
+      - "tests/test_dw_native_patch_review.py"
+      - "tests/test_dw_native_patch_validation.py"
+      - "tests/test_dw_native_learning.py"
+      - "tests/test_dw_native_pipeline.py"
+      - "DW_NATIVE_PATCH_PROPOSAL.md"
+      - "benchmarks/dw_native_v1/**"
+      - "scripts/dw_native_score.py"
+      - "scripts/verify_github_actions_evidence.py"
+      - "tests/test_github_actions_evidence.py"
+      - ".github/workflows/dw-native-engineering.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dw-native-engineering-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  native-engineering:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Compile native engineering modules
+        id: compile
+        run: python -m py_compile dw_engine/native_engine.py dw_engine/native_patch.py dw_engine/native_patch_impact.py dw_engine/native_patch_review.py dw_engine/native_patch_validation.py dw_engine/native_learning.py dw_engine/native_pipeline.py dw_engine/integration.py dw_engine/repository_audit.py dw_engine/runtime.py dw_engine/brain/controller.py dw_engine/brain/governance.py scripts/dw_native_score.py scripts/dw_native_capability_probe.py scripts/dw_repository_audit.py scripts/verify_github_actions_evidence.py
+      - name: Run focused native engineering tests
+        id: native_tests
+        run: |
+          python -m unittest discover -s tests -p "test_dw_native_engine.py" -v
+          python -m unittest discover -s tests -p "test_dw_native_pipeline.py" -v
+          python -m unittest discover -s tests -p "test_dw_system_integration.py" -v
+      - name: Verify resolved Python module consumers
+        run: python -m unittest discover -s tests -p "test_repository_audit_callers.py" -v
+      - name: Verify instruction-to-evaluation and continuity lifecycle
+        run: python -m unittest discover -s tests -p "test_repository_lifecycle_acceptance.py" -v
+      - name: Run focused patch proposal tests
+        id: patch_tests
+        run: python -m unittest discover -s tests -p "test_dw_native_patch.py" -v
+      - name: Run focused patch impact tests
+        id: impact_tests
+        run: python -m unittest discover -s tests -p "test_dw_native_patch_impact.py" -v
+      - name: Run focused composed patch review tests
+        id: review_tests
+        run: python -m unittest discover -s tests -p "test_dw_native_patch_review.py" -v
+      - name: Run focused regression evidence tests
+        id: evidence_tests
+        run: python -m unittest discover -s tests -p "test_dw_native_patch_validation.py" -v
+      - name: Run IEC-8 learning and capability evaluation tests
+        id: learning_tests
+        run: python -m unittest discover -s tests -p "test_dw_native_learning.py" -v
+      - name: Run GitHub Actions evidence verifier tests
+        id: github_evidence_tests
+        run: python -m unittest discover -s tests -p "test_github_actions_evidence.py" -v
+      - name: Validate frozen suite and scoring CLI
+        id: suite_validation
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from dw_engine.native_engine import BenchmarkSuite
+          suite = BenchmarkSuite.from_dict(json.loads(Path("benchmarks/dw_native_v1/suite.json").read_text()))
+          assert suite.suite_id == "dw-native-v1"
+          assert len(suite.task_categories) == 7
+          print(f"Validated {len(suite.task_categories)} frozen public development tasks.")
+          PY
+          python scripts/dw_native_score.py --help
+          python scripts/dw_native_capability_probe.py --suite benchmarks/dw_native_v1/suite.json | tee dw-native-capability-probe.json
+          python scripts/dw_repository_audit.py --root . --output dw-repository-audit.json
+      - name: Run full repository regression suite
+        id: full_regression
+        run: python -m unittest discover -s tests -v
+      - name: Create CI evidence manifest
+        if: always()
+        env:
+          JOB_OUTCOME: ${{ job.status }}
+          COMPILE_OUTCOME: ${{ steps.compile.outcome }}
+          NATIVE_TESTS_OUTCOME: ${{ steps.native_tests.outcome }}
+          PATCH_TESTS_OUTCOME: ${{ steps.patch_tests.outcome }}
+          IMPACT_TESTS_OUTCOME: ${{ steps.impact_tests.outcome }}
+          REVIEW_TESTS_OUTCOME: ${{ steps.review_tests.outcome }}
+          EVIDENCE_TESTS_OUTCOME: ${{ steps.evidence_tests.outcome }}
+          GITHUB_EVIDENCE_TESTS_OUTCOME: ${{ steps.github_evidence_tests.outcome }}
+          LEARNING_TESTS_OUTCOME: ${{ steps.learning_tests.outcome }}
+          SUITE_VALIDATION_OUTCOME: ${{ steps.suite_validation.outcome }}
+          FULL_REGRESSION_OUTCOME: ${{ steps.full_regression.outcome }}
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          suite_path = Path("benchmarks/dw_native_v1/suite.json")
+          commands = [
+              ("compile", "python -m py_compile dw_engine/native_engine.py dw_engine/native_patch.py dw_engine/native_patch_impact.py dw_engine/native_patch_review.py dw_engine/native_patch_validation.py dw_engine/native_learning.py dw_engine/native_pipeline.py dw_engine/repository_audit.py scripts/dw_native_score.py scripts/dw_repository_audit.py scripts/verify_github_actions_evidence.py"),
+              ("native_tests", "python -m unittest discover -s tests -p test_dw_native_engine.py -v && python -m unittest discover -s tests -p test_dw_native_pipeline.py -v"),
+              ("patch_tests", "python -m unittest discover -s tests -p test_dw_native_patch.py -v"),
+              ("impact_tests", "python -m unittest discover -s tests -p test_dw_native_patch_impact.py -v"),
+              ("review_tests", "python -m unittest discover -s tests -p test_dw_native_patch_review.py -v"),
+              ("evidence_tests", "python -m unittest discover -s tests -p test_dw_native_patch_validation.py -v"),
+              ("github_evidence_tests", "python -m unittest discover -s tests -p test_github_actions_evidence.py -v"),
+              ("learning_tests", "python -m unittest discover -s tests -p test_dw_native_learning.py -v"),
+              ("suite_validation", "validate frozen dw-native-v1 suite and run scoring CLI --help"),
+              ("full_regression", "python -m unittest discover -s tests -v"),
+          ]
+          outcome_keys = {
+              "compile": "COMPILE_OUTCOME",
+              "native_tests": "NATIVE_TESTS_OUTCOME",
+              "patch_tests": "PATCH_TESTS_OUTCOME",
+              "impact_tests": "IMPACT_TESTS_OUTCOME",
+              "review_tests": "REVIEW_TESTS_OUTCOME",
+              "evidence_tests": "EVIDENCE_TESTS_OUTCOME",
+              "github_evidence_tests": "GITHUB_EVIDENCE_TESTS_OUTCOME",
+              "learning_tests": "LEARNING_TESTS_OUTCOME",
+              "suite_validation": "SUITE_VALIDATION_OUTCOME",
+              "full_regression": "FULL_REGRESSION_OUTCOME",
+          }
+          manifest = {
+              "schema": "dw-native-ci-evidence-v1",
+              "repository": os.environ["GITHUB_REPOSITORY"],
+              "workflow": os.environ["GITHUB_WORKFLOW"],
+              "workflow_ref": os.environ["GITHUB_WORKFLOW_REF"],
+              "workflow_sha": os.environ["GITHUB_WORKFLOW_SHA"],
+              "run_id": int(os.environ["GITHUB_RUN_ID"]),
+              "run_attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),
+              "run_url": f'{os.environ["GITHUB_SERVER_URL"]}/{os.environ["GITHUB_REPOSITORY"]}/actions/runs/{os.environ["GITHUB_RUN_ID"]}',
+              "event_name": os.environ["GITHUB_EVENT_NAME"],
+              "source_commit_sha": os.environ["GITHUB_SHA"],
+              "job": "native-engineering",
+              "job_outcome": os.environ["JOB_OUTCOME"],
+              "suite_id": "dw-native-v1",
+              "suite_sha256": hashlib.sha256(suite_path.read_bytes()).hexdigest(),
+              "steps": [
+                  {"step_id": step_id, "command": command,
+                   "outcome": os.environ.get(outcome_keys[step_id], "missing")}
+                  for step_id, command in commands
+              ],
+              "limitations": [
+                  "This manifest is generated by the workflow but is not a cryptographic attestation.",
+                  "A verifier must independently retrieve the run, job, and artifact from GitHub Actions API.",
+                  "A successful job does not prove semantic correctness beyond the listed checks.",
+              ],
+          }
+          Path("dw-native-ci-evidence.json").write_text(
+              json.dumps(manifest, indent=2, sort_keys=True),
+              encoding="utf-8",
+          )
+          PY
+      - name: Upload CI evidence artifact
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: dw-native-ci-evidence
+          path: |
+            dw-native-ci-evidence.json
+            dw-native-capability-probe.json
+            dw-repository-audit.json
+          if-no-files-found: error
+          retention-days: 14
+
+  verify-evidence:
+    name: Verify uploaded CI evidence
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    needs: native-engineering
+    if: github.event_name == 'pull_request'
+    timeout-minutes: 5
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Verify run, job, pull request, artifact digest, and manifest
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >-
+          python scripts/verify_github_actions_evidence.py
+          --repository "$GITHUB_REPOSITORY"
+          --run-id "$GITHUB_RUN_ID"
+          --pull-number "$PR_NUMBER"
+          --allow-in-progress

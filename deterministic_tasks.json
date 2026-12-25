@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "tasks": [
+    {
+      "id": "filter-invalid-engineering-memory-records",
+      "path": "engineering_memory.py",
+      "before": "return cls(records if isinstance(records, list) else [])",
+      "after": "return cls([item for item in records if isinstance(item, dict)] if isinstance(records, list) else [])",
+      "expected_occurrences": 1,
+      "summary": "Ignore malformed non-object entries when loading durable engineering memory."
+    },
+    {
+      "id": "ignore-invalid-memory-file-lists-in-prompt",
+      "path": "engineering_memory.py",
+      "before": "            if not isinstance(item, dict):\n                continue\n            lines.append(\n                \"- \" + str(item.get(\"timestamp\", \"\")) + \" | \" +\n                str(item.get(\"status\", \"\")) + \" | task: \" +\n                str(item.get(\"task\", \"\"))[:MAX_TEXT] + \" | result: \" +\n                str(item.get(\"summary\", \"\"))[:MAX_TEXT] + \" | files: \" +\n                \", \".join(str(x) for x in item.get(\"files\", [])[:16]) + \" | feedback: \" +",
+      "after": "            if not isinstance(item, dict):\n                continue\n            files = item.get(\"files\", [])\n            if not isinstance(files, list):\n                files = []\n            lines.append(\n                \"- \" + str(item.get(\"timestamp\", \"\")) + \" | \" +\n                str(item.get(\"status\", \"\")) + \" | task: \" +\n                str(item.get(\"task\", \"\"))[:MAX_TEXT] + \" | result: \" +\n                str(item.get(\"summary\", \"\"))[:MAX_TEXT] + \" | files: \" +\n                \", \".join(str(x) for x in files[:16]) + \" | feedback: \" +",
+      "expected_occurrences": 1,
+      "summary": "Safely ignore malformed file-list metadata when rendering engineering memory prompts."
+    }
+  ]
+}

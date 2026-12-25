@@ -1,0 +1,75 @@
+name: DW Engine Validation
+
+on:
+  pull_request:
+    branches: [main, phase/0-runtime-roundtrip-continuation]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dw-project-pr-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+      - name: Runtime repository preflight
+        run: python -m dw_engine.workflow preflight --root . --memory .dw/engineering-memory.sqlite
+      - name: Validate standalone engine
+        run: |
+          set -euo pipefail
+          git diff --check
+          bash -n scripts/setup-dw-terminal-owner.sh
+          bash -n scripts/prepare_local_inference.sh
+          bash -n scripts/prepare_low_memory_local_inference.sh
+          bash -n scripts/prepare_gguf_local_inference.sh
+          python -m compileall -q .
+      # Focused tests make failures easy to diagnose; the complete regression
+      # suite below remains a required merge gate.
+      - name: Run focused PR foundation and governance tests
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s tests -p 'test_knowledge_retrieval.py' -v
+          python -m unittest discover -s tests -p 'test_multilanguage_support.py' -v
+          python -m unittest discover -s tests -p 'test_roadmap_dispatcher.py' -v
+          python -m unittest discover -s tests -p 'test_dw_context_engine.py' -v
+          python -m unittest discover -s tests -p 'test_unified_brain.py' -v
+          python -m unittest discover -s tests -p 'test_dw_algorithm_levels.py' -v
+          python -m unittest discover -s tests -p 'test_dw_high_level_algorithm.py' -v
+          python -m unittest discover -s tests -p 'test_architecture_analysis.py' -v
+          python -m unittest discover -s tests -p 'test_sql_migration_review.py' -v
+          python -m unittest discover -s tests -p 'test_algorithm_verification.py' -v
+          python -m unittest discover -s tests -p 'test_verified_learning.py' -v
+          python -m unittest discover -s tests -p 'test_verified_learning_sync.py' -v
+      - name: Run complete standard-library regression suite (required)
+        run: python -m unittest discover -s tests -v
+      - name: Verify local acceptance durability path without model access
+        env:
+          DW_LOCAL_MODEL_URL: ""
+          DW_LOCAL_MODEL: ""
+        run: |
+          set +e
+          output="$(python scripts/dw_local_acceptance.py)"
+          result=$?
+          set -e
+          printf '%s\n' "$output"
+          test "$result" -eq 2
+          printf '%s\n' "$output" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["status"] == "BLOCKED"; d=r["durable_checks"]; assert d["memory"]["hash_chain_verified"] is True; assert d["task_ledger"]["retry_and_completion"] == "completed"; assert d["terminal_recovery"]["existing_reply_reused"] is True'
+      - name: Verify six-tier model assessment harness (opt-in; no model download)
+        run: python -m unittest discover -s tests -p 'test_dw_algorithm_levels.py' -v
+
+# Deliberately no schedule or hosted autonomous-generation job: GitHub-hosted
+# runners cannot reach a Codespaces loopback model and must not fake model output.

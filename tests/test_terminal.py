@@ -44,11 +44,11 @@ class _FakeRuntime:
                     "content": built_in,
                 })
             knowledge.extend(self.recall_relevant(message, limit=2))
-            return SimpleNamespace(
-                success=True,
-                output=kwargs["conversation"].reply(kwargs["mailbox"], message, knowledge=knowledge),
-                reason="Completed.",
-            )
+            try:
+                output = kwargs["conversation"].reply(kwargs["mailbox"], message, knowledge=knowledge)
+            except Exception as exc:
+                return SimpleNamespace(success=False, output=None, reason=f"Handler failed: {type(exc).__name__}: {exc}")
+            return SimpleNamespace(success=True, output=output, reason="Completed.")
         self.brain.invoke = invoke
 
 

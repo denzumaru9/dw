@@ -1,0 +1,203 @@
+import tempfile,unittest,subprocess
+from pathlib import Path
+from dw_engine.workflow import preflight,dispatch,_authorize_generation_target,_working_tree_changes,_baseline_untracked,_worker_environment
+
+class RecordingPolicy:
+    repository_id = 'denzumaru9/dw'
+    def __init__(self): self.call = None
+    def authorize(self, operation, **kwargs):
+        self.call = (operation, kwargs)
+        return True, 'allowed'
+class WorkflowRuntimeTests(unittest.TestCase):
+    def test_preflight_reports_graph_and_memory(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); (root/"x.py").write_text("def f(): return 1\n")
+            memory=Path(d).parent/(Path(d).name+"-memory.sqlite")
+            result=preflight(root,memory)
+            self.assertEqual(result["status"],"ready")
+            self.assertEqual(result["identity_id"],"dw")
+            self.assertGreaterEqual(result["graph_nodes"],2)
+            self.assertEqual(result["memory_events"],4)
+            self.assertEqual(result["brain_status"],"ready")
+            self.assertIn("unresolved_tasks",result["brain_state"])
+            self.assertIn("inference",result)
+            self.assertFalse(result["inference"]["endpoint_disclosed"])
+            self.assertFalse(result["inference"]["external_fallback"])
+    def test_dw_self_edit_uses_owner_scoped_operation_and_exact_allowlist(self):
+        policy = RecordingPolicy()
+        allowed, _ = _authorize_generation_target(policy, Path('/workspace/dw'), True,
+            {'gemini_runner.py', 'dw_engine/workflow.py'})
+        self.assertTrue(allowed)
+        operation, kwargs = policy.call
+        self.assertEqual(operation, 'write_worker_repository')
+        self.assertEqual(kwargs['target_repository'], 'denzumaru9/dw')
+        self.assertEqual(kwargs['target_paths'], ('dw_engine/workflow.py', 'gemini_runner.py'))
+
+    def test_external_target_keeps_regular_task_authorization(self):
+        policy = RecordingPolicy()
+        root = Path('/workspace/external-project')
+        allowed, _ = _authorize_generation_target(policy, root, False, frozenset())
+        self.assertTrue(allowed)
+        operation, kwargs = policy.call
+        self.assertEqual(operation, 'run_task')
+        self.assertEqual(kwargs['target_repository'], str(root))
+
+    def test_untracked_owner_file_changes_and_new_files_are_detected(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            subprocess.run(["git","init","-q"],cwd=root,check=True)
+            subprocess.run(["git","config","user.email","test@example.invalid"],cwd=root,check=True)
+            subprocess.run(["git","config","user.name","Test"],cwd=root,check=True)
+            tracked=root/"tracked.py"
+            tracked.write_text("before\n",encoding="utf-8")
+            subprocess.run(["git","add","tracked.py"],cwd=root,check=True)
+            subprocess.run(["git","commit","-qm","baseline"],cwd=root,check=True)
+            owner_file=root/"pnpm-lock.yaml"
+            owner_file.write_text("owner data\n",encoding="utf-8")
+            untouched_owner_file=root/"local.env.example"
+            untouched_owner_file.write_text("preserve this\n",encoding="utf-8")
+            baseline=_baseline_untracked(root)
+            tracked.write_text("after\n",encoding="utf-8")
+            owner_file.write_text("modified by generator\n",encoding="utf-8")
+            generated=root/"unexpected.txt"
+            generated.write_text("new file\n",encoding="utf-8")
+            changed,unexpected=_working_tree_changes(root,baseline)
+            self.assertEqual(changed,["tracked.py"])
+            self.assertEqual(unexpected,["pnpm-lock.yaml","unexpected.txt"])
+            self.assertEqual(owner_file.read_text(encoding="utf-8"),"modified by generator\n")
+            self.assertEqual(untouched_owner_file.read_text(encoding="utf-8"),"preserve this\n")
+
+    def test_worker_environment_passes_owner_gate_but_not_github_credentials(self):
+        import os
+        from unittest.mock import patch
+        values={
+            "DW_SELF_MODIFICATION_APPROVAL":"OWNER_APPROVED",
+            "DW_SELF_MODIFICATION_PATHS":"dw_engine/execution.py,dw_engine/workflow.py,gemini_runner.py",
+            "GITHUB_TOKEN":"must-not-be-forwarded",
+        }
+        with patch.dict(os.environ,values,clear=True):
+            env=_worker_environment()
+        self.assertEqual(env["DW_SELF_MODIFICATION_APPROVAL"],"OWNER_APPROVED")
+        self.assertEqual(env["DW_SELF_MODIFICATION_PATHS"],values["DW_SELF_MODIFICATION_PATHS"])
+        self.assertNotIn("GITHUB_TOKEN",env)
+
+    def test_dispatch_records_intentionally_empty_roadmap(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            (root/"ROADMAP.txt").write_text("")
+            (root/"roadmap_execution.json").write_text('{"schema":1,"roadmap_status":"reset_empty"}')
+            (root/"engineering-memory.json").write_text('{"schema":1,"records":[],"accepted_phases":[],"blocked_task_ids":[]}')
+            (root/"roadmap_evidence.json").write_text('{"schema":1,"verified_existing_tasks":[]}')
+            state=Path(d).parent/(Path(d).name+"-state")
+            state.mkdir(mode=0o700)
+            memory=state/"memory.sqlite"
+            result=dispatch(root,memory)
+            self.assertEqual([], result["recovered_interrupted_tasks"])
+            self.assertEqual(result["status"],"roadmap_uninitialized")
+            from dw_engine.memory import EngineeringMemory
+            events=EngineeringMemory(memory).events(10)
+            self.assertTrue(any(event["kind"]=="workflow_task_dispatch" for event in events))
+            self.assertTrue(any(event["kind"]=="dw_development_milestone" for event in events))
+
+    def test_dispatch_holds_when_a_task_lease_is_already_running(self):
+        from dw_engine.runtime import Runtime,RuntimeConfig
+        from dw_engine.workflow import dispatch
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/"repo";root.mkdir()
+            state=Path(d)/"state";state.mkdir(mode=0o700)
+            memory=state/"memory.sqlite"
+            runtime=Runtime(RuntimeConfig(root,memory))
+            runtime.task_ledger.register("phase-02-task-01","active-task-key")
+            runtime.task_ledger.start("phase-02-task-01")
+            result=dispatch(root,memory)
+            self.assertEqual("task_in_progress",result["status"])
+            self.assertEqual("phase-02-task-01",result["task_id"])
+
+    def test_lifecycle_connects_dispatch_generate_evidence_and_terminal_state(self):
+        from unittest.mock import patch
+        from dw_engine.workflow import run_lifecycle
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/"repo";root.mkdir()
+            state=Path(d)/"state";state.mkdir(mode=0o700)
+            memory=state/"memory.sqlite"
+            dispatched={"status":"task_assigned","phase":2,"task_id":"phase-02-task-01",
+                "task":"[DW_TASK_ID=phase-02-task-01] [ROADMAP_PHASE=2]\\nAssigned work item: add bounded feature"}
+            generated={"status":"generated","changed_paths":["src/feature.py"],
+                "diff_sha256":"a"*64,"reviewed_paths":["src/feature.py"],
+                "validation":{"passed":True},"quality":{"passed":True}}
+            with patch("dw_engine.workflow.dispatch",return_value=dispatched), patch("dw_engine.workflow.generate",return_value=generated) as generator:
+                result=run_lifecycle(root,memory)
+            self.assertEqual("completed",result["status"])
+            self.assertTrue(result["evidence_ref"].startswith("sha256:"))
+            self.assertEqual(1,generator.call_count)
+            self.assertTrue((state/"evidence"/"phase-02-task-01.json").is_file())
+            from dw_engine.runtime import Runtime,RuntimeConfig
+            ledger=Runtime(RuntimeConfig(root,memory)).task_ledger
+            self.assertEqual("completed",ledger.get("phase-02-task-01")["status"])
+
+    def test_lifecycle_does_not_repeat_completed_task(self):
+        from unittest.mock import patch
+        from dw_engine.workflow import run_lifecycle
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/"repo";root.mkdir()
+            state=Path(d)/"state";state.mkdir(mode=0o700)
+            memory=state/"memory.sqlite"
+            dispatched={"status":"task_assigned","phase":2,"task_id":"phase-02-task-05",
+                "task":"[DW_TASK_ID=phase-02-task-05]\\nAssigned work item: add bounded feature"}
+            generated={"status":"generated","changed_paths":["src/feature.py"],
+                "diff_sha256":"a"*64,"reviewed_paths":["src/feature.py"],
+                "validation":{"passed":True},"quality":{"passed":True}}
+            with patch("dw_engine.workflow.dispatch",return_value=dispatched), patch("dw_engine.workflow.generate",return_value=generated) as generator:
+                first=run_lifecycle(root,memory)
+                second=run_lifecycle(root,memory)
+            self.assertEqual("completed",first["status"])
+            self.assertTrue(second["duplicate"])
+            self.assertEqual(1,generator.call_count)
+
+    def test_lifecycle_failure_never_records_completion(self):
+        from unittest.mock import patch
+        from dw_engine.workflow import run_lifecycle
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/"repo";root.mkdir()
+            state=Path(d)/"state";state.mkdir(mode=0o700)
+            memory=state/"memory.sqlite"
+            dispatched={"status":"task_assigned","phase":2,"task_id":"phase-02-task-02",
+                "task":"[DW_TASK_ID=phase-02-task-02]\\nAssigned work item: add bounded feature"}
+            with patch("dw_engine.workflow.dispatch",return_value=dispatched), patch("dw_engine.workflow.generate",side_effect=RuntimeError("pipeline rejected")):
+                result=run_lifecycle(root,memory)
+            self.assertEqual("failed",result["status"])
+            self.assertEqual("failed",result["ledger"]["status"])
+            self.assertIsNone(result["ledger"]["evidence_ref"])
+
+    def test_lifecycle_rejects_incomplete_review_evidence(self):
+        from unittest.mock import patch
+        from dw_engine.workflow import run_lifecycle
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/"repo";root.mkdir()
+            state=Path(d)/"state";state.mkdir(mode=0o700)
+            memory=state/"memory.sqlite"
+            dispatched={"status":"task_assigned","phase":2,"task_id":"phase-02-task-03",
+                "task":"[DW_TASK_ID=phase-02-task-03]\\nAssigned work item: add bounded feature"}
+            generated={"status":"generated","changed_paths":["src/feature.py"],
+                "diff_sha256":"a"*64,"reviewed_paths":[],
+                "validation":{"passed":True},"quality":{"passed":True}}
+            with patch("dw_engine.workflow.dispatch",return_value=dispatched), patch("dw_engine.workflow.generate",return_value=generated):
+                result=run_lifecycle(root,memory)
+            self.assertEqual("failed",result["status"])
+            self.assertEqual("RuntimeError",result["error_kind"])
+
+    def test_lifecycle_blocks_high_risk_task_before_generator(self):
+        from unittest.mock import patch
+        from dw_engine.workflow import run_lifecycle
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/"repo";root.mkdir()
+            state=Path(d)/"state";state.mkdir(mode=0o700)
+            memory=state/"memory.sqlite"
+            dispatched={"status":"task_assigned","phase":2,"task_id":"phase-02-task-04",
+                "task":"[DW_TASK_ID=phase-02-task-04]\\nAssigned work item: change authentication policy"}
+            with patch("dw_engine.workflow.dispatch",return_value=dispatched), patch("dw_engine.workflow.generate") as generator:
+                result=run_lifecycle(root,memory)
+            self.assertEqual("needs_input",result["status"])
+            generator.assert_not_called()
+
+if __name__=="__main__": unittest.main()

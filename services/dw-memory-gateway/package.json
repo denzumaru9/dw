@@ -1,0 +1,19 @@
+{
+  "name": "@dw/memory-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "cf dev",
+    "build": "cf build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "db:migrate:local": "cf d1 migrations apply 00000000-0000-0000-0000-000000000000 --local"
+  },
+  "devDependencies": {
+    "cf": "1.2.0",
+    "@cloudflare/vitest-plugin": "1.9.1",
+    "typescript": "5.9.3",
+    "vitest": "4.1.0",
+    "wrangler": "4.173.1"
+  }
+}

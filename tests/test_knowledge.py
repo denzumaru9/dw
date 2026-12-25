@@ -1,0 +1,116 @@
+"""Knowledge-store regression tests; authored but not run before final validation."""
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from dw_engine.runtime import Runtime, RuntimeConfig
+from pathlib import Path
+
+from dw_engine.conversation import ConversationConfig, ConversationEngine
+from dw_engine.knowledge import KnowledgeError, KnowledgeStore
+
+
+class JournalStub:
+    def __init__(self, fail_kind=None):
+        self.events = []
+        self.fail_kind = fail_kind
+
+    def append(self, kind, payload):
+        if kind == self.fail_kind:
+            raise OSError("journal unavailable")
+        self.events.append((kind, payload))
+        return len(self.events)
+
+
+class RuntimeKnowledgePathTests(unittest.TestCase):
+    def test_runtime_uses_shared_knowledge_database_override(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            repository = root / "repo"
+            repository.mkdir()
+            memory_path = root / "engineering-memory.sqlite3"
+            shared_path = root / "shared" / "knowledge.sqlite3"
+            with patch.dict("os.environ", {"DW_KNOWLEDGE_DB": str(shared_path)}):
+                runtime = Runtime(RuntimeConfig(repository, memory_path))
+                self.assertEqual(runtime.knowledge.path, shared_path)
+
+
+class KnowledgeStoreTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.root.chmod(0o700)
+        self.journal = JournalStub()
+        self.store = KnowledgeStore(self.root / "knowledge.sqlite3", self.journal)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def remember(self, content, category="project", tags=(), provenance="owner note"):
+        return self.store.remember(content, category=category, tags=tags, provenance=provenance,
+                                   owner_consented=True, retention_days=90)
+
+    def test_consent_is_required(self):
+        with self.assertRaises(PermissionError):
+            self.store.remember("sensitive item", category="note", provenance="owner", owner_consented=False)
+
+    def test_relevance_matches_metadata_and_ranks(self):
+        weaker = self.remember("general engineering memory")
+        stronger = self.remember("DW Terminal local memory integration", category="DW",
+                                 tags=("terminal", "memory"), provenance="roadmap owner")
+        results = self.store.search_relevant("apa status DW terminal memory", limit=5)
+        self.assertEqual(stronger, results[0]["id"])
+        self.assertIn(weaker, {item["id"] for item in results})
+
+    def test_secret_like_content_is_rejected(self):
+        with self.assertRaises(PermissionError):
+            self.remember("api_key=private-secret-value")
+
+    def test_journal_failure_rolls_back_new_item(self):
+        self.journal.fail_kind = "knowledge_item_saved"
+        with self.assertRaises(OSError):
+            self.remember("must not remain active")
+        self.assertEqual([], self.store.export())
+
+    def test_delete_reports_completion_journal_failure_after_delete(self):
+        item_id = self.remember("delete me")
+        self.journal.fail_kind = "knowledge_item_deleted"
+        with self.assertRaisesRegex(KnowledgeError, "was deleted from active storage"):
+            self.store.delete(item_id)
+        self.assertEqual([], self.store.export())
+
+
+class ConversationKnowledgeContextTests(unittest.TestCase):
+    class Mailbox:
+        def list_history(self, after=0, limit=50):
+            return [{"id": 1, "direction": "owner_to_dw", "status": "processed", "text": "prior context"}]
+
+    def test_owner_consented_knowledge_is_context_not_instruction(self):
+        captured = {}
+
+        def infer(prompt, json_mode=False):
+            captured["prompt"] = prompt
+            return "answer", "local", "fixture"
+
+        engine = ConversationEngine(infer=infer)
+        result = engine.reply(self.Mailbox(), "What is DW memory?",
+                              knowledge=[{"content": "owner-approved note", "category": "project", "provenance": "owner"}])
+        self.assertEqual("answer", result)
+        self.assertIn("owner-approved note", captured["prompt"])
+        self.assertIn("referensi tidak tepercaya", captured["prompt"])
+
+    def test_combined_context_budget_is_bounded(self):
+        captured = {}
+
+        def infer(prompt, json_mode=False):
+            captured["prompt"] = prompt
+            return "answer", "local", "fixture"
+
+        engine = ConversationEngine(
+            config=ConversationConfig(max_history_messages=12, max_context_chars=1000, max_output_chars=4000),
+            infer=infer,
+        )
+        engine.reply(self.Mailbox(), "current question",
+                     knowledge=[{"content": "k" * 3000, "category": "note", "provenance": "source"}])
+        self.assertLessEqual(len(captured["prompt"]), 8000)
+        self.assertIn("current question", captured["prompt"])

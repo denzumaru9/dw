@@ -1,0 +1,90 @@
+name: DW Official Model Relay
+
+# Manual, read-only model download relay. This is NOT the DW Terminal Runner
+# and never performs model inference.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dw-official-model-relay
+  cancel-in-progress: false
+
+jobs:
+  download-model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Prepare isolated download directory
+        run: mkdir -p "${RUNNER_TEMP}/dw-model-relay"
+
+      - name: Download official Qwen GGUF and record provenance
+        env:
+          MODEL_REPO: Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF
+          MODEL_FILE: qwen2.5-coder-0.5b-instruct-q2_k.gguf
+          OUTPUT_DIR: ${{ runner.temp }}/dw-model-relay
+        run: |
+          set -Eeuo pipefail
+          python -m pip install --disable-pip-version-check --no-input 'huggingface_hub==0.36.0'
+          REVISION="$(python - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+          info = HfApi().model_info(os.environ["MODEL_REPO"])
+          print(info.sha)
+          PY
+          )"
+          test -n "$REVISION"
+          export REVISION
+          python - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          from huggingface_hub import hf_hub_download
+
+          repo = os.environ["MODEL_REPO"]
+          revision = os.environ["REVISION"]
+          output = Path(os.environ["OUTPUT_DIR"])
+          output.mkdir(parents=True, exist_ok=True)
+          files = [
+              os.environ["MODEL_FILE"],
+              "LICENSE",
+              "README.md",
+          ]
+          downloaded = {}
+          for filename in files:
+              path = Path(hf_hub_download(
+                  repo_id=repo,
+                  filename=filename,
+                  revision=revision,
+                  local_dir=output,
+              ))
+              if filename.endswith(".gguf"):
+                  size = path.stat().st_size
+                  if not 380_000_000 <= size <= 450_000_000:
+                      raise SystemExit(f"Unexpected model size: {size}")
+                  digest = hashlib.sha256(path.read_bytes()).hexdigest()
+                  downloaded[filename] = {"size_bytes": size, "sha256": digest}
+              else:
+                  downloaded[filename] = {"size_bytes": path.stat().st_size}
+          manifest = {
+              "source": "https://huggingface.co/" + repo,
+              "revision": revision,
+              "license": "Apache-2.0 (upstream model card)",
+              "model": downloaded,
+              "purpose": "offline transfer to Codespaces; inference remains local",
+          }
+          (output / "DW_MODEL_PROVENANCE.json").write_text(
+              json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+          )
+          print(json.dumps(manifest, indent=2))
+          PY
+
+      - name: Upload short-lived model artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dw-qwen05b-gguf
+          path: ${{ runner.temp }}/dw-model-relay/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1

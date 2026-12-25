@@ -1,0 +1,73 @@
+name: DW Memory Worker
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "services/dw-memory-gateway/**"
+      - "dw_engine/integration.py"
+      - "dw_engine/memory_outbox.py"
+      - "dw_engine/memory_sync.py"
+      - "dw_engine/memory_sync_client.py"
+      - "dw_engine/memory_sync_contracts.py"
+      - "dw_engine/verified_learning_sync.py"
+      - "tests/test_memory_outbox.py"
+      - "tests/test_memory_sync.py"
+      - "tests/test_memory_sync_client.py"
+      - "tests/test_verified_learning_sync.py"
+      - ".github/workflows/dw-memory-gateway.yml"
+  push:
+    branches: [main]
+    paths:
+      - "services/dw-memory-gateway/**"
+      - ".github/workflows/dw-memory-gateway.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dw-memory-gateway-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+      - name: Install memory Worker dependencies
+        working-directory: services/dw-memory-gateway
+        run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+      - name: Validate D1 schema and atomic cursor guard
+        run: python services/dw-memory-gateway/migrations/check_d1_schema.py
+      - name: Type-check memory Worker
+        working-directory: services/dw-memory-gateway
+        run: npm run typecheck
+      - name: Build memory Worker without deployment
+        working-directory: services/dw-memory-gateway
+        run: npm run build
+      - name: Test memory Worker in Workers runtime
+        working-directory: services/dw-memory-gateway
+        run: npm test
+      - name: Verify deployed DW Worker health and D1 readiness (read only)
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          BASE_URL="https://dw-memory-worker.denzumaru.workers.dev"
+          curl --fail --silent --show-error --connect-timeout 5 --max-time 15 --retry 3 --retry-delay 2 \
+            "$BASE_URL/v1/health" -o "$RUNNER_TEMP/dw-worker-health.json"
+          curl --fail --silent --show-error --connect-timeout 5 --max-time 15 --retry 3 --retry-delay 2 \
+            "$BASE_URL/v1/ready" -o "$RUNNER_TEMP/dw-worker-ready.json"
+          python - "$RUNNER_TEMP/dw-worker-health.json" "$RUNNER_TEMP/dw-worker-ready.json" <<'PY'
+          import json, sys
+          health = json.load(open(sys.argv[1], encoding="utf-8"))
+          ready = json.load(open(sys.argv[2], encoding="utf-8"))
+          assert health == {"status": "ok", "service": "dw-memory-worker"}, health
+          assert ready == {"status": "ready", "service": "dw-memory-worker"}, ready
+          print("Deployed Worker health and D1 readiness verified; no writes performed.")
+          PY

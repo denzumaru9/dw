@@ -1,0 +1,35 @@
+name: DW Terminal Runner
+
+# Owner-authorized hosted mailbox processing. Each run claims at most one
+# message; the five-minute schedule keeps execution bounded and non-overlapping.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/5 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dw-terminal-runner
+  cancel-in-progress: false
+
+jobs:
+  process-mailbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Process bounded DW Terminal queue
+        env:
+          DW_TERMINAL_GATEWAY_URL: ${{ secrets.DW_TERMINAL_GATEWAY_URL }}
+          DW_TERMINAL_INSTALLATION_ID: ${{ secrets.DW_TERMINAL_INSTALLATION_ID }}
+          DW_TERMINAL_INSTALLATION_TOKEN: ${{ secrets.DW_TERMINAL_INSTALLATION_TOKEN }}
+          DW_TERMINAL_RUNTIME_ROOT: ${{ runner.temp }}/dw-terminal/runtime-context
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: python -m dw_engine.terminal_runner
