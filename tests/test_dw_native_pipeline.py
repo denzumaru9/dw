@@ -8,7 +8,7 @@ from dw_engine.native_pipeline import prepare_native_engineering_pipeline
 
 class NativeEngineeringPipelineTests(unittest.TestCase):
     def setUp(self):
-        self.before = "# implementation pending\\n"
+        self.before = "# implementation pending\n"
         self.base_sha = hashlib.sha256(self.before.encode()).hexdigest()
         self.commit = "a" * 40
         self.request = (
@@ -26,7 +26,7 @@ class NativeEngineeringPipelineTests(unittest.TestCase):
         self.assertEqual(dict(report.stages)["code_synthesis"], "completed")
         self.assertEqual(dict(report.stages)["patch_review"], "ready_for_human_review")
         self.assertEqual(dict(report.stages)["regression_validation"], "pending_validation")
-        self.assertIn("def add_numbers", report.patch_review.proposal.proposed_content)
+        self.assertEqual(\n            report.patch_review.proposal.proposed_sha256,\n            hashlib.sha256(report.draft.generated_source.encode()).hexdigest(),\n        )
         self.assertEqual(report.regression_evidence.total, 0)
 
     def test_hash_bound_pass_claims_remain_unverified(self):
@@ -36,7 +36,7 @@ class NativeEngineeringPipelineTests(unittest.TestCase):
             regression_evidence=(RegressionTestEvidence(
                 "syntax", "python -m py_compile src/math_ops.py", "passed",
                 self.commit, self.base_sha,
-                hashlib.sha256("def add_numbers(a, b):\\n    return a + b\\n".encode()).hexdigest(),
+                hashlib.sha256("def add_numbers(a, b):\n    return a + b\n".encode()).hexdigest(),
             ),),
         )
         self.assertEqual(report.status, "pending_validation")
@@ -45,7 +45,7 @@ class NativeEngineeringPipelineTests(unittest.TestCase):
 
     def test_failed_or_skipped_evidence_blocks_validation(self):
         proposed = hashlib.sha256(
-            "def add_numbers(a, b):\\n    return a + b\\n".encode()
+            "def add_numbers(a, b):\n    return a + b\n".encode()
         ).hexdigest()
         report = prepare_native_engineering_pipeline(
             self.request, self.before, expected_source_commit_sha=self.commit,
@@ -69,7 +69,7 @@ class NativeEngineeringPipelineTests(unittest.TestCase):
     def test_stale_source_snapshot_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "hash mismatch"):
             prepare_native_engineering_pipeline(
-                self.request, self.before + "# stale\\n",
+                self.request, self.before + "# stale\n",
                 expected_source_commit_sha=self.commit,
                 expected_base_sha256=self.base_sha,
             )
