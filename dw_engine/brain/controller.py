@@ -189,6 +189,7 @@ class UnifiedBrain:
         queue = state.get("implementation_queue", []) if isinstance(state, dict) else []
         authorized = state.get("authorized_phases", []) if isinstance(state, dict) else []
         paths = dw_self_modification_paths()
+        policy_enabled = bool(self.policy.allow_worker_self_modification)
         valid_queue = (
             isinstance(queue, list)
             and all(isinstance(phase, int) and not isinstance(phase, bool) for phase in queue)
@@ -205,7 +206,7 @@ class UnifiedBrain:
             and valid_queue
             and valid_authorized
         )
-        ready = bool(grant and paths and any(phase in queue and 1 <= phase <= 9 for phase in authorized))
+        ready = bool(grant and paths and policy_enabled and any(phase in queue and 1 <= phase <= 9 for phase in authorized))
         return {
             "status": "ready" if ready else "blocked",
             "repository_detected": True,
@@ -214,6 +215,7 @@ class UnifiedBrain:
             "implementation_queue_phases": sorted(set(queue)) if isinstance(queue, list) and all(isinstance(x, int) and not isinstance(x, bool) for x in queue) else [],
             "path_allowlist_available": bool(paths),
             "path_allowlist_pattern_count": len(paths),
+            "brain_policy_enabled": policy_enabled,
             "execution_connected": False,
             "execution_entrypoint": "dw_engine.workflow.run_lifecycle",
             "reason": "Self-modification lifecycle is not yet exposed as a Brain execution operation; status is read-only.",
