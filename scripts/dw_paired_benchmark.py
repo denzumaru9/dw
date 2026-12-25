@@ -211,6 +211,7 @@ def main():
         ],
     }
     OUTPUT_PATH.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(json.dumps({
         "status": "PASS",
         "report": str(OUTPUT_PATH),
         "suite_sha256": suite.suite_sha256,
