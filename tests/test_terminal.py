@@ -41,6 +41,12 @@ class _FakeRuntime:
                 return SimpleNamespace(success=True, output={"overall_status": "healthy"}, reason="Completed.")
             if (capability, operation) == ("continuous_evolution", "evaluate_release_gate"):
                 return SimpleNamespace(success=True, output={"status": "not_ready"}, reason="Completed.")
+            if (capability, operation) == ("control_cycle", "run_control_cycle"):
+                return SimpleNamespace(success=True, output={
+                    "status": "ready",
+                    "decision": {"action": "needs_owner", "reason": "No task."},
+                    "reconciled_state": {"unresolved_tasks": [], "blocked_tasks": []},
+                }, reason="Completed.")
             if (capability, operation) == ("knowledge_memory", "remember_knowledge"):
                 return SimpleNamespace(success=True, output="memory-1", reason="Completed.")
             if (capability, operation) == ("knowledge_memory", "recall_knowledge"):
@@ -141,6 +147,13 @@ class TerminalTests(unittest.TestCase):
         self.assertIn(("engineering_memory", "verify_history"), responder.runtime.brain_calls)
         self.assertIn(("provider_inference", "get_inference_status"), responder.runtime.brain_calls)
         self.assertFalse(self.mailbox.pending())
+
+    def test_brain_cycle_uses_declared_capability(self):
+        responder = TerminalResponder(self.mailbox, _FakeRuntime())
+        payload = json.loads(responder.handle("/brain cycle"))
+        self.assertEqual(payload["status"], "ready")
+        self.assertFalse(payload["execution_started"])
+        self.assertIn(("control_cycle", "run_control_cycle"), responder.runtime.brain_calls)
 
     def test_memory_commands_use_brain_capabilities(self):
         responder = TerminalResponder(self.mailbox, _FakeRuntime())
