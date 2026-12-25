@@ -117,6 +117,7 @@ class UnifiedBrain:
             ],
             ("provider_inference", "get_inference_status"): lambda: local_runtime_status(),
             ("conversation", "reply_to_message"): self._reply_to_conversation,
+            ("self_awareness", "describe_self"): lambda: self.runtime.describe_self(),
         }
         for (capability, operation), handler in bindings.items():
             try:
@@ -326,6 +327,7 @@ class UnifiedBrain:
             )),
             CapabilityDescriptor("provider_inference", "inference", ("get_inference_status",)),
             CapabilityDescriptor("conversation", "communication", ("reply_to_message",)),
+            CapabilityDescriptor("self_awareness", "introspection", ("describe_self",)),
         )
         for capability in capabilities:
             registry.register(capability)
