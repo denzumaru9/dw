@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""Verify DW native CI evidence against live, read-only GitHub Actions metadata.
+
+This adapter is intentionally separate from the offline native engine. It reads
+public GitHub REST endpoints and an Actions artifact; it never dispatches runs,
+writes repository state, or executes code from the artifact.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import json
+import re
+import sys
+import urllib.error
+import urllib.request
+import zipfile
+from typing import Any, Callable
+
+API = "https://api.github.com"
+WORKFLOW_PATH = ".github/workflows/dw-native-engineering.yml"
+ARTIFACT_NAME = "dw-native-ci-evidence"
+STEP_NAMES = {
+    "compile": "Compile native engineering modules",
+    "native_tests": "Run focused native engineering tests",
+    "patch_tests": "Run focused patch proposal tests",
+    "impact_tests": "Run focused patch impact tests",
+    "review_tests": "Run focused composed patch review tests",
+    "evidence_tests": "Run focused regression evidence tests",
+    "suite_validation": "Validate frozen suite and scoring CLI",
+    "full_regression": "Run full repository regression suite",
+}
+SHA = re.compile(r"[0-9a-f]{40}\Z")
+SHA256 = re.compile(r"[0-9a-f]{64}\Z")
+
+
+class EvidenceVerificationError(ValueError):
+    """GitHub Actions metadata or its evidence artifact did not match."""
+
+
+def _http_bytes(url: str) -> bytes:
+    request = urllib.request.Request(
+        url, headers={"Accept": "application/vnd.github+json",
+                      "X-GitHub-Api-Version": "2022-11-28",
+                      "User-Agent": "dw-ci-evidence-verifier"}
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.read()
+    except (urllib.error.URLError, TimeoutError) as exc:
+        raise EvidenceVerificationError("GitHub read failed: " + str(exc)) from exc
+
+
+def _http_json(url: str) -> dict[str, Any]:
+    try:
+        value = json.loads(_http_bytes(url))
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise EvidenceVerificationError("GitHub returned invalid JSON") from exc
+    if not isinstance(value, dict):
+        raise EvidenceVerificationError("GitHub JSON response must be an object")
+    return value
+
+
+def _require(condition: bool, message: str) -> None:
+    if not condition:
+        raise EvidenceVerificationError(message)
+
+
+def verify_github_actions_evidence(
+    repository: str,
+    run_id: int,
+    pull_number: int,
+    *,
+    get_json: Callable[[str], dict[str, Any]] = _http_json,
+    get_bytes: Callable[[str], bytes] = _http_bytes,
+) -> dict[str, Any]:
+    """Cross-check a downloaded artifact against GitHub's run/job/PR metadata.
+
+    The result means API/artifact consistency was verified at retrieval time.
+    It is not a cryptographic workflow attestation and does not prove semantic
+    correctness of the software under test.
+    """
+    _require(bool(re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository)),
+             "repository must use owner/name form")
+    _require(isinstance(run_id, int) and run_id > 0, "run_id must be positive")
+    _require(isinstance(pull_number, int) and pull_number > 0,
+             "pull_number must be positive")
+
+    root = f"{API}/repos/{repository}"
+    run = get_json(f"{root}/actions/runs/{run_id}")
+    _require(run.get("id") == run_id, "run ID mismatch")
+    _require(run.get("repository", {}).get("full_name", repository) == repository,
+             "run repository mismatch")
+    _require(run.get("status") == "completed" and run.get("conclusion") == "success",
+             "workflow run is not completed successfully")
+    _require(run.get("event") == "pull_request", "run event must be pull_request")
+    _require(run.get("path") == WORKFLOW_PATH, "unexpected workflow path")
+    _require(run.get("name") == "DW Native Engineering Validation",
+             "unexpected workflow name")
+    head_sha = run.get("head_sha", "")
+    _require(isinstance(head_sha, str) and SHA.fullmatch(head_sha) is not None,
+             "run head SHA is invalid")
+
+    pr = get_json(f"{root}/pulls/{pull_number}")
+    _require(pr.get("number") == pull_number, "pull request number mismatch")
+    _require(pr.get("state") == "open", "pull request is not open")
+    _require(pr.get("head", {}).get("repo", {}).get("full_name") == repository,
+             "pull request head repository mismatch")
+    _require(pr.get("head", {}).get("sha") == head_sha,
+             "run head SHA does not match pull request head")
+    merge_sha = pr.get("merge_commit_sha", "")
+    _require(isinstance(merge_sha, str) and SHA.fullmatch(merge_sha) is not None,
+             "pull request merge commit SHA is unavailable")
+    expected_ref = f"{repository}/{WORKFLOW_PATH}@refs/pull/{pull_number}/merge"
+
+    jobs_payload = get_json(f"{root}/actions/runs/{run_id}/jobs")
+    jobs = jobs_payload.get("jobs", [])
+    matching_jobs = [job for job in jobs if job.get("name") == "native-engineering"]
+    _require(len(matching_jobs) == 1, "expected exactly one native-engineering job")
+    job = matching_jobs[0]
+    _require(job.get("status") == "completed" and job.get("conclusion") == "success",
+             "native-engineering job did not succeed")
+    _require(job.get("run_id") == run_id, "job belongs to another run")
+    job_steps = {step.get("name"): step for step in job.get("steps", [])}
+    for name in STEP_NAMES.values():
+        step = job_steps.get(name)
+        _require(step is not None, "required workflow step is missing: " + name)
+        _require(step.get("status") == "completed" and step.get("conclusion") == "success",
+                 "required workflow step did not succeed: " + name)
+
+    artifacts_payload = get_json(f"{root}/actions/runs/{run_id}/artifacts")
+    artifacts = [
+        item for item in artifacts_payload.get("artifacts", [])
+        if item.get("name") == ARTIFACT_NAME
+    ]
+    _require(len(artifacts) == 1, "expected exactly one DW native CI evidence artifact")
+    artifact = artifacts[0]
+    _require(not artifact.get("expired", True), "evidence artifact is expired")
+    _require(artifact.get("workflow_run", {}).get("id") == run_id,
+             "artifact belongs to another workflow run")
+    _require(artifact.get("workflow_run", {}).get("head_sha") == head_sha,
+             "artifact head SHA does not match workflow run")
+    digest = artifact.get("digest", "")
+    _require(isinstance(digest, str) and digest.startswith("sha256:"),
+             "artifact SHA-256 digest is unavailable")
+
+    archive = get_bytes(artifact.get("archive_download_url", ""))
+    actual_digest = "sha256:" + hashlib.sha256(archive).hexdigest()
+    _require(actual_digest == digest, "downloaded artifact digest does not match GitHub API")
+    try:
+        with zipfile.ZipFile(io.BytesIO(archive)) as zipped:
+            names = [name for name in zipped.namelist()
+                     if name == "dw-native-ci-evidence.json"]
+            _require(len(names) == 1, "artifact must contain exactly one evidence manifest")
+            manifest = json.loads(zipped.read(names[0]).decode("utf-8"))
+    except (zipfile.BadZipFile, json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise EvidenceVerificationError("evidence artifact is not a valid manifest ZIP") from exc
+
+    _require(isinstance(manifest, dict), "manifest must be a JSON object")
+    _require(manifest.get("schema") == "dw-native-ci-evidence-v1", "manifest schema mismatch")
+    _require(manifest.get("repository") == repository, "manifest repository mismatch")
+    _require(manifest.get("run_id") == run_id, "manifest run ID mismatch")
+    _require(manifest.get("run_attempt") == run.get("run_attempt"),
+             "manifest run attempt mismatch")
+    _require(manifest.get("run_url") == run.get("html_url"),
+             "manifest run URL mismatch")
+    _require(manifest.get("event_name") == "pull_request", "manifest event mismatch")
+    _require(manifest.get("workflow") == run.get("name"), "manifest workflow mismatch")
+    _require(manifest.get("workflow_ref") == expected_ref, "manifest workflow ref mismatch")
+    _require(manifest.get("workflow_sha") == merge_sha, "manifest workflow SHA mismatch")
+    _require(manifest.get("source_commit_sha") == merge_sha,
+             "manifest source commit does not match pull request merge commit")
+    _require(manifest.get("job") == "native-engineering", "manifest job mismatch")
+    _require(manifest.get("job_outcome") == "success", "manifest job outcome is not success")
+    _require(manifest.get("suite_id") == "dw-native-v1", "unexpected benchmark suite")
+    _require(isinstance(manifest.get("suite_sha256"), str)
+             and SHA256.fullmatch(manifest["suite_sha256"]) is not None,
+             "manifest suite SHA-256 is invalid")
+
+    steps = manifest.get("steps")
+    _require(isinstance(steps, list), "manifest steps must be a list")
+    by_id = {item.get("step_id"): item for item in steps if isinstance(item, dict)}
+    _require(set(by_id) == set(STEP_NAMES), "manifest step IDs do not match required set")
+    for step_id, expected_name in STEP_NAMES.items():
+        item = by_id[step_id]
+        _require(item.get("outcome") == "success",
+                 "manifest reports a non-success outcome: " + step_id)
+        _require(item.get("command") == job_steps[expected_name].get("name") or
+                 isinstance(item.get("command"), str) and bool(item["command"].strip()),
+                 "manifest command is missing: " + step_id)
+
+    return {
+        "status": "verified_from_github_api",
+        "trust_level": "github_api_and_artifact_consistent",
+        "repository": repository,
+        "run_id": run_id,
+        "run_attempt": run.get("run_attempt"),
+        "run_head_sha": head_sha,
+        "pull_request": pull_number,
+        "pull_request_merge_sha": merge_sha,
+        "workflow_path": WORKFLOW_PATH,
+        "job": "native-engineering",
+        "job_conclusion": job.get("conclusion"),
+        "artifact_id": artifact.get("id"),
+        "artifact_sha256": actual_digest,
+        "suite_id": manifest["suite_id"],
+        "suite_sha256": manifest["suite_sha256"],
+        "verified_steps": sorted(STEP_NAMES),
+        "limitations": [
+            "This verifies consistency with live GitHub API metadata and the artifact digest at retrieval time.",
+            "It is not a cryptographic workflow attestation and does not prove semantic correctness.",
+            "A verifier must have network access to GitHub; the DW-native synthesis engine remains offline.",
+        ],
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repository", required=True)
+    parser.add_argument("--run-id", required=True, type=int)
+    parser.add_argument("--pull-number", required=True, type=int)
+    args = parser.parse_args()
+    try:
+        result = verify_github_actions_evidence(
+            args.repository, args.run_id, args.pull_number
+        )
+    except EvidenceVerificationError as exc:
+        print(json.dumps({"status": "rejected", "reason": str(exc)}, indent=2))
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
