@@ -218,3 +218,53 @@ def compare_paired(suite,left,right):
         elif b[key] and not a[key]: losses+=1; bucket["right_wins"]+=1
         else: ties+=1; bucket["ties"]+=1
     return {"suite_id":suite.suite_id,"left_wins":wins,"ties":ties,"right_wins":losses,"paired_difference":round((wins-losses)/len(a),6),"by_category":cats}
+
+
+@dataclass(frozen=True)
+class KnowledgeContext:
+    query: str
+    text: str
+    character_count: int
+    provenance_status: str
+    source_ids: tuple[str,...] = ()
+    limitation: str = ""
+
+def retrieve_knowledge_context(task: str, *, db_path=None, limit: int = 5, max_chars: int = 5000) -> KnowledgeContext:
+    """Read through DW's existing knowledge index without inventing item-level provenance."""
+    if not isinstance(task,str) or not task.strip(): raise ValueError("task must be a non-empty string")
+    from .knowledge_retrieval import retrieve_technical_knowledge
+    text = retrieve_technical_knowledge(task, db_path=db_path, limit=limit, max_chars=max_chars)
+    return KnowledgeContext(task,text,len(text),"aggregate_only" if text else "no_match",(),
+        "Current retriever returns combined text, not per-record IDs or source versions; item-level provenance is unavailable." if text else "")
+
+@dataclass(frozen=True)
+class DebugHypothesis:
+    id: str
+    statement: str
+    evidence: tuple[str,...]
+    experiment: str
+    conclusion: str = "untested"
+
+@dataclass(frozen=True)
+class DebuggingCase:
+    failure_code: str
+    evidence: str
+    repair_guidance: str
+    hypotheses: tuple[DebugHypothesis,...] = ()
+    root_cause_confirmed: bool = False
+    def validate(self) -> None:
+        if not self.evidence.strip(): raise ValueError("debugging case requires concrete evidence")
+        if self.root_cause_confirmed and not any(h.conclusion=="confirmed" and h.evidence and h.experiment for h in self.hypotheses):
+            raise ValueError("root cause requires an evidence-backed tested hypothesis")
+        ids=[h.id for h in self.hypotheses]
+        if len(ids)!=len(set(ids)): raise ValueError("hypothesis IDs must be unique")
+        for h in self.hypotheses:
+            if not h.statement.strip() or not h.experiment.strip() or h.conclusion not in {"untested","confirmed","rejected","inconclusive"}:
+                raise ValueError("each hypothesis requires a statement, experiment and valid conclusion")
+
+def open_debugging_case(feedback: str) -> DebuggingCase:
+    evidence=str(feedback or "").strip()
+    from .reasoning import diagnose_validation_failure
+    diagnosis=diagnose_validation_failure(evidence)
+    return DebuggingCase(str(diagnosis.get("code","NO_EVIDENCE")),evidence[:12000],
+        str(diagnosis.get("repair","Obtain concrete validator evidence before proposing a repair.")))
