@@ -7,10 +7,12 @@ on:
       - "dw_engine/native_patch.py"
       - "dw_engine/native_patch_impact.py"
       - "dw_engine/native_patch_review.py"
+      - "dw_engine/native_patch_validation.py"
       - "tests/test_dw_native_engine.py"
       - "tests/test_dw_native_patch.py"
       - "tests/test_dw_native_patch_impact.py"
       - "tests/test_dw_native_patch_review.py"
+      - "tests/test_dw_native_patch_validation.py"
       - "DW_NATIVE_PATCH_PROPOSAL.md"
       - "benchmarks/dw_native_v1/**"
       - "scripts/dw_native_score.py"
@@ -52,7 +54,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile native engineering modules
-        run: python -m py_compile dw_engine/native_engine.py dw_engine/native_patch.py dw_engine/native_patch_impact.py dw_engine/native_patch_review.py scripts/dw_native_score.py
+        run: python -m py_compile dw_engine/native_engine.py dw_engine/native_patch.py dw_engine/native_patch_impact.py dw_engine/native_patch_review.py dw_engine/native_patch_validation.py scripts/dw_native_score.py
       - name: Run focused native engineering tests
         run: python -m unittest discover -s tests -p "test_dw_native_engine.py" -v
       - name: Run focused patch proposal tests
@@ -61,6 +63,8 @@ jobs:
         run: python -m unittest discover -s tests -p "test_dw_native_patch_impact.py" -v
       - name: Run focused composed patch review tests
         run: python -m unittest discover -s tests -p "test_dw_native_patch_review.py" -v
+      - name: Run focused regression evidence tests
+        run: python -m unittest discover -s tests -p "test_dw_native_patch_validation.py" -v
       - name: Validate frozen suite and scoring CLI
         run: |
           python - <<'PY'
