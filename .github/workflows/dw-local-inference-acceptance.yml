@@ -3,6 +3,33 @@ name: DW Local Inference Acceptance
 # Narrow feature-branch validation: one real local model request, never the live mailbox.
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "scripts/prepare_local_inference.sh"
+      - "scripts/dw_local_acceptance.py"
+      - "scripts/dw_paired_benchmark.py"
+      - "scripts/dw_native_benchmark.py"
+      - "scripts/dw_native_score.py"
+      - "dw_engine/native_experiments.py"
+      - "benchmarks/dw_native_coding_v1/**"
+      - "dw_engine/problem_analysis.py"
+      - "dw_engine/runtime.py"
+      - "dw_engine/brain/controller.py"
+      - "dw_engine/self_model.py"
+      - "dw_engine/identity.py"
+      - "tests/test_dw_self_model_and_coding_acceptance.py"
+      - "tests/test_dw_native_text_analysis.py"
+      - "benchmarks/dw_native_qwen_heldout_v4.json"
+      - "tests/test_dw_native_heldout_v4_acceptance.py"
+      - "benchmarks/dw_native_qwen_v2.json"
+      - "benchmarks/dw_native_qwen_heldout_v3.json"
+      - "benchmarks/dw_native_qwen_heldout_v4.json"
+      - "tests/test_dw_native_heldout_acceptance.py"
+      - "dw_engine/inference.py"
+      - "dw_engine/conversation.py"
+      - "llm_provider.py"
+      - ".github/workflows/dw-local-inference-acceptance.yml"
   push:
     branches: [feat/direct-runtime-messaging]
     paths:
