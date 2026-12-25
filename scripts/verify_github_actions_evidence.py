@@ -35,6 +35,7 @@ STEP_NAMES = {
     "runtime_callers": "Verify cross-language runtime caller edges",
     "github_evidence_tests": "Run GitHub Actions evidence verifier tests",
     "suite_validation": "Validate frozen suite and scoring CLI",
+    "coding_benchmark": "Run DW through production Brain and isolated coding benchmark",
     "full_regression": "Run full repository regression suite",
 }
 SHA = re.compile(r"[0-9a-f]{40}\Z")
