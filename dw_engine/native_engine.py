@@ -304,6 +304,22 @@ def infer_python_ir(request: str) -> dict[str, Any] | None:
             "left": {"binop": {"op": "mod", "left": {"name": "value"}, "right": {"const": 2}}},
             "right": {"const": 0},
         }}}])
+    if re.search(r"\b(?:odd|ganjil)\b", text) and re.search(r"\b(?:check|test|determine|cek|periksa|tentukan|bilangan|number|integer)\b", text):
+        return make("is_odd", ["value"], [{"return": {"compare": {
+            "op": "ne",
+            "left": {"binop": {"op": "mod", "left": {"name": "value"}, "right": {"const": 2}}},
+            "right": {"const": 0},
+        }}}])
+    if re.search(r"\b(?:maximum|max|terbesar|tertinggi)\b", text) and re.search(r"\b(?:two|2|dua)\s+(?:numbers?|angka|bilangan)\b", text):
+        return make("max_of_two", ["a", "b"], [{"return": {"call": {"function": "max", "args": [left, right]}}}])
+    if re.search(r"\b(?:minimum|min|terkecil|terendah)\b", text) and re.search(r"\b(?:two|2|dua)\s+(?:numbers?|angka|bilangan)\b", text):
+        return make("min_of_two", ["a", "b"], [{"return": {"call": {"function": "min", "args": [left, right]}}}])
+    if re.search(r"\b(?:absolute|absolute value|nilai mutlak|nilai absolut)\b", text):
+        return make("absolute_value", ["value"], [{"return": {"call": {"function": "abs", "args": [{"name": "value"}]}}}])
+    if re.search(r"\b(?:sum|total|jumlah)\b", text) and re.search(r"\b(?:list|array|daftar)\b", text):
+        return make("sum_values", ["values"], [{"return": {"call": {"function": "sum", "args": [{"name": "values"}]}}}])
+    if re.search(r"\b(?:length|size|panjang|jumlah elemen)\b", text) and re.search(r"\b(?:list|array|daftar)\b", text):
+        return make("count_items", ["values"], [{"return": {"call": {"function": "len", "args": [{"name": "values"}]}}}])
     if re.search(r"\b(?:increment|increments|increase|increases|naikkan|menaikkan|meningkatkan|tambahkan|menambahkan|tambah)\b", text):
         return make("increment", ["value"], [{"return": {"binop": {
             "op": "add", "left": {"name": "value"}, "right": {"const": 1},
