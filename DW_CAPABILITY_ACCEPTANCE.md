@@ -109,8 +109,13 @@ Attribution rules:
 
 The benchmark acceptance tests use synthetic Qwen rows only to verify
 comparison arithmetic and metadata validation; **they are not performance
-results**. A real seven-case run on commit `6b480d0` completed both tracks:
-DW-native scored 7/7 and local Qwen 0/7. This is evidence for that exact frozen
-suite only. The twelve-case v2 run adds five text-relation cases and is pending
-execution on the updated code. Neither suite establishes arbitrary free-form
-semantic reasoning or general intelligence.
+results**. Real local paired evidence for v2 completed on commit
+`95dc99d7f8dd8f2509aeea78c9eee918bab8cad8` (Actions run
+`51787676047`): DW-native scored **12/12**, while local
+`qwen2.5-coder:1.5b-instruct-q5_0` scored **2/12**. The five text-relation
+cases scored DW-native **5/5** and Qwen **2/5**; the paired result was 10 DW
+wins, 2 ties, and 0 Qwen wins. Qwen made twelve loopback-only model calls;
+external network access was disabled. These results apply only to this frozen
+suite and model configuration. They do not establish arbitrary free-form
+semantic reasoning, unrestricted problem decomposition, or general
+intelligence.
