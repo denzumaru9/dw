@@ -56,12 +56,14 @@ class CrossLanguageRuntimeCallerTests(unittest.TestCase):
         for edge in dispatch:
             self.assertIn(edge, worker)
 
-    def test_worker_entrypoint_reaches_authenticated_request_router(self):
+    def test_worker_entrypoint_reaches_authenticated_router_without_hosted_inference(self):
         worker = self.read("services/dw-memory-gateway/src/worker.ts")
         self.assertRegex(worker, r"fetch\(request: Request, env: Env")
         self.assertIn("return handleMemoryRequest(request, env, executionCtx)", worker)
         self.assertIn("identity = await authenticate(request, body, env, requestId)", worker)
-        self.assertIn("terminalInference", worker)
+        self.assertNotIn("terminalInference", worker)
+        self.assertNotIn("env.AI", worker)
+        self.assertNotIn("/v1/terminal/inference", worker)
 
 
 if __name__ == "__main__":
