@@ -1,9 +1,12 @@
 """Acceptance tests for conservative DW-native natural-language problem analysis."""
 
 import unittest
+import tempfile
+from pathlib import Path
 
 from dw_engine.planning import PlanningError
 from dw_engine.problem_analysis import ProblemRequirement, analyze_problem_text
+from dw_engine.runtime import Runtime, RuntimeConfig
 
 
 class DWNativeTextProblemAnalysisTests(unittest.TestCase):
@@ -83,6 +86,26 @@ class DWNativeTextProblemAnalysisTests(unittest.TestCase):
     def test_invalid_empty_statement_is_rejected(self):
         with self.assertRaises(ValueError):
             analyze_problem_text(self.requirements(), ["  "])
+
+    def test_unified_brain_exposes_native_text_analysis_without_model_runtime(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "repo"
+            root.mkdir()
+            state = Path(directory) / "state"
+            state.mkdir(mode=0o700)
+            runtime = Runtime(RuntimeConfig(root, state / "engineering-memory.sqlite3"))
+            result = runtime.brain.invoke(
+                "task_planning",
+                "analyze_problem_text",
+                requirements=[
+                    {"id": "build", "title": "Build"},
+                    {"id": "test", "title": "Test"},
+                ],
+                statements=["test depends on build"],
+            )
+            self.assertTrue(result.success, result.reason)
+            self.assertEqual(result.output["ordered_task_ids"], ["build", "test"])
+            self.assertEqual(result.output["unparsed_statements"], [])
 
 
 if __name__ == "__main__":
