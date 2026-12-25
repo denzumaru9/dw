@@ -179,6 +179,8 @@ class UnifiedBrain:
                 "owner_roadmap_grant": False,
                 "authorized_phases": [],
                 "path_allowlist_available": False,
+                "path_allowlist_pattern_count": 0,
+                "brain_policy_enabled": bool(self.policy.allow_worker_self_modification),
                 "execution_connected": False,
             }
         try:
