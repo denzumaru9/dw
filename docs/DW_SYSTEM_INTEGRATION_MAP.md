@@ -89,3 +89,34 @@ The native pipeline now emits explicit states for instruction understanding, kno
 The Brain binds native benchmark evaluation and proposal-only learning operations. Completed bundles must match the frozen suite, source commit, track, and evidence contracts. Learning candidates remain `proposal_only` with `promotion_allowed=false`; they are not promoted into trusted knowledge by benchmark scoring.
 
 The CI capability probe runs the seven public development tasks deterministically with model calls and network access disabled. Its score is a narrow fixture-level capability measurement, not a hidden-holdout result, Qwen comparison, or proof of general-purpose code generation.
+
+
+## Specialist engine synchronization with Unified Brain — 2026-12-25
+
+The repository-wide catalog was split so a component cannot appear Brain-bound merely because a neighboring provider-status adapter is bound. In particular, provider_inference.get_inference_status is not evidence that the deterministic local coding engine is callable.
+
+The current integration map now gives the following existing modules explicit Brain capability contracts:
+
+| Existing engine/module | Brain capability | Bound operations |
+|---|---|---|
+| local_coding_engine.py + code_extraction.py | coding_engine | inspect_codebase, run_coding_validators, extract_code |
+| reasoning.py | reasoning_engine | diagnose_validation_failure, structure_validation_feedback, engineering_reasoning_protocol |
+| algorithm_verification.py | algorithm_verification | verify_algorithm |
+| architecture_analysis.py | architecture_analysis | analyze_python_architecture |
+| sql_migration_review.py | sql_migration_review | review_postgres_migration, review_migration_directory |
+| knowledge_retrieval.py + domain_knowledge.py | knowledge_retrieval | retrieve_technical_knowledge, retrieve_domain_knowledge |
+| intent.py + clarification.py | request_understanding | classify_task_intent, normalize_clarification_request |
+| media.py | media_processing | validate_media_input, process_local_media_bytes |
+| native_engine.py + native_pipeline.py + patch/impact/review/validation/sandbox/learning modules | native_engineering | prepare_engineering, run_debug_experiment, evaluate_capability_runs, propose_learning_candidates |
+
+coding_engine.inspect_codebase is deterministic and read-only. run_coding_validators exposes only the repository-declared fixed validator commands; callers cannot supply arbitrary commands. The native engineering pipeline remains proposal-only and its patch review/regression-evidence stages are composed internally. The generic algorithm verifier accepts caller-supplied Python callables and explicitly reports that execution is not sandboxed or time-limited; it is a trusted in-process utility, not a safe arbitrary-code execution endpoint.
+
+### Multimodal boundary
+
+media_processing is now represented as its own Brain-bound component instead of being hidden under operations/identity. Its current processor verifies metadata, consent, size and digest, then extracts UTF-8 text from text/plain and text/markdown. PDF, image and audio processors are unavailable; video remains unsupported. This integration does not claim OCR, speech recognition, audio generation, image understanding or video understanding.
+
+### Provider and model boundary
+
+provider_inference remains distinct from coding_engine. Provider status is observable through Brain; model-backed conversation is invoked through the Brain's conversation.reply_to_message route. This catalog change does not enable external providers, remote inference, paid services, or a new model fallback.
+
+The component inventory and Brain handler health must both report these exact operations as bound. This is still local integration evidence; it does not prove model quality, real-world multimodal perception, or unattended execution.
