@@ -31,7 +31,7 @@ class BrainConversationAcceptanceTests(unittest.TestCase):
             mailbox.send_from_owner("provider-down", "Tolong jelaskan status aplikasi.")
             answer = responder.handle("Tolong jelaskan status aplikasi.")
             self.assertIn("Runtime inferensi lokal DW tidak tersedia", answer)
-            self.assertIn("Tidak ada fallback eksternal", answer)
+            self.assertIn("Tidak ada layanan AI eksternal atau fallback provider", answer)
             self.assertNotEqual(runtime.brain.status, BrainStatus.BLOCKED)
             failures = [
                 event for event in runtime.memory.events(limit=50)
