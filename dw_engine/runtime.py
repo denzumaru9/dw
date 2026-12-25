@@ -134,11 +134,22 @@ class Runtime:
         import json
         from .native_pipeline import prepare_native_engineering_pipeline
 
+        learning_result = self.brain.orchestrator.invoke(
+            "engineering_memory", "get_verified_learning_context",
+            limit=12, max_chars=3000,
+        )
+        if not learning_result.success:
+            raise RuntimeError("Verified learning context could not be retrieved through Brain.")
+        verified_learning_context = str(learning_result.output or "")
+        learning_context_sha256 = hashlib.sha256(
+            verified_learning_context.encode("utf-8")
+        ).hexdigest()
         report = prepare_native_engineering_pipeline(
             request, original_content,
             expected_source_commit_sha=expected_source_commit_sha,
             expected_base_sha256=expected_base_sha256,
             db_path=self.config.memory_path.with_name("knowledge.sqlite3"),
+            verified_learning_context=verified_learning_context,
             **options,
         )
         payload = report.to_dict()
@@ -163,6 +174,8 @@ class Runtime:
             "stages": {name: state for name, state in report.stages},
             "source_commit_sha": expected_source_commit_sha,
             "report_sha256": report_sha256,
+            "learning_context_sha256": learning_context_sha256,
+            "learning_context_records": len([line for line in verified_learning_context.splitlines() if line.strip()]),
             "proposal_only": True,
             "learning_promoted": False,
         })
