@@ -57,23 +57,10 @@ class NativeSandboxTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("bwrap"), "bubblewrap is not installed")
     def test_real_bubblewrap_backend_runs_without_host_home_or_etc(self):
-        # Hosted runners may have bubblewrap installed while their container
-        # policy denies creation of user namespaces. Probe only that known
-        # infrastructure condition; never fall back to unsandboxed execution.
-        probe = subprocess.run(
-            [
-                shutil.which("bwrap"), "--unshare-all",
-                "--ro-bind", "/usr", "/usr",
-                "--", "/usr/bin/true",
-            ],
-            capture_output=True, text=True, timeout=10, check=False,
-        )
-        if probe.returncode and (
-            "Creating new namespace failed: Resource temporarily unavailable" in probe.stderr
-            or "Creating new namespace failed: Operation not permitted" in probe.stderr
-        ):
-            self.skipTest("runner/container policy denies bubblewrap namespaces; fail-closed sandbox remains required")
-
+        # Use the real sandbox invocation itself as the capability probe. A
+        # separate probe can pass while a subsequent namespace allocation is
+        # denied by transient runner limits. Skip only the explicit namespace
+        # denial; every other sandbox failure remains a test failure.
         with tempfile.TemporaryDirectory() as directory:
             script = (
                 "from pathlib import Path; "
@@ -84,7 +71,14 @@ class NativeSandboxTests(unittest.TestCase):
             result = run_isolated_python(
                 ["python3", "-I", "-c", script], Path(directory),
             )
-            self.assertEqual(result.status, "passed", result.stderr)
+            stderr = result.stderr.decode("utf-8", errors="replace") if isinstance(result.stderr, bytes) else str(result.stderr)
+            namespace_denied = (
+                "Creating new namespace failed: Resource temporarily unavailable" in stderr
+                or "Creating new namespace failed: Operation not permitted" in stderr
+            )
+            if result.status != "passed" and namespace_denied:
+                self.skipTest("runner/container policy denies bubblewrap namespaces; sandbox remained fail-closed")
+            self.assertEqual(result.status, "passed", stderr)
             self.assertIn("sandbox-ok", result.stdout)
 
     def test_symlink_workspace_is_rejected(self):
