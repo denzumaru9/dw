@@ -107,6 +107,26 @@ class KnowledgeRetrievalTests(unittest.TestCase):
         self.assertIn("differential tests", result)
 
 
+    def test_debugging_methodology_is_available_without_private_database(self):
+        result = retrieve_technical_knowledge(
+            "Debug this traceback, reproduce the bug, inspect logs and find the root cause",
+            db_path=Path("/missing/knowledge.sqlite3"),
+            max_chars=8000,
+        )
+        self.assertIn("DW debugging methodology", result)
+        self.assertIn("earliest incorrect state", result)
+        self.assertIn("falsifiable hypothesis", result)
+        self.assertIn("no-op candidate is not a patch-context mismatch", result)
+
+    def test_indonesian_debugging_terms_retrieve_debugging_methodology(self):
+        result = retrieve_technical_knowledge(
+            "Telusuri error, reproduksi bug, cari akar masalah dan perbaiki",
+            db_path=Path("/missing/knowledge.sqlite3"),
+            max_chars=8000,
+        )
+        self.assertIn("DW debugging methodology", result)
+        self.assertIn("Reproduce before editing", result)
+
     def test_small_budget_returns_a_useful_domain_reference_prefix(self):
         result = retrieve_technical_knowledge(
             "Explain algorithm design",
