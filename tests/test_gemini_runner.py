@@ -220,7 +220,7 @@ class StructuredPatchTests(unittest.TestCase):
             gemini_runner.main()
         self.assertEqual(generate.call_count, 2)
         self.assertEqual(knowledge.call_count, 2)
-        self.assertIn("candidate", knowledge.call_args_list[1].args[0].lower())
+        self.assertIn("debugging", knowledge.call_args_list[1].args[0].lower())
         retry_prompt = generate.call_args_list[1].args[0]
         self.assertIn("DEBUGGING_CONTEXT_MARKER", retry_prompt)
         self.assertIn("PREVIOUS VALIDATOR REJECTION", retry_prompt)
