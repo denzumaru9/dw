@@ -6,7 +6,9 @@ This checkpoint defines the acceptance boundary for treating the complete `denzu
 
 ## Inventory boundary
 
-At the checkpoint branch baseline, the Git tree contains 289 tracked files across Python, TypeScript, Kotlin, SQL, shell, GitHub Actions, configuration, benchmark fixtures, tests, and documentation. The exact count is intentionally discovered at runtime rather than hard-coded.
+At the latest repository tree check, the branch contains 292 tracked files across Python, TypeScript, Kotlin, SQL, shell, GitHub Actions, configuration, benchmark fixtures, tests, and documentation. The preceding full runtime-preflight snapshot contained 291 files; the additional file is this checkpoint document. The exact count is intentionally discovered at runtime rather than hard-coded.
+
+That preflight snapshot accounted for all 291 files, assigned 0 unowned files, found 0 missing files and 0 Python parse failures, indexed 214 code files and 2,260 Python symbols, and reported 311 internal Python import edges plus 3,861 same-name static call candidates. The candidates are deliberately not represented as proven runtime calls.
 
 `dw_engine.repository_audit.audit_complete_repository` and `scripts/dw_repository_audit.py` enumerate every tracked path and produce:
 - explicit file owner, role, and activation boundary;
@@ -46,7 +48,7 @@ The first five states require a named owner and a test or rationale. The sixth s
 
 ## Current state
 
-The repository-wide inventory and static dependency manifest are now implemented and wired into runtime preflight and CI. This closes the earlier gap where only a subset of source files was catalogued.
+The repository-wide inventory and static dependency manifest are now implemented and wired into runtime preflight and CI. The native engineering workflow on the current checkpoint revision passed its focused checks, full 576-test standard-library regression suite (2 skipped), capability probe, manifest generation, artifact upload, and artifact verification. Engine preflight/regression, hosted memory gateway/service acceptance, and Android unit tests/build also passed on the same revision. This closes the earlier gap where only a subset of source files was catalogued.
 
 This is **not yet a declaration that every capability is behaviorally integrated**. Static Python call candidates do not prove runtime execution; non-Python indexes are lexical; physical Android acceptance and live terminal processing require their own authorized environments. The checkpoint remains open until the acceptance gates above are evidenced.
 
