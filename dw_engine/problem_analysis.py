@@ -201,7 +201,7 @@ def analyze_problem_text(
                     (rf"{rpat}\s+is\s+(?:a\s+)?prerequisite\s+for\s+{lpat}", ("depends", left, right)),
                     (rf"{lpat}\s+is\s+blocked\s+pending\s+{rpat}", ("depends", left, right)),
                     (rf"(?:do\s+not|don't|jangan)\s+(?:begin|start|mulai)\s+{lpat}\s+until\s+{rpat}\b", ("depends", left, right)),
-                    (rf"{lpat}\s+is\s+conditional\s+on\s+{rpat}", ("depends", left, right)),
+                    (rf"{lpat}\s+is\s+conditional\s+on\s+(?:(?:a|the)\s+)?(?:recorded\s+|formal\s+|written\s+)?{rpat}", ("depends", left, right)),
                     (rf"{rpat}\s+comes\s+first[;,]\s*{lpat}\s+follows\s+(?:it|that)", ("depends", left, right)),
                     (rf"{lpat}\s+(?:must|has\s+to|needs\s+to)\s+wait\s+for\s+{rpat}", ("depends", left, right)),
                     (rf"{lpat}\s+is\s+gated\s+on\s+{rpat}", ("depends", left, right)),
