@@ -178,6 +178,7 @@ class MemorySyncClient:
             ).hexdigest()
             headers = {
                 "Accept": "application/json",
+                "User-Agent": "DW-MemorySyncClient/1.0",
                 "Authorization": f"Bearer {self._installation_token}",
                 "X-DW-Installation-ID": self.installation_id,
                 "X-DW-Gateway-Key-ID": key_id,
