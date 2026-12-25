@@ -174,7 +174,7 @@ def audit_complete_repository(root: Path) -> dict[str, Any]:
     suffix_counts = Counter(item["suffix"] for item in files)
     missing = [item["path"] for item in files if not item["exists"]]
     unowned = [item["path"] for item in files if not item["owner"]]
-    edges = sorted({"from": a, "to": b} for a, b in python_import_edges)
+    edges = [{"from": a, "to": b} for a, b in sorted(python_import_edges)]
     status = "inventory_complete" if not missing and not unowned and not parse_failures else "inventory_gaps"
     return {
         "schema_version": 1,
