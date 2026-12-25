@@ -144,8 +144,12 @@ def run_isolated_python(
         "--ro-bind", "/usr", "/usr",
     ]
     for system_path in ("/bin", "/lib", "/lib64"):
-        if Path(system_path).exists() and not Path(system_path).is_symlink():
-            args.extend(["--ro-bind", system_path, system_path])
+        mount_path = Path(system_path)
+        if mount_path.exists():
+            # Resolve host symlinks but recreate their mount points in the
+            # sandbox; ELF interpreters commonly load through /lib or /lib64.
+            source_path = mount_path.resolve(strict=True)
+            args.extend(["--ro-bind", str(source_path), system_path])
     args.extend([
         "--proc", "/proc",
         "--dev", "/dev",
