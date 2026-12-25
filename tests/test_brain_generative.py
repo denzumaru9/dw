@@ -63,9 +63,9 @@ class BrainGenerativeTests(unittest.TestCase):
             root = Path(directory)
             source = root / "dw_engine" / "sample.py"
             source.parent.mkdir()
-            source.write_text("def value():\\n    return 1\\n", encoding="utf-8")
+            source.write_text("def value():\n    return 1\n", encoding="utf-8")
             loaded = _read_repository_sources(root, ["dw_engine/sample.py"], ["dw_engine/*"])
-            self.assertEqual(loaded, {"dw_engine/sample.py": "def value():\\n    return 1\\n"})
+            self.assertEqual(loaded, {"dw_engine/sample.py": "def value():\n    return 1\n"})
             with self.assertRaises(ValueError):
                 _read_repository_sources(root, ["README.md"], ["dw_engine/*"])
 
