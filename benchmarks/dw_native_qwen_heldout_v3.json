@@ -1,0 +1,233 @@
+{
+  "suite_id": "dw-native-qwen-heldout-v3",
+  "version": 3,
+  "comparison_policy": "Held-out English paraphrases absent from v2. Both tracks receive identical statements and task IDs. The rubric records the intended explicit relation for semantic comparison; DW-native is expected to leave unsupported phrasing unparsed rather than invent a relation. Native misses are reported as coverage gaps, not silently treated as correct.",
+  "tasks": [
+    {
+      "id": "holdout_qa_after_compilation",
+      "category": "heldout_text_relation",
+      "kind": "text_problem",
+      "prompt": "Determine the order of compile and qa.",
+      "requirements": [
+        {
+          "id": "compile",
+          "title": "Compile"
+        },
+        {
+          "id": "qa",
+          "title": "QA"
+        }
+      ],
+      "statements": [
+        "QA may start only once compilation has finished."
+      ],
+      "expected": {
+        "ready": true,
+        "ordered_task_ids": [
+          "compile",
+          "qa"
+        ],
+        "conflict_count": 0,
+        "unparsed_statements": []
+      }
+    },
+    {
+      "id": "holdout_release_prerequisite",
+      "category": "heldout_text_relation",
+      "kind": "text_problem",
+      "prompt": "Determine the order of approval and release.",
+      "requirements": [
+        {
+          "id": "approval",
+          "title": "Approval"
+        },
+        {
+          "id": "release",
+          "title": "Release"
+        }
+      ],
+      "statements": [
+        "Approval is a prerequisite for release."
+      ],
+      "expected": {
+        "ready": true,
+        "ordered_task_ids": [
+          "approval",
+          "release"
+        ],
+        "conflict_count": 0,
+        "unparsed_statements": []
+      }
+    },
+    {
+      "id": "holdout_rollout_pending_verification",
+      "category": "heldout_text_relation",
+      "kind": "text_problem",
+      "prompt": "Determine the order of verification and rollout.",
+      "requirements": [
+        {
+          "id": "rollout",
+          "title": "Rollout"
+        },
+        {
+          "id": "verification",
+          "title": "Verification"
+        }
+      ],
+      "statements": [
+        "The rollout is blocked pending verification."
+      ],
+      "expected": {
+        "ready": true,
+        "ordered_task_ids": [
+          "verification",
+          "rollout"
+        ],
+        "conflict_count": 0,
+        "unparsed_statements": []
+      }
+    },
+    {
+      "id": "holdout_package_after_tests",
+      "category": "heldout_text_relation",
+      "kind": "text_problem",
+      "prompt": "Determine the order of tests and packaging.",
+      "requirements": [
+        {
+          "id": "packaging",
+          "title": "Packaging"
+        },
+        {
+          "id": "tests",
+          "title": "Tests"
+        }
+      ],
+      "statements": [
+        "Do not begin packaging until the tests are green."
+      ],
+      "expected": {
+        "ready": true,
+        "ordered_task_ids": [
+          "tests",
+          "packaging"
+        ],
+        "conflict_count": 0,
+        "unparsed_statements": []
+      }
+    },
+    {
+      "id": "holdout_startup_after_migration",
+      "category": "heldout_text_relation",
+      "kind": "text_problem",
+      "prompt": "Determine the order of migration and startup.",
+      "requirements": [
+        {
+          "id": "migration",
+          "title": "Migration"
+        },
+        {
+          "id": "startup",
+          "title": "Application startup"
+        }
+      ],
+      "statements": [
+        "The database migration comes first; application startup follows it."
+      ],
+      "expected": {
+        "ready": true,
+        "ordered_task_ids": [
+          "migration",
+          "startup"
+        ],
+        "conflict_count": 0,
+        "unparsed_statements": []
+      }
+    },
+    {
+      "id": "holdout_deploy_requires_signoff",
+      "category": "heldout_text_relation",
+      "kind": "text_problem",
+      "prompt": "Determine the order of signoff and deploy.",
+      "requirements": [
+        {
+          "id": "deploy",
+          "title": "Deploy"
+        },
+        {
+          "id": "signoff",
+          "title": "Sign-off"
+        }
+      ],
+      "statements": [
+        "Deployment is conditional on a recorded sign-off."
+      ],
+      "expected": {
+        "ready": true,
+        "ordered_task_ids": [
+          "signoff",
+          "deploy"
+        ],
+        "conflict_count": 0,
+        "unparsed_statements": []
+      }
+    },
+    {
+      "id": "holdout_local_excludes_gateway",
+      "category": "heldout_text_relation",
+      "kind": "text_problem",
+      "prompt": "Check the compatibility of local-only mode and cloud gateway.",
+      "requirements": [
+        {
+          "id": "cloud_gateway",
+          "title": "Cloud gateway required"
+        },
+        {
+          "id": "local_only",
+          "title": "Local-only operation"
+        }
+      ],
+      "statements": [
+        "A local-only deployment excludes the cloud gateway."
+      ],
+      "expected": {
+        "ready": false,
+        "ordered_task_ids": [
+          "cloud_gateway",
+          "local_only"
+        ],
+        "conflict_count": 1,
+        "unparsed_statements": []
+      }
+    },
+    {
+      "id": "holdout_ambiguous_coordination",
+      "category": "heldout_text_relation",
+      "kind": "text_problem",
+      "prompt": "Assess whether a dependency can be established.",
+      "requirements": [
+        {
+          "id": "build",
+          "title": "Build"
+        },
+        {
+          "id": "test",
+          "title": "Test"
+        }
+      ],
+      "statements": [
+        "Build and test should be coordinated."
+      ],
+      "expected": {
+        "ready": true,
+        "ordered_task_ids": [
+          "build",
+          "test"
+        ],
+        "conflict_count": 0,
+        "unparsed_statements": [
+          "Build and test should be coordinated."
+        ]
+      }
+    }
+  ]
+}
