@@ -1,0 +1,30 @@
+name: DW Workers AI Live Acceptance
+
+on:
+  push:
+    branches:
+      - test/workers-ai-live-acceptance
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dw-workers-ai-live-acceptance
+  cancel-in-progress: false
+
+jobs:
+  inference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Call the deployed DW Workers AI endpoint once
+        env:
+          DW_ACCEPTANCE_GATEWAY_URL: ${{ secrets.DW_ACCEPTANCE_GATEWAY_URL }}
+          DW_ACCEPTANCE_INSTALLATION_ID: ${{ secrets.DW_ACCEPTANCE_INSTALLATION_ID }}
+          DW_ACCEPTANCE_INSTALLATION_TOKEN: ${{ secrets.DW_ACCEPTANCE_INSTALLATION_TOKEN }}
+        run: python scripts/dw_workers_ai_acceptance.py
