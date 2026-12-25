@@ -35,7 +35,8 @@ class NativeHeldoutChallengeTests(unittest.TestCase):
             else:
                 self.assertEqual(list(result.analysis.ordered_task_ids),
                     case["expected"]["ordered_task_ids"])
-        self.assertEqual(len(unsupported), 8)
+        self.assertEqual(len(unsupported), 1)
+        self.assertEqual(unsupported, ["holdout_ambiguous_coordination"])
 
     def test_expected_relations_are_not_smuggled_into_native_inputs(self):
         for case in self.payload["tasks"]:
