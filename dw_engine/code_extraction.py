@@ -21,7 +21,7 @@ def extract_code(raw: str, language: str) -> str:
         return text
     matches = list(_FENCE.finditer(text))
     if len(markers) != 2 or len(matches) != 1:
-        raise ValueError("response contains malformed or multiple code fences")
+        raise ValueError("response contains malformed fences or multiple code fences")
     match = matches[0]
     label = match.group(1).lower()
     accepted = {
