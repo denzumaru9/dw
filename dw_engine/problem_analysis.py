@@ -164,14 +164,26 @@ def analyze_problem_text(
     aliases = {}
     for item in items:
         labels = {item.id, item.title}
-        aliases[item.id] = tuple(sorted(
-            (label.strip() for label in labels if label and label.strip()),
-            key=len, reverse=True,
-        ))
+        expanded = set()
+        for label in labels:
+            normalized = re.sub(r"[_-]+", " ", label.strip())
+            expanded.add(normalized)
+            words = normalized.split()
+            if len(words) == 1:
+                word = words[0]
+                if word.endswith("e") and len(word) > 3:
+                    expanded.add(word[:-1] + "ation")
+                    expanded.add(word[:-1] + "ion")
+                expanded.add(word + "ment")
+                if word.endswith("y") and len(word) > 3:
+                    expanded.add(word[:-1] + "ies")
+        aliases[item.id] = tuple(sorted(expanded, key=len, reverse=True))
 
     def label_pattern(task_id: str) -> str:
-        alternatives = "|".join(re.escape(label) for label in aliases[task_id])
-        return rf"(?<![\w])(?:{alternatives})(?![\w])"
+        alternatives = []
+        for label in aliases[task_id]:
+            alternatives.append(r"[\s_-]+".join(re.escape(part) for part in label.split()))
+        return rf"(?<![\w])(?:{'|'.join(alternatives)})(?![\w])"
 
     for statement in statements:
         found: set[tuple[str, str, str]] = set()
