@@ -24,7 +24,7 @@ class ComponentSpec:
 
 
 COMPONENTS = (
-    ComponentSpec("control_plane", "governance", ("dw_engine/brain/__init__.py", "dw_engine/brain/contracts.py", "dw_engine/brain/controller.py", "dw_engine/brain/orchestration.py", "dw_engine/brain/registry.py", "dw_engine/brain/governance.py", "dw_engine/brain/objectives.py", "dw_engine/brain/state.py", "deterministic_worker.py"), "runtime", "control_cycle", "Unified Brain policy and coordination."),
+    ComponentSpec("control_plane", "governance", ("dw_engine/brain/__init__.py", "dw_engine/brain/contracts.py", "dw_engine/brain/controller.py", "dw_engine/brain/self_development.py", "dw_engine/brain/orchestration.py", "dw_engine/brain/registry.py", "dw_engine/brain/governance.py", "dw_engine/brain/objectives.py", "dw_engine/brain/state.py", "deterministic_worker.py"), "runtime", "control_cycle", "Unified Brain policy and coordination."),
     ComponentSpec("runtime_composition", "runtime", ("dw_engine/__init__.py", "dw_engine/runtime.py", "dw_engine/workflow.py", "dw_engine/cli.py", "dw_engine/__main__.py", "dw_engine/pipeline.py", "dw_engine/integration.py", "dw_engine/repository_audit.py"), "runtime", None, "Composition root and operator entry points."),
     ComponentSpec("conversation_sessions", "communication", ("dw_engine/conversation.py",), "runtime", "conversation", "Brain-mediated multi-turn sessions with durable mailbox history and bounded knowledge."),
     ComponentSpec("repository_intelligence", "understanding", ("dw_engine/repository.py", "dw_engine/graph.py", "dw_engine/search.py", "dw_context_engine.py"), "runtime", "repository_intelligence", "Inventory, graph, search and context."),
