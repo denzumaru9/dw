@@ -1,8 +1,17 @@
 name: DW Local Inference Acceptance
 
-# Manual-only: exercises one real local model request without touching the live mailbox.
+# Narrow feature-branch validation: one real local model request, never the live mailbox.
 on:
   workflow_dispatch:
+  push:
+    branches: [feat/direct-runtime-messaging]
+    paths:
+      - "scripts/prepare_local_inference.sh"
+      - "scripts/dw_local_acceptance.py"
+      - "dw_engine/inference.py"
+      - "dw_engine/conversation.py"
+      - "llm_provider.py"
+      - ".github/workflows/dw-local-inference-acceptance.yml"
 
 permissions:
   contents: read
