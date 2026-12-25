@@ -23,7 +23,7 @@ from dw_engine.native_engine import parse_task_spec
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SUITE_PATH = ROOT / "benchmarks" / "dw_native_qwen_v1.json"
+SUITE_PATH = ROOT / "benchmarks" / "dw_native_qwen_v2.json"
 
 
 def load_suite_data():
@@ -37,7 +37,7 @@ class DWNativePairedBenchmarkAcceptanceTests(unittest.TestCase):
         cls.suite = BenchmarkSuite.from_dict(cls.payload)
 
     def test_frozen_cases_are_executed_by_native_algorithms(self):
-        self.assertEqual(len(self.payload["tasks"]), 7)
+        self.assertEqual(len(self.payload["tasks"]), 12)
         for case in self.payload["tasks"]:
             with self.subTest(task_id=case["id"]):
                 expected = case["expected"]
@@ -62,14 +62,20 @@ class DWNativePairedBenchmarkAcceptanceTests(unittest.TestCase):
                 if expected.get("raises") == "PlanningError":
                     with self.assertRaises(PlanningError):
                         enforce_native_mode(model_call=False, network_access=False)
-                        analyze_problem(requirements)
+                        (analyze_problem_text(requirements, case["statements"])
+                         if case["kind"] == "text_problem" else analyze_problem(requirements))
                     continue
 
                 enforce_native_mode(model_call=False, network_access=False)
-                result = analyze_problem(requirements)
-                self.assertEqual(result.ready, expected["ready"])
-                self.assertEqual(list(result.ordered_task_ids), expected["ordered_task_ids"])
-                self.assertEqual(len(result.conflicts), expected["conflict_count"])
+                if case["kind"] == "text_problem":
+                    result = analyze_problem_text(requirements, case["statements"])
+                    analysis = result.analysis
+                    self.assertEqual(list(result.unparsed_statements), expected["unparsed_statements"])
+                else:
+                    analysis = analyze_problem(requirements)
+                self.assertEqual(analysis.ready, expected["ready"])
+                self.assertEqual(list(analysis.ordered_task_ids), expected["ordered_task_ids"])
+                self.assertEqual(len(analysis.conflicts), expected["conflict_count"])
 
     def test_native_run_bundle_requires_model_and_network_to_be_disabled(self):
         results = [
@@ -89,8 +95,8 @@ class DWNativePairedBenchmarkAcceptanceTests(unittest.TestCase):
             "results": results,
         }
         scored = score_run_bundle(self.suite, bundle)
-        self.assertEqual(scored["attempted"], 7)
-        self.assertEqual(scored["passed"], 7)
+        self.assertEqual(scored["attempted"], 12)
+        self.assertEqual(scored["passed"], 12)
         bundle["model_calls"] = True
         with self.assertRaises(ValueError):
             score_run_bundle(self.suite, bundle)
