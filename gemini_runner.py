@@ -551,7 +551,7 @@ def rejection_with_source_context(rejection, candidate, root=ROOT):
         blocks.append("\n--- EXACT CURRENT SOURCE AFTER PATCH REJECTION: " + name + " ---\n" + source)
     if not blocks:
         return rejection
-    return rejection + "\nThe previous patch did not match the repository. Use only the exact source below; re-check every proposed old snippet against it.\n" + "\n".join(blocks)
+    return rejection + "\nExact current source for the rejected candidate is included below as reference for diagnosis and any later attempt. The source context does not change the validator rejection above.\n" + "\n".join(blocks)
 
 
 def main():
