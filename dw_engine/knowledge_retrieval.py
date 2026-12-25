@@ -69,10 +69,16 @@ def retrieve_technical_knowledge(
             columns = {row[1] for row in db.execute("PRAGMA table_info(knowledge_items)")}
             required = {
                 "id", "category", "content", "tags_json", "provenance",
-                "created_at", "expires_at", "source_id", "source_version", "confidence",
+                "content_sha256", "created_at", "expires_at",
             }
             if not required.issubset(columns):
                 return built_in()
+            # Older private stores are still readable before KnowledgeStore has
+            # opened and migrated them. Preserve item-level attribution using
+            # explicit legacy defaults instead of dropping to curated-only text.
+            source_id_expr = "source_id" if "source_id" in columns else "'legacy:' || substr(content_sha256,1,16)"
+            source_version_expr = "source_version" if "source_version" in columns else "'legacy'"
+            confidence_expr = "confidence" if "confidence" in columns else "0.5"
             searchable = "lower(content || ' ' || category || ' ' || tags_json || ' ' || provenance)"
             clauses = " OR ".join(f"instr({searchable}, ?) > 0" for _ in tokens)
             score = " + ".join(
@@ -80,7 +86,7 @@ def retrieve_technical_knowledge(
                 for _ in tokens
             )
             rows = db.execute(
-                "SELECT category, content, provenance, source_id, source_version, confidence, (" + score + ") AS relevance "
+                "SELECT category, content, provenance, " + source_id_expr + ", " + source_version_expr + ", " + confidence_expr + ", (" + score + ") AS relevance "
                 "FROM knowledge_items WHERE (expires_at IS NULL OR expires_at > ?) "
                 "AND (" + clauses + ") "
                 "ORDER BY relevance DESC, created_at DESC LIMIT ?",
