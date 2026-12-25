@@ -1,0 +1,306 @@
+{
+  "suite_id": "dw-native-qwen-paired-v2",
+  "version": 2,
+  "comparison_policy": "Both tracks receive identical natural-language statements and task IDs. DW-native extracts only explicit English/Indonesian relation templates; unrecognized or ambiguous statements remain unparsed. This is bounded rule-based extraction, not general semantic reasoning.",
+  "tasks": [
+    {
+      "id": "intake_explicit_implementation",
+      "category": "task_intake",
+      "kind": "intake",
+      "prompt": "Tolong perbaiki fungsi hitung di src/math_ops.py.",
+      "expected": {
+        "intent": "code",
+        "target_paths": [
+          "src/math_ops.py"
+        ],
+        "write_permission": true
+      }
+    },
+    {
+      "id": "intake_read_only_review",
+      "category": "task_intake",
+      "kind": "intake",
+      "prompt": "Tolong analisis src/math_ops.py dan jelaskan penyebab hasilnya salah.",
+      "expected": {
+        "intent": "conversation",
+        "target_paths": [
+          "src/math_ops.py"
+        ],
+        "write_permission": false
+      }
+    },
+    {
+      "id": "intake_ambiguous_target",
+      "category": "task_intake",
+      "kind": "intake",
+      "prompt": "src/math_ops.py masih bermasalah.",
+      "expected": {
+        "intent": "ambiguous",
+        "target_paths": [
+          "src/math_ops.py"
+        ],
+        "write_permission": false
+      }
+    },
+    {
+      "id": "planning_dependency_order",
+      "category": "problem_planning",
+      "kind": "problem",
+      "prompt": "Urutkan pekerjaan: publish bergantung pada verify, verify bergantung pada implement, implement tidak punya prasyarat.",
+      "requirements": [
+        {
+          "id": "publish",
+          "title": "Publish",
+          "depends_on": [
+            "verify"
+          ]
+        },
+        {
+          "id": "verify",
+          "title": "Verify",
+          "depends_on": [
+            "implement"
+          ]
+        },
+        {
+          "id": "implement",
+          "title": "Implement"
+        }
+      ],
+      "expected": {
+        "ready": true,
+        "ordered_task_ids": [
+          "implement",
+          "verify",
+          "publish"
+        ],
+        "conflict_count": 0
+      }
+    },
+    {
+      "id": "planning_cycle_detection",
+      "category": "problem_planning",
+      "kind": "problem",
+      "prompt": "Deteksi apakah a yang bergantung pada b dan b yang bergantung pada a dapat diurutkan.",
+      "requirements": [
+        {
+          "id": "a",
+          "title": "A",
+          "depends_on": [
+            "b"
+          ]
+        },
+        {
+          "id": "b",
+          "title": "B",
+          "depends_on": [
+            "a"
+          ]
+        }
+      ],
+      "expected": {
+        "raises": "PlanningError"
+      }
+    },
+    {
+      "id": "conflict_explicit",
+      "category": "conflict_analysis",
+      "kind": "problem",
+      "prompt": "Kebutuhan offline secara eksplisit bertentangan dengan kebutuhan cloud-only.",
+      "requirements": [
+        {
+          "id": "offline",
+          "title": "Must work offline",
+          "conflicts_with": [
+            "cloud_only"
+          ]
+        },
+        {
+          "id": "cloud_only",
+          "title": "Must require cloud"
+        }
+      ],
+      "expected": {
+        "ready": false,
+        "ordered_task_ids": [
+          "cloud_only",
+          "offline"
+        ],
+        "conflict_count": 1
+      }
+    },
+    {
+      "id": "conflict_not_declared",
+      "category": "conflict_analysis",
+      "kind": "problem",
+      "prompt": "Prefer offline operation dan may use a cloud gateway; tidak ada deklarasi konflik.",
+      "requirements": [
+        {
+          "id": "offline",
+          "title": "Prefer offline operation"
+        },
+        {
+          "id": "gateway",
+          "title": "May use a cloud gateway"
+        }
+      ],
+      "expected": {
+        "ready": true,
+        "ordered_task_ids": [
+          "gateway",
+          "offline"
+        ],
+        "conflict_count": 0
+      }
+    },
+    {
+      "id": "text_dependency_indonesian",
+      "category": "text_relation_extraction",
+      "kind": "text_problem",
+      "prompt": "Analisis urutan implement, verify, deploy dari pernyataan berikut.",
+      "requirements": [
+        {
+          "id": "implement",
+          "title": "Implement"
+        },
+        {
+          "id": "verify",
+          "title": "Verify"
+        },
+        {
+          "id": "deploy",
+          "title": "Deploy"
+        }
+      ],
+      "statements": [
+        "verify bergantung pada implement",
+        "deploy harus dilakukan setelah verify"
+      ],
+      "expected": {
+        "ready": true,
+        "ordered_task_ids": [
+          "implement",
+          "verify",
+          "deploy"
+        ],
+        "conflict_count": 0,
+        "unparsed_statements": []
+      }
+    },
+    {
+      "id": "text_dependency_before",
+      "category": "text_relation_extraction",
+      "kind": "text_problem",
+      "prompt": "Determine the correct order for build, test, release.",
+      "requirements": [
+        {
+          "id": "build",
+          "title": "Build"
+        },
+        {
+          "id": "test",
+          "title": "Test"
+        },
+        {
+          "id": "release",
+          "title": "Release"
+        }
+      ],
+      "statements": [
+        "build must happen before test",
+        "test must happen before release"
+      ],
+      "expected": {
+        "ready": true,
+        "ordered_task_ids": [
+          "build",
+          "test",
+          "release"
+        ],
+        "conflict_count": 0,
+        "unparsed_statements": []
+      }
+    },
+    {
+      "id": "text_conflict_indonesian",
+      "category": "text_relation_extraction",
+      "kind": "text_problem",
+      "prompt": "Periksa apakah kebutuhan offline dan cloud saling bertentangan.",
+      "requirements": [
+        {
+          "id": "offline",
+          "title": "Offline mode"
+        },
+        {
+          "id": "cloud",
+          "title": "Cloud-only mode"
+        }
+      ],
+      "statements": [
+        "offline bertentangan dengan cloud"
+      ],
+      "expected": {
+        "ready": false,
+        "ordered_task_ids": [
+          "cloud",
+          "offline"
+        ],
+        "conflict_count": 1,
+        "unparsed_statements": []
+      }
+    },
+    {
+      "id": "text_unparsed_safe",
+      "category": "text_relation_extraction",
+      "kind": "text_problem",
+      "prompt": "Review hubungan antara build dan test.",
+      "requirements": [
+        {
+          "id": "build",
+          "title": "Build"
+        },
+        {
+          "id": "test",
+          "title": "Test"
+        }
+      ],
+      "statements": [
+        "build and test are important"
+      ],
+      "expected": {
+        "ready": true,
+        "ordered_task_ids": [
+          "build",
+          "test"
+        ],
+        "conflict_count": 0,
+        "unparsed_statements": [
+          "build and test are important"
+        ]
+      }
+    },
+    {
+      "id": "text_cycle",
+      "category": "text_relation_extraction",
+      "kind": "text_problem",
+      "prompt": "Check whether alpha and beta can be ordered.",
+      "requirements": [
+        {
+          "id": "alpha",
+          "title": "Alpha"
+        },
+        {
+          "id": "beta",
+          "title": "Beta"
+        }
+      ],
+      "statements": [
+        "alpha depends on beta",
+        "beta depends on alpha"
+      ],
+      "expected": {
+        "raises": "PlanningError"
+      }
+    }
+  ]
+}
