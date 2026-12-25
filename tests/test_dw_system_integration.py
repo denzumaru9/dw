@@ -117,7 +117,7 @@ class SystemIntegrationTests(unittest.TestCase):
                 feedback="AssertionError: expected 2 actual 3",
             )
             self.assertTrue(diagnosis.success, diagnosis.reason)
-            self.assertTrue(diagnosis.output["failure_class"])
+            self.assertTrue(diagnosis.output["code"])
 
             protocol = brain.invoke(
                 "reasoning_engine", "engineering_reasoning_protocol",
