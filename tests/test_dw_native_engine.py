@@ -1,0 +1,142 @@
+"""Tests for deterministic DW-native task, plan, synthesis and benchmark contracts."""
+import os
+import unittest
+from unittest.mock import patch
+from dw_engine.native_engine import (
+    BenchmarkSuite, EngineeringPlan, PlanStep, NativeModeError,
+    enforce_native_mode, parse_task_spec, score_results, score_run_bundle,
+    compare_paired, synthesize_python_function, SynthesisError,
+)
+
+class TaskContractTests(unittest.TestCase):
+    def test_bilingual_code_request_and_path(self):
+        spec = parse_task_spec("Tolong buatkan fungsi Python di src/solver.py untuk mengurutkan data.")
+        self.assertEqual((spec.intent, spec.language, spec.target_paths), ("code", "python", ("src/solver.py",)))
+        self.assertTrue(spec.write_permission)
+
+    def test_review_and_ambiguous_requests_never_write(self):
+        for request in ("Tinjau src/solver.py dan jelaskan bug-nya", "Periksa src/solver.py", "Jangan buatkan kode; jelaskan konsepnya"):
+            self.assertFalse(parse_task_spec(request).write_permission)
+
+    def test_hard_constraints_survive_explicit_code_request(self):
+        spec = parse_task_spec("Implement Python di src/a.py; jangan ubah test; offline only; no new dependencies")
+        self.assertTrue(spec.write_permission)
+        self.assertTrue({"no_test_edits", "offline_only", "no_new_dependencies"}.issubset(spec.hard_constraints))
+        self.assertFalse(spec.network_allowed)
+
+    def test_unsafe_target_rejected(self):
+        spec = parse_task_spec("Fix ../secrets/config.py")
+        self.assertFalse(spec.write_permission)
+        self.assertEqual(spec.target_paths, ())
+        self.assertIn("unsafe_target_rejected", spec.hard_constraints)
+
+    def test_invalid_request_rejected(self):
+        with self.assertRaises(ValueError):
+            parse_task_spec(" ")
+        with self.assertRaises(TypeError):
+            parse_task_spec(None)
+
+class NativeGuardTests(unittest.TestCase):
+    def test_model_and_network_denied(self):
+        self.assertEqual(enforce_native_mode(), {"model_calls_allowed": False, "network_allowed": False})
+        with self.assertRaises(NativeModeError):
+            enforce_native_mode(model_call=True)
+        with self.assertRaises(NativeModeError):
+            enforce_native_mode(network_access=True)
+
+    def test_unsafe_environment_override_denied(self):
+        with patch.dict(os.environ, {"DW_NATIVE_ALLOW_MODEL": "true"}):
+            with self.assertRaises(NativeModeError):
+                enforce_native_mode()
+
+class PlanningTests(unittest.TestCase):
+    def test_dependency_order_and_cycle_detection(self):
+        plan = EngineeringPlan("Implement feature", (
+            PlanStep("verify", "Run tests", ("code",), expected_result="pass"),
+            PlanStep("inspect", "Inspect", expected_result="map"),
+            PlanStep("code", "Patch", ("inspect",), expected_result="patch"),
+        ), acceptance_criteria=("tests pass",))
+        self.assertEqual(plan.validate(), ["inspect", "code", "verify"])
+        cycle = EngineeringPlan("x", (
+            PlanStep("a", "A", ("b",), expected_result="a"),
+            PlanStep("b", "B", ("a",), expected_result="b"),
+        ), acceptance_criteria=("done",))
+        with self.assertRaises(ValueError):
+            cycle.validate()
+
+class SynthesisTests(unittest.TestCase):
+    def test_ast_synthesis_passes_functional_oracle(self):
+        ir = {
+            "name": "count_even", "args": ["values"],
+            "body": [{"return": {"call": {"function": "sum", "args": [{
+                "generator": {
+                    "elt": {"const": 1}, "target": "value", "iter": {"name": "values"},
+                    "ifs": [{"compare": {"op": "eq",
+                        "left": {"binop": {"op": "mod", "left": {"name": "value"}, "right": {"const": 2}}},
+                        "right": {"const": 0}}}],
+                }
+            }]}}}],
+        }
+        source = synthesize_python_function(ir)
+        namespace = {}
+        exec(compile(source, "<generated>", "exec"), {"__builtins__": {"sum": sum}}, namespace)
+        self.assertEqual(namespace["count_even"]([1, 2, 4, 7, 0, -2]), 4)
+
+    def test_unapproved_builtin_and_dunder_rejected(self):
+        with self.assertRaises(SynthesisError):
+            synthesize_python_function({"name": "f", "args": ["x"], "body": [
+                {"return": {"call": {"function": "eval", "args": [{"name": "x"}]}}}
+            ]})
+        with self.assertRaises(SynthesisError):
+            synthesize_python_function({"name": "f", "args": ["__globals__"], "body": [
+                {"return": {"name": "__globals__"}}
+            ]})
+
+class BenchmarkTests(unittest.TestCase):
+    def setUp(self):
+        self.suite = BenchmarkSuite.from_dict({"suite_id": "suite-v1", "tasks": [
+            {"id": "i", "category": "intent"}, {"id": "a", "category": "algorithm"},
+            {"id": "d", "category": "debug"},
+        ]})
+
+    def test_exact_suite_scoring_and_categories(self):
+        result = score_results(self.suite, "dw_native", [
+            {"task_id": "i", "passed": True}, {"task_id": "a", "passed": False},
+            {"task_id": "d", "passed": True},
+        ])
+        self.assertEqual((result["attempted"], result["passed"], result["failed"]), (3, 2, 1))
+        self.assertEqual(result["by_category"]["algorithm"]["pass_rate"], 0.0)
+
+    def test_missing_duplicate_unknown_and_malformed_results_rejected(self):
+        cases = (
+            [],
+            [{"task_id": "i", "passed": True}] * 2,
+            [{"task_id": "x", "passed": True}],
+            [{"task_id": "i", "passed": 1}],
+        )
+        for rows in cases:
+            with self.assertRaises(ValueError):
+                score_results(self.suite, "dw_native", rows)
+
+    def test_cancelled_and_unproven_native_runs_not_scored(self):
+        bundle = {
+            "suite_id": "suite-v1", "track": "dw_native", "status": "completed",
+            "commit_sha": "a" * 40, "config": {}, "environment": {},
+            "model_calls": False, "network_access": False,
+            "results": [{"task_id": key, "passed": True, "evidence": "artifact://" + key} for key in ("i", "a", "d")],
+        }
+        self.assertEqual(score_run_bundle(self.suite, bundle)["passed"], 3)
+        for change in ({"status": "cancelled"}, {"network_access": True}, {"model_calls": True}, {"commit_sha": "bad"}):
+            invalid = dict(bundle)
+            invalid.update(change)
+            with self.assertRaises(ValueError):
+                score_run_bundle(self.suite, invalid)
+
+    def test_paired_score_reports_wins_ties_losses(self):
+        left = [{"task_id": "i", "passed": True}, {"task_id": "a", "passed": False}, {"task_id": "d", "passed": True}]
+        right = [{"task_id": "i", "passed": False}, {"task_id": "a", "passed": True}, {"task_id": "d", "passed": True}]
+        result = compare_paired(self.suite, left, right)
+        self.assertEqual((result["left_wins"], result["ties"], result["right_wins"]), (1, 1, 1))
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
