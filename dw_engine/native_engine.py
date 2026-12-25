@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 from .intent import classify_task_intent
 
-_PATH = re.compile(r"(?<![\w.-])(?:[\w.-]+/)*[\w.-]+\.(?:py|js|ts|cpp|cc|c|h|hpp|html|css|sql|json|md|yml|yaml|toml)(?![\w.-])", re.I)
+_PATH = re.compile(r"(?<![\w.-])(?:[\w.-]+/)*[\w.-]+\.(?:py|js|ts|cpp|cc|c|h|hpp|html|css|sql|json|md|yml|yaml|toml)(?![\w-])", re.I)
 _NEGATED = re.compile(r"\b(?:do not|don't|never|jangan|tidak perlu|tidak usah)\s+(?:to\s+)?(?:implement|write|create|build|generate|implementasikan|buatkan|buat|tulis|bangun)\b", re.I)
 _NEGATIVE = (
     ("no_test_edits", re.compile(r"\b(?:do not|don't|never|jangan|tidak boleh)\s+(?:modify|change|edit|touch|ubah|mengubah)\s+(?:the\s+)?(?:tests?|test files?|pengujian|file test)\b", re.I)),
