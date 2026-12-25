@@ -160,18 +160,38 @@ def analyze_problem_text(
         r"bertentangan\s+dengan|tidak\s+(?:bisa|dapat)\s+bersamaan\s+dengan"
     )
 
+    # Match stable IDs and human-readable titles without substring collisions.
+    aliases = {}
+    for item in items:
+        labels = {item.id, item.title}
+        aliases[item.id] = tuple(sorted(
+            (label.strip() for label in labels if label and label.strip()),
+            key=len, reverse=True,
+        ))
+
+    def label_pattern(task_id: str) -> str:
+        alternatives = "|".join(re.escape(label) for label in aliases[task_id])
+        return rf"(?<![\w])(?:{alternatives})(?![\w])"
+
     for statement in statements:
         found: set[tuple[str, str, str]] = set()
         for left in by_id:
             for right in by_id:
                 if left == right:
                     continue
-                lpat = rf"(?<![\w-]){re.escape(left)}(?![\w-])"
-                rpat = rf"(?<![\w-]){re.escape(right)}(?![\w-])"
+                lpat = label_pattern(left)
+                rpat = label_pattern(right)
                 patterns = (
                     (rf"{lpat}\s+(?:{dependency_verbs})\s+{rpat}", ("depends", left, right)),
                     (rf"{lpat}\s+(?:{before_verbs})\s+{rpat}", ("depends", right, left)),
                     (rf"{lpat}\s+(?:{conflict_verbs})\s+{rpat}", ("conflicts", left, right)),
+                    (rf"{lpat}\s+(?:may|can|should)?\s*(?:only\s+)?(?:start|begin|proceed|run)\s+only\s+once\s+(?:the\s+)?{rpat}\s+(?:has\s+)?(?:finished|completed|passed|is\s+green)", ("depends", left, right)),
+                    (rf"{rpat}\s+is\s+(?:a\s+)?prerequisite\s+for\s+{lpat}", ("depends", left, right)),
+                    (rf"{lpat}\s+is\s+blocked\s+pending\s+{rpat}", ("depends", left, right)),
+                    (rf"(?:do\s+not|don't|jangan)\s+(?:begin|start|mulai)\s+{lpat}\s+until\s+{rpat}\b", ("depends", left, right)),
+                    (rf"{lpat}\s+is\s+conditional\s+on\s+{rpat}", ("depends", left, right)),
+                    (rf"{rpat}\s+comes\s+first[;,]\s*{lpat}\s+follows\s+(?:it|that)", ("depends", left, right)),
+                    (rf"{lpat}\s+(?:excludes|tidak\s+termasuk)\s+{rpat}", ("conflicts", left, right)),
                 )
                 for pattern, relation in patterns:
                     if re.search(pattern, statement, re.IGNORECASE):
