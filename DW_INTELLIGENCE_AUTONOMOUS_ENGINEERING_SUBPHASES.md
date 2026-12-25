@@ -1,6 +1,6 @@
 # DW Intelligence & Autonomous Engineering Core
 
-Status: proposed roadmap; not yet implemented or benchmarked.
+Status: partially implemented and measured on a seven-task public deterministic development probe; full autonomous engineering and Qwen parity remain unproven.
 Decision: build a native DW engineering path that does not require Qwen to author code.
 Compatibility: Qwen remains an optional external model, not a mandatory dependency.
 
@@ -10,7 +10,7 @@ DW must be able to interpret a request, retrieve verified knowledge, reason abou
 
 The competitive objective is measurable engineering-task performance, not a claim that a deterministic system is a general-purpose language model. DW should first become highly reliable on repository-grounded tasks, algorithms, bug repair, and multi-language implementation, then expand its supported task surface using evidence.
 
-## Current capability map (audited against main)
+## Current capability map (audited against PR #118 integration branch)
 
 These are existing building blocks, not proof that the complete DW-native path is already integrated or competitive.
 
@@ -241,3 +241,10 @@ Remaining IEC-6 work: connect this review contract to a trusted repository snaps
 - The pipeline uses caller-supplied source content. It does not fetch repository files, apply or commit patches, execute generated code or tests, call a model, or access the network.
 - Added focused acceptance tests for complete composition, unverified pass claims, failed evidence, blocked requests, stale snapshots, and report serialization; included the module and tests in the model-free CI workflow.
 - This is a deterministic proposal pipeline, not autonomous repository engineering. Trusted repository snapshot resolution, secure test execution, authenticated evidence, broader natural-language/algorithm coverage, and permission-gated patch application remain unfinished.
+
+
+## Current integration measurement (PR #118)
+
+The current integration branch runs a deterministic DW-native probe against the seven public development tasks in `benchmarks/dw_native_v1/suite.json`. The latest successful probe reports 7/7 passed (100%) across instruction understanding, constraint preservation, planning, typed-IR synthesis, evidence classification, and benchmark-contract verification. The probe explicitly disables model calls and network access.
+
+This is a narrow fixture score, not a hidden holdout, not arbitrary natural-language code-generation accuracy, and not a Qwen comparison. The repository's latest CI regression run also passed 575 tests (2 skipped). Cross-component acceptance separately builds Android and validates the hosted memory Worker/service; physical-device acceptance and live Terminal mailbox processing remain outside this CI campaign.
