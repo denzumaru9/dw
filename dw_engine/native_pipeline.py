@@ -80,7 +80,7 @@ def prepare_native_engineering_pipeline(
         existing = draft.knowledge_context
         base_text = existing.text if existing is not None else ""
         learning = verified_learning_context.strip()
-        separator = "\\n[VERIFIED ENGINEERING LEARNING — hash-chain checked successful outcomes]\\n"
+        separator = "\n[VERIFIED ENGINEERING LEARNING — hash-chain checked successful outcomes]\n"
         merged = (learning + separator + base_text)[:max_knowledge_chars]
         draft = replace(draft, knowledge_context=KnowledgeContext(
             query=request,
