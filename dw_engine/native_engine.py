@@ -318,7 +318,7 @@ def infer_python_ir(request: str) -> dict[str, Any] | None:
 def prepare_native_engineering_draft(
     request: str,
     *,
-    plan: EngineeringPlan,
+    plan: EngineeringPlan | None = None,
     ir: dict[str, Any] | None = None,
     db_path=None,
     max_knowledge_chars: int = 5000,
@@ -346,10 +346,34 @@ def prepare_native_engineering_draft(
             "blocked", spec.to_dict(), (), None, None, None,
             "Exactly one repository-relative Python target path is required.",
         )
+    requested_path = spec.target_paths[0]
+    typed_ir = ir if ir is not None else infer_python_ir(request)
+    if typed_ir is None:
+        return NativeEngineeringDraft(
+            "unsupported", spec.to_dict(), (), None, requested_path, None,
+            "No deterministic natural-language-to-IR rule matched this request.",
+        )
+    if plan is None:
+        plan = EngineeringPlan(
+            request,
+            (
+                PlanStep("knowledge", "Retrieve bounded relevant knowledge",
+                         expected_result="Relevant knowledge context is available."),
+                PlanStep("synthesis", "Synthesize Python source",
+                         depends_on=("knowledge",), target_paths=(requested_path,),
+                         expected_result="Typed IR is compiled into Python source."),
+                PlanStep("review", "Return source for human review",
+                         depends_on=("synthesis",), target_paths=(requested_path,),
+                         expected_result="A review-only source draft is returned."),
+            ),
+            acceptance_criteria=(
+                "Generated Python source compiles.",
+                "No repository file is modified by draft preparation.",
+            ),
+        )
     if not isinstance(plan, EngineeringPlan):
         raise TypeError("plan must be an EngineeringPlan")
     order = tuple(plan.validate())
-    requested_path = spec.target_paths[0]
     for step in plan.steps:
         if any(path != requested_path for path in step.target_paths):
             return NativeEngineeringDraft(
@@ -359,12 +383,6 @@ def prepare_native_engineering_draft(
     context = retrieve_knowledge_context(
         request, db_path=db_path, max_chars=max_knowledge_chars,
     )
-    typed_ir = ir if ir is not None else infer_python_ir(request)
-    if typed_ir is None:
-        return NativeEngineeringDraft(
-            "unsupported", spec.to_dict(), order, context, requested_path, None,
-            "No deterministic natural-language-to-IR rule matched this request.",
-        )
     try:
         source = synthesize_python_function(typed_ir)
     except SynthesisError as exc:
