@@ -33,6 +33,8 @@ on:
       - "tests/test_brain_conversation_acceptance.py"
       - "tests/test_cross_language_runtime_callers.py"
       - "tests/test_dw_capability_acceptance.py"
+      - "tests/test_dw_native_intake_acceptance.py"
+      - "tests/test_dw_paired_benchmark_acceptance.py"
       - "DW_CAPABILITY_ACCEPTANCE.md"
       - ".github/workflows/dw-terminal-safe-acceptance.yml"
 
