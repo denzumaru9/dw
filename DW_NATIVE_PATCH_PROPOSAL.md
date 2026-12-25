@@ -39,3 +39,6 @@ This is not yet a repository-aware patcher. The caller must obtain the base cont
 - Missing evidence remains `pending_validation`; any failed or skipped test produces `validation_blocked`.
 - Even when all supplied outcomes are `passed`, the report is only `provided_unverified`. A GitHub Actions URL is syntax-checked, not fetched or authenticated.
 - This contract cannot prove that a command ran, that a run URL is genuine, or that the supplied result is truthful. It cannot approve or apply a patch. A future trusted CI adapter must retrieve and authenticate actual workflow artifacts before any result can be called verified.
+
+
+`validate_patch_review_regression_evidence` takes a `NativePatchReview` and derives the base/proposed hashes directly from its proposal, reducing caller mismatch risk. The report still remains unverified until a future trusted CI adapter authenticates the run and its artifacts.
