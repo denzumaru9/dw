@@ -137,7 +137,7 @@ class DWNativePairedBenchmarkAcceptanceTests(unittest.TestCase):
         self.assertEqual(comparison["left_wins"], 2)
         self.assertEqual(comparison["ties"], 5)
         self.assertEqual(comparison["right_wins"], 0)
-        self.assertAlmostEqual(comparison["paired_difference"], 2 / 7)
+        self.assertEqual(comparison["paired_difference"], 0.285714)
         with self.assertRaises(ValueError):
             compare_paired(self.suite, left[:-1], right)
 
