@@ -1,6 +1,6 @@
 # DW Intelligence & Autonomous Engineering Core
 
-Status: partially implemented and measured on a seven-task public deterministic development probe; full autonomous engineering and Qwen parity remain unproven.
+Status: production Brain routing, versioned knowledge provenance, sandboxed debugging experiments, and a paired 12-task coding benchmark harness are implemented on the PR branch. DW-only CI execution is being validated; Qwen paired results and broad general-purpose parity remain unproven.
 Decision: build a native DW engineering path that does not require Qwen to author code.
 Compatibility: Qwen remains an optional external model, not a mandatory dependency.
 
@@ -16,13 +16,13 @@ These are existing building blocks, not proof that the complete DW-native path i
 
 | Capability | Existing implementation | Current limitation / proof still needed |
 |---|---|---|
-| Instruction routing | `dw_engine/intent.py`, `dw_context_engine.py` | Deterministic patterns and metadata extraction; measure paraphrases, mixed requests, Indonesian/English ambiguity and false routing. |
-| Knowledge retrieval | `dw_engine/knowledge_retrieval.py`, `dw_engine/domain_knowledge.py`, `dw_engine/knowledge.py` | Curated + owner-local SQLite lexical retrieval exists; measure relevance/recall, stale-source handling, ranking, provenance and context allocation. |
+| Instruction routing | `dw_engine/intent.py`, `dw_engine/native_engine.py`, `dw_engine/brain/controller.py`, `dw_engine/runtime.py` | A bounded bilingual grammar now maps supported coding requests into typed Python IR through the production Brain→Runtime pipeline; unsupported language/tasks are rejected. It is not a general-purpose NL compiler. |
+| Knowledge retrieval | `dw_engine/knowledge_retrieval.py`, `dw_engine/domain_knowledge.py`, `dw_engine/knowledge.py` | SQLite items now carry source ID, source version, content digest and bounded confidence metadata; legacy DBs migrate in place. Confidence is supplied metadata, not an automatically calibrated truth score. Ranking/recall and stale-source policies still need broader measurement. |
 | Planning | `dw_engine/planning.py`, `dw_engine/brain/*`, `dw_engine/workflow.py` | Dependency planning/orchestration exists; verify task decomposition, algorithm choice, invariants and recovery on unseen engineering tasks. |
-| Reasoning/debugging | `dw_engine/reasoning.py`, debugging knowledge in `domain_knowledge.py` | Evidence-led failure classification and repair protocol exist; classification is not itself a proven root-cause solver. |
+| Reasoning/debugging | `dw_engine/reasoning.py`, `dw_engine/native_experiments.py`, `dw_engine/native_sandbox.py`, `dw_engine/brain/controller.py` | Brain can dispatch bounded Python test experiments through an isolated runner; logs, exit state, source SHA and output hashes are persisted. Experiments do not auto-apply patches; root-cause reasoning still needs wider task evidence. |
 | Code production | `dw_engine/worker.py`, registered task manifests, algorithm-level task fixtures; `local_coding_engine.py` | Deterministic registered-task execution can apply known task content; local coding engine is primarily repository analysis/validation. Neither proves broad free-form native code synthesis. |
 | Patch application | `dw_engine/patches.py`, `dw_engine/execution.py` | Hash-preconditioned bounded writes and rollback exist; test context selection, AST-aware edits, multi-file consistency and race/error handling. |
-| Verification | `dw_engine/algorithm_verification.py`, `dw_engine/language_validation.py`, `dw_engine/quality.py` | Differential/property and language checks exist; algorithm helper explicitly does not sandbox arbitrary callables. Use isolated execution for untrusted generated code. |
+| Verification | `dw_engine/algorithm_verification.py`, `dw_engine/language_validation.py`, `dw_engine/quality.py`, `dw_engine/native_sandbox.py` | Generated Python/test code can run only through bubblewrap user/PID/mount/network namespaces, read-only system mounts, private workspace, dropped capabilities and resource limits. Missing isolation fails closed. Linux kernel/bubblewrap hardening and cross-platform backend coverage remain external requirements. |
 | Model-backed generation | `gemini_runner.py`, provider adapters | This is a separate external/model-backed path and must never be counted as DW-native. |
 | Verified learning | `dw_engine/evolution.py`, verified-learning modules/tests | Persist only independently validated lessons with provenance and expiry; verify that failed/untrusted outputs cannot enter trusted knowledge. |
 
@@ -38,8 +38,8 @@ The repository already contains substantial deterministic foundations, but the a
 - Optional third track (C) hybrid DW+Qwen may be reported separately and must never be counted as native DW.
 - Use identical task statements, repository snapshots, allowed tools, test suites, time limits, and resource ceilings where technically possible.
 - Record model/runtime versions, prompt/context, tool calls, latency, retries, output artifacts, and test evidence.
-- Do not run model inference until the user explicitly authorizes that new bounded benchmark.
-- Freeze task IDs, oracle tests, scoring rules and holdout hashes before either competitor is measured; do not tune against hidden tasks.
+- The owner has explicitly authorized a bounded Qwen comparison; the runner restricts Qwen inference to a localhost/loopback OpenAI-compatible endpoint and does not use paid or remote providers.
+- The committed `dw_native_coding_v1` suite contains 12 public tasks with executable oracle cases. It is a development benchmark, not a hidden holdout; independent holdout design remains necessary for stronger claims.
 
 ### IEC-1 — Instruction understanding
 - Parse Indonesian and English requests into a typed task specification: goal, inputs, constraints, target language/files, acceptance criteria, and permissions.
