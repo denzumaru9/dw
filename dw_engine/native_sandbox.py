@@ -110,8 +110,20 @@ def run_isolated_python(
     if not executable:
         raise SandboxUnavailable("Python interpreter is not installed.")
     resolved_executable = Path(executable).resolve()
-    if not any(resolved_executable.is_relative_to(root) for root in (Path("/usr"), Path("/bin"))):
-        raise SandboxError("Python interpreter must reside under /usr or /bin.")
+    allowed_roots = (Path("/usr"), Path("/bin"))
+    if not any(resolved_executable.is_relative_to(root) for root in allowed_roots):
+        # CI setup-python and some virtual environments prepend /opt or project
+        # paths. Prefer a system interpreter rather than exposing that tree.
+        system_candidates = ("/usr/bin/python3", "/usr/bin/python")
+        fallback = next((
+            candidate for candidate in system_candidates
+            if Path(candidate).is_file() and os.access(candidate, os.X_OK)
+        ), None)
+        if fallback is None:
+            raise SandboxError("Python interpreter must reside under /usr or /bin.")
+        resolved_executable = Path(fallback).resolve()
+        if not any(resolved_executable.is_relative_to(root) for root in allowed_roots):
+            raise SandboxError("System Python interpreter is outside the sandbox runtime roots.")
     bwrap = shutil.which("bwrap")
     if not bwrap:
         raise SandboxUnavailable("bubblewrap is unavailable; plain execution fallback is prohibited.")
