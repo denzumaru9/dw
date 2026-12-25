@@ -79,7 +79,7 @@ def _owner(path: str) -> tuple[str, str, str]:
         return "repository_configuration", "configuration_or_contract", "consumer_specific"
     if p.suffix.lower() in IGNORED_SUFFIXES:
         return "repository_assets", "binary_asset", "consumer_specific"
-    return "repository_root", "root_support", "consumer_specific"
+    return "unclassified", "unclassified", "requires_explicit_owner"
 
 
 def _python_module(path: str) -> str:
@@ -173,7 +173,7 @@ def audit_complete_repository(root: Path) -> dict[str, Any]:
     role_counts = Counter(item["role"] for item in files)
     suffix_counts = Counter(item["suffix"] for item in files)
     missing = [item["path"] for item in files if not item["exists"]]
-    unowned = [item["path"] for item in files if not item["owner"]]
+    unowned = [item["path"] for item in files if item["owner"] == "unclassified"]
     edges = [{"from": a, "to": b} for a, b in sorted(python_import_edges)]
     status = "inventory_complete" if not missing and not unowned and not parse_failures else "inventory_gaps"
     return {
