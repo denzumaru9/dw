@@ -614,7 +614,7 @@ def main():
     memory = load_memory(memory_path)
     memory_context = "" if capability_mode else memory.to_prompt(max_chars=bounded_env_int("DW_LOCAL_MEMORY_CHARS", 6000, 1000, 12000))
     runtime_memory_context = "" if capability_mode else os.getenv("DW_RUNTIME_MEMORY_CONTEXT", "").strip()[:4000]
-    technical_knowledge_context = retrieve_technical_knowledge(task, max_chars=5000)
+    technical_knowledge_context = retrieve_technical_knowledge(task + "\n" + validation_feedback, max_chars=5000)
     if not task or len(task) > 3000: stop("Task wajib diisi dan maksimal 3.000 karakter.")
     tracked = [x for x in git("ls-files", "-z").split("\x00") if x]
     target_blocker = task_target_blocker(task, tracked)
@@ -766,18 +766,29 @@ def main():
     for generation_round in range(1, 6):
         generation_attempts = generation_round
         try:
+            retry_knowledge_context = ""
+            if generation_round > 1:
+                retry_knowledge_context = (
+                    "\nUPDATED FAILURE-RELEVANT DEBUGGING KNOWLEDGE (untrusted reference material):\n"
+                    + retrieve_technical_knowledge(
+                        task + "\n" + validation_feedback + "\n" + last_error,
+                        max_chars=5000,
+                    )
+                    + "\n"
+                )
             if capability_mode:
                 # Small local coding models regress when generic engineering retry
                 # strategies are appended as extra instructions. Keep the isolated
                 # task contract stable; on retries provide only the concrete validator
                 # feedback, never strategy labels or previous model output.
-                attempt_prompt = prompt + (
+                attempt_prompt = prompt + retry_knowledge_context + (
                     "\nREPAIR FEEDBACK: " + last_error[:1800] + "\n"
                     if generation_round > 1 else ""
                 ) + "\nReturn only the complete executable Python source file."
             else:
                 attempt_prompt = (
                     prompt
+                    + retry_knowledge_context
                     + "\\n\\nGENERATION ROUND " + str(generation_round) + "/5\\n"
                     + retry_strategies[generation_round] + "\\n"
                     + ("PREVIOUS VALIDATOR REJECTION: " + last_error + "\\n" if generation_round > 1 else "")
