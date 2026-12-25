@@ -7,7 +7,7 @@ Ref yang diperiksa: `feat/direct-runtime-messaging` (PR #121, head `b83ab2569373
 
 **Status: belum ada satu jalur produksi yang memenuhi batasan "hanya mesin AI DW".** Source saat ini memiliki beberapa jalur inferensi yang terpisah:
 
-1. Jalur DW Terminal yang dipakai oleh Android saat ini mengirim pesan ke Cloudflare Worker, lalu GitHub Actions Terminal Runner memanggil Cloudflare Workers AI. Ini adalah AI eksternal.
+1. Pada baseline `main` sebelum PR #121, jalur DW Terminal mengirim pesan ke Cloudflare Worker, lalu GitHub Actions Terminal Runner memanggil Cloudflare Workers AI. Itu adalah AI eksternal. Perubahan pada PR #121 kini menghapus rute inferensi Worker dan callback tersebut dari branch kandidat.
 2. Modul Python `llm_provider.py` pada HEAD audit awal menyediakan backend lokal loopback dan Inferway. Dalam pekerjaan lanjutan PR ini, dukungan Inferway sudah dihapus dari adapter Python dan tesnya; backend Python yang tersisa hanya loopback lokal.
 3. Pada awal audit PR #121, file Kotlin/JNI `LocalInferenceEngine` dan native build source belum ada pada branch aktif. Penelusuran riwayat menemukan scaffold native pada branch lama `feat/android-llama-cpp-runtime`; scaffold tersebut kini telah dipulihkan ke PR #121: `LocalInferenceEngine`, `LlamaCppLocalInferenceEngine`, JNI bridge, CMake, dan pinned llama.cpp source. Ini membuktikan source scaffold tersedia, tetapi belum membuktikan native build berhasil, model dapat dimuat di perangkat, atau Terminal memanggilnya.
 4. Tidak ditemukan bukti source bahwa DW memiliki bobot model generatif proprietary sendiri. DW saat ini adalah runtime/orchestrator, conversation, brain, memory, dan adapter inferensi yang mengandalkan model eksternal/lokal yang dipasang.
@@ -37,14 +37,14 @@ Konsekuensi: WebSocket hanya memberi notifikasi. WebSocket bukan koneksi inferen
 
 ## 2. Mesin inferensi yang benar-benar dipakai Terminal Runner
 
-Di `dw_engine/terminal_runner.py`, `ConversationEngine` dibuat dengan callback `infer=lambda ...: _cloudflare_inference(...)`. Callback tersebut mengirim prompt ke `POST /v1/terminal/inference`.
+Pada baseline `main`, `dw_engine/terminal_runner.py` menginjeksi callback `_cloudflare_inference(...)` ke `ConversationEngine`, yang memanggil `POST /v1/terminal/inference`. PR #121 menghapus callback tersebut; Runner sekarang membangun `ConversationEngine()` dengan adapter lokal default.
 
 Di `services/dw-memory-gateway/src/worker.ts`:
-- model dikunci sebagai `@cf/zai-org/glm-4.7-flash`;
-- Worker memanggil `env.AI.run(WORKERS_AI_MODEL, ...)`;
-- kegagalan atau respons kosong menghasilkan error 503.
+- Worker baseline mengunci model `@cf/zai-org/glm-4.7-flash` dan memanggil `env.AI.run(...)`;
+- PR #121 menghapus binding `AI`, fungsi inferensi, route `/v1/terminal/inference`, dan test yang mengharapkan Workers AI;
+- test baru memastikan route hosted AI tidak tersedia pada kandidat branch.
 
-Jadi jalur Terminal Runner yang aktif **tidak memakai Qwen lokal** dan tidak memakai backend lokal di `llm_provider.py`. Jalur tersebut memakai Cloudflare Workers AI.
+Jadi baseline produksi sebelum perubahan memakai Cloudflare Workers AI; kandidat PR tidak lagi memanggilnya. Runner kandidat memakai backend lokal loopback yang harus tersedia pada host Runner agar dapat menjawab.
 
 ## 3. Provider Python dan status Qwen
 
@@ -103,7 +103,7 @@ Tidak ada layanan hosting gratis yang telah dibuktikan cocok untuk menjalankan p
 
 ## 8. Inventaris perubahan yang diperlukan
 
-1. Rute Cloudflare Workers AI dan callback Runner masih merupakan jalur pesan produksi saat ini. Belum dihapus karena pengganti lokal belum tersedia; menghapusnya sekarang akan membuat pesan antrean tidak dapat dijawab. Ini adalah blocker cutover, bukan desain target.
+1. Baseline `main` masih memakai Workers AI. Pada branch PR #121, route dan callback Workers AI sudah dihapus; Runner tetap dipertahankan tetapi hanya memakai inferensi lokal. Karena runtime lokal belum dibuktikan tersedia pada host Runner dan Android, PR belum boleh di-merge/deploy atau dianggap siap cutover.
 2. Dukungan Inferway telah dihapus dari `llm_provider.py` dan tes terkait; konfigurasi/secret lama tidak dibaca atau diubah.
 3. Interface `DWInferenceEngine` dan adapter `LocalLoopbackInferenceEngine` telah ditambahkan pada PR ini; `ConversationEngine` sekarang menerima engine melalui dependency injection. Backend lokal tetap hanya adapter Python loopback, belum terhubung ke Android.
 4. Hubungkan Android `LocalInferenceEngine` (atau satu runtime lokal terverifikasi lain) ke `ConversationEngine`/Brain dan alur pesan Terminal.
@@ -118,7 +118,7 @@ Tidak ada layanan hosting gratis yang telah dibuktikan cocok untuk menjalankan p
 - kontrak `DWInferenceEngine` dan adapter `LocalLoopbackInferenceEngine` sudah ditambahkan;
 - `ConversationEngine` sudah menerima engine melalui dependency injection;
 - Inferway sudah dihapus dari adapter Python dan tesnya;
-- rute Cloudflare Workers AI masih tertanam pada jalur Runner produksi dan belum dapat diputus aman sebelum ada pengganti yang teruji.
+- branch kandidat PR #121 sudah menghapus rute Cloudflare Workers AI; baseline produksi belum berubah sampai PR di-merge/deploy. Jalur lokal kandidat masih membutuhkan runtime model pada host yang sama dan acceptance end-to-end.
 
 **Tahap B — bukti mesin lokal:**
 - implementasi Android llama.cpp yang disebut dokumen belum ditemukan pada source branch PR #121; pulihkan/implementasikan source native dan Kotlin yang nyata sebelum validasi;
