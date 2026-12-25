@@ -25,6 +25,7 @@ if str(ROOT) not in sys.path:
 
 from dw_engine.conversation import ConversationEngine
 from dw_engine.memory import EngineeringMemory
+from dw_engine.runtime import Runtime, RuntimeConfig
 from dw_engine.task_ledger import TaskLedger
 from dw_engine.terminal import TerminalMailbox, TerminalResponder
 from llm_provider import ProviderError, generate_text, local_runtime_status
@@ -155,13 +156,26 @@ def main() -> int:
             observed["model"] = model
             return answer, backend, model
 
-        responder.conversation = ConversationEngine(infer=real_local_inference)
+        # Exercise the real Runtime + Unified Brain path, not the minimal
+        # recovery-only stub used above. This verifies that the injected
+        # ConversationEngine reaches the local inference adapter through Brain.
+        runtime_root = state / "runtime-repository"
+        runtime_root.mkdir(mode=0o700)
+        runtime = Runtime(RuntimeConfig(
+            runtime_root,
+            state / "conversation-runtime.sqlite3",
+        ))
+        conversation_responder = TerminalResponder(
+            mailbox,
+            runtime,
+            conversation=ConversationEngine(infer=real_local_inference),
+        )
         request_id = "acceptance-" + uuid.uuid4().hex
         mailbox.send_from_owner(
             request_id,
             "Balas tepat dengan kata SIAP dan tanpa penjelasan tambahan.",
         )
-        processed = responder.process_pending()
+        processed = conversation_responder.process_pending()
         persisted_mailbox = TerminalMailbox(mailbox_path)
         history = persisted_mailbox.list_history(after=0, limit=10)
         owner_message = next(
