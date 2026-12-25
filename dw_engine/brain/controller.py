@@ -360,7 +360,7 @@ class UnifiedBrain:
             "capability": result.capability, "operation": result.operation,
             "success": result.success, "reason": result.reason,
         })
-        if not result.success:
+        if not result.success and capability != "conversation":
             self.status = BrainStatus.BLOCKED
         return result
 

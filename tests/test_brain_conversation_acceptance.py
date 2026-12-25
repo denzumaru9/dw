@@ -11,6 +11,35 @@ from dw_engine.terminal import TerminalMailbox, TerminalResponder
 
 
 class BrainConversationAcceptanceTests(unittest.TestCase):
+    def test_provider_unavailable_does_not_block_unrelated_brain_control(self):
+        from llm_provider import ProviderError
+        from dw_engine.brain.contracts import BrainStatus
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "repo"
+            root.mkdir()
+            state = Path(directory) / "state"
+            state.mkdir(mode=0o700)
+            runtime = Runtime(RuntimeConfig(root, state / "engineering-memory.sqlite3"))
+            mailbox = TerminalMailbox(state / "terminal.sqlite3")
+
+            def unavailable(_prompt, *, json_mode=False):
+                raise ProviderError("local inference is not configured")
+
+            responder = TerminalResponder(
+                mailbox, runtime, conversation=ConversationEngine(infer=unavailable)
+            )
+            mailbox.send_from_owner("provider-down", "Tolong jelaskan status aplikasi.")
+            answer = responder.handle("Tolong jelaskan status aplikasi.")
+            self.assertIn("Cloudflare Workers AI tidak tersedia", answer)
+            self.assertIn("Tidak ada fallback eksternal", answer)
+            self.assertNotEqual(runtime.brain.status, BrainStatus.BLOCKED)
+            failures = [
+                event for event in runtime.memory.events(limit=50)
+                if event.get("kind") == "conversation_turn_failed"
+            ]
+            self.assertEqual(len(failures), 1)
+            self.assertNotIn("message", failures[0].get("payload", {}))
+
     def test_multiturn_context_correction_and_restart_flow_through_brain(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "repo"
