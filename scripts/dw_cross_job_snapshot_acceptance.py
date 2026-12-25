@@ -14,6 +14,12 @@ import sys
 import tempfile
 from pathlib import Path
 
+# Executing a file under scripts/ puts that directory, not the repository
+# root, at sys.path[0]. Add the checkout root so dw_engine imports work in CI.
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
+
 from dw_engine.memory_sync_client import MemorySyncClient
 from dw_engine.task_ledger import TaskLedger
 
