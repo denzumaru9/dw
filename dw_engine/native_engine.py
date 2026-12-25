@@ -326,8 +326,8 @@ def prepare_native_engineering_draft(
     """Compose DW-native understanding → retrieval → planning → Python synthesis.
 
     This prepares a reviewable draft only. It never writes files, executes generated
-    code, calls a model, or accesses the network. The IR must be supplied by a
-    deterministic DW planner; natural-language-to-IR generation is not claimed.
+    code, calls a model, or accesses the network. A narrow bilingual grammar can
+    infer typed IR and a bounded default plan; unsupported wording is rejected.
     """
     enforce_native_mode()
     spec = parse_task_spec(request)
