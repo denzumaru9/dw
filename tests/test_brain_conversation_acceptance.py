@@ -64,7 +64,7 @@ class BrainConversationAcceptanceTests(unittest.TestCase):
             final_reply = restarted_responder.handle("Apa batasan utama yang tadi saya tekankan?")
             self.assertIn("offline", final_reply.lower())
             self.assertIn("restart", final_reply.lower())
-            self.assertIn("Batasan utama", prompts[-1])
+            self.assertIn("Apa batasan utama", prompts[-1])
             self.assertIn(replies[2], prompts[-1])
 
             events = restarted.memory.events(limit=100)
