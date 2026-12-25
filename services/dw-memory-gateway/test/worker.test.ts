@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { env as workerEnv } from "cloudflare:test";
+import { describe, expect, it, vi } from "vitest";
+import { sha256Hex } from "../src/auth";
+import { signGatewayRequest } from "../src/signing";
 import { handleMemoryRequest, type Env } from "../src/worker";
 
 const env = {} as Env;
@@ -85,6 +88,70 @@ describe("D1 memory Worker route boundary", () => {
     );
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ error: "gateway_auth_invalid" });
+  });
+
+  it("stores an authenticated owner message and dispatches the DW runner event", async () => {
+    const db = workerEnv.DB;
+    const id = crypto.randomUUID().replace(/-/g, "");
+    const installationId = `test-${id}`;
+    const ownerId = `owner-${id}`;
+    const token = `terminal-integration-${id}-credential`;
+    const messageId = `integration:${id}`;
+    await db.prepare(
+      "INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status) VALUES (?, ?, ?, 'active')",
+    ).bind(installationId, ownerId, await sha256Hex(token)).run();
+
+    const payload = JSON.stringify({
+      message_id: messageId,
+      text: "synthetic dispatch integration test",
+    });
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const nonce = crypto.randomUUID();
+    const bodyDigest = await sha256Hex(new TextEncoder().encode(payload));
+    const signature = await signGatewayRequest({
+      method: "POST",
+      pathAndQuery: "/v1/terminal/messages",
+      timestamp,
+      nonce,
+      bodyDigest,
+      installationId,
+      keyId: "installation-v1",
+      secret: token,
+    });
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const pending: Promise<unknown>[] = [];
+    const executionCtx = { waitUntil: (promise: Promise<unknown>) => pending.push(promise) };
+
+    const response = await handleMemoryRequest(
+      new Request("https://dw.example/v1/terminal/messages", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+          "x-dw-installation-id": installationId,
+          "x-dw-gateway-key-id": "installation-v1",
+          "x-dw-gateway-timestamp": timestamp,
+          "x-dw-gateway-nonce": nonce,
+          "x-dw-body-sha256": bodyDigest,
+          "x-dw-gateway-signature": signature,
+        },
+        body: payload,
+      }),
+      workerEnv as unknown as Env,
+      executionCtx,
+    );
+    await Promise.all(pending);
+
+    expect(response.status).toBe(202);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [dispatchUrl, dispatchInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(dispatchUrl).toContain("/actions/workflows/dw-terminal-runner.yml/dispatches");
+    expect(JSON.parse(String(dispatchInit.body))).toEqual({ ref: "main" });
+    const stored = await db.prepare(
+      "SELECT status, direction FROM dw_terminal_messages WHERE owner_id = ? AND client_message_id = ?",
+    ).bind(ownerId, messageId).first<{ status: string; direction: string }>();
+    expect(stored).toEqual({ status: "pending", direction: "owner_to_dw" });
   });
 
   it("requires HMAC authentication for the real-time terminal stream", async () => {
