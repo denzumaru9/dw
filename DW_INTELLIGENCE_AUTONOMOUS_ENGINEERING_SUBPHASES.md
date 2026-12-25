@@ -222,3 +222,12 @@ This is an initial grammar-backed capability only. It does not yet perform broad
 - Focused tests cover stale hashes, target path rejection, symbol/import changes, module-level execution additions, no-op behavior, and no mutation.
 
 Remaining IEC-6 work: connect this review contract to a trusted repository snapshot provider, add multi-file dependency analysis, and feed exact regression evidence into the report. Applying a proposal remains a separate permission-gated operation.
+
+
+
+### IEC-8 paired comparison increment
+
+- `compare_capability_bundles` compares two already-produced, completed bundles task-by-task on the exact frozen suite. It accepts only the DW-native and Qwen-only tracks, validates each run through the common bundle scorer, requires distinct run IDs, and reports paired wins/ties/losses plus per-category differences.
+- This is an evaluator only: it does not download a model, invoke inference, contact Hugging Face, or modify artifacts/knowledge stores. A new Qwen run still requires fresh explicit authorization.
+- The report records both commits, run IDs, model ID metadata, suite hash, and the explicit `generalization_claim=not_established`. The function does not authenticate artifact references or prove the declared model identity; those remain evidence-provenance gaps.
+- Tests cover a paired comparison and reject same-track or duplicate-run comparisons. The PR CI run is the required validation gate before treating this increment as verified.
