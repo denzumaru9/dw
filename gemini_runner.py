@@ -795,8 +795,27 @@ def main():
             print(f"Generated with provider={provider} model={used_model}")
             if capability_mode:
                 source = raw.strip()
-                if source.startswith(chr(96) * 3):
-                    source = re.sub(r"^\x60{3}(?:python)?\s*|\s*\x60{3}$", "", source, flags=re.IGNORECASE).strip()
+                # Tiny models sometimes wrap source in a fence and add prose around it.
+                # Extract only one unambiguous Python fence; reject mixed/multiple blocks.
+                fences = list(re.finditer(r"(?m)^\s*```([A-Za-z0-9_+.-]*)\s*\n(.*?)^\s*```\s*$", source, re.DOTALL))
+                if fences:
+                    if len(fences) != 1 or fences[0].group(1).lower() not in {"", "python", "py"}:
+                        last_error = "ambiguous or non-Python fenced output; return one complete Python source file"
+                        data = None
+                        print("PATCH_VALIDATOR_REJECTION:", last_error)
+                        continue
+                    source = fences[0].group(2).strip()
+                if not source:
+                    last_error = "model returned empty Python source; regenerate the complete implementation"
+                    data = None
+                    print("PATCH_VALIDATOR_REJECTION:", last_error)
+                    continue
+                current_source = (ROOT / capability_target).read_text(encoding="utf-8")
+                if source == current_source.strip():
+                    last_error = "repair returned the unchanged broken source; make a concrete fix for the failing tests and return the full corrected file"
+                    data = None
+                    print("PATCH_VALIDATOR_REJECTION:", last_error)
+                    continue
                 data = {
                     "summary": "Implements the requested Python behavior as a complete executable source module.",
                     "changes": [{"path": capability_target, "content": source}],
