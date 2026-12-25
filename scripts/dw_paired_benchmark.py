@@ -22,7 +22,7 @@ from dw_engine.native_engine import (  # noqa: E402
     score_run_bundle,
 )
 from dw_engine.planning import PlanningError  # noqa: E402
-from dw_engine.problem_analysis import ProblemRequirement, analyze_problem  # noqa: E402
+from dw_engine.problem_analysis import ProblemRequirement, analyze_problem, analyze_problem_text  # noqa: E402
 from llm_provider import generate_json, local_runtime_status  # noqa: E402
 
 SUITE_PATH = ROOT / "benchmarks" / "dw_native_qwen_v2.json"
