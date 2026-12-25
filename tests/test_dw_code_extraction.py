@@ -17,7 +17,7 @@ class CodeExtractionTests(unittest.TestCase):
 
     def test_rejects_unmatched_fence_marker(self):
         with self.assertRaisesRegex(ValueError, "malformed fences"):
-            extract_code("```python\\nprint(1)\\n```\\n```", "python")
+            extract_code("```python\nprint(1)\n```\n```", "python")
 
     def test_rejects_mismatched_language(self):
         with self.assertRaisesRegex(ValueError, "does not match"):
