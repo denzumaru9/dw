@@ -1,96 +1,24 @@
-import { describe, expect, it } from "vitest";
-import { handleMemoryRequest, runTerminalInference, type Env } from "../src/worker";
+import { env as workerEnv } from "cloudflare:test";
+import { describe, expect, it, vi } from "vitest";
+import { sha256Hex } from "../src/auth";
+import { signGatewayRequest } from "../src/signing";
+import { handleMemoryRequest, type Env } from "../src/worker";
 
 const env = {} as Env;
 
 describe("D1 memory Worker route boundary", () => {
-  it("requires installation HMAC authentication before invoking Workers AI", async () => {
-    let invoked = false;
-    const securedEnv = {
-      RATE_LIMITER: { limit: async () => ({ success: true }) },
-      AI: { run: async () => { invoked = true; return { response: "must not run" }; } },
-    } as unknown as Env;
+  it("does not expose a hosted AI inference route", async () => {
     const response = await handleMemoryRequest(
       new Request("https://dw.example/v1/terminal/inference", {
         method: "POST",
-        headers: { "content-type": "application/json", "x-dw-installation-id": "dw-owner" },
-        body: JSON.stringify({ prompt: "hello", max_tokens: 64, temperature: 0.1 }),
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ prompt: "hello" }),
       }),
-      securedEnv,
+      env,
     );
-    expect(response.status).toBe(401);
-    expect(await response.json()).toMatchObject({ error: "gateway_auth_invalid" });
-    expect(invoked).toBe(false);
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "not_found" });
   });
-
-  it("pins terminal inference to the single Cloudflare Workers AI model", async () => {
-    const calls: Array<{ model: string; input: Record<string, unknown> }> = [];
-    const fakeEnv = {
-      AI: {
-        run: async (model: string, input: Record<string, unknown>) => {
-          calls.push({ model, input });
-          return { response: "  jawaban DW  " };
-        },
-      },
-    } as unknown as Env;
-    const answer = await runTerminalInference("prompt uji", fakeEnv, 512, 0.2);
-    expect(answer).toBe("jawaban DW");
-    expect(calls).toHaveLength(1);
-    expect(calls[0].model).toBe("@cf/zai-org/glm-4.7-flash");
-    expect(calls[0].input).toEqual({
-      messages: [{ role: "user", content: "prompt uji" }],
-      max_tokens: 512,
-      temperature: 0.2,
-    });
-  });
-
-  it("extracts text from object-shaped message.content", async () => {
-    const fakeEnv = {
-      AI: {
-        run: async () => ({
-          choices: [{ message: { content: { type: "text", text: "  jawaban dari content object  " } } }],
-        }),
-      },
-    } as unknown as Env;
-    await expect(runTerminalInference("prompt", fakeEnv)).resolves.toBe("jawaban dari content object");
-  });
-
-  it("joins text blocks from array-shaped message.content and ignores non-text metadata", async () => {
-    const fakeEnv = {
-      AI: {
-        run: async () => ({
-          choices: [{
-            message: {
-              content: [
-                { type: "text", text: "bagian pertama" },
-                { type: "image", url: "https://example.invalid/image" },
-                { type: "text", text: "bagian kedua" },
-              ],
-            },
-          }],
-        }),
-      },
-    } as unknown as Env;
-    await expect(runTerminalInference("prompt", fakeEnv)).resolves.toBe("bagian pertama\nbagian kedua");
-  });
-
-  it("fails closed without a Workers AI binding and rejects oversized prompts before inference", async () => {
-    await expect(runTerminalInference("prompt", {} as Env)).rejects.toThrow("workers_ai_unavailable");
-    let invoked = false;
-    const fakeEnv = {
-      AI: { run: async () => { invoked = true; return { response: "unexpected" }; } },
-    } as unknown as Env;
-    await expect(runTerminalInference("x".repeat(20_001), fakeEnv)).rejects.toThrow("invalid_inference_prompt");
-    expect(invoked).toBe(false);
-  });
-
-  it("does not leak Workers AI provider errors or prompt contents", async () => {
-    const fakeEnv = {
-      AI: { run: async () => { throw new Error("private prompt and provider detail"); } },
-    } as unknown as Env;
-    await expect(runTerminalInference("private prompt", fakeEnv)).rejects.toThrow("workers_ai_inference_failed");
-  });
-
 
   it("serves minimal unauthenticated liveness without disclosing configuration", async () => {
     const response = await handleMemoryRequest(new Request("https://dw.example/v1/health"), env);
@@ -160,6 +88,119 @@ describe("D1 memory Worker route boundary", () => {
     );
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ error: "gateway_auth_invalid" });
+  });
+
+  it("stores an authenticated owner message and dispatches the DW runner event", async () => {
+    const db = workerEnv.DB;
+    const id = crypto.randomUUID().replace(/-/g, "");
+    const installationId = `test-${id}`;
+    const ownerId = `owner-${id}`;
+    const token = `terminal-integration-${id}-credential`;
+    const messageId = `integration:${id}`;
+    await db.prepare(
+      "INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status) VALUES (?, ?, ?, 'active')",
+    ).bind(installationId, ownerId, await sha256Hex(token)).run();
+
+    const payload = JSON.stringify({
+      message_id: messageId,
+      text: "synthetic dispatch integration test",
+    });
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const nonce = crypto.randomUUID();
+    const bodyDigest = await sha256Hex(new TextEncoder().encode(payload));
+    const signature = await signGatewayRequest({
+      method: "POST",
+      pathAndQuery: "/v1/terminal/messages",
+      timestamp,
+      nonce,
+      bodyDigest,
+      installationId,
+      keyId: "installation-v1",
+      secret: token,
+    });
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const pending: Promise<unknown>[] = [];
+    const executionCtx = { waitUntil: (promise: Promise<unknown>) => pending.push(promise) };
+
+    const response = await handleMemoryRequest(
+      new Request("https://dw.example/v1/terminal/messages", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+          "x-dw-installation-id": installationId,
+          "x-dw-gateway-key-id": "installation-v1",
+          "x-dw-gateway-timestamp": timestamp,
+          "x-dw-gateway-nonce": nonce,
+          "x-dw-body-sha256": bodyDigest,
+          "x-dw-gateway-signature": signature,
+        },
+        body: payload,
+      }),
+      workerEnv as unknown as Env,
+      executionCtx,
+    );
+    await Promise.all(pending);
+
+    expect(response.status).toBe(202);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [dispatchUrl, dispatchInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(dispatchUrl).toContain("/actions/workflows/dw-terminal-runner.yml/dispatches");
+    expect(JSON.parse(String(dispatchInit.body))).toEqual({ ref: "main" });
+    const stored = await db.prepare(
+      "SELECT status, direction FROM dw_terminal_messages WHERE owner_id = ? AND client_message_id = ?",
+    ).bind(ownerId, messageId).first<{ status: string; direction: string }>();
+    expect(stored).toEqual({ status: "pending", direction: "owner_to_dw" });
+  });
+
+  it("persists an encrypted task-ledger snapshot across independent runner requests", async () => {
+    const db = workerEnv.DB;
+    const id = crypto.randomUUID().replace(/-/g, "");
+    const installationId = `snapshot-${id}`;
+    const ownerId = `owner-${id}`;
+    const token = `snapshot-integration-${id}-credential`;
+    await db.prepare(
+      "INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status) VALUES (?, ?, ?, 'active')",
+    ).bind(installationId, ownerId, await sha256Hex(token)).run();
+    const signed = async (method: "GET" | "POST", path: string, body?: string) => {
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      const nonce = crypto.randomUUID();
+      const bodyDigest = await sha256Hex(new TextEncoder().encode(body || ""));
+      const signature = await signGatewayRequest({
+        method, pathAndQuery: path, timestamp, nonce, bodyDigest,
+        installationId, keyId: "installation-v1", secret: token,
+      });
+      return handleMemoryRequest(new Request("https://dw.example" + path, {
+        method,
+        headers: {
+          authorization: `Bearer ${token}`,
+          ...(body ? { "content-type": "application/json" } : {}),
+          "x-dw-installation-id": installationId,
+          "x-dw-gateway-key-id": "installation-v1",
+          "x-dw-gateway-timestamp": timestamp,
+          "x-dw-gateway-nonce": nonce,
+          "x-dw-body-sha256": bodyDigest,
+          "x-dw-gateway-signature": signature,
+        },
+        body: body || undefined,
+      }), workerEnv as unknown as Env);
+    };
+    const snapshot = { schema_version: 1, tasks: [
+      { task_id: "task-ci", idempotency_key: "idem-ci", risk: "normal", approval_required: false,
+        approval_ref_hash: null, status: "running", attempts: 1, max_attempts: 2,
+        last_error_kind: null, evidence_ref: null, created_at: "2026-12-25T00:00:00+00:00",
+        updated_at: "2026-12-25T00:00:00+00:00" },
+    ] };
+    const saved = await signed("POST", "/v1/memory/snapshots", JSON.stringify({ expected_version: 0, payload: snapshot }));
+    expect(saved.status).toBe(201);
+    const restoredByFreshRuntime = await signed("GET", "/v1/memory/snapshots/latest");
+    expect(restoredByFreshRuntime.status).toBe(200);
+    const payload = await restoredByFreshRuntime.json() as { snapshot_version: number; payload: unknown };
+    expect(payload.snapshot_version).toBe(1);
+    expect(payload.payload).toEqual(snapshot);
+    const staleWrite = await signed("POST", "/v1/memory/snapshots", JSON.stringify({ expected_version: 0, payload: snapshot }));
+    expect(staleWrite.status).toBe(409);
   });
 
   it("requires HMAC authentication for the real-time terminal stream", async () => {

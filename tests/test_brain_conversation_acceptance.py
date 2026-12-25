@@ -11,6 +11,22 @@ from dw_engine.terminal import TerminalMailbox, TerminalResponder
 
 
 class BrainConversationAcceptanceTests(unittest.TestCase):
+    def test_self_modification_inspection_fails_closed_outside_dw_checkout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "isolated-runtime"
+            root.mkdir()
+            state = Path(directory) / "state"
+            state.mkdir(mode=0o700)
+            runtime = Runtime(RuntimeConfig(root, state / "engineering-memory.sqlite3"))
+            result = runtime.brain.invoke("native_engineering", "inspect")
+            self.assertTrue(result.success, result.reason)
+            self.assertEqual(result.output["status"], "blocked")
+            self.assertFalse(result.output["repository_detected"])
+            self.assertFalse(result.output["owner_roadmap_grant"])
+            self.assertFalse(result.output["path_allowlist_available"])
+            self.assertFalse(result.output["brain_policy_enabled"])
+            self.assertFalse(result.output["execution_connected"])
+
     def test_provider_unavailable_does_not_block_unrelated_brain_control(self):
         from llm_provider import ProviderError
         from dw_engine.brain.contracts import BrainStatus
@@ -30,8 +46,8 @@ class BrainConversationAcceptanceTests(unittest.TestCase):
             )
             mailbox.send_from_owner("provider-down", "Tolong jelaskan status aplikasi.")
             answer = responder.handle("Tolong jelaskan status aplikasi.")
-            self.assertIn("Cloudflare Workers AI tidak tersedia", answer)
-            self.assertIn("Tidak ada fallback eksternal", answer)
+            self.assertIn("Runtime inferensi lokal DW tidak tersedia", answer)
+            self.assertIn("Tidak ada layanan AI eksternal atau fallback provider", answer)
             self.assertNotEqual(runtime.brain.status, BrainStatus.BLOCKED)
             failures = [
                 event for event in runtime.memory.events(limit=50)

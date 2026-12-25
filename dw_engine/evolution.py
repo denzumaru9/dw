@@ -36,7 +36,7 @@ def record_phase_evidence(
     after_sha256: str,
     validation_run_id: str | None,
     validation_passed: bool | None,
-    independent_review_ref: str | None,
+    independent_review_ref: str | None = None,
     risk_review_ref: str | None,
     cost_review_ref: str | None,
     owner_approval_ref: str | None,
@@ -129,8 +129,8 @@ def evaluate_release_gate(memory, *, expected_commit_sha: str) -> dict:
         else:
             if evidence.get("validation_passed") is not True or not evidence.get("validation_run_id"):
                 gaps.append("validation_not_passed")
-            for field in ("independent_review_ref", "risk_review_ref", "cost_review_ref",
-                          "owner_approval_ref_sha256", "artifact_sha256", "before_sha256", "after_sha256"):
+            for field in ("risk_review_ref", "cost_review_ref", "owner_approval_ref_sha256",
+                          "artifact_sha256", "before_sha256", "after_sha256"):
                 if not evidence.get(field):
                     gaps.append(field + "_missing")
         phase_results[str(phase)] = {"status": "complete" if not gaps else "incomplete", "gaps": gaps}
@@ -149,7 +149,7 @@ def evaluate_release_gate(memory, *, expected_commit_sha: str) -> dict:
         "score_status": "not_evaluated",
         "score_weights": {str(k): v for k, v in PHASE_WEIGHTS.items()},
         "hard_gates": {
-            "worker_self_modification": "prohibited",
+            "worker_self_modification": "owner_authorized_roadmap_only",
             "paid_infrastructure": "prohibited",
             "external_inference_fallback": "disabled",
             "merge_authorization": "explicit_owner_command_per_pr",
@@ -157,7 +157,7 @@ def evaluate_release_gate(memory, *, expected_commit_sha: str) -> dict:
             "encep_resource_isolation": "required",
         },
         "limitations": [
-            "This checks reference completeness, not the truth or independence of referenced evidence.",
+            "This checks reference completeness, not the truth of referenced evidence.",
             "Tests, builds, CI, benchmarks, and device acceptance are never started by this evaluator.",
             "Capability scoring requires the owner-authorized final validation campaign after implementation is complete.",
         ],

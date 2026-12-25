@@ -1,0 +1,91 @@
+{
+  "suite_id": "dw-native-qwen-heldout-v4",
+  "version": 4,
+  "comparison_policy": "Fresh challenge set added after the v3 parser expansion. Both tracks receive identical task IDs and natural-language statements. Only one explicitly ambiguous statement should remain unparsed.",
+  "tasks": [
+    {
+      "id": "v4_cache_waits_for_schema",
+      "category": "heldout_text_relation",
+      "kind": "text_problem",
+      "prompt": "Determine the order of schema update and cache refresh.",
+      "requirements": [
+        {"id": "schema_update", "title": "Schema update"},
+        {"id": "cache_refresh", "title": "Cache refresh"}
+      ],
+      "statements": ["Cache refresh must wait for schema update."],
+      "expected": {"ready": true, "ordered_task_ids": ["schema_update", "cache_refresh"], "conflict_count": 0, "unparsed_statements": []}
+    },
+    {
+      "id": "v4_review_gated_on_build",
+      "category": "heldout_text_relation",
+      "kind": "text_problem",
+      "prompt": "Determine the order of build and review.",
+      "requirements": [
+        {"id": "build", "title": "Build"},
+        {"id": "review", "title": "Review"}
+      ],
+      "statements": ["Review is gated on build."],
+      "expected": {"ready": true, "ordered_task_ids": ["build", "review"], "conflict_count": 0, "unparsed_statements": []}
+    },
+    {
+      "id": "v4_service_waits_for_config",
+      "category": "heldout_text_relation",
+      "kind": "text_problem",
+      "prompt": "Determine the order of configuration validation and service launch.",
+      "requirements": [
+        {"id": "config_validation", "title": "Configuration validation"},
+        {"id": "service_launch", "title": "Service launch"}
+      ],
+      "statements": ["Service launch cannot be started before configuration validation."],
+      "expected": {"ready": true, "ordered_task_ids": ["config_validation", "service_launch"], "conflict_count": 0, "unparsed_statements": []}
+    },
+    {
+      "id": "v4_implementation_after_contract",
+      "category": "heldout_text_relation",
+      "kind": "text_problem",
+      "prompt": "Determine the order of API contract and implementation.",
+      "requirements": [
+        {"id": "api_contract", "title": "API contract"},
+        {"id": "implementation", "title": "Implementation"}
+      ],
+      "statements": ["Once API contract is frozen, implementation can begin."],
+      "expected": {"ready": true, "ordered_task_ids": ["api_contract", "implementation"], "conflict_count": 0, "unparsed_statements": []}
+    },
+    {
+      "id": "v4_release_after_migration",
+      "category": "heldout_text_relation",
+      "kind": "text_problem",
+      "prompt": "Determine the order of migration and release.",
+      "requirements": [
+        {"id": "migration", "title": "Migration"},
+        {"id": "release", "title": "Release"}
+      ],
+      "statements": ["Release can begin after migration is complete."],
+      "expected": {"ready": true, "ordered_task_ids": ["migration", "release"], "conflict_count": 0, "unparsed_statements": []}
+    },
+    {
+      "id": "v4_local_cloud_conflict_id",
+      "category": "heldout_text_relation",
+      "kind": "text_problem",
+      "prompt": "Check compatibility of local mode and cloud service.",
+      "requirements": [
+        {"id": "local_mode", "title": "Local mode"},
+        {"id": "cloud_service", "title": "Cloud service"}
+      ],
+      "statements": ["Local mode tidak dapat berjalan bersama cloud service."],
+      "expected": {"ready": false, "ordered_task_ids": ["cloud_service", "local_mode"], "conflict_count": 1, "unparsed_statements": []}
+    },
+    {
+      "id": "v4_ambiguous_parallel_work",
+      "category": "heldout_text_relation",
+      "kind": "text_problem",
+      "prompt": "Assess whether a dependency can be established.",
+      "requirements": [
+        {"id": "docs", "title": "Documentation"},
+        {"id": "tests", "title": "Tests"}
+      ],
+      "statements": ["Documentation and tests should stay aligned."],
+      "expected": {"ready": true, "ordered_task_ids": ["docs", "tests"], "conflict_count": 0, "unparsed_statements": ["Documentation and tests should stay aligned."]}
+    }
+  ]
+}

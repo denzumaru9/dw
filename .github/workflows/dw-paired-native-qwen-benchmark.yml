@@ -1,0 +1,48 @@
+name: DW Paired Native vs Local Qwen Benchmark
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  paired-benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      DW_CODING_PROVIDER: local
+      DW_EXTERNAL_AI_ENABLED: "false"
+      DW_LOCAL_MODEL: qwen2.5-coder:1.5b-instruct-q5_0
+      DW_LOCAL_MODEL_URL: http://127.0.0.1:11434/v1/chat/completions
+      DW_LOCAL_TIMEOUT_SECONDS: "240"
+      DW_MAX_OUTPUT_TOKENS: "700"
+      DW_OLLAMA_RESTART: "true"
+      DW_OLLAMA_HOST: 127.0.0.1:11434
+      OLLAMA_HOST: 127.0.0.1:11434
+      OLLAMA_MODELS: ${{ github.workspace }}/.dw-ollama-models
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Restore temporary local Qwen model cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.dw-ollama-models
+          key: dw-ollama-${{ runner.os }}-qwen2.5-coder-1.5b-instruct-q5_0-v1
+      - name: Prepare loopback-only local inference runtime
+        env:
+          DW_LOCAL_SKIP_ACCEPTANCE: "true"
+        run: bash scripts/prepare_local_inference.sh
+      - name: Execute identical frozen cases through DW-native and local Qwen
+        run: python scripts/dw_paired_benchmark.py
+      - name: Preserve paired benchmark evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: dw-paired-native-qwen-${{ github.run_id }}
+          path: dw-paired-benchmark.json
+          if-no-files-found: error
+          retention-days: 30

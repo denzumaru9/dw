@@ -1,7 +1,6 @@
 name: DW Terminal Runner
 
-# Owner-authorized hosted mailbox processing. Each run claims at most one
-# message; the five-minute schedule keeps execution bounded and non-overlapping.
+# New-message dispatch is the primary path; the schedule is bounded recovery only.
 on:
   workflow_dispatch:
   schedule:
@@ -17,19 +16,42 @@ concurrency:
 jobs:
   process-mailbox:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 15
+    env:
+      DW_CODING_PROVIDER: local
+      DW_EXTERNAL_AI_ENABLED: "false"
+      DW_LOCAL_MODEL: qwen2.5-coder:1.5b-instruct-q5_0
+      DW_LOCAL_MODEL_URL: http://127.0.0.1:11434/v1/chat/completions
+      DW_LOCAL_TIMEOUT_SECONDS: "150"
+      DW_MAX_OUTPUT_TOKENS: "700"
+      DW_LOCAL_SKIP_ACCEPTANCE: "true"
+      DW_TASK_LEDGER_SNAPSHOT_ENABLED: "true"
+      DW_OLLAMA_RESTART: "true"
+      OLLAMA_HOST: 127.0.0.1:11434
+      OLLAMA_MODELS: ${{ github.workspace }}/.dw-ollama-models
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          path: dw-repository
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
-      - name: Process bounded DW Terminal queue
+      - name: Restore cached local model weights
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.dw-ollama-models
+          key: dw-ollama-${{ runner.os }}-qwen2.5-coder-1.5b-instruct-q5_0-v1
+      - name: Prepare local-only DW inference runtime
+        working-directory: dw-repository
+        run: bash scripts/prepare_local_inference.sh
+      - name: Process one authenticated DW Terminal message with local inference
         env:
           DW_TERMINAL_GATEWAY_URL: ${{ secrets.DW_TERMINAL_GATEWAY_URL }}
           DW_TERMINAL_INSTALLATION_ID: ${{ secrets.DW_TERMINAL_INSTALLATION_ID }}
           DW_TERMINAL_INSTALLATION_TOKEN: ${{ secrets.DW_TERMINAL_INSTALLATION_TOKEN }}
-          DW_TERMINAL_RUNTIME_ROOT: ${{ runner.temp }}/dw-terminal/runtime-context
+          DW_REPOSITORY_ROOT: ${{ github.workspace }}/dw-repository
           RUNNER_TEMP: ${{ runner.temp }}
+        working-directory: dw-repository
         run: python -m dw_engine.terminal_runner

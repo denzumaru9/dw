@@ -1,7 +1,8 @@
-"""Bounded text conversation for DW Terminal.
+"""Bounded text conversation engine used by the Unified Brain.
 
-Hosted terminal inference is injected through the authenticated Cloudflare Worker gateway.
-This module has no tools, shell access, repository write access, or provider fallback.
+Inference is injected through DWInferenceEngine and defaults to the local
+loopback runtime. This module has no tools, shell access, repository write
+access, or provider fallback.
 """
 from __future__ import annotations
 
@@ -81,14 +82,19 @@ class ConversationEngine:
         self,
         *,
         config: ConversationConfig | None = None,
-        infer: Callable = generate_text,
-        stream_infer: Callable = generate_text_stream,
-        structured_infer: Callable = generate_json,
+        engine=None,
+        infer: Callable | None = None,
+        stream_infer: Callable | None = None,
+        structured_infer: Callable | None = None,
     ):
         self.config = config or ConversationConfig()
-        self._infer = infer
-        self._stream_infer = stream_infer
-        self._structured_infer = structured_infer
+        if engine is None:
+            from .inference import LocalLoopbackInferenceEngine
+            engine = LocalLoopbackInferenceEngine()
+        self.engine = engine
+        self._infer = infer or engine.generate_text
+        self._stream_infer = stream_infer or engine.generate_text_stream
+        self._structured_infer = structured_infer or engine.generate_json
 
     def _history(self, mailbox, current_text: str) -> list[dict[str, str]]:
         messages: list[dict[str, str]] = []
@@ -183,11 +189,11 @@ class ConversationEngine:
             answer, _provider, _model = self._infer(prompt, json_mode=False)
         except ProviderError as exc:
             raise ConversationUnavailable(
-                "Cloudflare Workers AI tidak tersedia melalui gateway DW. "
-                "Tidak ada layanan AI berbayar atau provider/model lokal lain. Tidak ada fallback eksternal."
+                "Runtime inferensi lokal DW tidak tersedia atau gagal. "
+                "Tidak ada layanan AI eksternal atau fallback provider."
             ) from exc
         if not isinstance(answer, str) or not answer.strip():
-            raise ConversationUnavailable("Cloudflare Workers AI menghasilkan balasan kosong.")
+            raise ConversationUnavailable("Runtime inferensi lokal DW menghasilkan balasan kosong.")
         return answer.strip()[: self.config.max_output_chars]
 
     def reply_structured(self, mailbox, user_text: str, *, knowledge: list[dict] | None = None) -> dict:

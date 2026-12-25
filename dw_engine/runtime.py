@@ -80,6 +80,11 @@ class Runtime:
     def identity(self):
         """Return a defensive copy of the canonical identity contract."""
         return get_identity()
+
+    def describe_self(self):
+        """Return DW's inspectable identity, architecture, capabilities and limits."""
+        from .self_model import build_self_model
+        return build_self_model(self, capabilities=self.brain.capabilities)
     def record_development(self,event:str,metadata:dict|None=None):
         """Append a bounded, non-secret development milestone to DW memory."""
         if not isinstance(event,str) or not event.strip() or len(event)>100:
@@ -202,12 +207,57 @@ class Runtime:
         brain = self.brain
         return audit_repository_integration(self.config.repository, capability_health=brain.orchestrator.health_report())
 
+    def inspect_codebase(self):
+        """Run DW's offline, read-only coding and architecture inspection engines."""
+        from dataclasses import asdict
+        from local_coding_engine import repository_index, analyze_python
+        from .architecture_analysis import analyze_python_architecture
+        from .sql_migration_review import review_migration_directory
+
+        root = self.config.repository.resolve(strict=True)
+        migrations = root / "services" / "dw-memory-service" / "migrations"
+        return {
+            "schema": 1,
+            "mode": "offline_deterministic",
+            "index": repository_index(root),
+            "findings": [asdict(item) for item in analyze_python(root)],
+            "architecture": analyze_python_architecture(root),
+            "postgres_migration_review": (
+                review_migration_directory(migrations) if migrations.is_dir() else None
+            ),
+            "external_network_used": False,
+            "source_mutated": False,
+        }
+
+    def run_coding_validators(self):
+        """Run only the coding engine's fixed, repository-declared validator set."""
+        from dataclasses import asdict
+        from local_coding_engine import run_validators
+
+        results = run_validators(self.config.repository.resolve(strict=True))
+        serialized = [asdict(item) for item in results]
+        return {
+            "passed": bool(serialized) and all(item["status"] == "PASS" for item in serialized),
+            "validators": serialized,
+            "commands_caller_supplied": False,
+        }
+
     def validate_media(self,item:MediaInput)->MediaIntakeResult:
         return validate_media_input(item)
     def process_media(self,item:MediaInput,content:bytes)->MediaProcessingResult:
         return process_local_media_bytes(item,content)
     def search_code(self,query:str,*,path_prefix:str|None=None,limit:int=50):
         return search_repository(self.config.repository,query,path_prefix=path_prefix,max_results=limit)
+    def analyze_problem(self, requirements, *, completed: set[str] | None = None):
+        """Run deterministic analysis over explicitly structured requirements."""
+        from .problem_analysis import analyze_problem
+        return analyze_problem(requirements, completed=completed)
+
+    def analyze_problem_text(self, requirements, statements):
+        """Extract only explicitly phrased relations from bounded natural-language statements."""
+        from .problem_analysis import analyze_problem_text
+        return analyze_problem_text(requirements, statements)
+
     def plan(self,tasks:list[Task],completed:set[str]|None=None):
         ordered=plan_tasks(tasks,completed)
         self.memory.append("task_plan",{"task_ids":[t.id for t in ordered]})

@@ -7,8 +7,7 @@ export default defineConfig({
   plugins: [
     cloudflareTest({
       config: true,
-      // Keep CI fully offline: Workers AI is mocked in unit tests and must not
-      // start a remote Cloudflare proxy or consume the daily free allocation.
+      // Keep CI fully offline: no remote Cloudflare proxy or hosted inference is used.
       remoteBindings: false,
       miniflare: {
         bindings: {
@@ -20,6 +19,7 @@ export default defineConfig({
             "test-v1": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
           }),
           DW_MEMORY_ENCRYPTION_ACTIVE_KEY_ID: "test-v1",
+          DW_TERMINAL_GITHUB_TOKEN: "test-only-github-token",
         },
       },
     }),

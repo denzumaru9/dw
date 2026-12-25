@@ -46,7 +46,7 @@ class EvolutionEvidenceTests(unittest.TestCase):
                 after_sha256=hashlib.sha256(f"after-{phase}".encode()).hexdigest(),
                 validation_run_id=f"run-{phase}",
                 validation_passed=True,
-                independent_review_ref=f"review-{phase}",
+                independent_review_ref=None,
                 risk_review_ref=f"risk-{phase}",
                 cost_review_ref=f"cost-{phase}",
                 owner_approval_ref=f"owner-approval:{phase}",
@@ -55,6 +55,7 @@ class EvolutionEvidenceTests(unittest.TestCase):
         self.assertEqual("evidence_complete_awaiting_owner_final_validation", report["status"])
         self.assertIsNone(report["score"])
         self.assertEqual(100, sum(report["score_weights"].values()))
+        self.assertEqual("owner_authorized_roadmap_only", report["hard_gates"]["worker_self_modification"])
 
     def test_owner_approval_reference_is_not_stored_raw(self):
         memory = MemoryStub()

@@ -29,11 +29,39 @@ class _FakeRuntime:
                 "reconciled_state": {"unresolved_tasks": [], "blocked_tasks": []},
             },
         )
+        self.brain_calls = []
         self.recall_relevant = lambda query, limit=3: []
         def invoke(capability, operation, **kwargs):
-            from dw_engine.domain_knowledge import retrieve_domain_knowledge
+            self.brain_calls.append((capability, operation))
+            if (capability, operation) == ("engineering_memory", "verify_history"):
+                return SimpleNamespace(success=True, output=7, reason="Completed.")
+            if (capability, operation) == ("provider_inference", "get_inference_status"):
+                return SimpleNamespace(success=True, output={"configured": False, "external_fallback": False}, reason="Completed.")
+            if (capability, operation) == ("operations_readiness", "get_local_health"):
+                return SimpleNamespace(success=True, output={"overall_status": "healthy"}, reason="Completed.")
+            if (capability, operation) == ("continuous_evolution", "evaluate_release_gate"):
+                return SimpleNamespace(success=True, output={"status": "not_ready"}, reason="Completed.")
+            if (capability, operation) == ("control_cycle", "run_control_cycle"):
+                return SimpleNamespace(success=True, output={
+                    "status": "ready",
+                    "decision": {"action": "needs_owner", "reason": "No task."},
+                    "reconciled_state": {"unresolved_tasks": [], "blocked_tasks": []},
+                }, reason="Completed.")
+            if (capability, operation) == ("native_engineering", "inspect"):
+                return SimpleNamespace(success=True, output={
+                    "status": "blocked",
+                    "repository_detected": False,
+                    "execution_connected": False,
+                }, reason="Completed.")
+            if (capability, operation) == ("knowledge_memory", "remember_knowledge"):
+                return SimpleNamespace(success=True, output="memory-1", reason="Completed.")
+            if (capability, operation) == ("knowledge_memory", "recall_knowledge"):
+                return SimpleNamespace(success=True, output=[], reason="Completed.")
+            if (capability, operation) == ("knowledge_memory", "forget_knowledge"):
+                return SimpleNamespace(success=True, output=True, reason="Completed.")
             if (capability, operation) != ("conversation", "reply_to_message"):
                 return SimpleNamespace(success=False, output=None, reason="unsupported")
+            from dw_engine.domain_knowledge import retrieve_domain_knowledge
             message = kwargs["message"]
             knowledge = []
             built_in = retrieve_domain_knowledge(message, max_chars=1800)
@@ -122,7 +150,36 @@ class TerminalTests(unittest.TestCase):
         self.assertEqual(payload["messages"][0]["direction"], "owner_to_dw")
         self.assertEqual(payload["messages"][1]["direction"], "dw_to_owner")
         self.assertIn('"brain_status": "ready"', payload["messages"][1]["text"])
+        self.assertIn(("engineering_memory", "verify_history"), responder.runtime.brain_calls)
+        self.assertIn(("provider_inference", "get_inference_status"), responder.runtime.brain_calls)
         self.assertFalse(self.mailbox.pending())
+
+    def test_self_modification_status_uses_brain_capability(self):
+        responder = TerminalResponder(self.mailbox, _FakeRuntime())
+        payload = json.loads(responder.handle("/self-modification status"))
+        self.assertEqual(payload["status"], "blocked")
+        self.assertFalse(payload["repository_detected"])
+        self.assertFalse(payload["execution_connected"])
+        self.assertIn(("native_engineering", "inspect"), responder.runtime.brain_calls)
+
+    def test_brain_cycle_uses_declared_capability(self):
+        responder = TerminalResponder(self.mailbox, _FakeRuntime())
+        payload = json.loads(responder.handle("/brain cycle"))
+        self.assertEqual(payload["status"], "ready")
+        self.assertFalse(payload["execution_started"])
+        self.assertIn(("control_cycle", "run_control_cycle"), responder.runtime.brain_calls)
+
+    def test_memory_commands_use_brain_capabilities(self):
+        responder = TerminalResponder(self.mailbox, _FakeRuntime())
+        self.assertEqual(responder.handle("/memory verify"), json.dumps({"integrity": "ok", "events": 7}, ensure_ascii=False))
+        self.assertEqual(responder.handle("/remember catatan | owner | simpan ini"), "Memori tersimpan. ID: memory-1")
+        self.assertEqual(responder.handle("/recall kata"), "Tidak ada memori yang cocok.")
+        self.assertEqual(responder.handle("/forget memory-1"), "Memori dihapus dari penyimpanan aktif.")
+        calls = responder.runtime.brain_calls
+        self.assertIn(("engineering_memory", "verify_history"), calls)
+        self.assertIn(("knowledge_memory", "remember_knowledge"), calls)
+        self.assertIn(("knowledge_memory", "recall_knowledge"), calls)
+        self.assertIn(("knowledge_memory", "forget_knowledge"), calls)
 
     def test_conversation_context_uses_latest_turns_after_multiple_pages(self):
         for index in range(120):
@@ -170,10 +227,9 @@ class TerminalTests(unittest.TestCase):
     def test_free_text_never_executes_shell(self):
         responder = TerminalResponder(self.mailbox, _FakeRuntime())
         answer = responder.handle("please run arbitrary command")
-        self.assertIn("cloudflare workers ai tidak tersedia", answer.lower())
-        self.assertIn("tidak ada layanan ai berbayar atau provider/model lokal lain", answer.lower())
-        self.assertIn("tidak ada fallback eksternal", answer.lower())
-        self.assertIn("fallback eksternal", answer.lower())
+        self.assertIn("runtime inferensi lokal dw tidak tersedia", answer.lower())
+        self.assertIn("tidak ada layanan ai eksternal atau fallback provider", answer.lower())
+        self.assertNotIn("cloudflare workers ai", answer.lower())
 
 
 if __name__ == "__main__":

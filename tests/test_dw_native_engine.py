@@ -152,6 +152,21 @@ class BenchmarkTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             score_run_bundle(self.suite, invalid)
 
+    def test_completed_qwen_run_with_task_misses_remains_scorable(self):
+        bundle = {
+            "suite_id": self.suite.suite_id, "suite_sha256": self.suite.suite_sha256,
+            "track": "qwen_only", "status": "completed", "commit_sha": "c" * 40,
+            "config": {"model_id": "Qwen-local"}, "environment": {},
+            "model_calls": True, "network_access": True,
+            "results": [
+                {"task_id": "i", "passed": True, "evidence": "artifact://i"},
+                {"task_id": "a", "passed": False, "evidence": "artifact://a"},
+                {"task_id": "d", "passed": False, "evidence": "artifact://d"},
+            ],
+        }
+        score = score_run_bundle(self.suite, bundle)
+        self.assertEqual((score["attempted"], score["passed"], score["failed"]), (3, 1, 2))
+
     def test_paired_score_reports_wins_ties_losses(self):
         left = [{"task_id": "i", "passed": True}, {"task_id": "a", "passed": False}, {"task_id": "d", "passed": True}]
         right = [{"task_id": "i", "passed": False}, {"task_id": "a", "passed": True}, {"task_id": "d", "passed": True}]

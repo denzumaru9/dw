@@ -25,9 +25,10 @@ if str(ROOT) not in sys.path:
 
 from dw_engine.conversation import ConversationEngine
 from dw_engine.memory import EngineeringMemory
+from dw_engine.runtime import Runtime, RuntimeConfig
 from dw_engine.task_ledger import TaskLedger
 from dw_engine.terminal import TerminalMailbox, TerminalResponder
-from llm_provider import generate_text, local_runtime_status
+from llm_provider import ProviderError, generate_text, local_runtime_status
 
 
 def emit(status: str, **details) -> int:
@@ -138,19 +139,43 @@ def main() -> int:
             observed["calls"] = int(observed["calls"]) + 1
             # llm_provider emits a safe backend timing line; capture it so this
             # command's stdout remains one machine-readable JSON document.
-            with redirect_stdout(io.StringIO()):
-                answer, backend, model = generate_text(prompt, **kwargs)
+            try:
+                with redirect_stdout(io.StringIO()):
+                    answer, backend, model = generate_text(prompt, **kwargs)
+            except ProviderError as exc:
+                # Record only bounded diagnostic metadata; never expose provider
+                # response bodies, endpoint values, prompt text, or credentials.
+                observed["error_kind"] = type(exc).__name__
+                observed["error_status"] = exc.status
+                observed["retryable"] = exc.retryable
+                raise
+            except Exception as exc:
+                observed["error_kind"] = type(exc).__name__
+                raise
             observed["backend"] = backend
             observed["model"] = model
             return answer, backend, model
 
-        responder.conversation = ConversationEngine(infer=real_local_inference)
+        # Exercise the real Runtime + Unified Brain path, not the minimal
+        # recovery-only stub used above. This verifies that the injected
+        # ConversationEngine reaches the local inference adapter through Brain.
+        runtime_root = state / "runtime-repository"
+        runtime_root.mkdir(mode=0o700)
+        runtime = Runtime(RuntimeConfig(
+            runtime_root,
+            state / "conversation-runtime.sqlite3",
+        ))
+        conversation_responder = TerminalResponder(
+            mailbox,
+            runtime,
+            conversation=ConversationEngine(infer=real_local_inference),
+        )
         request_id = "acceptance-" + uuid.uuid4().hex
         mailbox.send_from_owner(
             request_id,
             "Balas tepat dengan kata SIAP dan tanpa penjelasan tambahan.",
         )
-        processed = responder.process_pending()
+        processed = conversation_responder.process_pending()
         persisted_mailbox = TerminalMailbox(mailbox_path)
         history = persisted_mailbox.list_history(after=0, limit=10)
         owner_message = next(
@@ -170,7 +195,14 @@ def main() -> int:
             return emit(
                 "BLOCKED",
                 reason="loopback_endpoint_unreachable_or_inference_failed",
-                inference={"configured": True, "backend": "loopback_only", "external_fallback": False},
+                inference={
+                    "configured": True,
+                    "backend": "loopback_only",
+                    "external_fallback": False,
+                    "error_kind": observed.get("error_kind"),
+                    "http_status": observed.get("error_status"),
+                    "retryable": observed.get("retryable"),
+                },
                 durable_checks=durable_results,
             )
         if (processed != 1 or observed.get("backend") != "local"

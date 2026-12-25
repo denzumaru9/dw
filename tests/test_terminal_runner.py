@@ -6,35 +6,7 @@ import unittest
 import urllib.error
 from unittest.mock import patch
 
-from dw_engine.terminal_runner import _ResponderDeadlineExceeded, _cloudflare_inference, _handle_with_timeout, _request
-
-
-class CloudflareWorkersAiGatewayTests(unittest.TestCase):
-    def test_inference_uses_authenticated_worker_route_and_bounded_options(self):
-        with patch("dw_engine.terminal_runner._request", return_value={"text": "jawaban DW"}) as request:
-            result = _cloudflare_inference(
-                "https://dw.example", "dw-owner", "t" * 48, "prompt aman"
-            )
-        self.assertEqual(result, ("jawaban DW", "cloudflare_workers_ai", "@cf/zai-org/glm-4.7-flash"))
-        request.assert_called_once_with(
-            "https://dw.example", "dw-owner", "t" * 48, "POST", "/v1/terminal/inference",
-            {"prompt": "prompt aman", "max_tokens": 2048, "temperature": 0.1},
-            timeout_seconds=150,
-        )
-
-    def test_inference_fails_closed_without_direct_provider_fallback(self):
-        from llm_provider import ProviderError
-        with patch("dw_engine.terminal_runner._request", side_effect=RuntimeError("private details")) as request:
-            with self.assertRaises(ProviderError):
-                _cloudflare_inference("https://dw.example", "dw-owner", "t" * 48, "prompt")
-        request.assert_called_once()
-
-    def test_json_mode_is_rejected_before_any_request(self):
-        from llm_provider import ProviderError
-        with patch("dw_engine.terminal_runner._request") as request:
-            with self.assertRaises(ProviderError):
-                _cloudflare_inference("https://dw.example", "dw-owner", "t" * 48, "prompt", json_mode=True)
-        request.assert_not_called()
+from dw_engine.terminal_runner import _ResponderDeadlineExceeded, _handle_with_timeout, _request
 
 
 class TerminalRunnerDiagnosticTests(unittest.TestCase):

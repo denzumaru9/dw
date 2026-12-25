@@ -73,6 +73,8 @@ class WorkflowRuntimeTests(unittest.TestCase):
         values={
             "DW_SELF_MODIFICATION_APPROVAL":"OWNER_APPROVED",
             "DW_SELF_MODIFICATION_PATHS":"dw_engine/execution.py,dw_engine/workflow.py,gemini_runner.py",
+            "DW_CODING_PROVIDER":"inferway",
+            "DW_INFERWAY_API_KEY":"must-not-be-forwarded",
             "GITHUB_TOKEN":"must-not-be-forwarded",
         }
         with patch.dict(os.environ,values,clear=True):
@@ -80,6 +82,9 @@ class WorkflowRuntimeTests(unittest.TestCase):
         self.assertEqual(env["DW_SELF_MODIFICATION_APPROVAL"],"OWNER_APPROVED")
         self.assertEqual(env["DW_SELF_MODIFICATION_PATHS"],values["DW_SELF_MODIFICATION_PATHS"])
         self.assertNotIn("GITHUB_TOKEN",env)
+        self.assertNotIn("DW_INFERWAY_API_KEY",env)
+        self.assertNotIn("DW_INFERWAY_MODEL",env)
+        self.assertNotIn("DW_CODING_PROVIDER",env)
 
     def test_dispatch_records_intentionally_empty_roadmap(self):
         with tempfile.TemporaryDirectory() as d:

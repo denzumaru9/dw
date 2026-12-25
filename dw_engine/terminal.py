@@ -21,7 +21,6 @@ from pathlib import Path
 from urllib.parse import parse_qs
 from .conversation import ConversationEngine, ConversationUnavailable
 from .domain_knowledge import retrieve_domain_knowledge
-from llm_provider import local_runtime_status
 from wsgiref.simple_server import WSGIServer, make_server
 from socketserver import ThreadingMixIn
 
@@ -287,7 +286,7 @@ class _ThreadingWSGIServer(ThreadingMixIn, WSGIServer):
 
 
 class TerminalResponder:
-    """Poll owner messages and answer only bounded, read-only DW commands."""
+    """Adapt authenticated mailbox messages to Unified Brain capabilities."""
 
     def __init__(self, mailbox: TerminalMailbox, runtime, conversation: ConversationEngine | None = None):
         self.mailbox = mailbox
@@ -295,12 +294,18 @@ class TerminalResponder:
         self.conversation = conversation or ConversationEngine()
         self._stop = threading.Event()
 
+    def _invoke_brain(self, capability: str, operation: str, **kwargs):
+        result = self.runtime.brain.invoke(capability, operation, **kwargs)
+        if not result.success:
+            raise RuntimeError(result.reason or "Unified Brain operation was blocked.")
+        return result.output
+
     def handle(self, text: str) -> str:
         command = text.strip().lower()
         if command in {"/help", "help"}:
             return (
-                "DW Terminal siap. Perintah aman: /status, /health, /evolution status, /memory verify, /remember kategori | sumber | isi, /recall kata kunci, /forget ID, /brain cycle, /help. "
-                "Pesan bebas diterima sebagai komunikasi; pesan tersebut tidak mengeksekusi shell atau mengubah repository."
+                "DW Terminal siap. Perintah: /status, /health, /evolution status, /self-modification status, /memory verify, /remember kategori | sumber | isi, /recall kata kunci, /forget ID, /brain cycle, /help. "
+                "Memori hanya berubah melalui perintah owner yang eksplisit; pesan bebas adalah percakapan dan tidak menjalankan shell atau mengubah repository."
             )
         if command in {"/evolution status", "evolution status"}:
             try:
@@ -310,12 +315,12 @@ class TerminalResponder:
                     ["git", "rev-parse", "HEAD"], cwd=expected,
                     capture_output=True, text=True, timeout=5, check=True, shell=False,
                 ).stdout.strip()
-                return json.dumps(self.runtime.evaluate_release_gate(expected_commit_sha=commit), ensure_ascii=False)
+                return json.dumps(self._invoke_brain("continuous_evolution", "evaluate_release_gate", expected_commit_sha=commit), ensure_ascii=False)
             except Exception as exc:
                 return json.dumps({"status": "not_ready", "reason": type(exc).__name__}, ensure_ascii=False)
         if command in {"/health", "health"}:
             try:
-                return json.dumps(self.runtime.health_report(), ensure_ascii=False)
+                return json.dumps(self._invoke_brain("operations_readiness", "get_local_health"), ensure_ascii=False)
             except Exception as exc:
                 return json.dumps({"overall_status": "degraded", "reason": type(exc).__name__}, ensure_ascii=False)
         if command in {"/status", "status"}:
@@ -323,18 +328,29 @@ class TerminalResponder:
             return json.dumps({
                 "worker": "DW",
                 "brain_status": brain.status.value,
-                "memory_events": self.runtime.memory.verify(),
+                "memory_events": self._invoke_brain("engineering_memory", "verify_history"),
                 "repository": self.runtime.config.repository.name,
-                "inference_runtime": local_runtime_status(),
+                "inference_runtime": self._invoke_brain("provider_inference", "get_inference_status"),
                 "execution_started": False,
             }, ensure_ascii=False)
+        if command in {"/self-modification status", "self-modification status"}:
+            try:
+                return json.dumps(
+                    self._invoke_brain("native_engineering", "inspect"),
+                    ensure_ascii=False,
+                )
+            except (RuntimeError, ValueError, PermissionError) as exc:
+                return json.dumps({"status": "blocked", "reason": str(exc)[:240]}, ensure_ascii=False)
         if command in {"/memory verify", "memory verify"}:
             return json.dumps({
                 "integrity": "ok",
-                "events": self.runtime.memory.verify(),
+                "events": self._invoke_brain("engineering_memory", "verify_history"),
             }, ensure_ascii=False)
         if command in {"/brain cycle", "brain cycle"}:
-            result = self.runtime.brain.run_cycle()
+            try:
+                result = self._invoke_brain("control_cycle", "run_control_cycle")
+            except (RuntimeError, ValueError, PermissionError) as exc:
+                return f"Siklus Brain tidak dijalankan: {str(exc)[:240]}"
             return json.dumps({
                 "status": result["status"],
                 "decision": result["decision"],
@@ -348,8 +364,9 @@ class TerminalResponder:
             if len(parts) != 3:
                 return "Format: /remember kategori | sumber/provenance | isi. Perintah ini menyimpan isi dengan persetujuan eksplisit pemilik."
             try:
-                item_id = self.runtime.remember(
-                    parts[2], category=parts[0], provenance=parts[1],
+                item_id = self._invoke_brain(
+                    "knowledge_memory", "remember_knowledge",
+                    content=parts[2], category=parts[0], provenance=parts[1],
                     owner_consented=True,
                 )
             except (ValueError, PermissionError, OSError, RuntimeError) as exc:
@@ -358,7 +375,7 @@ class TerminalResponder:
         if command.startswith("/recall "):
             query = text.strip()[len("/recall "):].strip()
             try:
-                items = self.runtime.recall(query, limit=5)
+                items = self._invoke_brain("knowledge_memory", "recall_knowledge", query=query, limit=5)
             except (ValueError, PermissionError, OSError, RuntimeError, sqlite3.Error) as exc:
                 return f"Pencarian memori gagal: {str(exc)[:240]}"
             if not items:
@@ -370,7 +387,7 @@ class TerminalResponder:
         if command.startswith("/forget "):
             item_id = text.strip()[len("/forget "):].strip()
             try:
-                deleted = self.runtime.forget(item_id)
+                deleted = self._invoke_brain("knowledge_memory", "forget_knowledge", item_id=item_id)
             except (ValueError, PermissionError, OSError, RuntimeError) as exc:
                 return f"Penghapusan memori gagal: {str(exc)[:240]}"
             return "Memori dihapus dari penyimpanan aktif." if deleted else "ID memori tidak ditemukan."

@@ -151,3 +151,25 @@ The Native Engineering full regression suite reported **586 tests passed, 2 skip
 5. Python caller analysis is now materially stronger, but dynamic imports/reflection and complete runtime caller traces for every TypeScript/Kotlin module remain outside this static pass.
 
 PR #118 remains draft/open and unmerged. No production deployment, live mailbox processing, paid inference, secret access, or production database migration was performed.
+
+
+## Specialist-engine synchronization sweep — 2026-12-25
+
+The feature-history sweep traced the existing engine work through the merged mainline PRs for local conversation (#29), deterministic goal orchestration (#30), repository search (#31), owner-consented knowledge (#33), privacy-first media intake (#34), structured local conversation output (#51), Android llama.cpp bridge (#53), algorithm/coding knowledge foundations (#108), and debugging knowledge retrieval (#117). The current direct-runtime work remains on PR #121. The older unified-brain-complete-control-plane branch is 151 commits ahead and 228 behind main, so it is divergent historical work and is not safe to merge wholesale.
+
+A gap in the prior integration catalog was corrected: the model-coding row was marked brain_bound because provider status was bound, even though the local coding-analysis module had no Brain operation. The catalog now separates provider inference from local coding, reasoning, algorithm verification, architecture analysis, SQL review, knowledge retrieval, request understanding, and media processing. Existing native patch/impact/review/regression-evidence functionality is composed through the Brain-bound native engineering pipeline rather than duplicated.
+
+New Brain adapters expose the existing read-only/fixed-contract surfaces. The coding validator adapter accepts no caller-supplied command list. The algorithm verifier remains a trusted-callable utility and explicitly reports that it is not sandboxed or time-limited. The media component is correctly described as bounded intake and text-document extraction, not full image/audio/video perception.
+
+Validation on code commit e40b22bb0a65a92663d1e7966bc92e7f3aaecc27:
+- DW Engine Validation succeeded, including the complete 656-test standard-library suite.
+- The full suite log contains and passes the new Brain specialist invocation test and the fixed coding-validator adapter test.
+- DW Terminal Safe Acceptance succeeded.
+- DW Native Engineering Validation was cancelled by workflow concurrency before its focused native-engineering stage completed; its separate benchmark/evidence campaign is therefore not claimed as passed here.
+
+The checkpoint remains OPEN. This sweep closes the previously missing in-process Brain links for the named specialist engines; it does not prove unattended autonomy, general-purpose reasoning, semantic image/audio/video processing, or live terminal/hosted-service operation.
+
+
+### Branch-only capability disposition
+
+The branch sweep also found an experimental controlled self-development engine on feat/controlled-self-development-mode, with policy tests and PR #102 (closed unmerged); PR #103 merged its CI adjustment into the older phase-0 continuation branch, not main. It requires a hard-coded dedicated branch, explicit --self-development invocation, a clean canonical checkout, a detached disposable worktree, and a narrow allowlist. It exports a patch only and does not apply, commit, push, merge, or deploy. This capability is therefore recorded as branch-only and not represented as a mainline Brain capability. Porting it requires a separate review of its branch binding and owner-approval contract; the divergent branch is not merged wholesale.

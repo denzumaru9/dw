@@ -1,0 +1,116 @@
+name: DW Local Inference Acceptance
+
+# Narrow feature-branch validation: one real local model request, never the live mailbox.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "scripts/prepare_local_inference.sh"
+      - "scripts/dw_local_acceptance.py"
+      - "scripts/dw_native_benchmark.py"
+      - "dw_engine/native_experiments.py"
+      - "benchmarks/dw_native_coding_v1/**"
+      - "dw_engine/problem_analysis.py"
+      - "dw_engine/runtime.py"
+      - "dw_engine/brain/controller.py"
+      - "dw_engine/self_model.py"
+      - "dw_engine/identity.py"
+      - "tests/test_dw_self_model_and_coding_acceptance.py"
+      - "tests/test_dw_native_text_analysis.py"
+      - "tests/test_dw_native_heldout_v4_acceptance.py"
+      - "dw_engine/inference.py"
+      - "dw_engine/conversation.py"
+      - "llm_provider.py"
+      - ".github/workflows/dw-local-inference-acceptance.yml"
+  push:
+    branches: [feat/direct-runtime-messaging]
+    paths:
+      - "scripts/prepare_local_inference.sh"
+      - "scripts/dw_local_acceptance.py"
+      - "scripts/dw_native_benchmark.py"
+      - "dw_engine/native_experiments.py"
+      - "benchmarks/dw_native_coding_v1/**"
+      - "dw_engine/problem_analysis.py"
+      - "dw_engine/runtime.py"
+      - "dw_engine/brain/controller.py"
+      - "dw_engine/self_model.py"
+      - "dw_engine/identity.py"
+      - "tests/test_dw_self_model_and_coding_acceptance.py"
+      - "tests/test_dw_native_text_analysis.py"
+      - "tests/test_dw_native_heldout_v4_acceptance.py"
+      - "dw_engine/inference.py"
+      - "dw_engine/conversation.py"
+      - "llm_provider.py"
+      - ".github/workflows/dw-local-inference-acceptance.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  local-inference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DW_CODING_PROVIDER: local
+      DW_EXTERNAL_AI_ENABLED: "false"
+      DW_LOCAL_MODEL: qwen2.5-coder:1.5b-instruct-q5_0
+      DW_LOCAL_MODEL_URL: http://127.0.0.1:11434/v1/chat/completions
+      DW_LOCAL_TIMEOUT_SECONDS: "150"
+      DW_MAX_OUTPUT_TOKENS: "700"
+      DW_OLLAMA_RESTART: "true"
+      OLLAMA_HOST: 127.0.0.1:11434
+      OLLAMA_MODELS: ${{ github.workspace }}/.dw-ollama-models
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Restore cached local model weights
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.dw-ollama-models
+          key: dw-ollama-${{ runner.os }}-qwen2.5-coder-1.5b-instruct-q5_0-v1
+      - name: Run real local inference, memory, task-ledger, and recovery acceptance
+        run: bash scripts/prepare_local_inference.sh
+      - name: Run DW Native on the frozen coding suite (benchmark evidence, non-blocking)
+        run: |
+          if python3 scripts/dw_native_benchmark.py --suite benchmarks/dw_native_coding_v1/suite.json --track dw_native --output dw-native-coding-native.json; then
+            benchmark_exit=0
+          else
+            benchmark_exit=$?
+          fi
+          test -s dw-native-coding-native.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          bundle = json.loads(Path("dw-native-coding-native.json").read_text(encoding="utf-8"))
+          results = bundle.get("results", [])
+          attempted = len(results)
+          passed = sum(row.get("status") == "passed" for row in results)
+          failed = [row for row in results if row.get("status") not in ("passed", "environment_blocked")]
+          blocked = [row for row in results if row.get("status") == "environment_blocked"]
+          report = {
+              "benchmark": "DW_NATIVE_ONLY",
+              "run_status": bundle.get("status"),
+              "attempted": attempted,
+              "passed": passed,
+              "task_failures": [{"task_id": row.get("task_id"), "status": row.get("status"), "generation_error": row.get("generation_error")} for row in failed],
+              "sandbox_blocked_tasks": [row.get("task_id") for row in blocked],
+              "score_status": "NOT_SCORED" if bundle.get("status") == "blocked" else "SCORED",
+              "merge_gate": "NON_BLOCKING_EVIDENCE",
+          }
+          print(json.dumps(report, indent=2, sort_keys=True))
+          PY
+      - name: Upload DW Native benchmark evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: dw-native-benchmark-${{ github.sha }}
+          path: |
+            dw-native-coding-native.json
+            dw-native-coding-native_evidence/**
+          if-no-files-found: error
+          retention-days: 30

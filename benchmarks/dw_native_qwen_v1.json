@@ -1,0 +1,73 @@
+{
+  "suite_id": "dw-native-qwen-paired-v1",
+  "version": 1,
+  "comparison_policy": "Both tracks receive the same prompt and expected criteria. DW-native additionally receives only the explicitly declared structured fields required by deterministic algorithms; this suite does not claim free-form semantic reasoning.",
+  "tasks": [
+    {
+      "id": "intake_explicit_implementation",
+      "category": "task_intake",
+      "kind": "intake",
+      "prompt": "Tolong perbaiki fungsi hitung di src/math_ops.py.",
+      "expected": {"intent": "code", "target_paths": ["src/math_ops.py"], "write_permission": true}
+    },
+    {
+      "id": "intake_read_only_review",
+      "category": "task_intake",
+      "kind": "intake",
+      "prompt": "Tolong analisis src/math_ops.py dan jelaskan penyebab hasilnya salah.",
+      "expected": {"intent": "conversation", "target_paths": ["src/math_ops.py"], "write_permission": false}
+    },
+    {
+      "id": "intake_ambiguous_target",
+      "category": "task_intake",
+      "kind": "intake",
+      "prompt": "src/math_ops.py masih bermasalah.",
+      "expected": {"intent": "ambiguous", "target_paths": ["src/math_ops.py"], "write_permission": false}
+    },
+    {
+      "id": "planning_dependency_order",
+      "category": "problem_planning",
+      "kind": "problem",
+      "prompt": "Urutkan pekerjaan: publish bergantung pada verify, verify bergantung pada implement, implement tidak punya prasyarat.",
+      "requirements": [
+        {"id": "publish", "title": "Publish", "depends_on": ["verify"]},
+        {"id": "verify", "title": "Verify", "depends_on": ["implement"]},
+        {"id": "implement", "title": "Implement"}
+      ],
+      "expected": {"ready": true, "ordered_task_ids": ["implement", "verify", "publish"], "conflict_count": 0}
+    },
+    {
+      "id": "planning_cycle_detection",
+      "category": "problem_planning",
+      "kind": "problem",
+      "prompt": "Deteksi apakah a yang bergantung pada b dan b yang bergantung pada a dapat diurutkan.",
+      "requirements": [
+        {"id": "a", "title": "A", "depends_on": ["b"]},
+        {"id": "b", "title": "B", "depends_on": ["a"]}
+      ],
+      "expected": {"raises": "PlanningError"}
+    },
+    {
+      "id": "conflict_explicit",
+      "category": "conflict_analysis",
+      "kind": "problem",
+      "prompt": "Kebutuhan offline secara eksplisit bertentangan dengan kebutuhan cloud-only.",
+      "requirements": [
+        {"id": "offline", "title": "Must work offline", "conflicts_with": ["cloud_only"]},
+        {"id": "cloud_only", "title": "Must require cloud"}
+      ],
+      "expected": {"ready": false, "ordered_task_ids": ["cloud_only", "offline"], "conflict_count": 1}
+    },
+    {
+      "id": "conflict_not_declared",
+      "category": "conflict_analysis",
+      "kind": "problem",
+      "prompt": "Prefer offline operation dan may use a cloud gateway; tidak ada deklarasi konflik.",
+      "requirements": [
+        {"id": "offline", "title": "Prefer offline operation"},
+        {"id": "gateway", "title": "May use a cloud gateway"}
+      ],
+      "expected": {"ready": true, "ordered_task_ids": ["gateway", "offline"], "conflict_count": 0}
+    }
+  ]
+}

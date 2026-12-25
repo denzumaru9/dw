@@ -17,6 +17,14 @@ class HostedGGUFVariantTests(unittest.TestCase):
         self.assertEqual(config["license"], "Apache-2.0")
         self.assertGreaterEqual(config["min_size"], 1_000_000_000)
 
+    def test_15b_instruct_variant_pins_official_gguf_and_apache_license(self):
+        config = MODULE.get_model_config("1.5b-instruct")
+        self.assertEqual(config["repo"], "Qwen/Qwen2.5-1.5B-Instruct-GGUF")
+        self.assertEqual(config["file"], "qwen2.5-1.5b-instruct-q4_k_m.gguf")
+        self.assertEqual(config["license"], "Apache-2.0")
+        self.assertGreaterEqual(config["min_size"], 1_050_000_000)
+        self.assertLessEqual(config["max_size"], 1_200_000_000)
+
     def test_3b_variant_pins_upstream_q4_k_m_and_research_license(self):
         config = MODULE.get_model_config("3b")
         self.assertEqual(config["repo"], "Qwen/Qwen2.5-Coder-3B-Instruct-GGUF")

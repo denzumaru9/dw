@@ -37,6 +37,25 @@ class SystemIntegrationTests(unittest.TestCase):
             self.assertEqual(report["status"],"integration_gaps")
             self.assertIn("dw_engine/runtime.py",report["missing_runtime_files"])
 
+    def test_brain_routes_structured_problem_analysis_without_model_inference(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(__file__).resolve().parents[1]
+            runtime=Runtime(RuntimeConfig(root,Path(d)/"memory.sqlite3"))
+            result=runtime.brain.invoke(
+                "task_planning","analyze_problem",
+                requirements=[
+                    {"id":"ship","title":"Ship","depends_on":["verify"]},
+                    {"id":"verify","title":"Verify","depends_on":["build"]},
+                    {"id":"build","title":"Build"},
+                ],
+            )
+            self.assertTrue(result.success,result.reason)
+            self.assertEqual(result.output["ordered_task_ids"],["build","verify","ship"])
+            self.assertTrue(result.output["ready"])
+            self.assertIn("verify",result.output["decisions"][2]["reason"])
+            health={item["name"]:item for item in runtime.brain.orchestrator.health_report()}
+            self.assertIn("analyze_problem",health["task_planning"]["bound_operations"])
+
     def test_runtime_brain_exposes_native_pipeline_and_provider_status(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(__file__).resolve().parents[1]
@@ -47,12 +66,137 @@ class SystemIntegrationTests(unittest.TestCase):
             self.assertEqual(report["source_inventory"]["unclassified_source_file_count"],0)
             by_name={x["name"]:x for x in report["components"]}
             self.assertEqual(by_name["native_engineering"]["binding_status"],"brain_bound")
-            self.assertEqual(by_name["model_coding"]["binding_status"],"brain_bound")
+            self.assertEqual(by_name["provider_inference"]["binding_status"],"brain_bound")
             self.assertEqual(by_name["github_coordination"]["binding_status"],"brain_bound")
             self.assertEqual(by_name["memory_and_knowledge"]["binding_status"],"brain_bound")
             self.assertEqual(by_name["conversation_sessions"]["binding_status"],"brain_bound")
             self.assertEqual(by_name["conversation_sessions"]["bound_operations"],["reply_to_message"])
+            self.assertEqual(by_name["self_model_introspection"]["binding_status"],"brain_bound")
+            self.assertEqual(by_name["self_model_introspection"]["bound_operations"],["describe_self"])
+            expected = {
+                "coding_engine": ["extract_code", "inspect_codebase", "run_coding_validators"],
+                "reasoning_engine": ["diagnose_validation_failure", "engineering_reasoning_protocol", "structure_validation_feedback"],
+                "algorithm_verification": ["verify_algorithm"],
+                "architecture_analysis": ["analyze_python_architecture"],
+                "sql_migration_review": ["review_migration_directory", "review_postgres_migration"],
+                "knowledge_retrieval": ["retrieve_domain_knowledge", "retrieve_technical_knowledge"],
+                "request_understanding": ["classify_task_intent", "normalize_clarification_request"],
+                "media_processing": ["process_local_media_bytes", "validate_media_input"],
+            }
+            for name, operations in expected.items():
+                self.assertEqual(by_name[name]["binding_status"], "brain_bound", name)
+                self.assertEqual(by_name[name]["bound_operations"], operations, name)
 
+
+    def test_brain_invokes_existing_coding_reasoning_and_assurance_engines(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "repo"
+            root.mkdir()
+            (root / "sample.py").write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
+            state = Path(directory) / "state"
+            state.mkdir(mode=0o700)
+            runtime = Runtime(RuntimeConfig(root, state / "memory.sqlite3"))
+            brain = runtime.brain
+
+            inspected = brain.invoke("coding_engine", "inspect_codebase")
+            self.assertTrue(inspected.success, inspected.reason)
+            self.assertEqual(inspected.output["mode"], "offline_deterministic")
+            self.assertIn("sample.py", inspected.output["index"]["files"])
+            self.assertFalse(inspected.output["source_mutated"])
+
+            extracted = brain.invoke(
+                "coding_engine", "extract_code",
+                raw="\x60\x60\x60python\ndef add(a, b):\n    return a + b\n\x60\x60\x60",
+                language="python",
+            )
+            self.assertTrue(extracted.success, extracted.reason)
+            self.assertIn("def add", extracted.output)
+
+            diagnosis = brain.invoke(
+                "reasoning_engine", "diagnose_validation_failure",
+                feedback="AssertionError: expected 2 actual 3",
+            )
+            self.assertTrue(diagnosis.success, diagnosis.reason)
+            self.assertTrue(diagnosis.output["code"])
+
+            protocol = brain.invoke(
+                "reasoning_engine", "engineering_reasoning_protocol",
+                task="Fix a reproducible calculation defect",
+                validation_feedback="AssertionError: expected 2 actual 3",
+            )
+            self.assertTrue(protocol.success, protocol.reason)
+            self.assertIn("EVIDENCE-FIRST", protocol.output)
+
+            def candidate(values):
+                return sum(values)
+
+            def oracle(values):
+                return sum(values)
+
+            verified = brain.invoke(
+                "algorithm_verification", "verify_algorithm",
+                candidate=candidate, oracle=oracle, cases=[([1, 2],), ([0, 5, 7],)],
+            )
+            self.assertTrue(verified.success, verified.reason)
+            self.assertEqual(verified.output["status"], "PASS")
+            self.assertEqual(verified.output["checked_cases"], 2)
+            self.assertFalse(verified.output["execution_sandboxed"])
+
+            architecture = brain.invoke("architecture_analysis", "analyze_python_architecture")
+            self.assertTrue(architecture.success, architecture.reason)
+            self.assertEqual(architecture.output["module_count"], 1)
+
+            sql = brain.invoke(
+                "sql_migration_review", "review_postgres_migration",
+                sql="DROP TABLE example;",
+                path="fixture.sql",
+            )
+            self.assertTrue(sql.success, sql.reason)
+            self.assertEqual(sql.output["verdict"], "REVIEW_REQUIRED")
+
+            knowledge = brain.invoke(
+                "knowledge_retrieval", "retrieve_technical_knowledge",
+                task="debugging root cause and regression test",
+            )
+            self.assertTrue(knowledge.success, knowledge.reason)
+            self.assertTrue(knowledge.output)
+
+            intent = brain.invoke(
+                "request_understanding", "classify_task_intent",
+                task="Please implement a function in src/math_ops.py",
+            )
+            self.assertTrue(intent.success, intent.reason)
+            self.assertEqual(intent.output["intent"], "code")
+
+            clarification = brain.invoke(
+                "request_understanding", "normalize_clarification_request",
+                data={
+                    "question": "Which input format should this operation accept?",
+                    "reason": "The request does not specify the accepted input format.",
+                    "missing_information": ["input format"],
+                },
+                task="Implement the operation",
+            )
+            self.assertTrue(clarification.success, clarification.reason)
+            self.assertEqual(clarification.output["status"], "NEEDS_INPUT")
+
+    def test_coding_validator_adapter_runs_only_fixed_repository_checks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "repo"
+            root.mkdir()
+            tests = root / "tests"
+            tests.mkdir()
+            (tests / "test_ok.py").write_text(
+                "import unittest\nclass Smoke(unittest.TestCase):\n    def test_ok(self): self.assertEqual(2 + 2, 4)\n",
+                encoding="utf-8",
+            )
+            state = Path(directory) / "state"
+            state.mkdir(mode=0o700)
+            runtime = Runtime(RuntimeConfig(root, state / "memory.sqlite3"))
+            result = runtime.brain.invoke("coding_engine", "run_coding_validators")
+            self.assertTrue(result.success, result.reason)
+            self.assertTrue(result.output["passed"])
+            self.assertFalse(result.output["commands_caller_supplied"])
 
     def test_audit_finds_unclassified_source_files(self):
         with tempfile.TemporaryDirectory() as d:
@@ -168,5 +312,72 @@ class SystemIntegrationTests(unittest.TestCase):
         self.assertIn("services/dw-memory-gateway/src/worker.ts",paths)
         self.assertIn("dw_engine/repository_audit.py",paths)
         self.assertIn("README.md",paths)
+
+    def test_brain_assesses_self_development_grant_without_mutating_roadmap_or_commands(self):
+        import json
+        import os
+        from unittest.mock import patch
+        from dw_engine.brain.self_development import assess_self_development_request
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for relative in ("dw_engine/identity.py", "dw_engine/execution.py", "gemini_runner.py",
+                             ".github/workflows/autonomous-dev.yml"):
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("# fixture\\n", encoding="utf-8")
+            state = {
+                "dispatch_mode": "implementation_queue",
+                "implementation_queue": [1],
+                "authorized_phases": [1],
+                "phase_status": [{"phase": 7, "name": "Android product dan device integration", "status": "IN_PROGRESS"}],
+                "authorization": {"granted": True},
+            }
+            roadmap = root / "roadmap_execution.json"
+            roadmap.write_text(json.dumps(state), encoding="utf-8")
+            evidence = root / "roadmap_evidence.json"
+            evidence.write_text('{"accepted_phases":[]}', encoding="utf-8")
+            before = (roadmap.read_bytes(), evidence.read_bytes())
+            task = "Implement bounded parser [DW_TASK_ID=phase-01-task-01] [ROADMAP_PHASE=1]"
+            with patch.dict(os.environ, {
+                "DW_SELF_MODIFICATION_APPROVAL": "OWNER_APPROVED",
+                "DW_SELF_MODIFICATION_PATHS": "dw_engine/*,docs/*",
+            }):
+                allowed = assess_self_development_request(root, task, validation_evidence={
+                    "checks": [{"name": "unit-tests", "passed": True}],
+                })
+                self.assertTrue(allowed["eligible"], allowed["reason"])
+                self.assertFalse(allowed["execution_started"])
+                self.assertFalse(allowed["roadmap_state_mutated"])
+                self.assertEqual(allowed["validation_evidence"], [{"name": "unit-tests", "passed": True}])
+                forbidden = assess_self_development_request(
+                    root, "Implement Android APK [DW_TASK_ID=phase-01-task-01] [ROADMAP_PHASE=1]"
+                )
+                self.assertFalse(forbidden["eligible"])
+                self.assertIn("protected", forbidden["reason"])
+                mismatched = assess_self_development_request(
+                    root, "Implement parser [DW_TASK_ID=phase-02-task-01] [ROADMAP_PHASE=1]"
+                )
+                self.assertFalse(mismatched["eligible"])
+                android_phase = assess_self_development_request(
+                    root, "Implement a local module [DW_TASK_ID=phase-07-task-01] [ROADMAP_PHASE=7]"
+                )
+                self.assertFalse(android_phase["eligible"])
+                self.assertIn("Android", android_phase["reason"])
+            self.assertEqual((roadmap.read_bytes(), evidence.read_bytes()), before)
+
+    def test_brain_exposes_read_only_self_development_assessment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(__file__).resolve().parents[1]
+            runtime = Runtime(RuntimeConfig(root, Path(directory) / "memory.sqlite3"))
+            result = runtime.brain.invoke(
+                "native_engineering", "assess_self_development",
+                task="Implement parser [DW_TASK_ID=phase-01-task-01] [ROADMAP_PHASE=1]",
+            )
+            self.assertTrue(result.success, result.reason)
+            self.assertIn(result.output["status"], {"eligible", "blocked"})
+            self.assertFalse(result.output["execution_started"])
+            health = {item["name"]: item for item in runtime.brain.orchestrator.health_report()}
+            self.assertIn("assess_self_development", health["native_engineering"]["bound_operations"])
 
 if __name__=="__main__": unittest.main()

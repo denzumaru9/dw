@@ -186,13 +186,14 @@ def run_track(suite_path: Path, track: str, output: Path, endpoint: str | None, 
         if runtime_temp is not None:
             runtime_temp.cleanup()
 
+    # "completed" means every case was attempted and has evidence; correctness
+    # belongs in the score, not in the run's execution-status field.
     bundle = {
         "suite_id": suite.suite_id,
         "suite_sha256": suite.suite_sha256,
         "track": track,
         "status": (
             "blocked" if any(row["status"] == "environment_blocked" for row in results)
-            else "failed" if any(not row["passed"] for row in results)
             else "completed"
         ),
         "blockers": sorted({row["status"] for row in results if row["status"] not in {"passed"}}),

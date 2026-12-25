@@ -10,9 +10,6 @@ export default defineConfig({
       TerminalHub: exports.durableObject({ storage: "sqlite" }),
     },
     env: {
-      // Workers AI free allocation is capped by Cloudflare at 10,000 Neurons/day;
-      // excess requests fail on Workers Free rather than incur overage charges.
-      AI: bindings.ai(),
       // Dedicated DW-only D1 database provisioned and schema-migrated after the zero-cost gate passed.
       DB: bindings.d1({
         id: "19ca4701-b985-45b0-81da-f2870e9a88c4",

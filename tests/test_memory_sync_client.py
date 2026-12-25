@@ -119,6 +119,7 @@ class MemorySyncClientTests(unittest.TestCase):
             canonical.encode("utf-8"),
             hashlib.sha256,
         ).hexdigest()
+        self.assertEqual(headers["User-Agent"], "DW-MemorySyncClient/1.0")
         self.assertEqual(headers["X-DW-Installation-ID"], "install-01")
         self.assertEqual(headers["X-DW-Gateway-Key-ID"], key_id)
         self.assertEqual(headers["X-DW-Body-SHA256"], body_digest)
@@ -220,6 +221,44 @@ class MemorySyncClientTests(unittest.TestCase):
             with self.subTest(status=status), self.assertRaises(SyncHTTPError):
                 self.client.upload_batch([self.event])
             self.assertEqual(1, len(self.calls))
+
+    def test_http_error_exposes_only_allowlisted_code_and_request_id(self):
+        self.responses.append((
+            403,
+            json.dumps({"error": "installation_revoked", "detail": "must not be exposed"}).encode("utf-8"),
+            {
+                "x-request-id": "req-abc123",
+                "cf-ray": "0123456789abcdef-SIN",
+                "server": "cloudflare",
+                "content-type": "text/html; charset=UTF-8",
+                "cf-mitigated": "challenge",
+                "set-cookie": "private=value",
+            },
+        ))
+        with self.assertRaises(SyncHTTPError) as caught:
+            self.client.load_task_ledger_snapshot()
+        self.assertEqual(403, caught.exception.status_code)
+        self.assertEqual("GET", caught.exception.request_method)
+        self.assertEqual("/v1/memory/snapshots/latest", caught.exception.request_path)
+        self.assertEqual("installation_revoked", caught.exception.error_code)
+        self.assertEqual("req-abc123", caught.exception.request_id)
+        self.assertEqual("0123456789abcdef-SIN", caught.exception.edge_ray)
+        self.assertEqual("cloudflare", caught.exception.server)
+        self.assertEqual("text/html", caught.exception.content_type)
+        self.assertTrue(caught.exception.cf_mitigated)
+        self.assertNotIn("must not be exposed", str(caught.exception))
+        self.assertNotIn("private=value", str(caught.exception))
+
+    def test_http_error_ignores_untrusted_error_codes_and_request_ids(self):
+        self.responses.append((
+            403,
+            json.dumps({"error": "Bearer_secret-value"}).encode("utf-8"),
+            {"x-request-id": "secret value"},
+        ))
+        with self.assertRaises(SyncHTTPError) as caught:
+            self.client.load_task_ledger_snapshot()
+        self.assertIsNone(caught.exception.error_code)
+        self.assertIsNone(caught.exception.request_id)
 
     def test_upload_rejects_malformed_rejection_event_id(self):
         self.responses.append(self.response({

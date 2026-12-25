@@ -33,11 +33,33 @@ class SyncClientError(RuntimeError):
 
 
 class SyncHTTPError(SyncClientError):
-    """HTTP failure with status only; response bodies are deliberately omitted."""
+    """HTTP failure with bounded, non-sensitive gateway diagnostics."""
 
-    def __init__(self, status_code: int):
+    def __init__(
+        self,
+        status_code: int,
+        error_code: str | None = None,
+        request_id: str | None = None,
+        edge_ray: str | None = None,
+        server: str | None = None,
+        content_type: str | None = None,
+        cf_mitigated: bool = False,
+        request_method: str | None = None,
+        request_path: str | None = None,
+    ):
         self.status_code = status_code
-        super().__init__(f"Memory gateway returned HTTP {status_code}.")
+        self.error_code = error_code
+        self.request_id = request_id
+        self.edge_ray = edge_ray
+        self.server = server
+        self.content_type = content_type
+        self.cf_mitigated = cf_mitigated
+        self.request_method = request_method
+        self.request_path = request_path
+        details = f"Memory gateway returned HTTP {status_code}"
+        if error_code:
+            details += f" ({error_code})"
+        super().__init__(details + ".")
 
 
 class _NoRedirectHandler(HTTPRedirectHandler):
@@ -110,9 +132,9 @@ class MemorySyncClient:
         )
         try:
             with opener.open(request, timeout=timeout) as response:
-                return response.status, response.read(cls.MAX_RESPONSE_BYTES + 1)
+                return response.status, response.read(cls.MAX_RESPONSE_BYTES + 1), dict(response.headers.items())
         except HTTPError as error:
-            return error.code, error.read(cls.MAX_RESPONSE_BYTES + 1)
+            return error.code, error.read(cls.MAX_RESPONSE_BYTES + 1), dict(error.headers.items())
 
     def set_installation_id(self, installation_id: str) -> None:
         if not isinstance(installation_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", installation_id):
@@ -156,6 +178,7 @@ class MemorySyncClient:
             ).hexdigest()
             headers = {
                 "Accept": "application/json",
+                "User-Agent": "DW-MemorySyncClient/1.0",
                 "Authorization": f"Bearer {self._installation_token}",
                 "X-DW-Installation-ID": self.installation_id,
                 "X-DW-Gateway-Key-ID": key_id,
@@ -167,9 +190,55 @@ class MemorySyncClient:
             if body is not None:
                 headers["Content-Type"] = "application/json"
             try:
-                status, response_body = self._transport(
-                    method, url, headers, body, self.timeout
+                transport_result = self._transport(method, url, headers, body, self.timeout)
+                if not isinstance(transport_result, tuple) or len(transport_result) not in (2, 3):
+                    raise SyncClientError("Memory gateway transport returned an invalid response.")
+                status, response_body = transport_result[:2]
+                response_headers = transport_result[2] if len(transport_result) == 3 else {}
+                if not isinstance(response_headers, dict):
+                    raise SyncClientError("Memory gateway transport returned invalid response metadata.")
+                normalized_headers = {
+                    str(key).lower(): value for key, value in response_headers.items()
+                    if isinstance(key, str)
+                }
+                request_id_value = normalized_headers.get("x-request-id")
+                request_id = (
+                    request_id_value.strip()
+                    if isinstance(request_id_value, str)
+                    and re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", request_id_value.strip())
+                    else None
                 )
+                edge_ray_value = normalized_headers.get("cf-ray")
+                edge_ray = (
+                    edge_ray_value.strip()
+                    if isinstance(edge_ray_value, str)
+                    and re.fullmatch(r"[A-Fa-f0-9]{16,32}-[A-Za-z0-9]{3,5}", edge_ray_value.strip())
+                    else None
+                )
+                server_value = normalized_headers.get("server")
+                server = (
+                    server_value.strip().lower()
+                    if isinstance(server_value, str)
+                    and re.fullmatch(r"[A-Za-z0-9._-]{1,64}", server_value.strip())
+                    else None
+                )
+                content_type_value = normalized_headers.get("content-type")
+                content_type = None
+                if isinstance(content_type_value, str):
+                    media_type = content_type_value.split(";", 1)[0].strip().lower()
+                    if re.fullmatch(r"[a-z0-9.+-]+/[a-z0-9.+-]+", media_type):
+                        content_type = media_type
+                cf_mitigated = normalized_headers.get("cf-mitigated") == "challenge"
+                error_code = None
+                if isinstance(response_body, bytes) and len(response_body) <= 16_384:
+                    try:
+                        error_payload = json.loads(response_body.decode("utf-8"))
+                    except (UnicodeDecodeError, json.JSONDecodeError):
+                        error_payload = None
+                    if isinstance(error_payload, dict):
+                        candidate = error_payload.get("error")
+                        if isinstance(candidate, str) and re.fullmatch(r"[a-z0-9_]{1,64}", candidate):
+                            error_code = candidate
             except (TimeoutError, OSError) as exc:
                 last_error = exc
                 if attempt + 1 >= self.max_attempts:
@@ -181,12 +250,18 @@ class MemorySyncClient:
                 raise SyncClientError("Memory gateway transport returned an invalid status.")
             if status in self.RETRYABLE_STATUSES:
                 if attempt + 1 >= self.max_attempts:
-                    raise SyncHTTPError(status)
+                    raise SyncHTTPError(
+                        status, error_code, request_id, edge_ray, server, content_type,
+                        cf_mitigated, method.upper(), path if re.fullmatch(r"/v1/memory/[a-z0-9:/-]{1,64}", path) else None,
+                    )
                 maximum = min(0.25 * (2 ** attempt), 4.0)
                 self._sleep(max(0.0, min(float(self._jitter(maximum)), maximum)))
                 continue
             if status < 200 or status >= 300:
-                raise SyncHTTPError(status)
+                raise SyncHTTPError(
+                        status, error_code, request_id, edge_ray, server, content_type,
+                        cf_mitigated, method.upper(), path if re.fullmatch(r"/v1/memory/[a-z0-9:/-]{1,64}", path) else None,
+                    )
             if not isinstance(response_body, bytes) or len(response_body) > self.MAX_RESPONSE_BYTES:
                 raise SyncClientError("Memory gateway response exceeds the configured size limit.")
             try:
@@ -343,3 +418,27 @@ class MemorySyncClient:
         ):
             raise SyncClientError("Sync state has an invalid tombstone cutoff.")
         return result
+
+    def load_task_ledger_snapshot(self) -> dict[str, Any] | None:
+        """Load the latest authenticated and encrypted task-ledger snapshot."""
+        try:
+            result = self._request_json("GET", "/v1/memory/snapshots/latest")
+        except SyncHTTPError as exc:
+            if exc.status_code == 404:
+                return None
+            raise
+        version, payload = result.get("snapshot_version"), result.get("payload")
+        if isinstance(version, bool) or not isinstance(version, int) or version < 1 or not isinstance(payload, dict):
+            raise SyncClientError("Task ledger snapshot response is malformed.")
+        return {"snapshot_version": version, "payload": payload}
+
+    def save_task_ledger_snapshot(self, payload: dict[str, Any], *, expected_version: int) -> dict[str, Any]:
+        """Persist a versioned ledger snapshot using compare-and-swap."""
+        if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 0:
+            raise ValueError("Snapshot version must be a non-negative integer.")
+        result = self._request_json("POST", "/v1/memory/snapshots",
+                                    payload={"expected_version": expected_version, "payload": payload})
+        version = result.get("snapshot_version")
+        if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+            raise SyncClientError("Task ledger snapshot acknowledgement is malformed.")
+        return {"snapshot_version": version, "created": bool(result.get("created", False))}

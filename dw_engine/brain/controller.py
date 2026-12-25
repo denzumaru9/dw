@@ -18,9 +18,20 @@ from ..native_engine import BenchmarkSuite
 from ..native_learning import create_learning_candidates, evaluate_capability_runs
 from ..conversation import ConversationEngine
 from ..domain_knowledge import retrieve_domain_knowledge
+from ..problem_analysis import ProblemRequirement
+from ..reasoning import diagnose_validation_failure, structure_validation_feedback, engineering_reasoning_protocol
+from ..algorithm_verification import verify_algorithm
+from ..architecture_analysis import analyze_python_architecture
+from ..sql_migration_review import review_postgres_migration, review_migration_directory
+from ..knowledge_retrieval import retrieve_technical_knowledge
+from ..intent import classify_task_intent
+from ..clarification import normalize_request
+from ..code_extraction import extract_code
 import hashlib
 from llm_provider import local_runtime_status
 from .state import GlobalStateReconciler, create_checkpoint, restore_checkpoint
+from .self_development import assess_self_development_request
+from .generative import BrainGenerativeEngineering
 
 
 class UnifiedBrain:
@@ -35,6 +46,7 @@ class UnifiedBrain:
         evidence_verifier: Callable[[EvidenceRecord], bool] | None = None,
     ) -> None:
         self.runtime = runtime
+        self.generative = BrainGenerativeEngineering()
         self.registry = registry or self._default_registry()
         self.policy = policy or AuthorityPolicy.from_environment(repository_id="denzumaru9/dw")
         self.orchestrator = CapabilityOrchestrator(self.registry, self.policy)
@@ -79,6 +91,8 @@ class UnifiedBrain:
             ("task_lifecycle", "get_task"): lambda task_id: self.runtime.task_ledger.get(task_id),
             ("repository_intelligence", "search_code"): lambda query, path_prefix=None, limit=50: self.runtime.search_code(query, path_prefix=path_prefix, limit=limit),
             ("task_planning", "order_tasks"): lambda tasks, completed=None: tuple(self.runtime.plan(list(tasks), completed)),
+            ("task_planning", "analyze_problem"): self._analyze_structured_problem,
+            ("task_planning", "analyze_problem_text"): self._analyze_problem_text,
             ("quality_assurance", "assess_changes"): lambda changed_paths: self.runtime.quality(list(changed_paths)),
             ("recovery_policy", "classify_failure"): lambda failure_kind, attempts, risk, validation_failed=False: self.runtime.recover(
                 failure_kind=failure_kind, attempts=attempts, risk=risk, validation_failed=validation_failed
@@ -99,6 +113,15 @@ class UnifiedBrain:
             ("objective_management", "accept_objective"): self.accept_objective,
             ("control_cycle", "run_control_cycle"): self.run_cycle,
             ("review_coverage", "verify_review_coverage"): verify_review_coverage,
+            ("generative_engineering", "generate_natural_language"): self.generative.generate_natural_language,
+            ("generative_engineering", "generate_patch"): self.generative.generate_patch,
+            ("generative_engineering", "repair_patch"): self.generative.repair_patch,
+            ("generative_engineering", "synthesize_self_development"): lambda task, source_files=None, target_paths=None, validation_feedback="": self.generative.synthesize_self_development(
+                self.runtime.config.repository, task, source_files, target_paths=target_paths,
+                validation_feedback=validation_feedback,
+            ),
+            ("native_engineering", "inspect"): self._self_modification_status,
+            ("native_engineering", "assess_self_development"): lambda task, validation_evidence=None: assess_self_development_request(self.runtime.config.repository, task, validation_evidence=validation_evidence),
             ("native_engineering", "prepare_engineering"): self._prepare_native_engineering,
             ("native_engineering", "run_debug_experiment"): lambda task_id, source_commit_sha, command, workspace, evidence_directory, limits=None: self.runtime.run_native_debug_experiment(
                 task_id, source_commit_sha, command, workspace, evidence_directory, limits=limits,
@@ -111,8 +134,37 @@ class UnifiedBrain:
                     BenchmarkSuite.from_dict(suite_payload), bundle
                 )
             ],
+            ("coding_engine", "inspect_codebase"): self.runtime.inspect_codebase,
+            ("coding_engine", "run_coding_validators"): self.runtime.run_coding_validators,
+            ("coding_engine", "extract_code"): lambda raw, language: extract_code(raw, language),
+            ("reasoning_engine", "diagnose_validation_failure"): lambda feedback: diagnose_validation_failure(feedback),
+            ("reasoning_engine", "structure_validation_feedback"): lambda feedback, limit=12000: structure_validation_feedback(feedback, limit=limit),
+            ("reasoning_engine", "engineering_reasoning_protocol"): lambda task, validation_feedback="": engineering_reasoning_protocol(task, validation_feedback),
+            ("algorithm_verification", "verify_algorithm"): lambda candidate, oracle, cases, properties=(), max_cases=500, max_failures=20, check_immutability=True: verify_algorithm(
+                candidate, oracle, cases, properties=properties, max_cases=max_cases,
+                max_failures=max_failures, check_immutability=check_immutability,
+            ),
+            ("architecture_analysis", "analyze_python_architecture"): lambda layers=None, allowed_dependencies=None: analyze_python_architecture(
+                self.runtime.config.repository,
+                layers=layers,
+                allowed_dependencies=({key: set(value) for key, value in allowed_dependencies.items()} if allowed_dependencies else None),
+            ),
+            ("sql_migration_review", "review_postgres_migration"): lambda sql, path="<memory>": review_postgres_migration(sql, path=path),
+            ("sql_migration_review", "review_migration_directory"): lambda: review_migration_directory(
+                self.runtime.config.repository / "services" / "dw-memory-service" / "migrations"
+            ),
+            ("knowledge_retrieval", "retrieve_technical_knowledge"): lambda task, limit=5, max_chars=5000: retrieve_technical_knowledge(
+                task, db_path=self.runtime.config.memory_path.with_name("knowledge.sqlite3"),
+                limit=limit, max_chars=max_chars,
+            ),
+            ("knowledge_retrieval", "retrieve_domain_knowledge"): lambda task, max_chars=3500: retrieve_domain_knowledge(
+                task, max_chars=max_chars,
+            ),
+            ("request_understanding", "classify_task_intent"): lambda task: classify_task_intent(task),
+            ("request_understanding", "normalize_clarification_request"): lambda data, task="": normalize_request(data, task=task),
             ("provider_inference", "get_inference_status"): lambda: local_runtime_status(),
             ("conversation", "reply_to_message"): self._reply_to_conversation,
+            ("self_awareness", "describe_self"): lambda: self.runtime.describe_self(),
         }
         for (capability, operation), handler in bindings.items():
             try:
@@ -121,6 +173,56 @@ class UnifiedBrain:
                 continue
             if operation in descriptor.operations:
                 self.orchestrator.bind(capability, operation, handler)
+
+    def _analyze_structured_problem(self, requirements, completed=None):
+        """Validate structured requirements through the deterministic problem analyzer."""
+        if not isinstance(requirements, (list, tuple)):
+            raise ValueError("Requirements must be a list or tuple of objects.")
+        allowed = {"id", "title", "description", "depends_on", "acceptance", "conflicts_with", "risk"}
+        parsed = []
+        for item in requirements:
+            if not isinstance(item, dict) or set(item) - allowed:
+                raise ValueError("Each requirement must be an object with supported fields only.")
+            values = dict(item)
+            for field in ("depends_on", "acceptance", "conflicts_with"):
+                if field in values:
+                    values[field] = tuple(values[field])
+            parsed.append(ProblemRequirement(**values))
+        result = self.runtime.analyze_problem(parsed, completed=set(completed or ()))
+        return {
+            "ready": result.ready,
+            "ordered_task_ids": list(result.ordered_task_ids),
+            "conflicts": [asdict(item) for item in result.conflicts],
+            "decisions": [asdict(item) for item in result.decisions],
+        }
+
+
+    def _analyze_problem_text(self, requirements, statements):
+        """Extract conservative text relations and expose every unresolved statement."""
+        if not isinstance(requirements, (list, tuple)):
+            raise ValueError("Requirements must be a list or tuple of objects.")
+        if not isinstance(statements, (list, tuple)) or any(not isinstance(x, str) for x in statements):
+            raise ValueError("Statements must be a list or tuple of strings.")
+        allowed = {"id", "title", "description", "depends_on", "acceptance", "conflicts_with", "risk"}
+        parsed = []
+        for item in requirements:
+            if not isinstance(item, dict) or set(item) - allowed:
+                raise ValueError("Each requirement must be an object with supported fields only.")
+            values = dict(item)
+            for field in ("depends_on", "acceptance", "conflicts_with"):
+                if field in values:
+                    values[field] = tuple(values[field])
+            parsed.append(ProblemRequirement(**values))
+        result = self.runtime.analyze_problem_text(parsed, statements)
+        return {
+            "ready": result.analysis.ready,
+            "ordered_task_ids": list(result.analysis.ordered_task_ids),
+            "conflicts": [asdict(item) for item in result.analysis.conflicts],
+            "decisions": [asdict(item) for item in result.analysis.decisions],
+            "parsed_statements": list(result.parsed_statements),
+            "unparsed_statements": list(result.unparsed_statements),
+            "extracted_relations": [list(item) for item in result.extracted_relations],
+        }
 
     def _reply_to_conversation(self, mailbox, message: str, conversation=None) -> str:
         """Answer one owner message through Brain, durable mailbox history and bounded knowledge."""
@@ -162,6 +264,67 @@ class UnifiedBrain:
             })
             raise
 
+    def _self_modification_status(self) -> dict:
+        """Report whether this Brain runtime is attached to the authorized DW checkout."""
+        import json
+        from pathlib import Path
+        from ..execution import is_dw_repository, dw_self_modification_paths
+
+        root = Path(self.runtime.config.repository).resolve(strict=True)
+        is_dw = is_dw_repository(root)
+        if not is_dw:
+            return {
+                "status": "blocked",
+                "reason": "Brain runtime is attached to an isolated workspace, not the DW repository checkout.",
+                "repository_detected": False,
+                "owner_roadmap_grant": False,
+                "authorized_phases": [],
+                "path_allowlist_available": False,
+                "path_allowlist_pattern_count": 0,
+                "brain_policy_enabled": bool(self.policy.allow_worker_self_modification),
+                "execution_connected": False,
+            }
+        try:
+            state = json.loads((root / "roadmap_execution.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            state = {}
+        authorization = state.get("authorization", {}) if isinstance(state, dict) else {}
+        queue = state.get("implementation_queue", []) if isinstance(state, dict) else []
+        authorized = state.get("authorized_phases", []) if isinstance(state, dict) else []
+        paths = dw_self_modification_paths()
+        policy_enabled = bool(self.policy.allow_worker_self_modification)
+        valid_queue = (
+            isinstance(queue, list)
+            and all(isinstance(phase, int) and not isinstance(phase, bool) for phase in queue)
+            and queue == sorted(set(queue))
+        )
+        valid_authorized = (
+            isinstance(authorized, list)
+            and all(isinstance(phase, int) and not isinstance(phase, bool) for phase in authorized)
+        )
+        grant = (
+            isinstance(authorization, dict)
+            and authorization.get("granted") is True
+            and state.get("dispatch_mode") == "implementation_queue"
+            and valid_queue
+            and valid_authorized
+        )
+        ready = bool(grant and paths and policy_enabled and any(phase in queue and 1 <= phase <= 9 for phase in authorized))
+        return {
+            "status": "ready" if ready else "blocked",
+            "repository_detected": True,
+            "owner_roadmap_grant": bool(grant),
+            "authorized_phases": sorted(set(authorized)) if isinstance(authorized, list) and all(isinstance(x, int) and not isinstance(x, bool) for x in authorized) else [],
+            "implementation_queue_phases": sorted(set(queue)) if isinstance(queue, list) and all(isinstance(x, int) and not isinstance(x, bool) for x in queue) else [],
+            "path_allowlist_available": bool(paths),
+            "path_allowlist_pattern_count": len(paths),
+            "brain_policy_enabled": policy_enabled,
+            "execution_connected": False,
+            "assessment_connected": True,
+            "execution_entrypoint": "dw_engine.workflow.run_lifecycle",
+            "reason": "Brain can assess grant and path eligibility read-only; execution remains gated until the workflow can enforce protected roadmap-state exclusions.",
+        }
+
     def _prepare_native_engineering(self, request: str, original_content: str, *, expected_source_commit_sha: str, expected_base_sha256: str, task_id: str | None = None, **options):
         """Prepare a proposal through Runtime and preserve its ledger/journal continuity."""
         return self.runtime.prepare_native_engineering(
@@ -194,7 +357,7 @@ class UnifiedBrain:
                 "remember_knowledge", "recall_knowledge", "recall_relevant_knowledge",
                 "forget_knowledge", "prune_knowledge",
             )),
-            CapabilityDescriptor("task_planning", "strategy", ("order_tasks",)),
+            CapabilityDescriptor("task_planning", "strategy", ("order_tasks", "analyze_problem", "analyze_problem_text")),
             CapabilityDescriptor("quality_assurance", "assurance", ("assess_changes",)),
             CapabilityDescriptor("recovery_policy", "continuity", ("classify_failure",)),
             CapabilityDescriptor("engineering_memory", "continuity", ("append_evidence", "verify_history", "get_verified_learning_context")),
@@ -207,11 +370,22 @@ class UnifiedBrain:
             )),
             CapabilityDescriptor("control_cycle", "governance", ("run_control_cycle",)),
             CapabilityDescriptor("review_coverage", "assurance", ("verify_review_coverage",)),
-            CapabilityDescriptor("native_engineering", "engineering", (
-                "prepare_engineering", "run_debug_experiment", "evaluate_capability_runs", "propose_learning_candidates",
+            CapabilityDescriptor("generative_engineering", "generative_engineering", (
+                "generate_natural_language", "generate_patch", "repair_patch", "synthesize_self_development",
             )),
+            CapabilityDescriptor("native_engineering", "engineering", (
+                "inspect", "assess_self_development", "prepare_engineering", "run_debug_experiment", "evaluate_capability_runs", "propose_learning_candidates",
+            )),
+            CapabilityDescriptor("coding_engine", "engineering", ("inspect_codebase", "run_coding_validators", "extract_code")),
+            CapabilityDescriptor("reasoning_engine", "reasoning", ("diagnose_validation_failure", "structure_validation_feedback", "engineering_reasoning_protocol")),
+            CapabilityDescriptor("algorithm_verification", "assurance", ("verify_algorithm",), metadata={"execution_sandboxed": False, "requires_trusted_callable_inputs": True}),
+            CapabilityDescriptor("architecture_analysis", "understanding", ("analyze_python_architecture",)),
+            CapabilityDescriptor("sql_migration_review", "assurance", ("review_postgres_migration", "review_migration_directory")),
+            CapabilityDescriptor("knowledge_retrieval", "continuity", ("retrieve_technical_knowledge", "retrieve_domain_knowledge")),
+            CapabilityDescriptor("request_understanding", "planning", ("classify_task_intent", "normalize_clarification_request")),
             CapabilityDescriptor("provider_inference", "inference", ("get_inference_status",)),
             CapabilityDescriptor("conversation", "communication", ("reply_to_message",)),
+            CapabilityDescriptor("self_awareness", "introspection", ("describe_self",)),
         )
         for capability in capabilities:
             registry.register(capability)
