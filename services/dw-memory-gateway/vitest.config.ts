@@ -7,6 +7,9 @@ export default defineConfig({
   plugins: [
     cloudflareTest({
       config: true,
+      // Keep CI fully offline: Workers AI is mocked in unit tests and must not
+      // start a remote Cloudflare proxy or consume the daily free allocation.
+      remoteBindings: false,
       miniflare: {
         bindings: {
           DW_API_ORIGIN: "https://memory-service.example",
