@@ -31,6 +31,8 @@ STEP_NAMES = {
     "review_tests": "Run focused composed patch review tests",
     "evidence_tests": "Run focused regression evidence tests",
     "learning_tests": "Run IEC-8 learning and capability evaluation tests",
+    "conversation_acceptance": "Run integrated Brain conversation acceptance",
+    "runtime_callers": "Verify cross-language runtime caller edges",
     "github_evidence_tests": "Run GitHub Actions evidence verifier tests",
     "suite_validation": "Validate frozen suite and scoring CLI",
     "full_regression": "Run full repository regression suite",
