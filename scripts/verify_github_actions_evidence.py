@@ -152,7 +152,7 @@ def verify_github_actions_evidence(
 
     archive_url = artifact.get("archive_download_url", "")
     parsed_archive_url = urlparse(archive_url)
-    expected_archive_path = f"/repos/{repository}/actions/artifacts/{artifact.get(chr(105)+chr(100))}/zip"
+    expected_archive_path = f"/repos/{repository}/actions/artifacts/{artifact.get("id")}/zip"
     _require(parsed_archive_url.scheme == "https" and parsed_archive_url.netloc == "api.github.com"
              and parsed_archive_url.path == expected_archive_path,
              "artifact download URL is not the expected GitHub API endpoint")
