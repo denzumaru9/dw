@@ -271,7 +271,7 @@ def audit_complete_repository(root: Path) -> dict[str, Any]:
 
     binding_reference_edges: set[tuple[str, str]] = set()
     binding_call_edges: set[tuple[str, str]] = set()
-    unused_internal_imports: list[dict[str, Any]] = []
+    package_reexport_edges: set[tuple[str, str]] = set()\n    unused_internal_imports: list[dict[str, Any]] = []
     for path, source in python_source_by_path.items():
         try:
             tree = ast.parse(source, filename=path)
@@ -284,8 +284,10 @@ def audit_complete_repository(root: Path) -> dict[str, Any]:
             target = binding["target_module"]
             if binding["reference_count"] is None:
                 continue
-            if binding["reference_count"] > 0 or binding["resolution"] == "package_reexport":
+            if binding["reference_count"] > 0:
                 binding_reference_edges.add((caller, target))
+            elif binding["resolution"] == "package_reexport":
+                package_reexport_edges.add((caller, target))
             else:
                 unused_internal_imports.append({
                     "path": path, **binding,
@@ -332,10 +334,13 @@ def audit_complete_repository(root: Path) -> dict[str, Any]:
         "python_parse_failures": parse_failures,
         "python_internal_import_edge_count": len(edges),
         "python_internal_import_edges": edges,
-        "python_internal_import_reference_edge_count": len(binding_reference_edges),
+        "python_internal_import_reference_edge_count": len(binding_reference_edges) + len(package_reexport_edges),
         "python_internal_import_reference_edges": [
             {"from": caller, "to": target, "basis": "resolved imported alias has AST load references; runtime execution not proven"}
             for caller, target in sorted(binding_reference_edges)
+        ] + [
+            {"from": caller, "to": target, "basis": "package initializer re-export; runtime call not implied"}
+            for caller, target in sorted(package_reexport_edges)
         ],
         "python_internal_import_call_edge_count": len(binding_call_edges),
         "python_internal_import_call_edges": [
