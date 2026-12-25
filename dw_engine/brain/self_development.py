@@ -59,7 +59,7 @@ def assess_self_development_request(repository: Path, task: str, *, validation_e
     phase_rows = state.get("phase_status", []) if isinstance(state, dict) else []
     phase_name = next((str(item.get("name", "")) for item in phase_rows
                        if isinstance(item, dict) and item.get("phase") == phase), "")
-    android_phase = bool(re.search(r"android|\\bapk\\b", phase_name, re.IGNORECASE))
+    android_phase = bool(re.search(r"android|\bapk\b", phase_name, re.IGNORECASE))
     paths = sorted(dw_self_modification_paths())
     eligible = bool(grant and paths and not android_phase)
     evidence = []
