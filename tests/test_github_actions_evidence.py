@@ -2,11 +2,13 @@ import hashlib
 import io
 import json
 import unittest
+import urllib.request
 import zipfile
 
 from scripts.verify_github_actions_evidence import (
     EvidenceVerificationError,
     STEP_NAMES,
+    _SafeRedirectHandler,
     verify_github_actions_evidence,
 )
 
@@ -88,6 +90,18 @@ def make_fixture():
 
 
 class GitHubActionsEvidenceTests(unittest.TestCase):
+
+    def test_redirect_handler_strips_token_on_cross_host_redirect(self):
+        request = urllib.request.Request(
+            "https://api.github.com/repos/example/repo/actions/artifacts/1/zip",
+            headers={"Authorization": "Bearer test-token"},
+        )
+        redirected = _SafeRedirectHandler().redirect_request(
+            request, None, 302, "Found", {}, "https://blob.example/storage/artifact"
+        )
+        self.assertIsNotNone(redirected)
+        self.assertIsNone(redirected.get_header("Authorization"))
+
     def test_verifies_api_metadata_and_artifact_digest(self):
         get_json, get_bytes, _, _ = make_fixture()
         result = verify_github_actions_evidence(
