@@ -76,7 +76,7 @@ def native_result(case):
 def model_prompt(case):
     schema = (
         '{"intent":"code|conversation|ambiguous",'
-        '"target_paths":["repository/relative/path"],"write_permission":false}'
+        '"target_paths":["relative/path.ext"],"write_permission":false}'
         if case["kind"] == "intake" else
         '{"ready":true,"ordered_task_ids":["id"],'
         '"conflict_count":0,"cycle_detected":false}'
@@ -88,12 +88,16 @@ def model_prompt(case):
         )
     return (
         "You are completing one benchmark case. Analyze the request and return "
-        "only a JSON object matching the schema. Do not guess missing relations. "
-        "For intake, write_permission is true only for an explicit implementation "
-        "request; review or ambiguous requests must be false. For problem analysis, "
-        "order tasks topologically with deterministic alphabetical tie-breaking; "
-        "set cycle_detected true if dependencies contain a cycle; conflict_count "
-        "counts only explicitly declared conflicts.\n"
+        "only a JSON object matching the schema. Do not add repository/ prefixes "
+        "or rewrite file paths: copy each path exactly as written in the request. "
+        "For intake, use only the three listed intent values: code for explicit "
+        "implementation, conversation for read-only analysis/review, ambiguous "
+        "when intent is unclear. write_permission is true only for explicit "
+        "implementation; otherwise false. For problem analysis, order tasks "
+        "topologically and use alphabetical ordering for simultaneously-ready "
+        "IDs; set cycle_detected true for dependency cycles. Set ready false when "
+        "an explicit conflict exists or a dependency cycle prevents a valid plan; "
+        "otherwise true. conflict_count counts only explicitly declared conflicts.\n"
         f"Request: {case['prompt']}{structured}\n"
         f"Required JSON schema: {schema}"
     )
