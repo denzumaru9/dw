@@ -97,6 +97,20 @@ class GitHubActionsEvidenceTests(unittest.TestCase):
         self.assertEqual(result["trust_level"], "github_api_and_artifact_consistent")
         self.assertEqual(len(result["verified_steps"]), 9)
 
+
+    def test_allows_in_progress_run_only_when_explicitly_enabled(self):
+        get_json, get_bytes, payloads, _ = make_fixture()
+        run_url = f"https://api.github.com/repos/{REPO}/actions/runs/{RUN_ID}"
+        payloads[run_url]["status"] = "in_progress"
+        payloads[run_url]["conclusion"] = None
+        with self.assertRaisesRegex(EvidenceVerificationError, "neither completed"):
+            verify_github_actions_evidence(REPO, RUN_ID, PR, get_json=get_json, get_bytes=get_bytes)
+        result = verify_github_actions_evidence(
+            REPO, RUN_ID, PR, get_json=get_json, get_bytes=get_bytes,
+            allow_in_progress_run=True,
+        )
+        self.assertEqual(result["status"], "verified_from_github_api")
+
     def test_rejects_failed_job(self):
         get_json, get_bytes, payloads, _ = make_fixture()
         payloads[f"https://api.github.com/repos/{REPO}/actions/runs/{RUN_ID}/jobs"]["jobs"][0]["conclusion"] = "failure"
