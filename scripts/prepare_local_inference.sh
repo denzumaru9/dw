@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Prepare one free, local-only DW inference smoke test in GitHub Codespaces.
+# Shared local-only DW inference bootstrap for Codespaces and GitHub Actions.
 # Installs Ollama only when absent, downloads one Apache-2.0 model, and runs
-# the existing isolated acceptance harness. No cloud models or fallback.
+# the isolated acceptance harness when requested. No cloud models or fallback.
 set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -15,8 +15,8 @@ fail() {
   exit 2
 }
 
-[[ "$(uname -s)" == "Linux" ]] || fail "This bootstrap currently supports Linux Codespaces only."
-[[ "$(uname -m)" == "x86_64" ]] || fail "This bootstrap currently supports x86_64 Codespaces only."
+[[ "$(uname -s)" == "Linux" ]] || fail "This bootstrap currently supports Linux runtime hosts only."
+[[ "$(uname -m)" == "x86_64" ]] || fail "This bootstrap currently supports x86_64 runtime hosts only."
 command -v curl >/dev/null 2>&1 || fail "curl is required."
 command -v python3 >/dev/null 2>&1 || fail "python3 is required."
 [[ "$OLLAMA_HOST_VALUE" == "127.0.0.1:11434" ]] || fail "Ollama must bind only to 127.0.0.1:11434."
