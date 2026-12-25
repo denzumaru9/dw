@@ -85,7 +85,7 @@ Jadi, event dispatch mengurangi waktu tunggu dibanding hanya polling lima menit,
 - Jalur pesan bebas pada `TerminalResponder.handle()` memanggil `runtime.brain.invoke("conversation", "reply_to_message", ...)`. Unified Brain mengikat handler percakapan, mengambil pengetahuan yang relevan, lalu memanggil `ConversationEngine` dengan adapter inferensi lokal.
 - Jadi, inferensi dan orkestrasi percakapan sudah melalui Brain; Terminal Runner masih menjadi transport/trigger GitHub Actions, bukan otak dan bukan server DW yang selalu hidup.
 - Self-modification belum tersambung ke jalur pesan/Brain. `Runtime.prepare_native_engineering()` dan `native_pipeline` hanya menyiapkan proposal; `runner.run_external()` menolak DW sebagai target; `workflow.generate()` memiliki jalur self-edit terpisah yang membutuhkan roadmap owner grant dan path allowlist. Workflow messaging saat ini hanya menjalankan `dw_engine.terminal_runner`, bukan lifecycle self-edit.
-- Jalur self-edit tersebut masih memakai independent reviewer sebagai gate, sehingga belum sesuai preferensi proyek yang menggunakan validation dan acceptance tanpa independent-review gate. Ini harus diperbaiki sebelum menyebut self-modification siap.
+- Jalur self-edit kini menggunakan full regression suite dan deterministic quality checks sebagai gate; independent reviewer tidak lagi menjadi syarat untuk self-modification. Namun jalur ini belum terhubung ke pesan percakapan/Brain dan belum dibuktikan melalui acceptance end-to-end.
 - Sisa env pass-through Inferway pada `workflow.py` dan workflow Inferway lama telah ditemukan; cleanup branch ini menghapus pass-through dan workflow lama. `llm_provider.py` sendiri hanya menerima local loopback.
 
 ## 6. Android/APK — ditunda
