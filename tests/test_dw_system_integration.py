@@ -66,14 +66,137 @@ class SystemIntegrationTests(unittest.TestCase):
             self.assertEqual(report["source_inventory"]["unclassified_source_file_count"],0)
             by_name={x["name"]:x for x in report["components"]}
             self.assertEqual(by_name["native_engineering"]["binding_status"],"brain_bound")
-            self.assertEqual(by_name["model_coding"]["binding_status"],"brain_bound")
+            self.assertEqual(by_name["provider_inference"]["binding_status"],"brain_bound")
             self.assertEqual(by_name["github_coordination"]["binding_status"],"brain_bound")
             self.assertEqual(by_name["memory_and_knowledge"]["binding_status"],"brain_bound")
             self.assertEqual(by_name["conversation_sessions"]["binding_status"],"brain_bound")
             self.assertEqual(by_name["conversation_sessions"]["bound_operations"],["reply_to_message"])
             self.assertEqual(by_name["self_model_introspection"]["binding_status"],"brain_bound")
             self.assertEqual(by_name["self_model_introspection"]["bound_operations"],["describe_self"])
+            expected = {
+                "coding_engine": ["extract_code", "inspect_codebase", "run_coding_validators"],
+                "reasoning_engine": ["diagnose_validation_failure", "engineering_reasoning_protocol", "structure_validation_feedback"],
+                "algorithm_verification": ["verify_algorithm"],
+                "architecture_analysis": ["analyze_python_architecture"],
+                "sql_migration_review": ["review_postgres_migration", "review_migration_directory"],
+                "knowledge_retrieval": ["retrieve_domain_knowledge", "retrieve_technical_knowledge"],
+                "request_understanding": ["classify_task_intent", "normalize_clarification_request"],
+                "media_processing": ["process_local_media_bytes", "validate_media_input"],
+            }
+            for name, operations in expected.items():
+                self.assertEqual(by_name[name]["binding_status"], "brain_bound", name)
+                self.assertEqual(by_name[name]["bound_operations"], operations, name)
 
+
+    def test_brain_invokes_existing_coding_reasoning_and_assurance_engines(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "repo"
+            root.mkdir()
+            (root / "sample.py").write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
+            state = Path(directory) / "state"
+            state.mkdir(mode=0o700)
+            runtime = Runtime(RuntimeConfig(root, state / "memory.sqlite3"))
+            brain = runtime.brain
+
+            inspected = brain.invoke("coding_engine", "inspect_codebase")
+            self.assertTrue(inspected.success, inspected.reason)
+            self.assertEqual(inspected.output["mode"], "offline_deterministic")
+            self.assertIn("sample.py", inspected.output["index"]["files"])
+            self.assertFalse(inspected.output["source_mutated"])
+
+            extracted = brain.invoke(
+                "coding_engine", "extract_code",
+                raw="\x60\x60\x60python\ndef add(a, b):\n    return a + b\n\x60\x60\x60",
+                language="python",
+            )
+            self.assertTrue(extracted.success, extracted.reason)
+            self.assertIn("def add", extracted.output)
+
+            diagnosis = brain.invoke(
+                "reasoning_engine", "diagnose_validation_failure",
+                feedback="AssertionError: expected 2 actual 3",
+            )
+            self.assertTrue(diagnosis.success, diagnosis.reason)
+            self.assertTrue(diagnosis.output["failure_class"])
+
+            protocol = brain.invoke(
+                "reasoning_engine", "engineering_reasoning_protocol",
+                task="Fix a reproducible calculation defect",
+                validation_feedback="AssertionError: expected 2 actual 3",
+            )
+            self.assertTrue(protocol.success, protocol.reason)
+            self.assertIn("EVIDENCE-FIRST", protocol.output)
+
+            def candidate(values):
+                return sum(values)
+
+            def oracle(values):
+                return sum(values)
+
+            verified = brain.invoke(
+                "algorithm_verification", "verify_algorithm",
+                candidate=candidate, oracle=oracle, cases=[([1, 2],), ([0, 5, 7],)],
+            )
+            self.assertTrue(verified.success, verified.reason)
+            self.assertEqual(verified.output["status"], "PASS")
+            self.assertEqual(verified.output["checked_cases"], 2)
+            self.assertFalse(verified.output["execution_sandboxed"])
+
+            architecture = brain.invoke("architecture_analysis", "analyze_python_architecture")
+            self.assertTrue(architecture.success, architecture.reason)
+            self.assertEqual(architecture.output["module_count"], 1)
+
+            sql = brain.invoke(
+                "sql_migration_review", "review_postgres_migration",
+                sql="DROP TABLE example;",
+                path="fixture.sql",
+            )
+            self.assertTrue(sql.success, sql.reason)
+            self.assertEqual(sql.output["verdict"], "REVIEW_REQUIRED")
+
+            knowledge = brain.invoke(
+                "knowledge_retrieval", "retrieve_technical_knowledge",
+                task="debugging root cause and regression test",
+            )
+            self.assertTrue(knowledge.success, knowledge.reason)
+            self.assertTrue(knowledge.output)
+
+            intent = brain.invoke(
+                "request_understanding", "classify_task_intent",
+                task="Please implement a function in src/math_ops.py",
+            )
+            self.assertTrue(intent.success, intent.reason)
+            self.assertEqual(intent.output["intent"], "code")
+
+            clarification = brain.invoke(
+                "request_understanding", "normalize_clarification_request",
+                data={
+                    "question": "Which input format should this operation accept?",
+                    "reason": "The request does not specify the accepted input format.",
+                    "missing_information": ["input format"],
+                },
+                task="Implement the operation",
+            )
+            self.assertTrue(clarification.success, clarification.reason)
+            self.assertEqual(clarification.output["status"], "NEEDS_INPUT")
+
+    def test_coding_validator_adapter_runs_only_fixed_repository_checks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "repo"
+            root.mkdir()
+            tests = root / "tests"
+            tests.mkdir()
+            (tests / "test_ok.py").write_text(
+                "import unittest\nclass Smoke(unittest.TestCase):\n    def test_ok(self): self.assertEqual(2 + 2, 4)\n",
+                encoding="utf-8",
+            )
+            state = Path(directory) / "state"
+            state.mkdir(mode=0o700)
+            runtime = Runtime(RuntimeConfig(root, state / "memory.sqlite3"))
+            result = runtime.brain.invoke("coding_engine", "run_coding_validators")
+            self.assertTrue(result.success, result.reason)
+            self.assertTrue(result.output["passed"])
+            self.assertFalse(result.output["commands_caller_supplied"])
 
     def test_audit_finds_unclassified_source_files(self):
         with tempfile.TemporaryDirectory() as d:
