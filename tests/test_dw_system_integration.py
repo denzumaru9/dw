@@ -78,7 +78,7 @@ class SystemIntegrationTests(unittest.TestCase):
                 "reasoning_engine": ["diagnose_validation_failure", "engineering_reasoning_protocol", "structure_validation_feedback"],
                 "algorithm_verification": ["verify_algorithm"],
                 "architecture_analysis": ["analyze_python_architecture"],
-                "sql_migration_review": ["review_postgres_migration", "review_migration_directory"],
+                "sql_migration_review": ["review_migration_directory", "review_postgres_migration"],
                 "knowledge_retrieval": ["retrieve_domain_knowledge", "retrieve_technical_knowledge"],
                 "request_understanding": ["classify_task_intent", "normalize_clarification_request"],
                 "media_processing": ["process_local_media_bytes", "validate_media_input"],
