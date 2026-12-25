@@ -54,10 +54,14 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          if ! curl --noproxy '*' --fail --silent http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then
-            nohup env OLLAMA_HOST="$OLLAMA_HOST" OLLAMA_MODELS="$OLLAMA_MODELS" ollama serve \
-              >"$RUNNER_TEMP/ollama-dw-local.log" 2>&1 </dev/null &
+          # The installer may enable a system service with a different model
+          # directory. Stop it and run an isolated user-owned server so the
+          # Actions cache is the exact model store used by inference.
+          if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet ollama; then
+            sudo systemctl stop ollama
           fi
+          nohup env OLLAMA_HOST="$OLLAMA_HOST" OLLAMA_MODELS="$OLLAMA_MODELS" ollama serve \
+            >"$RUNNER_TEMP/ollama-dw-local.log" 2>&1 </dev/null &
           ready=0
           for _ in $(seq 1 60); do
             if curl --noproxy '*' --fail --silent http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then
