@@ -66,7 +66,7 @@ class DWNativeCapabilityAcceptanceTests(unittest.TestCase):
         self.assertEqual(analysis.ordered_task_ids, ("understand", "respond"))
         self.assertEqual(
             {item.requirement_id: item.reason for item in analysis.decisions}["respond"],
-            "All prerequisites are satisfied: understand.",
+            "Scheduled after declared prerequisites: understand.",
         )
 
     def test_problem_analysis_detects_only_explicitly_declared_conflicts(self):
