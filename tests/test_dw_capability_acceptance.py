@@ -50,7 +50,7 @@ class DWNativeCapabilityAcceptanceTests(unittest.TestCase):
         reasons = {item.requirement_id: item.reason for item in analysis.decisions}
         self.assertIn("verify", reasons["release"])
         self.assertIn("implement", reasons["verify"])
-        self.assertIn("No outstanding", reasons["implement"])
+        self.assertIn("No declared prerequisites", reasons["implement"])
 
     def test_problem_analysis_detects_only_explicitly_declared_conflicts(self):
         analysis = analyze_problem([
