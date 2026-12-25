@@ -189,3 +189,17 @@ The prior Qwen 1.5B run is a historical reference, not a direct fair comparison 
 - Every gate includes a named artifact, test command, expected result and evidence location; a checklist without executable evidence is not completion.
 
 No phase is considered complete based only on documentation, prompt additions, or a passing retrieval unit test. Each gate requires implementation evidence and its own tests.
+
+
+### Composed native preparation path — latest increment
+
+`prepare_native_engineering_draft` now composes the available deterministic components in one callable review-only path:
+
+1. Enforces the DW-native no-model/no-network policy.
+2. Parses the request and blocks non-implementation intent.
+3. Requires exactly one explicitly named repository-relative Python target.
+4. Validates the supplied dependency plan and rejects target-scope expansion.
+5. Retrieves bounded DW knowledge through the existing read-only retriever, preserving its aggregate-only provenance warning.
+6. Synthesizes a bounded Python function from caller-supplied typed IR and returns a review-only source draft.
+
+This is a meaningful composition test, not yet production orchestration: the typed IR still has to be supplied by a deterministic planner; no file is written, no generated code is run by the pipeline, and no automatic patch or verification stage is invoked. The new focused tests cover successful composition, review-only requests, unsupported languages, target-scope expansion and native-mode override rejection.
