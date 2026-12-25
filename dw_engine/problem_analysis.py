@@ -96,17 +96,15 @@ def analyze_problem(requirements: list[ProblemRequirement] | tuple[ProblemRequir
         for left, right in sorted(conflicts)
     )
 
-    completed_ids = set(completed or ())
     decisions = []
     for task_id in order:
         task = by_id[task_id]
-        prerequisites = sorted(set(task.depends_on) - completed_ids)
+        prerequisites = sorted(set(task.depends_on) - set(completed or ()))
         if prerequisites:
             reason = "Scheduled after declared prerequisites: " + ", ".join(prerequisites) + "."
         else:
-            reason = "No outstanding declared prerequisites; deterministic ID ordering applies."
+            reason = "No declared prerequisites; deterministic ID ordering applies."
         decisions.append(PlanningDecision(task_id, reason))
-        completed_ids.add(task_id)
 
     return ProblemAnalysis(
         tasks=tasks,
