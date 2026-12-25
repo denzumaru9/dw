@@ -56,14 +56,16 @@ class CrossLanguageRuntimeCallerTests(unittest.TestCase):
         for edge in dispatch:
             self.assertIn(edge, worker)
 
-    def test_worker_entrypoint_reaches_authenticated_router_without_hosted_inference(self):
+    def test_worker_entrypoint_routes_workers_ai_only_after_gateway_authentication(self):
         worker = self.read("services/dw-memory-gateway/src/worker.ts")
-        self.assertRegex(worker, r"fetch\(request: Request, env: Env")
+        self.assertIn("fetch(request: Request, env: Env", worker)
         self.assertIn("return handleMemoryRequest(request, env, executionCtx)", worker)
-        self.assertIn("identity = await authenticate(request, body, env, requestId)", worker)
-        self.assertNotIn("terminalInference", worker)
-        self.assertNotIn("env.AI", worker)
-        self.assertNotIn("/v1/terminal/inference", worker)
+        auth = worker.index("identity = await authenticate(request, body, env, requestId)")
+        inference = worker.index('if (routeName === "terminal_inference") return await terminalInference')
+        self.assertLess(auth, inference)
+        self.assertIn('if (url.pathname === "/v1/terminal/inference")', worker)
+        self.assertIn("env.AI.run", worker)
+        self.assertIn('routeName.startsWith("terminal_")', worker)
 
 
 if __name__ == "__main__":

@@ -89,8 +89,8 @@ class ConversationEngine:
     ):
         self.config = config or ConversationConfig()
         if engine is None:
-            from .inference import LocalLoopbackInferenceEngine
-            engine = LocalLoopbackInferenceEngine()
+            from .inference import HybridInferenceEngine
+            engine = HybridInferenceEngine()
         self.engine = engine
         self._infer = infer or engine.generate_text
         self._stream_infer = stream_infer or engine.generate_text_stream

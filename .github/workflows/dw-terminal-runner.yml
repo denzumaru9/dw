@@ -20,6 +20,7 @@ jobs:
     env:
       DW_CODING_PROVIDER: local
       DW_EXTERNAL_AI_ENABLED: "false"
+      DW_WORKERS_AI_FALLBACK_ENABLED: "false"
       DW_LOCAL_MODEL: qwen2.5-coder:1.5b-instruct-q5_0
       DW_LOCAL_MODEL_URL: http://127.0.0.1:11434/v1/chat/completions
       DW_LOCAL_TIMEOUT_SECONDS: "150"
@@ -43,10 +44,10 @@ jobs:
         with:
           path: ${{ github.workspace }}/.dw-ollama-models
           key: dw-ollama-${{ runner.os }}-qwen2.5-coder-1.5b-instruct-q5_0-v1
-      - name: Prepare local-only DW inference runtime
+      - name: Prepare primary local DW inference runtime
         working-directory: dw-repository
         run: bash scripts/prepare_local_inference.sh
-      - name: Process one authenticated DW Terminal message with local inference
+      - name: Process one authenticated DW Terminal message with local-first hybrid inference
         env:
           DW_TERMINAL_GATEWAY_URL: ${{ secrets.DW_TERMINAL_GATEWAY_URL }}
           DW_TERMINAL_INSTALLATION_ID: ${{ secrets.DW_TERMINAL_INSTALLATION_ID }}
