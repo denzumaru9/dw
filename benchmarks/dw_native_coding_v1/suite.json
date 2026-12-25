@@ -1,0 +1,355 @@
+{
+  "suite_id": "dw-native-coding-v1",
+  "schema_version": 1,
+  "status": "public_development_suite_not_a_hidden_holdout",
+  "policy": {
+    "dw_track_uses_production_brain_orchestration": true,
+    "qwen_track_requires_loopback_openai_compatible_endpoint": true,
+    "execution_backend": "bubblewrap_only",
+    "same_task_inputs_and_oracles": true,
+    "failed_or_cancelled_runs_are_not_scores": false
+  },
+  "tasks": [
+    {
+      "id": "add-001",
+      "category": "arithmetic",
+      "function": "add_numbers",
+      "request": "Implement a Python function named add_numbers that adds two numbers in src/solution.py",
+      "tests": [
+        {
+          "args": [
+            2,
+            3
+          ],
+          "expected": 5
+        },
+        {
+          "args": [
+            -4,
+            9
+          ],
+          "expected": 5
+        },
+        {
+          "args": [
+            0,
+            0
+          ],
+          "expected": 0
+        }
+      ]
+    },
+    {
+      "id": "sub-002",
+      "category": "arithmetic",
+      "function": "subtract_numbers",
+      "request": "Implement a Python function named subtract_numbers that subtracts two numbers in src/solution.py",
+      "tests": [
+        {
+          "args": [
+            9,
+            4
+          ],
+          "expected": 5
+        },
+        {
+          "args": [
+            -2,
+            3
+          ],
+          "expected": -5
+        },
+        {
+          "args": [
+            0,
+            0
+          ],
+          "expected": 0
+        }
+      ]
+    },
+    {
+      "id": "mul-003",
+      "category": "arithmetic",
+      "function": "multiply_numbers",
+      "request": "Implement a Python function named multiply_numbers that multiplies two numbers in src/solution.py",
+      "tests": [
+        {
+          "args": [
+            3,
+            4
+          ],
+          "expected": 12
+        },
+        {
+          "args": [
+            -2,
+            5
+          ],
+          "expected": -10
+        },
+        {
+          "args": [
+            0,
+            7
+          ],
+          "expected": 0
+        }
+      ]
+    },
+    {
+      "id": "even-004",
+      "category": "predicates",
+      "function": "is_even",
+      "request": "Implement a Python function named is_even that checks whether an integer is even in src/solution.py",
+      "tests": [
+        {
+          "args": [
+            8
+          ],
+          "expected": true
+        },
+        {
+          "args": [
+            -3
+          ],
+          "expected": false
+        },
+        {
+          "args": [
+            0
+          ],
+          "expected": true
+        }
+      ]
+    },
+    {
+      "id": "odd-005",
+      "category": "predicates",
+      "function": "is_odd",
+      "request": "Implement a Python function named is_odd that checks whether an integer is odd in src/solution.py",
+      "tests": [
+        {
+          "args": [
+            7
+          ],
+          "expected": true
+        },
+        {
+          "args": [
+            -4
+          ],
+          "expected": false
+        },
+        {
+          "args": [
+            0
+          ],
+          "expected": false
+        }
+      ]
+    },
+    {
+      "id": "square-006",
+      "category": "arithmetic",
+      "function": "square",
+      "request": "Implement a Python function named square that returns the square of a number in src/solution.py",
+      "tests": [
+        {
+          "args": [
+            4
+          ],
+          "expected": 16
+        },
+        {
+          "args": [
+            -3
+          ],
+          "expected": 9
+        },
+        {
+          "args": [
+            0
+          ],
+          "expected": 0
+        }
+      ]
+    },
+    {
+      "id": "inc-007",
+      "category": "arithmetic",
+      "function": "increment",
+      "request": "Implement a Python function named increment that increases a number by one in src/solution.py",
+      "tests": [
+        {
+          "args": [
+            4
+          ],
+          "expected": 5
+        },
+        {
+          "args": [
+            -1
+          ],
+          "expected": 0
+        },
+        {
+          "args": [
+            0
+          ],
+          "expected": 1
+        }
+      ]
+    },
+    {
+      "id": "abs-008",
+      "category": "arithmetic",
+      "function": "absolute_value",
+      "request": "Implement a Python function named absolute_value that returns the absolute value of a number in src/solution.py",
+      "tests": [
+        {
+          "args": [
+            -7
+          ],
+          "expected": 7
+        },
+        {
+          "args": [
+            4
+          ],
+          "expected": 4
+        },
+        {
+          "args": [
+            0
+          ],
+          "expected": 0
+        }
+      ]
+    },
+    {
+      "id": "max-009",
+      "category": "comparison",
+      "function": "max_of_two",
+      "request": "Implement a Python function named max_of_two that returns the maximum of two numbers in src/solution.py",
+      "tests": [
+        {
+          "args": [
+            3,
+            9
+          ],
+          "expected": 9
+        },
+        {
+          "args": [
+            -2,
+            -8
+          ],
+          "expected": -2
+        },
+        {
+          "args": [
+            4,
+            4
+          ],
+          "expected": 4
+        }
+      ]
+    },
+    {
+      "id": "min-010",
+      "category": "comparison",
+      "function": "min_of_two",
+      "request": "Implement a Python function named min_of_two that returns the minimum of two numbers in src/solution.py",
+      "tests": [
+        {
+          "args": [
+            3,
+            9
+          ],
+          "expected": 3
+        },
+        {
+          "args": [
+            -2,
+            -8
+          ],
+          "expected": -8
+        },
+        {
+          "args": [
+            4,
+            4
+          ],
+          "expected": 4
+        }
+      ]
+    },
+    {
+      "id": "sum-011",
+      "category": "collections",
+      "function": "sum_values",
+      "request": "Implement a Python function named sum_values that returns the sum of a list in src/solution.py",
+      "tests": [
+        {
+          "args": [
+            [
+              1,
+              2,
+              3
+            ]
+          ],
+          "expected": 6
+        },
+        {
+          "args": [
+            []
+          ],
+          "expected": 0
+        },
+        {
+          "args": [
+            [
+              -2,
+              5
+            ]
+          ],
+          "expected": 3
+        }
+      ]
+    },
+    {
+      "id": "len-012",
+      "category": "collections",
+      "function": "count_items",
+      "request": "Implement a Python function named count_items that returns the length of a list in src/solution.py",
+      "tests": [
+        {
+          "args": [
+            [
+              1,
+              2,
+              3
+            ]
+          ],
+          "expected": 3
+        },
+        {
+          "args": [
+            []
+          ],
+          "expected": 0
+        },
+        {
+          "args": [
+            [
+              "a",
+              "b"
+            ]
+          ],
+          "expected": 2
+        }
+      ]
+    }
+  ]
+}
