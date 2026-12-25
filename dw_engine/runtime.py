@@ -55,8 +55,8 @@ class Runtime:
             )
             self._knowledge=KnowledgeStore(path,self.memory)
         return self._knowledge
-    def remember(self,content:str,*,category:str,provenance:str,tags=(),owner_consented:bool=False,retention_days:int=90):
-        return self.knowledge.remember(content,category=category,provenance=provenance,tags=tags,owner_consented=owner_consented,retention_days=retention_days)
+    def remember(self,content:str,*,category:str,provenance:str,tags=(),owner_consented:bool=False,retention_days:int=90,source_id:str|None=None,source_version:str="1",confidence:float=0.5):
+        return self.knowledge.remember(content,category=category,provenance=provenance,tags=tags,owner_consented=owner_consented,retention_days=retention_days,source_id=source_id,source_version=source_version,confidence=confidence)
     def recall(self,query:str,*,category:str|None=None,limit:int=10):
         return self.knowledge.search(query,category=category,limit=limit)
     def recall_relevant(self,query:str,*,category:str|None=None,limit:int=10):
