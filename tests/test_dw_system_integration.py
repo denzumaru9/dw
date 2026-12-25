@@ -71,6 +71,8 @@ class SystemIntegrationTests(unittest.TestCase):
             self.assertEqual(by_name["memory_and_knowledge"]["binding_status"],"brain_bound")
             self.assertEqual(by_name["conversation_sessions"]["binding_status"],"brain_bound")
             self.assertEqual(by_name["conversation_sessions"]["bound_operations"],["reply_to_message"])
+            self.assertEqual(by_name["self_model_introspection"]["binding_status"],"brain_bound")
+            self.assertEqual(by_name["self_model_introspection"]["bound_operations"],["describe_self"])
 
 
     def test_audit_finds_unclassified_source_files(self):
