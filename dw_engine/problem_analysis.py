@@ -203,6 +203,12 @@ def analyze_problem_text(
                     (rf"(?:do\s+not|don't|jangan)\s+(?:begin|start|mulai)\s+{lpat}\s+until\s+{rpat}\b", ("depends", left, right)),
                     (rf"{lpat}\s+is\s+conditional\s+on\s+{rpat}", ("depends", left, right)),
                     (rf"{rpat}\s+comes\s+first[;,]\s*{lpat}\s+follows\s+(?:it|that)", ("depends", left, right)),
+                    (rf"{lpat}\s+(?:must|has\s+to|needs\s+to)\s+wait\s+for\s+{rpat}", ("depends", left, right)),
+                    (rf"{lpat}\s+is\s+gated\s+on\s+{rpat}", ("depends", left, right)),
+                    (rf"{lpat}\s+cannot\s+(?:be\s+)?(?:started|launched|released)\s+before\s+{rpat}", ("depends", left, right)),
+                    (rf"{lpat}\s+(?:can|may)\s+(?:start|begin)\s+after\s+{rpat}\s+(?:is\s+)?(?:finished|complete|completed)", ("depends", left, right)),
+                    (rf"once\s+{rpat}\s+(?:is\s+)?(?:frozen|finalized|approved|complete)[,;:]?\s*{lpat}\s+(?:can|may)\s+(?:start|begin|proceed)", ("depends", left, right)),
+                    (rf"{lpat}\s+tidak\s+(?:dapat|bisa)\s+berjalan\s+bersama\s+{rpat}", ("conflicts", left, right)),
                     (rf"{lpat}\s+(?:excludes|tidak\s+termasuk)\s+{rpat}", ("conflicts", left, right)),
                 )
                 for pattern, relation in patterns:
