@@ -301,7 +301,7 @@ def audit_complete_repository(root: Path) -> dict[str, Any]:
     })
     status = "inventory_complete" if not missing and not unowned and not parse_failures else "inventory_gaps"
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "repository": root.name,
         "status": status,
         "inventory_source": inventory_source,
