@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, replace
 from typing import Any
 
-from .native_engine import EngineeringPlan, KnowledgeContext, NativeEngineeringDraft, prepare_native_engineering_draft
+from .native_engine import DebuggingCase, EngineeringPlan, KnowledgeContext, NativeEngineeringDraft, open_debugging_case, prepare_native_engineering_draft
 from .native_patch_review import NativePatchReview, prepare_synthesis_patch_review
 from .native_patch_validation import (
     RegressionEvidenceReport,
@@ -23,6 +23,7 @@ class NativePipelineReport:
     status: str
     stages: tuple[tuple[str, str], ...]
     draft: NativeEngineeringDraft
+    debugging_case: DebuggingCase | None
     patch_review: NativePatchReview | None
     regression_evidence: RegressionEvidenceReport | None
     limitations: tuple[str, ...]
@@ -43,6 +44,7 @@ class NativePipelineReport:
                     if self.draft.knowledge_context is not None else None
                 ),
             },
+            "debugging_case": asdict(self.debugging_case) if self.debugging_case else None,
             "patch_review": self.patch_review.to_dict() if self.patch_review else None,
             "regression_evidence": (
                 self.regression_evidence.to_dict()
@@ -64,6 +66,7 @@ def prepare_native_engineering_pipeline(
     db_path=None,
     max_knowledge_chars: int = 5000,
     verified_learning_context: str = "",
+    debugging_evidence: str = "",
 ) -> NativePipelineReport:
     """Compose the deterministic path over caller-provided source snapshots.
 
@@ -94,6 +97,12 @@ def prepare_native_engineering_pipeline(
             ),
         ))
 
+    if not isinstance(debugging_evidence, str) or len(debugging_evidence) > 12000:
+        raise ValueError("debugging_evidence must be bounded text")
+    debugging_case = open_debugging_case(debugging_evidence) if debugging_evidence.strip() else None
+    if debugging_case is not None:
+        debugging_case.validate()
+
     if draft.status != "ready_for_review":
         return NativePipelineReport(
             status="blocked" if draft.status == "blocked" else "unsupported",
@@ -101,10 +110,12 @@ def prepare_native_engineering_pipeline(
                 ("instruction_understanding", "completed"),
                 ("knowledge_and_planning", "completed" if draft.plan_order else "not_reached"),
                 ("code_synthesis", draft.status),
+                ("debugging", "classified_unconfirmed" if debugging_case else "no_failure_evidence"),
                 ("patch_review", "not_reached"),
                 ("regression_validation", "not_reached"),
+                ("evaluation", "not_reached"),
             ),
-            draft=draft, patch_review=None, regression_evidence=None,
+            draft=draft, debugging_case=debugging_case, patch_review=None, regression_evidence=None,
             limitations=(
                 "The request did not produce a supported, explicitly authorized Python draft.",
                 "No repository file was read or changed; no code or tests were executed.",
@@ -122,16 +133,23 @@ def prepare_native_engineering_pipeline(
         if evidence_report.status == "validation_blocked"
         else "pending_validation"
     )
+    evaluation_state = (
+        "blocked"
+        if evidence_report.status == "validation_blocked"
+        else "awaiting_authenticated_execution_and_evidence"
+    )
     return NativePipelineReport(
         status=status,
         stages=(
             ("instruction_understanding", "completed"),
             ("knowledge_and_planning", "completed"),
             ("code_synthesis", "completed"),
+            ("debugging", "classified_unconfirmed" if debugging_case else "no_failure_evidence"),
             ("patch_review", "ready_for_human_review"),
             ("regression_validation", evidence_report.status),
+            ("evaluation", evaluation_state),
         ),
-        draft=draft, patch_review=review, regression_evidence=evidence_report,
+        draft=draft, debugging_case=debugging_case, patch_review=review, regression_evidence=evidence_report,
         limitations=(
             "The source snapshot is caller-supplied and is not independently resolved from the repository.",
             "Patch review is proposal-only; it does not apply or commit the patch.",
