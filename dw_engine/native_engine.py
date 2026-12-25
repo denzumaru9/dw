@@ -282,11 +282,44 @@ class NativeEngineeringDraft:
     reason: str
 
 
+def infer_python_ir(request: str) -> dict[str, Any] | None:
+    """Translate a deliberately small, explicit bilingual request grammar into typed IR.
+
+    Unsupported wording returns None; this is not a general natural-language parser.
+    """
+    text = " ".join(str(request or "").lower().split())
+    explicit_name = re.search(r"\b(?:function|fungsi)\s+(?:named|bernama)\s+([a-z][a-z0-9_]*)\b", text)
+    def make(name, args, body):
+        return {"name": explicit_name.group(1) if explicit_name else name, "args": args, "body": body}
+    left, right = {"name": "a"}, {"name": "b"}
+    if re.search(r"\b(?:add|sum|jumlahkan|menjumlahkan|tambahkan)\b", text) and re.search(r"\b(?:two|2|dua)\s+(?:numbers?|angka|bilangan)\b", text):
+        return make("add_numbers", ["a", "b"], [{"return": {"binop": {"op": "add", "left": left, "right": right}}}])
+    if re.search(r"\b(?:subtract|kurangkan|mengurangi)\b", text) and re.search(r"\b(?:two|2|dua)\s+(?:numbers?|angka|bilangan)\b", text):
+        return make("subtract_numbers", ["a", "b"], [{"return": {"binop": {"op": "sub", "left": left, "right": right}}}])
+    if re.search(r"\b(?:multiply|kalikan|mengalikan)\b", text) and re.search(r"\b(?:two|2|dua)\s+(?:numbers?|angka|bilangan)\b", text):
+        return make("multiply_numbers", ["a", "b"], [{"return": {"binop": {"op": "mul", "left": left, "right": right}}}])
+    if re.search(r"\b(?:even|genap)\b", text) and re.search(r"\b(?:check|test|determine|cek|periksa|tentukan|bilangan|number|integer)\b", text):
+        return make("is_even", ["value"], [{"return": {"compare": {
+            "op": "eq",
+            "left": {"binop": {"op": "mod", "left": {"name": "value"}, "right": {"const": 2}}},
+            "right": {"const": 0},
+        }}}])
+    if re.search(r"\b(?:increment|increase|naikkan|tambahkan|tambah)\b", text):
+        return make("increment", ["value"], [{"return": {"binop": {
+            "op": "add", "left": {"name": "value"}, "right": {"const": 1},
+        }}}])
+    if re.search(r"\b(?:square|kuadrat|pangkat dua)\b", text):
+        return make("square", ["value"], [{"return": {"binop": {
+            "op": "mul", "left": {"name": "value"}, "right": {"name": "value"},
+        }}}])
+    return None
+
+
 def prepare_native_engineering_draft(
     request: str,
     *,
     plan: EngineeringPlan,
-    ir: dict[str, Any],
+    ir: dict[str, Any] | None = None,
     db_path=None,
     max_knowledge_chars: int = 5000,
 ) -> NativeEngineeringDraft:
@@ -326,8 +359,14 @@ def prepare_native_engineering_draft(
     context = retrieve_knowledge_context(
         request, db_path=db_path, max_chars=max_knowledge_chars,
     )
+    typed_ir = ir if ir is not None else infer_python_ir(request)
+    if typed_ir is None:
+        return NativeEngineeringDraft(
+            "unsupported", spec.to_dict(), order, context, requested_path, None,
+            "No deterministic natural-language-to-IR rule matched this request.",
+        )
     try:
-        source = synthesize_python_function(ir)
+        source = synthesize_python_function(typed_ir)
     except SynthesisError as exc:
         return NativeEngineeringDraft(
             "unsupported", spec.to_dict(), order, context, requested_path, None,
