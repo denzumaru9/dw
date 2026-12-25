@@ -23,3 +23,8 @@
 ## Limits
 
 This is not yet a repository-aware patcher. The caller must obtain the base content and expected hash from a trusted snapshot. Impact analysis currently supports one Python file and does not resolve merge conflicts, inspect cross-file references, prove behavior, detect all security issues, or run tests. AST shape changes are signals for human review, not correctness findings. Dynamic imports, reflection, runtime effects, and behavior changes that preserve AST shape can escape detection. A structurally applicable patch and a low-risk report are not approval to apply it.
+
+
+## Native synthesis integration
+
+`prepare_synthesis_patch_review` accepts only a `NativeEngineeringDraft` whose status is `ready_for_review`, whose single target path matches the task specification, and whose generated source is present. It then creates the hash-bound diff and structural impact report. The original file content and expected SHA-256 remain caller supplied; this function does not fetch repository files, apply the patch, or execute the generated source. Blocked, unsupported, and path-mismatched drafts are rejected.
