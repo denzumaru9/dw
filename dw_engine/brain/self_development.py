@@ -7,12 +7,12 @@ from pathlib import Path
 
 from ..execution import is_dw_repository, dw_self_modification_paths
 
-_TASK_ID = re.compile(r"\\[DW_TASK_ID=phase-(\\d{2})-task-\\d{2}\\]")
-_PHASE = re.compile(r"\\[ROADMAP_PHASE=(\\d+)\\]")
+_TASK_ID = re.compile(r"\[DW_TASK_ID=phase-(\d{2})-task-\d{2}\]")
+_PHASE = re.compile(r"\[ROADMAP_PHASE=(\d+)\]")
 _FORBIDDEN = re.compile(
-    r"\\b(android|apk|emulator|credential|credentials|secret|secrets|"
+    r"\b(android|apk|emulator|credential|credentials|secret|secrets|"
     r"authentication|authorization|security|privilege|ci privilege|"
-    r"deployment|production|destructive|paid infrastructure|paid service)\\b",
+    r"deployment|production|destructive|paid infrastructure|paid service)\b",
     re.IGNORECASE,
 )
 _PROTECTED_STATE = frozenset({"roadmap_execution.json", "roadmap_evidence.json"})
