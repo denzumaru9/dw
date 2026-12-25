@@ -48,6 +48,8 @@ class SystemIntegrationTests(unittest.TestCase):
             by_name={x["name"]:x for x in report["components"]}
             self.assertEqual(by_name["native_engineering"]["binding_status"],"brain_bound")
             self.assertEqual(by_name["model_coding"]["binding_status"],"brain_bound")
+            self.assertEqual(by_name["github_coordination"]["binding_status"],"brain_bound")
+            self.assertEqual(by_name["memory_and_knowledge"]["binding_status"],"brain_bound")
 
 
     def test_audit_finds_unclassified_source_files(self):
@@ -82,5 +84,26 @@ class SystemIntegrationTests(unittest.TestCase):
             self.assertFalse(continuity["completion_claimed"])
             self.assertEqual(runtime.task_ledger.get(continuity["task_ledger"]["task_id"])["status"],"queued")
             self.assertGreater(runtime.memory.verify(),0)
+
+
+    def test_github_plan_and_verified_learning_are_brain_contracts(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(__file__).resolve().parents[1]
+            runtime=Runtime(RuntimeConfig(root,Path(d)/"memory.sqlite3"))
+            learning=runtime.brain.orchestrator.invoke(
+                "engineering_memory","get_verified_learning_context"
+            )
+            self.assertTrue(learning.success,learning.reason)
+            self.assertEqual(learning.output,"")
+            plan=runtime.brain.orchestrator.invoke(
+                "github_coordination","prepare_pull_request_plan",
+                title="Integration acceptance",
+                summary="Wire read-only integration contracts.",
+                head="dw/integration-acceptance",
+                changed_paths=["dw_engine/integration.py"],
+                checks=["native-engineering","validators"],
+            )
+            self.assertTrue(plan.success,plan.reason)
+            self.assertIn("does not merge or deploy",plan.output["body"])
 
 if __name__=="__main__": unittest.main()
