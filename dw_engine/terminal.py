@@ -304,7 +304,7 @@ class TerminalResponder:
         command = text.strip().lower()
         if command in {"/help", "help"}:
             return (
-                "DW Terminal siap. Perintah: /status, /health, /evolution status, /memory verify, /remember kategori | sumber | isi, /recall kata kunci, /forget ID, /brain cycle, /help. "
+                "DW Terminal siap. Perintah: /status, /health, /evolution status, /self-modification status, /memory verify, /remember kategori | sumber | isi, /recall kata kunci, /forget ID, /brain cycle, /help. "
                 "Memori hanya berubah melalui perintah owner yang eksplisit; pesan bebas adalah percakapan dan tidak menjalankan shell atau mengubah repository."
             )
         if command in {"/evolution status", "evolution status"}:
@@ -333,6 +333,14 @@ class TerminalResponder:
                 "inference_runtime": self._invoke_brain("provider_inference", "get_inference_status"),
                 "execution_started": False,
             }, ensure_ascii=False)
+        if command in {"/self-modification status", "self-modification status"}:
+            try:
+                return json.dumps(
+                    self._invoke_brain("native_engineering", "inspect"),
+                    ensure_ascii=False,
+                )
+            except (RuntimeError, ValueError, PermissionError) as exc:
+                return json.dumps({"status": "blocked", "reason": str(exc)[:240]}, ensure_ascii=False)
         if command in {"/memory verify", "memory verify"}:
             return json.dumps({
                 "integrity": "ok",
