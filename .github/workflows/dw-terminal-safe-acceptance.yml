@@ -32,6 +32,8 @@ on:
       - "dw_engine/problem_analysis.py"
       - "dw_engine/runtime.py"
       - "benchmarks/dw_native_qwen_v1.json"
+      - "benchmarks/dw_native_qwen_v2.json"
+      - "benchmarks/dw_native_qwen_heldout_v3.json"
       - "dw_engine/terminal.py"
       - "dw_engine/terminal_runner.py"
       - "dw_engine/brain/**"
@@ -44,6 +46,7 @@ on:
       - "tests/test_dw_native_intake_acceptance.py"
       - "tests/test_dw_native_text_analysis.py"
       - "tests/test_dw_paired_benchmark_acceptance.py"
+      - "tests/test_dw_native_heldout_acceptance.py"
       - "DW_CAPABILITY_ACCEPTANCE.md"
       - ".github/workflows/dw-terminal-safe-acceptance.yml"
 
