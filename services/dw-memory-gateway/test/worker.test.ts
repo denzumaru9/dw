@@ -322,4 +322,23 @@ describe("DW Terminal web chat delivery", () => {
     expect(response.status).toBe(405);
     expect(await response.json()).toEqual({ error: "method_not_allowed" });
   });
+it("uses the existing signed terminal APIs without browser credential persistence or HTML injection", async () => {
+    const response = await handleMemoryRequest(new Request("https://dw.example/chat"), env);
+    const html = await response.text();
+    expect(html).toContain("/v1/terminal/messages");
+    expect(html).toContain("/v1/terminal/history");
+    expect(html).toContain("X-DW-Gateway-Signature");
+    expect(html).toContain("crypto.subtle.sign");
+    expect(html).toContain("body.textContent");
+    expect(html).not.toContain("localStorage");
+    expect(html).not.toContain("sessionStorage");
+    expect(html).not.toContain("innerHTML");
+    expect(html).not.toContain("<script src=");
+  });
+
+  it("rejects query strings on the browser chat page", async () => {
+    const response = await handleMemoryRequest(new Request("https://dw.example/chat?token=should-not-be-here"), env);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "unexpected_query" });
+  });
 });
