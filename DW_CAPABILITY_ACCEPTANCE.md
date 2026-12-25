@@ -121,13 +121,36 @@ semantic reasoning, unrestricted problem decomposition, or general
 intelligence.
 
 
-## Held-out natural-language challenge v3
+## Natural-language benchmark history and fresh v4 holdout
 
-`benchmarks/dw_native_qwen_heldout_v3.json` is a separate eight-case challenge whose English relation phrases were not used in v2. It covers indirect prerequisite wording, temporal sequencing, blocking conditions, conditional release, an exclusion/conflict statement, and one genuinely ambiguous coordination statement. The expected relations are held only in the scoring rubric; they are not inserted into DW's native requirement inputs.
+The v3 suite began as an eight-case challenge of paraphrases absent from v2.
+The native parser was then expanded with task-title aliases, common
+morphological variants, prerequisite wording, wait/gate conditions, temporal
+sequencing, and explicit incompatibility forms. v3 is now a regression suite
+for those additions; it is no longer an untouched holdout.
 
-The paired runner accepts `DW_PAIRED_BENCHMARK_SUITE` so the same local-only Qwen adapter and scoring code can execute v2 and v3 without changing the implementation. The local-inference workflow runs both suites against the same commit and uploads separate evidence files. DW-native is expected to leave unsupported phrases unparsed; those are scored as misses when the rubric requires a semantic relation. This makes the capability gap visible instead of granting credit for safe refusal.
+A new seven-case suite, `benchmarks/dw_native_qwen_heldout_v4.json`, was added
+after those parser changes. It tests wait conditions, gating, negative
+sequencing, finalized-contract sequencing, post-migration release, Indonesian
+incompatibility, and one ambiguous statement. Expected relations remain only
+in the scoring rubric, not in DW's native requirement inputs. The ambiguous
+case must remain unparsed.
 
-The native acceptance test verifies that the seven novel relations are not fabricated and remain explicitly unparsed, while the ambiguous statement remains unparsed as well. This is a fail-closed safety result, not a claim that DW understands those seven paraphrases. The paired v3 result must be reported independently from v2; neither score establishes general intelligence or broad language understanding.
+Latest real paired local run: GitHub Actions run
+`51790858291`, commit `54cae3577668c12fca88f47041e0d659c6b868fb`,
+using `qwen2.5-coder:1.5b-instruct-q5_0` through loopback only; external
+network access was disabled.
+
+| Suite | DW-native | Local Qwen | DW wins / ties / Qwen wins |
+|---|---:|---:|---:|
+| v2, 12 cases | 12/12 (100%) | 1/12 (8.3%) | 11 / 1 / 0 |
+| v3, 8 cases | 8/8 (100%) | 3/8 (37.5%) | 5 / 3 / 0 |
+| v4, 7 cases | 7/7 (100%) | 5/7 (71.4%) | 2 / 5 / 0 |
+
+These scores establish success only on the frozen cases. They do not establish
+general intelligence, arbitrary free-form reasoning, or subjective awareness.
+The v4 result is the strongest current evidence that the expanded native
+algorithm generalizes to the specific new paraphrases in its rubric.
 
 ## Inspectable DW self-model
 
