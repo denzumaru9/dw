@@ -91,8 +91,8 @@ class RegressionEvidenceTests(unittest.TestCase):
 
 
     def test_review_wrapper_binds_records_to_exact_patch_hashes(self):
-        before = "def value():\\n    return 1\\n"
-        after = "def value():\\n    return 2\\n"
+        before = "def value():\n    return 1\n"
+        after = "def value():\n    return 2\n"
         review = prepare_native_patch_review(
             "src/value.py", before, after,
             expected_base_sha256=hashlib.sha256(before.encode()).hexdigest(),
