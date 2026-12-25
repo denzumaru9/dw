@@ -47,6 +47,12 @@ class _FakeRuntime:
                     "decision": {"action": "needs_owner", "reason": "No task."},
                     "reconciled_state": {"unresolved_tasks": [], "blocked_tasks": []},
                 }, reason="Completed.")
+            if (capability, operation) == ("native_engineering", "inspect"):
+                return SimpleNamespace(success=True, output={
+                    "status": "blocked",
+                    "repository_detected": False,
+                    "execution_connected": False,
+                }, reason="Completed.")
             if (capability, operation) == ("knowledge_memory", "remember_knowledge"):
                 return SimpleNamespace(success=True, output="memory-1", reason="Completed.")
             if (capability, operation) == ("knowledge_memory", "recall_knowledge"):
@@ -147,6 +153,14 @@ class TerminalTests(unittest.TestCase):
         self.assertIn(("engineering_memory", "verify_history"), responder.runtime.brain_calls)
         self.assertIn(("provider_inference", "get_inference_status"), responder.runtime.brain_calls)
         self.assertFalse(self.mailbox.pending())
+
+    def test_self_modification_status_uses_brain_capability(self):
+        responder = TerminalResponder(self.mailbox, _FakeRuntime())
+        payload = json.loads(responder.handle("/self-modification status"))
+        self.assertEqual(payload["status"], "blocked")
+        self.assertFalse(payload["repository_detected"])
+        self.assertFalse(payload["execution_connected"])
+        self.assertIn(("native_engineering", "inspect"), responder.runtime.brain_calls)
 
     def test_brain_cycle_uses_declared_capability(self):
         responder = TerminalResponder(self.mailbox, _FakeRuntime())
