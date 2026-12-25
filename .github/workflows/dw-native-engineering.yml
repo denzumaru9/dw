@@ -55,6 +55,10 @@ on:
   push:
     paths:
       - "dw_engine/native_engine.py"
+      - "dw_engine/native_sandbox.py"
+      - "dw_engine/native_experiments.py"
+      - "tests/test_dw_native_sandbox.py"
+      - "tests/test_dw_native_experiments.py"
       - "dw_engine/native_patch.py"
       - "dw_engine/native_patch_impact.py"
       - "dw_engine/native_patch_review.py"
