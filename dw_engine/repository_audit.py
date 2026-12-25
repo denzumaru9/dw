@@ -159,8 +159,10 @@ def _python_import_bindings(path: str, tree: ast.AST, known_modules: set[str],
                 bindings.append({
                     "target_module": target, "symbol": symbol, "local_name": local,
                     "line": node.lineno, "reference_count": refs, "call_count": calls,
-                    "resolution": "imported_symbol" if symbol in symbols_by_module.get(target, set())
-                                  else "imported_name_not_indexed",
+                    "resolution": "package_reexport" if Path(path).name == "__init__.py" else (
+                        "imported_symbol" if symbol in symbols_by_module.get(target, set())
+                        else "imported_name_not_indexed"
+                    ),
                 })
         elif isinstance(node, ast.Import):
             for alias in node.names:
@@ -282,7 +284,7 @@ def audit_complete_repository(root: Path) -> dict[str, Any]:
             target = binding["target_module"]
             if binding["reference_count"] is None:
                 continue
-            if binding["reference_count"] > 0:
+            if binding["reference_count"] > 0 or binding["resolution"] == "package_reexport":
                 binding_reference_edges.add((caller, target))
             else:
                 unused_internal_imports.append({
