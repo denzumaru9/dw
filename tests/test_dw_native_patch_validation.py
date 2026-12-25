@@ -1,4 +1,5 @@
 """Tests for hash-bound but explicitly unverified regression evidence."""
+import hashlib
 import unittest
 
 from dw_engine.native_patch_review import prepare_native_patch_review
@@ -94,7 +95,7 @@ class RegressionEvidenceTests(unittest.TestCase):
         after = "def value():\\n    return 2\\n"
         review = prepare_native_patch_review(
             "src/value.py", before, after,
-            expected_base_sha256=__import__("hashlib").sha256(before.encode()).hexdigest(),
+            expected_base_sha256=hashlib.sha256(before.encode()).hexdigest(),
         )
         report = validate_patch_review_regression_evidence(
             review, (record(),), source_commit_sha=COMMIT,
