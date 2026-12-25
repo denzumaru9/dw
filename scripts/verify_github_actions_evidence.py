@@ -16,6 +16,7 @@ import sys
 import urllib.error
 import urllib.request
 import zipfile
+from urllib.parse import urlparse
 from typing import Any, Callable
 
 API = "https://api.github.com"
@@ -96,6 +97,9 @@ def verify_github_actions_evidence(
     _require(run.get("status") == "completed" and run.get("conclusion") == "success",
              "workflow run is not completed successfully")
     _require(run.get("event") == "pull_request", "run event must be pull_request")
+    linked_prs = run.get("pull_requests", [])
+    _require(any(item.get("number") == pull_number for item in linked_prs),
+             "workflow run is not associated with the requested pull request")
     _require(run.get("path") == WORKFLOW_PATH, "unexpected workflow path")
     _require(run.get("name") == "DW Native Engineering Validation",
              "unexpected workflow name")
@@ -146,7 +150,13 @@ def verify_github_actions_evidence(
     _require(isinstance(digest, str) and digest.startswith("sha256:"),
              "artifact SHA-256 digest is unavailable")
 
-    archive = get_bytes(artifact.get("archive_download_url", ""))
+    archive_url = artifact.get("archive_download_url", "")
+    parsed_archive_url = urlparse(archive_url)
+    expected_archive_path = f"/repos/{repository}/actions/artifacts/{artifact.get(chr(105)+chr(100))}/zip"
+    _require(parsed_archive_url.scheme == "https" and parsed_archive_url.netloc == "api.github.com"
+             and parsed_archive_url.path == expected_archive_path,
+             "artifact download URL is not the expected GitHub API endpoint")
+    archive = get_bytes(archive_url)
     actual_digest = "sha256:" + hashlib.sha256(archive).hexdigest()
     _require(actual_digest == digest, "downloaded artifact digest does not match GitHub API")
     try:
@@ -187,8 +197,7 @@ def verify_github_actions_evidence(
         item = by_id[step_id]
         _require(item.get("outcome") == "success",
                  "manifest reports a non-success outcome: " + step_id)
-        _require(item.get("command") == job_steps[expected_name].get("name") or
-                 isinstance(item.get("command"), str) and bool(item["command"].strip()),
+        _require(isinstance(item.get("command"), str) and bool(item["command"].strip()),
                  "manifest command is missing: " + step_id)
 
     return {
