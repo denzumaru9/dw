@@ -1,25 +1,28 @@
-# Legacy DW Terminal — Cloudflare Workers AI (Migration Blocker)
+# Legacy DW Terminal — Cloudflare Workers AI (Historical Record)
 
-> **Status: legacy external-AI implementation. Not the target architecture.**
+> **Status: legacy external-AI implementation removed from PR #121 candidate.**
 >
-> The current Worker source still contains this route and the scheduled Terminal Runner still calls it. This conflicts with the owner's current requirement that DW use only its own local inference engine. Do not add new features to this path, enable new bindings, or treat this as the DW AI engine. It must be removed from the active message path after the local replacement is implemented and passes end-to-end acceptance. The existing Runner must not be removed before that replacement is proven.
+> This document records the former implementation on the baseline branch. It is not an approved runtime path. The current PR #121 branch removes the Workers AI binding, inference route/handler, Runner callback, and obsolete test expectations. The remaining Worker responsibilities are gateway, authentication, encrypted mailbox, D1 metadata/persistence, rate limiting, audit, and notification/dispatch.
 
-## Legacy implementation (source inventory only)
+## Historical implementation on baseline
 
-- Model identifier: `@cf/zai-org/glm-4.7-flash`
-- Route: `POST /v1/terminal/inference`
-- Legacy call: `env.AI.run(...)` in the Cloudflare Worker
-- Legacy message path: Android mailbox → D1 → GitHub Actions Terminal Runner → Worker inference route → Worker reply route → Android
-- Authentication for the Worker route uses the existing installation HMAC and replay-protected nonce validation. This security contract must be preserved when the replacement is connected.
+- Former model identifier: `@cf/zai-org/glm-4.7-flash`
+- Former route: `POST /v1/terminal/inference`
+- Former call: `env.AI.run(...)` in the Cloudflare Worker
+- Former message path: mailbox → GitHub Actions Terminal Runner → Worker inference route → Worker reply route.
 
-## Required migration
+This was external AI inference and conflicts with the current owner requirement. Do not restore the binding, route, handler, model selection, or fallback.
 
-1. Implement and verify a local DW inference engine that is available to the actual message runtime.
-2. Connect the engine to DW conversation/Brain and durable message history.
-3. Prove real local inference, context continuity, idempotency, timeout/recovery, and authenticated response delivery.
-4. Only after acceptance, remove the Workers AI binding/type, inference route/handler, Runner callback, and obsolete tests/configuration together.
-5. Keep Cloudflare for gateway, authentication, encrypted mailbox, D1, rate limiting, audit, and persistence as appropriate. Cloudflare must not execute AI inference.
+## Current replacement on PR #121 branch
 
-## Cost and security
+1. `DWInferenceEngine` defines the DW-owned inference boundary.
+2. `LocalLoopbackInferenceEngine` uses only a model server on the same host as the DW process.
+3. The Runner workflow provisions Ollama locally, configures the loopback endpoint, and uses a cached local model.
+4. Cloudflare stores/forwards messages and notifications; it does not execute inference.
+5. Real message-to-local-model-to-reply acceptance remains pending. Do not claim the replacement is operational until this is proven.
 
-This document is retained to explain the legacy source path, not to authorize its use. No new AI binding, deployment, paid resource, inference request, credential read, or security/authentication change is authorized by this document.
+## Security and lifecycle
+
+Preserve installation HMAC authentication, replay-protected nonces, AES-GCM mailbox encryption, rate limiting, audit, and least privilege. Do not remove Terminal Runner until its replacement passes end-to-end acceptance. Do not deploy or cut over as part of this source-level migration work.
+
+Android/APK work is explicitly deferred until PR #121 is complete, runtime acceptance passes, and the owner separately authorizes starting Android work.
