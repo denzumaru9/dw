@@ -98,7 +98,8 @@ class StructuredPatchTests(unittest.TestCase):
         self.assertIn("EXACT CURRENT SOURCE AFTER PATCH REJECTION", feedback)
         self.assertIn("def status():", feedback)
         self.assertIn("return 'old'", feedback)
-        self.assertIn("re-check every proposed old snippet", feedback)
+        self.assertIn("Exact current source for the rejected candidate is included below as reference for diagnosis", feedback)
+        self.assertIn("The source context does not change the validator rejection above", feedback)
 
     def test_rejects_non_unique_old_snippet(self):
         self.source.write_text("same\nsame\n", encoding="utf-8")
