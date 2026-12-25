@@ -48,3 +48,26 @@ Runtime.integration_report() compares catalog coverage with actual Unified Brain
 - External execution and patch application remain separate from proposal generation.
 - GitHub, memory sync, terminal and hosted services are mapped but not automatically invoked.
 - Android and hosted-service end-to-end acceptance remain separate campaigns.
+
+
+## Repository-wide source ownership
+
+The integration audit now enumerates tracked source files with `git ls-files` (and uses a filesystem fallback for non-Git fixtures). Every tracked source file must belong to a named component owner; unclassified files keep the audit in `integration_gaps`. Tests are classified as test support rather than production runtime. This makes future modules visible instead of silently treating the original catalog as exhaustive.
+
+## Engineering continuity contract
+
+The Brain's `native_engineering.prepare_engineering` operation now routes through Runtime. Runtime prepares the read-only pipeline, hashes the resulting report, appends a compact event to the append-only engineering journal, and registers a stable idempotent task in the private task ledger when a supported draft exists. The ledger remains `queued`: proposal preparation is not task completion, test execution, patch application, or acceptance. A later authorized execution/validation lifecycle must provide independently verified evidence before completion can be recorded.
+
+Recovery remains fail-closed. Stale running leases are reconciled to failed/blocked states and journaled; they are never replayed automatically. IEC-8 learning candidates remain proposal-only and are not silently promoted into trusted knowledge.
+
+## Acceptance campaign boundaries
+
+| Campaign | Automated acceptance surface | What it does not prove |
+|---|---|---|
+| Brain / engineering | Native pipeline, Brain handler binding, source ownership audit, ledger and journal continuity, Python regression suite | General natural-language coding or arbitrary code execution |
+| GitHub | PR planning/CLI contract tests and GitHub Actions evidence verifier | Permission to create PRs, merge, or deploy |
+| Terminal | Authenticated mailbox, idempotent replies, runner contract and recovery tests | Live owner mailbox processing |
+| Android | Android unit tests and debug build in its dedicated workflow | Physical-device/network acceptance |
+| Hosted memory | Gateway typecheck/build/runtime tests, memory-service PostgreSQL tests, read-only Worker health/readiness check | Production data mutation, sync correctness under every failure mode, or deployment |
+
+The Android and hosted-memory workflows are included in this PR's acceptance path filters. The terminal runner workflow is deliberately not dispatched: it processes owner messages using external credentials. No live mailbox messages are claimed or modified by this campaign.
