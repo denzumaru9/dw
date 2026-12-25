@@ -43,7 +43,11 @@ def parse_task_spec(request: str) -> TaskSpec:
     intent = classify_task_intent(text).get("intent", "ambiguous")
     if _NEGATED.search(text): intent = "ambiguous"
     paths = tuple(dict.fromkeys(m.group(0).replace("\\", "/") for m in _PATH.finditer(text)))
-    unsafe = (any(p.startswith("/") or ".." in p.split("/") or "\\" in p for p in paths)\n              or bool(re.search(r"(?<![A-Za-z0-9_.-])/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\\.[A-Za-z0-9]+", text))\n              or bool(re.search(r"\\b[A-Za-z]:[\\\\/]", text)))
+    unsafe = (
+        any(p.startswith("/") or ".." in p.split("/") or "\\" in p for p in paths)
+        or bool(re.search(r"(?<![A-Za-z0-9_.-])/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.[A-Za-z0-9]+", text))
+        or bool(re.search(r"\b[A-Za-z]:[\\/]", text))
+    )
     if unsafe: paths = (); intent = "ambiguous"
     write = intent == "code"
     lang = next((name for name, pattern in _LANG if re.search(pattern, text, re.I)), None)
@@ -157,6 +161,7 @@ def synthesize_python_function(ir: dict[str,Any]) -> str:
 class BenchmarkSuite:
     suite_id: str
     task_categories: dict[str,str]
+    suite_sha256: str
     @classmethod
     def from_dict(cls,payload):
         if not isinstance(payload,dict) or not isinstance(payload.get("suite_id"),str) or not payload["suite_id"].strip(): raise ValueError("suite requires suite_id")
@@ -167,7 +172,8 @@ class BenchmarkSuite:
             if not isinstance(task,dict) or not isinstance(task.get("id"),str) or not task["id"].strip() or not isinstance(task.get("category"),str) or not task["category"].strip(): raise ValueError("each task requires id and category")
             if task["id"] in result: raise ValueError(f"duplicate task ID: {task['id']}")
             result[task["id"]]=task["category"]
-        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")\n        return cls(payload["suite_id"],result,hashlib.sha256(canonical).hexdigest())
+        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        return cls(payload["suite_id"], result, hashlib.sha256(canonical).hexdigest())
 def score_results(suite,track,results):
     if track not in {"qwen_only","dw_native","hybrid"}: raise ValueError("invalid track")
     observed={}
@@ -187,8 +193,11 @@ def score_run_bundle(suite,bundle):
     track=bundle.get("track")
     if track not in {"qwen_only","dw_native","hybrid"} or bundle.get("status")!="completed": raise ValueError("only completed runs on a valid track can be scored")
     if not isinstance(bundle.get("commit_sha"),str) or not re.fullmatch(r"[0-9a-f]{40}",bundle["commit_sha"]): raise ValueError("full commit SHA required")
+    if bundle.get("suite_sha256") != suite.suite_sha256: raise ValueError("run bundle suite hash does not match the frozen suite")
     if not isinstance(bundle.get("config"),dict) or not isinstance(bundle.get("environment"),dict): raise ValueError("config and environment metadata required")
+    if not isinstance(bundle.get("network_access"),bool): raise ValueError("run bundle must record network_access as a boolean")
     if track=="dw_native" and (bundle.get("model_calls") is not False or bundle.get("network_access") is not False): raise ValueError("DW-native run must prove model_calls=false and network_access=false")
+    if track in {"qwen_only", "hybrid"} and (bundle.get("model_calls") is not True or not isinstance(bundle["config"].get("model_id"),str) or not bundle["config"]["model_id"].strip()): raise ValueError("model-backed tracks must record model_calls=true and a model_id")
     results=bundle.get("results")
     if not isinstance(results,list) or any(not isinstance(r,dict) or not isinstance(r.get("evidence"),str) or not r["evidence"].strip() for r in results): raise ValueError("every result requires an evidence reference")
     return score_results(suite,track,results)
