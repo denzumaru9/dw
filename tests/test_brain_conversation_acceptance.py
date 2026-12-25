@@ -24,6 +24,7 @@ class BrainConversationAcceptanceTests(unittest.TestCase):
             self.assertFalse(result.output["repository_detected"])
             self.assertFalse(result.output["owner_roadmap_grant"])
             self.assertFalse(result.output["path_allowlist_available"])
+            self.assertFalse(result.output["brain_policy_enabled"])
             self.assertFalse(result.output["execution_connected"])
 
     def test_provider_unavailable_does_not_block_unrelated_brain_control(self):
