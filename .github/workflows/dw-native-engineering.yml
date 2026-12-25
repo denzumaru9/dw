@@ -173,7 +173,22 @@ jobs:
         id: coding_benchmark
         run: |
           python scripts/dw_native_benchmark.py --track dw_native --output dw-native-coding-run.json
-          python scripts/dw_native_score.py --suite benchmarks/dw_native_coding_v1/suite.json --run dw-native-coding-run.json
+          python - <<'PY'
+          import json
+          import subprocess
+          from pathlib import Path
+          bundle = json.loads(Path("dw-native-coding-run.json").read_text())
+          if bundle.get("status") == "completed":
+              raise SystemExit(subprocess.call([
+                  "python", "scripts/dw_native_score.py",
+                  "--suite", "benchmarks/dw_native_coding_v1/suite.json",
+                  "--run", "dw-native-coding-run.json",
+              ]))
+          if bundle.get("status") == "blocked":
+              print("Coding score omitted: sandbox host capability blocked execution.")
+          else:
+              raise SystemExit("Coding benchmark failed; see evidence bundle.")
+          PY
       - name: Run full repository regression suite
         id: full_regression
         run: python -m unittest discover -s tests -v
