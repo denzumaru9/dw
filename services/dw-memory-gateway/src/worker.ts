@@ -638,7 +638,7 @@ export function extractWorkersAiText(value: unknown, depth = 0): string {
   return "";
 }
 
-async function runTerminalInference(
+export async function runTerminalInference(
   prompt: unknown,
   env: Env,
   maxTokens = 2048,
