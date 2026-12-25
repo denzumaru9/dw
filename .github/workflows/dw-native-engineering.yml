@@ -56,18 +56,25 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile native engineering modules
+        id: compile
         run: python -m py_compile dw_engine/native_engine.py dw_engine/native_patch.py dw_engine/native_patch_impact.py dw_engine/native_patch_review.py dw_engine/native_patch_validation.py scripts/dw_native_score.py
       - name: Run focused native engineering tests
+        id: native_tests
         run: python -m unittest discover -s tests -p "test_dw_native_engine.py" -v
       - name: Run focused patch proposal tests
+        id: patch_tests
         run: python -m unittest discover -s tests -p "test_dw_native_patch.py" -v
       - name: Run focused patch impact tests
+        id: impact_tests
         run: python -m unittest discover -s tests -p "test_dw_native_patch_impact.py" -v
       - name: Run focused composed patch review tests
+        id: review_tests
         run: python -m unittest discover -s tests -p "test_dw_native_patch_review.py" -v
       - name: Run focused regression evidence tests
+        id: evidence_tests
         run: python -m unittest discover -s tests -p "test_dw_native_patch_validation.py" -v
       - name: Validate frozen suite and scoring CLI
+        id: suite_validation
         run: |
           python - <<'PY'
           import json
@@ -80,4 +87,84 @@ jobs:
           PY
           python scripts/dw_native_score.py --help
       - name: Run full repository regression suite
+        id: full_regression
         run: python -m unittest discover -s tests -v
+      - name: Create CI evidence manifest
+        if: always()
+        env:
+          JOB_OUTCOME: ${{ job.status }}
+          COMPILE_OUTCOME: ${{ steps.compile.outcome }}
+          NATIVE_TESTS_OUTCOME: ${{ steps.native_tests.outcome }}
+          PATCH_TESTS_OUTCOME: ${{ steps.patch_tests.outcome }}
+          IMPACT_TESTS_OUTCOME: ${{ steps.impact_tests.outcome }}
+          REVIEW_TESTS_OUTCOME: ${{ steps.review_tests.outcome }}
+          EVIDENCE_TESTS_OUTCOME: ${{ steps.evidence_tests.outcome }}
+          SUITE_VALIDATION_OUTCOME: ${{ steps.suite_validation.outcome }}
+          FULL_REGRESSION_OUTCOME: ${{ steps.full_regression.outcome }}
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          suite_path = Path("benchmarks/dw_native_v1/suite.json")
+          commands = [
+              ("compile", "python -m py_compile dw_engine/native_engine.py dw_engine/native_patch.py dw_engine/native_patch_impact.py dw_engine/native_patch_review.py dw_engine/native_patch_validation.py scripts/dw_native_score.py"),
+              ("native_tests", "python -m unittest discover -s tests -p test_dw_native_engine.py -v"),
+              ("patch_tests", "python -m unittest discover -s tests -p test_dw_native_patch.py -v"),
+              ("impact_tests", "python -m unittest discover -s tests -p test_dw_native_patch_impact.py -v"),
+              ("review_tests", "python -m unittest discover -s tests -p test_dw_native_patch_review.py -v"),
+              ("evidence_tests", "python -m unittest discover -s tests -p test_dw_native_patch_validation.py -v"),
+              ("suite_validation", "validate frozen dw-native-v1 suite and run scoring CLI --help"),
+              ("full_regression", "python -m unittest discover -s tests -v"),
+          ]
+          outcome_keys = {
+              "compile": "COMPILE_OUTCOME",
+              "native_tests": "NATIVE_TESTS_OUTCOME",
+              "patch_tests": "PATCH_TESTS_OUTCOME",
+              "impact_tests": "IMPACT_TESTS_OUTCOME",
+              "review_tests": "REVIEW_TESTS_OUTCOME",
+              "evidence_tests": "EVIDENCE_TESTS_OUTCOME",
+              "suite_validation": "SUITE_VALIDATION_OUTCOME",
+              "full_regression": "FULL_REGRESSION_OUTCOME",
+          }
+          manifest = {
+              "schema": "dw-native-ci-evidence-v1",
+              "repository": os.environ["GITHUB_REPOSITORY"],
+              "workflow": os.environ["GITHUB_WORKFLOW"],
+              "workflow_ref": os.environ["GITHUB_WORKFLOW_REF"],
+              "workflow_sha": os.environ["GITHUB_WORKFLOW_SHA"],
+              "run_id": int(os.environ["GITHUB_RUN_ID"]),
+              "run_attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),
+              "run_url": f'{os.environ["GITHUB_SERVER_URL"]}/{os.environ["GITHUB_REPOSITORY"]}/actions/runs/{os.environ["GITHUB_RUN_ID"]}',
+              "event_name": os.environ["GITHUB_EVENT_NAME"],
+              "source_commit_sha": os.environ["GITHUB_SHA"],
+              "job": "native-engineering",
+              "job_outcome": os.environ["JOB_OUTCOME"],
+              "suite_id": "dw-native-v1",
+              "suite_sha256": hashlib.sha256(suite_path.read_bytes()).hexdigest(),
+              "steps": [
+                  {"step_id": step_id, "command": command,
+                   "outcome": os.environ.get(outcome_keys[step_id], "missing")}
+                  for step_id, command in commands
+              ],
+              "limitations": [
+                  "This manifest is generated by the workflow but is not a cryptographic attestation.",
+                  "A verifier must independently retrieve the run, job, and artifact from GitHub Actions API.",
+                  "A successful job does not prove semantic correctness beyond the listed checks.",
+              ],
+          }
+          Path("dw-native-ci-evidence.json").write_text(
+              json.dumps(manifest, indent=2, sort_keys=True) + "\\n",
+              encoding="utf-8",
+          )
+          PY
+      - name: Upload CI evidence artifact
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: dw-native-ci-evidence
+          path: dw-native-ci-evidence.json
+          if-no-files-found: error
+          retention-days: 14
