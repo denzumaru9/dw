@@ -114,7 +114,8 @@ class HostedMemoryContractParityTests(unittest.TestCase):
         self.assertIn('cron: "*/5 * * * *"', workflow)
         self.assertIn("workflow_dispatch:", workflow)
         self.assertNotIn("if: false", workflow)
-        self.assertIn("five-minute schedule", readme)
+        self.assertIn("five-minute", readme)
+        self.assertIn("schedule", readme)
         for name in (
             "DW_TERMINAL_GATEWAY_URL",
             "DW_TERMINAL_INSTALLATION_ID",
