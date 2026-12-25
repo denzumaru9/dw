@@ -74,10 +74,20 @@ that it—not the language model—produced the decision.
 
 ## Paired DW-native vs Qwen benchmark
 
-The frozen paired task set is `benchmarks/dw_native_qwen_v1.json`. Both
-tracks are scored against the same seven task IDs, prompts, and expected
-criteria. The current cases cover conservative task intake, dependency
-ordering, cycle rejection, and explicitly declared versus undeclared conflicts.
+The frozen paired task set is `benchmarks/dw_native_qwen_v2.json`. Both
+tracks are scored against the same twelve task IDs, prompts, statements, and
+expected criteria. In addition to conservative task intake and structured
+planning, five cases test extraction of explicit English/Indonesian dependency
+and conflict statements. DW-native receives task IDs and unparsed statements,
+not precomputed text relations. Unknown or ambiguous statements remain
+unparsed; they are never silently converted into dependencies or conflicts.
+
+The text parser supports a deliberately small set of explicit relation forms
+such as "test depends on build", "build must happen before test", "test
+bergantung pada build", and "offline bertentangan dengan cloud". This is
+bounded rule-based extraction, not general semantic interpretation. The
+benchmark separately records the unparsed statements so conservative refusal
+is visible rather than counted as a guessed answer.
 
 Run the native benchmark acceptance suite with:
 
