@@ -304,7 +304,7 @@ def infer_python_ir(request: str) -> dict[str, Any] | None:
             "left": {"binop": {"op": "mod", "left": {"name": "value"}, "right": {"const": 2}}},
             "right": {"const": 0},
         }}}])
-    if re.search(r"\b(?:increment|increase|naikkan|tambahkan|tambah)\b", text):
+    if re.search(r"\b(?:increment|increments|increase|increases|naikkan|menaikkan|meningkatkan|tambahkan|menambahkan|tambah)\b", text):
         return make("increment", ["value"], [{"return": {"binop": {
             "op": "add", "left": {"name": "value"}, "right": {"const": 1},
         }}}])
