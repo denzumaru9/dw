@@ -208,6 +208,11 @@ class Runtime:
         return process_local_media_bytes(item,content)
     def search_code(self,query:str,*,path_prefix:str|None=None,limit:int=50):
         return search_repository(self.config.repository,query,path_prefix=path_prefix,max_results=limit)
+    def analyze_problem(self, requirements, *, completed: set[str] | None = None):
+        """Run deterministic analysis over explicitly structured requirements."""
+        from .problem_analysis import analyze_problem
+        return analyze_problem(requirements, completed=completed)
+
     def plan(self,tasks:list[Task],completed:set[str]|None=None):
         ordered=plan_tasks(tasks,completed)
         self.memory.append("task_plan",{"task_ids":[t.id for t in ordered]})
