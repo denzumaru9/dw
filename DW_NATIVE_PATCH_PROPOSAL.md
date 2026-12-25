@@ -42,3 +42,17 @@ This is not yet a repository-aware patcher. The caller must obtain the base cont
 
 
 `validate_patch_review_regression_evidence` takes a `NativePatchReview` and derives the base/proposed hashes directly from its proposal, reducing caller mismatch risk. The report still remains unverified until a future trusted CI adapter authenticates the run and its artifacts.
+
+
+## Read-only GitHub Actions evidence adapter
+
+`scripts/verify_github_actions_evidence.py` is a separate, network-enabled adapter. It does not run inside the DW-native synthesis path. Given a public repository, workflow run ID, and pull request number, it retrieves the run, pull request, job steps, artifact metadata, and artifact archive from GitHub's read-only REST endpoints.
+
+The verifier requires:
+- The exact DW native engineering workflow path/name, pull-request event, successful completed run, and successful `native-engineering` job.
+- The run head commit to match the pull request head; the manifest workflow/source commit to match the pull request merge commit and expected `refs/pull/<number>/merge` workflow ref.
+- All required test/compile/benchmark steps to exist and succeed in GitHub job metadata, with matching successful outcomes in the manifest.
+- Exactly one non-expired evidence artifact belonging to that run, plus an archive SHA-256 matching GitHub's artifact digest.
+- The manifest repository, run ID/attempt/URL, workflow identity, job, suite ID, and suite hash to be internally consistent.
+
+A successful result is labelled `verified_from_github_api` / `github_api_and_artifact_consistent`. This means the live API metadata and downloaded artifact agreed at retrieval time. It is not a cryptographic workflow attestation and does not prove semantic correctness. The adapter uses read-only public endpoints; it does not dispatch workflows, mutate repository state, execute artifact content, or require a token for this public repository. The DW-native engine remains offline.
