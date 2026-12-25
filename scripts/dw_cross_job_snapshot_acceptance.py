@@ -139,6 +139,14 @@ if __name__ == "__main__":
             details.append(f"code={exc.error_code}")
         if exc.request_id:
             details.append(f"request_id={exc.request_id}")
+        if exc.edge_ray:
+            details.append(f"cf_ray={exc.edge_ray}")
+        if exc.server:
+            details.append(f"server={exc.server}")
+        if exc.content_type:
+            details.append(f"content_type={exc.content_type}")
+        if exc.cf_mitigated:
+            details.append("cf_mitigated=challenge")
         print("FAIL: memory gateway returned " + " ".join(details) + ".", file=sys.stderr)
         raise SystemExit(1)
     except Exception as exc:
