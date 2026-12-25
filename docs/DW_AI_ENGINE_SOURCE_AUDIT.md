@@ -68,7 +68,7 @@ Workflow `DW Terminal Runner` kini:
 
 Model dapat diganti dengan model lokal lain yang kompatibel melalui konfigurasi dan acceptance terpisah. Qwen bukan bagian dari kontrak `DWInferenceEngine`.
 
-**Status local inference: PASS pada commit `8b7d889`.** Workflow `DW Local Inference Acceptance` menjalankan model `qwen2.5-coder:1.5b-instruct-q5_0` pada GitHub-hosted Runner, memanggil `ConversationEngine` melalui Unified Brain, mencatat satu inferensi nyata, menyimpan request dan reply, serta lulus pemeriksaan memory hash-chain, task-ledger retry/completion/stale recovery, dan terminal duplicate-reply recovery. Tidak ada fallback eksternal. Model weights berhasil disimpan di Actions cache untuk pemakaian Runner berikutnya. Bukti ini memvalidasi jalur lokal terisolasi; belum membuktikan Worker dispatch atau pesan nyata pengguna melalui gateway.
+**Status validasi pada branch:** Worker suite lulus 48/48 tes, termasuk 4 tes dispatch Durable Object; type-check, build Worker tanpa deploy, D1 schema/cursor checks, dan pemeriksaan health/readiness Worker live (read-only) juga lulus. **Status local inference: PASS pada commit `8b7d889`.** Workflow `DW Local Inference Acceptance` menjalankan model `qwen2.5-coder:1.5b-instruct-q5_0` pada GitHub-hosted Runner, memanggil `ConversationEngine` melalui Unified Brain, mencatat satu inferensi nyata, menyimpan request dan reply, serta lulus pemeriksaan memory hash-chain, task-ledger retry/completion/stale recovery, dan terminal duplicate-reply recovery. Tidak ada fallback eksternal. Model weights berhasil disimpan di Actions cache untuk pemakaian Runner berikutnya. Bukti ini memvalidasi jalur lokal terisolasi; belum membuktikan Worker dispatch atau pesan nyata pengguna melalui gateway.
 
 ## 5. Lifecycle dan persistence
 
@@ -78,7 +78,7 @@ Model dapat diganti dengan model lokal lain yang kompatibel melalui konfigurasi 
 - Runtime SQLite lokal yang dibuat oleh Runner berada di direktori sementara.
 - Memory/task ledger/recovery telah memiliki acceptance terisolasi, tetapi kesinambungan state operasional antar-job masih harus dibuktikan dan diselaraskan dengan penyimpanan yang memang ditujukan untuk itu.
 
-Jadi, event dispatch mengurangi waktu tunggu dibanding hanya polling lima menit, tetapi tidak sama dengan satu proses DW persisten. Local inference acceptance sudah lulus; yang masih harus dibuktikan adalah event-triggered Worker message → GitHub workflow dispatch → claim mailbox → local model inference → reply melalui Worker, termasuk recovery bila dispatch/runtime gagal.
+Jadi, event dispatch mengurangi waktu tunggu dibanding hanya polling lima menit, tetapi tidak sama dengan satu proses DW persisten. Local inference acceptance sudah lulus; yang masih harus dibuktikan adalah event-triggered Worker message → GitHub workflow dispatch produksi dengan secret yang sudah dikonfigurasi → claim mailbox → local model inference → reply melalui Worker, termasuk recovery bila dispatch/runtime gagal. Unit test DO tidak membuktikan secret produksi terpasang atau dispatch live berhasil.
 
 ## 6. Android/APK — ditunda
 
