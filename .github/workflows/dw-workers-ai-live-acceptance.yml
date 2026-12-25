@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - test/workers-ai-live-acceptance
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
