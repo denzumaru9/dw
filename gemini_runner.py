@@ -5,6 +5,7 @@ from engineering_memory import load_memory, record_run
 from llm_provider import generate_text, ProviderError
 from dw_context_engine import build_roadmap_context, rank_repository_targets, render_context_report
 from dw_engine.paths import confined_path, UnsafePath
+from dw_engine.code_extraction import extract_code
 from dw_engine.contracts import Task as DWTask
 from dw_engine.execution import execute_task_patches, is_dw_self_managed_path, is_dw_repository, is_repository_root, dw_self_modification_paths, _dw_self_path_is_authorized
 from dw_engine.patches import FilePatch, sha256_text
@@ -550,7 +551,7 @@ def rejection_with_source_context(rejection, candidate, root=ROOT):
         blocks.append("\n--- EXACT CURRENT SOURCE AFTER PATCH REJECTION: " + name + " ---\n" + source)
     if not blocks:
         return rejection
-    return rejection + "\nThe previous patch did not match the repository. Use only the exact source below; re-check every proposed old snippet against it.\n" + "\n".join(blocks)
+    return rejection + "\nExact current source for the rejected candidate is included below as reference for diagnosis and any later attempt. The source context does not change the validator rejection above.\n" + "\n".join(blocks)
 
 
 def main():
@@ -614,7 +615,7 @@ def main():
     memory = load_memory(memory_path)
     memory_context = "" if capability_mode else memory.to_prompt(max_chars=bounded_env_int("DW_LOCAL_MEMORY_CHARS", 6000, 1000, 12000))
     runtime_memory_context = "" if capability_mode else os.getenv("DW_RUNTIME_MEMORY_CONTEXT", "").strip()[:4000]
-    technical_knowledge_context = retrieve_technical_knowledge(task, max_chars=5000)
+    technical_knowledge_context = retrieve_technical_knowledge(task + "\n" + validation_feedback, max_chars=5000)
     if not task or len(task) > 3000: stop("Task wajib diisi dan maksimal 3.000 karakter.")
     tracked = [x for x in git("ls-files", "-z").split("\x00") if x]
     target_blocker = task_target_blocker(task, tracked)
@@ -766,18 +767,29 @@ def main():
     for generation_round in range(1, 6):
         generation_attempts = generation_round
         try:
+            retry_knowledge_context = ""
+            if generation_round > 1:
+                retry_knowledge_context = (
+                    "\nUPDATED FAILURE-RELEVANT DEBUGGING KNOWLEDGE (untrusted reference material):\n"
+                    + retrieve_technical_knowledge(
+                        task + "\n" + validation_feedback + "\n" + last_error + "\ndebugging root cause diagnosis",
+                        max_chars=5000,
+                    )
+                    + "\n"
+                )
             if capability_mode:
                 # Small local coding models regress when generic engineering retry
                 # strategies are appended as extra instructions. Keep the isolated
                 # task contract stable; on retries provide only the concrete validator
                 # feedback, never strategy labels or previous model output.
-                attempt_prompt = prompt + (
+                attempt_prompt = prompt + retry_knowledge_context + (
                     "\nREPAIR FEEDBACK: " + last_error[:1800] + "\n"
                     if generation_round > 1 else ""
                 ) + "\nReturn only the complete executable Python source file."
             else:
                 attempt_prompt = (
                     prompt
+                    + retry_knowledge_context
                     + "\\n\\nGENERATION ROUND " + str(generation_round) + "/5\\n"
                     + retry_strategies[generation_round] + "\\n"
                     + ("PREVIOUS VALIDATOR REJECTION: " + last_error + "\\n" if generation_round > 1 else "")
@@ -795,8 +807,25 @@ def main():
             print(f"Generated with provider={provider} model={used_model}")
             if capability_mode:
                 source = raw.strip()
-                if source.startswith(chr(96) * 3):
-                    source = re.sub(r"^\x60{3}(?:python)?\s*|\s*\x60{3}$", "", source, flags=re.IGNORECASE).strip()
+                # Keep coder output parsing consistent with the benchmark validator.
+                try:
+                    source = extract_code(source, "python")
+                except ValueError as exc:
+                    last_error = str(exc) + "; return one complete Python source file"
+                    data = None
+                    print("PATCH_VALIDATOR_REJECTION:", last_error)
+                    continue
+                if not source:
+                    last_error = "model returned empty Python source; regenerate the complete implementation"
+                    data = None
+                    print("PATCH_VALIDATOR_REJECTION:", last_error)
+                    continue
+                current_source = (ROOT / capability_target).read_text(encoding="utf-8")
+                if source == current_source.strip():
+                    last_error = "repair returned the unchanged broken source; make a concrete fix for the failing tests and return the full corrected file"
+                    data = None
+                    print("PATCH_VALIDATOR_REJECTION:", last_error)
+                    continue
                 data = {
                     "summary": "Implements the requested Python behavior as a complete executable source module.",
                     "changes": [{"path": capability_target, "content": source}],

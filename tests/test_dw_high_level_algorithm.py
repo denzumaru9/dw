@@ -107,6 +107,25 @@ TASK = (
 
 
 
+class RejectionContextTests(unittest.TestCase):
+    def test_source_context_does_not_invent_patch_mismatch_reason(self):
+        with tempfile.TemporaryDirectory(prefix="dw-rejection-context-") as directory:
+            root = Path(directory)
+            (root / "src").mkdir()
+            current_source = "def calculate():\\n    return 1\\n"
+            (root / "src" / "sample.py").write_text(current_source, encoding="utf-8")
+            rejection = "candidate contains no changed production implementation file"
+            enriched = gemini_runner.rejection_with_source_context(
+                rejection,
+                {"changes": [{"path": "src/sample.py", "content": current_source}]},
+                root=root,
+            )
+            self.assertIn(rejection, enriched)
+            self.assertIn("EXACT CURRENT SOURCE", enriched)
+            self.assertIn(current_source, enriched)
+            self.assertNotIn("previous patch did not match", enriched.lower())
+
+
 class ConversationCodingGateTests(unittest.TestCase):
     def test_intent_patterns_are_compiled_regular_expressions(self):
         import re

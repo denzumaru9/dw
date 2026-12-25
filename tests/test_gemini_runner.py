@@ -98,7 +98,8 @@ class StructuredPatchTests(unittest.TestCase):
         self.assertIn("EXACT CURRENT SOURCE AFTER PATCH REJECTION", feedback)
         self.assertIn("def status():", feedback)
         self.assertIn("return 'old'", feedback)
-        self.assertIn("re-check every proposed old snippet", feedback)
+        self.assertIn("Exact current source for the rejected candidate is included below as reference for diagnosis", feedback)
+        self.assertIn("The source context does not change the validator rejection above", feedback)
 
     def test_rejects_non_unique_old_snippet(self):
         self.source.write_text("same\nsame\n", encoding="utf-8")
@@ -213,10 +214,16 @@ class StructuredPatchTests(unittest.TestCase):
                 (json.dumps(rejected), "local", "coder-a"),
                 (json.dumps(accepted), "local", "coder-a"),
             ]))
+            knowledge = stack.enter_context(patch.object(
+                gemini_runner, "retrieve_technical_knowledge", return_value="DEBUGGING_CONTEXT_MARKER"
+            ))
             stack.enter_context(patch.dict(os.environ, {"USER_TASK": "Implement status behavior"}, clear=True))
             gemini_runner.main()
         self.assertEqual(generate.call_count, 2)
+        self.assertEqual(knowledge.call_count, 2)
+        self.assertIn("debugging", knowledge.call_args_list[1].args[0].lower())
         retry_prompt = generate.call_args_list[1].args[0]
+        self.assertIn("DEBUGGING_CONTEXT_MARKER", retry_prompt)
         self.assertIn("PREVIOUS VALIDATOR REJECTION", retry_prompt)
         self.assertIn("GENERATION ROUND 2/5", retry_prompt)
         self.assertIn("UNIFIED DIFF", retry_prompt)

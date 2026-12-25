@@ -98,6 +98,16 @@ def engineering_reasoning_protocol(task: str, validation_feedback: str = "") -> 
         )
     feedback = structure_validation_feedback(validation_feedback)
     if feedback:
+        common += (
+            "EVIDENCE-FIRST DEBUGGING WORKFLOW (mandatory for every repair round):\n"
+            "1. Preserve the exact original symptom and first meaningful failure; redact secrets before using logs.\n"
+            "2. Reproduce or state why reproduction is unavailable; isolate the smallest failing input/path.\n"
+            "3. Trace from entry point to the earliest incorrect state and name the violated invariant.\n"
+            "4. Separate confirmed facts from hypotheses; test one falsifiable root-cause hypothesis at a time.\n"
+            "5. Keep failure classes distinct: no-op candidate is not patch-context mismatch; tool/environment failure is not a source defect; timeout is not automatically fixed by raising its budget.\n"
+            "6. Make one minimal root-cause change, add a regression test, run the original reproduction, then the narrow relevant validator.\n"
+            "7. Report confirmed cause, evidence, actual checks, skipped checks, and residual uncertainty. Never suppress an exception or weaken a test/security boundary.\n"
+        )
         diagnosis = diagnose_validation_failure(feedback)
         common += (
             "STRUCTURED VALIDATION EVIDENCE (highest-priority repair input):\n"

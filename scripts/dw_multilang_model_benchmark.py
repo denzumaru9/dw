@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from dw_engine.code_extraction import extract_code
 from dw_engine.language_validation import validate_source
 from dw_engine.knowledge_retrieval import retrieve_technical_knowledge
 from llm_provider import ProviderError, generate_text
@@ -54,10 +55,9 @@ TASKS = [
     },
 ]
 
-def strip_fence(raw: str) -> str:
-    text = raw.strip()
-    match = re.fullmatch(r"```(?:python|javascript|js|cpp|c\+\+|html|css)?\s*\n?(.*?)\n?```", text, re.DOTALL | re.IGNORECASE)
-    return match.group(1).strip() if match else text
+def strip_fence(raw: str, language: str) -> str:
+    return extract_code(raw, language)
+
 
 def run_checked(command: list[str], cwd: Path, timeout: int = 20) -> str:
     result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=timeout, check=False)
@@ -84,7 +84,7 @@ def main() -> int:
             raw, provider, model = generate_text(prompt, json_mode=False)
             if provider != "local":
                 raise RuntimeError("benchmark requires local inference; external provider rejected")
-            source = strip_fence(raw)
+            source = strip_fence(raw, task["language"])
             if not source or len(source) > 20000:
                 raise RuntimeError("generated source is empty or exceeds 20,000 characters")
             path = output_dir / (task["name"] + task["suffix"])
@@ -109,7 +109,7 @@ def main() -> int:
                 if ".card" not in source or "display" not in source or "grid" not in source:
                     raise RuntimeError("CSS acceptance contract is incomplete")
             item["status"] = "PASS"
-        except (ProviderError, OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
+        except (ProviderError, OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
             item["error"] = str(exc)[:2000]
         report["tasks"].append(item)
         print(json.dumps(item, ensure_ascii=False))
