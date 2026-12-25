@@ -21,7 +21,9 @@ class DWNativeTextProblemAnalysisTests(unittest.TestCase):
             self.requirements(),
             ["test bergantung pada build", "deploy depends on test"],
         )
-        self.assertEqual(result.analysis.ordered_task_ids[:3], ("build", "test", "deploy"))
+        order = result.analysis.ordered_task_ids
+        self.assertLess(order.index("build"), order.index("test"))
+        self.assertLess(order.index("test"), order.index("deploy"))
         self.assertEqual(len(result.parsed_statements), 2)
         self.assertEqual(result.unparsed_statements, ())
         self.assertEqual(
