@@ -2,8 +2,12 @@
 import hashlib
 import unittest
 
+from dw_engine.native_engine import NativeEngineeringDraft
 from dw_engine.native_patch import PatchProposalError
-from dw_engine.native_patch_review import prepare_native_patch_review
+from dw_engine.native_patch_review import (
+    prepare_native_patch_review,
+    prepare_synthesis_patch_review,
+)
 
 
 class NativePatchReviewTests(unittest.TestCase):
@@ -46,6 +50,43 @@ class NativePatchReviewTests(unittest.TestCase):
                 "assets/a.css", before, "a { color: blue; }\n",
                 expected_base_sha256=hashlib.sha256(before.encode()).hexdigest(),
             )
+
+    def test_native_synthesis_draft_flows_into_review_report(self):
+        before = "# implementation pending\n"
+        generated = "def add_numbers(a, b):\n    return a + b\n"
+        draft = NativeEngineeringDraft(
+            status="ready_for_review",
+            task_spec={"target_paths": ["src/math_ops.py"]},
+            plan_order=("knowledge", "synthesis", "review"),
+            knowledge_context=None,
+            target_path="src/math_ops.py",
+            generated_source=generated,
+            reason="bounded deterministic synthesis",
+        )
+        review = prepare_synthesis_patch_review(
+            draft, before,
+            expected_base_sha256=hashlib.sha256(before.encode()).hexdigest(),
+        )
+        self.assertEqual(review.status, "ready_for_human_review")
+        self.assertEqual(review.proposal.target_path, draft.target_path)
+        self.assertEqual(review.proposal.proposed_sha256,
+                         hashlib.sha256(generated.encode()).hexdigest())
+
+    def test_non_ready_or_path_mismatched_draft_is_rejected(self):
+        base = "# pending\n"
+        digest = hashlib.sha256(base.encode()).hexdigest()
+        blocked = NativeEngineeringDraft(
+            "blocked", {"target_paths": ["src/f.py"]}, (), None,
+            "src/f.py", None, "no write permission",
+        )
+        with self.assertRaisesRegex(ValueError, "only a ready"):
+            prepare_synthesis_patch_review(blocked, base, expected_base_sha256=digest)
+        mismatch = NativeEngineeringDraft(
+            "ready_for_review", {"target_paths": ["src/other.py"]}, (), None,
+            "src/f.py", "def f():\n    return 1\n", "test",
+        )
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            prepare_synthesis_patch_review(mismatch, base, expected_base_sha256=digest)
 
 
 if __name__ == "__main__":
