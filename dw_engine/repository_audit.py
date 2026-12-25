@@ -193,7 +193,10 @@ def audit_complete_repository(root: Path) -> dict[str, Any]:
     total_symbols = 0
     code_count = 0
     python_symbols_by_module: dict[str, set[str]] = {}
-    python_calls_by_module: dict[str, set[str]] = {}\n    python_source_by_path: dict[str, str] = {}\n    file_records_by_path: dict[str, dict[str, Any]] = {}\n    for path in paths:
+    python_calls_by_module: dict[str, set[str]] = {}
+    python_source_by_path: dict[str, str] = {}
+    file_records_by_path: dict[str, dict[str, Any]] = {}
+    for path in paths:
         owner, role, activation = _owner(path)
         suffix = Path(path).suffix.lower()
         full_path = root / path
