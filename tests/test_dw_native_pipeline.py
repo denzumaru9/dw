@@ -26,7 +26,10 @@ class NativeEngineeringPipelineTests(unittest.TestCase):
         self.assertEqual(dict(report.stages)["code_synthesis"], "completed")
         self.assertEqual(dict(report.stages)["patch_review"], "ready_for_human_review")
         self.assertEqual(dict(report.stages)["regression_validation"], "pending_validation")
-        self.assertEqual(\n            report.patch_review.proposal.proposed_sha256,\n            hashlib.sha256(report.draft.generated_source.encode()).hexdigest(),\n        )
+        self.assertEqual(
+            report.patch_review.proposal.proposed_sha256,
+            hashlib.sha256(report.draft.generated_source.encode()).hexdigest(),
+        )
         self.assertEqual(report.regression_evidence.total, 0)
 
     def test_hash_bound_pass_claims_remain_unverified(self):
