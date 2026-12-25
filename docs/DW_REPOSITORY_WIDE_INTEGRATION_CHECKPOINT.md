@@ -83,3 +83,71 @@ The default-branch workflow file has `workflow_dispatch` plus a five-minute `sch
 - The Terminal Runner is an explicit external activation path. No live mailbox request was claimed, fetched, processed, or modified.
 
 Checkpoint status remains **OPEN** until these gaps have reproducible artifacts and the remaining modules have real caller/consumer dispositions.
+
+
+## Relationship-closure validation — 2026-12-25
+
+**Validated code revision:** `933e40ee0317f21a39e96c20c0aa14880a838277`  
+**Checkpoint state:** OPEN — the evidence below closes several concrete links but does not authorize claims of full autonomous capability or physical/live acceptance.
+
+### Whole-repository inventory and Python caller analysis
+
+The repository audit artifact from Native Engineering CI reports:
+
+- 296 Git-tracked files; 218 code files.
+- 0 unowned files; 0 missing files; 0 Python parse failures.
+- 89 module paths explicitly represented in the integration component catalog.
+- 331 internal Python import edges; 328 resolved import-reference edges; 282 resolved imported-alias call edges.
+- 3 unreferenced internal-import candidates.
+- 560 top-level Python definitions analyzed; 105 definitions have no statically resolved local/imported reference and are review candidates.
+- 0 exact duplicate normalized-AST groups.
+- 3,971 same-name call candidates remain a separate heuristic set and are **not** treated as proven call edges.
+
+Import references and call expressions are source-level evidence, not runtime traces. Unreferenced definitions may still be public APIs or dynamically consumed; no function was automatically deleted. Exact-AST duplicate detection does not detect semantically equivalent implementations written differently.
+
+### Cross-language contracts closed and tested
+
+The new parity tests verify:
+- local Python memory event fields and schema version against hosted-service Python and Worker TypeScript;
+- the effective PostgreSQL migration constraint and Cloudflare D1 migration constraint against the same event allowlist;
+- Kotlin Android terminal routes and Python Runner routes against Worker route literals;
+- HMAC canonical field order across Kotlin, Python Runner and Worker signing code;
+- the `dw-owner` installation identity and the Runner workflow's configured secret names.
+
+The missing `verified_repair_pattern` event was the concrete mismatch: local Python and Worker accepted it while hosted-service Python/PostgreSQL did not. The hosted service contract now validates its bounded metadata, and the PostgreSQL change is ordered as `003_verified_repair_pattern.sql` after the existing migrations. The D1 side already has `0003_verified_repair_patterns.sql`.
+
+These migrations were tested in disposable CI databases only. No hosted or production database migration was applied.
+
+### One-scenario continuity acceptance
+
+`tests/test_repository_lifecycle_acceptance.py` now exercises one scenario against the DW checkout and its real frozen benchmark-suite file:
+- Native instruction preparation produces a reviewable proposal and a queued ledger record.
+- The Brain reaches the capability-evaluation operation; the evaluator rejects an empty run-bundle set rather than inventing a score.
+- A deterministic repair fixture produces a verified local learning record and outbox event.
+- A deterministic fake sync peer accepts the upload and returns a remote verified-repair event.
+- An interrupted task is recovered, then Runtime is restarted.
+- The journal verifies, both ledger states persist, and Brain retrieves local plus hosted-style learning context after restart.
+
+The fake peer makes this a local integration acceptance, not a claim that a live hosted sync write occurred. Hosted Service and Worker CI validate their own schema/runtime paths separately.
+
+### CI acceptance evidence
+
+All listed runs passed on the validated revision:
+
+- Native Engineering, including full repository regression and uploaded-evidence verification: run `51728948047`.
+- Engine Validation: run `51728947926`.
+- Memory Service, including contract parity, PostgreSQL migration/schema tests and non-root container check: run `51728947967`.
+- Memory Worker, including D1 schema, TypeScript type-check, Workers-runtime tests and read-only deployed readiness check: run `51728947977`.
+- Terminal Android, including unit tests and online-only debug APK build: run `51728947896`.
+
+The Native Engineering full regression suite reported **586 tests passed, 2 skipped**. CI build success is not a physical-device test.
+
+### Remaining acceptance gates — intentionally not claimed
+
+1. No physical Android device was connected or tested. APK build and unit tests do not prove live device authentication, message exchange or offline recovery.
+2. The Terminal Runner workflow has a five-minute schedule and owner-mailbox secrets. It was not dispatched and no live mailbox message was read or processed. README now reflects the actual scheduled/manual workflow and its authorization boundary.
+3. No native model benchmark score was produced: the evaluation gate correctly rejects missing run bundles. This pass proves the gate and evidence refusal, not parity with Qwen or any model capability score.
+4. The continuity scenario uses a fake sync peer; a single live end-to-end hosted round-trip remains unproven.
+5. Python caller analysis is now materially stronger, but dynamic imports/reflection and complete runtime caller traces for every TypeScript/Kotlin module remain outside this static pass.
+
+PR #118 remains draft/open and unmerged. No production deployment, live mailbox processing, paid inference, secret access, or production database migration was performed.
