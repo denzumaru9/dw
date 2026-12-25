@@ -78,6 +78,10 @@ class HostedMemoryContractParityTests(unittest.TestCase):
         sql_types = _sql_event_types(ROOT / "services/dw-memory-service/migrations")
         self.assertEqual(set(LOCAL_FIELDS), sql_types)
 
+    def test_latest_d1_event_constraint_covers_every_contract_event(self):
+        sql_types = _sql_event_types(ROOT / "services/dw-memory-gateway/migrations")
+        self.assertEqual(set(LOCAL_FIELDS), sql_types)
+
 
 if __name__ == "__main__":
     unittest.main()
