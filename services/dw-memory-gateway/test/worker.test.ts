@@ -44,6 +44,36 @@ describe("D1 memory Worker route boundary", () => {
     });
   });
 
+  it("extracts text from object-shaped message.content", async () => {
+    const fakeEnv = {
+      AI: {
+        run: async () => ({
+          choices: [{ message: { content: { type: "text", text: "  jawaban dari content object  " } } }],
+        }),
+      },
+    } as unknown as Env;
+    await expect(runTerminalInference("prompt", fakeEnv)).resolves.toBe("jawaban dari content object");
+  });
+
+  it("joins text blocks from array-shaped message.content and ignores non-text metadata", async () => {
+    const fakeEnv = {
+      AI: {
+        run: async () => ({
+          choices: [{
+            message: {
+              content: [
+                { type: "text", text: "bagian pertama" },
+                { type: "image", url: "https://example.invalid/image" },
+                { type: "text", text: "bagian kedua" },
+              ],
+            },
+          }],
+        }),
+      },
+    } as unknown as Env;
+    await expect(runTerminalInference("prompt", fakeEnv)).resolves.toBe("bagian pertama\\nbagian kedua");
+  });
+
   it("fails closed without a Workers AI binding and rejects oversized prompts before inference", async () => {
     await expect(runTerminalInference("prompt", {} as Env)).rejects.toThrow("workers_ai_unavailable");
     let invoked = false;
