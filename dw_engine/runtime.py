@@ -213,6 +213,11 @@ class Runtime:
         from .problem_analysis import analyze_problem
         return analyze_problem(requirements, completed=completed)
 
+    def analyze_problem_text(self, requirements, statements):
+        """Extract only explicitly phrased relations from bounded natural-language statements."""
+        from .problem_analysis import analyze_problem_text
+        return analyze_problem_text(requirements, statements)
+
     def plan(self,tasks:list[Task],completed:set[str]|None=None):
         ordered=plan_tasks(tasks,completed)
         self.memory.append("task_plan",{"task_ids":[t.id for t in ordered]})
