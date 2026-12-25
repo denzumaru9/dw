@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "dw_engine/native_engine.py"
+      - "dw_engine/conversation.py"
       - "dw_engine/native_patch.py"
       - "dw_engine/native_patch_impact.py"
       - "dw_engine/native_patch_review.py"
@@ -16,6 +17,8 @@ on:
       - "tests/test_dw_system_integration.py"
       - "tests/test_repository_audit_callers.py"
       - "tests/test_repository_lifecycle_acceptance.py"
+      - "tests/test_brain_conversation_acceptance.py"
+      - "tests/test_cross_language_runtime_callers.py"
       - "dw_engine/runtime.py"
       - "dw_engine/workflow.py"
       - "dw_engine/brain/**"
@@ -93,7 +96,7 @@ jobs:
           python-version: "3.12"
       - name: Compile native engineering modules
         id: compile
-        run: python -m py_compile dw_engine/native_engine.py dw_engine/native_patch.py dw_engine/native_patch_impact.py dw_engine/native_patch_review.py dw_engine/native_patch_validation.py dw_engine/native_learning.py dw_engine/native_pipeline.py dw_engine/integration.py dw_engine/repository_audit.py dw_engine/runtime.py dw_engine/brain/controller.py dw_engine/brain/governance.py scripts/dw_native_score.py scripts/dw_native_capability_probe.py scripts/dw_repository_audit.py scripts/verify_github_actions_evidence.py
+        run: python -m py_compile dw_engine/native_engine.py dw_engine/conversation.py dw_engine/native_patch.py dw_engine/native_patch_impact.py dw_engine/native_patch_review.py dw_engine/native_patch_validation.py dw_engine/native_learning.py dw_engine/native_pipeline.py dw_engine/integration.py dw_engine/repository_audit.py dw_engine/runtime.py dw_engine/brain/controller.py dw_engine/brain/governance.py scripts/dw_native_score.py scripts/dw_native_capability_probe.py scripts/dw_repository_audit.py scripts/verify_github_actions_evidence.py
       - name: Run focused native engineering tests
         id: native_tests
         run: |
@@ -104,6 +107,12 @@ jobs:
         run: python -m unittest discover -s tests -p "test_repository_audit_callers.py" -v
       - name: Verify instruction-to-evaluation and continuity lifecycle
         run: python -m unittest discover -s tests -p "test_repository_lifecycle_acceptance.py" -v
+      - name: Run integrated Brain conversation acceptance
+        id: conversation_acceptance
+        run: python -m unittest discover -s tests -p "test_brain_conversation_acceptance.py" -v
+      - name: Verify cross-language runtime caller edges
+        id: runtime_callers
+        run: python -m unittest discover -s tests -p "test_cross_language_runtime_callers.py" -v
       - name: Run focused patch proposal tests
         id: patch_tests
         run: python -m unittest discover -s tests -p "test_dw_native_patch.py" -v
@@ -152,6 +161,8 @@ jobs:
           EVIDENCE_TESTS_OUTCOME: ${{ steps.evidence_tests.outcome }}
           GITHUB_EVIDENCE_TESTS_OUTCOME: ${{ steps.github_evidence_tests.outcome }}
           LEARNING_TESTS_OUTCOME: ${{ steps.learning_tests.outcome }}
+          CONVERSATION_ACCEPTANCE_OUTCOME: ${{ steps.conversation_acceptance.outcome }}
+          RUNTIME_CALLERS_OUTCOME: ${{ steps.runtime_callers.outcome }}
           SUITE_VALIDATION_OUTCOME: ${{ steps.suite_validation.outcome }}
           FULL_REGRESSION_OUTCOME: ${{ steps.full_regression.outcome }}
         run: |
@@ -171,6 +182,8 @@ jobs:
               ("evidence_tests", "python -m unittest discover -s tests -p test_dw_native_patch_validation.py -v"),
               ("github_evidence_tests", "python -m unittest discover -s tests -p test_github_actions_evidence.py -v"),
               ("learning_tests", "python -m unittest discover -s tests -p test_dw_native_learning.py -v"),
+              ("conversation_acceptance", "python -m unittest discover -s tests -p test_brain_conversation_acceptance.py -v"),
+              ("runtime_callers", "python -m unittest discover -s tests -p test_cross_language_runtime_callers.py -v"),
               ("suite_validation", "validate frozen dw-native-v1 suite and run scoring CLI --help"),
               ("full_regression", "python -m unittest discover -s tests -v"),
           ]
@@ -183,6 +196,8 @@ jobs:
               "evidence_tests": "EVIDENCE_TESTS_OUTCOME",
               "github_evidence_tests": "GITHUB_EVIDENCE_TESTS_OUTCOME",
               "learning_tests": "LEARNING_TESTS_OUTCOME",
+              "conversation_acceptance": "CONVERSATION_ACCEPTANCE_OUTCOME",
+              "runtime_callers": "RUNTIME_CALLERS_OUTCOME",
               "suite_validation": "SUITE_VALIDATION_OUTCOME",
               "full_regression": "FULL_REGRESSION_OUTCOME",
           }
