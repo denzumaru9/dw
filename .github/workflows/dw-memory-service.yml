@@ -5,6 +5,17 @@ on:
     branches: [main]
     paths:
       - "services/dw-memory-service/**"
+      - "dw_engine/integration.py"
+      - "dw_engine/memory_outbox.py"
+      - "dw_engine/memory_sync.py"
+      - "dw_engine/memory_sync_client.py"
+      - "dw_engine/memory_sync_contracts.py"
+      - "dw_engine/verified_learning_sync.py"
+      - "tests/test_memory_outbox.py"
+      - "tests/test_memory_sync.py"
+      - "tests/test_memory_sync_client.py"
+      - "tests/test_verified_learning_sync.py"
+      - "tests/test_cross_language_contracts.py"
       - ".github/workflows/dw-memory-service.yml"
       - "WORK_LOG.md"
       - "docs/DW_HOSTED_MEMORY_ARCHITECTURE.md"
@@ -13,6 +24,9 @@ on:
     branches: [main]
     paths:
       - "services/dw-memory-service/**"
+      - "dw_engine/memory_sync_contracts.py"
+      - "dw_engine/verified_learning_sync.py"
+      - "tests/test_cross_language_contracts.py"
       - ".github/workflows/dw-memory-service.yml"
       - "WORK_LOG.md"
       - "docs/DW_HOSTED_MEMORY_ARCHITECTURE.md"
@@ -53,6 +67,8 @@ jobs:
       - name: Install isolated service dependencies
         working-directory: services/dw-memory-service
         run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Run cross-language memory contract parity tests
+        run: python -m unittest discover -s tests -p "test_cross_language_contracts.py" -v
       - name: Run PostgreSQL migration and schema tests
         working-directory: services/dw-memory-service
         env:

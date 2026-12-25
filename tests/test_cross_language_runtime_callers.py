@@ -1,0 +1,68 @@
+"""Source-resolved caller checks across Python Runner, TypeScript Worker and Kotlin Terminal.
+
+These checks prove declared call/route relationships and are not claimed as
+production distributed tracing. Worker and Android runtime acceptance run separately.
+"""
+from __future__ import annotations
+
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class CrossLanguageRuntimeCallerTests(unittest.TestCase):
+    def read(self, path: str) -> str:
+        return (ROOT / path).read_text(encoding="utf-8")
+
+    def test_python_runner_to_brain_to_conversation_engine_call_chain(self):
+        runner = self.read("dw_engine/terminal_runner.py")
+        terminal = self.read("dw_engine/terminal.py")
+        brain = self.read("dw_engine/brain/controller.py")
+        governance = self.read("dw_engine/brain/governance.py")
+        conversation = self.read("dw_engine/conversation.py")
+        self.assertIn("ConversationEngine(", runner)
+        self.assertIn("TerminalResponder(mailbox, runtime, conversation=conversation)", runner)
+        self.assertIn('self.runtime.brain.invoke(', terminal)
+        self.assertIn('"conversation"', terminal)
+        self.assertIn('"reply_to_message"', terminal)
+        self.assertIn('("conversation", "reply_to_message"): self._reply_to_conversation', brain)
+        self.assertIn('"reply_to_message"', governance)
+        self.assertIn("answer = engine.reply(mailbox, message, knowledge=knowledge)", brain)
+        self.assertIn("self._infer(prompt, json_mode=False)", conversation)
+
+    def test_android_calls_and_worker_routes_resolve_to_same_terminal_contract(self):
+        activity = self.read("android/app/src/main/java/id/dw/terminal/MainActivity.kt")
+        api = self.read("android/app/src/main/java/id/dw/terminal/TerminalApi.kt")
+        worker = self.read("services/dw-memory-gateway/src/worker.ts")
+        self.assertIn("TerminalApi(serverUrl, ownerToken)", activity)
+        for method in ("inbox(", "connect(", "send("):
+            self.assertIn("." + method, activity)
+        for route in (
+            "/v1/terminal/messages", "/v1/terminal/history",
+            "/v1/terminal/stream",
+        ):
+            self.assertIn(route, api)
+        self.assertIn("/v1/terminal/runner/claim", api)
+        self.assertIn("/v1/terminal/runner/reply", api)
+        dispatch = (
+            'if (routeName === "terminal_send") return await terminalSend',
+            'if (routeName === "terminal_history") return await terminalHistory',
+            'if (routeName === "terminal_claim") return await terminalClaim',
+            'if (routeName === "terminal_reply") return await terminalReply',
+            'if (routeName === "terminal_stream") return await terminalStream',
+        )
+        for edge in dispatch:
+            self.assertIn(edge, worker)
+
+    def test_worker_entrypoint_reaches_authenticated_request_router(self):
+        worker = self.read("services/dw-memory-gateway/src/worker.ts")
+        self.assertRegex(worker, r"fetch\(request: Request, env: Env")
+        self.assertIn("return handleMemoryRequest(request, env, executionCtx)", worker)
+        self.assertIn("identity = await authenticate(request, body, env, requestId)", worker)
+        self.assertIn("terminalInference", worker)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,6 +1,7 @@
 """Unified Brain: policy-governed coordination of DW specialist capabilities."""
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Callable, Iterable
 
 from ..autonomy import GateEvidence
@@ -12,6 +13,13 @@ from .objectives import ObjectiveEngine
 from .orchestration import CapabilityOrchestrator, CapabilityResult
 from .registry import CapabilityRegistry
 from ..review import verify_review_coverage
+from ..github import build_pull_request_plan
+from ..native_engine import BenchmarkSuite
+from ..native_learning import create_learning_candidates, evaluate_capability_runs
+from ..conversation import ConversationEngine
+from ..domain_knowledge import retrieve_domain_knowledge
+import hashlib
+from llm_provider import local_runtime_status
 from .state import GlobalStateReconciler, create_checkpoint, restore_checkpoint
 
 
@@ -49,9 +57,10 @@ class UnifiedBrain:
             ("continuous_evolution", "evaluate_release_gate"): lambda expected_commit_sha: self.runtime.evaluate_release_gate(expected_commit_sha=expected_commit_sha),
             ("media_processing", "validate_media_input"): lambda item: self.runtime.validate_media(item),
             ("media_processing", "process_local_media_bytes"): lambda item, content: self.runtime.process_media(item, content),
-            ("knowledge_memory", "remember_knowledge"): lambda content, category, provenance, owner_consented=False, tags=(), retention_days=90: self.runtime.remember(
+            ("knowledge_memory", "remember_knowledge"): lambda content, category, provenance, owner_consented=False, tags=(), retention_days=90, source_id=None, source_version="1", confidence=0.5: self.runtime.remember(
                 content, category=category, provenance=provenance, owner_consented=owner_consented,
-                tags=tags, retention_days=retention_days,
+                tags=tags, retention_days=retention_days, source_id=source_id,
+                source_version=source_version, confidence=confidence,
             ),
             ("knowledge_memory", "recall_knowledge"): lambda query, category=None, limit=10: self.runtime.recall(
                 query, category=category, limit=limit,
@@ -76,6 +85,8 @@ class UnifiedBrain:
             ),
             ("engineering_memory", "verify_history"): lambda: self.runtime.memory.verify(),
             ("engineering_memory", "append_evidence"): self._append_evidence,
+            ("engineering_memory", "get_verified_learning_context"): lambda limit=12, max_chars=3000: self.runtime.memory.learning_context(limit=limit, max_chars=max_chars),
+            ("github_coordination", "prepare_pull_request_plan"): lambda title, summary, head, changed_paths, checks: asdict(build_pull_request_plan(title=title, summary=summary, head=head, changed_paths=list(changed_paths), checks=list(checks))),
             ("autonomy_governance", "evaluate_transition"): lambda state, evidence, risk="normal": self.runtime.transition(
                 state, evidence, risk=risk
             ),
@@ -88,6 +99,20 @@ class UnifiedBrain:
             ("objective_management", "accept_objective"): self.accept_objective,
             ("control_cycle", "run_control_cycle"): self.run_cycle,
             ("review_coverage", "verify_review_coverage"): verify_review_coverage,
+            ("native_engineering", "prepare_engineering"): self._prepare_native_engineering,
+            ("native_engineering", "run_debug_experiment"): lambda task_id, source_commit_sha, command, workspace, evidence_directory, limits=None: self.runtime.run_native_debug_experiment(
+                task_id, source_commit_sha, command, workspace, evidence_directory, limits=limits,
+            ),
+            ("native_engineering", "evaluate_capability_runs"): lambda suite_payload, bundles, expected_track=None: evaluate_capability_runs(
+                BenchmarkSuite.from_dict(suite_payload), bundles, expected_track=expected_track
+            ).to_dict(),
+            ("native_engineering", "propose_learning_candidates"): lambda suite_payload, bundle: [
+                candidate.to_dict() for candidate in create_learning_candidates(
+                    BenchmarkSuite.from_dict(suite_payload), bundle
+                )
+            ],
+            ("provider_inference", "get_inference_status"): lambda: local_runtime_status(),
+            ("conversation", "reply_to_message"): self._reply_to_conversation,
         }
         for (capability, operation), handler in bindings.items():
             try:
@@ -96,6 +121,56 @@ class UnifiedBrain:
                 continue
             if operation in descriptor.operations:
                 self.orchestrator.bind(capability, operation, handler)
+
+    def _reply_to_conversation(self, mailbox, message: str, conversation=None) -> str:
+        """Answer one owner message through Brain, durable mailbox history and bounded knowledge."""
+        if not isinstance(message, str) or not message.strip() or len(message) > 4000:
+            raise ValueError("Conversation message must contain 1..4000 characters.")
+        engine = conversation or ConversationEngine()
+        knowledge = []
+        try:
+            built_in = retrieve_domain_knowledge(message, max_chars=1800)
+            if built_in:
+                knowledge.append({
+                    "category": "referensi teknis bawaan DW",
+                    "provenance": "DW curated domain knowledge v1",
+                    "content": built_in,
+                })
+        except (TypeError, ValueError):
+            pass
+        try:
+            knowledge.extend(self.runtime.recall_relevant(message, limit=2))
+        except (ValueError, PermissionError, OSError, RuntimeError):
+            pass
+        try:
+            answer = engine.reply(mailbox, message, knowledge=knowledge)
+            if not isinstance(answer, str) or not answer.strip():
+                raise ValueError("Conversation engine returned an empty response.")
+            self.runtime.memory.append("conversation_turn_completed", {
+                "input_sha256": hashlib.sha256(message.encode("utf-8")).hexdigest(),
+                "output_sha256": hashlib.sha256(answer.encode("utf-8")).hexdigest(),
+                "input_chars": len(message),
+                "output_chars": len(answer),
+                "knowledge_items": len(knowledge),
+                "history_window": "terminal_mailbox",
+            })
+            return answer
+        except Exception as exc:
+            self.runtime.memory.append("conversation_turn_failed", {
+                "input_sha256": hashlib.sha256(message.encode("utf-8")).hexdigest(),
+                "error_type": type(exc).__name__,
+            })
+            raise
+
+    def _prepare_native_engineering(self, request: str, original_content: str, *, expected_source_commit_sha: str, expected_base_sha256: str, task_id: str | None = None, **options):
+        """Prepare a proposal through Runtime and preserve its ledger/journal continuity."""
+        return self.runtime.prepare_native_engineering(
+            request, original_content,
+            expected_source_commit_sha=expected_source_commit_sha,
+            expected_base_sha256=expected_base_sha256,
+            task_id=task_id,
+            **options,
+        )
 
     def _append_evidence(self, evidence: EvidenceRecord) -> str:
         if not isinstance(evidence, EvidenceRecord):
@@ -122,7 +197,8 @@ class UnifiedBrain:
             CapabilityDescriptor("task_planning", "strategy", ("order_tasks",)),
             CapabilityDescriptor("quality_assurance", "assurance", ("assess_changes",)),
             CapabilityDescriptor("recovery_policy", "continuity", ("classify_failure",)),
-            CapabilityDescriptor("engineering_memory", "continuity", ("append_evidence", "verify_history")),
+            CapabilityDescriptor("engineering_memory", "continuity", ("append_evidence", "verify_history", "get_verified_learning_context")),
+            CapabilityDescriptor("github_coordination", "integration", ("prepare_pull_request_plan",)),
             CapabilityDescriptor("autonomy_governance", "governance", ("evaluate_transition",)),
             CapabilityDescriptor("state_reconciliation", "continuity", ("reconcile_state",)),
             CapabilityDescriptor("checkpoint_management", "continuity", ("create_checkpoint", "restore_checkpoint")),
@@ -131,6 +207,11 @@ class UnifiedBrain:
             )),
             CapabilityDescriptor("control_cycle", "governance", ("run_control_cycle",)),
             CapabilityDescriptor("review_coverage", "assurance", ("verify_review_coverage",)),
+            CapabilityDescriptor("native_engineering", "engineering", (
+                "prepare_engineering", "run_debug_experiment", "evaluate_capability_runs", "propose_learning_candidates",
+            )),
+            CapabilityDescriptor("provider_inference", "inference", ("get_inference_status",)),
+            CapabilityDescriptor("conversation", "communication", ("reply_to_message",)),
         )
         for capability in capabilities:
             registry.register(capability)
@@ -283,7 +364,7 @@ class UnifiedBrain:
             "capability": result.capability, "operation": result.operation,
             "success": result.success, "reason": result.reason,
         })
-        if not result.success:
+        if not result.success and capability != "conversation":
             self.status = BrainStatus.BLOCKED
         return result
 

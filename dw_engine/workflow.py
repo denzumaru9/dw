@@ -67,7 +67,8 @@ def preflight(root:Path,memory_path:Path)->dict:
             "graph_nodes":observation["graph_nodes"],"graph_edges":observation["graph_edges"],
             "graph_truncated":observation["graph_truncated"],"toolchains":observation["toolchains"],
             "memory_events":runtime.memory.verify(),"brain_status":runtime.brain.status.value,
-            "inference":local_runtime_status(),"brain_state":reconciled}
+            "inference":local_runtime_status(),"brain_state":reconciled,
+            "integration":runtime.integration_report()}
 
 def dispatch(root:Path,memory_path:Path,github_output:str="")->dict:
     from roadmap_dispatcher import select_next_task,load_json,write_github_output

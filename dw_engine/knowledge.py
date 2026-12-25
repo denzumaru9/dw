@@ -53,9 +53,21 @@ class KnowledgeStore:
                     provenance TEXT NOT NULL,
                     content_sha256 TEXT NOT NULL,
                     created_at REAL NOT NULL,
-                    expires_at REAL
+                    expires_at REAL,
+                    source_id TEXT NOT NULL DEFAULT '',
+                    source_version TEXT NOT NULL DEFAULT 'legacy',
+                    confidence REAL NOT NULL DEFAULT 0.5
                 )
             """)
+            columns = {row[1] for row in db.execute("PRAGMA table_info(knowledge_items)")}
+            for name, declaration in (
+                ("source_id", "TEXT NOT NULL DEFAULT ''"),
+                ("source_version", "TEXT NOT NULL DEFAULT 'legacy'"),
+                ("confidence", "REAL NOT NULL DEFAULT 0.5"),
+            ):
+                if name not in columns:
+                    db.execute(f"ALTER TABLE knowledge_items ADD COLUMN {name} {declaration}")
+            db.execute("UPDATE knowledge_items SET source_id='legacy:' || substr(content_sha256,1,16) WHERE source_id=''")
             db.execute("CREATE INDEX IF NOT EXISTS idx_knowledge_expiry ON knowledge_items(expires_at)")
             db.execute("CREATE INDEX IF NOT EXISTS idx_knowledge_category ON knowledge_items(category)")
 
@@ -95,12 +107,20 @@ class KnowledgeStore:
         tags: tuple[str, ...] | list[str] = (),
         owner_consented: bool = False,
         retention_days: int = 90,
+        source_id: str | None = None,
+        source_version: str = "1",
+        confidence: float = 0.5,
     ) -> str:
         if owner_consented is not True:
             raise PermissionError("Explicit owner consent is required to store knowledge.")
         content = self._validate_text(content, "Knowledge content", 8000)
         category = self._validate_text(category, "Category", 64)
         provenance = self._validate_text(provenance, "Provenance", 300)
+        source_id = self._validate_text(source_id or ("source:" + hashlib.sha256(provenance.encode("utf-8")).hexdigest()[:20]), "Source ID", 160)
+        source_version = self._validate_text(source_version, "Source version", 80)
+        if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0.0 <= confidence <= 1.0:
+            raise ValueError("Confidence must be a number between 0 and 1.")
+        confidence = float(confidence)
         if isinstance(retention_days, bool) or not isinstance(retention_days, int) or not 1 <= retention_days <= 365:
             raise ValueError("Retention must be between 1 and 365 days.")
         if not isinstance(tags, (tuple, list)) or len(tags) > 20:
@@ -117,15 +137,16 @@ class KnowledgeStore:
             if count >= self.max_items:
                 raise KnowledgeError("Knowledge capacity reached; delete items before storing more.")
             db.execute(
-                "INSERT INTO knowledge_items VALUES(?,?,?,?,?,?,?,?)",
-                (item_id, category, content, json.dumps(clean_tags, ensure_ascii=False), provenance, digest, now, expires),
+                "INSERT INTO knowledge_items (id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                (item_id, category, content, json.dumps(clean_tags, ensure_ascii=False), provenance, digest, now, expires, source_id, source_version, confidence),
             )
         try:
             # Only metadata and a digest enter the append-only journal, never content.
             self.journal.append("knowledge_item_saved", {
                 "item_id": item_id, "category": category, "tags": clean_tags,
                 "provenance": provenance, "content_sha256": digest,
-                "retention_days": retention_days,
+                "retention_days": retention_days, "source_id": source_id,
+                "source_version": source_version, "confidence": confidence,
             })
         except Exception:
             with self._connect() as db:
@@ -156,7 +177,7 @@ class KnowledgeStore:
         params.append(limit)
         with self._connect() as db:
             rows = db.execute(
-                "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at "
+                "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence "
                 "FROM knowledge_items WHERE " + " AND ".join(f"({clause})" for clause in clauses) +
                 " ORDER BY created_at DESC LIMIT ?",
                 params,
@@ -165,6 +186,7 @@ class KnowledgeStore:
             "id": row[0], "category": row[1], "content": row[2],
             "tags": json.loads(row[3]), "provenance": row[4],
             "content_sha256": row[5], "created_at": row[6], "expires_at": row[7],
+            "source_id": row[8], "source_version": row[9], "confidence": row[10],
         } for row in rows]
 
     def search_relevant(self, query: str, *, category: str | None = None, limit: int = 10) -> list[dict]:
@@ -199,7 +221,7 @@ class KnowledgeStore:
         params: list[object] = list(tokens) + where_params + [limit]
         with self._connect() as db:
             rows = db.execute(
-                "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,("
+                "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence,("
                 + score + ") AS relevance FROM knowledge_items WHERE "
                 + " AND ".join(where) + " ORDER BY relevance DESC,created_at DESC LIMIT ?",
                 params,
@@ -208,7 +230,8 @@ class KnowledgeStore:
             "id": row[0], "category": row[1], "content": row[2],
             "tags": json.loads(row[3]), "provenance": row[4],
             "content_sha256": row[5], "created_at": row[6], "expires_at": row[7],
-            "relevance": row[8],
+            "source_id": row[8], "source_version": row[9], "confidence": row[10],
+            "relevance": row[11],
         } for row in rows]
 
     def delete(self, item_id: str) -> bool:
@@ -277,7 +300,7 @@ class KnowledgeStore:
             raise ValueError("Export limit must be 1..1000.")
         with self._connect() as db:
             rows = db.execute(
-                "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at "
+                "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence "
                 "FROM knowledge_items WHERE expires_at IS NULL OR expires_at > ? "
                 "ORDER BY created_at DESC LIMIT ?",
                 (time.time(), limit),
@@ -286,4 +309,5 @@ class KnowledgeStore:
             "id": row[0], "category": row[1], "content": row[2],
             "tags": json.loads(row[3]), "provenance": row[4],
             "content_sha256": row[5], "created_at": row[6], "expires_at": row[7],
+            "source_id": row[8], "source_version": row[9], "confidence": row[10],
         } for row in rows]

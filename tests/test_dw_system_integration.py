@@ -1,0 +1,172 @@
+"""Repository-wide composition and integration-contract acceptance tests."""
+import tempfile
+import unittest
+from pathlib import Path
+from dw_engine.integration import COMPONENTS, audit_repository_integration
+from dw_engine.runtime import Runtime, RuntimeConfig
+
+class SystemIntegrationTests(unittest.TestCase):
+    def test_catalog_covers_distinct_domains_and_cross_platform_components(self):
+        self.assertEqual(len({x.name for x in COMPONENTS}),len(COMPONENTS))
+        paths=[p for x in COMPONENTS for p in x.modules]
+        self.assertGreaterEqual(len(paths),50)
+        self.assertIn("dw_engine/brain/controller.py",paths)
+        self.assertIn("services/dw-memory-gateway/src/worker.ts",paths)
+        self.assertIn("android/app/src/main/AndroidManifest.xml",paths)
+
+    def test_complete_fixture_reports_brain_bindings_and_gated_lanes(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            for spec in COMPONENTS:
+                for relative in spec.modules:
+                    path=root/relative; path.parent.mkdir(parents=True,exist_ok=True); path.write_text("# fixture\n")
+            health=[{"name":x.brain_capability,"healthy":True} for x in COMPONENTS if x.brain_capability]
+            report=audit_repository_integration(root,capability_health=health)
+            self.assertEqual(report["status"],"integrated_with_gated_boundaries")
+            self.assertEqual(report["missing_catalog_files"],[])
+            self.assertIn("explicit_patch_execution",report["gated_activation_lanes"])
+
+    def test_missing_runtime_component_is_an_integration_gap(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            for spec in COMPONENTS:
+                for relative in spec.modules:
+                    if relative=="dw_engine/runtime.py": continue
+                    path=root/relative; path.parent.mkdir(parents=True,exist_ok=True); path.write_text("# fixture\n")
+            report=audit_repository_integration(root)
+            self.assertEqual(report["status"],"integration_gaps")
+            self.assertIn("dw_engine/runtime.py",report["missing_runtime_files"])
+
+    def test_runtime_brain_exposes_native_pipeline_and_provider_status(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(__file__).resolve().parents[1]
+            runtime=Runtime(RuntimeConfig(root,Path(d)/"memory.sqlite3"))
+            report=runtime.integration_report()
+            self.assertEqual(report["status"],"integrated_with_gated_boundaries")
+            self.assertEqual(report["brain_binding_gaps"],[])
+            self.assertEqual(report["source_inventory"]["unclassified_source_file_count"],0)
+            by_name={x["name"]:x for x in report["components"]}
+            self.assertEqual(by_name["native_engineering"]["binding_status"],"brain_bound")
+            self.assertEqual(by_name["model_coding"]["binding_status"],"brain_bound")
+            self.assertEqual(by_name["github_coordination"]["binding_status"],"brain_bound")
+            self.assertEqual(by_name["memory_and_knowledge"]["binding_status"],"brain_bound")
+            self.assertEqual(by_name["conversation_sessions"]["binding_status"],"brain_bound")
+            self.assertEqual(by_name["conversation_sessions"]["bound_operations"],["reply_to_message"])
+
+
+    def test_audit_finds_unclassified_source_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            for spec in COMPONENTS:
+                for relative in spec.modules:
+                    path=root/relative; path.parent.mkdir(parents=True,exist_ok=True); path.write_text("# fixture\\n")
+            extra=root/"dw_engine"/"unmapped_specialist.py"
+            extra.parent.mkdir(parents=True,exist_ok=True); extra.write_text("# unowned\\n")
+            report=audit_repository_integration(root,capability_health=[])
+            self.assertEqual(report["status"],"integration_gaps")
+            self.assertIn("dw_engine/unmapped_specialist.py",report["source_inventory"]["unclassified_source_files"])
+
+    def test_brain_engineering_pipeline_persists_task_and_journal_continuity(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(__file__).resolve().parents[1]
+            memory_path=Path(d)/"memory.sqlite3"
+            runtime=Runtime(RuntimeConfig(root,memory_path))
+            original="# implementation pending\n"
+            result=runtime.brain.orchestrator.invoke(
+                "native_engineering","prepare_engineering",
+                request="Implement a Python function named add_numbers that adds two numbers in src/math_ops.py",
+                original_content=original,
+                expected_source_commit_sha="a"*40,
+                expected_base_sha256=hashlib.sha256(original.encode()).hexdigest(),
+            )
+            self.assertTrue(result.success,result.reason)
+            continuity=result.output["continuity"]
+            self.assertEqual(continuity["task_ledger"]["status"],"queued")
+            self.assertFalse(continuity["completion_claimed"])
+            self.assertEqual(runtime.task_ledger.get(continuity["task_ledger"]["task_id"])["status"],"queued")
+            self.assertGreater(runtime.memory.verify(),0)
+
+
+    def test_github_plan_and_verified_learning_are_brain_contracts(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(__file__).resolve().parents[1]
+            runtime=Runtime(RuntimeConfig(root,Path(d)/"memory.sqlite3"))
+            learning=runtime.brain.orchestrator.invoke(
+                "engineering_memory","get_verified_learning_context"
+            )
+            self.assertTrue(learning.success,learning.reason)
+            self.assertEqual(learning.output,"")
+            plan=runtime.brain.orchestrator.invoke(
+                "github_coordination","prepare_pull_request_plan",
+                title="Integration acceptance",
+                summary="Wire read-only integration contracts.",
+                head="dw/integration-acceptance",
+                changed_paths=["dw_engine/integration.py"],
+                checks=["native-engineering","validators"],
+            )
+            self.assertTrue(plan.success,plan.reason)
+            self.assertIn("does not merge or deploy",plan.output["body"])
+
+
+    def test_benchmark_evaluation_and_learning_proposals_are_brain_contracts(self):
+        from dw_engine.native_engine import BenchmarkSuite
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(__file__).resolve().parents[1]
+            runtime=Runtime(RuntimeConfig(root,Path(d)/"memory.sqlite3"))
+            suite_payload={
+                "suite_id":"brain-contract-suite",
+                "tasks":[
+                    {"id":"intent-1","category":"instruction"},
+                    {"id":"synthesis-1","category":"synthesis"},
+                ],
+            }
+            suite=BenchmarkSuite.from_dict(suite_payload)
+            bundle={
+                "suite_id":suite.suite_id,"suite_sha256":suite.suite_sha256,
+                "track":"dw_native","status":"completed","run_id":"brain-run-1",
+                "commit_sha":"c"*40,"config":{},"environment":{},
+                "model_calls":False,"network_access":False,
+                "results":[
+                    {"task_id":"intent-1","passed":True,"evidence":"artifact://intent"},
+                    {"task_id":"synthesis-1","passed":True,"evidence":"artifact://synthesis"},
+                ],
+            }
+            evaluated=runtime.brain.orchestrator.invoke(
+                "native_engineering","evaluate_capability_runs",
+                suite_payload=suite_payload,bundles=[bundle],expected_track="dw_native",
+            )
+            self.assertTrue(evaluated.success,evaluated.reason)
+            self.assertEqual(evaluated.output["pass_rate"],1.0)
+            proposed=runtime.brain.orchestrator.invoke(
+                "native_engineering","propose_learning_candidates",
+                suite_payload=suite_payload,bundle=bundle,
+            )
+            self.assertTrue(proposed.success,proposed.reason)
+            self.assertEqual(len(proposed.output),2)
+            self.assertTrue(all(x["promotion_allowed"] is False for x in proposed.output))
+            self.assertTrue(all(x["status"]=="proposal_only" for x in proposed.output))
+
+
+    def test_every_tracked_repository_file_has_owner_and_static_inventory(self):
+        from dw_engine.repository_audit import audit_complete_repository
+        root=Path(__file__).resolve().parents[1]
+        report=audit_complete_repository(root)
+        self.assertEqual(report["status"],"inventory_complete")
+        self.assertGreaterEqual(report["tracked_file_count"],280)
+        self.assertEqual(report["accounted_file_count"],report["tracked_file_count"])
+        self.assertEqual(report["unowned_file_count"],0)
+        self.assertEqual(report["missing_file_count"],0)
+        self.assertGreater(report["code_file_count"],150)
+        self.assertGreater(report["indexed_symbol_count"],100)
+        self.assertGreater(report["python_internal_import_edge_count"],100)
+        paths=[item["path"] for item in report["files"]]
+        self.assertEqual(len(paths),len(set(paths)))
+        self.assertTrue(all(len(item["sha256"])==64 for item in report["files"]))
+        self.assertGreater(report["python_potential_call_edge_count"],0)
+        self.assertIn("android/app/src/main/java/id/dw/terminal/MainActivity.kt",paths)
+        self.assertIn("services/dw-memory-gateway/src/worker.ts",paths)
+        self.assertIn("dw_engine/repository_audit.py",paths)
+        self.assertIn("README.md",paths)
+
+if __name__=="__main__": unittest.main()

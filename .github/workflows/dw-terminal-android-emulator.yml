@@ -1,0 +1,62 @@
+name: DW Terminal Android Emulator Acceptance
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "android/**"
+      - ".github/workflows/dw-terminal-android-emulator.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  emulator-acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          accept-android-sdk-licenses: true
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses
+
+      - name: Install Android platform tools
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Run Android unit tests
+        run: gradle -p android :app:testDebugUnitTest --no-daemon --max-workers=2
+
+      - name: Build debug APK and instrumentation APK
+        run: gradle -p android :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --max-workers=2
+
+      - name: Run Android 12 emulator device acceptance
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub's Linux hosted runner disables KVM; force QEMU TCG instead of
+          # letting the emulator exit immediately when acceleration is unavailable.
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 31
+          disable-animations: true
+          arch: x86_64
+          profile: pixel_2
+          script: gradle -p android :app:connectedDebugAndroidTest --no-daemon --max-workers=2

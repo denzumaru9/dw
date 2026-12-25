@@ -55,8 +55,8 @@ class Runtime:
             )
             self._knowledge=KnowledgeStore(path,self.memory)
         return self._knowledge
-    def remember(self,content:str,*,category:str,provenance:str,tags=(),owner_consented:bool=False,retention_days:int=90):
-        return self.knowledge.remember(content,category=category,provenance=provenance,tags=tags,owner_consented=owner_consented,retention_days=retention_days)
+    def remember(self,content:str,*,category:str,provenance:str,tags=(),owner_consented:bool=False,retention_days:int=90,source_id:str|None=None,source_version:str="1",confidence:float=0.5):
+        return self.knowledge.remember(content,category=category,provenance=provenance,tags=tags,owner_consented=owner_consented,retention_days=retention_days,source_id=source_id,source_version=source_version,confidence=confidence)
     def recall(self,query:str,*,category:str|None=None,limit:int=10):
         return self.knowledge.search(query,category=category,limit=limit)
     def recall_relevant(self,query:str,*,category:str|None=None,limit:int=10):
@@ -124,6 +124,84 @@ class Runtime:
                 self.config.memory_path.with_name("task-ledger.sqlite3"),
             ),
         )
+    def prepare_native_engineering(self, request: str, original_content: str, *, expected_source_commit_sha: str, expected_base_sha256: str, task_id: str | None = None, **options):
+        """Prepare a proposal and link its immutable summary to local journal/ledger.
+
+        The ledger remains queued until an independently authorized execution and
+        validation lifecycle exists; proposal generation is never marked complete.
+        """
+        import hashlib
+        import json
+        from .native_pipeline import prepare_native_engineering_pipeline
+
+        learning_result = self.brain.orchestrator.invoke(
+            "engineering_memory", "get_verified_learning_context",
+            limit=12, max_chars=3000,
+        )
+        if not learning_result.success:
+            raise RuntimeError("Verified learning context could not be retrieved through Brain.")
+        verified_learning_context = str(learning_result.output or "")
+        learning_context_sha256 = hashlib.sha256(
+            verified_learning_context.encode("utf-8")
+        ).hexdigest()
+        report = prepare_native_engineering_pipeline(
+            request, original_content,
+            expected_source_commit_sha=expected_source_commit_sha,
+            expected_base_sha256=expected_base_sha256,
+            db_path=self.config.memory_path.with_name("knowledge.sqlite3"),
+            verified_learning_context=verified_learning_context,
+            **options,
+        )
+        payload = report.to_dict()
+        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        report_sha256 = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        ledger_record = None
+        if report.draft.status == "ready_for_review":
+            stable_task_id = task_id or "engineering-" + hashlib.sha256(
+                (expected_source_commit_sha + "\\n" + request).encode("utf-8")
+            ).hexdigest()[:24]
+            idempotency_key = hashlib.sha256(
+                (stable_task_id + "\\n" + expected_source_commit_sha + "\\n" + expected_base_sha256).encode("utf-8")
+            ).hexdigest()
+            ledger_record = self.task_ledger.register(
+                stable_task_id, idempotency_key, risk="normal",
+                approval_required=False, max_attempts=1,
+            )
+        self.memory.append("native_engineering_pipeline_prepared", {
+            "task_id": ledger_record["task_id"] if ledger_record else (task_id or ""),
+            "ledger_status": ledger_record["status"] if ledger_record else "not_registered",
+            "pipeline_status": report.status,
+            "stages": {name: state for name, state in report.stages},
+            "source_commit_sha": expected_source_commit_sha,
+            "report_sha256": report_sha256,
+            "learning_context_sha256": learning_context_sha256,
+            "learning_context_records": len([line for line in verified_learning_context.splitlines() if line.strip()]),
+            "proposal_only": True,
+            "learning_promoted": False,
+        })
+        payload["continuity"] = {
+            "task_ledger": ledger_record,
+            "journal_event": "native_engineering_pipeline_prepared",
+            "report_sha256": report_sha256,
+            "completion_claimed": False,
+            "reason": "A proposal is not an executed and validated task.",
+        }
+        return payload
+
+    def run_native_debug_experiment(self, task_id: str, source_commit_sha: str, command, workspace: Path, evidence_directory: Path, *, limits=None):
+        """Run one explicitly requested experiment through the fail-closed OS sandbox."""
+        from .native_experiments import run_debug_experiment
+        return run_debug_experiment(
+            task_id, source_commit_sha, command, workspace, evidence_directory,
+            limits=limits,
+        )
+
+    def integration_report(self):
+        """Audit repository component coverage and actual Unified Brain bindings."""
+        from .integration import audit_repository_integration
+        brain = self.brain
+        return audit_repository_integration(self.config.repository, capability_health=brain.orchestrator.health_report())
+
     def validate_media(self,item:MediaInput)->MediaIntakeResult:
         return validate_media_input(item)
     def process_media(self,item:MediaInput,content:bytes)->MediaProcessingResult:

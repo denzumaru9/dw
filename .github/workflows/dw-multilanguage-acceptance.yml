@@ -14,6 +14,11 @@ on:
       - "dw_engine/sql_migration_review.py"
       - "dw_engine/algorithm_verification.py"
       - "dw_engine/terminal.py"
+      - "dw_engine/conversation.py"
+      - "dw_engine/brain/**"
+      - "tests/test_brain_conversation_acceptance.py"
+      - "tests/test_cross_language_runtime_callers.py"
+      - "tests/test_terminal_runner.py"
       - "dw_engine/runtime.py"
       - "tests/test_knowledge.py"
       - "tests/test_terminal.py"
@@ -69,6 +74,9 @@ jobs:
           python -m unittest discover -s tests -p 'test_sql_migration_review.py' -v
           python -m unittest discover -s tests -p 'test_algorithm_verification.py' -v
           python -m unittest discover -s tests -p 'test_terminal.py' -v
+          python -m unittest discover -s tests -p 'test_terminal_runner.py' -v
+          python -m unittest discover -s tests -p 'test_brain_conversation_acceptance.py' -v
+          python -m unittest discover -s tests -p 'test_cross_language_runtime_callers.py' -v
           python -m unittest discover -s tests -p 'test_knowledge.py' -v
           python -m unittest discover -s tests -p 'test_verified_learning.py' -v
           python -m unittest discover -s tests -p 'test_verified_learning_sync.py' -v
