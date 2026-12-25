@@ -44,6 +44,8 @@ class SyncHTTPError(SyncClientError):
         server: str | None = None,
         content_type: str | None = None,
         cf_mitigated: bool = False,
+        request_method: str | None = None,
+        request_path: str | None = None,
     ):
         self.status_code = status_code
         self.error_code = error_code
@@ -52,6 +54,8 @@ class SyncHTTPError(SyncClientError):
         self.server = server
         self.content_type = content_type
         self.cf_mitigated = cf_mitigated
+        self.request_method = request_method
+        self.request_path = request_path
         details = f"Memory gateway returned HTTP {status_code}"
         if error_code:
             details += f" ({error_code})"
@@ -245,12 +249,18 @@ class MemorySyncClient:
                 raise SyncClientError("Memory gateway transport returned an invalid status.")
             if status in self.RETRYABLE_STATUSES:
                 if attempt + 1 >= self.max_attempts:
-                    raise SyncHTTPError(status, error_code, request_id, edge_ray, server, content_type, cf_mitigated)
+                    raise SyncHTTPError(
+                        status, error_code, request_id, edge_ray, server, content_type,
+                        cf_mitigated, method.upper(), path if re.fullmatch(r"/v1/memory/[a-z0-9:/-]{1,64}", path) else None,
+                    )
                 maximum = min(0.25 * (2 ** attempt), 4.0)
                 self._sleep(max(0.0, min(float(self._jitter(maximum)), maximum)))
                 continue
             if status < 200 or status >= 300:
-                raise SyncHTTPError(status, error_code, request_id, edge_ray, server, content_type, cf_mitigated)
+                raise SyncHTTPError(
+                        status, error_code, request_id, edge_ray, server, content_type,
+                        cf_mitigated, method.upper(), path if re.fullmatch(r"/v1/memory/[a-z0-9:/-]{1,64}", path) else None,
+                    )
             if not isinstance(response_body, bytes) or len(response_body) > self.MAX_RESPONSE_BYTES:
                 raise SyncClientError("Memory gateway response exceeds the configured size limit.")
             try:
