@@ -90,13 +90,18 @@ def _python_module(path: str) -> str:
     return ".".join(p.with_suffix("").parts)
 
 
+def _python_package(path: str) -> str:
+    module = _python_module(path)
+    return module if Path(path).name == "__init__.py" else module.rpartition(".")[0]
+
+
 def _python_imports(path: str, source: str) -> list[str]:
     try:
         tree = ast.parse(source, filename=path)
     except SyntaxError:
         return []
     module = _python_module(path)
-    package = module.rpartition(".")[0]
+    package = _python_package(path)
     imports: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
