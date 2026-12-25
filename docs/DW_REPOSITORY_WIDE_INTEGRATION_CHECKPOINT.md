@@ -55,3 +55,31 @@ This is **not yet a declaration that every capability is behaviorally integrated
 ## Change control
 
 The checkpoint is developed on PR #118. It remains a draft and is not merged. Provider inference, secrets, security privileges, production services, paid infrastructure, destructive operations, and deployment remain outside this work's authorization boundary.
+
+
+## First relationship-closure findings (2026-12-25)
+
+### Hosted memory contract mismatch found and corrected in this PR
+
+The local Python envelope contract and Cloudflare Worker TypeScript contract both define five event types, including `verified_repair_pattern`. The hosted PostgreSQL service's Python contract and initial SQL event-type constraint defined only four. That meant a verified-learning event could be accepted into the local outbox and pass the Worker contract, yet be rejected by the downstream hosted service. This was a real broken cross-language relationship, not a static-analysis possibility.
+
+The PR now:
+- adds `verified_repair_pattern` to the hosted service's Python allowlist and validates task ID, SHA-256 fingerprints, bounded classification metadata, and the verified-check count;
+- adds forward-only migration `002_verified_repair_pattern.sql` to extend the PostgreSQL event-type constraint;
+- adds a service contract acceptance case for valid and invalid verified-repair metadata;
+- adds root cross-language parity tests comparing the local Python contract, hosted-service Python contract, Worker TypeScript event/field allowlists, schema versions, and the latest PostgreSQL event-type constraint.
+
+These changes are repository changes only. The PostgreSQL migration has **not** been applied to any hosted or production database. The service workflow may test it against its disposable CI PostgreSQL instance.
+
+### Terminal external-acceptance boundary corrected
+
+The default-branch workflow file has `workflow_dispatch` plus a five-minute `schedule`; the job processes the authenticated mailbox and reads owner-provided secrets. README text previously claimed that the job was disabled and manual-only. README is corrected to reflect the actual workflow and to prohibit using ordinary acceptance as authorization to process live mailbox messages. The workflow itself is intentionally unchanged and has not been dispatched by this work.
+
+### Remaining proof gaps
+
+- The current memory tests exercise local journal/outbox replay, cursor atomicity, and service-side transaction primitives, but this audit has not yet produced one combined, end-to-end acceptance artifact that carries a single task identity through journal, ledger, verified-learning enqueue, sync round-trip, recovery, and final evaluation.
+- Android CI build/unit tests do not prove a physical device can authenticate, send, receive, and recover an outbox item against the hosted gateway. No physical device was contacted.
+- GitHub PR planning and CI evidence verification are not proof that every GitHub operation or protected-branch transition is behaviorally integrated.
+- The Terminal Runner is an explicit external activation path. No live mailbox request was claimed, fetched, processed, or modified.
+
+Checkpoint status remains **OPEN** until these gaps have reproducible artifacts and the remaining modules have real caller/consumer dispositions.
