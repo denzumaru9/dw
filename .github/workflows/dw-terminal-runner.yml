@@ -24,6 +24,8 @@ jobs:
       DW_LOCAL_MODEL_URL: http://127.0.0.1:11434/v1/chat/completions
       DW_LOCAL_TIMEOUT_SECONDS: "150"
       DW_MAX_OUTPUT_TOKENS: "700"
+      DW_LOCAL_SKIP_ACCEPTANCE: "true"
+      DW_OLLAMA_RESTART: "true"
       OLLAMA_HOST: 127.0.0.1:11434
       OLLAMA_MODELS: ${{ github.workspace }}/.dw-ollama-models
     steps:
@@ -38,46 +40,8 @@ jobs:
         with:
           path: ${{ github.workspace }}/.dw-ollama-models
           key: dw-ollama-${{ runner.os }}-qwen2.5-coder-1.5b-instruct-q5_0-v1
-      - name: Install local Ollama runtime
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          mkdir -p "$OLLAMA_MODELS"
-          if ! command -v ollama >/dev/null 2>&1; then
-            installer="$RUNNER_TEMP/ollama-install.sh"
-            curl --fail --silent --show-error --location https://ollama.com/install.sh -o "$installer"
-            sh "$installer"
-            rm -f "$installer"
-          fi
-          command -v ollama >/dev/null 2>&1
-      - name: Start local-only model server and ensure model is cached
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          # The installer may enable a system service with a different model
-          # directory. Stop it and run an isolated user-owned server so the
-          # Actions cache is the exact model store used by inference.
-          if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet ollama; then
-            sudo systemctl stop ollama
-          fi
-          nohup env OLLAMA_HOST="$OLLAMA_HOST" OLLAMA_MODELS="$OLLAMA_MODELS" ollama serve \
-            >"$RUNNER_TEMP/ollama-dw-local.log" 2>&1 </dev/null &
-          ready=0
-          for _ in $(seq 1 60); do
-            if curl --noproxy '*' --fail --silent http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then
-              ready=1
-              break
-            fi
-            sleep 1
-          done
-          if [[ "$ready" != "1" ]]; then
-            echo "Local Ollama server did not become ready." >&2
-            exit 1
-          fi
-          if ! ollama list | awk -v model="$DW_LOCAL_MODEL" 'NR > 1 && $1 == model {found=1} END {exit !found}'; then
-            ollama pull "$DW_LOCAL_MODEL"
-          fi
-          ollama show "$DW_LOCAL_MODEL" >/dev/null
+      - name: Prepare local-only DW inference runtime
+        run: bash scripts/prepare_local_inference.sh
       - name: Process one authenticated DW Terminal message with local inference
         env:
           DW_TERMINAL_GATEWAY_URL: ${{ secrets.DW_TERMINAL_GATEWAY_URL }}
