@@ -12,6 +12,7 @@ on:
       - "dw_engine/native_pipeline.py"
       - "dw_engine/integration.py"
       - "dw_engine/repository_audit.py"
+      - "scripts/dw_repository_audit.py"
       - "tests/test_dw_system_integration.py"
       - "dw_engine/runtime.py"
       - "dw_engine/workflow.py"
@@ -29,6 +30,8 @@ on:
       - "benchmarks/dw_native_v1/**"
       - "scripts/dw_native_score.py"
       - "scripts/dw_native_capability_probe.py"
+      - "scripts/dw_repository_audit.py"
+      - "dw_engine/repository_audit.py"
       - "scripts/verify_github_actions_evidence.py"
       - "tests/test_github_actions_evidence.py"
       - ".github/workflows/dw-native-engineering.yml"
@@ -123,6 +126,7 @@ jobs:
           PY
           python scripts/dw_native_score.py --help
           python scripts/dw_native_capability_probe.py --suite benchmarks/dw_native_v1/suite.json | tee dw-native-capability-probe.json
+          python scripts/dw_repository_audit.py --root . --output dw-repository-audit.json
       - name: Run full repository regression suite
         id: full_regression
         run: python -m unittest discover -s tests -v
@@ -211,6 +215,7 @@ jobs:
           path: |
             dw-native-ci-evidence.json
             dw-native-capability-probe.json
+            dw-repository-audit.json
           if-no-files-found: error
           retention-days: 14
 
