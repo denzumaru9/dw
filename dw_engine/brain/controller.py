@@ -116,8 +116,9 @@ class UnifiedBrain:
             ("generative_engineering", "generate_natural_language"): self.generative.generate_natural_language,
             ("generative_engineering", "generate_patch"): self.generative.generate_patch,
             ("generative_engineering", "repair_patch"): self.generative.repair_patch,
-            ("generative_engineering", "synthesize_self_development"): lambda task, source_files, validation_feedback="": self.generative.synthesize_self_development(
-                self.runtime.config.repository, task, source_files, validation_feedback=validation_feedback,
+            ("generative_engineering", "synthesize_self_development"): lambda task, source_files=None, target_paths=None, validation_feedback="": self.generative.synthesize_self_development(
+                self.runtime.config.repository, task, source_files, target_paths=target_paths,
+                validation_feedback=validation_feedback,
             ),
             ("native_engineering", "inspect"): self._self_modification_status,
             ("native_engineering", "assess_self_development"): lambda task, validation_evidence=None: assess_self_development_request(self.runtime.config.repository, task, validation_evidence=validation_evidence),
