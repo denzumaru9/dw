@@ -330,6 +330,7 @@ class SystemIntegrationTests(unittest.TestCase):
                 "dispatch_mode": "implementation_queue",
                 "implementation_queue": [1],
                 "authorized_phases": [1],
+                "phase_status": [{"phase": 7, "name": "Android product dan device integration", "status": "IN_PROGRESS"}],
                 "authorization": {"granted": True},
             }
             roadmap = root / "roadmap_execution.json"
