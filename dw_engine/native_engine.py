@@ -292,7 +292,7 @@ def infer_python_ir(request: str) -> dict[str, Any] | None:
     def make(name, args, body):
         return {"name": explicit_name.group(1) if explicit_name else name, "args": args, "body": body}
     left, right = {"name": "a"}, {"name": "b"}
-    if re.search(r"\b(?:add|sum|jumlahkan|menjumlahkan|tambahkan)\b", text) and re.search(r"\b(?:two|2|dua)\s+(?:numbers?|angka|bilangan)\b", text):
+    if re.search(r"\b(?:add|sum|jumlahkan|menjumlahkan|tambahkan|menambahkan)\b", text) and re.search(r"\b(?:two|2|dua)\s+(?:numbers?|angka|bilangan)\b", text):
         return make("add_numbers", ["a", "b"], [{"return": {"binop": {"op": "add", "left": left, "right": right}}}])
     if re.search(r"\b(?:subtract|kurangkan|mengurangi)\b", text) and re.search(r"\b(?:two|2|dua)\s+(?:numbers?|angka|bilangan)\b", text):
         return make("subtract_numbers", ["a", "b"], [{"return": {"binop": {"op": "sub", "left": left, "right": right}}}])
