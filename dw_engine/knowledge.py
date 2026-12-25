@@ -300,7 +300,7 @@ class KnowledgeStore:
             raise ValueError("Export limit must be 1..1000.")
         with self._connect() as db:
             rows = db.execute(
-                "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at "
+                "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence "
                 "FROM knowledge_items WHERE expires_at IS NULL OR expires_at > ? "
                 "ORDER BY created_at DESC LIMIT ?",
                 (time.time(), limit),
@@ -309,4 +309,5 @@ class KnowledgeStore:
             "id": row[0], "category": row[1], "content": row[2],
             "tags": json.loads(row[3]), "provenance": row[4],
             "content_sha256": row[5], "created_at": row[6], "expires_at": row[7],
+            "source_id": row[8], "source_version": row[9], "confidence": row[10],
         } for row in rows]
