@@ -81,14 +81,19 @@ class ConversationEngine:
         self,
         *,
         config: ConversationConfig | None = None,
-        infer: Callable = generate_text,
-        stream_infer: Callable = generate_text_stream,
-        structured_infer: Callable = generate_json,
+        engine=None,
+        infer: Callable | None = None,
+        stream_infer: Callable | None = None,
+        structured_infer: Callable | None = None,
     ):
         self.config = config or ConversationConfig()
-        self._infer = infer
-        self._stream_infer = stream_infer
-        self._structured_infer = structured_infer
+        if engine is None:
+            from .inference import LocalLoopbackInferenceEngine
+            engine = LocalLoopbackInferenceEngine()
+        self.engine = engine
+        self._infer = infer or engine.generate_text
+        self._stream_infer = stream_infer or engine.generate_text_stream
+        self._structured_infer = structured_infer or engine.generate_json
 
     def _history(self, mailbox, current_text: str) -> list[dict[str, str]]:
         messages: list[dict[str, str]] = []
