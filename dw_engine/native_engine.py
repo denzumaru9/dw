@@ -298,13 +298,13 @@ def infer_python_ir(request: str) -> dict[str, Any] | None:
         return make("subtract_numbers", ["a", "b"], [{"return": {"binop": {"op": "sub", "left": left, "right": right}}}])
     if re.search(r"\b(?:multiply|multiplies|multiplying|kalikan|mengalikan)\b", text) and re.search(r"\b(?:two|2|dua)\s+(?:numbers?|angka|bilangan)\b", text):
         return make("multiply_numbers", ["a", "b"], [{"return": {"binop": {"op": "mul", "left": left, "right": right}}}])
-    if re.search(r"\b(?:even|genap)\b", text) and re.search(r"\b(?:check|test|determine|cek|periksa|tentukan|bilangan|number|integer)\b", text):
+    if re.search(r"\b(?:even|genap)\b", text) and re.search(r"\b(?:check|test|determine|cek|periksa|tentukan|whether|bilangan|number|integer)\b", text):
         return make("is_even", ["value"], [{"return": {"compare": {
             "op": "eq",
             "left": {"binop": {"op": "mod", "left": {"name": "value"}, "right": {"const": 2}}},
             "right": {"const": 0},
         }}}])
-    if re.search(r"\b(?:odd|ganjil)\b", text) and re.search(r"\b(?:check|test|determine|cek|periksa|tentukan|bilangan|number|integer)\b", text):
+    if re.search(r"\b(?:odd|ganjil)\b", text) and re.search(r"\b(?:check|test|determine|cek|periksa|tentukan|whether|bilangan|number|integer)\b", text):
         return make("is_odd", ["value"], [{"return": {"compare": {
             "op": "ne",
             "left": {"binop": {"op": "mod", "left": {"name": "value"}, "right": {"const": 2}}},
