@@ -114,17 +114,3 @@ jobs:
             dw-native-coding-native_evidence/**
           if-no-files-found: error
           retention-days: 30
-      - name: Upload paired benchmark evidence
-        uses: actions/upload-artifact@v4
-        with:
-          name: dw-paired-benchmark-${{ github.sha }}
-          path: |
-            dw-paired-benchmark-v2.json
-            dw-paired-benchmark-heldout-v3.json
-            dw-paired-benchmark-heldout-v4.json
-            dw-native-coding-native.json
-            dw-native-coding-qwen.json
-            dw-native-coding-native_evidence/**
-            dw-native-coding-qwen_evidence/**
-          if-no-files-found: error
-          retention-days: 30
