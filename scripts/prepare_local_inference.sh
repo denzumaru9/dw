@@ -9,6 +9,13 @@ MODEL="${DW_LOCAL_MODEL:-qwen2.5-coder:1.5b-instruct-q5_0}"
 ENDPOINT="${DW_LOCAL_MODEL_URL:-http://127.0.0.1:11434/v1/chat/completions}"
 OLLAMA_HOST_VALUE="${OLLAMA_HOST:-127.0.0.1:11434}"
 OLLAMA_MODELS_VALUE="${OLLAMA_MODELS:-$HOME/.ollama/models}"
+BOOTSTRAP_STARTED="$(date +%s)"
+
+log_timing() {
+  local phase="$1" started="$2" ended
+  ended="$(date +%s)"
+  printf 'DW_TIMING phase=%s duration_seconds=%s\n' "$phase" "$((ended - started))"
+}
 
 fail() {
   printf 'BLOCKED: %s\n' "$*" >&2
@@ -36,6 +43,7 @@ else
   fail "Cannot verify available RAM safely in this environment."
 fi
 
+runtime_started="$(date +%s)"
 if ! command -v ollama >/dev/null 2>&1; then
   printf '%s\n' "Installing the official Ollama Linux runtime..."
   installer="$(mktemp)"
@@ -48,11 +56,13 @@ if ! command -v ollama >/dev/null 2>&1; then
 fi
 
 command -v ollama >/dev/null 2>&1 || fail "Ollama executable is still unavailable after installation."
+log_timing "runtime_install_or_check" "$runtime_started"
 
 if [[ "${DW_OLLAMA_RESTART:-false}" == "true" ]] && command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet ollama; then
   sudo systemctl stop ollama
 fi
 
+ollama_started="$(date +%s)"
 if ! curl --noproxy '*' --fail --silent http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then
   printf '%s\n' "Starting Ollama on loopback only..."
   OLLAMA_HOST="$OLLAMA_HOST_VALUE" OLLAMA_MODELS="$OLLAMA_MODELS_VALUE" nohup ollama serve \
@@ -72,11 +82,15 @@ if ! curl --noproxy '*' --fail --silent http://127.0.0.1:11434/api/tags >/dev/nu
   (( ready == 1 )) || fail "Ollama did not become ready. See ~/ollama-dw-local.log."
 fi
 
+log_timing "ollama_ready" "$ollama_started"
+model_started="$(date +%s)"
 printf 'Ensuring local model is available: %s\n' "$MODEL"
 if ! OLLAMA_HOST="$OLLAMA_HOST_VALUE" ollama list | awk -v model="$MODEL" 'NR > 1 && $1 == model {found=1} END {exit !found}'; then
   OLLAMA_HOST="$OLLAMA_HOST_VALUE" ollama pull "$MODEL" \
     || fail "Model download failed. No cloud fallback was attempted."
 fi
+
+log_timing "model_available_or_pull" "$model_started"
 
 cd "$ROOT"
 export DW_LOCAL_MODEL_URL="$ENDPOINT"
@@ -88,7 +102,9 @@ export OLLAMA_MODELS="$OLLAMA_MODELS_VALUE"
 
 if [[ "${DW_LOCAL_SKIP_ACCEPTANCE:-false}" == "true" ]]; then
   printf 'Local DW inference runtime ready: backend=loopback_only model=%s\n' "$MODEL"
+  log_timing "bootstrap_total" "$BOOTSTRAP_STARTED"
 else
   printf '%s\n' "Running the DW local acceptance harness (one real inference request)..."
   python3 scripts/dw_local_acceptance.py
+  log_timing "bootstrap_total" "$BOOTSTRAP_STARTED"
 fi

@@ -124,13 +124,21 @@ def _handle_with_timeout(responder: TerminalResponder, message: str, timeout_sec
         signal.signal(signal.SIGALRM, previous_handler)
 
 
+def _log_timing(phase: str, started: float) -> None:
+    # Emit timings only; never include message text, prompts, credentials, or paths.
+    print(f"DW_TIMING phase={phase} duration_seconds={time.monotonic() - started:.3f}", flush=True)
+
+
 def main() -> int:
+    run_started = time.monotonic()
     base = os.environ.get("DW_TERMINAL_GATEWAY_URL", "").strip()
     installation = os.environ.get("DW_TERMINAL_INSTALLATION_ID", "").strip()
     token = os.environ.get("DW_TERMINAL_INSTALLATION_TOKEN", "")
     if not base.startswith("https://") or not installation or len(token.encode()) < 32:
         raise SystemExit("DW Terminal gateway configuration is incomplete.")
+    claim_started = time.monotonic()
     batch = _request(base, installation, token, "POST", "/v1/terminal/runner/claim", {"limit": 3})
+    _log_timing("mailbox_claim", claim_started)
     messages = batch.get("messages", [])
     if not isinstance(messages, list) or len(messages) > 3:
         raise SystemExit("Invalid queue batch.")
@@ -147,6 +155,7 @@ def main() -> int:
             raise SystemExit("Invalid claimed message.")
     if not messages:
         print("DW Terminal runner completed; processed=0")
+        _log_timing("runner_total", run_started)
         return 0
     temp = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "dw-terminal"
     temp.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -158,6 +167,7 @@ def main() -> int:
     runtime = Runtime(RuntimeConfig(root, temp / "dw-terminal-runtime.sqlite3"))
     sync_client = None
     snapshot_version = 0
+    snapshot_started = time.monotonic()
     if os.environ.get("DW_TASK_LEDGER_SNAPSHOT_ENABLED", "").lower() == "true":
         sync_client = MemorySyncClient(base, token, installation_id=installation)
         remote_snapshot = sync_client.load_task_ledger_snapshot()
@@ -170,11 +180,13 @@ def main() -> int:
             runtime.task_ledger.export_snapshot(), expected_version=snapshot_version
         )
         snapshot_version = saved_snapshot["snapshot_version"]
+    _log_timing("task_ledger_restore_and_save", snapshot_started)
     mailbox = TerminalMailbox(temp / "dw-terminal-mailbox.sqlite3")
     # Inference is local to the Runner host; no Worker/hosted AI route or fallback.
     conversation = ConversationEngine()
     responder = TerminalResponder(mailbox, runtime, conversation=conversation)
     # Fetch backwards so the 500-row cap preserves the newest conversation context.
+    history_started = time.monotonic()
     before_cursor = 9_007_199_254_740_991
     history_count = 0
     history_pages = []
@@ -218,6 +230,8 @@ def main() -> int:
             break
     # Pages arrive newest-first; restore chronological order before replaying
     # them into the isolated mailbox so the newest messages remain at its tail.
+    _log_timing("history_fetch", history_started)
+    print(f"DW_TIMING phase=history_context rows={history_count} pages={len(history_pages)}", flush=True)
     for page in reversed(history_pages):
         for prior in page:
             if prior["direction"] == "owner_to_dw":
@@ -226,6 +240,7 @@ def main() -> int:
                 mailbox.send_from_dw(prior["client_message_id"], prior["text"])
     for item in messages:
         message = item["text"]
+        inference_started = time.monotonic()
         try:
             reply = _handle_with_timeout(responder, message)
         except _ResponderDeadlineExceeded:
@@ -243,8 +258,12 @@ def main() -> int:
                 runtime.task_ledger.export_snapshot(), expected_version=snapshot_version
             )
             snapshot_version = saved_snapshot["snapshot_version"]
+        _log_timing("message_inference_and_response_build", inference_started)
+        reply_started = time.monotonic()
         _request(base, installation, token, "POST", "/v1/terminal/runner/reply", {"message_id": item["id"], "text": reply[:4000]})
+        _log_timing("mailbox_reply_persist", reply_started)
     print(f"DW Terminal runner completed; processed={len(messages)}")
+    _log_timing("runner_total", run_started)
     return 0
 
 if __name__ == "__main__":
