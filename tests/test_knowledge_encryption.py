@@ -700,5 +700,204 @@ class KnowledgeEncryptionTests(unittest.TestCase):
         self.assertEqual(0, row[1])
 
 
+    def test_integrity_audit_accepts_an_empty_store(self):
+        self.assertEqual(self.store.verify_integrity(), 0)
+
+    def test_integrity_audit_includes_revoked_and_expired_records(self):
+        active_id = self.store.remember(
+            "active integrity fixture", category="test",
+            provenance="synthetic", owner_consented=True,
+        )
+        revoked_id = self.store.remember(
+            "revoked integrity fixture", category="test",
+            provenance="synthetic", owner_consented=True,
+        )
+        expired_id = self.store.remember(
+            "expired integrity fixture", category="test",
+            provenance="synthetic", owner_consented=True,
+        )
+        self.assertTrue(self.store.revoke_consent(revoked_id))
+        with sqlite3.connect(self.store.path) as db:
+            db.execute(
+                "UPDATE knowledge_items SET expires_at=? WHERE id=?",
+                (time.time() - 1, expired_id),
+            )
+        self.assertEqual(self.store.verify_integrity(), 3)
+        self.assertEqual([item["id"] for item in self.store.export()], [active_id])
+
+    def test_integrity_audit_is_scoped_to_the_current_owner(self):
+        item_id = self.store.remember(
+            "owner-scoped integrity fixture", category="test",
+            provenance="synthetic", owner_consented=True,
+        )
+        with sqlite3.connect(self.store.path) as db:
+            db.execute(
+                "UPDATE knowledge_items SET owner_scope=? WHERE id=?",
+                ("other-owner", item_id),
+            )
+        self.assertEqual(self.store.verify_integrity(), 0)
+        other_owner = KnowledgeStore(
+            self.store.path, Journal(), encryption_key=self.key,
+            owner_scope="other-owner",
+        )
+        self.assertEqual(other_owner.verify_integrity(), 1)
+
+    def test_integrity_audit_rejects_content_ciphertext_tampering(self):
+        import base64
+        self.store.remember(
+            "content integrity fixture", category="test",
+            provenance="synthetic", owner_consented=True,
+        )
+        with sqlite3.connect(self.store.path) as db:
+            item_id, stored = db.execute(
+                "SELECT id,content FROM knowledge_items"
+            ).fetchone()
+            payload = bytearray(base64.urlsafe_b64decode(stored[len("dwenc:v1:"):]))
+            payload[-1] ^= 1
+            tampered = "dwenc:v1:" + base64.urlsafe_b64encode(payload).decode("ascii")
+            db.execute(
+                "UPDATE knowledge_items SET content=? WHERE id=?",
+                (tampered, item_id),
+            )
+        with self.assertRaisesRegex(KnowledgeError, "content authentication"):
+            self.store.verify_integrity()
+
+    def test_integrity_audit_rejects_content_digest_tampering(self):
+        self.store.remember(
+            "digest integrity fixture", category="test",
+            provenance="synthetic", owner_consented=True,
+        )
+        with sqlite3.connect(self.store.path) as db:
+            db.execute("UPDATE knowledge_items SET content_sha256=?", ("0" * 64,))
+        with self.assertRaisesRegex(KnowledgeError, "content digest"):
+            self.store.verify_integrity()
+
+    def test_integrity_audit_rejects_metadata_ciphertext_tampering(self):
+        import base64
+        self.store.remember(
+            "metadata integrity fixture", category="test",
+            provenance="synthetic", owner_consented=True,
+        )
+        with sqlite3.connect(self.store.path) as db:
+            item_id, stored = db.execute(
+                "SELECT id,metadata_enc FROM knowledge_items"
+            ).fetchone()
+            payload = bytearray(base64.urlsafe_b64decode(stored[len("dwenc:v1:"):]))
+            payload[-1] ^= 1
+            tampered = "dwenc:v1:" + base64.urlsafe_b64encode(payload).decode("ascii")
+            db.execute(
+                "UPDATE knowledge_items SET metadata_enc=? WHERE id=?",
+                (tampered, item_id),
+            )
+        with self.assertRaisesRegex(KnowledgeError, "metadata authentication"):
+            self.store.verify_integrity()
+
+    def test_integrity_audit_rejects_metadata_moved_between_records(self):
+        self.store.remember(
+            "metadata audit first", category="first",
+            provenance="source-first", owner_consented=True,
+        )
+        self.store.remember(
+            "metadata audit second", category="second",
+            provenance="source-second", owner_consented=True,
+        )
+        with sqlite3.connect(self.store.path) as db:
+            rows = db.execute(
+                "SELECT id,metadata_enc FROM knowledge_items ORDER BY id"
+            ).fetchall()
+            first_id, first_metadata = rows[0]
+            second_id, second_metadata = rows[1]
+            db.execute(
+                "UPDATE knowledge_items SET metadata_enc=? WHERE id=?",
+                (second_metadata, first_id),
+            )
+            db.execute(
+                "UPDATE knowledge_items SET metadata_enc=? WHERE id=?",
+                (first_metadata, second_id),
+            )
+        with self.assertRaisesRegex(KnowledgeError, "metadata authentication"):
+            self.store.verify_integrity()
+
+    def test_integrity_audit_rejects_invalid_consent_state(self):
+        self.store.remember(
+            "consent integrity fixture", category="test",
+            provenance="synthetic", owner_consented=True,
+        )
+        with sqlite3.connect(self.store.path) as db:
+            db.execute("UPDATE knowledge_items SET owner_consented=2")
+        with self.assertRaisesRegex(KnowledgeError, "consent integrity"):
+            self.store.verify_integrity()
+
+    def test_integrity_audit_rejects_plaintext_content_rows(self):
+        self.store.remember(
+            "plaintext integrity fixture", category="test",
+            provenance="synthetic", owner_consented=True,
+        )
+        with sqlite3.connect(self.store.path) as db:
+            db.execute(
+                "UPDATE knowledge_items SET content=?",
+                ("plaintext integrity fixture",),
+            )
+        with self.assertRaisesRegex(KnowledgeError, "content authentication"):
+            self.store.verify_integrity()
+
+    def test_integrity_audit_does_not_mutate_verified_rows(self):
+        self.store.remember(
+            "read only integrity fixture", category="test",
+            provenance="synthetic", owner_consented=True,
+        )
+        with sqlite3.connect(self.store.path) as db:
+            before = db.execute(
+                "SELECT id,content,content_sha256,owner_scope,owner_consented,metadata_enc "
+                "FROM knowledge_items"
+            ).fetchall()
+        self.assertEqual(self.store.verify_integrity(), 1)
+        with sqlite3.connect(self.store.path) as db:
+            after = db.execute(
+                "SELECT id,content,content_sha256,owner_scope,owner_consented,metadata_enc "
+                "FROM knowledge_items"
+            ).fetchall()
+        self.assertEqual(before, after)
+
+    def test_integrity_audit_recovers_after_key_rotation_and_reopen(self):
+        active_id = self.store.remember(
+            "post rotation active fixture", category="test",
+            provenance="synthetic", owner_consented=True,
+        )
+        revoked_id = self.store.remember(
+            "post rotation revoked fixture", category="test",
+            provenance="synthetic", owner_consented=True,
+        )
+        self.assertTrue(self.store.revoke_consent(revoked_id))
+        new_key = bytes(reversed(range(32)))
+        self.assertEqual(self.store.rotate_encryption_key(new_key), 2)
+        reopened = KnowledgeStore(
+            self.store.path, Journal(), encryption_key=new_key
+        )
+        self.assertEqual(reopened.verify_integrity(), 2)
+        self.assertEqual([item["id"] for item in reopened.export()], [active_id])
+
+    def test_integrity_audit_passes_after_retention_and_deletion(self):
+        expired_id = self.store.remember(
+            "expired recovery fixture", category="test",
+            provenance="synthetic", owner_consented=True,
+        )
+        deleted_id = self.store.remember(
+            "deleted recovery fixture", category="test",
+            provenance="synthetic", owner_consented=True,
+        )
+        with sqlite3.connect(self.store.path) as db:
+            db.execute(
+                "UPDATE knowledge_items SET expires_at=? WHERE id=?",
+                (time.time() - 1, expired_id),
+            )
+        self.assertEqual(self.store.prune_expired(), 1)
+        self.assertTrue(self.store.delete(deleted_id))
+        self.assertEqual(self.store.verify_integrity(), 0)
+        with sqlite3.connect(self.store.path) as db:
+            self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+
+
+
 if __name__ == "__main__":
     unittest.main()

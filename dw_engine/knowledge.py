@@ -216,6 +216,41 @@ class KnowledgeStore:
             raise KnowledgeError("Knowledge metadata decryption or integrity check failed.") from exc
         return self._validate_metadata(metadata)
 
+    def verify_integrity(self) -> int:
+        """Verify SQLite structure and authenticated records in the current owner scope.
+
+        Unlike retrieval, this audit includes expired and consent-revoked rows so
+        retained records are checked before recovery, export, or key rotation.
+        It is read-only and never returns knowledge content or metadata.
+        """
+        with self._connect() as db:
+            structural_results = [
+                row[0] for row in db.execute("PRAGMA integrity_check").fetchall()
+            ]
+            if structural_results != ["ok"]:
+                raise KnowledgeError("Knowledge database structural integrity check failed.")
+            rows = db.execute(
+                "SELECT id,content,content_sha256,owner_consented,metadata_enc "
+                "FROM knowledge_items WHERE owner_scope=? ORDER BY id",
+                (self.owner_scope,),
+            ).fetchall()
+
+        for item_id, stored_content, stored_digest, consented, stored_metadata in rows:
+            if consented not in (0, 1):
+                raise KnowledgeError("Knowledge record consent integrity check failed.")
+            try:
+                plaintext = self._cipher.decrypt(item_id, stored_content)
+            except KnowledgeCipherError as exc:
+                raise KnowledgeError("Knowledge record content authentication failed.") from exc
+            actual_digest = hashlib.sha256(plaintext.encode("utf-8")).hexdigest()
+            if not isinstance(stored_digest, str) or actual_digest != stored_digest:
+                raise KnowledgeError("Knowledge record content digest verification failed.")
+            try:
+                self._decrypt_metadata(item_id, stored_metadata)
+            except (KnowledgeError, ValueError, TypeError, PermissionError) as exc:
+                raise KnowledgeError("Knowledge record metadata authentication failed.") from exc
+        return len(rows)
+
     def remember(
         self,
         content: str,
