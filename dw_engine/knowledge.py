@@ -210,7 +210,7 @@ class KnowledgeStore:
         query = self._validate_text(query, "Search query", 200)
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50:
             raise ValueError("Search limit must be 1..50.")
-        tokens = [token for token in re.findall(r"[\\w-]{2,}", query.lower())[:8]]
+        tokens = [token for token in re.findall(r"[\w-]{2,}", query.lower())[:8]]
         if not tokens:
             raise ValueError("Search query must contain at least one useful term.")
         now = time.time()
@@ -249,7 +249,7 @@ class KnowledgeStore:
             "can", "please",
         }
         tokens = list(dict.fromkeys(
-            token for token in re.findall(r"[\\w-]{2,}", query.lower())
+            token for token in re.findall(r"[\w-]{2,}", query.lower())
             if (len(token) >= 3 or token in {"ai", "dw", "api", "db", "ui"})
             and token not in stopwords
         ))[:12]
