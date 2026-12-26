@@ -323,5 +323,56 @@ class KnowledgeRetrievalTests(unittest.TestCase):
         self.assertIn("threat modeling", result)
 
 
+    def test_limit_rejects_out_of_range_and_non_integer_values(self):
+        for limit in (0, 11, True, 1.5, "2"):
+            with self.subTest(limit=limit), self.assertRaises(ValueError):
+                retrieve_technical_knowledge(
+                    "Python coding",
+                    db_path=Path("/missing/knowledge.sqlite3"),
+                    limit=limit,
+                )
+
+    def test_character_budget_rejects_out_of_range_and_non_integer_values(self):
+        for max_chars in (499, 12001, True, 1.5, "1000"):
+            with self.subTest(max_chars=max_chars), self.assertRaises(ValueError):
+                retrieve_technical_knowledge(
+                    "Python coding",
+                    db_path=Path("/missing/knowledge.sqlite3"),
+                    max_chars=max_chars,
+                )
+
+    def test_symlinked_database_file_is_not_read(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = self.make_store(root)
+            link = root / "linked-knowledge.sqlite3"
+            try:
+                link.symlink_to(target)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"symlink creation unavailable: {exc}")
+            result = retrieve_technical_knowledge(
+                "C++ compiler validator", db_path=link
+            )
+            self.assertNotIn("g++ -std=c++17", result)
+
+    def test_database_inside_symlinked_parent_is_not_read(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target_dir = root / "real"
+            target_dir.mkdir()
+            target_dir.chmod(0o700)
+            target = self.make_store(target_dir)
+            linked_dir = root / "linked"
+            try:
+                linked_dir.symlink_to(target_dir, target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"directory symlink creation unavailable: {exc}")
+            result = retrieve_technical_knowledge(
+                "C++ compiler validator",
+                db_path=linked_dir / target.name,
+            )
+            self.assertNotIn("g++ -std=c++17", result)
+
+
 if __name__ == "__main__":
     unittest.main()
