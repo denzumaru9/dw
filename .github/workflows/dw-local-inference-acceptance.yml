@@ -87,8 +87,11 @@ jobs:
         run: |
           set -uo pipefail
           REPORT="$RUNNER_TEMP/dw-multiturn-acceptance.json"
-          python scripts/dw_multiturn_acceptance.py > "$REPORT"
-          STATUS=$?
+          if python scripts/dw_multiturn_acceptance.py > "$REPORT"; then
+            STATUS=0
+          else
+            STATUS=$?
+          fi
           cat "$REPORT"
           echo "DW_MULTITURN_REPORT=$REPORT" >> "$GITHUB_ENV"
           exit "$STATUS"
