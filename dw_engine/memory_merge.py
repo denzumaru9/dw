@@ -225,11 +225,8 @@ class MemoryEventMerger:
                         )
                     )
 
-        local_sequence_valid = [
-            item for item in unique_events if item["event_id"] not in local_sequence_conflicts
-        ]
         by_server_sequence: dict[int, list[dict[str, Any]]] = {}
-        for item in local_sequence_valid:
+        for item in unique_events:
             by_server_sequence.setdefault(item["server_sequence"], []).append(item)
 
         server_sequence_conflicts: set[str] = set()
@@ -247,6 +244,7 @@ class MemoryEventMerger:
             {key: value for key, value in item.items() if key != "envelope"}
             for item in local_sequence_valid
             if item["event_id"] not in server_sequence_conflicts
+            and item["event_id"] not in local_sequence_conflicts
         ]
 
         valid.sort(key=lambda item: (
