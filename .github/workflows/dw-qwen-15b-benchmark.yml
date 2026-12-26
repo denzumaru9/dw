@@ -72,7 +72,7 @@ jobs:
           curl --fail --silent --show-error --location \
             "https://github.com/ggml-org/llama.cpp/releases/download/$LLAMA_VERSION/llama-$LLAMA_VERSION-bin-ubuntu-x64.tar.gz" \
             -o "$ARCHIVE"
-          printf '%s  %s\\n' "$LLAMA_SHA256" "$ARCHIVE" | sha256sum --check
+          printf '%s  %s\n' "$LLAMA_SHA256" "$ARCHIVE" | sha256sum --check
           mkdir -p "$RUNTIME"
           tar -xzf "$ARCHIVE" -C "$RUNTIME"
           BIN="$(find "$RUNTIME" -type f -name llama-server -perm -u+x -print -quit)"
@@ -131,7 +131,7 @@ jobs:
           python scripts/dw_local_acceptance.py > "$STATE/evidence/local-acceptance.json"
           cat "$STATE/evidence/local-acceptance.json"
           cp "$DW_GGUF_WORK/hosted/DW_MODEL_PROVENANCE.json" "$STATE/evidence/"
-          printf 'HIGH_LEVEL_STATUS=%s\\nMULTILANG_STATUS=%s\\n' "$HIGH_LEVEL_STATUS" "$MULTILANG_STATUS" | tee "$STATE/evidence/coding-status.txt"
+          printf 'HIGH_LEVEL_STATUS=%s\nMULTILANG_STATUS=%s\n' "$HIGH_LEVEL_STATUS" "$MULTILANG_STATUS" | tee "$STATE/evidence/coding-status.txt"
           echo "DW_QWEN_15B_EVIDENCE=$STATE/evidence" >> "$GITHUB_ENV"
           test "$HIGH_LEVEL_STATUS" -eq 0 || { echo "1.5B algorithm coding benchmark failed."; exit 1; }
           test "$MULTILANG_STATUS" -eq 0 || { echo "1.5B multi-language benchmark failed."; exit 1; }
