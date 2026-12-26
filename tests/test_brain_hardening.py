@@ -53,6 +53,26 @@ class BrainHardeningTests(unittest.TestCase):
             self.memory.append("noise", {"index": index})
         self.assertEqual(restore_checkpoint(self.memory), expected)
 
+    def test_checkpoint_rejects_active_objective_with_unaccepted_dependency(self):
+        from dw_engine.brain.objectives import ObjectiveEngine
+
+        engine = ObjectiveEngine()
+        invalid_snapshot = [
+            {
+                "id": "dependency", "title": "Dependency", "description": "",
+                "acceptance": [], "depends_on": [], "risk": "normal",
+                "task_ids": [], "state": "pending", "evidence": [],
+            },
+            {
+                "id": "child", "title": "Child", "description": "",
+                "acceptance": [], "depends_on": ["dependency"], "risk": "normal",
+                "task_ids": [], "state": "active", "evidence": [],
+            },
+        ]
+        with self.assertRaisesRegex(ValueError, "Active objective checkpoint has unaccepted dependencies"):
+            engine.restore_snapshot(invalid_snapshot)
+        self.assertEqual(engine.snapshot(), ())
+
     def test_brain_restores_local_checkpoint_during_initialization(self):
         root = Path(self.temp.name) / "target"
         root.mkdir()
