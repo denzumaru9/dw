@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from dw_engine.knowledge import KnowledgeStore
+from dw_engine.knowledge import KnowledgeError, KnowledgeStore
 from dw_engine.knowledge_retrieval import retrieve_technical_knowledge
 
 _TEST_KEY = bytes(range(32))
@@ -372,6 +372,53 @@ class KnowledgeRetrievalTests(unittest.TestCase):
                 db_path=linked_dir / target.name,
             )
             self.assertNotIn("g++ -std=c++17", result)
+
+    def test_database_inside_nested_symlinked_ancestor_is_not_read(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            real_root = root / "real"
+            nested = real_root / "private" / "nested"
+            nested.mkdir(parents=True)
+            nested.chmod(0o700)
+            nested.parent.chmod(0o700)
+            target = self.make_store(nested)
+            linked_root = root / "linked-root"
+            try:
+                linked_root.symlink_to(real_root, target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"symlink creation unavailable: {exc}")
+            result = retrieve_technical_knowledge(
+                "C++ compiler validator",
+                db_path=linked_root / "private" / "nested" / target.name,
+            )
+            self.assertNotIn("g++ -std=c++17", result)
+
+    def test_store_rejects_symlink_in_non_immediate_ancestor(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            real_root = root / "real"
+            nested = real_root / "private" / "nested"
+            nested.mkdir(parents=True)
+            nested.chmod(0o700)
+            nested.parent.chmod(0o700)
+            linked_root = root / "linked-root"
+            try:
+                linked_root.symlink_to(real_root, target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"symlink creation unavailable: {exc}")
+            with self.assertRaises(KnowledgeError):
+                KnowledgeStore(
+                    linked_root / "private" / "nested" / "new-knowledge.sqlite3",
+                    Journal(), encryption_key=_TEST_KEY,
+                )
+            self.assertFalse((nested / "new-knowledge.sqlite3").exists())
+
+    def test_store_rejects_parent_traversal_components(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            unsafe = root / "private" / ".." / "escaped.sqlite3"
+            with self.assertRaises(KnowledgeError):
+                KnowledgeStore(unsafe, Journal(), encryption_key=_TEST_KEY)
 
 
 if __name__ == "__main__":
