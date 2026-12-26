@@ -88,6 +88,20 @@ class KnowledgeRetrievalTests(unittest.TestCase):
             self.assertNotIn("DW-ORBIT-TAMPERED-KNOWLEDGE-ENTRY", result)
             self.assertNotIn("g++ -std=c++17", result)
 
+    def test_tampered_metadata_is_not_retrieved(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.make_store(Path(directory))
+            with sqlite3.connect(path) as db:
+                item_id = db.execute(
+                    "SELECT id FROM knowledge_items ORDER BY created_at LIMIT 1"
+                ).fetchone()[0]
+                db.execute(
+                    "UPDATE knowledge_items SET metadata_enc=? WHERE id=?",
+                    ("dwenc:v1:tampered-metadata", item_id),
+                )
+            result = retrieve_technical_knowledge("C++ compiler validator", db_path=path)
+            self.assertNotIn("g++ -std=c++17", result)
+
     def test_retrieval_filters_by_owner_scope_before_search(self):
         with tempfile.TemporaryDirectory() as directory:
             path = self.make_store(Path(directory))
