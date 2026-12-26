@@ -434,7 +434,7 @@ class KnowledgeRetrievalTests(unittest.TestCase):
             except (OSError, NotImplementedError) as exc:
                 self.skipTest(f"symlink creation unavailable: {exc}")
             with self.assertRaises(KnowledgeError):
-                store._connect()
+                store.search("keyword")
 
     def test_store_rechecks_ancestor_symlink_on_every_connection(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -451,7 +451,7 @@ class KnowledgeRetrievalTests(unittest.TestCase):
             except (OSError, NotImplementedError) as exc:
                 self.skipTest(f"symlink creation unavailable: {exc}")
             with self.assertRaises(KnowledgeError):
-                store._connect()
+                store.search("keyword")
 
 if __name__ == "__main__":
     unittest.main()
