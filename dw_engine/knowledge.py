@@ -1,8 +1,8 @@
 """Consent-gated local knowledge store with authenticated encryption.
 
-Knowledge content is encrypted in a private SQLite database, separate from the
-append-only engineering journal. The journal records metadata and content
-digests only; it never stores knowledge plaintext or encryption keys.
+Knowledge content and descriptive metadata are encrypted in a private SQLite
+database, separate from the append-only engineering journal. The journal stores
+only non-content identifiers, consent/retention facts, and content digests.
 """
 from __future__ import annotations
 
@@ -63,7 +63,8 @@ class KnowledgeStore:
                     source_version TEXT NOT NULL DEFAULT 'legacy',
                     confidence REAL NOT NULL DEFAULT 0.5,
                     owner_scope TEXT NOT NULL DEFAULT 'local-owner',
-                    owner_consented INTEGER NOT NULL DEFAULT 0
+                    owner_consented INTEGER NOT NULL DEFAULT 0,
+                    metadata_enc TEXT NOT NULL DEFAULT ''
                 )
             """)
             columns = {row[1] for row in db.execute("PRAGMA table_info(knowledge_items)")}
@@ -75,6 +76,7 @@ class KnowledgeStore:
                 ("confidence", "REAL NOT NULL DEFAULT 0.5"),
                 ("owner_scope", "TEXT NOT NULL DEFAULT 'local-owner'"),
                 ("owner_consented", "INTEGER NOT NULL DEFAULT 0"),
+                ("metadata_enc", "TEXT NOT NULL DEFAULT ''"),
             ):
                 if name not in columns:
                     db.execute(f"ALTER TABLE knowledge_items ADD COLUMN {name} {declaration}")
@@ -89,19 +91,55 @@ class KnowledgeStore:
             db.commit()
             db.execute("BEGIN IMMEDIATE")
             migrated = False
-            rows = db.execute("SELECT id,content,content_sha256 FROM knowledge_items").fetchall()
-            for item_id, stored_content, stored_digest in rows:
+            rows = db.execute(
+                "SELECT id,category,content,tags_json,provenance,content_sha256,source_id,source_version,confidence,metadata_enc "
+                "FROM knowledge_items"
+            ).fetchall()
+            for item_id, category, stored_content, tags_json, provenance, stored_digest, source_id, source_version, confidence, stored_metadata in rows:
                 if self._cipher.is_encrypted(stored_content):
                     try:
-                        self._cipher.decrypt(item_id, stored_content)
+                        plaintext = self._cipher.decrypt(item_id, stored_content)
                     except KnowledgeCipherError as exc:
                         raise KnowledgeError("Encrypted knowledge cannot be opened with the configured key.") from exc
-                    continue
-                if not isinstance(stored_content, str) or hashlib.sha256(stored_content.encode("utf-8")).hexdigest() != stored_digest:
-                    raise KnowledgeError("Legacy knowledge integrity check failed; migration was not applied.")
-                encrypted = self._cipher.encrypt(item_id, stored_content)
-                db.execute("UPDATE knowledge_items SET content=? WHERE id=?", (encrypted, item_id))
-                migrated = True
+                    if hashlib.sha256(plaintext.encode("utf-8")).hexdigest() != stored_digest:
+                        raise KnowledgeError("Encrypted knowledge content digest mismatch; migration stopped.")
+                    encrypted_content = stored_content
+                else:
+                    if not isinstance(stored_content, str) or hashlib.sha256(stored_content.encode("utf-8")).hexdigest() != stored_digest:
+                        raise KnowledgeError("Legacy knowledge integrity check failed; migration was not applied.")
+                    plaintext = stored_content
+                    encrypted_content = self._cipher.encrypt(item_id, plaintext)
+                    migrated = True
+
+                if stored_metadata and self._cipher.is_encrypted(stored_metadata):
+                    metadata = self._decrypt_metadata(item_id, stored_metadata)
+                    encrypted_metadata = stored_metadata
+                else:
+                    try:
+                        tags = json.loads(tags_json)
+                    except (TypeError, json.JSONDecodeError) as exc:
+                        raise KnowledgeError("Legacy knowledge tag metadata is invalid; migration stopped.") from exc
+                    metadata = {
+                        "category": category,
+                        "tags": tags,
+                        "provenance": provenance,
+                        "source_id": source_id,
+                        "source_version": source_version,
+                        "confidence": confidence,
+                    }
+                    self._validate_metadata(metadata)
+                    encrypted_metadata = self._cipher.encrypt(
+                        item_id + ":metadata",
+                        json.dumps(metadata, ensure_ascii=False, sort_keys=True),
+                    )
+                    migrated = True
+
+                if encrypted_content != stored_content or encrypted_metadata != stored_metadata:
+                    db.execute(
+                        "UPDATE knowledge_items SET content=?,metadata_enc=?,category='',tags_json='[]',"
+                        "provenance='',source_id='',source_version='',confidence=0.5 WHERE id=?",
+                        (encrypted_content, encrypted_metadata, item_id),
+                    )
         if migrated:
             with self._connect() as db:
                 db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
