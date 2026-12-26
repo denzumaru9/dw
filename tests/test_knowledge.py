@@ -111,7 +111,8 @@ class KnowledgeStoreTests(unittest.TestCase):
         self.assertEqual([], self.store.search("consent revoked"))
         self.assertEqual([], self.store.search_relevant("consent revoked"))
         self.assertEqual([], self.store.export())
-        self.assertFalse(self.store.delete(item_id))
+        self.assertTrue(self.store.delete(item_id))
+        self.assertEqual([], self.store.export())
 
     def test_search_relevance_and_export_reject_tampered_content(self):
         item_id = self.remember("original owner-approved note")
