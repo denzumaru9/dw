@@ -298,6 +298,16 @@ def select_next_task(roadmap_text, execution_state, memory, existing_evidence=No
         if not isinstance(authorized, list):
             raise RoadmapError("authorized_phases must be an array.")
         authorized_set = {number for number in authorized if type(number) is int}
+        implementation_completed = execution_state.get("implementation_completed_phases", [])
+        if (not isinstance(implementation_completed, list)
+                or any(type(number) is not int or number not in queue for number in implementation_completed)
+                or implementation_completed != sorted(set(implementation_completed))):
+            raise RoadmapError("implementation_completed_phases must be a sorted unique subset of implementation_queue.")
+        implementation_completed_set = set(implementation_completed)
+        next_phase = next((number for number in queue if number not in implementation_completed_set), None)
+        declared_active = execution_state.get("active_phase")
+        if declared_active is not None and next_phase is not None and declared_active != next_phase:
+            raise RoadmapError("active_phase must match the next implementation phase.")
         preverified = verified_existing_task_ids(existing_evidence, repo_root)
         completed = merged_task_ids(memory) | preverified | {
             item for item in (completed_task_ids or []) if isinstance(item, str)
@@ -306,6 +316,8 @@ def select_next_task(roadmap_text, execution_state, memory, existing_evidence=No
             item for item in (ledger_blocked_task_ids or []) if isinstance(item, str)
         }) - completed
         for phase_number in queue:
+            if phase_number in implementation_completed_set:
+                continue
             if phase_number not in authorized_set:
                 return {"status": "waiting_authorization", "phase": phase_number, "task": "",
                         "reason": f"Phase {phase_number} is outside the authorized implementation queue."}
