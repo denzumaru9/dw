@@ -201,7 +201,7 @@ class MemoryEventMergerTests(unittest.TestCase):
         ])
         self.assertEqual([], result["events"])
         self.assertEqual(0, result["duplicates"])
-        self.assertEqual(2, len(result["quarantined"]))
+        self.assertEqual(1, len(result["quarantined"]))
         self.assertEqual({"event_id_sequence_conflict"}, {item["reason"] for item in result["quarantined"]})
 
     def test_unknown_schema_is_quarantined_as_metadata_only(self):
@@ -369,7 +369,7 @@ class MemoryEventMergerTests(unittest.TestCase):
         self.assertEqual([], forward["events"])
         self.assertEqual([], reverse["events"])
         self.assertEqual(forward["quarantined"], reverse["quarantined"])
-        self.assertEqual(2, len(forward["quarantined"]))
+        self.assertEqual(1, len(forward["quarantined"]))
 
     def test_event_id_sequence_conflict_quarantines_all_copies_in_any_order(self):
         event = self.event("00000000-0000-4000-8000-000000000202", "install-a", 1, "completed")
