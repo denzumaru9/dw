@@ -5,9 +5,14 @@ from __future__ import annotations
 import io
 import json
 import os
+import sys
 import tempfile
 from contextlib import redirect_stdout
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from dw_engine.conversation import ConversationEngine
 from dw_engine.runtime import Runtime, RuntimeConfig
