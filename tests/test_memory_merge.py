@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from dw_engine.memory import EngineeringMemory, MemoryIntegrityError
-from dw_engine.memory_sync_contracts import create_event_envelope
+from dw_engine.memory_sync_contracts import canonical_json, create_event_envelope
 from dw_engine.memory_merge import MemoryEventMerger
 
 
@@ -29,6 +29,30 @@ class MemoryEventMergerTests(unittest.TestCase):
 
     def record(self, server_sequence, envelope):
         return {"server_sequence": server_sequence, "envelope": envelope}
+
+
+    def repair_payload(self, **overrides):
+        payload = {
+            "task_id": "task-0123456789abcdef",
+            "failure_fingerprint": "a" * 64,
+            "repair_fingerprint": "b" * 64,
+            "language": "python",
+            "topic": "testing",
+            "failure_class": "test_assertion",
+            "resolution_class": "bounded_repair_passed",
+            "verified_checks": 3,
+        }
+        payload.update(overrides)
+        return payload
+
+    def repair_event(self, event_id, installation, sequence, payload):
+        return create_event_envelope(
+            event_id=event_id,
+            installation_id=installation,
+            local_sequence=sequence,
+            event_type="verified_repair_pattern",
+            payload=payload,
+        )
 
     def test_verified_repair_patterns_are_preserved_and_deduplicated(self):
         payload = {
@@ -222,6 +246,116 @@ class MemoryEventMergerTests(unittest.TestCase):
             self.merger.merge_events([self.record(60, event)])
         self.assertEqual([], self.merger.quarantine_records())
         self.assertEqual([], self.merger.conflict_records())
+
+
+    def test_distinct_verified_repair_patterns_are_all_preserved(self):
+        first = self.repair_payload()
+        second = self.repair_payload(repair_fingerprint="c" * 64, topic="runtime")
+        events = [
+            self.repair_event("00000000-0000-4000-8000-000000000091", "install-a", 1, first),
+            self.repair_event("00000000-0000-4000-8000-000000000092", "install-b", 1, second),
+        ]
+        result = self.merger.merge_events([self.record(i + 91, event) for i, event in enumerate(events)])
+        self.assertEqual([first, second], result["verified_repair_patterns"])
+
+    def test_repair_pattern_projection_is_independent_of_arrival_order(self):
+        first = self.repair_payload()
+        second = self.repair_payload(repair_fingerprint="c" * 64, topic="runtime")
+        events = [
+            self.repair_event("00000000-0000-4000-8000-000000000093", "install-a", 1, first),
+            self.repair_event("00000000-0000-4000-8000-000000000094", "install-b", 1, second),
+        ]
+        forward = self.merger.merge_events([self.record(93, events[0]), self.record(94, events[1])])
+        reverse = self.merger.merge_events([self.record(94, events[1]), self.record(93, events[0])])
+        self.assertEqual(forward["verified_repair_patterns"], reverse["verified_repair_patterns"])
+
+    def test_duplicate_patterns_across_three_installations_are_collapsed_once(self):
+        payload = self.repair_payload()
+        events = [
+            self.repair_event("00000000-0000-4000-8000-000000000095", "install-a", 1, payload),
+            self.repair_event("00000000-0000-4000-8000-000000000096", "install-b", 1, payload),
+            self.repair_event("00000000-0000-4000-8000-000000000097", "install-c", 1, payload),
+        ]
+        result = self.merger.merge_events([self.record(i + 95, event) for i, event in enumerate(events)])
+        self.assertEqual([payload], result["verified_repair_patterns"])
+        self.assertEqual(3, len(result["events"]))
+
+    def test_repair_pattern_metadata_fields_are_preserved_exactly(self):
+        payload = self.repair_payload(
+            language="kotlin",
+            topic="architecture",
+            failure_class="quality_gate",
+            resolution_class="manual_fix_passed",
+            verified_checks=7,
+        )
+        event = self.repair_event(
+            "00000000-0000-4000-8000-000000000098", "install-a", 1, payload
+        )
+        result = self.merger.merge_events([self.record(98, event)])
+        self.assertEqual(payload, result["verified_repair_patterns"][0])
+
+    def test_repair_pattern_event_summary_exposes_only_envelope_metadata(self):
+        payload = self.repair_payload()
+        event = self.repair_event(
+            "00000000-0000-4000-8000-000000000099", "install-a", 1, payload
+        )
+        result = self.merger.merge_events([self.record(99, event)])
+        self.assertEqual(
+            {
+                "event_id", "event_type", "installation_id",
+                "local_sequence", "server_sequence",
+            },
+            set(result["events"][0]),
+        )
+        self.assertEqual("verified_repair_pattern", result["events"][0]["event_type"])
+        self.assertNotIn("payload", result["events"][0])
+
+    def test_mixed_repair_pattern_and_task_events_preserve_both_projections(self):
+        payload = self.repair_payload()
+        repair = self.repair_event(
+            "00000000-0000-4000-8000-000000000101", "install-a", 1, payload
+        )
+        task = self.event(
+            "00000000-0000-4000-8000-000000000102", "install-a", 2, "completed"
+        )
+        result = self.merger.merge_events([
+            self.record(101, repair), self.record(102, task)
+        ])
+        self.assertEqual([payload], result["verified_repair_patterns"])
+        self.assertEqual("completed", result["tasks"]["task-shared"]["status"])
+
+    def test_repair_only_batch_has_no_unrelated_conflicts_or_quarantine(self):
+        event = self.repair_event(
+            "00000000-0000-4000-8000-000000000103",
+            "install-a", 1, self.repair_payload()
+        )
+        result = self.merger.merge_events([self.record(103, event)])
+        self.assertEqual([], result["conflicts"])
+        self.assertEqual([], result["quarantined"])
+        self.assertEqual({}, result["tasks"])
+        self.assertEqual({}, result["validations"])
+        self.assertEqual({}, result["phases"])
+        self.assertEqual([], result["decisions"])
+
+    def test_merge_does_not_mutate_verified_repair_payload(self):
+        payload = self.repair_payload()
+        original = dict(payload)
+        event = self.repair_event(
+            "00000000-0000-4000-8000-000000000104", "install-a", 1, payload
+        )
+        self.merger.merge_events([self.record(104, event)])
+        self.assertEqual(original, payload)
+
+    def test_repair_pattern_deduplication_uses_complete_canonical_payload(self):
+        base = self.repair_payload()
+        changed = self.repair_payload(verified_checks=4)
+        events = [
+            self.repair_event("00000000-0000-4000-8000-000000000105", "install-a", 1, base),
+            self.repair_event("00000000-0000-4000-8000-000000000106", "install-b", 1, changed),
+        ]
+        result = self.merger.merge_events([self.record(105, events[0]), self.record(106, events[1])])
+        self.assertEqual(2, len(result["verified_repair_patterns"]))
+        self.assertEqual({canonical for canonical in result["verified_repair_patterns"]}, {base, changed})
 
 
 if __name__ == "__main__":
