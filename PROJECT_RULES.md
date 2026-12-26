@@ -1,6 +1,6 @@
 # DW — Aturan Proyek dan Tata Kelola
-**Status: DISETUJUI PENGGUNA; diterapkan sebagai perubahan dokumentasi melalui PR, belum merge.**
-**Versi:** 1.0-draft-for-review | **Tanggal:** 2026-12-23
+**Status: DISETUJUI PENGGUNA; berlaku pada branch `main`.**
+**Versi:** 1.0 | **Tanggal:** 2026-12-23
 
 ## 0. Hierarki dan prinsip
 Persetujuan pengguna mengendalikan ruang lingkup tindakan, tetapi tidak membatalkan batas keselamatan, keamanan, privasi, integritas data, perlindungan platform, atau larangan biaya. Jika aturan berkonflik, pilih tindakan paling aman dan berhenti untuk klarifikasi bila konflik material belum terselesaikan.
