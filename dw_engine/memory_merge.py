@@ -203,7 +203,11 @@ class MemoryEventMerger:
                 )
                 for item in group:
                     quarantined.append(
-                        self._quarantine_metadata(item["envelope"], reason, item["server_sequence"])
+                        self._quarantine_metadata(
+                            item["envelope"],
+                            reason,
+                            None if reason == "event_id_sequence_conflict" else item["server_sequence"],
+                        )
                     )
                 continue
             duplicates += len(group) - 1
@@ -302,7 +306,7 @@ class MemoryEventMerger:
                 conflicts.append(conflict)
 
         conflicts.sort(key=lambda item: (item["entity_type"], item["entity_id"], item["field"]))
-        quarantined.sort(key=lambda item: (item["event_id"], item["reason"], item["payload_digest"]))
+        quarantined.sort(key=lambda item: (item["event_id"], item["reason"], item["payload_digest"], item["server_sequence"] or 0))
         with closing(self.memory._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             self._verify_journal(db)
