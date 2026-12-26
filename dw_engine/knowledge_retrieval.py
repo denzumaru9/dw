@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import sqlite3
@@ -54,7 +55,7 @@ def retrieve_technical_knowledge(
         cipher = KnowledgeCipher.from_config()
         expanded_query = expand_knowledge_query(task)
         raw_tokens = [
-            token for token in re.findall(r"[\\w-]{2,}", expanded_query)
+            token for token in re.findall(r"[\w-]{2,}", expanded_query)
             if (len(token) >= 3 or token in {"ai", "dw", "api", "db"})
             and token not in _STOPWORDS
         ]
@@ -105,7 +106,7 @@ def retrieve_technical_knowledge(
         if not isinstance(digest, str) or hashlib.sha256(content.encode("utf-8")).hexdigest() != digest:
             continue
         try:
-            tags = __import__("json").loads(tags_json)
+            tags = json.loads(tags_json)
         except (TypeError, ValueError):
             continue
         if not isinstance(tags, list) or any(not isinstance(tag, str) for tag in tags):
@@ -133,7 +134,7 @@ def retrieve_technical_knowledge(
     built_in_context = built_in(max_chars - local_budget)
     blocks = []
     used = 0
-    for category, content, provenance, source_id, source_version, confidence, content_sha256, relevance in usable_rows:
+    for relevance, _created_at, category, content, provenance, source_id, source_version, confidence, content_sha256 in usable_rows:
         block = (
             f"\n[OWNER KNOWLEDGE: {category}; relevance={relevance}; source={source_id}; version={source_version}; confidence={confidence:.3f}; provenance={provenance}]\n"
             f"{content.strip()}\n"
