@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .domain_knowledge import expand_knowledge_query, retrieve_domain_knowledge
 from .knowledge_crypto import KnowledgeCipher, KnowledgeCipherError
+from .knowledge_paths import checked_knowledge_path
 
 _STOPWORDS = {
     "apa", "yang", "dan", "atau", "dari", "untuk", "dengan", "bagaimana",
@@ -39,16 +40,22 @@ def retrieve_technical_knowledge(
     def built_in(budget: int = max_chars) -> str:
         return retrieve_domain_knowledge(task, max_chars=min(budget, 8000))
 
-    path = Path(
-        db_path
-        or os.getenv("DW_KNOWLEDGE_DB", str(Path.home() / ".dw" / "knowledge.sqlite3"))
-    ).expanduser()
+    try:
+        path = checked_knowledge_path(Path(
+            db_path
+            or os.getenv("DW_KNOWLEDGE_DB", str(Path.home() / ".dw" / "knowledge.sqlite3"))
+        ))
+    except (OSError, ValueError):
+        return built_in()
     owner_scope = os.getenv("DW_KNOWLEDGE_OWNER_SCOPE", "local-owner")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", owner_scope):
         return built_in()
-    if path.is_symlink() or not path.is_file() or path.parent.is_symlink():
+    if not path.is_file():
         return built_in()
     try:
+        # Recheck immediately before opening; every ancestor must remain a
+        # real directory/file component rather than a symlink.
+        path = checked_knowledge_path(path)
         if path.stat().st_mode & 0o077 or path.parent.stat().st_mode & 0o077:
             return built_in()
 
@@ -74,7 +81,7 @@ def retrieve_technical_knowledge(
         if not tokens:
             return built_in()
 
-        uri = path.resolve().as_uri() + "?mode=ro"
+        uri = path.as_uri() + "?mode=ro"
         with sqlite3.connect(uri, uri=True, timeout=2) as db:
             columns = {row[1] for row in db.execute("PRAGMA table_info(knowledge_items)")}
             required = {

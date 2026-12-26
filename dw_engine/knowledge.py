@@ -15,6 +15,8 @@ import time
 import uuid
 from pathlib import Path
 
+from .knowledge_paths import checked_knowledge_path
+
 from .knowledge_crypto import KnowledgeCipher, KnowledgeCipherError
 
 
@@ -34,7 +36,10 @@ class KnowledgeStore:
 
     def __init__(self, path: Path, journal, *, max_items: int = 5000, encryption_key: bytes | str | None = None, owner_scope: str | None = None):
         self._cipher = KnowledgeCipher.from_config(encryption_key)
-        self.path = Path(path).expanduser()
+        try:
+            self.path = checked_knowledge_path(Path(path), allow_missing=True)
+        except (OSError, ValueError) as exc:
+            raise KnowledgeError("Knowledge database path cannot contain symlink components or unsafe traversal.") from exc
         self.journal = journal
         self.max_items = max_items
         configured_scope = os.getenv("DW_KNOWLEDGE_OWNER_SCOPE", "local-owner") if owner_scope is None else owner_scope
@@ -44,8 +49,10 @@ class KnowledgeStore:
         if isinstance(max_items, bool) or not isinstance(max_items, int) or not 1 <= max_items <= 50000:
             raise ValueError("Knowledge capacity must be 1..50000 items.")
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        if self.path.parent.is_symlink() or self.path.is_symlink():
-            raise KnowledgeError("Knowledge database path cannot be a symlink.")
+        try:
+            self.path = checked_knowledge_path(self.path, allow_missing=True)
+        except (OSError, ValueError) as exc:
+            raise KnowledgeError("Knowledge database path cannot contain symlink components or unsafe traversal.") from exc
         if self.path.parent.stat().st_mode & 0o077:
             raise KnowledgeError("Knowledge database directory must be private (0700 or stricter).")
         with self._connect() as db:
