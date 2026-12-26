@@ -33,7 +33,7 @@ class ConversationContextBudgetTests(unittest.TestCase):
         knowledge = prompt.split("KNOWLEDGE RELEVAN:\n", 1)[1].split(
             "\n\nRIWAYAT PERCAKAPAN (gunakan untuk menjawab):", 1
         )[0]
-        history = prompt.split("RIWAYAT PERCAKAPAN (gunakan untuk menjawab):\n", 1)[1].split(
+        history = prompt.split("RIWAYAT PERCAKAPAN:\n", 1)[1].split(
             "\n\nPESAN PENGGUNA SAAT INI:", 1
         )[0]
         current = prompt.split("PESAN PENGGUNA SAAT INI:\n", 1)[1].split(
