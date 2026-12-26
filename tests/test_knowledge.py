@@ -144,6 +144,47 @@ class KnowledgeStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(KnowledgeError, "integrity check failed"):
             self.store.export()
 
+    def test_integrity_audit_includes_expired_and_consent_revoked_records(self):
+        item_id = self.remember("expired consent-revoked integrity fixture")
+        with sqlite3.connect(self.store.path) as db:
+            db.execute(
+                "UPDATE knowledge_items SET expires_at=?,owner_consented=0 WHERE id=?",
+                (time.time() - 1, item_id),
+            )
+        # Integrity audits retained rows, not only rows currently eligible for retrieval.
+        self.assertEqual(1, self.store.verify_integrity())
+
+    def test_integrity_audit_detects_metadata_authentication_failure(self):
+        item_id = self.remember("metadata recovery fixture")
+        with sqlite3.connect(self.store.path) as db:
+            stored = db.execute(
+                "SELECT metadata_enc FROM knowledge_items WHERE id=?", (item_id,)
+            ).fetchone()[0]
+            db.execute(
+                "UPDATE knowledge_items SET metadata_enc=? WHERE id=?",
+                (stored[:-1], item_id),
+            )
+        with self.assertRaisesRegex(KnowledgeError, "metadata authentication failed"):
+            self.store.verify_integrity()
+
+    def test_integrity_audit_is_scoped_to_current_owner(self):
+        other = KnowledgeStore(
+            self.store.path, self.journal, encryption_key=bytes(range(32)),
+            owner_scope="another-owner",
+        )
+        item_id = other.remember(
+            "other owner integrity fixture", category="private",
+            provenance="synthetic owner isolation", owner_consented=True,
+        )
+        with sqlite3.connect(self.store.path) as db:
+            db.execute(
+                "UPDATE knowledge_items SET content=? WHERE id=?",
+                ("dwenc:v1:tampered", item_id),
+            )
+        self.assertEqual(0, self.store.verify_integrity())
+        with self.assertRaisesRegex(KnowledgeError, "content authentication failed"):
+            other.verify_integrity()
+
     def test_secret_like_content_is_rejected(self):
         with self.assertRaises(PermissionError):
             self.remember("api_key=private-secret-value")
