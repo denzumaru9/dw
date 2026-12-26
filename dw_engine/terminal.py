@@ -317,9 +317,6 @@ class TerminalResponder:
                 "/brain cycle — jalankan siklus kontrol tanpa memulai eksekusi tugas\\n"
                 "Pesan tanpa awalan '/' diproses sebagai percakapan. Perintah '/' yang tidak dikenal ditolak; tidak diteruskan ke model."
             )
-        if command.startswith("/"):
-            name = command.split(maxsplit=1)[0]
-            return f"Perintah tidak dikenal: {name}. Kirim /command untuk melihat daftar perintah yang tersedia."
         if command in {"/evolution status", "evolution status"}:
             try:
                 expected = self.runtime.config.repository.resolve(strict=True)
@@ -404,6 +401,9 @@ class TerminalResponder:
             except (ValueError, PermissionError, OSError, RuntimeError) as exc:
                 return f"Penghapusan memori gagal: {str(exc)[:240]}"
             return "Memori dihapus dari penyimpanan aktif." if deleted else "ID memori tidak ditemukan."
+        if command.startswith("/"):
+            name = command.split(maxsplit=1)[0]
+            return f"Perintah tidak dikenal: {name}. Kirim /command untuk melihat daftar perintah yang tersedia."
         # Route free-form conversation through the Brain capability boundary.
         # The mailbox owns durable turn history; the engineering journal stores hashes only.
         result = self.runtime.brain.invoke(
