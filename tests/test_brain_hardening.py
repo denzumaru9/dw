@@ -53,6 +53,26 @@ class BrainHardeningTests(unittest.TestCase):
             self.memory.append("noise", {"index": index})
         self.assertEqual(restore_checkpoint(self.memory), expected)
 
+    def test_checkpoint_rejects_active_objective_with_unaccepted_dependency(self):
+        from dw_engine.brain.objectives import ObjectiveEngine
+
+        engine = ObjectiveEngine()
+        invalid_snapshot = [
+            {
+                "id": "dependency", "title": "Dependency", "description": "",
+                "acceptance": [], "depends_on": [], "risk": "normal",
+                "task_ids": [], "state": "pending", "evidence": [],
+            },
+            {
+                "id": "child", "title": "Child", "description": "",
+                "acceptance": [], "depends_on": ["dependency"], "risk": "normal",
+                "task_ids": [], "state": "active", "evidence": [],
+            },
+        ]
+        with self.assertRaisesRegex(ValueError, "Active objective checkpoint has unaccepted dependencies"):
+            engine.restore_snapshot(invalid_snapshot)
+        self.assertEqual(engine.snapshot(), ())
+
     def test_brain_restores_local_checkpoint_during_initialization(self):
         root = Path(self.temp.name) / "target"
         root.mkdir()
@@ -62,8 +82,17 @@ class BrainHardeningTests(unittest.TestCase):
         first.add_objectives([Objective("persisted", "Persisted objective")])
         first.activate_objective("persisted")
         first.checkpoint()
+        checkpoint_count_before = sum(
+            event["kind"] == "unified_brain_checkpoint"
+            for event in runtime.memory.events_page(after_seq=0, limit=1000)
+        )
 
         restarted = UnifiedBrain(runtime)
+        checkpoint_count_after = sum(
+            event["kind"] == "unified_brain_checkpoint"
+            for event in runtime.memory.events_page(after_seq=0, limit=1000)
+        )
+        self.assertEqual(checkpoint_count_after, checkpoint_count_before)
         snapshot = restarted.objectives.snapshot()
         self.assertEqual(snapshot[0]["id"], "persisted")
         self.assertEqual(snapshot[0]["state"], "active")

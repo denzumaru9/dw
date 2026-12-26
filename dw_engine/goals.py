@@ -116,6 +116,64 @@ class GoalCoordinator:
         self.graph = graph
         self.statuses = {task_id: GoalStatus.QUEUED for task_id in graph.order}
         self.transitions: list[GoalTransition] = []
+        self._restore_transitions()
+
+    def _restore_transitions(self) -> None:
+        """Replay the verified append-only transition journal without writing new events."""
+        self.memory.verify()
+        cursor = 0
+        while True:
+            page = self.memory.events_page(after_seq=cursor, limit=1000)
+            if not page:
+                break
+            for event in page:
+                if event.get("kind") != "goal_state_transition":
+                    continue
+                payload = event.get("payload")
+                if not isinstance(payload, dict) or payload.get("schema") != 1:
+                    raise ValueError("Goal transition journal record has an invalid schema.")
+                task_id = payload.get("task_id")
+                if not isinstance(task_id, str) or task_id not in self.graph.tasks:
+                    raise ValueError("Goal transition journal references an unknown task.")
+                task = self.graph.tasks[task_id]
+                try:
+                    previous = GoalStatus(payload.get("from"))
+                    target = GoalStatus(payload.get("to"))
+                except (TypeError, ValueError) as exc:
+                    raise ValueError("Goal transition journal contains an unknown state.") from exc
+                current = self.statuses[task_id]
+                if previous is not current:
+                    raise ValueError("Goal transition journal is out of sequence or duplicated.")
+                if target not in _ALLOWED[current]:
+                    raise ValueError("Goal transition journal contains an illegal transition.")
+                reason = payload.get("reason")
+                if not isinstance(reason, str) or not reason.strip() or len(reason) > 500:
+                    raise ValueError("Goal transition journal reason is invalid.")
+                evidence_ref = payload.get("evidence_ref")
+                if evidence_ref is not None and (
+                    not isinstance(evidence_ref, str) or not evidence_ref.strip()
+                    or len(evidence_ref) > 300 or "\n" in evidence_ref
+                ):
+                    raise ValueError("Goal transition journal evidence reference is invalid.")
+                if payload.get("risk") != task.risk:
+                    raise ValueError("Goal transition journal risk does not match the graph.")
+                owner_approved = payload.get("owner_approved", False)
+                if not isinstance(owner_approved, bool):
+                    raise ValueError("Goal transition journal approval flag is invalid.")
+                if target is GoalStatus.RUNNING:
+                    if task.risk in {"high", "critical"} or task.owner_approval_required:
+                        if owner_approved is not True:
+                            raise ValueError("Goal transition journal lacks required owner approval.")
+                    if not all(self.statuses.get(dep) is GoalStatus.COMPLETED for dep in task.depends_on):
+                        raise ValueError("Goal transition journal violates dependency order.")
+                if target is GoalStatus.COMPLETED and not evidence_ref:
+                    raise ValueError("Goal transition journal completion lacks evidence.")
+                transition = GoalTransition(task_id, previous, target, reason.strip(), evidence_ref)
+                self.statuses[task_id] = target
+                self.transitions.append(transition)
+            cursor = page[-1]["seq"]
+            if len(page) < 1000:
+                break
 
     def transition(
         self,
@@ -126,33 +184,40 @@ class GoalCoordinator:
         evidence_ref: str | None = None,
         owner_approved: bool = False,
     ) -> GoalTransition:
-        if task_id not in self.graph.tasks:
+        if not isinstance(task_id, str) or task_id not in self.graph.tasks:
             raise KeyError("Unknown goal task.")
         target = GoalStatus(target)
         task = self.graph.tasks[task_id]
         current = self.statuses[task_id]
         if target not in _ALLOWED[current]:
             raise ValueError(f"Illegal goal transition: {current.value} -> {target.value}.")
-        if not reason.strip() or len(reason) > 500:
+        if not isinstance(reason, str) or not reason.strip() or len(reason) > 500:
             raise ValueError("A bounded transition reason is required.")
+        if not isinstance(owner_approved, bool):
+            raise ValueError("Owner approval must be a boolean.")
         if target == GoalStatus.RUNNING:
             if task.risk in {"high", "critical"} or task.owner_approval_required:
-                if not owner_approved:
+                if owner_approved is not True:
                     raise PermissionError("This task requires explicit owner approval before execution.")
             if not all(self.statuses.get(dep) == GoalStatus.COMPLETED for dep in task.depends_on):
                 raise PermissionError("Goal dependencies are not complete.")
+        if evidence_ref is not None and (
+            not isinstance(evidence_ref, str) or not evidence_ref.strip()
+            or len(evidence_ref) > 300 or "\n" in evidence_ref
+        ):
+            raise ValueError("Evidence reference must be a bounded single line.")
         if target == GoalStatus.COMPLETED and not evidence_ref:
             raise ValueError("Completion requires an evidence reference.")
-        if evidence_ref is not None and (len(evidence_ref) > 300 or "\n" in evidence_ref):
-            raise ValueError("Evidence reference must be a bounded single line.")
         transition = GoalTransition(task_id, current, target, reason.strip(), evidence_ref)
         self.memory.append("goal_state_transition", {
+            "schema": 1,
             "task_id": task_id,
             "from": current.value,
             "to": target.value,
             "reason": reason.strip(),
             "evidence_ref": evidence_ref,
             "risk": task.risk,
+            "owner_approved": owner_approved,
         })
         self.statuses[task_id] = target
         self.transitions.append(transition)
