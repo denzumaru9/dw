@@ -355,7 +355,7 @@ class MemoryEventMergerTests(unittest.TestCase):
         ]
         result = self.merger.merge_events([self.record(105, events[0]), self.record(106, events[1])])
         self.assertEqual(2, len(result["verified_repair_patterns"]))
-        self.assertEqual({canonical for canonical in result["verified_repair_patterns"]}, {base, changed})
+        self.assertEqual(sorted([canonical_json(base), canonical_json(changed)]), sorted(canonical_json(item) for item in result["verified_repair_patterns"]))
 
 
 if __name__ == "__main__":
