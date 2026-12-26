@@ -1,17 +1,20 @@
 # DW Local Knowledge Encryption
 
-DW encrypts every knowledge item's content and descriptive metadata in the local SQLite database using AES-256-GCM.
+DW encrypts every knowledge item's content and descriptive metadata in the local SQLite database using AES-256-GCM. This protects those fields at rest; it does not encrypt every operational column or external copy.
 
-## Key setup
+## Current key contract and owner key decision
 
-Generate a fresh 32-byte key locally and store it only in the runtime's private environment or secret manager:
+The current implementation accepts a 32-byte key through `DW_KNOWLEDGE_ENCRYPTION_KEY` (base64 text or raw bytes). The owner has decided that the long-term key must be a stable, owner-held Master Encryption Key (MEK), separate from the login/authentication token. Login tokens can expire or rotate and must never be used as the persistent encryption key.
 
-```bash
-python -c "import base64,secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"
-export DW_KNOWLEDGE_ENCRYPTION_KEY="<generated-base64-key>"
-```
+The MEK-to-store-key derivation design (HKDF with explicit domain separation), the corresponding runtime key provider, and owner-runtime configuration are not implemented yet. Until that work is separately implemented and validated, do not assume that `DW_KNOWLEDGE_MASTER_KEY` is supported. Do not substitute the login token or silently change the current key contract.
 
-Do not commit the key, put it in SQLite, paste it into chat, or add it to workflow files. In Codespaces, configure it as a Codespaces secret and expose it to the workspace environment. A GitHub Actions test key is synthetic and must never be reused for real data.
+**Owner-runtime setup and migration are deliberately deferred.** No permanent key has been generated or configured by this repository work, and the owner's real local SQLite database has not been migrated. Do not create, rotate, or replace a real key as part of ordinary tests. Use synthetic keys and temporary databases only for repository validation.
+
+When the approved MEK flow is implemented, its procedure must ensure that the random key is generated locally, shown only to the owner at the local terminal, stored in an owner-controlled secure location with a recovery copy, and never committed, logged, placed in SQLite, pasted into chat, or sent to a service. Loss of the MEK would make the encrypted data unrecoverable. The login token remains a separate authentication credential.
+
+## Current implementation test fixtures
+
+Tests use synthetic 32-byte keys and temporary SQLite databases. A GitHub Actions test key is synthetic and must never be reused for real data. Never put a real key in workflow files or repository configuration.
 
 ## Owner scope and consent
 
@@ -35,10 +38,10 @@ Do not commit the key, put it in SQLite, paste it into chat, or add it to workfl
 
 ## Operational cautions
 
-Keep the current key in a secure secret manager. Losing it makes encrypted knowledge unrecoverable. Do not use a test key for real data.
+The current implementation requires the same configured 32-byte key to reopen an encrypted database. Losing that key makes the data unrecoverable. Do not use a test key for real data. The owner's permanent MEK flow is pending implementation and must not be treated as operational yet.
 
-For key rotation, stop every other DW process that can access the database. Keep both keys available in a secure secret manager, invoke `rotate_encryption_key(new_key)` from the controlled maintenance process, and only after it succeeds replace `DW_KNOWLEDGE_ENCRYPTION_KEY` with the new key before restarting DW. If the method reports that rotation committed but the completion-audit append failed, the database already uses the new key; the runtime must use that key. Never run rotation concurrently with other DW writers.
+For any future controlled key rotation, stop every other DW process that can access the database. Keep both keys available in a secure owner-controlled location, invoke `rotate_encryption_key(new_key)` from the controlled maintenance process, and only after it succeeds update the runtime key configuration before restarting DW. If the method reports that rotation committed but the completion-audit append failed, the database already uses the new key; the runtime must use that key. Never run rotation concurrently with other DW writers. This procedure is documentation of the current low-level API, not authorization to rotate the owner's key or modify the real database.
 
-The migration encrypts the active SQLite database. It cannot guarantee removal of plaintext from older external backups, filesystem snapshots, storage-device remanence, or copies made before migration. Deleting an item likewise does not guarantee deletion from external snapshots. Treat old backups as plaintext-sensitive until their retention expires or they are securely handled.
+The migration encrypts the active SQLite database. It cannot guarantee removal of plaintext from older external backups, filesystem snapshots, storage-device remanence, or copies made before migration. Deleting an item likewise does not guarantee deletion from external snapshots. Treat old backups as plaintext-sensitive until their retention expires or they are securely handled. Encrypted backup creation and hosted D1 migration are outside this implementation scope.
 
 Content and descriptive metadata (category, tags, provenance, source identifiers, source version, and confidence) are encrypted. Operational fields remain visible in SQLite: item IDs, timestamps/expiry, owner_scope, owner_consented, and content SHA-256 digests. Digests can reveal equality and should not be treated as secret-safe. Do not store credentials, secrets, or highly sensitive personal information in the knowledge store.
