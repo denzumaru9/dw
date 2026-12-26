@@ -4,9 +4,15 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import sys
 import tempfile
 from contextlib import redirect_stdout
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from dw_engine.conversation import ConversationEngine
 from dw_engine.runtime import Runtime, RuntimeConfig
@@ -15,7 +21,10 @@ from llm_provider import ProviderError, generate_text, local_runtime_status
 
 
 def main() -> int:
-    expected_model = "qwen2.5-coder-1.5b-instruct-q4_k_m"
+    expected_model = os.getenv(
+        "DW_MULTITURN_EXPECTED_MODEL",
+        os.getenv("DW_LOCAL_MODEL", "qwen2.5-coder-1.5b-instruct-q4_k_m"),
+    ).strip()
     runtime_status = local_runtime_status()
     if runtime_status.get("configured") is not True:
         print(json.dumps({
@@ -62,8 +71,8 @@ def main() -> int:
         responder = TerminalResponder(mailbox, runtime, conversation=conversation)
 
         first = (
-            f"Simpan kode pengingat {marker} sebagai konteks percakapan ini. "
-            "Balas singkat bahwa kode sudah dicatat."
+            f"Untuk percakapan ini, ID pengingatnya adalah {marker}. "
+            "Balas dengan menyalin ID itu persis, tanpa tambahan kata."
         )
         first_message = mailbox.send_from_owner("multiturn-1", first)
         first_processed = responder.process_pending()
@@ -72,7 +81,7 @@ def main() -> int:
             raise SystemExit("FAIL: pesan giliran pertama tidak diproses melalui antrean Terminal.")
         first_reply = first_record["text"]
 
-        second = "Apa kode pengingat yang saya berikan pada pesan sebelumnya? Jawab hanya kodenya."
+        second = "Lihat pesan User pertama pada RIWAYAT PERCAKAPAN. ID apa yang tertulis di sana? Balas hanya ID tersebut."
         second_message = mailbox.send_from_owner("multiturn-2", second)
         second_processed = responder.process_pending()
         second_record = mailbox.existing_reply(second_message["id"])
@@ -105,7 +114,8 @@ def main() -> int:
         )
         report = {
             "status": "PASS" if (
-                recalled and prompt_has_context and actual_local_model
+                marker.casefold() in first_reply.casefold()
+                and recalled and prompt_has_context and actual_local_model
                 and bool(first_reply.strip()) and bool(second_reply.strip())
                 and second_reply.strip() != second and history_rows == 4
                 and processed_rows == 2
@@ -124,7 +134,10 @@ def main() -> int:
             ),
             "context_marker_in_second_prompt": marker in second_prompt,
             "previous_reply_in_second_prompt": bool(first_reply) and first_reply in second_prompt,
+            "first_reply_contains_marker": marker.casefold() in first_reply.casefold(),
             "context_marker_recalled": recalled,
+            "first_reply_excerpt": first_reply[:120],
+            "second_reply_excerpt": second_reply[:120],
             "reply_nonempty": bool(second_reply.strip()),
             "second_reply_not_question_echo": second_reply.strip() != second,
             "external_fallback": False,

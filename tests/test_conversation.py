@@ -1,6 +1,7 @@
 import unittest
 
 from dw_engine.conversation import ConversationConfig, ConversationEngine, ConversationUnavailable
+from dw_engine.inference import LocalLoopbackInferenceEngine
 
 
 class FakeMailbox:
@@ -12,6 +13,11 @@ class FakeMailbox:
 
 
 class ConversationContextBudgetTests(unittest.TestCase):
+    def test_default_conversation_engine_is_local_loopback_only(self):
+        engine = ConversationEngine()
+        self.assertIsInstance(engine.engine, LocalLoopbackInferenceEngine)
+        self.assertFalse(hasattr(engine.engine, "fallback"))
+
     def capture_engine(self, config):
         captured = {}
 
@@ -24,16 +30,16 @@ class ConversationContextBudgetTests(unittest.TestCase):
 
     @staticmethod
     def dynamic_sections(prompt):
-        knowledge = prompt.split("Knowledge relevan:\n", 1)[1].split(
-            "\n\nRiwayat percakapan terbaru:", 1
+        knowledge = prompt.split("KNOWLEDGE RELEVAN:\n", 1)[1].split(
+            "\n\nRIWAYAT PERCAKAPAN:", 1
         )[0]
-        history = prompt.split("Riwayat percakapan terbaru:\n", 1)[1].split(
-            "\n\nPesan pemilik saat ini:", 1
+        history = prompt.split("RIWAYAT PERCAKAPAN:\n", 1)[1].split(
+            "\n\nPESAN PENGGUNA SAAT INI:", 1
         )[0]
-        current = prompt.split("Pesan pemilik saat ini:\n", 1)[1].split(
-            "\n\nBalasan DW:", 1
+        current = prompt.split("PESAN PENGGUNA SAAT INI:\n", 1)[1].split(
+            "\n\nBALASAN DW:", 1
         )[0]
-        if knowledge == "(tidak ada knowledge relevan)":
+        if knowledge == "(tidak ada)":
             knowledge = ""
         if history == "(belum ada)":
             history = ""
@@ -102,7 +108,7 @@ class ConversationContextBudgetTests(unittest.TestCase):
         self.assertLessEqual(len(current_text) + len(knowledge_text) + len(history_text), 1000)
         self.assertLessEqual(len(knowledge_text), (1000 - len(current_text)) // 3)
         self.assertIn("[Kategori:", knowledge_text)
-        self.assertIn("DW: ", history_text)
+        self.assertIn("Assistant: ", history_text)
         self.assertIn("R" * 100, history_text)
 
     def test_tight_history_budget_preserves_speaker_label(self):
@@ -111,13 +117,13 @@ class ConversationContextBudgetTests(unittest.TestCase):
             {"id": 2, "direction": "dw_to_owner", "text": "latest " + "y" * 500, "status": "delivered"},
         ]
         engine, captured = self.capture_engine(ConversationConfig(max_context_chars=1000))
-        current = "C" * 994
+        current = "C" * 980
 
         engine.reply(FakeMailbox(rows), current)
 
         _knowledge, history, current_section = self.dynamic_sections(captured["prompt"])
         self.assertEqual(current_section, current)
-        self.assertTrue(history.startswith("DW: "))
+        self.assertTrue(history.startswith("Assistant: "))
         self.assertLessEqual(len(history) + len(current_section), 1000)
 
 

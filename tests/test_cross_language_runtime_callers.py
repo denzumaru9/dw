@@ -56,16 +56,20 @@ class CrossLanguageRuntimeCallerTests(unittest.TestCase):
         for edge in dispatch:
             self.assertIn(edge, worker)
 
-    def test_worker_entrypoint_routes_workers_ai_only_after_gateway_authentication(self):
+    def test_worker_entrypoint_has_no_hosted_inference_path(self):
         worker = self.read("services/dw-memory-gateway/src/worker.ts")
+        config = self.read("services/dw-memory-gateway/cloudflare.config.ts")
+        python_inference = self.read("dw_engine/inference.py")
         self.assertIn("fetch(request: Request, env: Env", worker)
         self.assertIn("return handleMemoryRequest(request, env, executionCtx)", worker)
-        auth = worker.index("identity = await authenticate(request, body, env, requestId)")
-        inference = worker.index('if (routeName === "terminal_inference") return await terminalInference')
-        self.assertLess(auth, inference)
-        self.assertIn('if (url.pathname === "/v1/terminal/inference")', worker)
-        self.assertIn("env.AI.run", worker)
         self.assertIn('routeName.startsWith("terminal_")', worker)
+        self.assertNotIn('"/v1/terminal/inference"', worker)
+        self.assertNotIn("terminal_inference", worker)
+        self.assertNotIn("env.AI.run", worker)
+        self.assertNotIn("bindings.ai()", config)
+        self.assertNotIn("CloudflareWorkersAIEngine", python_inference)
+        self.assertNotIn("DW_WORKERS_AI_FALLBACK_ENABLED", python_inference)
+
 
 
 if __name__ == "__main__":

@@ -47,7 +47,7 @@ Relevant documentation:
 - The private Hugging Face destination is `denzumaru9/dw-qwen25-coder-15b-q4km`.
 - The workflow uses a pinned llama.cpp CPU runtime and a local OpenAI-compatible endpoint on the GitHub runner. This is a dedicated benchmark path, distinct from the normal CI workflows and from a Codespaces loopback model server.
 - The workflow's 1.5B model-selection/provenance tests passed in run #4.
-- Run #4 published and downloaded/verified the private model successfully. Verified file: `qwen2.5-coder-1.5b-instruct-q4_k_m.gguf`; size: 1,117,320,768 bytes; SHA-256: `cc324af070c2ecbfd324a30884d2f951a7ff756aba85cb811a6ec436933bb046`.
+- Historical run #4 published and downloaded/verified the private model successfully. The current `.github/workflows/dw-qwen-15b-benchmark.yml` has since been changed to fetch-only and does not publish or write model files to Hugging Face. Verified file: `qwen2.5-coder-1.5b-instruct-q4_k_m.gguf`; size: 1,117,320,768 bytes; SHA-256: `cc324af070c2ecbfd324a30884d2f951a7ff756aba85cb811a6ec436933bb046`.
 - The llama.cpp binary archive checksum also passed and the local model endpoint reported healthy.
 
 ## Latest 1.5B benchmark evidence
@@ -70,6 +70,26 @@ Job: `qwen-15b-coding`
 The job runner received a shutdown/cancellation signal while the high-level algorithm test was beginning. Therefore run #4 is **not** a successful coding benchmark. It proves model hosting, integrity verification, runtime bootstrap, and endpoint readiness only. It does not prove the model generated a correct min-cost-flow implementation or passed the multi-language tasks.
 
 The earlier 0.5B min-cost-flow attempt failed to produce acceptable executable code. The 1.5B result remains unknown until a complete benchmark run finishes.
+
+## Latest local runtime acceptance evidence
+
+Workflow: **DW Local Inference Acceptance**  
+Run: [#69](https://github.com/denzumaru9/dw/actions/runs/51896992688)  
+Commit under test: `f9fc4f0e0f107d12feaf477198832be93336a748`
+
+The run completed successfully using a real local Qwen2.5-Coder 1.5B Q5 model
+through a loopback endpoint. The job reported `inference_backend=local-only`,
+`provider_fallback_allowed=false`, and `recovery_provider=deterministic`.
+It verified one actual inference call, memory persistence/hash-chain integrity,
+task-ledger stale-task recovery and retry/completion, and reuse of an already
+persisted terminal reply without duplicate inference.
+
+This is a **one-turn runtime and durability acceptance**, not a coding-quality
+benchmark and not multi-turn acceptance. The separate multi-turn harness
+`scripts/dw_multiturn_acceptance.py` is now part of the PR-triggered local
+inference acceptance workflow; until a completed run reports `PASS`, multi-turn
+model recall remains NOT RUN. The dedicated Q4_K_M coding benchmark remains
+manual-only and has not been run to completion.
 
 ## Known gaps / next engineering steps
 
