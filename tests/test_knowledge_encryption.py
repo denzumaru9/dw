@@ -523,5 +523,182 @@ class KnowledgeEncryptionTests(unittest.TestCase):
         )
 
 
+    def test_explicit_consent_revocation_updates_only_the_selected_record(self):
+        item_id = self.store.remember(
+            "CONSENT-REVOCATION-PRIMARY-9101", category="test",
+            provenance="synthetic fixture", owner_consented=True,
+        )
+        untouched_id = self.store.remember(
+            "CONSENT-REVOCATION-SECONDARY-9102", category="test",
+            provenance="synthetic fixture", owner_consented=True,
+        )
+        self.assertTrue(self.store.revoke_consent(item_id))
+        with sqlite3.connect(self.store.path) as db:
+            states = dict(db.execute(
+                "SELECT id,owner_consented FROM knowledge_items WHERE id IN (?,?)",
+                (item_id, untouched_id),
+            ))
+        self.assertEqual(0, states[item_id])
+        self.assertEqual(1, states[untouched_id])
+
+    def test_revoked_consent_is_excluded_from_basic_search(self):
+        item_id = self.store.remember(
+            "CONSENT-REVOCATION-SEARCH-9103", category="test",
+            provenance="synthetic fixture", owner_consented=True,
+        )
+        self.assertTrue(self.store.revoke_consent(item_id))
+        self.assertEqual([], self.store.search("CONSENT-REVOCATION-SEARCH"))
+
+    def test_revoked_consent_is_excluded_from_relevance_search(self):
+        item_id = self.store.remember(
+            "CONSENT-REVOCATION-RELEVANCE-9104", category="test",
+            provenance="synthetic fixture", owner_consented=True,
+        )
+        self.assertTrue(self.store.revoke_consent(item_id))
+        self.assertEqual([], self.store.search_relevant("CONSENT-REVOCATION-RELEVANCE"))
+
+    def test_revoked_consent_is_excluded_from_export(self):
+        item_id = self.store.remember(
+            "CONSENT-REVOCATION-EXPORT-9105", category="test",
+            provenance="synthetic fixture", owner_consented=True,
+        )
+        self.assertTrue(self.store.revoke_consent(item_id))
+        self.assertNotIn(item_id, {item["id"] for item in self.store.export()})
+
+    def test_repeated_consent_revocation_is_idempotent(self):
+        item_id = self.store.remember(
+            "CONSENT-REVOCATION-IDEMPOTENT-9106", category="test",
+            provenance="synthetic fixture", owner_consented=True,
+        )
+        self.assertTrue(self.store.revoke_consent(item_id))
+        self.assertFalse(self.store.revoke_consent(item_id))
+
+    def test_consent_revocation_returns_false_for_unknown_valid_uuid(self):
+        self.assertFalse(
+            self.store.revoke_consent("00000000-0000-4000-8000-000000000999")
+        )
+
+    def test_consent_revocation_rejects_invalid_item_identifier(self):
+        with self.assertRaisesRegex(ValueError, "valid knowledge item id"):
+            self.store.revoke_consent("../not-an-item")
+
+    def test_consent_revocation_cannot_change_another_owner_scope(self):
+        other_store = KnowledgeStore(
+            self.store.path, Journal(), encryption_key=self.key, owner_scope="other-owner"
+        )
+        item_id = other_store.remember(
+            "CONSENT-OTHER-OWNER-9107", category="test",
+            provenance="synthetic fixture", owner_consented=True,
+        )
+        self.assertFalse(self.store.revoke_consent(item_id))
+        self.assertEqual(1, len(other_store.search("CONSENT-OTHER-OWNER")))
+
+    def test_consent_revocation_audit_contains_only_safe_metadata(self):
+        class RecordingJournal:
+            def __init__(self):
+                self.events = []
+            def append(self, kind, payload):
+                self.events.append((kind, payload))
+                return len(self.events)
+
+        journal = RecordingJournal()
+        store = KnowledgeStore(
+            self.root / "consent-audit.sqlite3", journal, encryption_key=self.key
+        )
+        marker = "CONSENT-AUDIT-PRIVATE-CONTENT-9108"
+        category = "CONSENT-AUDIT-PRIVATE-CATEGORY"
+        provenance = "CONSENT-AUDIT-PRIVATE-PROVENANCE"
+        item_id = store.remember(
+            marker, category=category, provenance=provenance, owner_consented=True
+        )
+        journal.events.clear()
+        self.assertTrue(store.revoke_consent(item_id))
+        serialized = repr(journal.events)
+        for private_value in (marker, category, provenance):
+            self.assertNotIn(private_value, serialized)
+        self.assertEqual(
+            ["knowledge_consent_revocation_requested", "knowledge_consent_revoked"],
+            [event[0] for event in journal.events],
+        )
+        for _, payload in journal.events:
+            self.assertEqual({"item_id", "content_sha256", "owner_scope"}, set(payload))
+
+    def test_request_audit_failure_leaves_consent_unchanged(self):
+        class FailingJournal:
+            def __init__(self):
+                self.fail_kind = None
+                self.events = []
+            def append(self, kind, payload):
+                if kind == self.fail_kind:
+                    raise OSError("synthetic journal failure")
+                self.events.append((kind, payload))
+                return len(self.events)
+
+        journal = FailingJournal()
+        store = KnowledgeStore(
+            self.root / "consent-request-failure.sqlite3", journal, encryption_key=self.key
+        )
+        item_id = store.remember(
+            "CONSENT-REQUEST-FAILURE-9109", category="test",
+            provenance="synthetic fixture", owner_consented=True,
+        )
+        journal.fail_kind = "knowledge_consent_revocation_requested"
+        with self.assertRaises(OSError):
+            store.revoke_consent(item_id)
+        with sqlite3.connect(store.path) as db:
+            consent = db.execute(
+                "SELECT owner_consented FROM knowledge_items WHERE id=?", (item_id,)
+            ).fetchone()[0]
+        self.assertEqual(1, consent)
+        self.assertEqual(1, len(store.search("CONSENT-REQUEST-FAILURE")))
+
+    def test_completion_audit_failure_reports_already_revoked_consent(self):
+        class FailingJournal:
+            def __init__(self):
+                self.fail_kind = None
+                self.events = []
+            def append(self, kind, payload):
+                if kind == self.fail_kind:
+                    raise OSError("synthetic journal failure")
+                self.events.append((kind, payload))
+                return len(self.events)
+
+        journal = FailingJournal()
+        store = KnowledgeStore(
+            self.root / "consent-completion-failure.sqlite3", journal, encryption_key=self.key
+        )
+        item_id = store.remember(
+            "CONSENT-COMPLETION-FAILURE-9110", category="test",
+            provenance="synthetic fixture", owner_consented=True,
+        )
+        journal.fail_kind = "knowledge_consent_revoked"
+        with self.assertRaisesRegex(KnowledgeError, "consent was revoked"):
+            store.revoke_consent(item_id)
+        with sqlite3.connect(store.path) as db:
+            consent = db.execute(
+                "SELECT owner_consented FROM knowledge_items WHERE id=?", (item_id,)
+            ).fetchone()[0]
+        self.assertEqual(0, consent)
+        self.assertEqual([], store.search("CONSENT-COMPLETION-FAILURE"))
+        self.assertEqual(
+            ["knowledge_item_saved", "knowledge_consent_revocation_requested"],
+            [event[0] for event in journal.events],
+        )
+
+    def test_consent_revocation_does_not_delete_encrypted_record(self):
+        item_id = self.store.remember(
+            "CONSENT-RECORD-REMAINS-9111", category="test",
+            provenance="synthetic fixture", owner_consented=True,
+        )
+        self.assertTrue(self.store.revoke_consent(item_id))
+        with sqlite3.connect(self.store.path) as db:
+            row = db.execute(
+                "SELECT content,owner_consented FROM knowledge_items WHERE id=?",
+                (item_id,),
+            ).fetchone()
+        self.assertTrue(row[0].startswith("dwenc:v1:"))
+        self.assertEqual(0, row[1])
+
+
 if __name__ == "__main__":
     unittest.main()

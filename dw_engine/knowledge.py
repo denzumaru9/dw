@@ -523,3 +523,48 @@ class KnowledgeStore:
                 (self.owner_scope, time.time(), limit),
             ).fetchall()
         return [self._row_to_item(row) for row in rows]
+
+
+    def revoke_consent(self, item_id: str) -> bool:
+        """Revoke retrieval/export consent for one item in the current owner scope.
+
+        The encrypted record is retained for explicit owner-directed deletion or
+        retention pruning; all normal retrieval paths exclude it immediately.
+        """
+        try:
+            item_id = str(uuid.UUID(item_id))
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise ValueError("A valid knowledge item id is required.") from exc
+
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT content_sha256 FROM knowledge_items "
+                "WHERE id=? AND owner_scope=? AND owner_consented=1",
+                (item_id, self.owner_scope),
+            ).fetchone()
+        if row is None:
+            return False
+
+        audit = {
+            "item_id": item_id,
+            "content_sha256": row[0],
+            "owner_scope": self.owner_scope,
+        }
+        self.journal.append("knowledge_consent_revocation_requested", audit)
+        with self._connect() as db:
+            cursor = db.execute(
+                "UPDATE knowledge_items SET owner_consented=0 "
+                "WHERE id=? AND owner_scope=? AND owner_consented=1",
+                (item_id, self.owner_scope),
+            )
+            if cursor.rowcount != 1:
+                return False
+
+        try:
+            self.journal.append("knowledge_consent_revoked", audit)
+        except Exception as exc:
+            raise KnowledgeError(
+                "Knowledge consent was revoked, but the completion journal write failed; "
+                "the prior revocation-request event remains in the audit trail."
+            ) from exc
+        return True
