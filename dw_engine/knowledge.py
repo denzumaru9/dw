@@ -145,7 +145,7 @@ class KnowledgeStore:
             self.journal.append("knowledge_item_saved", {
                 "item_id": item_id, "category": category, "tags": clean_tags,
                 "provenance": provenance, "content_sha256": digest,
-                "retention_days": retention_days, "source_id": source_id,
+                "owner_consented": True, "retention_days": retention_days, "source_id": source_id,
                 "source_version": source_version, "confidence": confidence,
             })
         except Exception:
