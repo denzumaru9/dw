@@ -156,6 +156,31 @@ class KnowledgeStore:
             raise
         return item_id
 
+    @staticmethod
+    def _row_to_item(row, *, include_relevance: bool = False) -> dict:
+        content = row[2]
+        stored_digest = row[5]
+        if not isinstance(content, str) or not isinstance(stored_digest, str):
+            raise KnowledgeError("Knowledge content integrity metadata is invalid.")
+        actual_digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
+        if actual_digest != stored_digest:
+            raise KnowledgeError("Knowledge content integrity check failed.")
+        try:
+            tags = json.loads(row[3])
+        except (TypeError, json.JSONDecodeError) as exc:
+            raise KnowledgeError("Knowledge tag metadata is invalid.") from exc
+        if not isinstance(tags, list) or any(not isinstance(tag, str) for tag in tags):
+            raise KnowledgeError("Knowledge tag metadata is invalid.")
+        item = {
+            "id": row[0], "category": row[1], "content": content,
+            "tags": tags, "provenance": row[4],
+            "content_sha256": stored_digest, "created_at": row[6], "expires_at": row[7],
+            "source_id": row[8], "source_version": row[9], "confidence": row[10],
+        }
+        if include_relevance:
+            item["relevance"] = row[11]
+        return item
+
     def search(self, query: str, *, category: str | None = None, limit: int = 10) -> list[dict]:
         query = self._validate_text(query, "Search query", 200)
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50:
@@ -182,12 +207,7 @@ class KnowledgeStore:
                 " ORDER BY created_at DESC LIMIT ?",
                 params,
             ).fetchall()
-        return [{
-            "id": row[0], "category": row[1], "content": row[2],
-            "tags": json.loads(row[3]), "provenance": row[4],
-            "content_sha256": row[5], "created_at": row[6], "expires_at": row[7],
-            "source_id": row[8], "source_version": row[9], "confidence": row[10],
-        } for row in rows]
+        return [self._row_to_item(row) for row in rows]
 
     def search_relevant(self, query: str, *, category: str | None = None, limit: int = 10) -> list[dict]:
         """Bounded lexical relevance ranking; all terms are data, never SQL syntax."""
@@ -226,13 +246,7 @@ class KnowledgeStore:
                 + " AND ".join(where) + " ORDER BY relevance DESC,created_at DESC LIMIT ?",
                 params,
             ).fetchall()
-        return [{
-            "id": row[0], "category": row[1], "content": row[2],
-            "tags": json.loads(row[3]), "provenance": row[4],
-            "content_sha256": row[5], "created_at": row[6], "expires_at": row[7],
-            "source_id": row[8], "source_version": row[9], "confidence": row[10],
-            "relevance": row[11],
-        } for row in rows]
+        return [self._row_to_item(row, include_relevance=True) for row in rows]
 
     def delete(self, item_id: str) -> bool:
         try:
