@@ -279,7 +279,7 @@ class KnowledgeStore:
             params.append(category)
         with self._connect() as db:
             rows = db.execute(
-                "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence "
+                "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence,owner_scope,owner_consented "
                 "FROM knowledge_items WHERE " + " AND ".join(clauses) +
                 " ORDER BY created_at DESC LIMIT ?",
                 params + [self.max_items],
@@ -395,7 +395,7 @@ class KnowledgeStore:
             # Journal payload contains identifiers/digests only, never content.
             batch = [{"item_id": row[0], "content_sha256": row[1]} for row in rows]
             self.journal.append("knowledge_retention_prune_started", {
-                "count": len(rows), "items": batch,
+                "owner_scope": self.owner_scope, "count": len(rows), "items": batch,
             })
             with self._connect() as db:
                 db.executemany(
@@ -405,7 +405,7 @@ class KnowledgeStore:
             with self._connect() as db:
                 db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
             self.journal.append("knowledge_retention_pruned", {
-                "count": len(rows), "items": batch,
+                "owner_scope": self.owner_scope, "count": len(rows), "items": batch,
             })
             removed += len(rows)
         return removed
