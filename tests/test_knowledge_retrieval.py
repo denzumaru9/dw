@@ -72,14 +72,47 @@ class KnowledgeRetrievalTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = self.make_store(Path(directory))
             with sqlite3.connect(path) as db:
+                item_id = db.execute(
+                    "SELECT id FROM knowledge_items WHERE category='engineering'"
+                ).fetchone()[0]
                 db.execute(
-                    "UPDATE knowledge_items SET content=? WHERE id='1'",
-                    ("DW-ORBIT-TAMPERED-KNOWLEDGE-ENTRY",),
+                    "UPDATE knowledge_items SET content=? WHERE id=?",
+                    ("DW-ORBIT-TAMPERED-KNOWLEDGE-ENTRY", item_id),
                 )
             result = retrieve_technical_knowledge(
                 "DW-ORBIT-TAMPERED-KNOWLEDGE-ENTRY", db_path=path
             )
             self.assertNotIn("DW-ORBIT-TAMPERED-KNOWLEDGE-ENTRY", result)
+            self.assertNotIn("g++ -std=c++17", result)
+
+    def test_wrong_key_falls_back_without_exposing_private_knowledge(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.make_store(Path(directory))
+            wrong_key = base64.urlsafe_b64encode(b"x" * 32).decode("ascii")
+            with patch.dict(os.environ, {"DW_KNOWLEDGE_ENCRYPTION_KEY": wrong_key}):
+                result = retrieve_technical_knowledge("C++ compiler validator", db_path=path)
+            self.assertNotIn("g++ -std=c++17", result)
+
+    def test_missing_key_falls_back_without_exposing_private_knowledge(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.make_store(Path(directory))
+            with patch.dict(os.environ, {"DW_KNOWLEDGE_ENCRYPTION_KEY": ""}):
+                result = retrieve_technical_knowledge("C++ compiler validator", db_path=path)
+            self.assertNotIn("g++ -std=c++17", result)
+
+    def test_one_invalid_encrypted_record_does_not_hide_other_valid_records(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.make_store(Path(directory))
+            with sqlite3.connect(path) as db:
+                item_id = db.execute(
+                    "SELECT id FROM knowledge_items WHERE category='engineering'"
+                ).fetchone()[0]
+                db.execute(
+                    "UPDATE knowledge_items SET content=? WHERE id=?",
+                    ("tampered-ciphertext", item_id),
+                )
+            result = retrieve_technical_knowledge("Dijkstra shortest path", db_path=path)
+            self.assertIn("Dijkstra shortest path uses a min-priority queue", result)
             self.assertNotIn("g++ -std=c++17", result)
 
     def test_nonprivate_parent_directory_is_not_read(self):
