@@ -171,6 +171,47 @@ class KnowledgeStore:
             raise PermissionError("Secret-like content is not eligible for knowledge storage.")
         return value
 
+    @staticmethod
+    def _validate_metadata(metadata: object) -> dict:
+        required = {"category", "tags", "provenance", "source_id", "source_version", "confidence"}
+        if not isinstance(metadata, dict) or set(metadata) != required:
+            raise KnowledgeError("Knowledge metadata schema is invalid.")
+        try:
+            category = KnowledgeStore._validate_text(metadata["category"], "Category", 64)
+            provenance = KnowledgeStore._validate_text(metadata["provenance"], "Provenance", 300)
+            source_id = KnowledgeStore._validate_text(metadata["source_id"], "Source ID", 160)
+            source_version = KnowledgeStore._validate_text(metadata["source_version"], "Source version", 80)
+        except (ValueError, PermissionError) as exc:
+            raise KnowledgeError("Knowledge metadata validation failed.") from exc
+        tags = metadata["tags"]
+        if not isinstance(tags, list) or len(tags) > 20:
+            raise KnowledgeError("Knowledge tag metadata is invalid.")
+        clean_tags = []
+        for tag in tags:
+            try:
+                clean_tags.append(KnowledgeStore._validate_text(tag, "Tag", 48).lower())
+            except (ValueError, PermissionError) as exc:
+                raise KnowledgeError("Knowledge tag metadata is invalid.") from exc
+        confidence = metadata["confidence"]
+        if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0.0 <= confidence <= 1.0:
+            raise KnowledgeError("Knowledge confidence metadata is invalid.")
+        return {
+            "category": category,
+            "tags": sorted(set(clean_tags)),
+            "provenance": provenance,
+            "source_id": source_id,
+            "source_version": source_version,
+            "confidence": float(confidence),
+        }
+
+    def _decrypt_metadata(self, item_id: str, stored_metadata: str) -> dict:
+        try:
+            plaintext = self._cipher.decrypt(item_id + ":metadata", stored_metadata)
+            metadata = json.loads(plaintext)
+        except (KnowledgeCipherError, TypeError, json.JSONDecodeError) as exc:
+            raise KnowledgeError("Knowledge metadata decryption or integrity check failed.") from exc
+        return self._validate_metadata(metadata)
+
     def remember(
         self,
         content: str,
