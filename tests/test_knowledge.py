@@ -1,4 +1,5 @@
 """Knowledge-store regression tests; authored but not run before final validation."""
+import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -61,6 +62,20 @@ class KnowledgeStoreTests(unittest.TestCase):
         results = self.store.search_relevant("apa status DW terminal memory", limit=5)
         self.assertEqual(stronger, results[0]["id"])
         self.assertIn(weaker, {item["id"] for item in results})
+
+    def test_search_relevance_and_export_reject_tampered_content(self):
+        item_id = self.remember("original owner-approved note")
+        with sqlite3.connect(self.store.path) as db:
+            db.execute(
+                "UPDATE knowledge_items SET content=? WHERE id=?",
+                ("tampered owner-approved note", item_id),
+            )
+        with self.assertRaisesRegex(KnowledgeError, "integrity check failed"):
+            self.store.search("tampered owner-approved")
+        with self.assertRaisesRegex(KnowledgeError, "integrity check failed"):
+            self.store.search_relevant("tampered owner-approved")
+        with self.assertRaisesRegex(KnowledgeError, "integrity check failed"):
+            self.store.export()
 
     def test_secret_like_content_is_rejected(self):
         with self.assertRaises(PermissionError):
