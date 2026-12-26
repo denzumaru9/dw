@@ -29,7 +29,7 @@
 - Prepare recovery plan/evidence first; apply only after approval, then verify integrity and service function.
 
 ## Change, test, and merge controls
-- All roadmap phases/lanes may proceed in parallel where contracts, dependencies, ownership and approved scope allow.
+- Work lanes may proceed in parallel only within the currently authorized phase and implementation queue, where contracts, dependencies, ownership and approved scope allow. Phases remain ordered; do not start a later phase ahead of the execution authority.
 - Critical paths get automated tests on each relevant change; noncritical paths use staged risk-based tests. Integration/regression/E2E are required at relevant integration and acceptance gates.
 - Integration coordinator reviews every lane result; critical work also requires second-specialist cross-check.
 - DW self-code changes require approved scope; P is not blanket permission. Iterative fixes/retests are allowed inside approved scope only.
