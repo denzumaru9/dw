@@ -816,3 +816,17 @@
 - PR #149 merged synthetic local deletion, retention-prune, and capacity drills. Both DW Engine Validation run #51954953849 and DW Multi-language Coding Acceptance run #51954937915 passed.
 - No live/hosted data, production deletion, backup/snapshot removal, or deployment was performed.
 - Phase 5 remains `IN_PROGRESS`: encryption at rest is not implemented and requires separate owner approval for cryptographic changes. `accepted_phases` remains unchanged.
+
+## 2026-12-26 — Phase 5 local encryption, retrieval, and owner-scope hardening
+
+- **PR #152** merged AES-256-GCM content-at-rest encryption for the local SQLite knowledge store, authenticated record-ID binding, fail-closed key handling, and digest-verified legacy plaintext migration.
+- **PR #153** fixed the multi-language acceptance workflow dependency setup. Post-merge Multi-language Coding Acceptance run #51961189374 passed.
+- **PR #154** added adversarial tests for ciphertext tampering, cross-record ciphertext swaps, journal plaintext non-disclosure, and atomic legacy-migration rollback. Engine Validation #51962509032 and Native Engineering Validation #51962509064 passed.
+- **PR #155** added transactional local key rotation. Every record is authenticated and digest-checked before any update; all ciphertext replacements commit in one SQLite transaction. Rotation audit events contain counts only. Engine Validation #51962846867, Native Engineering Validation #51962846871, and CI evidence verification passed.
+- **PR #156** repaired the technical knowledge retrieval path that had still treated encrypted SQLite content as plaintext. Retrieval now decrypts/authenticates before relevance matching, searches only verified plaintext in memory, and falls back to curated references when the key is missing/invalid. Multi-language Acceptance #51963321091, Engine Validation #51963337809, Native Engineering Validation #51963337800, and evidence verification passed.
+- **PR #157** added owner-scope partitioning and persistent consent state. Store search/relevance/export and technical prompt retrieval filter by scope and consent before content access; new direct database rows default to unconsented; deletion and retention remain available for revoked-consent records. Legacy rows are assigned to the configured local scope and retain consent only because the prior write API required explicit consent. Multi-language Acceptance #51964160703, Engine Validation #51964218649, Native Engineering Validation #51964218641, and CI evidence verification passed. Post-merge Multi-language Acceptance #51964387879 also passed.
+- The roadmap Phase 5 status description was synchronized without changing active_phase, implementation_completed_phases, accepted_phases, or any authorization.
+- Owner instruction: defer Codespaces/runtime secret setup and continue repository/CI work that does not require it. Therefore DW_KNOWLEDGE_ENCRYPTION_KEY has **not** been configured in Codespaces, and no real local database migration or live runtime acceptance is claimed.
+- SQLite metadata (IDs, category, tags, provenance, timestamps, source identifiers, and content digests) remains plaintext. Encrypted backups are not implemented. No D1/hosted data, production, backups, deployment, paid infrastructure, or Terminal Runner state was changed.
+- Phase 5 remains IN_PROGRESS; accepted_phases remains empty. Terminal Runner remains held.
+
