@@ -108,7 +108,7 @@ class ConversationContextBudgetTests(unittest.TestCase):
         self.assertLessEqual(len(current_text) + len(knowledge_text) + len(history_text), 1000)
         self.assertLessEqual(len(knowledge_text), (1000 - len(current_text)) // 3)
         self.assertIn("[Kategori:", knowledge_text)
-        self.assertIn("DW: ", history_text)
+        self.assertIn("Assistant: ", history_text)
         self.assertIn("R" * 100, history_text)
 
     def test_tight_history_budget_preserves_speaker_label(self):
@@ -123,7 +123,7 @@ class ConversationContextBudgetTests(unittest.TestCase):
 
         _knowledge, history, current_section = self.dynamic_sections(captured["prompt"])
         self.assertEqual(current_section, current)
-        self.assertTrue(history.startswith("DW: "))
+        self.assertTrue(history.startswith("Assistant: "))
         self.assertLessEqual(len(history) + len(current_section), 1000)
 
 
