@@ -306,6 +306,7 @@ class MemoryEventMerger:
                 conflicts.append(conflict)
 
         conflicts.sort(key=lambda item: (item["entity_type"], item["entity_id"], item["field"]))
+        quarantined = list({item["quarantine_id"]: item for item in quarantined}.values())
         quarantined.sort(key=lambda item: (item["event_id"], item["reason"], item["payload_digest"], item["server_sequence"] or 0))
         with closing(self.memory._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
