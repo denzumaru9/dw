@@ -40,8 +40,11 @@ class KnowledgeProvenanceTests(unittest.TestCase):
         exported = self.store.export(limit=1)[0]
         self.assertEqual(exported["source_id"], "docs:architecture")
         event = next(payload for kind, payload in self.journal.events if kind == "knowledge_item_saved")
-        self.assertEqual(event["source_version"], "commit:abc123")
-        self.assertEqual(event["confidence"], 0.91)
+        self.assertEqual(event["owner_scope"], "local-owner")
+        self.assertTrue(event["owner_consented"])
+        self.assertNotIn("docs:architecture", repr(event))
+        self.assertNotIn("commit:abc123", repr(event))
+        self.assertNotIn("0.91", repr(event))
         self.assertNotIn("content", event)
 
     def test_legacy_schema_migration_assigns_configured_owner_scope(self):
