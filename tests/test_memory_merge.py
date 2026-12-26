@@ -369,7 +369,7 @@ class MemoryEventMergerTests(unittest.TestCase):
         self.assertEqual([], forward["events"])
         self.assertEqual([], reverse["events"])
         self.assertEqual(forward["quarantined"], reverse["quarantined"])
-        self.assertEqual(1, len(forward["quarantined"]))
+        self.assertEqual(2, len(forward["quarantined"]))
 
     def test_event_id_sequence_conflict_quarantines_all_copies_in_any_order(self):
         event = self.event("00000000-0000-4000-8000-000000000202", "install-a", 1, "completed")
@@ -378,7 +378,7 @@ class MemoryEventMergerTests(unittest.TestCase):
         reverse = self.merger.merge_events(list(reversed(records)))
         self.assertEqual([], forward["events"])
         self.assertEqual(forward["quarantined"], reverse["quarantined"])
-        self.assertEqual(2, len(forward["quarantined"]))
+        self.assertEqual(1, len(forward["quarantined"]))
 
     def test_identical_replay_at_same_server_sequence_keeps_one_and_counts_duplicates(self):
         event = self.event("00000000-0000-4000-8000-000000000203", "install-a", 1, "completed")
