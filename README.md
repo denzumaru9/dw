@@ -50,6 +50,10 @@ python local_coding_engine.py --validate --output dw-validation.json
 
 The discovery command is read-only and only reports detected project manifests and suggested checks; it never executes those checks. Validation commands are supplied explicitly by the operator or a trusted workflow.
 
+## Encrypted Local Knowledge
+
+Owner-consented knowledge content is encrypted at rest with AES-256-GCM. Runtime setup, migration behavior, key-loss cautions, and metadata visibility are documented in [DW Local Knowledge Encryption](docs/KNOWLEDGE_ENCRYPTION.md). A key must be configured as `DW_KNOWLEDGE_ENCRYPTION_KEY`; there is no plaintext fallback.
+
 ## Owner-Controlled Memory Sync
 
 Hosted memory synchronization is opt-in and is not started in the background. The read-only status command does not create or migrate a database. The dry-run command does not create a network client or make a network request.

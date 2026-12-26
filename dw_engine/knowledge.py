@@ -17,6 +17,8 @@ import time
 import uuid
 from pathlib import Path
 
+from .knowledge_crypto import KnowledgeCipher, KnowledgeCipherError
+
 
 class KnowledgeError(RuntimeError):
     """Knowledge storage or policy failure."""
@@ -32,7 +34,8 @@ _SECRET_PATTERNS = (
 class KnowledgeStore:
     """Bounded local knowledge with explicit consent, provenance and retention."""
 
-    def __init__(self, path: Path, journal, *, max_items: int = 5000):
+    def __init__(self, path: Path, journal, *, max_items: int = 5000, encryption_key: bytes | str | None = None):
+        self._cipher = KnowledgeCipher.from_config(encryption_key)
         self.path = Path(path).expanduser()
         self.journal = journal
         self.max_items = max_items
@@ -70,6 +73,25 @@ class KnowledgeStore:
             db.execute("UPDATE knowledge_items SET source_id='legacy:' || substr(content_sha256,1,16) WHERE source_id=''")
             db.execute("CREATE INDEX IF NOT EXISTS idx_knowledge_expiry ON knowledge_items(expires_at)")
             db.execute("CREATE INDEX IF NOT EXISTS idx_knowledge_category ON knowledge_items(category)")
+            db.commit()
+            db.execute("BEGIN IMMEDIATE")
+            migrated = False
+            rows = db.execute("SELECT id,content,content_sha256 FROM knowledge_items").fetchall()
+            for item_id, stored_content, stored_digest in rows:
+                if self._cipher.is_encrypted(stored_content):
+                    try:
+                        self._cipher.decrypt(item_id, stored_content)
+                    except KnowledgeCipherError as exc:
+                        raise KnowledgeError("Encrypted knowledge cannot be opened with the configured key.") from exc
+                    continue
+                if not isinstance(stored_content, str) or hashlib.sha256(stored_content.encode("utf-8")).hexdigest() != stored_digest:
+                    raise KnowledgeError("Legacy knowledge integrity check failed; migration was not applied.")
+                encrypted = self._cipher.encrypt(item_id, stored_content)
+                db.execute("UPDATE knowledge_items SET content=? WHERE id=?", (encrypted, item_id))
+                migrated = True
+        if migrated:
+            with self._connect() as db:
+                db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
     def _connect(self):
         db = sqlite3.connect(self.path, timeout=20)
@@ -136,9 +158,10 @@ class KnowledgeStore:
             count = db.execute("SELECT COUNT(*) FROM knowledge_items").fetchone()[0]
             if count >= self.max_items:
                 raise KnowledgeError("Knowledge capacity reached; delete items before storing more.")
+            encrypted_content = self._cipher.encrypt(item_id, content)
             db.execute(
                 "INSERT INTO knowledge_items (id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                (item_id, category, content, json.dumps(clean_tags, ensure_ascii=False), provenance, digest, now, expires, source_id, source_version, confidence),
+                (item_id, category, encrypted_content, json.dumps(clean_tags, ensure_ascii=False), provenance, digest, now, expires, source_id, source_version, confidence),
             )
         try:
             # Only metadata and a digest enter the append-only journal, never content.
@@ -156,9 +179,11 @@ class KnowledgeStore:
             raise
         return item_id
 
-    @staticmethod
-    def _row_to_item(row, *, include_relevance: bool = False) -> dict:
-        content = row[2]
+    def _row_to_item(self, row, *, include_relevance: bool = False) -> dict:
+        try:
+            content = self._cipher.decrypt(row[0], row[2])
+        except KnowledgeCipherError as exc:
+            raise KnowledgeError("Knowledge decryption failed; the configured key or ciphertext is invalid.") from exc
         stored_digest = row[5]
         if not isinstance(content, str) or not isinstance(stored_digest, str):
             raise KnowledgeError("Knowledge content integrity metadata is invalid.")
@@ -185,32 +210,35 @@ class KnowledgeStore:
         query = self._validate_text(query, "Search query", 200)
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50:
             raise ValueError("Search limit must be 1..50.")
+        tokens = [token for token in re.findall(r"[\\w-]{2,}", query.lower())[:8]]
+        if not tokens:
+            raise ValueError("Search query must contain at least one useful term.")
         now = time.time()
-        clauses = ["expires_at IS NULL OR expires_at > ?"]
+        clauses = ["(expires_at IS NULL OR expires_at > ?)"]
         params: list[object] = [now]
         if category is not None:
             category = self._validate_text(category, "Category", 64)
             clauses.append("category = ?")
             params.append(category)
-        # instr() performs literal substring matching; query text cannot add SQL wildcards.
-        tokens = [token for token in re.findall(r"[\w-]{2,}", query.lower())[:8]]
-        if not tokens:
-            raise ValueError("Search query must contain at least one useful term.")
-        for token in tokens:
-            clauses.append("instr(lower(content || ' ' || category || ' ' || tags_json || ' ' || provenance), ?) > 0")
-            params.append(token)
-        params.append(limit)
         with self._connect() as db:
             rows = db.execute(
                 "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence "
-                "FROM knowledge_items WHERE " + " AND ".join(f"({clause})" for clause in clauses) +
+                "FROM knowledge_items WHERE " + " AND ".join(clauses) +
                 " ORDER BY created_at DESC LIMIT ?",
-                params,
+                params + [self.max_items],
             ).fetchall()
-        return [self._row_to_item(row) for row in rows]
+        results = []
+        for row in rows:
+            item = self._row_to_item(row)
+            haystack = " ".join((item["content"], item["category"], " ".join(item["tags"]), item["provenance"])).lower()
+            if all(token in haystack for token in tokens):
+                results.append(item)
+                if len(results) >= limit:
+                    break
+        return results
 
     def search_relevant(self, query: str, *, category: str | None = None, limit: int = 10) -> list[dict]:
-        """Bounded lexical relevance ranking; all terms are data, never SQL syntax."""
+        """Bounded lexical relevance ranking over decrypted, authenticated records."""
         query = self._validate_text(query, "Search query", 2000)
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 20:
             raise ValueError("Relevance limit must be 1..20.")
@@ -221,32 +249,36 @@ class KnowledgeStore:
             "can", "please",
         }
         tokens = list(dict.fromkeys(
-            token for token in re.findall(r"[\w-]{2,}", query.lower())
+            token for token in re.findall(r"[\\w-]{2,}", query.lower())
             if (len(token) >= 3 or token in {"ai", "dw", "api", "db", "ui"})
             and token not in stopwords
         ))[:12]
         if not tokens:
             return []
         now = time.time()
-        where = ["(expires_at IS NULL OR expires_at > ?)"]
-        where_params: list[object] = [now]
+        clauses = ["(expires_at IS NULL OR expires_at > ?)"]
+        params: list[object] = [now]
         if category is not None:
             category = self._validate_text(category, "Category", 64)
-            where.append("category = ?")
-            where_params.append(category)
-        where.append("(" + " OR ".join("instr(lower(content || ' ' || category || ' ' || tags_json || ' ' || provenance), ?) > 0" for _ in tokens) + ")")
-        where_params.extend(tokens)
-        score = " + ".join("CASE WHEN instr(lower(content || ' ' || category || ' ' || tags_json || ' ' || provenance), ?) > 0 THEN 1 ELSE 0 END" for _ in tokens)
-        # SELECT score placeholders occur before WHERE placeholders in SQL order.
-        params: list[object] = list(tokens) + where_params + [limit]
+            clauses.append("category = ?")
+            params.append(category)
         with self._connect() as db:
             rows = db.execute(
-                "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence,("
-                + score + ") AS relevance FROM knowledge_items WHERE "
-                + " AND ".join(where) + " ORDER BY relevance DESC,created_at DESC LIMIT ?",
-                params,
+                "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence "
+                "FROM knowledge_items WHERE " + " AND ".join(clauses) +
+                " ORDER BY created_at DESC LIMIT ?",
+                params + [self.max_items],
             ).fetchall()
-        return [self._row_to_item(row, include_relevance=True) for row in rows]
+        ranked = []
+        for row in rows:
+            item = self._row_to_item(row)
+            haystack = " ".join((item["content"], item["category"], " ".join(item["tags"]), item["provenance"])).lower()
+            score = sum(1 for token in tokens if token in haystack)
+            if score:
+                item["relevance"] = score
+                ranked.append(item)
+        ranked.sort(key=lambda item: (-item["relevance"], -item["created_at"]))
+        return ranked[:limit]
 
     def delete(self, item_id: str) -> bool:
         try:
