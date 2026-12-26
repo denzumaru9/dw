@@ -2,7 +2,7 @@
 
 Knowledge content is encrypted in a private SQLite database, separate from the
 append-only engineering journal. The journal records metadata and content
- digests only; it never stores knowledge plaintext or encryption keys.
+digests only; it never stores knowledge plaintext or encryption keys.
 """
 from __future__ import annotations
 
