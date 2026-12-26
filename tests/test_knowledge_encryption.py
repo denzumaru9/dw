@@ -1,4 +1,4 @@
-"""Authenticated encryption and migration tests for local knowledge storage."""
+"""Authenticated encryption and migration tests for local knowledge content and metadata."""
 import sqlite3
 import tempfile
 import unittest
