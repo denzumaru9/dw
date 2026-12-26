@@ -396,9 +396,9 @@ class KnowledgeStore:
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             rows = db.execute(
-                "SELECT id,content,content_sha256 FROM knowledge_items ORDER BY id"
+                "SELECT id,content,content_sha256,metadata_enc FROM knowledge_items ORDER BY id"
             ).fetchall()
-            for item_id, stored_content, stored_digest in rows:
+            for item_id, stored_content, stored_digest, stored_metadata in rows:
                 try:
                     plaintext = self._cipher.decrypt(item_id, stored_content)
                 except KnowledgeCipherError as exc:
@@ -410,13 +410,21 @@ class KnowledgeStore:
                     raise KnowledgeError(
                         "Knowledge key rotation stopped: content integrity check failed."
                     )
-                replacements.append((new_cipher.encrypt(item_id, plaintext), item_id))
+                metadata = self._decrypt_metadata(item_id, stored_metadata)
+                replacements.append((
+                    new_cipher.encrypt(item_id, plaintext),
+                    new_cipher.encrypt(
+                        item_id + ":metadata",
+                        json.dumps(metadata, ensure_ascii=False, sort_keys=True),
+                    ),
+                    item_id,
+                ))
             # Audit records contain only a count; never include keys or plaintext.
             self.journal.append("knowledge_encryption_key_rotation_started", {
                 "record_count": len(replacements),
             })
             db.executemany(
-                "UPDATE knowledge_items SET content=? WHERE id=?",
+                "UPDATE knowledge_items SET content=?,metadata_enc=? WHERE id=?",
                 replacements,
             )
         # The database commit is complete. Keep this instance on the new key
@@ -440,13 +448,13 @@ class KnowledgeStore:
             raise ValueError("A valid knowledge item id is required.") from exc
         with self._connect() as db:
             row = db.execute(
-                "SELECT content_sha256, category FROM knowledge_items WHERE id=? AND owner_scope=?",
+                "SELECT content_sha256 FROM knowledge_items WHERE id=? AND owner_scope=?",
                 (item_id, self.owner_scope),
             ).fetchone()
         if row is None:
             return False
         self.journal.append("knowledge_item_delete_requested", {
-            "item_id": item_id, "content_sha256": row[0], "category": row[1], "owner_scope": self.owner_scope,
+            "item_id": item_id, "content_sha256": row[0], "owner_scope": self.owner_scope,
         })
         with self._connect() as db:
             db.execute(
