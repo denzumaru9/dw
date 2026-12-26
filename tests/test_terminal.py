@@ -154,6 +154,22 @@ class TerminalTests(unittest.TestCase):
         self.assertIn(("provider_inference", "get_inference_status"), responder.runtime.brain_calls)
         self.assertFalse(self.mailbox.pending())
 
+    def test_command_lists_system_commands_without_calling_conversation(self):
+        responder = TerminalResponder(self.mailbox, _FakeRuntime())
+        answer = responder.handle("/command")
+        self.assertIn("/status", answer)
+        self.assertIn("/health", answer)
+        self.assertIn("/remember kategori | sumber | isi", answer)
+        self.assertIn("/forget ID", answer)
+        self.assertNotIn(("conversation", "reply_to_message"), responder.runtime.brain_calls)
+
+    def test_unknown_slash_command_is_rejected_without_inference(self):
+        responder = TerminalResponder(self.mailbox, _FakeRuntime())
+        answer = responder.handle("/command-typo")
+        self.assertIn("Perintah tidak dikenal: /command-typo", answer)
+        self.assertIn("/command", answer)
+        self.assertNotIn(("conversation", "reply_to_message"), responder.runtime.brain_calls)
+
     def test_self_modification_status_uses_brain_capability(self):
         responder = TerminalResponder(self.mailbox, _FakeRuntime())
         payload = json.loads(responder.handle("/self-modification status"))
