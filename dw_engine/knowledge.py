@@ -87,7 +87,11 @@ class KnowledgeStore:
                 db.execute("UPDATE knowledge_items SET owner_consented=1")
             db.execute("UPDATE knowledge_items SET source_id='legacy:' || substr(content_sha256,1,16) WHERE source_id=''")
             db.execute("CREATE INDEX IF NOT EXISTS idx_knowledge_expiry ON knowledge_items(expires_at)")
-            db.execute("CREATE INDEX IF NOT EXISTS idx_knowledge_category ON knowledge_items(category)")
+            db.execute("DROP INDEX IF EXISTS idx_knowledge_category")
+            db.execute(
+                "CREATE INDEX IF NOT EXISTS idx_knowledge_scope_expiry "
+                "ON knowledge_items(owner_scope,owner_consented,expires_at)"
+            )
             db.commit()
             db.execute("BEGIN IMMEDIATE")
             migrated = False
