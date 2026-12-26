@@ -32,6 +32,68 @@ class KnowledgeEncryptionTests(unittest.TestCase):
         reopened = KnowledgeStore(self.store.path, Journal(), encryption_key=self.key)
         self.assertEqual(marker, reopened.search(marker)[0]["content"])
 
+    def test_descriptive_metadata_is_ciphertext_at_rest_and_round_trips(self):
+        category = "PRIVATE-CATEGORY-MARKER-421"
+        tag = "private-tag-marker"
+        provenance = "PRIVATE-PROVENANCE-MARKER-872"
+        source_id = "PRIVATE-SOURCE-ID-MARKER"
+        self.store.remember(
+            "safe knowledge body",
+            category=category,
+            tags=[tag],
+            provenance=provenance,
+            source_id=source_id,
+            source_version="private-version-marker",
+            owner_consented=True,
+        )
+        item = self.store.export()[0]
+        self.assertEqual(category, item["category"])
+        self.assertEqual([tag], item["tags"])
+        self.assertEqual(provenance, item["provenance"])
+        self.assertEqual(source_id, item["source_id"])
+        with sqlite3.connect(self.store.path) as db:
+            row = db.execute(
+                "SELECT category,tags_json,provenance,source_id,source_version,metadata_enc "
+                "FROM knowledge_items WHERE id=?",
+                (item["id"],),
+            ).fetchone()
+        self.assertEqual(("", "[]", "", "", ""), row[:5])
+        self.assertTrue(row[5].startswith("dwenc:v1:"))
+        self.assertNotIn(category, row[5])
+        self.assertNotIn(tag, row[5])
+        self.assertNotIn(provenance, row[5])
+        self.assertNotIn(source_id, row[5])
+
+    def test_metadata_ciphertext_tampering_fails_closed(self):
+        import base64
+        self.store.remember(
+            "metadata tamper fixture", category="test",
+            provenance="metadata tamper source", owner_consented=True,
+        )
+        item_id = self.store.export()[0]["id"]
+        with sqlite3.connect(self.store.path) as db:
+            stored = db.execute(
+                "SELECT metadata_enc FROM knowledge_items WHERE id=?", (item_id,)
+            ).fetchone()[0]
+            payload = bytearray(base64.urlsafe_b64decode(stored[len("dwenc:v1:"):]))
+            payload[-1] ^= 1
+            tampered = "dwenc:v1:" + base64.urlsafe_b64encode(payload).decode("ascii")
+            db.execute("UPDATE knowledge_items SET metadata_enc=? WHERE id=?", (tampered, item_id))
+        with self.assertRaisesRegex(KnowledgeError, "metadata decryption"):
+            self.store.export()
+
+    def test_metadata_ciphertext_cannot_be_moved_between_records(self):
+        self.store.remember("metadata first fixture", category="first", provenance="source-first", owner_consented=True)
+        self.store.remember("metadata second fixture", category="second", provenance="source-second", owner_consented=True)
+        with sqlite3.connect(self.store.path) as db:
+            rows = db.execute("SELECT id,metadata_enc FROM knowledge_items ORDER BY created_at").fetchall()
+            first_id, first_metadata = rows[0]
+            second_id, second_metadata = rows[1]
+            db.execute("UPDATE knowledge_items SET metadata_enc=? WHERE id=?", (second_metadata, first_id))
+            db.execute("UPDATE knowledge_items SET metadata_enc=? WHERE id=?", (first_metadata, second_id))
+        with self.assertRaisesRegex(KnowledgeError, "metadata decryption"):
+            self.store.export()
+
     def test_wrong_key_fails_closed(self):
         self.store.remember("encrypted note", category="test", provenance="fixture", owner_consented=True)
         with self.assertRaisesRegex(KnowledgeError, "configured key"):
@@ -59,6 +121,15 @@ class KnowledgeEncryptionTests(unittest.TestCase):
             stored = db.execute("SELECT content FROM knowledge_items WHERE id='legacy-1'").fetchone()[0]
         self.assertTrue(stored.startswith("dwenc:v1:"))
         self.assertNotIn(content, stored)
+        migrated_item = migrated.export()[0]
+        self.assertEqual("engineering", migrated_item["category"])
+        self.assertEqual("legacy-doc", migrated_item["provenance"])
+        with sqlite3.connect(path) as db:
+            metadata_row = db.execute(
+                "SELECT category,tags_json,provenance,metadata_enc FROM knowledge_items WHERE id='legacy-1'"
+            ).fetchone()
+        self.assertEqual(("", "[]", ""), metadata_row[:3])
+        self.assertTrue(metadata_row[3].startswith("dwenc:v1:"))
 
     def test_legacy_digest_mismatch_blocks_migration(self):
         path = self.root / "bad-legacy.sqlite3"
@@ -162,11 +233,22 @@ class KnowledgeEncryptionTests(unittest.TestCase):
         new_key = bytes(reversed(range(32)))
         self.store.remember("rotation first fixture", category="test", provenance="fixture-a", owner_consented=True)
         self.store.remember("rotation second fixture", category="test", provenance="fixture-b", owner_consented=True)
-        before = sorted(item["content"] for item in self.store.export())
+        before = sorted(
+            (item["content"], item["category"], tuple(item["tags"]), item["provenance"])
+            for item in self.store.export()
+        )
         self.assertEqual(2, self.store.rotate_encryption_key(new_key))
-        self.assertEqual(before, sorted(item["content"] for item in self.store.export()))
+        after = sorted(
+            (item["content"], item["category"], tuple(item["tags"]), item["provenance"])
+            for item in self.store.export()
+        )
+        self.assertEqual(before, after)
         reopened = KnowledgeStore(self.store.path, Journal(), encryption_key=new_key)
-        self.assertEqual(before, sorted(item["content"] for item in reopened.export()))
+        reopened_items = sorted(
+            (item["content"], item["category"], tuple(item["tags"]), item["provenance"])
+            for item in reopened.export()
+        )
+        self.assertEqual(before, reopened_items)
         with self.assertRaisesRegex(KnowledgeError, "configured key"):
             KnowledgeStore(self.store.path, Journal(), encryption_key=old_key)
 
