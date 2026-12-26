@@ -84,12 +84,18 @@ It verified one actual inference call, memory persistence/hash-chain integrity,
 task-ledger stale-task recovery and retry/completion, and reuse of an already
 persisted terminal reply without duplicate inference.
 
-This is a **one-turn runtime and durability acceptance**, not a coding-quality
-benchmark and not multi-turn acceptance. The separate multi-turn harness
-`scripts/dw_multiturn_acceptance.py` is now part of the PR-triggered local
-inference acceptance workflow; until a completed run reports `PASS`, multi-turn
-model recall remains NOT RUN. The dedicated Q4_K_M coding benchmark remains
-manual-only and has not been run to completion.
+Run [#51950572122](https://github.com/denzumaru9/dw/actions/runs/51950572122)
+on PR #143 head `2b1cab5d1a75f09cf82c1f18aac343060b8a9d04` completed both
+one-turn and multi-turn acceptance with Qwen2.5-Coder 1.5B Q5. The multi-turn
+report recorded two local inference calls, two processed turns, four history
+rows, both replies delivered, the first-turn marker present in the second
+prompt, and exact marker recall on the second reply; external fallback was
+false. This proves the tested GitHub-hosted runner path only, not Codespaces
+persistence, Android inference, or live production mailbox operation. It is
+runtime/context acceptance, not a coding-quality benchmark. The dedicated
+Q4_K_M coding-capability benchmark remains manual-only and has not been run;
+its workflow input defaults to false and requires explicit owner `uji`
+authorization.
 
 ## Known gaps / next engineering steps
 
