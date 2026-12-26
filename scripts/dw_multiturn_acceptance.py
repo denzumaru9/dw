@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Live multi-turn recall acceptance through DW Brain and the configured local model."""
+"""Live multi-turn recall acceptance through DW Terminal queue, Brain, and local model."""
 from __future__ import annotations
 
 import io
 import json
-import os
 import tempfile
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -63,16 +62,20 @@ def main() -> int:
             f"Simpan kode pengingat {marker} sebagai konteks percakapan ini. "
             "Balas singkat bahwa kode sudah dicatat."
         )
-        mailbox.send_from_owner("multiturn-1", first)
-        first_reply = responder.handle(first)
-        if not first_reply.strip():
-            raise SystemExit("FAIL: balasan giliran pertama kosong.")
-        mailbox.send_from_dw("reply:multiturn-1", first_reply)
+        first_message = mailbox.send_from_owner("multiturn-1", first)
+        first_processed = responder.process_pending()
+        first_record = mailbox.existing_reply(first_message["id"])
+        if first_processed != 1 or first_record is None:
+            raise SystemExit("FAIL: pesan giliran pertama tidak diproses melalui antrean Terminal.")
+        first_reply = first_record["text"]
 
         second = "Apa kode pengingat yang saya berikan pada pesan sebelumnya? Jawab hanya kodenya."
-        mailbox.send_from_owner("multiturn-2", second)
-        second_reply = responder.handle(second)
-        mailbox.send_from_dw("reply:multiturn-2", second_reply)
+        second_message = mailbox.send_from_owner("multiturn-2", second)
+        second_processed = responder.process_pending()
+        second_record = mailbox.existing_reply(second_message["id"])
+        if second_processed != 1 or second_record is None:
+            raise SystemExit("FAIL: pesan giliran kedua tidak diproses melalui antrean Terminal.")
+        second_reply = second_record["text"]
 
         prompts = observed["prompts"]
         second_prompt = prompts[1] if isinstance(prompts, list) and len(prompts) > 1 else ""
@@ -83,18 +86,32 @@ def main() -> int:
             and observed.get("model") == expected_model
             and observed.get("calls") == 2
         )
-        history_rows = len(mailbox.list_history(limit=100))
+        history = mailbox.list_history(limit=100)
+        history_rows = len(history)
+        processed_rows = sum(
+            row.get("status") == "processed"
+            for row in history
+            if row.get("direction") == "owner_to_dw"
+        )
         report = {
             "status": "PASS" if (
                 recalled and prompt_has_context and actual_local_model
-                and bool(second_reply.strip()) and second_reply.strip() != second
-                and history_rows == 4
+                and bool(first_reply.strip()) and bool(second_reply.strip())
+                and second_reply.strip() != second and history_rows == 4
+                and processed_rows == 2
+                and first_record.get("status") == "delivered"
+                and second_record.get("status") == "delivered"
             ) else "FAIL",
             "backend": observed.get("backend"),
             "model": observed.get("model"),
             "inference_calls": observed.get("calls"),
             "turns_processed": 2,
             "history_rows": history_rows,
+            "owner_messages_processed": processed_rows,
+            "replies_delivered": (
+                first_record.get("status") == "delivered"
+                and second_record.get("status") == "delivered"
+            ),
             "context_marker_in_second_prompt": marker in second_prompt,
             "previous_reply_in_second_prompt": bool(first_reply) and first_reply in second_prompt,
             "context_marker_recalled": recalled,
