@@ -219,9 +219,14 @@ class MemoryEventMerger:
         validation_groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
         phase_groups: dict[int, list[dict[str, Any]]] = {}
         decisions = set()
+        repair_patterns: dict[str, dict[str, Any]] = {}
         for event in valid:
             payload = event["payload"]
-            if event["event_type"] == "engineering_task":
+            if event["event_type"] == "verified_repair_pattern":
+                # Repair patterns are immutable, content-addressed metadata.
+                # Deduplicate identical patterns without choosing a winner by arrival time.
+                repair_patterns[canonical_json(payload)] = payload
+            elif event["event_type"] == "engineering_task":
                 task_groups.setdefault(payload["task_id"], []).append(event)
             elif event["event_type"] == "validation_result":
                 validation_groups.setdefault(
@@ -303,6 +308,9 @@ class MemoryEventMerger:
             "validations": validations,
             "phases": phases,
             "decisions": sorted(decisions),
+            "verified_repair_patterns": [
+                repair_patterns[key] for key in sorted(repair_patterns)
+            ],
             "conflicts": conflicts,
             "duplicates": duplicates,
             "quarantined": quarantined,
