@@ -16,6 +16,31 @@ class RepositoryGraphTests(unittest.TestCase):
             edges={(e.source,e.target,e.kind) for e in graph.edges}
             self.assertIn(("file:consumer.py","file:pkg/core.py","imports"),edges)
             self.assertIn(("file:consumer.py","symbol:pkg/core.py:calculate","uses_symbol"),edges)
+    def test_indexes_package_submodule_imports_and_symbol_definitions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            package = root / "pkg"
+            package.mkdir()
+            (package / "__init__.py").write_text("from . import core\\n", encoding="utf-8")
+            (package / "core.py").write_text(
+                "def calculate():\\n    return 7\\n", encoding="utf-8"
+            )
+            (root / "consumer.py").write_text(
+                "from pkg import core\\nVALUE = core.calculate()\\n", encoding="utf-8"
+            )
+            (root / "qualified.py").write_text(
+                "import pkg.core as core\\nVALUE = core.calculate()\\n", encoding="utf-8"
+            )
+
+            graph = build_repository_graph(root)
+            edges = {(edge.source, edge.target, edge.kind) for edge in graph.edges}
+            self.assertIn(("file:pkg/__init__.py", "file:pkg/core.py", "imports"), edges)
+            self.assertIn(("file:consumer.py", "file:pkg/core.py", "imports"), edges)
+            self.assertIn(("file:qualified.py", "file:pkg/core.py", "imports"), edges)
+            self.assertIn(("file:pkg/core.py", "symbol:pkg/core.py:calculate", "defines"), edges)
+            self.assertIn(("file:consumer.py", "symbol:pkg/core.py:calculate", "uses_symbol"), edges)
+            self.assertIn(("file:qualified.py", "symbol:pkg/core.py:calculate", "uses_symbol"), edges)
+
     def test_graph_is_bounded_and_deterministic(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory); (root/"a.py").write_text("VALUE=1\n"); (root/"b.py").write_text("VALUE=2\n")
