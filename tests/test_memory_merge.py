@@ -30,6 +30,38 @@ class MemoryEventMergerTests(unittest.TestCase):
     def record(self, server_sequence, envelope):
         return {"server_sequence": server_sequence, "envelope": envelope}
 
+    def test_verified_repair_patterns_are_preserved_and_deduplicated(self):
+        payload = {
+            "task_id": "task-0123456789abcdef",
+            "failure_fingerprint": "a" * 64,
+            "repair_fingerprint": "b" * 64,
+            "language": "python",
+            "topic": "testing",
+            "failure_class": "test_assertion",
+            "resolution_class": "bounded_repair_passed",
+            "verified_checks": 3,
+        }
+        first = create_event_envelope(
+            event_id="00000000-0000-4000-8000-000000000081",
+            installation_id="install-a",
+            local_sequence=1,
+            event_type="verified_repair_pattern",
+            payload=payload,
+        )
+        replay = create_event_envelope(
+            event_id="00000000-0000-4000-8000-000000000082",
+            installation_id="install-b",
+            local_sequence=1,
+            event_type="verified_repair_pattern",
+            payload=payload,
+        )
+        result = self.merger.merge_events([
+            self.record(81, first),
+            self.record(82, replay),
+        ])
+        self.assertEqual([payload], result["verified_repair_patterns"])
+        self.assertEqual([], result["quarantined"])
+
     def test_causal_order_uses_installation_sequence_not_arrival_order(self):
         earlier = self.event(
             "00000000-0000-4000-8000-000000000061", "install-a", 1, "planned"
