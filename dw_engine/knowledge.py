@@ -244,6 +244,18 @@ class KnowledgeStore:
         expires = now + retention_days * 86400
         item_id = str(uuid.uuid4())
         digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
+        metadata = {
+            "category": category,
+            "tags": clean_tags,
+            "provenance": provenance,
+            "source_id": source_id,
+            "source_version": source_version,
+            "confidence": confidence,
+        }
+        encrypted_metadata = self._cipher.encrypt(
+            item_id + ":metadata",
+            json.dumps(metadata, ensure_ascii=False, sort_keys=True),
+        )
         self.prune_expired()
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -255,16 +267,15 @@ class KnowledgeStore:
                 raise KnowledgeError("Knowledge capacity reached; delete items before storing more.")
             encrypted_content = self._cipher.encrypt(item_id, content)
             db.execute(
-                "INSERT INTO knowledge_items (id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence,owner_scope,owner_consented) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (item_id, category, encrypted_content, json.dumps(clean_tags, ensure_ascii=False), provenance, digest, now, expires, source_id, source_version, confidence, self.owner_scope, 1),
+                "INSERT INTO knowledge_items (id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence,owner_scope,owner_consented,metadata_enc) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (item_id, "", encrypted_content, "[]", "", digest, now, expires, "", "", 0.5, self.owner_scope, 1, encrypted_metadata),
             )
         try:
-            # Only metadata and a digest enter the append-only journal, never content.
+            # The journal stores identifiers and lifecycle facts only; descriptive metadata stays encrypted.
             self.journal.append("knowledge_item_saved", {
-                "item_id": item_id, "owner_scope": self.owner_scope, "category": category, "tags": clean_tags,
-                "provenance": provenance, "content_sha256": digest,
-                "owner_consented": True, "retention_days": retention_days, "source_id": source_id,
-                "source_version": source_version, "confidence": confidence,
+                "item_id": item_id, "owner_scope": self.owner_scope,
+                "content_sha256": digest, "owner_consented": True,
+                "retention_days": retention_days,
             })
         except Exception:
             with self._connect() as db:
