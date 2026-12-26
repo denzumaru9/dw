@@ -34,6 +34,7 @@ interface WaitUntilContext {
 export interface Env {
   DB: D1Database;
   AI?: { run(model: string, input: Record<string, unknown>): Promise<unknown> };
+  DW_TERMINAL_INFERENCE_MODE?: string;
   TERMINAL_HUB?: TerminalHubBinding;
   DW_MEMORY_ENCRYPTION_KEYS?: string;
   DW_MEMORY_ENCRYPTION_ACTIVE_KEY_ID?: string;
@@ -839,7 +840,17 @@ async function terminalSend(body: Uint8Array, identity: Identity, env: Env, requ
   const decrypted = await decryptPayload(row.body_ciphertext, row.body_nonce, row.encryption_key_id,
     aad, row.body_digest, await resolveKeyring(env));
   if (decrypted.text !== text) throw new ApiError(409, "message_id_conflict");
-  notifyTerminal(env, identity.ownerId, { type: "message_available", cursor: row.id, dispatchRunner: inserted.meta.changes > 0 }, executionCtx);
+  const workersAiPrimary = env.DW_TERMINAL_INFERENCE_MODE === "workers_ai";
+  notifyTerminal(env, identity.ownerId, {
+    type: "message_available",
+    cursor: row.id,
+    dispatchRunner: inserted.meta.changes > 0 && !workersAiPrimary,
+  }, executionCtx);
+  if (inserted.meta.changes > 0 && workersAiPrimary) {
+    const processing = processTerminalMessage(row.id, identity, env, executionCtx);
+    if (executionCtx) executionCtx.waitUntil(processing);
+    else void processing;
+  }
   return response({ message: { id: row.id, direction: row.direction, client_message_id: row.client_message_id, text, created_at: row.created_at, status: row.status } }, 202, requestId);
 }
 async function terminalHistory(url: URL, identity: Identity, env: Env, requestId: string): Promise<Response> {
@@ -919,6 +930,70 @@ async function terminalReply(body: Uint8Array, identity: Identity, env: Env, req
   notifyTerminal(env, identity.ownerId, { type: "reply_available", cursor: reply.id }, executionCtx);
   return response({ message: { id: reply.id, direction: reply.direction, client_message_id: reply.client_message_id, text, created_at: reply.created_at, status: reply.status } }, 201, requestId);
 }
+
+/**
+ * Optional low-latency mailbox processor. It atomically claims one owner message,
+ * builds bounded context from the encrypted mailbox, and stores the answer through
+ * the same idempotent reply path used by the hosted runner.
+ *
+ * Enabled only when DW_TERMINAL_INFERENCE_MODE=workers_ai. The default remains
+ * the existing GitHub Actions runner path until the owner explicitly changes
+ * the Worker binding/configuration after validating this feature.
+ */
+async function processTerminalMessage(
+  messageId: number,
+  identity: Identity,
+  env: Env,
+  executionCtx?: WaitUntilContext,
+): Promise<void> {
+  const claimed = await env.DB.prepare(
+    "UPDATE dw_terminal_messages SET status='claimed',claimed_by=?,claimed_at=unixepoch(),updated_at=unixepoch() " +
+    "WHERE id=? AND owner_id=? AND installation_id=? AND direction='owner_to_dw' AND status='pending' " +
+    "RETURNING id,owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status"
+  ).bind(identity.installationId, messageId, identity.ownerId, identity.installationId).first<TerminalMessageRow>();
+  if (!claimed) return;
+
+  try {
+    const page = await env.DB.prepare(
+      "SELECT id,owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status " +
+      "FROM dw_terminal_messages WHERE owner_id=? AND id<=? ORDER BY id DESC LIMIT 12"
+    ).bind(identity.ownerId, messageId).all<TerminalMessageRow>();
+    const rows = (page.results || []).reverse();
+    const keyring = await resolveKeyring(env);
+    const history = await Promise.all(rows.map(async (row) => {
+      const aad = terminalAad(identity.ownerId, row.installation_id, row.direction, row.client_message_id);
+      const decrypted = await decryptPayload(
+        row.body_ciphertext, row.body_nonce, row.encryption_key_id, aad, row.body_digest, keyring,
+      );
+      if (typeof decrypted.text !== "string") throw new ApiError(503, "terminal_message_integrity_failure");
+      return {
+        role: row.direction === "owner_to_dw" ? "Pemilik" : "DW",
+        text: decrypted.text.slice(0, 1600),
+      };
+    }));
+    const prompt = [
+      "Kamu adalah DW (Deterministic Worker), asisten AI milik pengguna.",
+      "Jawab langsung dalam bahasa yang digunakan pemilik. Bersikap jelas, jujur, dan ringkas.",
+      "Gunakan riwayat percakapan sebagai konteks. Jangan mengaku telah melakukan tindakan yang belum dilakukan.",
+      "Riwayat percakapan:",
+      ...history.map((item) => item.role + ": " + item.text),
+      "DW:",
+    ].join("\n");
+    const answer = await runTerminalInference(prompt, env, 512, 0.2);
+    const replyBody = encoder.encode(JSON.stringify({ message_id: messageId, text: answer }));
+    const saved = await terminalReply(replyBody, identity, env, crypto.randomUUID(), executionCtx);
+    if (!saved.ok) throw new ApiError(503, "terminal_reply_persist_failed");
+  } catch {
+    // Leave no message stuck as claimed. The existing runner is the recovery path
+    // for model unavailability, quota exhaustion, or an inference/persistence error.
+    await env.DB.prepare(
+      "UPDATE dw_terminal_messages SET status='pending',claimed_by=NULL,claimed_at=NULL,updated_at=unixepoch() " +
+      "WHERE id=? AND owner_id=? AND installation_id=? AND direction='owner_to_dw' AND status='claimed' AND claimed_by=?"
+    ).bind(messageId, identity.ownerId, identity.installationId, identity.installationId).run();
+    notifyTerminal(env, identity.ownerId, { type: "message_available", cursor: messageId, dispatchRunner: true }, executionCtx);
+  }
+}
+
 export async function handleMemoryRequest(request: Request, env: Env, executionCtx?: WaitUntilContext): Promise<Response> {
   const requestId = crypto.randomUUID();
   const url = new URL(request.url);
