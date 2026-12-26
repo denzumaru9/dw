@@ -273,24 +273,6 @@ class MemorySyncClient:
             return result
         raise SyncClientError("Memory gateway request failed.") from last_error
 
-    def terminal_inference(self, prompt: str, *, max_tokens: int = 700, temperature: float = 0.1) -> dict[str, str]:
-        """Call the authenticated, bounded Workers AI fallback exactly once."""
-        if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 20_000:
-            raise ValueError("Inference prompt must contain 1 to 20,000 characters.")
-        if isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or not 1 <= max_tokens <= 2048:
-            raise ValueError("Inference token limit must be between 1 and 2048.")
-        if isinstance(temperature, bool) or not isinstance(temperature, (int, float)) or not 0 <= temperature <= 1:
-            raise ValueError("Inference temperature must be between 0 and 1.")
-        result = self._request_json(
-            "POST", "/v1/terminal/inference",
-            payload={"prompt": prompt, "max_tokens": max_tokens, "temperature": temperature},
-        )
-        text = result.get("text")
-        model = result.get("model")
-        if not isinstance(text, str) or not text.strip() or not isinstance(model, str) or not model.strip():
-            raise SyncClientError("Workers AI gateway returned an invalid inference result.")
-        return {"text": text.strip(), "model": model.strip()}
-
     def upload_batch(self, events: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
         if not isinstance(events, list) or not 1 <= len(events) <= self.MAX_BATCH_EVENTS:
             raise ValueError("Upload batch must contain 1 to 100 events.")
