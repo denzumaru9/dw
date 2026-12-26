@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: dw-terminal-runner
-  cancel-in-progress: false
+  queue: max
 
 jobs:
   process-mailbox:
