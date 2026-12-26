@@ -90,7 +90,7 @@ def build_repository_graph(root:Path,*,max_files:int=5000,max_file_bytes:int=500
                     if alias.name=="*":
                         continue
                     imported_module=f"{target_module}.{alias.name}" if target_module else alias.name
-                    submodule_path=_resolve_import(imported_module,modules)
+                    submodule_path=modules.get(imported_module)
                     if submodule_path:
                         edges.add(GraphEdge(file_id,"file:"+submodule_path,"imports"))
                         imports.append((alias.asname or alias.name,None,imported_module))
