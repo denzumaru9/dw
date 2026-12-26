@@ -1,0 +1,351 @@
+ROADMAP DW NATIVE AI — DARI KERANGKA SISTEM MENUJU KECERDASAN MANDIRI
+Dokumen rancangan: docs/DW_ROADMAP_NATIVE_AI_MANDIRI.txt
+Versi: 1.0
+Status: Blueprint arsitektur dan roadmap; bukan bukti implementasi atau kemampuan yang sudah lulus.
+Tujuan: Menumbuhkan DW sebagai AI pribadi yang tidak bergantung pada model AI eksternal saat runtime.
+
+======================================================================
+1. ARAH STRATEGIS
+======================================================================
+
+DW sudah memiliki fondasi sistem berupa Core, Reasoner, Coder, Memory/Knowledge Store, task ledger, orkestrasi, executor, validasi, dan pemulihan dalam tingkat yang berbeda. Fondasi tersebut jangan dibuang atau ditulis ulang tanpa alasan teknis dan bukti.
+
+Kesenjangan utama: fondasi sistem belum sama dengan mesin kecerdasan native. DW belum terbukti memiliki model bahasa native terlatih yang menjadi sumber kecerdasan utamanya, belum terbukti mampu menjalankan seluruh fungsi inti tanpa provider eksternal, dan belum memiliki siklus pembelajaran mandiri yang tervalidasi dari data sampai model baru.
+
+Arah yang disarankan:
+1. Pertahankan Core, Reasoner, Coder, Memory, orchestration, executor, validator, task ledger, dan recovery yang sudah ada.
+2. Tambahkan DW Native Model sebagai pusat kecerdasan yang dapat dijalankan secara lokal dan dikendalikan oleh runtime DW.
+3. Kembangkan kemampuan model secara bertahap untuk menjalankan fungsi bahasa/Core, reasoning, dan coding, bukan membangun empat sistem terpisah yang saling bersaing.
+4. Kembangkan Learner sebagai pipeline pembelajaran dan peningkatan model DW sendiri: dataset → kurasi → training/fine-tuning → evaluasi → kandidat model → persetujuan promosi → rilis model → monitoring/regresi.
+5. Jadikan model eksternal (misalnya Qwen atau API lain) hanya alat opsional untuk eksperimen, pembanding, atau teacher data jika diizinkan. Model eksternal bukan dependensi runtime final. Jalur native harus tetap tersedia dan teruji tanpa koneksi/provider eksternal.
+6. Utamakan Rp0/USD0: manfaatkan tooling lokal, model kecil, dataset yang hak penggunaannya jelas, serta training bertahap yang sesuai kapasitas hardware. Jangan menambahkan layanan berbayar atau infra berbayar.
+
+Prinsip penting: DW tidak menjadi mandiri hanya dengan mengganti nama adapter atau menyimpan model pihak ketiga di repo. Kemandirian perlu dibuktikan lewat model/weights DW yang dibangun atau dilatih sendiri, provenance data dan model yang tercatat, runtime native, serta acceptance test tanpa provider eksternal.
+
+======================================================================
+2. KAPASITAS SAAT INI DAN KESENJANGAN
+======================================================================
+
+Fondasi yang dapat dipertahankan (keberadaan dan kematangannya harus diaudit pada HEAD repo sebelum dianggap selesai):
+- Core/Runtime: instruksi, konteks, request lifecycle, dan adapter inference.
+- Reasoner/Planner: orkestrasi, pemecahan tugas, rencana, state machine, dan koordinasi tools.
+- Coder/Repo Intelligence: inspeksi repository, perubahan file, eksekusi task engineering, dan validasi.
+- Memory/Knowledge: penyimpanan konteks/pengetahuan, task ledger, state, recovery, dan audit trail.
+- Executor/Validator: jalur pelaksanaan dan pemeriksaan hasil yang sudah ada.
+- Roadmap/Acceptance: mekanisme fase dan pengujian operasional yang perlu diselaraskan dengan roadmap native AI.
+
+Belum boleh diasumsikan sudah ada:
+- Model native DW dengan bobot, tokenizer, konfigurasi, dan provenance yang dimiliki/dikembangkan dalam proyek DW.
+- Inference engine native yang terintegrasi dan mampu menjawab tanpa provider pihak ketiga.
+- Model yang cukup kompeten untuk general language, reasoning, dan coding secara terukur.
+- Dataset training yang legal, bersih, terkurasi, dan terhubung ke tujuan kemampuan.
+- Pipeline training/fine-tuning yang reproducible, hemat resource, dan menyimpan checkpoint.
+- Evaluasi benchmark yang terpisah dari training serta pencegahan data leakage.
+- Continual learning yang aman dari catastrophic forgetting dan tidak mengubah model produksi otomatis.
+- Model registry, versioning, rollback, dan release gate yang konsisten.
+- Runtime persisten 24/7 serta lifecycle kerja unattended yang terbukti. Runtime selalu aktif adalah kebutuhan operasi mandiri, tetapi bukan pengganti model native.
+- Acceptance evidence end-to-end untuk native model → Core → Reasoner → Coder → Learner.
+
+Audit repository harus menentukan mana yang benar-benar ada, diuji, dan digunakan. Jangan mengubah estimasi atau status fase menjadi PASS hanya karena file/kelas/konfigurasi ditemukan.
+
+======================================================================
+3. TARGET ARSITEKTUR
+======================================================================
+
+A. DW Core System (dipertahankan dan diperkuat)
+Tanggung jawab:
+- menerima request, mengelola konteks dan instruksi;
+- routing tugas ke Native Model, Reasoner, Coder, Memory, dan tools;
+- mengatur timeout, error handling, cancellation, dan status lifecycle;
+- memastikan provider selection dapat memilih native backend sebagai jalur utama;
+- menyediakan mode offline yang tidak memanggil model eksternal;
+- memberi log/evidence yang dapat diperiksa.
+
+B. DW Native Model (komponen baru, prioritas tertinggi)
+Tanggung jawab:
+- menghasilkan dan memahami bahasa;
+- mengikuti instruksi dan format;
+- menjadi backbone untuk fungsi Core, Reasoner, dan Coder;
+- menyediakan interface inference stabil untuk runtime;
+- mendukung tokenizer, model config, weights/checkpoint, loading, inference, dan version metadata;
+- memulai dari ukuran model realistis untuk resource yang tersedia, lalu meningkatkan kemampuan melalui eksperimen;
+- tidak mengklaim kemampuan setara model besar tanpa benchmark.
+
+Tahapan native model:
+1. Model skeleton/interface: kontrak API, tokenizer/config handling, loader, inference abstraction, model identity dan provenance.
+2. Baseline executable: model awal dapat dimuat dan menghasilkan output terukur melalui jalur DW.
+3. Dataset & tokenizer readiness: korpus berizin, deduplication, cleaning, split train/validation/test, dokumentasi bahasa dan domain.
+4. Pretraining atau continued pretraining yang realistis: eksperimen skala kecil untuk menguji pipeline dan mempelajari batas resource; jangan menyebut model sebagai hasil pretraining penuh bila hanya fine-tuning.
+5. Instruction tuning: format instruksi/response, tool-use yang terkontrol, tugas Core, reasoning, dan coding dasar.
+6. Native runtime integration: DW Core mengirim request ke model DW; hasil masuk ke lifecycle DW; fallback eksternal harus mati pada acceptance test.
+7. Capability growth: tambah data, parameter, training steps atau teknik efisien hanya bila hasil benchmark dan resource mendukung.
+
+C. DW Reasoner (sistem lama, diarahkan untuk memakai model native)
+Tanggung jawab:
+- dekomposisi tugas, perencanaan, state tracking, dan pemilihan strategi;
+- menggunakan native model untuk interpretasi, reasoning, dan generasi langkah;
+- menggabungkan symbolic/rule-based checks dengan output model;
+- memeriksa konsistensi, asumsi, batasan, dan risiko;
+- tidak menganggap jawaban model otomatis benar;
+- menyimpan plan dan hasil penting ke task ledger/memory.
+
+D. DW Coder (sistem lama, diarahkan untuk memakai model native)
+Tanggung jawab:
+- repo understanding, pencarian simbol/file, patch planning, dan perubahan kode;
+- native model untuk code comprehension, code generation, debugging, dan penjelasan;
+- executor menjalankan langkah yang diizinkan;
+- validator menjalankan lint/test/build/acceptance yang relevan;
+- evidence verifier memeriksa hasil aktual sebelum task terminal;
+- batas keamanan repository tetap dijaga dan tidak dibuka otomatis oleh model.
+
+E. DW Memory / Knowledge Store (dipertahankan)
+Tanggung jawab:
+- menyimpan fakta, preferensi proyek, konteks tugas, pengalaman, dan hasil evaluasi;
+- membedakan data sumber, inferensi model, keputusan pengguna, dan hasil yang terverifikasi;
+- provenance, timestamp, versi, dan status confidence;
+- recovery task dan konteks saat runtime restart;
+- retrieval untuk memberi konteks pada Core/Reasoner/Coder/Learner.
+Memory bukan pengganti parameter model. Menyimpan banyak dokumen tidak otomatis membuat model terlatih.
+
+F. DW Learner (dikembangkan menjadi learning system)
+Tanggung jawab:
+- mengumpulkan contoh dan hasil task dengan izin serta batas privasi;
+- menyusun dataset terkurasi dan dapat dilacak;
+- menghasilkan eksperimen training/fine-tuning;
+- mengelola checkpoint dan kandidat model;
+- mengevaluasi model baru terhadap benchmark tetap dan data held-out;
+- mendeteksi regresi, overfitting, data leakage, dan catastrophic forgetting;
+- mempromosikan model hanya setelah acceptance gate;
+- menyediakan rollback ke versi model sebelumnya;
+- menyimpan lesson learned di memory, tanpa mengubah weights secara tidak terkendali.
+
+======================================================================
+4. ROADMAP BERTAHAP
+======================================================================
+
+PHASE A — INVENTARISASI DAN KONTRAK KOMPONEN
+Prioritas: P0 / prasyarat
+
+Pekerjaan:
+- audit struktur Core, Reasoner, Coder, Memory, inference adapter, provider routing, task lifecycle, executor, validator, recovery;
+- petakan implementasi aktual, test coverage, entry points, dan dependensi eksternal;
+- definisikan interface DW Native Model dan interface Learner;
+- definisikan model metadata: model_id, version, tokenizer, architecture, weights location, training method, dataset provenance, license, checksum, context length, resource profile;
+- pisahkan status “implemented”, “tested”, “integrated”, dan “accepted”.
+
+Acceptance:
+- diagram arsitektur dan dependency map berbasis file/kelas aktual;
+- kontrak interface terdokumentasi dan unit test;
+- daftar kesenjangan dengan prioritas serta estimasi resource;
+- tidak ada klaim native intelligence sebelum model nyata berjalan.
+
+PHASE B — NATIVE INFERENCE FOUNDATION
+Prioritas: P0
+
+Pekerjaan:
+- implementasikan loader/inference path yang mendukung model DW lokal;
+- definisikan format request/response, streaming jika diperlukan, timeout, error, cancellation, dan resource limits;
+- buat smoke test load-model, prompt-response, multi-turn, restart, dan offline;
+- buat konfigurasi backend native eksplisit dan deteksi kegagalan yang transparan;
+- pastikan test dapat membuktikan tidak ada panggilan provider eksternal.
+
+Acceptance:
+- model yang ditandai sebagai DW Native Model benar-benar dimuat dan menghasilkan output;
+- request masuk melalui Core dan response kembali melalui lifecycle DW;
+- test berjalan dalam mode offline;
+- provenance dan checksum model tercatat;
+- kegagalan loading tidak diam-diam dialihkan ke provider eksternal.
+
+PHASE C — DATASET, TOKENIZER, DAN BASELINE MODEL
+Prioritas: P0/P1
+
+Pekerjaan:
+- tetapkan target kemampuan awal: bahasa Indonesia/Inggris, instruksi sederhana, rangkuman, Q&A, logika dasar, dan code tasks terbatas;
+- kurasi data yang legal, relevan, deduplicated, dan tidak memuat rahasia/credential;
+- buat train/validation/test split terpisah;
+- pilih tokenizer/model architecture berdasarkan eksperimen dan kapasitas hardware;
+- ukur baseline sebelum training: loss/perplexity bila relevan, instruction success, coding tests, reasoning tasks, latency, RAM/VRAM, dan ukuran artifact;
+- catat keterbatasan baseline.
+
+Acceptance:
+- dataset manifest, provenance, lisensi, hash, dan split tersedia;
+- tidak ada test data dalam training;
+- baseline dapat diulang dengan konfigurasi yang sama;
+- model card menjelaskan apa yang dilatih dan apa yang belum.
+
+PHASE D — TRAINING / FINE-TUNING PIPELINE
+Prioritas: P1, setelah fase B–C
+
+Pekerjaan:
+- buat training config yang versioned dan reproducible;
+- dukung checkpoint, resume, logging, seed, optimizer/scheduler metadata, dan resource estimate;
+- mulai dari teknik efisien seperti LoRA/QLoRA atau fine-tuning skala kecil jika sesuai backend dan resource;
+- gunakan data task DW yang sudah disanitasi dan diberi label;
+- bedakan continued pretraining, supervised fine-tuning, preference tuning, dan distillation;
+- jangan menyebut fine-tuned third-party base model sebagai model yang sepenuhnya dibuat DW; catat base model dan lisensinya;
+- buat run registry untuk setiap eksperimen.
+
+Acceptance:
+- eksperimen dapat dijalankan ulang atau dijelaskan jika determinisme penuh tidak dimungkinkan;
+- checkpoint dapat disimpan dan diload;
+- metrik dan konfigurasi terkait dengan model artifact;
+- pipeline gagal dengan jelas saat resource/data tidak memadai;
+- tidak ada training otomatis pada data sensitif atau tidak berizin.
+
+PHASE E — CAPABILITY TUNING: CORE, REASONER, CODER
+Prioritas: P1
+
+Pekerjaan:
+- buat task suites untuk Core: instruksi, dialog, format, bahasa, konteks;
+- buat task suites untuk Reasoner: decomposition, planning, constraint following, reasoning terstruktur, dan verifikasi;
+- buat task suites untuk Coder: repo Q&A, patch kecil, debugging, test generation, code review;
+- integrasikan native model sebagai backbone, sementara orkestrasi/rules/executor/validator tetap komponen sistem;
+- gunakan tool calling dengan schema dan allowlist, bukan perintah bebas yang langsung dieksekusi;
+- evaluasi per domain serta kemampuan gabungan.
+
+Acceptance:
+- native model mampu menjalankan subset fungsi yang terukur dalam ketiga domain;
+- Core/Reasoner/Coder tetap bekerja tanpa model eksternal;
+- tidak ada tool/action yang dieksekusi hanya karena model mengusulkannya;
+- hasil diuji pada dataset held-out dan acceptance tasks.
+
+PHASE F — MEMORY-TO-LEARNING DATA LOOP
+Prioritas: P1
+
+Pekerjaan:
+- desain alur dari task ledger/memory ke candidate examples;
+- beri label status: user-approved, verified, failed, ambiguous, synthetic, atau untrusted;
+- hapus secret, credential, personal data yang tidak perlu, dan data berhak cipta tanpa izin;
+- deduplicate dan cek kualitas;
+- lakukan human/user approval untuk data penting atau sumber yang meragukan;
+- jangan otomatis mengubah weights dari setiap interaksi;
+- pisahkan retrieval/memory improvement dari model training.
+
+Acceptance:
+- setiap contoh punya sumber, label, status, dan alasan masuk dataset;
+- contoh yang gagal atau salah tidak dianggap ground truth;
+- data sensitif tidak masuk training;
+- user dapat meninjau/menolak dataset dan training run.
+
+PHASE G — CONTINUAL LEARNING TERKENDALI
+Prioritas: P2
+
+Pekerjaan:
+- learner membuat kandidat model dari data/feedback terkurasi;
+- evaluasi kandidat pada benchmark tetap, held-out set, dan task regression;
+- ukur forgetting terhadap kompetensi sebelumnya;
+- lakukan canary/offline comparison sebelum promosi;
+- promosi membutuhkan gate eksplisit dan evidence; tidak ada self-replacement otomatis;
+- model registry mendukung versi aktif, kandidat, deprecated, dan rollback.
+
+Acceptance:
+- kandidat tidak menggantikan model aktif jika benchmark/regression gagal;
+- ada bukti peningkatan dan daftar trade-off;
+- rollback terbukti;
+- semua training dan promotion events tercatat;
+- proses tetap bisa berjalan tanpa provider eksternal.
+
+PHASE H — NATIVE AUTONOMOUS OPERATION
+Prioritas: P2, setelah native model dan lifecycle stabil
+
+Pekerjaan:
+- persistent runtime dengan health check, restart recovery, queue, scheduling, dan monitoring;
+- autonomous task lifecycle: dispatch → plan → execute → validate → evidence verify → terminal state;
+- batasi jenis task, resource, repo scope, dan tindakan yang diizinkan;
+- resume setelah restart dengan memory/task ledger;
+- mode idle/worker berkelanjutan dengan batas CPU/RAM/storage;
+- audit log dan alarm saat model/runtime gagal;
+- Terminal Runner tetap held/nonaktif kecuali pengguna memberikan izin terpisah secara eksplisit.
+
+Acceptance:
+- task dapat dijalankan dan dipulihkan tanpa interaksi ChatGPT;
+- offline mode tidak membutuhkan provider AI eksternal;
+- restart tidak menggandakan task atau menghilangkan status;
+- tindakan berisiko, privileged, destructive, secrets, deployment, dan biaya tetap memerlukan otorisasi sesuai batas proyek;
+- monitoring membuktikan runtime sehat pada durasi uji yang ditetapkan.
+
+PHASE I — INTEGRATED ACCEPTANCE DAN ROADMAP GROWTH
+Prioritas: P2/P3
+
+Acceptance suite:
+1. Native model load dan checksum/provenance.
+2. Core request → native inference → response.
+3. Multi-turn context dan memory retrieval.
+4. Reasoner plan pada tugas terukur, lalu validasi plan.
+5. Coder memahami repository DW, membuat patch terlingkup, dan melewati test.
+6. Learner mengubah data approved menjadi training run dan kandidat checkpoint.
+7. Evaluator membandingkan kandidat vs baseline pada held-out benchmark.
+8. Promotion gate menolak model regresif dan menerima model yang memenuhi ambang.
+9. Rollback model berjalan.
+10. Runtime restart dan task recovery berjalan.
+11. Semua acceptance dijalankan tanpa external AI/API.
+12. Laporan evidence memuat commit, model artifact/version, config, dataset manifest, metrik, log, dan hasil test.
+
+======================================================================
+5. PRIORITAS PRAKTIS SESUAI KAPASITAS DW
+======================================================================
+
+Urutan paling realistis:
+1. Audit dan kontrak interface (A), jangan langsung melatih model besar.
+2. Native inference foundation (B), agar jalur native bisa dibuktikan sebelum kualitas model ditingkatkan.
+3. Dataset/tokenizer/baseline (C), dimulai dengan eksperimen kecil yang resource-aware.
+4. Training pipeline reproducible (D), dengan checkpoint dan evaluasi.
+5. Kemampuan Core/Reasoner/Coder pada native model (E).
+6. Memory-to-learning data loop (F).
+7. Continual learning yang aman (G).
+8. Persistent autonomous runtime dan operasi unattended (H).
+9. Integrated acceptance (I), baru klaim mandiri jika seluruh evidence memenuhi gate.
+
+Jangan membuat roadmap ini sebagai satu lompatan besar. Tiap fase perlu artefak, test, evidence, dan kriteria lulus. Jika kapasitas hardware rendah, mulai dari pipeline dan model kecil; keberhasilan pipeline tidak berarti model sudah pintar. Kualitas model perlu naik lewat dataset, arsitektur, training compute, dan evaluasi yang realistis.
+
+======================================================================
+6. RESOURCE & COST GUARDRAILS
+======================================================================
+
+- Batas biaya proyek: Rp0/USD0 kecuali pengguna mengubahnya secara eksplisit.
+- Tidak membuat resource berbayar, API berbayar, atau deployment berbayar.
+- Training lokal/Codespaces hanya dilakukan sesuai resource dan batas biaya yang sudah tersedia; jangan menganggap Codespaces gratis atau unlimited.
+- Model dan dataset besar tidak diunduh/di-commit tanpa cek storage, lisensi, dan persetujuan.
+- Bobot model tidak perlu masuk Git biasa jika ukurannya besar; gunakan artifact storage yang disetujui dan dokumentasikan checksum/source.
+- Tetapkan batas CPU, RAM/VRAM, disk, durasi, batch size, context, dan token output.
+- Setiap eksperimen punya estimasi sebelum run, logging penggunaan, dan penghentian aman.
+- Gunakan data sintetis/berizin untuk test, bukan secret repository atau data privat pengguna.
+
+======================================================================
+7. SECURITY, GOVERNANCE, DAN MODEL SAFETY
+======================================================================
+
+- Model tidak diberi hak istimewa langsung; semua aksi melalui tool schema, permission checks, dan executor.
+- Output model diperlakukan sebagai usulan, bukan fakta atau otorisasi.
+- Data training harus bebas credential, token, private keys, dan data sensitif yang tidak diperlukan.
+- Dataset, model, dan checkpoint memiliki provenance, hash, lisensi, serta version metadata.
+- Tidak ada self-modification pada auth, privilege, secrets, CI privilege, production/deployment, destructive operations, atau paid infrastructure tanpa izin terpisah.
+- Tidak ada promosi model otomatis tanpa evaluator, acceptance gate, evidence, dan rollback.
+- Terminal Runner tetap nonaktif/held.
+- Jangan mengaktifkan fallback eksternal secara diam-diam pada mode native acceptance.
+- Audit trail mencatat siapa/apa yang menginisiasi task, dataset, training run, model promotion, dan rollback.
+
+======================================================================
+8. DEFINITION OF DONE: DW NATIVE AI
+======================================================================
+
+DW baru layak disebut memiliki inti kecerdasan native yang operasional apabila:
+- model DW dengan artifact/version/provenance yang jelas dapat dimuat;
+- DW Core memanggil model tersebut melalui jalur native;
+- request/response, multi-turn, dan offline mode lulus;
+- native model menjalankan subset kemampuan bahasa, reasoning, dan coding dengan benchmark yang dilaporkan jujur;
+- Reasoner dan Coder memanfaatkan model tanpa menghilangkan kontrol sistem, validator, atau permission checks;
+- Memory menyimpan konteks dan evidence, Learner mengubah data terkurasi menjadi training run yang dapat direproduksi;
+- evaluator dapat membuktikan peningkatan, menolak regresi, dan mengelola rollback;
+- runtime dapat pulih dari restart dan menjalankan lifecycle task yang dibatasi;
+- acceptance suite terintegrasi lulus tanpa external AI/API;
+- model card, dataset manifest, experiment registry, benchmark, dan operational evidence tersedia;
+- tidak ada klaim kemampuan yang melampaui hasil pengujian.
+
+======================================================================
+9. STATUS DOKUMEN
+======================================================================
+
+Dokumen ini adalah roadmap rancangan yang disesuaikan dengan fondasi sistem DW yang diketahui saat ini. Implementasi aktual, kapasitas hardware, performa model, serta status fase harus diverifikasi terhadap repository dan hasil test terbaru. Blueprint ini tidak berarti Native Model, training pipeline, continual learning, atau autonomous runtime telah selesai.
+
+Arah inti: pertahankan sistem DW yang sudah ada; bangun DW Native Model sebagai sumber kecerdasan; latih dan evaluasi model secara bertahap; kembangkan Learner sebagai mesin peningkatan model; dan buktikan kemandirian dengan acceptance test offline.

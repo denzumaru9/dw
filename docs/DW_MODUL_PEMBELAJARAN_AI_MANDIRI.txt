@@ -1,0 +1,572 @@
+MODUL PEMBELAJARAN DW
+KURIKULUM, IMPLEMENTASI, EKSPERIMEN, DAN PENGUJIAN
+Versi: 1.0
+Tujuan: Menjadi rancangan modul pembelajaran untuk pengembangan DW sebagai AI pribadi mandiri.
+Status: Dokumen rancangan; belum berarti modul-modul ini telah diimplementasikan atau lulus acceptance test di repository DW.
+
+============================================================
+PRINSIP UMUM
+============================================================
+
+Modul pembelajaran DW tidak boleh hanya berupa kumpulan artikel atau dokumentasi di Knowledge Store. Setiap bidang harus memiliki:
+
+1. Kurikulum bertahap dari dasar hingga penerapan.
+2. Implementasi perangkat lunak atau eksperimen yang dapat dijalankan.
+3. Dataset dan contoh yang memiliki sumber serta lisensi yang jelas.
+4. Pengujian otomatis dan evaluasi hasil.
+5. Catatan eksperimen, versi kode, konfigurasi, dan checkpoint.
+6. Kriteria kelulusan yang terukur.
+7. Mekanisme rollback jika perubahan menurunkan kemampuan.
+8. Pemisahan fakta tervalidasi, hipotesis, dan hasil yang belum pasti.
+
+Prinsip keselamatan dan keandalan:
+- Tidak melakukan perubahan model otomatis ke versi produksi tanpa evaluasi dan persetujuan yang sesuai.
+- Tidak menggunakan data pribadi atau data berhak cipta tanpa izin yang memadai.
+- Tidak menganggap skor training sebagai bukti kemampuan generalisasi.
+- Menyimpan hasil eksperimen agar dapat direproduksi.
+- Menggunakan anggaran komputasi nol sebagai batas awal; eksperimen harus dapat dihentikan jika sumber daya tidak tersedia.
+- Model eksternal boleh menjadi pembanding atau alat bantu pengembangan hanya jika diizinkan, tetapi bukan dependency runtime target DW.
+- Jangan mengklaim DW memiliki model native sebelum bobot, pipeline, dan inference model tersebut benar-benar dibangun dan diuji.
+
+============================================================
+MODUL 1 — TRAINING & FINE-TUNING
+Prioritas: SANGAT TINGGI
+Tujuan: Mengembangkan dan memperbarui bobot model DW melalui proses pelatihan yang terukur.
+============================================================
+
+A. Kompetensi yang harus dipelajari
+1. Dasar machine learning dan deep learning.
+2. Tensor, forward pass, loss function, gradient, backpropagation.
+3. Optimizer: SGD, Adam, AdamW, learning-rate schedule.
+4. Dataset preparation, deduplication, filtering, dan data split.
+5. Tokenizer dan format input-output model bahasa.
+6. Training dari inisialisasi bobot sendiri.
+7. Fine-tuning, supervised learning, dan instruction tuning.
+8. Checkpoint, resume training, model versioning, dan rollback.
+9. Overfitting, underfitting, data leakage, dan generalisasi.
+10. Batas komputasi CPU, RAM, storage, dan GPU.
+
+B. Kurikulum
+Level 1 — Fondasi
+- Implementasikan perceptron dan neural network kecil.
+- Jelaskan alur tensor, prediksi, loss, dan gradient.
+- Latih model pada dataset sintetis sederhana.
+- Verifikasi bahwa loss berubah sesuai proses training.
+
+Level 2 — Training pipeline
+- Bangun pipeline data: ingest, validasi, dedup, split, tokenisasi.
+- Buat training loop dengan logging.
+- Simpan checkpoint dan konfigurasi.
+- Tambahkan kemampuan resume dan reproducibility.
+
+Level 3 — Model bahasa kecil
+- Tentukan arsitektur model bahasa kecil DW.
+- Bangun tokenizer dan data pipeline.
+- Latih model dari bobot awal yang dibuat sendiri.
+- Uji inference setelah training.
+- Catat batas kemampuan dan biaya komputasi.
+
+Level 4 — Fine-tuning terkendali
+- Siapkan dataset instruksi berkualitas.
+- Terapkan fine-tuning pada model DW.
+- Bandingkan model sebelum dan sesudah fine-tuning.
+- Periksa overfitting dan regresi.
+- Pertahankan model sebelumnya jika model baru tidak lolos evaluasi.
+
+C. Implementasi yang diperlukan
+- dw_training/data_pipeline.py
+- dw_training/tokenizer_pipeline.py
+- dw_training/model_config.py
+- dw_training/train_loop.py
+- dw_training/optimizer_config.py
+- dw_training/checkpoint_manager.py
+- dw_training/resume_manager.py
+- dw_training/experiment_tracker.py
+- dw_training/fine_tuning.py
+- dw_training/model_registry.py
+
+Nama di atas adalah usulan struktur, bukan klaim file sudah ada.
+
+D. Eksperimen
+1. Latih neural network sederhana pada dataset sintetis.
+2. Uji apakah training dapat dilanjutkan dari checkpoint.
+3. Bandingkan model sebelum dan sesudah fine-tuning.
+4. Uji dataset kecil dan dataset yang lebih besar jika sumber daya tersedia.
+5. Uji reproducibility dengan konfigurasi yang sama.
+6. Catat penggunaan RAM, waktu, ukuran checkpoint, dan loss.
+
+E. Pengujian dan kriteria penerimaan
+- Dataset divalidasi dan split tidak bocor.
+- Training dapat dijalankan ulang secara reproducible.
+- Checkpoint dapat disimpan, dimuat, dan dilanjutkan.
+- Model menghasilkan output inference setelah training.
+- Fine-tuning tidak diterima hanya berdasarkan training loss.
+- Model baru harus melewati Model Evaluation.
+- Ada mekanisme rollback ke checkpoint yang diterima.
+- Eksperimen gagal dengan pesan jelas jika sumber daya tidak cukup.
+
+============================================================
+MODUL 2 — MODEL EVALUATION
+Prioritas: SANGAT TINGGI
+Tujuan: Mengukur kemampuan model, mendeteksi regresi, dan menentukan apakah model layak digunakan.
+============================================================
+
+A. Kompetensi yang harus dipelajari
+1. Benchmark design dan test-set hygiene.
+2. Accuracy, precision, recall, F1, exact match, dan metrik sesuai tugas.
+3. Evaluasi generasi bahasa: relevansi, konsistensi, factuality, dan instruction following.
+4. Evaluasi reasoning dan coding berbasis hasil yang dapat diverifikasi.
+5. Robustness, adversarial input, dan edge cases.
+6. Regression testing dan comparison across model versions.
+7. Human evaluation serta batas evaluator otomatis.
+8. Confidence calibration dan ketidakpastian.
+9. Data contamination dan benchmark leakage.
+10. Statistical significance dan variasi hasil.
+
+B. Kurikulum
+Level 1 — Evaluasi deterministik
+- Buat test set dengan jawaban yang diketahui.
+- Hitung metrik dasar.
+- Pisahkan data development, validation, dan test.
+
+Level 2 — Evaluasi bahasa dan instruksi
+- Uji kemampuan mengikuti format dan batasan.
+- Uji pemahaman konteks serta multi-turn.
+- Gunakan rubrik yang konsisten dan contoh acuan.
+
+Level 3 — Evaluasi reasoning dan coding
+- Gunakan soal dengan hasil yang dapat diverifikasi.
+- Jalankan kode dalam sandbox yang dibatasi.
+- Nilai correctness, test pass rate, dan kualitas perubahan.
+- Jangan menilai hanya dari penjelasan model.
+
+Level 4 — Evaluasi regresi
+- Jalankan suite yang sama pada setiap versi model.
+- Bandingkan metrik dan contoh kegagalan.
+- Tetapkan batas regresi dan aturan rollback.
+- Simpan laporan evaluasi per versi.
+
+C. Implementasi yang diperlukan
+- dw_evaluation/task_catalog.py
+- dw_evaluation/dataset_validator.py
+- dw_evaluation/metrics.py
+- dw_evaluation/eval_runner.py
+- dw_evaluation/coding_sandbox.py
+- dw_evaluation/regression_suite.py
+- dw_evaluation/model_comparator.py
+- dw_evaluation/report_generator.py
+- dw_evaluation/release_gate.py
+
+D. Eksperimen
+1. Bandingkan dua versi model pada set pengujian tetap.
+2. Uji instruction following pada berbagai format.
+3. Uji retrieval-grounded question answering.
+4. Uji coding task dengan unit test yang diketahui.
+5. Uji ketahanan terhadap prompt ambigu dan input rusak.
+6. Uji regresi pada kemampuan yang sebelumnya lulus.
+
+E. Pengujian dan kriteria penerimaan
+- Semua dataset evaluasi memiliki versi dan sumber.
+- Evaluasi dapat diulang dengan konfigurasi tercatat.
+- Metrik dihitung otomatis dan diverifikasi.
+- Laporan menampilkan hasil, kegagalan, dan keterbatasan.
+- Tidak ada benchmark leakage yang diketahui.
+- Release gate menolak model yang melewati batas regresi.
+- Klaim kemampuan disertai bukti, bukan berdasarkan satu contoh.
+
+============================================================
+MODUL 3 — INFORMATION RETRIEVAL
+Prioritas: TINGGI
+Tujuan: Membuat DW mampu mencari, memilih, dan menyajikan informasi relevan dari pengetahuan lokal secara efektif.
+============================================================
+
+A. Kompetensi yang harus dipelajari
+1. Tokenisasi dan lexical retrieval.
+2. Inverted index, TF-IDF, dan BM25.
+3. Embedding dan semantic retrieval.
+4. Hybrid retrieval: lexical + semantic.
+5. Query parsing, expansion, dan synonym mapping.
+6. Ranking, reranking, dan relevance feedback.
+7. Chunking, metadata, dan document provenance.
+8. Retrieval evaluation: Precision@k, Recall@k, MRR, nDCG.
+9. Filtering berdasarkan izin, scope, consent, dan sumber.
+10. Retrieval-augmented generation serta grounding.
+
+B. Kurikulum
+Level 1 — Pencarian dasar
+- Buat document store dengan metadata.
+- Implementasikan exact match dan keyword search.
+- Tambahkan ranking sederhana.
+- Ukur relevansi hasil.
+
+Level 2 — Lexical retrieval
+- Implementasikan inverted index.
+- Terapkan TF-IDF atau BM25.
+- Uji pencarian dengan istilah berbeda dan sinonim.
+- Bandingkan ranking terhadap baseline.
+
+Level 3 — Semantic retrieval
+- Pelajari embedding dan vector similarity.
+- Gunakan embedding lokal jika model dan sumber daya tersedia.
+- Buat indeks vektor serta pembaruan dokumen.
+- Bandingkan lexical dan semantic retrieval.
+
+Level 4 — Hybrid retrieval
+- Gabungkan lexical dan semantic scores.
+- Tambahkan metadata filtering dan reranking.
+- Tampilkan kutipan atau lokasi sumber.
+- Gunakan retrieval untuk mendukung jawaban model.
+
+C. Implementasi yang diperlukan
+- dw_retrieval/document_ingest.py
+- dw_retrieval/chunker.py
+- dw_retrieval/lexical_index.py
+- dw_retrieval/bm25.py
+- dw_retrieval/embedding_adapter.py
+- dw_retrieval/vector_index.py
+- dw_retrieval/hybrid_ranker.py
+- dw_retrieval/reranker.py
+- dw_retrieval/provenance.py
+- dw_retrieval/retrieval_eval.py
+
+D. Eksperimen
+1. Bandingkan keyword search dengan BM25.
+2. Uji query menggunakan sinonim dan variasi bahasa.
+3. Bandingkan lexical retrieval dengan semantic retrieval.
+4. Uji hybrid retrieval pada kumpulan dokumen berlabel relevansi.
+5. Uji update dan delete agar indeks tidak menyajikan data lama.
+6. Uji permission filter agar dokumen di luar scope tidak muncul.
+
+E. Pengujian dan kriteria penerimaan
+- Retrieval menghasilkan hasil yang relevan pada dataset uji.
+- Precision@k, Recall@k, MRR, atau nDCG dicatat.
+- Hasil menyertakan sumber dan lokasi dokumen.
+- Update/delete dokumen tercermin pada indeks.
+- Filter izin dan consent diterapkan sebelum hasil digunakan.
+- Sistem dapat berjalan lokal tanpa layanan retrieval eksternal wajib.
+- Kegagalan embedding tidak menyebabkan data hilang; fallback lexical dapat digunakan.
+
+============================================================
+MODUL 4 — CONTINUAL LEARNING
+Prioritas: TINGGI
+Tujuan: Mengembangkan siklus pembelajaran berkelanjutan yang aman, terukur, dan tidak merusak kemampuan sebelumnya.
+============================================================
+
+A. Kompetensi yang harus dipelajari
+1. Perbedaan memory update, retrieval learning, fine-tuning, dan training.
+2. Dataset curation dari interaksi dan tugas.
+3. Feedback dan label kualitas.
+4. Replay buffer dan representative samples.
+5. Catastrophic forgetting.
+6. Data drift dan perubahan distribusi.
+7. Incremental learning dan periodic fine-tuning.
+8. Model versioning dan rollback.
+9. Privacy, consent, retention, dan deletion.
+10. Evaluation-before-promotion.
+
+B. Kurikulum
+Level 1 — Belajar dari memori
+- Simpan pengalaman dengan konteks, sumber, dan hasil.
+- Bedakan informasi yang hanya diingat dari parameter model yang dilatih.
+- Buat proses validasi pengalaman.
+
+Level 2 — Dataset dari pengalaman
+- Pilih interaksi yang memiliki izin dan kualitas memadai.
+- Buat label: accepted, rejected, uncertain, atau needs review.
+- Hapus duplikasi dan informasi sensitif yang tidak diperlukan.
+- Bentuk dataset versi tertentu.
+
+Level 3 — Incremental training
+- Fine-tune model pada dataset baru.
+- Gabungkan contoh lama yang representatif untuk mengurangi forgetting.
+- Jalankan evaluasi sebelum dan sesudah.
+- Tolak model baru jika kemampuan penting menurun.
+
+Level 4 — Continual learning lifecycle
+- Jadwalkan batch pembelajaran, bukan update bobot setiap interaksi.
+- Catat asal dataset dan perubahan model.
+- Gunakan release gate dan rollback.
+- Pantau drift serta perubahan performa.
+
+C. Implementasi yang diperlukan
+- dw_learning/experience_collector.py
+- dw_learning/quality_labeler.py
+- dw_learning/consent_filter.py
+- dw_learning/dataset_builder.py
+- dw_learning/replay_buffer.py
+- dw_learning/learning_scheduler.py
+- dw_learning/continual_train.py
+- dw_learning/forgetting_monitor.py
+- dw_learning/model_promotion.py
+- dw_learning/rollback.py
+
+D. Eksperimen
+1. Simpan pengalaman tanpa melatih model dan ukur retrieval benefit.
+2. Fine-tune model pada batch pengalaman terkurasi.
+3. Bandingkan kemampuan baru dan kemampuan lama.
+4. Uji catastrophic forgetting pada tugas lama.
+5. Uji rollback saat model baru gagal evaluasi.
+6. Uji penghapusan data sumber dan dampaknya pada dataset pelatihan berikutnya.
+
+E. Pengujian dan kriteria penerimaan
+- Tidak ada data masuk training tanpa provenance dan izin.
+- Dataset memiliki versi dan dapat direproduksi.
+- Model baru selalu dievaluasi sebelum dipromosikan.
+- Kemampuan lama diuji untuk mendeteksi forgetting.
+- Rollback dapat memulihkan versi model yang diterima.
+- Memory update tidak disalahartikan sebagai perubahan bobot model.
+- Learning pipeline berhenti aman jika evaluasi atau sumber daya gagal.
+
+============================================================
+MODUL 5 — KNOWLEDGE REPRESENTATION
+Prioritas: TINGGI
+Tujuan: Merepresentasikan pengetahuan, konsep, relasi, bukti, dan ketidakpastian agar dapat ditelusuri serta digunakan dalam reasoning.
+============================================================
+
+A. Kompetensi yang harus dipelajari
+1. Ontology dan taxonomy.
+2. Entity, concept, attribute, dan relation.
+3. Knowledge graph dan graph schema.
+4. Fact provenance dan source tracking.
+5. Temporal knowledge dan versioning.
+6. Confidence, uncertainty, dan contradiction handling.
+7. Rules, constraints, dan inference.
+8. Graph query dan traversal.
+9. Schema evolution dan validation.
+10. Integrasi knowledge graph dengan retrieval dan model bahasa.
+
+B. Kurikulum
+Level 1 — Representasi terstruktur
+- Buat schema untuk konsep, entitas, atribut, dan relasi.
+- Validasi tipe serta aturan schema.
+- Simpan sumber dan waktu pencatatan.
+
+Level 2 — Knowledge graph
+- Bangun graph sederhana dari dokumen yang terkurasi.
+- Tambahkan relasi dengan definisi jelas.
+- Buat query untuk menemukan hubungan.
+- Deteksi node atau relasi duplikat.
+
+Level 3 — Provenance dan uncertainty
+- Simpan bukti untuk setiap fakta.
+- Bedakan fakta, inferensi, dan hipotesis.
+- Catat confidence dan konflik antar-sumber.
+- Hindari menyatukan fakta yang bertentangan tanpa resolusi.
+
+Level 4 — Reasoning berbasis pengetahuan
+- Buat rule engine terbatas.
+- Uji inferensi yang dapat dijelaskan.
+- Hubungkan graph retrieval dengan model.
+- Tampilkan jalur bukti untuk kesimpulan penting.
+
+C. Implementasi yang diperlukan
+- dw_knowledge/schema.py
+- dw_knowledge/entity_store.py
+- dw_knowledge/relation_store.py
+- dw_knowledge/graph_index.py
+- dw_knowledge/provenance.py
+- dw_knowledge/confidence.py
+- dw_knowledge/contradiction_detector.py
+- dw_knowledge/rule_engine.py
+- dw_knowledge/graph_query.py
+- dw_knowledge/schema_migration.py
+
+D. Eksperimen
+1. Representasikan kumpulan fakta kecil dalam graph.
+2. Uji query satu dan beberapa hop.
+3. Uji deteksi relasi yang tidak valid.
+4. Uji konflik dua sumber.
+5. Uji inferensi rule sederhana dan verifikasi jalurnya.
+6. Bandingkan retrieval graph dengan pencarian dokumen biasa.
+
+E. Pengujian dan kriteria penerimaan
+- Schema menolak entitas dan relasi yang tidak valid.
+- Setiap fakta penting memiliki sumber.
+- Konflik dan ketidakpastian ditampilkan, bukan disembunyikan.
+- Query graph dapat direproduksi.
+- Inference memiliki jalur bukti.
+- Update schema tidak merusak data lama tanpa migrasi.
+- Data sensitif dan scope akses tetap terlindungi.
+
+============================================================
+MODUL 6 — COMPUTER SCIENCE RESEARCH
+Prioritas: MENENGAH
+Tujuan: Membantu DW menemukan, memahami, mengevaluasi, dan menerapkan metode baru secara bertanggung jawab.
+============================================================
+
+A. Kompetensi yang harus dipelajari
+1. Dasar metode ilmiah dan pertanyaan penelitian.
+2. Pencarian literatur serta penilaian sumber.
+3. Membaca paper: problem, metode, asumsi, hasil, dan keterbatasan.
+4. Reproduksi eksperimen dan hasil.
+5. Benchmark serta baseline.
+6. Ablation study dan error analysis.
+7. Research synthesis dan citation tracking.
+8. Lisensi, etika, dan penggunaan data.
+9. Evaluasi klaim serta deteksi hasil yang tidak dapat direproduksi.
+10. Research-to-implementation lifecycle.
+
+B. Kurikulum
+Level 1 — Membaca penelitian
+- Identifikasi masalah, hipotesis, metode, dataset, dan hasil.
+- Catat asumsi serta keterbatasan.
+- Pisahkan klaim paper dari interpretasi DW.
+
+Level 2 — Reproduksi
+- Pilih eksperimen kecil yang sesuai sumber daya.
+- Implementasikan baseline.
+- Catat versi dependency dan konfigurasi.
+- Bandingkan hasil dengan klaim sumber.
+
+Level 3 — Evaluasi metode
+- Lakukan ablation study.
+- Uji perubahan dataset atau parameter.
+- Analisis error dan variasi hasil.
+- Tentukan apakah metode relevan untuk DW.
+
+Level 4 — Integrasi penelitian
+- Buat proposal perubahan.
+- Implementasikan dalam branch atau eksperimen terisolasi.
+- Jalankan evaluasi.
+- Integrasikan hanya jika hasil, lisensi, risiko, dan biaya dapat diterima.
+
+C. Implementasi yang diperlukan
+- dw_research/question_builder.py
+- dw_research/literature_registry.py
+- dw_research/source_quality.py
+- dw_research/paper_parser.py
+- dw_research/claim_extractor.py
+- dw_research/experiment_reproducer.py
+- dw_research/baseline_runner.py
+- dw_research/ablation_runner.py
+- dw_research/citation_tracker.py
+- dw_research/research_report.py
+
+D. Eksperimen
+1. Pilih metode sederhana dari sumber ilmiah terbuka.
+2. Implementasikan baseline dan metode baru.
+3. Bandingkan pada dataset yang sama.
+4. Uji sensitivitas parameter.
+5. Catat hasil yang gagal direproduksi.
+6. Buat laporan yang mencantumkan sumber, keterbatasan, dan rekomendasi.
+
+E. Pengujian dan kriteria penerimaan
+- Setiap klaim penelitian memiliki sumber.
+- Paper dan dataset digunakan sesuai lisensi.
+- Eksperimen memiliki baseline dan konfigurasi tercatat.
+- Hasil dapat direproduksi atau keterbatasannya dijelaskan.
+- Implementasi baru tidak diterima hanya berdasarkan klaim paper.
+- Perubahan melewati Model Evaluation dan regression suite.
+- DW tidak menyatakan hasil penelitian sebagai fakta pasti jika bukti lemah.
+
+============================================================
+INTEGRASI ANTAR-MODUL
+============================================================
+
+Urutan hubungan modul:
+
+1. Computer Science Research menemukan dan mengevaluasi metode.
+2. Knowledge Representation menyusun konsep, relasi, dan bukti.
+3. Information Retrieval menyediakan akses ke pengetahuan relevan.
+4. Training & Fine-tuning mengembangkan bobot model.
+5. Model Evaluation mengukur kemampuan dan regresi.
+6. Continual Learning mengatur pembelajaran lanjutan secara terkendali.
+7. Brain dan Runtime DW menggunakan model serta pengetahuan yang telah diterima.
+
+Alur model lifecycle:
+
+DATA SOURCES
+    |
+    v
+DATA VALIDATION & CONSENT
+    |
+    v
+DATASET VERSIONING
+    |
+    v
+TRAINING / FINE-TUNING
+    |
+    v
+CHECKPOINT MODEL
+    |
+    v
+MODEL EVALUATION
+    |
+    +---- GAGAL ----> REJECT / ROLLBACK
+    |
+    v
+RELEASE GATE
+    |
+    v
+MODEL REGISTRY
+    |
+    v
+DW NATIVE INFERENCE
+    |
+    v
+TASK EXPERIENCE & FEEDBACK
+    |
+    v
+CURATED CONTINUAL LEARNING DATA
+    |
+    +----> siklus berikutnya
+
+============================================================
+ROADMAP IMPLEMENTASI YANG DISARANKAN
+============================================================
+
+Tahap A — Audit dan spesifikasi
+- Cocokkan modul ini dengan repository DW.
+- Tandai file yang sudah ada, belum ada, atau perlu diperbaiki.
+- Tetapkan kontrak data dan interface.
+- Buat acceptance test sebelum implementasi.
+
+Tahap B — Fondasi evaluasi dan retrieval
+- Bangun Model Evaluation baseline.
+- Perbaiki Information Retrieval.
+- Tambahkan provenance dan Knowledge Representation.
+- Gunakan model yang tersedia hanya sebagai alat uji sementara jika diizinkan.
+
+Tahap C — Training pipeline
+- Bangun data pipeline, tokenizer, training loop, checkpoint, dan experiment tracking.
+- Mulai dengan model kecil dan dataset sintetis/terkurasi.
+- Pastikan eksperimen dapat berjalan pada resource yang tersedia.
+
+Tahap D — DW Native Model
+- Bangun arsitektur model DW.
+- Latih bobot awal sendiri.
+- Integrasikan native inference.
+- Evaluasi kemampuan dan batasnya.
+
+Tahap E — Continual Learning
+- Bentuk dataset dari pengalaman tervalidasi.
+- Latih model lanjutan.
+- Uji forgetting dan regresi.
+- Promosikan model hanya jika melewati acceptance gate.
+
+Tahap F — Research capability
+- Bangun pipeline riset dan reproduksi metode.
+- Gunakan hasil riset untuk memperbaiki retrieval, training, reasoning, dan evaluasi.
+- Terapkan hanya metode yang lolos pengujian.
+
+============================================================
+DEFINITION OF DONE
+============================================================
+
+Modul dianggap selesai hanya jika:
+
+1. Kurikulum dan kompetensi tersedia.
+2. Implementasi benar-benar ada di repository.
+3. Unit test dan integration test lulus.
+4. Eksperimen memiliki dataset, konfigurasi, dan hasil tercatat.
+5. Acceptance criteria dipenuhi.
+6. Dokumentasi menyebut batas kemampuan secara jujur.
+7. Tidak ada dependency AI eksternal wajib dalam target runtime native.
+8. Perubahan model melewati evaluation dan regression gate.
+9. Proses dapat dihentikan, dilanjutkan, dan dipulihkan.
+10. Bukti disimpan dalam ledger atau laporan eksperimen DW.
+
+STATUS AKHIR DOKUMEN
+Dokumen ini adalah blueprint pembelajaran dan pengembangan.
+Ia tidak mengklaim bahwa model native, training pipeline, continual learning, atau seluruh modul usulan sudah tersedia.
+Implementasi harus dilakukan bertahap, disesuaikan dengan kapasitas komputasi, izin data, dan hasil pengujian.
