@@ -265,6 +265,11 @@ class NativeBenchmarkOptInWorkflowTests(unittest.TestCase):
         self.assertIn('"status": "not_run"', block)
         self.assertIn('"reason": "owner_opt_in_not_granted"', block)
 
+    def test_skipped_evidence_writer_uses_valid_json_whitespace(self):
+        block = self.step("Record skipped benchmark evidence")
+        self.assertIn('sort_keys=True) + "\\n"', block)
+        self.assertNotIn('sort_keys=True) + "\\\\n"', block)
+
     def test_capability_probe_outcome_is_recorded_in_manifest(self):
         self.assertIn("CAPABILITY_PROBE_OUTCOME: ${{ steps.capability_probe.outcome }}", self.workflow)
         self.assertIn('"capability_probe": "CAPABILITY_PROBE_OUTCOME"', self.workflow)
