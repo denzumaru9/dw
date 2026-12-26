@@ -85,6 +85,31 @@ class KnowledgeRetrievalTests(unittest.TestCase):
             self.assertNotIn("DW-ORBIT-TAMPERED-KNOWLEDGE-ENTRY", result)
             self.assertNotIn("g++ -std=c++17", result)
 
+    def test_retrieval_filters_by_owner_scope_before_search(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.make_store(Path(directory))
+            other = KnowledgeStore(
+                path, Journal(), encryption_key=_TEST_KEY, owner_scope="another-owner"
+            )
+            marker = "DW-OWNER-SCOPE-ISOLATION-KEYWORD-6381"
+            other.remember(
+                marker, category="private", provenance="other owner fixture",
+                owner_consented=True,
+            )
+            local_result = retrieve_technical_knowledge(marker, db_path=path)
+            self.assertNotIn(marker, local_result)
+            with patch.dict(os.environ, {"DW_KNOWLEDGE_OWNER_SCOPE": "another-owner"}):
+                scoped_result = retrieve_technical_knowledge(marker, db_path=path)
+            self.assertIn(marker, scoped_result)
+
+    def test_retrieval_filters_nonconsented_rows_before_decryption(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.make_store(Path(directory))
+            with sqlite3.connect(path) as db:
+                db.execute("UPDATE knowledge_items SET owner_consented=0")
+            result = retrieve_technical_knowledge("C++ compiler validator", db_path=path)
+            self.assertNotIn("g++ -std=c++17", result)
+
     def test_wrong_key_falls_back_without_exposing_private_knowledge(self):
         with tempfile.TemporaryDirectory() as directory:
             path = self.make_store(Path(directory))
