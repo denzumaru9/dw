@@ -35,9 +35,11 @@ STEP_NAMES = {
     "runtime_callers": "Verify cross-language runtime caller edges",
     "github_evidence_tests": "Run GitHub Actions evidence verifier tests",
     "suite_validation": "Validate frozen suite and scoring CLI",
+    "capability_probe": "Run deterministic capability probe (explicit opt-in)",
     "coding_benchmark": "Run DW through production Brain and isolated coding benchmark",
     "full_regression": "Run full repository regression suite",
 }
+OPTIONAL_BENCHMARK_STEP_IDS = {"capability_probe", "coding_benchmark"}
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 
@@ -151,11 +153,14 @@ def verify_github_actions_evidence(
              "native-engineering job did not succeed")
     _require(job.get("run_id") == run_id, "job belongs to another run")
     job_steps = {step.get("name"): step for step in job.get("steps", [])}
-    for name in STEP_NAMES.values():
+    for step_id, name in STEP_NAMES.items():
         step = job_steps.get(name)
         _require(step is not None, "required workflow step is missing: " + name)
-        _require(step.get("status") == "completed" and step.get("conclusion") == "success",
-                 "required workflow step did not succeed: " + name)
+        expected_conclusion = "skipped" if step_id in OPTIONAL_BENCHMARK_STEP_IDS else "success"
+        _require(
+            step.get("status") == "completed" and step.get("conclusion") == expected_conclusion,
+            "workflow step has unexpected outcome: " + step_id,
+        )
 
     artifacts_payload = get_json(f"{root}/actions/runs/{run_id}/artifacts")
     artifacts = [
@@ -213,13 +218,19 @@ def verify_github_actions_evidence(
     _require(isinstance(manifest.get("suite_sha256"), str)
              and SHA256.fullmatch(manifest["suite_sha256"]) is not None,
              "manifest suite SHA-256 is invalid")
+    capability_status = manifest.get("capability_probe_status")
+    _require(capability_status == "not_run",
+             "capability probe must remain not_run on pull-request validation")
     benchmark_status = manifest.get("coding_benchmark_status")
-    _require(benchmark_status in {"completed", "blocked", "failed"},
+    _require(benchmark_status in {"not_run", "completed", "blocked", "failed"},
              "coding benchmark status is missing or invalid")
     _require(isinstance(manifest.get("coding_benchmark_blockers"), list),
              "coding benchmark blockers must be a list")
     _require(manifest.get("coding_benchmark_is_score") is (benchmark_status == "completed"),
              "coding benchmark score flag contradicts run status")
+    if benchmark_status == "not_run":
+        _require(not manifest["coding_benchmark_blockers"],
+                 "not-run benchmark cannot contain environment blockers")
     if benchmark_status == "blocked":
         _require(bool(manifest["coding_benchmark_blockers"]),
                  "blocked benchmark must record its environment blocker")
@@ -233,8 +244,9 @@ def verify_github_actions_evidence(
     _require(set(by_id) == set(STEP_NAMES), "manifest step IDs do not match required set")
     for step_id, expected_name in STEP_NAMES.items():
         item = by_id[step_id]
-        _require(item.get("outcome") == "success",
-                 "manifest reports a non-success outcome: " + step_id)
+        expected_outcome = "skipped" if step_id in OPTIONAL_BENCHMARK_STEP_IDS else "success"
+        _require(item.get("outcome") == expected_outcome,
+                 "manifest reports an unexpected outcome: " + step_id)
         _require(isinstance(item.get("command"), str) and bool(item["command"].strip()),
                  "manifest command is missing: " + step_id)
 
@@ -254,7 +266,8 @@ def verify_github_actions_evidence(
         "artifact_sha256": actual_digest,
         "suite_id": manifest["suite_id"],
         "suite_sha256": manifest["suite_sha256"],
-        "verified_steps": sorted(STEP_NAMES),
+        "verified_steps": sorted(set(STEP_NAMES) - OPTIONAL_BENCHMARK_STEP_IDS),
+        "verified_skipped_steps": sorted(OPTIONAL_BENCHMARK_STEP_IDS),
         "limitations": [
             "This verifies consistency with live GitHub API metadata and the artifact digest at retrieval time.",
             "It is not a cryptographic workflow attestation and does not prove semantic correctness.",
