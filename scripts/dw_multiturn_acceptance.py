@@ -26,7 +26,7 @@ def main() -> int:
         return 2
 
     marker = "DW-ORBIT-7319"
-    observed: dict[str, object] = {"calls": 0, "prompts": []}
+    observed: dict[str, object] = {"calls": 0, "prompts": [], "inferences": []}
 
     def observed_local_inference(prompt: str, **kwargs):
         observed["calls"] = int(observed["calls"]) + 1
@@ -42,6 +42,9 @@ def main() -> int:
             raise
         observed["backend"] = backend
         observed["model"] = model
+        inferences = observed["inferences"]
+        assert isinstance(inferences, list)
+        inferences.append({"backend": backend, "model": model})
         return answer, backend, model
 
     with tempfile.TemporaryDirectory(prefix="dw-multiturn-") as directory:
@@ -81,9 +84,16 @@ def main() -> int:
         second_prompt = prompts[1] if isinstance(prompts, list) and len(prompts) > 1 else ""
         recalled = marker.casefold() in second_reply.casefold()
         prompt_has_context = marker in second_prompt and first_reply in second_prompt
+        inferences = observed["inferences"]
         actual_local_model = (
-            observed.get("backend") == "local"
-            and observed.get("model") == expected_model
+            isinstance(inferences, list)
+            and len(inferences) == 2
+            and all(
+                isinstance(call, dict)
+                and call.get("backend") == "local"
+                and call.get("model") == expected_model
+                for call in inferences
+            )
             and observed.get("calls") == 2
         )
         history = mailbox.list_history(limit=100)
