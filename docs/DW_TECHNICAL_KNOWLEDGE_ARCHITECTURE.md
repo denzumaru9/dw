@@ -4,7 +4,7 @@
 
 DW has two complementary stores:
 
-1. `knowledge.sqlite3` is the owner-consented local technical knowledge corpus. Each item has a category, content, tags, provenance, digest, creation time, and expiry. The existing `KnowledgeStore` enforces consent, secret-like text rejection, bounded size, retention, and physical deletion from active storage.
+1. `knowledge.sqlite3` is the owner-consented local technical knowledge corpus. Each item has a category, content, tags, provenance, digest, creation time, and expiry. The existing `KnowledgeStore` enforces consent, owner scope, secret-like text rejection, bounded size, retention, and physical deletion from active storage. Content and descriptive metadata are encrypted locally with AES-256-GCM; item IDs, owner scope/consent, timestamps, expiry, and content digests remain operational plaintext fields.
 2. The engineering journal records append-only task, validation, and repair evidence. A repair is reusable learning only when both validation and deterministic quality checks pass.
 
 The coding runner now performs bounded, read-only lexical retrieval from the runtime knowledge database before generation. It uses the same database path as `Runtime.knowledge` (`.dw/knowledge.sqlite3` by default), ranks matching terms, and inserts a small reference section into the prompt. Retrieved content is explicitly treated as untrusted reference material, not instructions. Missing or inaccessible knowledge storage does not block offline coding.
