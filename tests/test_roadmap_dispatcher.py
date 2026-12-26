@@ -155,11 +155,11 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual("active", execution["roadmap_status"])
         self.assertEqual(2, execution["schema"])
         self.assertEqual("implementation_queue", execution["dispatch_mode"])
-        self.assertEqual(1, execution["active_phase"])
+        self.assertEqual(5, execution["active_phase"])
         self.assertEqual(list(range(1, 10)), execution["implementation_queue"])
         self.assertEqual(list(range(1, 10)), execution["authorized_phases"])
         self.assertEqual([], execution["accepted_phases"])
-        self.assertEqual([], execution["implementation_completed_phases"])
+        self.assertEqual([1, 2, 3, 4], execution["implementation_completed_phases"])
         self.assertEqual([], evidence["verified_existing_tasks"])
         self.assertEqual([], evidence["phase_acceptance"])
         result = select_next_task(roadmap, execution, {"records": []}, evidence, root)
@@ -168,7 +168,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual("phase-01-task-01", result["task_id"])
         self.assertEqual([], execution["accepted_phases"])
 
-    def test_real_repository_roadmap_dispatches_its_first_unaccepted_phase(self):
+    def test_real_repository_roadmap_dispatches_next_uncompleted_implementation_phase(self):
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
         roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
@@ -321,6 +321,39 @@ Acceptance: exact behavior.
         self.assertEqual("phase-01-task-01", result["task_id"])
         self.assertEqual([], execution["accepted_phases"])
         self.assertIn("implementation-only", result["task"])
+
+    def test_implementation_completed_phases_are_skipped_without_accepting_them(self):
+        execution = {
+            "schema": 2,
+            "roadmap_status": "active",
+            "dispatch_mode": "implementation_queue",
+            "accepted_phases": [],
+            "active_phase": 3,
+            "implementation_queue": [1, 2, 3, 4],
+            "implementation_completed_phases": [1, 2],
+            "authorized_phases": [1, 2, 3, 4],
+            "authorization": {"granted": True},
+        }
+        result = select_next_task(sample_roadmap(), execution, {"records": []})
+        self.assertEqual("task_assigned", result["status"])
+        self.assertEqual(3, result["phase"])
+        self.assertEqual("phase-03-task-01", result["task_id"])
+        self.assertEqual([], execution["accepted_phases"])
+
+    def test_implementation_completed_phase_list_must_be_sorted_unique_and_authorized(self):
+        execution = {
+            "schema": 2,
+            "roadmap_status": "active",
+            "dispatch_mode": "implementation_queue",
+            "accepted_phases": [],
+            "active_phase": 3,
+            "implementation_queue": [1, 2, 3],
+            "implementation_completed_phases": [2, 1],
+            "authorized_phases": [1, 2, 3],
+            "authorization": {"granted": True},
+        }
+        with self.assertRaisesRegex(RoadmapError, "implementation_completed_phases"):
+            select_next_task(sample_roadmap(), execution, {"records": []})
 
     def test_implementation_queue_does_not_dispatch_unauthorized_phase(self):
         execution = {
