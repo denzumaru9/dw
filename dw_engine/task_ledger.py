@@ -14,6 +14,19 @@ class TaskLedgerError(RuntimeError):
     pass
 
 
+# Only these explicitly transient failures may consume the bounded retry budget.
+# Unknown and permanent failures fail closed and become blocked immediately.
+_RETRYABLE_ERROR_KINDS = frozenset({
+    "transient_io",
+    "timeout",
+    "provider_unavailable",
+    "rate_limited",
+    "worker_interrupted",
+    "connection_reset",
+    "temporary_network",
+})
+
+
 class TaskLedger:
     """Persist bounded task state, retries, evidence, and verified approval references."""
 
@@ -194,7 +207,8 @@ class TaskLedger:
                 raise KeyError("Unknown task.")
             if row[5] != "running":
                 raise TaskLedgerError("Only running tasks can be failed.")
-            status = "blocked" if row[6] >= row[7] else "failed"
+            retryable = error_kind in _RETRYABLE_ERROR_KINDS
+            status = "failed" if retryable and row[6] < row[7] else "blocked"
             db.execute("UPDATE tasks SET status=?,last_error_kind=?,updated_at=? WHERE task_id=?",
                        (status, error_kind, self._now(), task_id))
             return self._record(self._select(db, task_id))
@@ -206,8 +220,9 @@ class TaskLedger:
             row = self._select(db, task_id)
             if row is None:
                 raise KeyError("Unknown task.")
-            if row[5] != "failed" or row[6] >= row[7]:
-                raise TaskLedgerError("Retry budget is exhausted or task is not retryable.")
+            if (row[5] != "failed" or row[6] >= row[7]
+                    or row[8] not in _RETRYABLE_ERROR_KINDS):
+                raise TaskLedgerError("Retry budget is exhausted or failure is not explicitly retryable.")
             db.execute("UPDATE tasks SET status='queued',updated_at=? WHERE task_id=?",
                        (self._now(), task_id))
             return self._record(self._select(db, task_id))
