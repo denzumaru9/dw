@@ -1,10 +1,8 @@
-"""Consent-gated local knowledge store with provenance and physical deletion.
+"""Consent-gated local knowledge store with authenticated encryption.
 
-Knowledge content is stored in a private SQLite database, separate from the
-append-only engineering journal. The journal records only metadata and content
-digests so deleting a knowledge item does not leave its text in the journal.
-This is local-at-rest access control, not encryption; do not store secrets or
-highly sensitive personal data until an encrypted storage adapter is approved.
+Knowledge content is encrypted in a private SQLite database, separate from the
+append-only engineering journal. The journal records metadata and content
+ digests only; it never stores knowledge plaintext or encryption keys.
 """
 from __future__ import annotations
 
@@ -279,6 +277,54 @@ class KnowledgeStore:
                 ranked.append(item)
         ranked.sort(key=lambda item: (-item["relevance"], -item["created_at"]))
         return ranked[:limit]
+
+    def rotate_encryption_key(self, new_key: bytes | str) -> int:
+        """Re-encrypt all local knowledge under a new key in one transaction.
+
+        Stop every other DW process using this database before rotation. After
+        success, replace the runtime secret with the new key before restarting.
+        """
+        new_cipher = KnowledgeCipher.from_config(new_key)
+        replacements = []
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute(
+                "SELECT id,content,content_sha256 FROM knowledge_items ORDER BY id"
+            ).fetchall()
+            for item_id, stored_content, stored_digest in rows:
+                try:
+                    plaintext = self._cipher.decrypt(item_id, stored_content)
+                except KnowledgeCipherError as exc:
+                    raise KnowledgeError(
+                        "Knowledge key rotation stopped: existing ciphertext cannot be authenticated."
+                    ) from exc
+                actual_digest = hashlib.sha256(plaintext.encode("utf-8")).hexdigest()
+                if actual_digest != stored_digest:
+                    raise KnowledgeError(
+                        "Knowledge key rotation stopped: content integrity check failed."
+                    )
+                replacements.append((new_cipher.encrypt(item_id, plaintext), item_id))
+            # Audit records contain only a count; never include keys or plaintext.
+            self.journal.append("knowledge_encryption_key_rotation_started", {
+                "record_count": len(replacements),
+            })
+            db.executemany(
+                "UPDATE knowledge_items SET content=? WHERE id=?",
+                replacements,
+            )
+        # The database commit is complete. Keep this instance on the new key
+        # even if the completion audit append fails.
+        self._cipher = new_cipher
+        try:
+            self.journal.append("knowledge_encryption_key_rotated", {
+                "record_count": len(replacements),
+            })
+        except Exception as exc:
+            raise KnowledgeError(
+                "Knowledge key rotation committed, but the completion audit append failed. "
+                "The runtime must use the new encryption key."
+            ) from exc
+        return len(replacements)
 
     def delete(self, item_id: str) -> bool:
         try:
