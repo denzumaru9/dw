@@ -349,5 +349,178 @@ class KnowledgeEncryptionTests(unittest.TestCase):
             [event[0] for event in journal.events],
         )
 
+    def test_content_digest_tampering_fails_closed_during_search(self):
+        self.store.remember(
+            "DIGEST-TAMPER-SEARCH-8421", category="test",
+            provenance="synthetic fixture", owner_consented=True,
+        )
+        with sqlite3.connect(self.store.path) as db:
+            db.execute(
+                "UPDATE knowledge_items SET content_sha256=?",
+                ("0" * 64,),
+            )
+        with self.assertRaisesRegex(KnowledgeError, "content integrity check failed"):
+            self.store.search("DIGEST-TAMPER-SEARCH")
+
+    def test_content_digest_tampering_fails_closed_during_export(self):
+        self.store.remember(
+            "DIGEST-TAMPER-EXPORT-8422", category="test",
+            provenance="synthetic fixture", owner_consented=True,
+        )
+        with sqlite3.connect(self.store.path) as db:
+            db.execute(
+                "UPDATE knowledge_items SET content_sha256=?",
+                ("f" * 64,),
+            )
+        with self.assertRaisesRegex(KnowledgeError, "content integrity check failed"):
+            self.store.export()
+
+    def test_owner_scope_change_excludes_item_from_search(self):
+        item_id = self.store.remember(
+            "OWNER-SCOPE-ISOLATION-8423", category="test",
+            provenance="synthetic fixture", owner_consented=True,
+        )
+        with sqlite3.connect(self.store.path) as db:
+            db.execute(
+                "UPDATE knowledge_items SET owner_scope=? WHERE id=?",
+                ("different-owner", item_id),
+            )
+        self.assertEqual([], self.store.search("OWNER-SCOPE-ISOLATION"))
+
+    def test_owner_scope_change_excludes_item_from_export(self):
+        item_id = self.store.remember(
+            "OWNER-SCOPE-EXPORT-8424", category="test",
+            provenance="synthetic fixture", owner_consented=True,
+        )
+        with sqlite3.connect(self.store.path) as db:
+            db.execute(
+                "UPDATE knowledge_items SET owner_scope=? WHERE id=?",
+                ("different-owner", item_id),
+            )
+        self.assertEqual([], self.store.export())
+
+    def test_revoked_consent_excludes_item_from_search(self):
+        item_id = self.store.remember(
+            "CONSENT-REVOKED-SEARCH-8425", category="test",
+            provenance="synthetic fixture", owner_consented=True,
+        )
+        with sqlite3.connect(self.store.path) as db:
+            db.execute(
+                "UPDATE knowledge_items SET owner_consented=0 WHERE id=?",
+                (item_id,),
+            )
+        self.assertEqual([], self.store.search("CONSENT-REVOKED-SEARCH"))
+
+    def test_revoked_consent_excludes_item_from_export(self):
+        item_id = self.store.remember(
+            "CONSENT-REVOKED-EXPORT-8426", category="test",
+            provenance="synthetic fixture", owner_consented=True,
+        )
+        with sqlite3.connect(self.store.path) as db:
+            db.execute(
+                "UPDATE knowledge_items SET owner_consented=0 WHERE id=?",
+                (item_id,),
+            )
+        self.assertEqual([], self.store.export())
+
+    def test_expired_item_is_excluded_from_search(self):
+        item_id = self.store.remember(
+            "EXPIRED-SEARCH-8427", category="test",
+            provenance="synthetic fixture", owner_consented=True,
+        )
+        with sqlite3.connect(self.store.path) as db:
+            db.execute(
+                "UPDATE knowledge_items SET expires_at=? WHERE id=?",
+                (time.time() - 1, item_id),
+            )
+        self.assertEqual([], self.store.search("EXPIRED-SEARCH"))
+
+    def test_expired_item_is_excluded_from_export(self):
+        item_id = self.store.remember(
+            "EXPIRED-EXPORT-8428", category="test",
+            provenance="synthetic fixture", owner_consented=True,
+        )
+        with sqlite3.connect(self.store.path) as db:
+            db.execute(
+                "UPDATE knowledge_items SET expires_at=? WHERE id=?",
+                (time.time() - 1, item_id),
+            )
+        self.assertEqual([], self.store.export())
+
+    def test_retention_prune_removes_only_the_current_owner_scope(self):
+        local_id = self.store.remember(
+            "LOCAL-EXPIRED-8429", category="test",
+            provenance="synthetic fixture", owner_consented=True,
+        )
+        other_store = KnowledgeStore(
+            self.store.path, Journal(), encryption_key=self.key, owner_scope="other-owner"
+        )
+        other_id = other_store.remember(
+            "OTHER-EXPIRED-8430", category="test",
+            provenance="synthetic fixture", owner_consented=True,
+        )
+        with sqlite3.connect(self.store.path) as db:
+            db.executemany(
+                "UPDATE knowledge_items SET expires_at=? WHERE id=?",
+                [(time.time() - 1, local_id), (time.time() - 1, other_id)],
+            )
+        self.assertEqual(1, self.store.prune_expired())
+        with sqlite3.connect(self.store.path) as db:
+            remaining = {row[0] for row in db.execute("SELECT id FROM knowledge_items")}
+        self.assertNotIn(local_id, remaining)
+        self.assertIn(other_id, remaining)
+
+    def test_delete_is_idempotent_for_an_already_deleted_item(self):
+        item_id = self.store.remember(
+            "DELETE-IDEMPOTENCE-8431", category="test",
+            provenance="synthetic fixture", owner_consented=True,
+        )
+        self.assertTrue(self.store.delete(item_id))
+        self.assertFalse(self.store.delete(item_id))
+
+    def test_delete_cannot_remove_another_owner_scope_item(self):
+        other_store = KnowledgeStore(
+            self.store.path, Journal(), encryption_key=self.key, owner_scope="other-owner"
+        )
+        item_id = other_store.remember(
+            "CROSS-SCOPE-DELETE-8432", category="test",
+            provenance="synthetic fixture", owner_consented=True,
+        )
+        self.assertFalse(self.store.delete(item_id))
+        with sqlite3.connect(self.store.path) as db:
+            count = db.execute(
+                "SELECT COUNT(*) FROM knowledge_items WHERE id=? AND owner_scope=?",
+                (item_id, "other-owner"),
+            ).fetchone()[0]
+        self.assertEqual(1, count)
+
+    def test_delete_audit_contains_no_knowledge_plaintext(self):
+        class RecordingJournal:
+            def __init__(self):
+                self.events = []
+            def append(self, kind, payload):
+                self.events.append((kind, payload))
+                return len(self.events)
+
+        journal = RecordingJournal()
+        store = KnowledgeStore(
+            self.root / "delete-audit.sqlite3", journal, encryption_key=self.key
+        )
+        marker = "DELETE-AUDIT-PRIVATE-CONTENT-8433"
+        item_id = store.remember(
+            marker, category="private-category",
+            provenance="private-provenance", owner_consented=True,
+        )
+        journal.events.clear()
+        self.assertTrue(store.delete(item_id))
+        serialized = repr(journal.events)
+        for private_value in (marker, "private-category", "private-provenance"):
+            self.assertNotIn(private_value, serialized)
+        self.assertEqual(
+            ["knowledge_item_delete_requested", "knowledge_item_deleted"],
+            [event[0] for event in journal.events],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
