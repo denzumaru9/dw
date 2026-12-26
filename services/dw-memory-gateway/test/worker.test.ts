@@ -336,9 +336,10 @@ it("uses the existing signed terminal APIs without browser credential persistenc
     expect(html).not.toContain("<script src=");
   });
 
-  it("rejects query strings on the browser chat page", async () => {
-    const response = await handleMemoryRequest(new Request("https://dw.example/chat?token=should-not-be-here"), env);
-    expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ error: "unexpected_query" });
+  it("serves the browser chat page when a browser or wrapper appends harmless query strings", async () => {
+    const response = await handleMemoryRequest(new Request("https://dw.example/chat?utm_source=app&ref=home"), env);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/html");
+    expect(response.headers.get("cache-control")).toBe("no-store");
   });
 });
