@@ -23,7 +23,7 @@ class KnowledgeProvenanceTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.root.chmod(0o700)
         self.journal = Journal()
-        self.store = KnowledgeStore(self.root / "knowledge.sqlite3", self.journal)
+        self.store = KnowledgeStore(self.root / "knowledge.sqlite3", self.journal, encryption_key=bytes(range(32)))
 
     def test_source_id_version_and_confidence_survive_retrieval_and_export(self):
         item_id = self.store.remember(
@@ -67,7 +67,7 @@ class KnowledgeProvenanceTests(unittest.TestCase):
                  legacy_digest, 100.0, None),
             )
         path.chmod(0o600)
-        store = KnowledgeStore(path, self.journal)
+        store = KnowledgeStore(path, self.journal, encryption_key=bytes(range(32)))
         item = store.export(limit=1)[0]
         self.assertEqual(item["id"], "legacy-id")
         self.assertEqual(item["source_id"], "legacy:" + legacy_digest[:16])

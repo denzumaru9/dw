@@ -7,9 +7,13 @@ on:
       - "dw_engine/native_sandbox.py"
       - "dw_engine/native_experiments.py"
       - "dw_engine/knowledge.py"
+      - "dw_engine/knowledge_crypto.py"
+      - "requirements.txt"
       - "dw_engine/knowledge_retrieval.py"
       - "tests/test_dw_native_sandbox.py"
       - "tests/test_knowledge_provenance.py"
+      - "tests/test_knowledge_encryption.py"
+      - "tests/test_knowledge.py"
       - "tests/test_dw_native_nl_ir.py"
       - "tests/test_dw_native_orchestration_acceptance.py"
       - "scripts/dw_native_benchmark.py"
@@ -108,6 +112,8 @@ jobs:
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
+      - name: Install Python runtime dependencies
+        run: python -m pip install -r requirements.txt
       - name: Install bubblewrap isolation backend
         run: |
           sudo apt-get update
@@ -124,6 +130,8 @@ jobs:
           python -m unittest discover -s tests -p "test_dw_native_orchestration_acceptance.py" -v
           python -m unittest discover -s tests -p "test_dw_native_sandbox.py" -v
           python -m unittest discover -s tests -p "test_knowledge_provenance.py" -v
+          python -m unittest discover -s tests -p "test_knowledge_encryption.py" -v
+          python -m unittest discover -s tests -p "test_knowledge.py" -v
           python -m unittest discover -s tests -p "test_dw_system_integration.py" -v
       - name: Verify resolved Python module consumers
         run: python -m unittest discover -s tests -p "test_repository_audit_callers.py" -v

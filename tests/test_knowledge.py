@@ -33,7 +33,7 @@ class RuntimeKnowledgePathTests(unittest.TestCase):
             repository.mkdir()
             memory_path = root / "engineering-memory.sqlite3"
             shared_path = root / "shared" / "knowledge.sqlite3"
-            with patch.dict("os.environ", {"DW_KNOWLEDGE_DB": str(shared_path)}):
+            with patch.dict("os.environ", {"DW_KNOWLEDGE_DB": str(shared_path), "DW_KNOWLEDGE_ENCRYPTION_KEY": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="}):
                 runtime = Runtime(RuntimeConfig(repository, memory_path))
                 self.assertEqual(runtime.knowledge.path, shared_path)
 
@@ -44,7 +44,7 @@ class KnowledgeStoreTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.root.chmod(0o700)
         self.journal = JournalStub()
-        self.store = KnowledgeStore(self.root / "knowledge.sqlite3", self.journal)
+        self.store = KnowledgeStore(self.root / "knowledge.sqlite3", self.journal, encryption_key=bytes(range(32)))
 
     def tearDown(self):
         self.temp.cleanup()
@@ -63,7 +63,7 @@ class KnowledgeStoreTests(unittest.TestCase):
             marker, category="project", tags=("cross-session", "verified"),
             provenance="owner-approved synthetic source",
         )
-        reopened = KnowledgeStore(self.store.path, self.journal)
+        reopened = KnowledgeStore(self.store.path, self.journal, encryption_key=bytes(range(32)))
         results = reopened.search(marker)
         self.assertEqual(1, len(results))
         self.assertEqual(item_id, results[0]["id"])
@@ -90,7 +90,7 @@ class KnowledgeStoreTests(unittest.TestCase):
         with sqlite3.connect(self.store.path) as db:
             db.execute(
                 "UPDATE knowledge_items SET content=? WHERE id=?",
-                ("tampered owner-approved note", item_id),
+                (self.store._cipher.encrypt(item_id, "tampered owner-approved note"), item_id),
             )
         with self.assertRaisesRegex(KnowledgeError, "integrity check failed"):
             self.store.search("tampered owner-approved")
@@ -142,7 +142,7 @@ class KnowledgeStoreTests(unittest.TestCase):
 
     def test_capacity_limit_blocks_new_items_without_overwriting_existing(self):
         capacity_path = self.root / "capacity" / "knowledge.sqlite3"
-        capacity = KnowledgeStore(capacity_path, JournalStub(), max_items=1)
+        capacity = KnowledgeStore(capacity_path, JournalStub(), max_items=1, encryption_key=bytes(range(32)))
         first_id = capacity.remember(
             "first synthetic item", category="test", provenance="fixture",
             owner_consented=True, retention_days=90,

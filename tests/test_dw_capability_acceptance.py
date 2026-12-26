@@ -11,6 +11,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from dw_engine.contracts import Task
 from dw_engine.conversation import ConversationEngine
@@ -23,6 +24,14 @@ from dw_engine.terminal import TerminalMailbox
 
 
 class DWNativeCapabilityAcceptanceTests(unittest.TestCase):
+    def setUp(self):
+        self._knowledge_key_env = patch.dict(
+            "os.environ",
+            {"DW_KNOWLEDGE_ENCRYPTION_KEY": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="},
+        )
+        self._knowledge_key_env.start()
+        self.addCleanup(self._knowledge_key_env.stop)
+
     def test_dependency_planning_is_native_deterministic_and_rejects_cycles(self):
         tasks = [
             Task("publish", "Publish", depends_on=("validate",)),
