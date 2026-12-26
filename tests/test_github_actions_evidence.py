@@ -1,9 +1,11 @@
 import hashlib
 import io
 import json
+import re
 import unittest
 import urllib.request
 import zipfile
+from pathlib import Path
 
 from scripts.verify_github_actions_evidence import (
     EvidenceVerificationError,
@@ -161,6 +163,100 @@ class GitHubActionsEvidenceTests(unittest.TestCase):
             verify_github_actions_evidence(
                 REPO, RUN_ID, PR, get_json=get_json, get_bytes=lambda _: changed
             )
+
+
+class NativeBenchmarkOptInWorkflowTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.workflow = (
+            Path(__file__).resolve().parents[1]
+            / ".github" / "workflows" / "dw-native-engineering.yml"
+        ).read_text(encoding="utf-8")
+
+    def step(self, name):
+        match = re.search(
+            rf"(?ms)^      - name: {re.escape(name)}\\n(.*?)(?=^      - name: |^  verify-evidence:)",
+            self.workflow,
+        )
+        self.assertIsNotNone(match, f"workflow step missing: {name}")
+        return match.group(1)
+
+    def test_manual_dispatch_input_is_boolean_and_defaults_false(self):
+        self.assertRegex(
+            self.workflow,
+            r"(?ms)^  workflow_dispatch:\\n    inputs:\\n      run_capability_benchmark:\\n"
+            r"(?:(?!^      [a-z_]+:).)*?^        default: false$",
+        )
+        self.assertRegex(self.workflow, r"(?m)^        type: boolean$")
+
+    def test_capability_probe_requires_manual_dispatch_and_true_opt_in(self):
+        block = self.step("Run deterministic capability probe (explicit opt-in)")
+        self.assertIn(
+            "if: github.event_name == 'workflow_dispatch' && inputs.run_capability_benchmark == true",
+            block,
+        )
+
+    def test_coding_benchmark_requires_manual_dispatch_and_true_opt_in(self):
+        block = self.step("Run DW through production Brain and isolated coding benchmark")
+        self.assertIn(
+            "if: github.event_name == 'workflow_dispatch' && inputs.run_capability_benchmark == true",
+            block,
+        )
+
+    def test_capability_probe_command_is_in_its_gated_step(self):
+        block = self.step("Run deterministic capability probe (explicit opt-in)")
+        self.assertIn("run: python scripts/dw_native_capability_probe.py", block)
+
+    def test_coding_benchmark_command_is_in_its_gated_step(self):
+        block = self.step("Run DW through production Brain and isolated coding benchmark")
+        self.assertIn("python scripts/dw_native_benchmark.py --track dw_native", block)
+
+    def test_suite_validation_does_not_execute_capability_probe(self):
+        block = self.step("Validate frozen suite and scoring CLI")
+        self.assertNotIn("python scripts/dw_native_capability_probe.py", block)
+
+    def test_normal_pull_request_and_push_triggers_remain_enabled(self):
+        self.assertRegex(self.workflow, r"(?m)^  pull_request:$")
+        self.assertRegex(self.workflow, r"(?m)^  push:$")
+        self.assertIn("tests/test_github_actions_evidence.py", self.workflow)
+
+    def test_full_regression_is_not_gated_by_benchmark_opt_in(self):
+        block = self.step("Run full repository regression suite")
+        self.assertIn("python -m unittest discover -s tests -v", block)
+        self.assertNotIn("\\n        if:", block)
+
+    def test_skipped_benchmarks_get_explicit_not_run_evidence(self):
+        block = self.step("Record skipped benchmark evidence")
+        self.assertIn("steps.capability_probe.outcome == 'skipped'", block)
+        self.assertIn("steps.coding_benchmark.outcome == 'skipped'", block)
+        self.assertIn('"status": "not_run"', block)
+        self.assertIn('"reason": "owner_opt_in_not_granted"', block)
+
+    def test_capability_probe_outcome_is_recorded_in_manifest(self):
+        self.assertIn("CAPABILITY_PROBE_OUTCOME: ${{ steps.capability_probe.outcome }}", self.workflow)
+        self.assertIn('"capability_probe": "CAPABILITY_PROBE_OUTCOME"', self.workflow)
+        self.assertIn('"capability_probe_status": capability_probe.get(', self.workflow)
+
+    def test_coding_benchmark_manifest_defaults_to_not_run(self):
+        self.assertIn('"coding_benchmark_status": benchmark_run.get("status", "not_run")', self.workflow)
+
+    def test_artifact_upload_keeps_both_evidence_files(self):
+        block = self.step("Upload CI evidence artifact")
+        self.assertIn("dw-native-capability-probe.json", block)
+        self.assertIn("dw-native-coding-run.json", block)
+
+    def test_ci_permissions_are_not_expanded(self):
+        permissions = re.search(r"(?ms)^permissions:\\n(.*?)(?=^concurrency:)", self.workflow)
+        self.assertIsNotNone(permissions)
+        self.assertEqual(permissions.group(1).strip(), "contents: read")
+
+    def test_benchmark_opt_in_is_not_implicitly_enabled(self):
+        self.assertNotRegex(self.workflow, r"(?m)^        default: true$")
+        self.assertEqual(
+            self.workflow.count("inputs.run_capability_benchmark == true"),
+            2,
+        )
+
 
 
 if __name__ == "__main__":
