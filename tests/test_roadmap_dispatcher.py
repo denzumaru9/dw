@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from roadmap_dispatcher import parse_official_phases, parse_phase_work_items, select_next_task, verified_existing_task_ids
+from roadmap_dispatcher import RoadmapError, parse_official_phases, parse_phase_work_items, select_next_task, verified_existing_task_ids
 
 
 def sample_roadmap():
@@ -175,7 +175,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
         execution = json.loads((root / "roadmap_execution.json").read_text(encoding="utf-8"))
         self.assertEqual("active", execution["roadmap_status"])
         self.assertEqual("implementation_queue", execution["dispatch_mode"])
-        self.assertEqual(1, execution["active_phase"])
+        self.assertEqual(5, execution["active_phase"])
         self.assertEqual(list(range(1, 10)), execution["authorized_phases"])
         result = select_next_task(roadmap, execution, {"records": []})
         self.assertEqual("task_assigned", result["status"])
