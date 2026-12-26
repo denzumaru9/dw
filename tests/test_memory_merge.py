@@ -199,9 +199,10 @@ class MemoryEventMergerTests(unittest.TestCase):
             self.record(31, event),
             self.record(32, event),
         ])
-        self.assertEqual(1, len(result["events"]))
+        self.assertEqual([], result["events"])
         self.assertEqual(0, result["duplicates"])
-        self.assertEqual("event_id_sequence_conflict", result["quarantined"][0]["reason"])
+        self.assertEqual(1, len(result["quarantined"]))
+        self.assertEqual({"event_id_sequence_conflict"}, {item["reason"] for item in result["quarantined"]})
 
     def test_unknown_schema_is_quarantined_as_metadata_only(self):
         event = self.event(
@@ -231,9 +232,10 @@ class MemoryEventMergerTests(unittest.TestCase):
             self.record(50, original),
             self.record(51, changed),
         ])
-        self.assertEqual(1, len(result["events"]))
-        self.assertEqual("event_id_conflict", result["quarantined"][0]["reason"])
-        self.assertEqual(1, len(result["tasks"]["task-shared"]["event_ids"]))
+        self.assertEqual([], result["events"])
+        self.assertEqual(2, len(result["quarantined"]))
+        self.assertEqual({"event_id_conflict"}, {item["reason"] for item in result["quarantined"]})
+        self.assertEqual({}, result["tasks"])
 
     def test_hash_chain_failure_blocks_merge_and_quarantine_writes(self):
         self.memory.append("existing", {"value": "original"})
@@ -356,6 +358,118 @@ class MemoryEventMergerTests(unittest.TestCase):
         result = self.merger.merge_events([self.record(105, events[0]), self.record(106, events[1])])
         self.assertEqual(2, len(result["verified_repair_patterns"]))
         self.assertEqual(sorted([canonical_json(base), canonical_json(changed)]), sorted(canonical_json(item) for item in result["verified_repair_patterns"]))
+
+
+
+    def test_event_id_digest_conflict_quarantines_both_arrival_orders(self):
+        original = self.event("00000000-0000-4000-8000-000000000201", "install-a", 1, "completed")
+        changed = self.event("00000000-0000-4000-8000-000000000201", "install-a", 1, "blocked")
+        forward = self.merger.merge_events([self.record(201, original), self.record(202, changed)])
+        reverse = self.merger.merge_events([self.record(202, changed), self.record(201, original)])
+        self.assertEqual([], forward["events"])
+        self.assertEqual([], reverse["events"])
+        self.assertEqual(forward["quarantined"], reverse["quarantined"])
+        self.assertEqual(2, len(forward["quarantined"]))
+
+    def test_event_id_sequence_conflict_quarantines_all_copies_in_any_order(self):
+        event = self.event("00000000-0000-4000-8000-000000000202", "install-a", 1, "completed")
+        records = [self.record(203, event), self.record(204, event)]
+        forward = self.merger.merge_events(records)
+        reverse = self.merger.merge_events(list(reversed(records)))
+        self.assertEqual([], forward["events"])
+        self.assertEqual(forward["quarantined"], reverse["quarantined"])
+        self.assertEqual(1, len(forward["quarantined"]))
+
+    def test_identical_replay_at_same_server_sequence_keeps_one_and_counts_duplicates(self):
+        event = self.event("00000000-0000-4000-8000-000000000203", "install-a", 1, "completed")
+        result = self.merger.merge_events([self.record(205, event)] * 4)
+        self.assertEqual(1, len(result["events"]))
+        self.assertEqual(3, result["duplicates"])
+        self.assertEqual([], result["quarantined"])
+
+    def test_local_sequence_collision_quarantines_both_events_in_any_order(self):
+        left = self.event("00000000-0000-4000-8000-000000000204", "install-a", 1, "completed")
+        right = self.event("00000000-0000-4000-8000-000000000205", "install-a", 1, "blocked")
+        records = [self.record(206, left), self.record(207, right)]
+        forward = self.merger.merge_events(records)
+        reverse = self.merger.merge_events(list(reversed(records)))
+        self.assertEqual([], forward["events"])
+        self.assertEqual(forward["quarantined"], reverse["quarantined"])
+        self.assertEqual({"local_sequence_conflict"}, {item["reason"] for item in forward["quarantined"]})
+
+    def test_server_sequence_collision_quarantines_both_events_in_any_order(self):
+        left = self.event("00000000-0000-4000-8000-000000000206", "install-a", 1, "completed")
+        right = self.event("00000000-0000-4000-8000-000000000207", "install-b", 1, "blocked")
+        records = [self.record(208, left), self.record(208, right)]
+        forward = self.merger.merge_events(records)
+        reverse = self.merger.merge_events(list(reversed(records)))
+        self.assertEqual([], forward["events"])
+        self.assertEqual(forward["quarantined"], reverse["quarantined"])
+        self.assertEqual({"server_sequence_conflict"}, {item["reason"] for item in forward["quarantined"]})
+
+    def test_overlapping_local_and_server_collisions_never_admit_a_winner(self):
+        left = self.event("00000000-0000-4000-8000-000000000208", "install-a", 1, "completed")
+        local_peer = self.event("00000000-0000-4000-8000-000000000209", "install-a", 1, "blocked")
+        server_peer = self.event("00000000-0000-4000-8000-000000000210", "install-b", 1, "planned")
+        records = [self.record(209, left), self.record(210, local_peer), self.record(209, server_peer)]
+        result = self.merger.merge_events(records)
+        self.assertEqual([], result["events"])
+        self.assertEqual(4, len(result["quarantined"]))
+        self.assertEqual({}, result["tasks"])
+
+    def test_three_way_event_id_conflict_quarantines_every_variant(self):
+        event_id = "00000000-0000-4000-8000-000000000211"
+        a = self.event(event_id, "install-a", 1, "completed")
+        b = self.event(event_id, "install-a", 1, "blocked")
+        c = self.event(event_id, "install-a", 1, "planned")
+        records = [self.record(211, a), self.record(212, b), self.record(213, c)]
+        forward = self.merger.merge_events(records)
+        reverse = self.merger.merge_events(list(reversed(records)))
+        self.assertEqual([], forward["events"])
+        self.assertEqual(3, len(forward["quarantined"]))
+        self.assertEqual(forward["quarantined"], reverse["quarantined"])
+
+    def test_valid_independent_event_survives_unrelated_identity_collision(self):
+        bad_a = self.event("00000000-0000-4000-8000-000000000212", "install-a", 1, "completed")
+        bad_b = self.event("00000000-0000-4000-8000-000000000212", "install-a", 1, "blocked")
+        good = self.event("00000000-0000-4000-8000-000000000213", "install-b", 1, "planned")
+        result = self.merger.merge_events([
+            self.record(214, bad_a), self.record(215, bad_b), self.record(216, good)
+        ])
+        self.assertEqual([good["event_id"]], [item["event_id"] for item in result["events"]])
+        self.assertEqual("planned", result["tasks"]["task-shared"]["status"])
+        self.assertEqual(2, len(result["quarantined"]))
+
+    def test_conflicting_duplicate_records_are_never_exposed_in_event_summaries(self):
+        first = self.event("00000000-0000-4000-8000-000000000214", "install-a", 1, "completed")
+        second = self.event("00000000-0000-4000-8000-000000000214", "install-a", 1, "blocked")
+        result = self.merger.merge_events([self.record(217, first), self.record(218, second)])
+        exposed_ids = {item["event_id"] for item in result["events"]}
+        quarantined_ids = {item["event_id"] for item in result["quarantined"]}
+        self.assertNotIn(first["event_id"], exposed_ids)
+        self.assertIn(first["event_id"], quarantined_ids)
+
+    def test_quarantine_metadata_for_conflict_contains_no_payload_fields(self):
+        first = self.event("00000000-0000-4000-8000-000000000215", "install-a", 1, "completed")
+        second = self.event("00000000-0000-4000-8000-000000000215", "install-a", 1, "blocked")
+        result = self.merger.merge_events([self.record(219, first), self.record(220, second)])
+        for item in result["quarantined"]:
+            self.assertEqual(
+                {"quarantine_id", "event_id", "schema_version", "payload_digest", "server_sequence", "reason"},
+                set(item),
+            )
+            self.assertNotIn("payload", item)
+
+    def test_same_event_replay_conflict_is_idempotently_quarantined_in_storage(self):
+        first = self.event("00000000-0000-4000-8000-000000000216", "install-a", 1, "completed")
+        second = self.event("00000000-0000-4000-8000-000000000216", "install-a", 1, "blocked")
+        records = [self.record(221, first), self.record(222, second)]
+        self.merger.merge_events(records)
+        self.merger.merge_events(list(reversed(records)))
+        stored = self.merger.quarantine_records(limit=20)
+        matching = [item for item in stored if item["event_id"] == first["event_id"]]
+        self.assertEqual(2, len(matching))
+        self.assertEqual({"event_id_conflict"}, {item["reason"] for item in matching})
 
 
 if __name__ == "__main__":
