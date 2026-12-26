@@ -19,7 +19,10 @@ class Journal:
 class KnowledgeRetrievalTests(unittest.TestCase):
     def setUp(self):
         encoded_key = base64.urlsafe_b64encode(_TEST_KEY).decode("ascii")
-        self.env_patch = patch.dict(os.environ, {"DW_KNOWLEDGE_ENCRYPTION_KEY": encoded_key})
+        self.env_patch = patch.dict(os.environ, {
+            "DW_KNOWLEDGE_ENCRYPTION_KEY": encoded_key,
+            "DW_KNOWLEDGE_OWNER_SCOPE": "local-owner",
+        })
         self.env_patch.start()
         self.addCleanup(self.env_patch.stop)
 
