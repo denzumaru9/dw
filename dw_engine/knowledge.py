@@ -247,7 +247,7 @@ class KnowledgeStore:
                 raise KnowledgeError("Knowledge record content digest verification failed.")
             try:
                 self._decrypt_metadata(item_id, stored_metadata)
-            except KnowledgeError as exc:
+            except (KnowledgeError, ValueError, TypeError, PermissionError) as exc:
                 raise KnowledgeError("Knowledge record metadata authentication failed.") from exc
         return len(rows)
 
