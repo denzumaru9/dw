@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from .domain_knowledge import expand_knowledge_query, retrieve_domain_knowledge
+from .knowledge_crypto import KnowledgeCipher, KnowledgeCipherError
 
 _STOPWORDS = {
     "apa", "yang", "dan", "atau", "dari", "untuk", "dengan", "bagaimana",
@@ -47,9 +48,13 @@ def retrieve_technical_knowledge(
         if path.stat().st_mode & 0o077 or path.parent.stat().st_mode & 0o077:
             return built_in()
 
+        # Private knowledge is encrypted at rest. Without the configured key,
+        # retrieval must not inspect plaintext legacy rows or treat ciphertext
+        # as searchable text.
+        cipher = KnowledgeCipher.from_config()
         expanded_query = expand_knowledge_query(task)
         raw_tokens = [
-            token for token in re.findall(r"[\w-]{2,}", expanded_query)
+            token for token in re.findall(r"[\\w-]{2,}", expanded_query)
             if (len(token) >= 3 or token in {"ai", "dw", "api", "db"})
             and token not in _STOPWORDS
         ]
@@ -74,34 +79,47 @@ def retrieve_technical_knowledge(
             }
             if not required.issubset(columns):
                 return built_in()
-            # Older private stores are still readable before KnowledgeStore has
-            # opened and migrated them. Preserve item-level attribution using
-            # explicit legacy defaults instead of dropping to curated-only text.
-            source_id_expr = "source_id" if "source_id" in columns else "'legacy:' || substr(content_sha256,1,16)"
+            source_id_expr = "source_id" if "source_id" in columns else "''"
             source_version_expr = "source_version" if "source_version" in columns else "'legacy'"
             confidence_expr = "confidence" if "confidence" in columns else "0.5"
-            searchable = "lower(content || ' ' || category || ' ' || tags_json || ' ' || provenance)"
-            clauses = " OR ".join(f"instr({searchable}, ?) > 0" for _ in tokens)
-            score = " + ".join(
-                f"CASE WHEN instr({searchable}, ?) > 0 THEN 1 ELSE 0 END"
-                for _ in tokens
-            )
             rows = db.execute(
-                "SELECT category, content, provenance, " + source_id_expr + ", " + source_version_expr + ", " + confidence_expr + ", content_sha256, (" + score + ") AS relevance "
-                "FROM knowledge_items WHERE (expires_at IS NULL OR expires_at > ?) "
-                "AND (" + clauses + ") "
-                "ORDER BY relevance DESC, created_at DESC LIMIT ?",
-                [*tokens, time.time(), *tokens, limit],
+                "SELECT id, category, content, tags_json, provenance, "
+                + source_id_expr + ", " + source_version_expr + ", " + confidence_expr
+                + ", content_sha256, created_at FROM knowledge_items "
+                "WHERE (expires_at IS NULL OR expires_at > ?) "
+                "ORDER BY created_at DESC LIMIT ?",
+                [time.time(), 5000],
             ).fetchall()
     except (OSError, sqlite3.Error, ValueError):
         return built_in()
 
-    usable_rows = [
-        row for row in rows
-        if isinstance(row[1], str) and row[1].strip()
-        and isinstance(row[6], str)
-        and hashlib.sha256(row[1].encode("utf-8")).hexdigest() == row[6]
-    ]
+    # Search only authenticated plaintext in memory. SQLite never performs
+    # token matching against ciphertext, and invalid rows are excluded.
+    usable_rows = []
+    for row in rows:
+        item_id, category, stored_content, tags_json, provenance, source_id, source_version, confidence, digest, created_at = row
+        try:
+            content = cipher.decrypt(item_id, stored_content)
+        except KnowledgeCipherError:
+            continue
+        if not isinstance(digest, str) or hashlib.sha256(content.encode("utf-8")).hexdigest() != digest:
+            continue
+        try:
+            tags = __import__("json").loads(tags_json)
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(tags, list) or any(not isinstance(tag, str) for tag in tags):
+            continue
+        haystack = " ".join((content, category, " ".join(tags), provenance)).lower()
+        relevance = sum(1 for token in tokens if token in haystack)
+        if relevance:
+            usable_rows.append((
+                relevance, created_at, category, content, provenance,
+                source_id, source_version, confidence, digest,
+            ))
+    usable_rows.sort(key=lambda item: (-item[0], -item[1]))
+    usable_rows = usable_rows[:limit]
+
     if not usable_rows:
         return built_in()
 
