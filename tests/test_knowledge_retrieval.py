@@ -1,36 +1,45 @@
 from pathlib import Path
-import hashlib
+import base64
+import os
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 
+from dw_engine.knowledge import KnowledgeStore
 from dw_engine.knowledge_retrieval import retrieve_technical_knowledge
 
+_TEST_KEY = bytes(range(32))
+
+
+class Journal:
+    def append(self, kind, payload):
+        return 1
+
 class KnowledgeRetrievalTests(unittest.TestCase):
+    def setUp(self):
+        encoded_key = base64.urlsafe_b64encode(_TEST_KEY).decode("ascii")
+        self.env_patch = patch.dict(os.environ, {"DW_KNOWLEDGE_ENCRYPTION_KEY": encoded_key})
+        self.env_patch.start()
+        self.addCleanup(self.env_patch.stop)
+
     def make_store(self, root):
         path = root / "dw_knowledge.sqlite3"
-        with sqlite3.connect(path) as db:
-            db.execute("""
-                CREATE TABLE knowledge_items (
-                    id TEXT PRIMARY KEY, category TEXT NOT NULL, content TEXT NOT NULL,
-                    tags_json TEXT NOT NULL, provenance TEXT NOT NULL,
-                    content_sha256 TEXT NOT NULL, created_at REAL NOT NULL, expires_at REAL
-                )
-            """)
-            compiler_note = "For C++ syntax checks use g++ -std=c++17 -fsyntax-only."
-            algorithm_note = "Dijkstra shortest path uses a min-priority queue."
-            db.execute(
-                "INSERT INTO knowledge_items VALUES(?,?,?,?,?,?,?,?)",
-                ("1", "engineering", compiler_note, '["cpp","compiler"]',
-                 "verified CI benchmark", hashlib.sha256(compiler_note.encode("utf-8")).hexdigest(), 1.0, None),
-            )
-            db.execute(
-                "INSERT INTO knowledge_items VALUES(?,?,?,?,?,?,?,?)",
-                ("2", "algorithms", algorithm_note,
-                 '["graph","algorithm","shortest path"]', "verified algorithm assessment",
-                 hashlib.sha256(algorithm_note.encode("utf-8")).hexdigest(), 2.0, None),
-            )
-        path.chmod(0o600)
+        store = KnowledgeStore(path, Journal(), encryption_key=_TEST_KEY)
+        store.remember(
+            "For C++ syntax checks use g++ -std=c++17 -fsyntax-only.",
+            category="engineering",
+            tags=["cpp", "compiler"],
+            provenance="verified CI benchmark",
+            owner_consented=True,
+        )
+        store.remember(
+            "Dijkstra shortest path uses a min-priority queue.",
+            category="algorithms",
+            tags=["graph", "algorithm", "shortest path"],
+            provenance="verified algorithm assessment",
+            owner_consented=True,
+        )
         return path
 
     def test_retrieves_relevant_technical_knowledge(self):
@@ -63,14 +72,47 @@ class KnowledgeRetrievalTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = self.make_store(Path(directory))
             with sqlite3.connect(path) as db:
+                item_id = db.execute(
+                    "SELECT id FROM knowledge_items WHERE category='engineering'"
+                ).fetchone()[0]
                 db.execute(
-                    "UPDATE knowledge_items SET content=? WHERE id='1'",
-                    ("DW-ORBIT-TAMPERED-KNOWLEDGE-ENTRY",),
+                    "UPDATE knowledge_items SET content=? WHERE id=?",
+                    ("DW-ORBIT-TAMPERED-KNOWLEDGE-ENTRY", item_id),
                 )
             result = retrieve_technical_knowledge(
                 "DW-ORBIT-TAMPERED-KNOWLEDGE-ENTRY", db_path=path
             )
             self.assertNotIn("DW-ORBIT-TAMPERED-KNOWLEDGE-ENTRY", result)
+            self.assertNotIn("g++ -std=c++17", result)
+
+    def test_wrong_key_falls_back_without_exposing_private_knowledge(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.make_store(Path(directory))
+            wrong_key = base64.urlsafe_b64encode(b"x" * 32).decode("ascii")
+            with patch.dict(os.environ, {"DW_KNOWLEDGE_ENCRYPTION_KEY": wrong_key}):
+                result = retrieve_technical_knowledge("C++ compiler validator", db_path=path)
+            self.assertNotIn("g++ -std=c++17", result)
+
+    def test_missing_key_falls_back_without_exposing_private_knowledge(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.make_store(Path(directory))
+            with patch.dict(os.environ, {"DW_KNOWLEDGE_ENCRYPTION_KEY": ""}):
+                result = retrieve_technical_knowledge("C++ compiler validator", db_path=path)
+            self.assertNotIn("g++ -std=c++17", result)
+
+    def test_one_invalid_encrypted_record_does_not_hide_other_valid_records(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.make_store(Path(directory))
+            with sqlite3.connect(path) as db:
+                item_id = db.execute(
+                    "SELECT id FROM knowledge_items WHERE category='engineering'"
+                ).fetchone()[0]
+                db.execute(
+                    "UPDATE knowledge_items SET content=? WHERE id=?",
+                    ("tampered-ciphertext", item_id),
+                )
+            result = retrieve_technical_knowledge("Dijkstra shortest path", db_path=path)
+            self.assertIn("Dijkstra shortest path uses a min-priority queue", result)
             self.assertNotIn("g++ -std=c++17", result)
 
     def test_nonprivate_parent_directory_is_not_read(self):
