@@ -1,6 +1,7 @@
 """Knowledge-store regression tests; authored but not run before final validation."""
 import sqlite3
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -86,6 +87,51 @@ class KnowledgeStoreTests(unittest.TestCase):
         with self.assertRaises(OSError):
             self.remember("must not remain active")
         self.assertEqual([], self.store.export())
+
+    def test_delete_removes_active_content_and_audits_only_metadata(self):
+        marker = "DW-SYNTHETIC-DELETE-DRILL-7319"
+        item_id = self.remember(marker, category="drill", provenance="synthetic deletion drill")
+        self.assertTrue(self.store.delete(item_id))
+        self.assertFalse(self.store.delete(item_id))
+        self.assertEqual([], self.store.export())
+        self.assertEqual([], self.store.search(marker))
+        kinds = [kind for kind, _ in self.journal.events]
+        self.assertIn("knowledge_item_delete_requested", kinds)
+        self.assertIn("knowledge_item_deleted", kinds)
+        audit_payload = repr(self.journal.events)
+        self.assertNotIn(marker, audit_payload)
+        self.assertIn("content_sha256", audit_payload)
+
+    def test_retention_prune_removes_expired_content_and_audits_only_metadata(self):
+        marker = "DW-SYNTHETIC-RETENTION-DRILL-8420"
+        item_id = self.remember(marker, category="drill", provenance="synthetic retention drill")
+        with sqlite3.connect(self.store.path) as db:
+            db.execute(
+                "UPDATE knowledge_items SET expires_at=? WHERE id=?",
+                (time.time() - 1, item_id),
+            )
+        removed = self.store.prune_expired()
+        self.assertEqual(1, removed)
+        self.assertEqual([], self.store.export())
+        self.assertEqual([], self.store.search(marker))
+        kinds = [kind for kind, _ in self.journal.events]
+        self.assertIn("knowledge_retention_prune_started", kinds)
+        self.assertIn("knowledge_retention_pruned", kinds)
+        self.assertNotIn(marker, repr(self.journal.events))
+
+    def test_capacity_limit_blocks_new_items_without_overwriting_existing(self):
+        capacity_path = self.root / "capacity" / "knowledge.sqlite3"
+        capacity = KnowledgeStore(capacity_path, JournalStub(), max_items=1)
+        first_id = capacity.remember(
+            "first synthetic item", category="test", provenance="fixture",
+            owner_consented=True, retention_days=90,
+        )
+        with self.assertRaisesRegex(KnowledgeError, "capacity reached"):
+            capacity.remember(
+                "second synthetic item", category="test", provenance="fixture",
+                owner_consented=True, retention_days=90,
+            )
+        self.assertEqual([first_id], [item["id"] for item in capacity.export()])
 
     def test_delete_reports_completion_journal_failure_after_delete(self):
         item_id = self.remember("delete me")
