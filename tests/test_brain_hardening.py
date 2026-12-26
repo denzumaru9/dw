@@ -82,8 +82,17 @@ class BrainHardeningTests(unittest.TestCase):
         first.add_objectives([Objective("persisted", "Persisted objective")])
         first.activate_objective("persisted")
         first.checkpoint()
+        checkpoint_count_before = sum(
+            event["kind"] == "unified_brain_checkpoint"
+            for event in runtime.memory.events_page(after_seq=0, limit=1000)
+        )
 
         restarted = UnifiedBrain(runtime)
+        checkpoint_count_after = sum(
+            event["kind"] == "unified_brain_checkpoint"
+            for event in runtime.memory.events_page(after_seq=0, limit=1000)
+        )
+        self.assertEqual(checkpoint_count_after, checkpoint_count_before)
         snapshot = restarted.objectives.snapshot()
         self.assertEqual(snapshot[0]["id"], "persisted")
         self.assertEqual(snapshot[0]["state"], "active")
