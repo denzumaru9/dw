@@ -64,6 +64,35 @@ class TaskLedgerTests(unittest.TestCase):
             self.assertEqual("completed", completed["status"])
             self.assertEqual("completed", ledger.complete("task-2", "sha256:artifact")["status"])
 
+    def test_transient_failures_retry_only_within_attempt_budget(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = self.make_ledger(Path(tmp))
+            ledger.register("task-transient", "idem-transient", max_attempts=2)
+            first = ledger.start("task-transient")
+            self.assertEqual(1, first["attempts"])
+            failed = ledger.fail("task-transient", "transient_io")
+            self.assertEqual("failed", failed["status"])
+            self.assertEqual("queued", ledger.retry("task-transient")["status"])
+            second = ledger.start("task-transient")
+            self.assertEqual(2, second["attempts"])
+            blocked = ledger.fail("task-transient", "timeout")
+            self.assertEqual("blocked", blocked["status"])
+            with self.assertRaisesRegex(TaskLedgerError, "not explicitly retryable"):
+                ledger.retry("task-transient")
+
+    def test_permanent_and_unknown_failures_block_without_retry(self):
+        for error_kind in ("validation_error", "unknown_failure"):
+            with self.subTest(error_kind=error_kind), tempfile.TemporaryDirectory() as tmp:
+                ledger = self.make_ledger(Path(tmp))
+                task_id = "task-" + error_kind
+                ledger.register(task_id, "idem-" + error_kind, max_attempts=3)
+                ledger.start(task_id)
+                blocked = ledger.fail(task_id, error_kind)
+                self.assertEqual("blocked", blocked["status"])
+                self.assertEqual(error_kind, blocked["last_error_kind"])
+                with self.assertRaisesRegex(TaskLedgerError, "not explicitly retryable"):
+                    ledger.retry(task_id)
+
     def test_retry_budget_is_bounded(self):
         with tempfile.TemporaryDirectory() as tmp:
             ledger = self.make_ledger(Path(tmp))

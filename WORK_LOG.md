@@ -798,3 +798,13 @@
 - Added tests for PostgreSQL retrieval, orchestration retrieval, and exclusion of unrelated tasks; documented safety and runtime-validation boundaries.
 - Updated README and technical knowledge architecture documentation.
 - Automated test execution remains pending: no GitHub Actions run was returned for the documentation commit. No test pass is claimed.
+
+
+## 2026-12-26 — Implementation queue phases 1–4
+
+- **Fase 1 implementation:** PR #143 merged local-only inference. Removed the Python Workers AI fallback, hosted gateway inference route/binding, and background AI mailbox processor. Local Qwen2.5-Coder 1.5B Q5 one-turn and two-turn acceptance passed in GitHub Actions run [#51950572122](https://github.com/denzumaru9/dw/actions/runs/51950572122). This is GitHub-hosted runner evidence only; not Codespaces persistence, Android inference, live mailbox, or production acceptance. Capability benchmark remains NOT RUN pending explicit owner `uji`.
+- **Fase 2 implementation:** PR #145 merged verified goal-transition journal replay, strict replay validation, and active-objective checkpoint dependency validation. Brain restart test confirms checkpoint restoration does not append duplicate checkpoint events.
+- **Fase 3 implementation:** PR #146 merged package submodule and symbol-definition/use graph indexing, including relative package initializer imports.
+- **Fase 4 implementation:** PR #147 adds explicit retryable error classification; permanent and unknown failures block immediately, while only bounded transient/repairable failure kinds may retry. Full CI and cross-job snapshot/restore validation passed on the PR head.
+- Execution metadata advances to `active_phase=5` and `implementation_completed_phases=[1,2,3,4]`. `accepted_phases` remains empty and all phase acceptance statuses remain separate; Fase 0 remains `IN_PROGRESS`.
+- Terminal Runner remains held. No production deployment, Android/device work, paid service, capability benchmark, or live mailbox processing was performed.

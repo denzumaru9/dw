@@ -372,7 +372,8 @@ def run_lifecycle(root:Path,memory_path:Path|None=None,*,github_output:str="")->
         if journal_warning: result["journal_warning"]=journal_warning
         return result
     except Exception as exc:
-        failed=ledger.fail(task_id,type(exc).__name__.lower()[:64] or "execution_failed")
+        failure_kind = "runtime_exception" if isinstance(exc, RuntimeError) else type(exc).__name__.lower()[:64] or "execution_failed"
+        failed=ledger.fail(task_id,failure_kind)
         runtime.recover(failure_kind="runtime_exception",attempts=failed["attempts"],risk=risk,validation_failed=True)
         runtime.memory.append("task_lifecycle_terminal",{"task_id":task_id,"status":failed["status"],"error_kind":type(exc).__name__})
         return {"status":failed["status"],"task_id":task_id,"error_kind":type(exc).__name__,"ledger":failed}
