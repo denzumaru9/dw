@@ -421,5 +421,37 @@ class KnowledgeRetrievalTests(unittest.TestCase):
                 KnowledgeStore(unsafe, Journal(), encryption_key=_TEST_KEY)
 
 
+    def test_store_rechecks_database_file_symlink_on_every_connection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            managed_path = root / "managed.sqlite3"
+            target_path = root / "target.sqlite3"
+            store = KnowledgeStore(managed_path, Journal(), encryption_key=_TEST_KEY)
+            KnowledgeStore(target_path, Journal(), encryption_key=_TEST_KEY)
+            managed_path.unlink()
+            try:
+                managed_path.symlink_to(target_path)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"symlink creation unavailable: {exc}")
+            with self.assertRaises(KnowledgeError):
+                store._connect()
+
+    def test_store_rechecks_ancestor_symlink_on_every_connection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            original = root / "private"
+            original.mkdir()
+            original.chmod(0o700)
+            db_path = original / "knowledge.sqlite3"
+            store = KnowledgeStore(db_path, Journal(), encryption_key=_TEST_KEY)
+            moved = root / "moved"
+            original.rename(moved)
+            try:
+                original.symlink_to(moved, target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"symlink creation unavailable: {exc}")
+            with self.assertRaises(KnowledgeError):
+                store._connect()
+
 if __name__ == "__main__":
     unittest.main()
