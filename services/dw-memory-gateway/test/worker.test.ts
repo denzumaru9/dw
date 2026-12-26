@@ -2,40 +2,22 @@ import { env as workerEnv } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { sha256Hex } from "../src/auth";
 import { signGatewayRequest } from "../src/signing";
-import { handleMemoryRequest, runTerminalInference, type Env } from "../src/worker";
+import { handleMemoryRequest, type Env } from "../src/worker";
 
 const env = {} as Env;
 
 describe("D1 memory Worker route boundary", () => {
-  it("exposes Workers AI only behind the authenticated gateway boundary", async () => {
-    const protectedEnv = { RATE_LIMITER: { limit: async () => ({ success: true }) } } as unknown as Env;
+  it("does not expose any hosted inference endpoint", async () => {
     const response = await handleMemoryRequest(
       new Request("https://dw.example/v1/terminal/inference", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ prompt: "hello" }),
       }),
-      protectedEnv,
+      env,
     );
-    expect(response.status).toBe(401);
-    expect(await response.json()).toEqual({ error: "gateway_auth_invalid" });
-  });
-
-  it("extracts structured Workers AI text blocks and separates them with real newlines", async () => {
-    const result = await runTerminalInference("hello", {
-      AI: { run: async () => ({
-        choices: [{ message: { content: [
-          { type: "text", text: "first" },
-          { type: "metadata", value: "ignored" },
-          { type: "text", text: "second" },
-        ] } }],
-      }) },
-    } as unknown as Env);
-    expect(result).toBe("first\nsecond");
-  });
-
-  it("fails explicitly when Workers AI is not configured", async () => {
-    await expect(runTerminalInference("hello", {} as Env)).rejects.toMatchObject({ code: "workers_ai_unavailable" });
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "not_found" });
   });
 
   it("serves minimal unauthenticated liveness without disclosing configuration", async () => {
@@ -138,53 +120,113 @@ describe("D1 memory Worker route boundary", () => {
     });
     const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", fetchMock);
-    const pending: Promise<unknown>[] = [];
-    const executionCtx = { waitUntil: (promise: Promise<unknown>) => pending.push(promise) };
+import { env as workerEnv } from "cloudflare:test";
+import { describe, expect, it, vi } from "vitest";
+import { sha256Hex } from "../src/auth";
+import { signGatewayRequest } from "../src/signing";
+import { handleMemoryRequest, type Env } from "../src/worker";
 
+const env = {} as Env;
+
+describe("D1 memory Worker route boundary", () => {
+  it("does not expose any hosted inference endpoint", async () => {
+    const response = await handleMemoryRequest(
+      new Request("https://dw.example/v1/terminal/inference", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ prompt: "hello" }),
+      }),
+      env,
+    );
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "not_found" });
+  });
+
+  it("serves minimal unauthenticated liveness without disclosing configuration", async () => {
+    const response = await handleMemoryRequest(new Request("https://dw.example/v1/health"), env);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: "ok", service: "dw-memory-worker" });
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("rejects unknown routes without exposing internal details", async () => {
+    const response = await handleMemoryRequest(new Request("https://dw.example/internal/config"), env);
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "not_found" });
+  });
+
+  it("enforces method allowlists before authentication", async () => {
+    const response = await handleMemoryRequest(
+      new Request("https://dw.example/v1/memory/events:batch", { method: "GET" }),
+      env,
+    );
+    expect(response.status).toBe(405);
+    expect(await response.json()).toEqual({ error: "method_not_allowed" });
+  });
+
+  it("rate limits public readiness checks before touching D1", async () => {
+    const limitedEnv = {
+      RATE_LIMITER: { limit: async () => ({ success: false }) },
+    } as unknown as Env;
+    const response = await handleMemoryRequest(new Request("https://dw.example/v1/ready"), limitedEnv);
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ error: "rate_limited" });
+  });
+
+  it("rate limits unauthenticated API traffic before reading the request body", async () => {
+    const limitedEnv = {
+      RATE_LIMITER: { limit: async () => ({ success: false }) },
+    } as unknown as Env;
+    const response = await handleMemoryRequest(
+      new Request("https://dw.example/v1/memory/events:batch", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "not-read",
+      }),
+      limitedEnv,
+    );
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ error: "rate_limited" });
+  });
+
+  it("rejects malformed pagination before authentication", async () => {
+    const response = await handleMemoryRequest(
+      new Request("https://dw.example/v1/memory/events?after=0&limit=51"),
+      env,
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid_query" });
+  });
+
+  it("requires authentication for owner terminal messages", async () => {
+    const limitedEnv = { RATE_LIMITER: { limit: async () => ({ success: true }) } } as unknown as Env;
     const response = await handleMemoryRequest(
       new Request("https://dw.example/v1/terminal/messages", {
         method: "POST",
-        headers: {
-          authorization: `Bearer ${token}`,
-          "content-type": "application/json",
-          "x-dw-installation-id": installationId,
-          "x-dw-gateway-key-id": "installation-v1",
-          "x-dw-gateway-timestamp": timestamp,
-          "x-dw-gateway-nonce": nonce,
-          "x-dw-body-sha256": bodyDigest,
-          "x-dw-gateway-signature": signature,
-        },
-        body: payload,
+        headers: { "content-type": "application/json", "x-dw-installation-id": "dw-owner" },
+        body: JSON.stringify({ message_id: "msg-1", text: "hello" }),
       }),
-      workerEnv as unknown as Env,
-      executionCtx,
+      limitedEnv,
     );
-    await Promise.all(pending);
-
-    expect(response.status).toBe(202);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [dispatchUrl, dispatchInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(dispatchUrl).toContain("/actions/workflows/dw-terminal-runner.yml/dispatches");
-    expect(JSON.parse(String(dispatchInit.body))).toEqual({ ref: "main" });
-    const stored = await db.prepare(
-      "SELECT status, direction FROM dw_terminal_messages WHERE owner_id = ? AND client_message_id = ?",
-    ).bind(ownerId, messageId).first<{ status: string; direction: string }>();
-    expect(stored).toEqual({ status: "pending", direction: "owner_to_dw" });
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "gateway_auth_invalid" });
   });
 
-
-  it("uses the opt-in Workers AI mailbox path and persists a direct reply without dispatching Actions", async () => {
+  it("stores an authenticated owner message and dispatches the DW runner event", async () => {
     const db = workerEnv.DB;
     const id = crypto.randomUUID().replace(/-/g, "");
-    const installationId = `fast-${id}`;
+    const installationId = `test-${id}`;
     const ownerId = `owner-${id}`;
-    const token = `fast-path-integration-${id}-credential`;
-    const messageId = `fast:${id}`;
+    const token = `terminal-integration-${id}-credential`;
+    const messageId = `integration:${id}`;
     await db.prepare(
       "INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status) VALUES (?, ?, ?, 'active')",
     ).bind(installationId, ownerId, await sha256Hex(token)).run();
 
-    const payload = JSON.stringify({ message_id: messageId, text: "Halo DW, jawab singkat." });
+    const payload = JSON.stringify({
+      message_id: messageId,
+      text: "synthetic dispatch integration test",
+    });
     const timestamp = String(Math.floor(Date.now() / 1000));
     const nonce = crypto.randomUUID();
     const bodyDigest = await sha256Hex(new TextEncoder().encode(payload));
@@ -198,12 +240,10 @@ describe("D1 memory Worker route boundary", () => {
       keyId: "installation-v1",
       secret: token,
     });
-    const aiRun = vi.fn(async () => ({ response: "Halo! Saya menerima pesanmu." }));
-    const fastEnv = {
-      ...workerEnv,
-      AI: { run: aiRun },
-      DW_TERMINAL_INFERENCE_MODE: "workers_ai",
-    } as unknown as Env;
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const aiRun = vi.fn(async () => ({ response: "legacy inference must not execute" }));
+    const legacyEnv = { ...workerEnv, AI: { run: aiRun }, DW_TERMINAL_INFERENCE_MODE: "workers_ai" } as unknown as Env;
     const pending: Promise<unknown>[] = [];
     const executionCtx = { waitUntil: (promise: Promise<unknown>) => pending.push(promise) };
 
@@ -222,24 +262,23 @@ describe("D1 memory Worker route boundary", () => {
         },
         body: payload,
       }),
-      fastEnv,
+      legacyEnv,
       executionCtx,
     );
     await Promise.all(pending);
 
     expect(response.status).toBe(202);
-    expect(aiRun).toHaveBeenCalledTimes(1);
-    const [model, input] = aiRun.mock.calls[0] as unknown as [string, Record<string, unknown>];
-    expect(model).toBe("@cf/zai-org/glm-4.7-flash");
-    expect(JSON.stringify(input)).toContain("Halo DW, jawab singkat.");
+    expect(aiRun).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [dispatchUrl, dispatchInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(dispatchUrl).toContain("/actions/workflows/dw-terminal-runner.yml/dispatches");
+    expect(JSON.parse(String(dispatchInit.body))).toEqual({ ref: "main" });
     const stored = await db.prepare(
-      "SELECT direction,status FROM dw_terminal_messages WHERE owner_id=? ORDER BY id ASC",
-    ).bind(ownerId).all<{ direction: string; status: string }>();
-    expect(stored.results).toEqual([
-      { direction: "owner_to_dw", status: "processed" },
-      { direction: "dw_to_owner", status: "delivered" },
-    ]);
+      "SELECT status, direction FROM dw_terminal_messages WHERE owner_id = ? AND client_message_id = ?",
+    ).bind(ownerId, messageId).first<{ status: string; direction: string }>();
+    expect(stored).toEqual({ status: "pending", direction: "owner_to_dw" });
   });
+
 
   it("persists an encrypted task-ledger snapshot across independent runner requests", async () => {
     const db = workerEnv.DB;
