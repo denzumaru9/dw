@@ -15,7 +15,7 @@
 7. Perform Android/device tests only once in the consolidated final integration/acceptance campaign. No interim APK installation or GGUF import is requested during the GitHub-first stage.
 
 ### Runner status caution
-The repository workflow `.github/workflows/dw-terminal-runner.yml` currently declares both `workflow_dispatch` and a five-minute `schedule`, and its `process-mailbox` job has no `if: false` guard. It can process the hosted owner mailbox when the required secrets are configured. CI/build success does not mean a live mailbox acceptance run was performed. Do not dispatch, enable, disable, or otherwise modify this workflow as part of ordinary engineering acceptance; live processing requires a separate explicit owner authorization.
+The repository workflow `.github/workflows/dw-terminal-runner.yml` is currently held by owner decision: the recurring schedule is removed and the `process-mailbox` job has `if: false`. Manual dispatch cannot process mailbox messages while this hold remains. Terminal Runner is currently held; do not remove the guard, restore a schedule, or otherwise reactivate it until the owner explicitly reauthorizes. CI/build success does not mean a live mailbox acceptance run was performed.
 
 ### Roadmap state caution
 `roadmap_execution.json` schema 2 is the current execution authority: roadmap status `active`, `dispatch_mode=implementation_queue`, `active_phase=1`, and the owner-authorized implementation queue contains Fase 1–9. `accepted_phases` is empty. This queue permits implementation work only: it does not accept any phase, complete Fase 0, bypass dependencies, or grant critical security/authentication/authorization/privilege changes. Fase 0 remains `IN_PROGRESS` pending its own runtime acceptance evidence. The queue advances implementation work in phase order; phase acceptance remains a separate evidence-backed gate. See [Project Rules](PROJECT_RULES.md), [Roadmap](ROADMAP.txt), and [Operations Runbook](docs/OPERATIONS_RUNBOOK.md).
@@ -182,7 +182,7 @@ DW may inspect and diagnose its own repository, but its generation and execution
 
 ## Repository visibility and memory policy
 
-The repository intentionally remains **public during development**. Public visibility must not disable normal engineering workflows, scheduled/manual worker runs, PR creation, or ordinary CI. Do not change repository visibility to private during development; changing it to private is a required operational-readiness step only when DW is judged ready to run.
+The repository intentionally remains **public during development**. Public visibility must not disable ordinary CI or PR creation. Operational workers and mailbox-processing schedules are controlled separately by explicit owner authorization; the Terminal Runner is currently held. Do not change repository visibility to private during development; changing it to private is a required operational-readiness step only when DW is judged ready to run.
 
 Public visibility does not authorize publishing private data. SQLite databases, WAL/SHM files, memory snapshots, tokens, credentials, and user/private data must never be committed, uploaded as public artifacts, or placed in public branches. The standard GitHub Actions workflow uses runner-local ephemeral SQLite memory and does not require repository-private access.
 
