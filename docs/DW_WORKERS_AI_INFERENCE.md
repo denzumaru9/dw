@@ -1,28 +1,36 @@
-# Legacy DW Terminal — Cloudflare Workers AI (Historical Record)
+# DW Workers AI Inference — Historical Record
 
-> **Status: legacy external-AI implementation removed from PR #121 candidate.**
->
-> This document records the former implementation on the baseline branch. It is not an approved runtime path. The current PR #121 branch removes the Workers AI binding, inference route/handler, Runner callback, and obsolete test expectations. The remaining Worker responsibilities are gateway, authentication, encrypted mailbox, D1 metadata/persistence, rate limiting, audit, and notification/dispatch.
+> **Current status: removed from the DW runtime.** The current implementation does not expose Cloudflare Workers AI as an inference provider, fallback, or mailbox processor. The memory gateway is not an inference host.
 
-## Historical implementation on baseline
+## Historical implementation
 
-- Former model identifier: `@cf/zai-org/glm-4.7-flash`
-- Former route: `POST /v1/terminal/inference`
-- Former call: `env.AI.run(...)` in the Cloudflare Worker
-- Former message path: mailbox → GitHub Actions Terminal Runner → Worker inference route → Worker reply route.
+The repository previously contained:
+- A Cloudflare Workers AI binding and a `@cf/zai-org/glm-4.7-flash` model selection.
+- An authenticated `POST /v1/terminal/inference` route.
+- An optional mailbox fast path controlled by `DW_TERMINAL_INFERENCE_MODE=workers_ai`.
+- A Python `CloudflareWorkersAIEngine` fallback controlled by `DW_WORKERS_AI_FALLBACK_ENABLED=true`.
+- A `MemorySyncClient.terminal_inference()` method that called the hosted route.
 
-This was external AI inference and conflicts with the current owner requirement. Do not restore the binding, route, handler, model selection, or fallback.
+These paths conflicted with the owner requirement that DW inference use only a local, same-host model runtime with no external AI fallback or paid inference dependency.
 
-## Current replacement on PR #121 branch
+## Current runtime contract
 
-1. `DWInferenceEngine` defines the DW-owned inference boundary.
-2. `LocalLoopbackInferenceEngine` uses only a model server on the same host as the DW process.
-3. The Runner workflow provisions Ollama locally, configures the loopback endpoint, and uses a cached local model.
-4. Cloudflare stores/forwards messages and notifications; it does not execute inference.
-5. Real message-to-local-model-to-reply acceptance remains pending. Do not claim the replacement is operational until this is proven.
+- `DWInferenceEngine` remains the transport-independent interface.
+- `LocalLoopbackInferenceEngine` is the only concrete Python inference adapter.
+- `HybridInferenceEngine` remains only as a backwards-compatible import alias to the local-only adapter; it has no fallback object or provider rotation.
+- The legacy `DW_WORKERS_AI_FALLBACK_ENABLED` and `DW_TERMINAL_INFERENCE_MODE` variables do not enable any remote inference.
+- The Cloudflare Worker has no AI binding, AI model invocation, terminal inference route, or background AI mailbox processor.
+- New mailbox messages are dispatched to the owner-controlled Terminal Runner path. That runner is currently held by owner instruction; do not reactivate it without explicit reauthorization.
+- If local inference is absent or fails, DW reports an explicit unavailable/error state. It must not silently substitute a canned acknowledgement or a hosted model.
 
-## Security and lifecycle
+Cloudflare remains responsible for owner-authenticated gateway, encrypted mailbox, D1 persistence, rate limiting, audit, and notification/dispatch only.
 
-Preserve installation HMAC authentication, replay-protected nonces, AES-GCM mailbox encryption, rate limiting, audit, and least privilege. Do not remove Terminal Runner until its replacement passes end-to-end acceptance. Do not deploy or cut over as part of this source-level migration work.
+## Validation requirements
 
-Android/APK work is explicitly deferred until PR #121 is complete, runtime acceptance passes, and the owner separately authorizes starting Android work.
+Automated tests must prove that:
+- The old inference route returns `404 not_found`.
+- Legacy Workers AI configuration cannot suppress runner dispatch or invoke an AI binding.
+- The Python adapter never falls back when the old environment variable is set.
+- Local provider failures remain explicit and no remote retry occurs.
+
+No source-level removal authorizes deployment or changes to the currently deployed Worker. Any production deployment remains a separate, explicitly approved action.
