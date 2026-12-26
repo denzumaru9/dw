@@ -360,6 +360,7 @@ class KnowledgeRetrievalTests(unittest.TestCase):
             root = Path(directory)
             target_dir = root / "real"
             target_dir.mkdir()
+            target_dir.chmod(0o700)
             target = self.make_store(target_dir)
             linked_dir = root / "linked"
             try:
