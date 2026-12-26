@@ -50,7 +50,7 @@ class KnowledgeStore:
             raise ValueError("Knowledge capacity must be 1..50000 items.")
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         try:
-            self.path = checked_knowledge_path(self.path, allow_missing=allow_missing)
+            self.path = checked_knowledge_path(self.path, allow_missing=True)
         except (OSError, ValueError) as exc:
             raise KnowledgeError("Knowledge database path cannot contain symlink components or unsafe traversal.") from exc
         if self.path.parent.stat().st_mode & 0o077:
@@ -159,7 +159,7 @@ class KnowledgeStore:
         # Revalidate at every open, not only during construction: callers may
         # retain a store while its database path or an ancestor is replaced.
         try:
-            self.path = checked_knowledge_path(self.path, allow_missing=True)
+            self.path = checked_knowledge_path(self.path, allow_missing=allow_missing)
         except (OSError, ValueError) as exc:
             raise KnowledgeError(
                 "Knowledge database path cannot contain symlink components or unsafe traversal."
