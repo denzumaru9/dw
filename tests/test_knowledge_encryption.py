@@ -131,6 +131,47 @@ class KnowledgeEncryptionTests(unittest.TestCase):
         self.assertEqual(("", "[]", ""), metadata_row[:3])
         self.assertTrue(metadata_row[3].startswith("dwenc:v1:"))
 
+    def test_content_only_encrypted_database_migrates_plaintext_metadata(self):
+        import hashlib
+        path = self.root / "content-only-encrypted.sqlite3"
+        item_id = "content-only-encrypted-1"
+        content = "existing encrypted content with legacy plaintext metadata"
+        with sqlite3.connect(path) as db:
+            db.execute("""CREATE TABLE knowledge_items(
+                id TEXT PRIMARY KEY, category TEXT NOT NULL, content TEXT NOT NULL,
+                tags_json TEXT NOT NULL, provenance TEXT NOT NULL,
+                content_sha256 TEXT NOT NULL, created_at REAL NOT NULL, expires_at REAL,
+                source_id TEXT NOT NULL DEFAULT '', source_version TEXT NOT NULL DEFAULT 'legacy',
+                confidence REAL NOT NULL DEFAULT 0.5, owner_scope TEXT NOT NULL DEFAULT 'local-owner',
+                owner_consented INTEGER NOT NULL DEFAULT 0
+            )""")
+            db.execute(
+                "INSERT INTO knowledge_items VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    item_id, "engineering",
+                    self.store._cipher.encrypt(item_id, content),
+                    '["compiler","migration"]', "legacy plaintext provenance",
+                    hashlib.sha256(content.encode()).hexdigest(), 100.0, None,
+                    "docs:legacy", "revision-7", 0.87, "local-owner", 1,
+                ),
+            )
+        path.chmod(0o600)
+        migrated = KnowledgeStore(path, Journal(), encryption_key=self.key)
+        item = migrated.export(limit=1)[0]
+        self.assertEqual(content, item["content"])
+        self.assertEqual("engineering", item["category"])
+        self.assertEqual(["compiler", "migration"], item["tags"])
+        self.assertEqual("legacy plaintext provenance", item["provenance"])
+        self.assertEqual("docs:legacy", item["source_id"])
+        with sqlite3.connect(path) as db:
+            row = db.execute(
+                "SELECT category,tags_json,provenance,source_id,metadata_enc "
+                "FROM knowledge_items WHERE id=?",
+                (item_id,),
+            ).fetchone()
+        self.assertEqual(("", "[]", "", ""), row[:4])
+        self.assertTrue(row[4].startswith("dwenc:v1:"))
+
     def test_legacy_digest_mismatch_blocks_migration(self):
         path = self.root / "bad-legacy.sqlite3"
         with sqlite3.connect(path) as db:
