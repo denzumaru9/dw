@@ -399,7 +399,7 @@ class KnowledgeStore:
             })
             with self._connect() as db:
                 db.executemany(
-                    "DELETE FROM knowledge_items WHERE id=? AND owner_scope=? AND owner_consented=1",
+                    "DELETE FROM knowledge_items WHERE id=? AND owner_scope=?",
                     [(row[0], self.owner_scope) for row in rows],
                 )
             with self._connect() as db:
