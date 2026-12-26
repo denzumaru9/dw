@@ -175,7 +175,7 @@ class NativeBenchmarkOptInWorkflowTests(unittest.TestCase):
 
     def step(self, name):
         match = re.search(
-            rf"(?ms)^      - name: {re.escape(name)}\\n(.*?)(?=^      - name: |^  verify-evidence:)",
+            rf"(?ms)^      - name: {re.escape(name)}\n(.*?)(?=^      - name: |^  verify-evidence:)",
             self.workflow,
         )
         self.assertIsNotNone(match, f"workflow step missing: {name}")
@@ -184,7 +184,7 @@ class NativeBenchmarkOptInWorkflowTests(unittest.TestCase):
     def test_manual_dispatch_input_is_boolean_and_defaults_false(self):
         self.assertRegex(
             self.workflow,
-            r"(?ms)^  workflow_dispatch:\\n    inputs:\\n      run_capability_benchmark:\\n"
+            r"(?ms)^  workflow_dispatch:\n    inputs:\n      run_capability_benchmark:\n"
             r"(?:(?!^      [a-z_]+:).)*?^        default: false$",
         )
         self.assertRegex(self.workflow, r"(?m)^        type: boolean$")
@@ -223,7 +223,7 @@ class NativeBenchmarkOptInWorkflowTests(unittest.TestCase):
     def test_full_regression_is_not_gated_by_benchmark_opt_in(self):
         block = self.step("Run full repository regression suite")
         self.assertIn("python -m unittest discover -s tests -v", block)
-        self.assertNotIn("\\n        if:", block)
+        self.assertNotIn("\n        if:", block)
 
     def test_skipped_benchmarks_get_explicit_not_run_evidence(self):
         block = self.step("Record skipped benchmark evidence")
@@ -246,7 +246,7 @@ class NativeBenchmarkOptInWorkflowTests(unittest.TestCase):
         self.assertIn("dw-native-coding-run.json", block)
 
     def test_ci_permissions_are_not_expanded(self):
-        permissions = re.search(r"(?ms)^permissions:\\n(.*?)(?=^concurrency:)", self.workflow)
+        permissions = re.search(r"(?ms)^permissions:\n(.*?)(?=^concurrency:)", self.workflow)
         self.assertIsNotNone(permissions)
         self.assertEqual(permissions.group(1).strip(), "contents: read")
 
