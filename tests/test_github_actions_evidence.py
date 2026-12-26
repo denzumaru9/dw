@@ -182,12 +182,14 @@ class NativeBenchmarkOptInWorkflowTests(unittest.TestCase):
         return match.group(1)
 
     def test_manual_dispatch_input_is_boolean_and_defaults_false(self):
-        self.assertRegex(
+        dispatch = re.search(
+            r"(?ms)^  workflow_dispatch:\n(.*?)(?=^permissions:)",
             self.workflow,
-            r"(?ms)^  workflow_dispatch:\n    inputs:\n      run_capability_benchmark:\n"
-            r"(?:(?!^      [a-z_]+:).)*?^        default: false$",
         )
-        self.assertRegex(self.workflow, r"(?m)^        type: boolean$")
+        self.assertIsNotNone(dispatch)
+        self.assertIn("run_capability_benchmark:", dispatch.group(1))
+        self.assertIn("default: false", dispatch.group(1))
+        self.assertIn("type: boolean", dispatch.group(1))
 
     def test_capability_probe_requires_manual_dispatch_and_true_opt_in(self):
         block = self.step("Run deterministic capability probe (explicit opt-in)")
