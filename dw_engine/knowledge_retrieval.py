@@ -1,6 +1,7 @@
 """Read-only retrieval of owner-approved technical knowledge for coding prompts."""
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import sqlite3
@@ -40,10 +41,10 @@ def retrieve_technical_knowledge(
         db_path
         or os.getenv("DW_KNOWLEDGE_DB", str(Path.home() / ".dw" / "knowledge.sqlite3"))
     ).expanduser()
-    if path.is_symlink() or not path.is_file():
+    if path.is_symlink() or not path.is_file() or path.parent.is_symlink():
         return built_in()
     try:
-        if path.stat().st_mode & 0o077:
+        if path.stat().st_mode & 0o077 or path.parent.stat().st_mode & 0o077:
             return built_in()
 
         expanded_query = expand_knowledge_query(task)
@@ -86,7 +87,7 @@ def retrieve_technical_knowledge(
                 for _ in tokens
             )
             rows = db.execute(
-                "SELECT category, content, provenance, " + source_id_expr + ", " + source_version_expr + ", " + confidence_expr + ", (" + score + ") AS relevance "
+                "SELECT category, content, provenance, " + source_id_expr + ", " + source_version_expr + ", " + confidence_expr + ", content_sha256, (" + score + ") AS relevance "
                 "FROM knowledge_items WHERE (expires_at IS NULL OR expires_at > ?) "
                 "AND (" + clauses + ") "
                 "ORDER BY relevance DESC, created_at DESC LIMIT ?",
@@ -98,6 +99,8 @@ def retrieve_technical_knowledge(
     usable_rows = [
         row for row in rows
         if isinstance(row[1], str) and row[1].strip()
+        and isinstance(row[6], str)
+        and hashlib.sha256(row[1].encode("utf-8")).hexdigest() == row[6]
     ]
     if not usable_rows:
         return built_in()
@@ -112,7 +115,7 @@ def retrieve_technical_knowledge(
     built_in_context = built_in(max_chars - local_budget)
     blocks = []
     used = 0
-    for category, content, provenance, source_id, source_version, confidence, relevance in usable_rows:
+    for category, content, provenance, source_id, source_version, confidence, content_sha256, relevance in usable_rows:
         block = (
             f"\n[OWNER KNOWLEDGE: {category}; relevance={relevance}; source={source_id}; version={source_version}; confidence={confidence:.3f}; provenance={provenance}]\n"
             f"{content.strip()}\n"
