@@ -84,7 +84,7 @@ def build_repository_graph(root:Path,*,max_files:int=5000,max_file_bytes:int=500
                     if item.level>1: package=package[:max(0,len(package)-item.level+1)]
                     target_module=".".join(package+([target_module] if target_module else []))
                 target_path=_resolve_import(target_module,modules)
-                if target_path:
+                if target_path and target_path != path:
                     edges.add(GraphEdge(file_id,"file:"+target_path,"imports"))
                 for alias in item.names:
                     if alias.name=="*":
