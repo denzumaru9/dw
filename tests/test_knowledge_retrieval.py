@@ -1,4 +1,5 @@
 from pathlib import Path
+import hashlib
 import sqlite3
 import tempfile
 import unittest
@@ -16,16 +17,18 @@ class KnowledgeRetrievalTests(unittest.TestCase):
                     content_sha256 TEXT NOT NULL, created_at REAL NOT NULL, expires_at REAL
                 )
             """)
+            compiler_note = "For C++ syntax checks use g++ -std=c++17 -fsyntax-only."
+            algorithm_note = "Dijkstra shortest path uses a min-priority queue."
             db.execute(
                 "INSERT INTO knowledge_items VALUES(?,?,?,?,?,?,?,?)",
-                ("1", "engineering", "For C++ syntax checks use g++ -std=c++17 -fsyntax-only.", '["cpp","compiler"]',
-                 "verified CI benchmark", "0" * 64, 1.0, None),
+                ("1", "engineering", compiler_note, '["cpp","compiler"]',
+                 "verified CI benchmark", hashlib.sha256(compiler_note.encode("utf-8")).hexdigest(), 1.0, None),
             )
             db.execute(
                 "INSERT INTO knowledge_items VALUES(?,?,?,?,?,?,?,?)",
-                ("2", "algorithms", "Dijkstra shortest path uses a min-priority queue.",
+                ("2", "algorithms", algorithm_note,
                  '["graph","algorithm","shortest path"]', "verified algorithm assessment",
-                 "1" * 64, 2.0, None),
+                 hashlib.sha256(algorithm_note.encode("utf-8")).hexdigest(), 2.0, None),
             )
         path.chmod(0o600)
         return path
@@ -55,6 +58,27 @@ class KnowledgeRetrievalTests(unittest.TestCase):
     def test_missing_database_is_nonfatal(self):
         with tempfile.TemporaryDirectory() as directory:
             self.assertEqual(retrieve_technical_knowledge("Python coding", db_path=Path(directory) / "missing.db"), "")
+
+    def test_tampered_private_content_is_not_retrieved(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.make_store(Path(directory))
+            with sqlite3.connect(path) as db:
+                db.execute(
+                    "UPDATE knowledge_items SET content=? WHERE id='1'",
+                    ("DW-ORBIT-TAMPERED-KNOWLEDGE-ENTRY",),
+                )
+            result = retrieve_technical_knowledge(
+                "DW-ORBIT-TAMPERED-KNOWLEDGE-ENTRY", db_path=path
+            )
+            self.assertNotIn("DW-ORBIT-TAMPERED-KNOWLEDGE-ENTRY", result)
+            self.assertNotIn("g++ -std=c++17", result)
+
+    def test_nonprivate_parent_directory_is_not_read(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.make_store(Path(directory))
+            path.parent.chmod(0o755)
+            result = retrieve_technical_knowledge("C++ compiler", db_path=path)
+            self.assertNotIn("g++ -std=c++17", result)
 
     def test_unprivate_database_is_not_read(self):
         with tempfile.TemporaryDirectory() as directory:

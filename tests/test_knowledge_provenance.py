@@ -1,4 +1,5 @@
 """Regression tests for item-level source provenance and legacy migration."""
+import hashlib
 import sqlite3
 import tempfile
 import unittest
@@ -59,16 +60,17 @@ class KnowledgeProvenanceTests(unittest.TestCase):
                 tags_json TEXT NOT NULL, provenance TEXT NOT NULL,
                 content_sha256 TEXT NOT NULL, created_at REAL NOT NULL, expires_at REAL
             )""")
+            legacy_digest = hashlib.sha256(b"old note").hexdigest()
             db.execute(
                 "INSERT INTO knowledge_items VALUES(?,?,?,?,?,?,?,?)",
                 ("legacy-id", "engineering", "old note", "[]", "legacy-doc",
-                 "a" * 64, 100.0, None),
+                 legacy_digest, 100.0, None),
             )
         path.chmod(0o600)
         store = KnowledgeStore(path, self.journal)
         item = store.export(limit=1)[0]
         self.assertEqual(item["id"], "legacy-id")
-        self.assertEqual(item["source_id"], "legacy:" + "a" * 16)
+        self.assertEqual(item["source_id"], "legacy:" + legacy_digest[:16])
         self.assertEqual(item["source_version"], "legacy")
         self.assertEqual(item["confidence"], 0.5)
 
