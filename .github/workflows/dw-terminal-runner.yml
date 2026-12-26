@@ -1,10 +1,9 @@
 name: DW Terminal Runner
 
-# New-message dispatch is the primary path; the schedule is bounded recovery only.
+# Owner-requested hold: no scheduled or manually dispatched mailbox processing
+# until the owner explicitly reauthorizes Terminal Runner operation.
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "*/5 * * * *"
 
 permissions:
   contents: read
@@ -15,6 +14,7 @@ concurrency:
 
 jobs:
   process-mailbox:
+    if: false # Keep the runner inert until explicit owner reauthorization.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
