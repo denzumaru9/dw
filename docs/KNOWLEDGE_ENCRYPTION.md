@@ -19,7 +19,7 @@ Do not commit the key, put it in SQLite, paste it into chat, or add it to workfl
 - The default local scope is local-owner. Set DW_KNOWLEDGE_OWNER_SCOPE consistently for the DW runtime when an installation needs a distinct local scope; the value is a non-secret partition label, not an authentication credential.
 - KnowledgeStore reads, relevance search, and export require both the active owner scope and explicit consent. Deletion, retention pruning, and capacity accounting are restricted to the active owner scope; deletion and pruning remain available for records whose consent has been revoked.
 - Technical prompt retrieval applies the same owner-scope and consent filters before decrypting/searching. Missing scope metadata, a missing key, or an invalid key does not expose private records.
-- When an older database first gains the owner-scope column, existing records are assigned to the configured local scope. Existing rows receive consent state 1 because the prior remember API required explicit consent before insertion. New writes persist consent explicitly.
+- When an older database first gains the owner-scope column, existing records are assigned to the configured local scope. Existing rows receive consent state 1 because the prior remember API required explicit consent before insertion. New database rows default to unconsented (0); only the consent-gated remember API writes consent state 1.
 - Owner scope is a logical partition inside a private local database. It does not replace OS filesystem permissions or provide multi-tenant authentication for a shared/untrusted host.
 
 ## Format and behavior
