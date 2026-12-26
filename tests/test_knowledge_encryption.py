@@ -156,5 +156,61 @@ class KnowledgeEncryptionTests(unittest.TestCase):
         self.assertEqual(valid_content, stored["legacy-valid"])
         self.assertEqual(invalid_content, stored["legacy-invalid"])
 
+
+    def test_key_rotation_reencrypts_all_records_and_reopens_with_new_key(self):
+        old_key = self.key
+        new_key = bytes(reversed(range(32)))
+        self.store.remember("rotation first fixture", category="test", provenance="fixture-a", owner_consented=True)
+        self.store.remember("rotation second fixture", category="test", provenance="fixture-b", owner_consented=True)
+        before = sorted(item["content"] for item in self.store.export())
+        self.assertEqual(2, self.store.rotate_encryption_key(new_key))
+        self.assertEqual(before, sorted(item["content"] for item in self.store.export()))
+        reopened = KnowledgeStore(self.store.path, Journal(), encryption_key=new_key)
+        self.assertEqual(before, sorted(item["content"] for item in reopened.export()))
+        with self.assertRaisesRegex(KnowledgeError, "configured key"):
+            KnowledgeStore(self.store.path, Journal(), encryption_key=old_key)
+
+    def test_key_rotation_is_atomic_when_existing_ciphertext_is_invalid(self):
+        import base64
+        self.store.remember("rotation valid fixture", category="test", provenance="fixture-a", owner_consented=True)
+        self.store.remember("rotation damaged fixture", category="test", provenance="fixture-b", owner_consented=True)
+        with sqlite3.connect(self.store.path) as db:
+            rows = db.execute("SELECT id,content FROM knowledge_items ORDER BY id").fetchall()
+            damaged_id, damaged_ciphertext = rows[-1]
+            payload = bytearray(base64.urlsafe_b64decode(damaged_ciphertext[len("dwenc:v1:"):]))
+            payload[-1] ^= 1
+            tampered = "dwenc:v1:" + base64.urlsafe_b64encode(payload).decode("ascii")
+            db.execute("UPDATE knowledge_items SET content=? WHERE id=?", (tampered, damaged_id))
+            before = dict(db.execute("SELECT id,content FROM knowledge_items"))
+        with self.assertRaisesRegex(KnowledgeError, "rotation stopped"):
+            self.store.rotate_encryption_key(bytes(reversed(range(32))))
+        with sqlite3.connect(self.store.path) as db:
+            after = dict(db.execute("SELECT id,content FROM knowledge_items"))
+        self.assertEqual(before, after)
+
+    def test_key_rotation_audit_never_contains_key_or_plaintext(self):
+        class RecordingJournal:
+            def __init__(self):
+                self.events = []
+            def append(self, kind, payload):
+                self.events.append((kind, payload))
+                return len(self.events)
+
+        journal = RecordingJournal()
+        store = KnowledgeStore(self.root / "rotation-audit.sqlite3", journal, encryption_key=self.key)
+        marker = "ROTATION-AUDIT-PLAINTEXT-DO-NOT-STORE-7139"
+        new_key = bytes(reversed(range(32)))
+        store.remember(marker, category="test", provenance="fixture", owner_consented=True)
+        journal.events.clear()
+        self.assertEqual(1, store.rotate_encryption_key(new_key))
+        serialized = repr(journal.events)
+        self.assertNotIn(marker, serialized)
+        self.assertNotIn(repr(self.key), serialized)
+        self.assertNotIn(repr(new_key), serialized)
+        self.assertEqual(
+            ["knowledge_encryption_key_rotation_started", "knowledge_encryption_key_rotated"],
+            [event[0] for event in journal.events],
+        )
+
 if __name__ == "__main__":
     unittest.main()

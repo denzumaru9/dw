@@ -21,11 +21,14 @@ Do not commit the key, put it in SQLite, paste it into chat, or add it to workfl
 - Missing, malformed, or incorrect keys fail closed. DW does not silently fall back to plaintext.
 - Existing plaintext records are migrated in one SQLite transaction after their existing SHA-256 digest is verified. If verification fails, migration stops and leaves the original record unchanged.
 - Searches decrypt and authenticate records before matching them. Tampered ciphertext or a wrong key raises a storage error.
-- Key rotation and encrypted backups are not part of this first implementation.
+- Local key rotation is available through `KnowledgeStore.rotate_encryption_key(new_key)`. It authenticates and digest-checks every existing record before updating any row, then re-encrypts all content in one SQLite transaction. Its journal events record only the number of records, never keys or plaintext.
+- Encrypted backups are not included.
 
 ## Operational cautions
 
-Keep an independent secure copy of the key. Losing it makes encrypted knowledge unrecoverable. Changing it without a migration/rotation procedure makes existing knowledge unavailable. Do not use a test key for real data.
+Keep the current key in a secure secret manager. Losing it makes encrypted knowledge unrecoverable. Do not use a test key for real data.
+
+For key rotation, stop every other DW process that can access the database. Keep both keys available in a secure secret manager, invoke `rotate_encryption_key(new_key)` from the controlled maintenance process, and only after it succeeds replace `DW_KNOWLEDGE_ENCRYPTION_KEY` with the new key before restarting DW. If the method reports that rotation committed but the completion-audit append failed, the database already uses the new key; the runtime must use that key. Never run rotation concurrently with other DW writers.
 
 The migration encrypts the active SQLite database. It cannot guarantee removal of plaintext from older external backups, filesystem snapshots, storage-device remanence, or copies made before migration. Deleting an item likewise does not guarantee deletion from external snapshots. Treat old backups as plaintext-sensitive until their retention expires or they are securely handled.
 
