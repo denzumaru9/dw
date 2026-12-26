@@ -165,7 +165,7 @@ class KnowledgeStore:
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             count = db.execute(
-                "SELECT COUNT(*) FROM knowledge_items WHERE owner_scope=? AND owner_consented=1",
+                "SELECT COUNT(*) FROM knowledge_items WHERE owner_scope=?",
                 (self.owner_scope,),
             ).fetchone()[0]
             if count >= self.max_items:
@@ -350,7 +350,7 @@ class KnowledgeStore:
             raise ValueError("A valid knowledge item id is required.") from exc
         with self._connect() as db:
             row = db.execute(
-                "SELECT content_sha256, category FROM knowledge_items WHERE id=? AND owner_scope=? AND owner_consented=1",
+                "SELECT content_sha256, category FROM knowledge_items WHERE id=? AND owner_scope=?",
                 (item_id, self.owner_scope),
             ).fetchone()
         if row is None:
@@ -360,7 +360,7 @@ class KnowledgeStore:
         })
         with self._connect() as db:
             db.execute(
-                "DELETE FROM knowledge_items WHERE id=? AND owner_scope=? AND owner_consented=1",
+                "DELETE FROM knowledge_items WHERE id=? AND owner_scope=?",
                 (item_id, self.owner_scope),
             )
         # This truncates the local WAL; it cannot erase external snapshots or flash remanence.
@@ -386,7 +386,7 @@ class KnowledgeStore:
             with self._connect() as db:
                 rows = db.execute(
                     "SELECT id,content_sha256 FROM knowledge_items "
-                    "WHERE owner_scope=? AND owner_consented=1 AND expires_at IS NOT NULL AND expires_at <= ? ORDER BY created_at LIMIT 500",
+                    "WHERE owner_scope=? AND expires_at IS NOT NULL AND expires_at <= ? ORDER BY created_at LIMIT 500",
                     (self.owner_scope, now),
                 ).fetchall()
             if not rows:
