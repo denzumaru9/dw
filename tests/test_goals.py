@@ -70,9 +70,12 @@ class GoalCoordinatorPersistenceTests(unittest.TestCase):
         coordinator = GoalCoordinator(self.memory, graph)
         coordinator.transition("critical", GoalStatus.PLANNED, reason="Plan.")
         with self.assertRaises(PermissionError):
-            coordinator.transition("critical", GoalStatus.RUNNING, reason="Start.")
+            coordinator.transition("critical", GoalStatus.RUNNING, reason="Start before dependency.", owner_approved=True)
+        coordinator.transition("base", GoalStatus.PLANNED, reason="Plan dependency.")
+        coordinator.transition("base", GoalStatus.RUNNING, reason="Start dependency.")
+        coordinator.transition("base", GoalStatus.COMPLETED, reason="Dependency validated.", evidence_ref="ci://base/1")
         with self.assertRaises(PermissionError):
-            coordinator.transition("base", GoalStatus.RUNNING, reason="Start dependency.")
+            coordinator.transition("critical", GoalStatus.RUNNING, reason="Start without owner approval.")
         coordinator.transition("critical", GoalStatus.RUNNING, reason="Approved start.", owner_approved=True)
         self.assertEqual(coordinator.statuses["critical"], GoalStatus.RUNNING)
 
