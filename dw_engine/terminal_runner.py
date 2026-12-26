@@ -136,8 +136,7 @@ def main() -> int:
         raise SystemExit("Invalid queue batch.")
     # Never silently skip a claimed row: that would report a successful run
     # while leaving the message leased until the gateway claim timeout.
-    if messages:
-        claimed = messages[0]
+    for claimed in messages:
         if not isinstance(claimed, dict):
             raise SystemExit("Invalid claimed message.")
         message_id = claimed.get("id")
