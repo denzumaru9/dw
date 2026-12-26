@@ -114,11 +114,12 @@ class HostedMemoryContractParityTests(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/dw-terminal-runner.yml").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         runner = (ROOT / "dw_engine/terminal_runner.py").read_text(encoding="utf-8")
-        self.assertIn('cron: "*/5 * * * *"', workflow)
         self.assertIn("workflow_dispatch:", workflow)
-        self.assertNotIn("if: false", workflow)
-        self.assertIn("five-minute", readme)
-        self.assertIn("schedule", readme)
+        self.assertNotIn("schedule:", workflow)
+        self.assertIn("if: false", workflow)
+        self.assertIn("Owner-requested hold", workflow)
+        self.assertIn("Terminal Runner is currently held", readme)
+        self.assertIn("explicitly reauthorizes", readme)
         for name in (
             "DW_TERMINAL_GATEWAY_URL",
             "DW_TERMINAL_INSTALLATION_ID",
