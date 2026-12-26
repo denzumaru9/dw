@@ -117,7 +117,7 @@ class ConversationContextBudgetTests(unittest.TestCase):
             {"id": 2, "direction": "dw_to_owner", "text": "latest " + "y" * 500, "status": "delivered"},
         ]
         engine, captured = self.capture_engine(ConversationConfig(max_context_chars=1000))
-        current = "C" * 994
+        current = "C" * 980
 
         engine.reply(FakeMailbox(rows), current)
 
