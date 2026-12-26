@@ -130,9 +130,9 @@ def main() -> int:
     token = os.environ.get("DW_TERMINAL_INSTALLATION_TOKEN", "")
     if not base.startswith("https://") or not installation or len(token.encode()) < 32:
         raise SystemExit("DW Terminal gateway configuration is incomplete.")
-    batch = _request(base, installation, token, "POST", "/v1/terminal/runner/claim", {"limit": 1})
+    batch = _request(base, installation, token, "POST", "/v1/terminal/runner/claim", {"limit": 3})
     messages = batch.get("messages", [])
-    if not isinstance(messages, list) or len(messages) > 1:
+    if not isinstance(messages, list) or len(messages) > 3:
         raise SystemExit("Invalid queue batch.")
     # Never silently skip a claimed row: that would report a successful run
     # while leaving the message leased until the gateway claim timeout.
