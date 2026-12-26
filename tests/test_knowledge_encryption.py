@@ -1,4 +1,5 @@
 """Authenticated encryption and migration tests for local knowledge content and metadata."""
+import time
 import sqlite3
 import tempfile
 import unittest
