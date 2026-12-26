@@ -302,10 +302,20 @@ class TerminalResponder:
 
     def handle(self, text: str) -> str:
         command = text.strip().lower()
-        if command in {"/help", "help"}:
+        if command in {"/command", "/commands", "/help", "help"}:
             return (
-                "DW Terminal siap. Perintah: /status, /health, /evolution status, /self-modification status, /memory verify, /remember kategori | sumber | isi, /recall kata kunci, /forget ID, /brain cycle, /help. "
-                "Memori hanya berubah melalui perintah owner yang eksplisit; pesan bebas adalah percakapan dan tidak menjalankan shell atau mengubah repository."
+                "Daftar perintah sistem DW:\\n"
+                "/command atau /help — tampilkan daftar perintah ini\\n"
+                "/status — status Brain, memori, repository, dan inference\\n"
+                "/health — kesehatan runtime lokal\\n"
+                "/evolution status — status gerbang evolusi\\n"
+                "/self-modification status — status kemampuan rekayasa mandiri\\n"
+                "/memory verify — verifikasi integritas riwayat memori\\n"
+                "/remember kategori | sumber | isi — simpan memori atas instruksi eksplisit owner\\n"
+                "/recall kata kunci — cari memori\\n"
+                "/forget ID — hapus memori berdasarkan ID\\n"
+                "/brain cycle — jalankan siklus kontrol tanpa memulai eksekusi tugas\\n"
+                "Pesan tanpa awalan '/' diproses sebagai percakapan. Perintah '/' yang tidak dikenal ditolak; tidak diteruskan ke model."
             )
         if command in {"/evolution status", "evolution status"}:
             try:
@@ -391,6 +401,9 @@ class TerminalResponder:
             except (ValueError, PermissionError, OSError, RuntimeError) as exc:
                 return f"Penghapusan memori gagal: {str(exc)[:240]}"
             return "Memori dihapus dari penyimpanan aktif." if deleted else "ID memori tidak ditemukan."
+        if command.startswith("/"):
+            name = command.split(maxsplit=1)[0]
+            return f"Perintah tidak dikenal: {name}. Kirim /command untuk melihat daftar perintah yang tersedia."
         # Route free-form conversation through the Brain capability boundary.
         # The mailbox owns durable turn history; the engineering journal stores hashes only.
         result = self.runtime.brain.invoke(
