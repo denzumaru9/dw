@@ -147,10 +147,10 @@ class MemoryEventMerger:
         valid: list[dict[str, Any]] = []
         quarantined: list[dict[str, Any]] = []
         duplicates = 0
-        seen_ids: dict[str, tuple[str, int]] = {}
-        seen_sequences: dict[tuple[str, int], str] = {}
-        seen_server_sequences: dict[int, str] = {}
+        candidates: list[dict[str, Any]] = []
 
+        # Validate independently first. Identity/sequence collisions are grouped
+        # afterwards so the result cannot depend on which record arrived first.
         for record in records:
             if not isinstance(record, dict) or set(record) != {"server_sequence", "envelope"}:
                 sequence_hint = record.get("server_sequence") if isinstance(record, dict) else None
@@ -177,39 +177,77 @@ class MemoryEventMerger:
             except SyncContractError:
                 quarantined.append(self._quarantine_metadata(envelope, "invalid_envelope", server_sequence))
                 continue
-
-            event_id = envelope["event_id"]
-            digest = envelope["digest"]
-            previous_identity = seen_ids.get(event_id)
-            if previous_identity is not None:
-                previous_digest, previous_server_sequence = previous_identity
-                if previous_digest == digest and previous_server_sequence == server_sequence:
-                    duplicates += 1
-                elif previous_digest == digest:
-                    quarantined.append(self._quarantine_metadata(envelope, "event_id_sequence_conflict", server_sequence))
-                else:
-                    quarantined.append(self._quarantine_metadata(envelope, "event_id_conflict", server_sequence))
-                continue
-            sequence_key = (envelope["installation_id"], envelope["local_sequence"])
-            if sequence_key in seen_sequences:
-                quarantined.append(self._quarantine_metadata(envelope, "local_sequence_conflict", server_sequence))
-                continue
-            previous_event = seen_server_sequences.get(server_sequence)
-            if previous_event is not None:
-                quarantined.append(self._quarantine_metadata(envelope, "server_sequence_conflict", server_sequence))
-                continue
-            seen_ids[event_id] = (digest, server_sequence)
-            seen_sequences[sequence_key] = event_id
-            seen_server_sequences[server_sequence] = event_id
-            valid.append({
-                "event_id": event_id,
+            candidates.append({
+                "event_id": envelope["event_id"],
                 "event_type": envelope["event_type"],
                 "installation_id": envelope["installation_id"],
                 "local_sequence": envelope["local_sequence"],
                 "server_sequence": server_sequence,
                 "payload": envelope["payload"],
-                "digest": digest,
+                "digest": envelope["digest"],
+                "envelope": envelope,
             })
+
+        by_event_id: dict[str, list[dict[str, Any]]] = {}
+        for item in candidates:
+            by_event_id.setdefault(item["event_id"], []).append(item)
+
+        unique_events: list[dict[str, Any]] = []
+        for event_id, group in sorted(by_event_id.items()):
+            identities = {(item["digest"], item["server_sequence"]) for item in group}
+            if len(identities) > 1:
+                reason = (
+                    "event_id_sequence_conflict"
+                    if len({item["digest"] for item in group}) == 1
+                    else "event_id_conflict"
+                )
+                for item in group:
+                    quarantined.append(
+                        self._quarantine_metadata(item["envelope"], reason, item["server_sequence"])
+                    )
+                continue
+            duplicates += len(group) - 1
+            unique_events.append(min(group, key=lambda item: item["server_sequence"]))
+
+        by_local_sequence: dict[tuple[str, int], list[dict[str, Any]]] = {}
+        for item in unique_events:
+            key = (item["installation_id"], item["local_sequence"])
+            by_local_sequence.setdefault(key, []).append(item)
+
+        local_sequence_conflicts: set[str] = set()
+        for group in by_local_sequence.values():
+            if len(group) > 1:
+                for item in group:
+                    local_sequence_conflicts.add(item["event_id"])
+                    quarantined.append(
+                        self._quarantine_metadata(
+                            item["envelope"], "local_sequence_conflict", item["server_sequence"]
+                        )
+                    )
+
+        local_sequence_valid = [
+            item for item in unique_events if item["event_id"] not in local_sequence_conflicts
+        ]
+        by_server_sequence: dict[int, list[dict[str, Any]]] = {}
+        for item in local_sequence_valid:
+            by_server_sequence.setdefault(item["server_sequence"], []).append(item)
+
+        server_sequence_conflicts: set[str] = set()
+        for group in by_server_sequence.values():
+            if len(group) > 1:
+                for item in group:
+                    server_sequence_conflicts.add(item["event_id"])
+                    quarantined.append(
+                        self._quarantine_metadata(
+                            item["envelope"], "server_sequence_conflict", item["server_sequence"]
+                        )
+                    )
+
+        valid = [
+            {key: value for key, value in item.items() if key != "envelope"}
+            for item in local_sequence_valid
+            if item["event_id"] not in server_sequence_conflicts
+        ]
 
         valid.sort(key=lambda item: (
             item["installation_id"], item["local_sequence"],
