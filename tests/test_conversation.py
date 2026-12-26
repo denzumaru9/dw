@@ -1,6 +1,7 @@
 import unittest
 
 from dw_engine.conversation import ConversationConfig, ConversationEngine, ConversationUnavailable
+from dw_engine.inference import LocalLoopbackInferenceEngine
 
 
 class FakeMailbox:
@@ -12,6 +13,11 @@ class FakeMailbox:
 
 
 class ConversationContextBudgetTests(unittest.TestCase):
+    def test_default_conversation_engine_is_local_loopback_only(self):
+        engine = ConversationEngine()
+        self.assertIsInstance(engine.engine, LocalLoopbackInferenceEngine)
+        self.assertFalse(hasattr(engine.engine, "fallback"))
+
     def capture_engine(self, config):
         captured = {}
 
