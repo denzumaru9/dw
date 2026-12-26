@@ -59,7 +59,10 @@ export class TerminalHub extends DurableObject<TerminalHubEnv> {
 
   private async dispatchRunner(): Promise<void> {
     const token = this.env.DW_TERMINAL_GITHUB_TOKEN;
-    if (!token) return; // Scheduled processing remains the recovery path.
+    if (!token) {
+      console.warn("[DW Terminal] Runner dispatch skipped: GitHub token binding is unavailable.");
+      return; // Scheduled processing remains the recovery path.
+    }
 
     const now = Date.now();
     const lastDispatch = await this.ctx.storage.get<number>("runner-dispatch-at");
@@ -74,6 +77,7 @@ export class TerminalHub extends DurableObject<TerminalHubEnv> {
           headers: {
             Accept: "application/vnd.github+json",
             Authorization: "Bearer " + token,
+            "User-Agent": "DW-Terminal-Worker/1.0",
             "X-GitHub-Api-Version": "2022-11-28",
             "Content-Type": "application/json",
           },
@@ -81,9 +85,11 @@ export class TerminalHub extends DurableObject<TerminalHubEnv> {
         },
       );
       if (!result.ok) {
+        console.warn("[DW Terminal] GitHub Runner dispatch rejected.", { status: result.status });
         await this.ctx.storage.put("runner-dispatch-at", now - 10_000);
       }
     } catch {
+      console.warn("[DW Terminal] GitHub Runner dispatch request failed before an HTTP response.");
       await this.ctx.storage.put("runner-dispatch-at", now - 10_000);
     }
   }

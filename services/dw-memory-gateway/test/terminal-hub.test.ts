@@ -35,7 +35,10 @@ describe("TerminalHub event dispatch", () => {
       "https://api.github.com/repos/denzumaru9/dw/actions/workflows/dw-terminal-runner.yml/dispatches",
     );
     expect(init.method).toBe("POST");
-    expect(new Headers(init.headers).get("authorization")).toBe("Bearer test-only-github-token");
+    const headers = new Headers(init.headers);
+    expect(headers.get("authorization")).toBe("Bearer test-only-github-token");
+    expect(headers.get("user-agent")).toBe("DW-Terminal-Worker/1.0");
+    expect(headers.get("accept")).toBe("application/vnd.github+json");
     expect(JSON.parse(String(init.body))).toEqual({ ref: "main" });
   });
 
