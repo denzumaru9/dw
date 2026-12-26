@@ -71,8 +71,8 @@ def main() -> int:
         responder = TerminalResponder(mailbox, runtime, conversation=conversation)
 
         first = (
-            f"Simpan kode pengingat {marker} sebagai konteks percakapan ini. "
-            "Balas singkat bahwa kode sudah dicatat."
+            f"Untuk percakapan ini, kode pengingatnya adalah {marker}. "
+            "Balas dengan menyalin kode itu persis, tanpa tambahan kata."
         )
         first_message = mailbox.send_from_owner("multiturn-1", first)
         first_processed = responder.process_pending()
@@ -81,7 +81,7 @@ def main() -> int:
             raise SystemExit("FAIL: pesan giliran pertama tidak diproses melalui antrean Terminal.")
         first_reply = first_record["text"]
 
-        second = "Apa kode pengingat yang saya berikan pada pesan sebelumnya? Jawab hanya kodenya."
+        second = "Salin persis kode pengingat yang saya berikan pada pesan pertama. Jangan tambahkan kata lain."
         second_message = mailbox.send_from_owner("multiturn-2", second)
         second_processed = responder.process_pending()
         second_record = mailbox.existing_reply(second_message["id"])
