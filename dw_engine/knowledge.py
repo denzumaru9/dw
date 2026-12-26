@@ -323,8 +323,6 @@ class KnowledgeStore:
         params: list[object] = [self.owner_scope, now]
         if category is not None:
             category = self._validate_text(category, "Category", 64)
-            clauses.append("category = ?")
-            params.append(category)
         with self._connect() as db:
             rows = db.execute(
                 "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence,owner_scope,owner_consented,metadata_enc "
@@ -335,6 +333,8 @@ class KnowledgeStore:
         results = []
         for row in rows:
             item = self._row_to_item(row)
+            if category is not None and item["category"] != category:
+                continue
             haystack = " ".join((item["content"], item["category"], " ".join(item["tags"]), item["provenance"])).lower()
             if all(token in haystack for token in tokens):
                 results.append(item)
@@ -365,8 +365,6 @@ class KnowledgeStore:
         params: list[object] = [self.owner_scope, now]
         if category is not None:
             category = self._validate_text(category, "Category", 64)
-            clauses.append("category = ?")
-            params.append(category)
         with self._connect() as db:
             rows = db.execute(
                 "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence,owner_scope,owner_consented,metadata_enc "
@@ -377,6 +375,8 @@ class KnowledgeStore:
         ranked = []
         for row in rows:
             item = self._row_to_item(row)
+            if category is not None and item["category"] != category:
+                continue
             haystack = " ".join((item["content"], item["category"], " ".join(item["tags"]), item["provenance"])).lower()
             score = sum(1 for token in tokens if token in haystack)
             if score:
