@@ -63,22 +63,26 @@ class KnowledgeStore:
                     source_version TEXT NOT NULL DEFAULT 'legacy',
                     confidence REAL NOT NULL DEFAULT 0.5,
                     owner_scope TEXT NOT NULL DEFAULT 'local-owner',
-                    owner_consented INTEGER NOT NULL DEFAULT 1
+                    owner_consented INTEGER NOT NULL DEFAULT 0
                 )
             """)
             columns = {row[1] for row in db.execute("PRAGMA table_info(knowledge_items)")}
             had_owner_scope = "owner_scope" in columns
+            had_owner_consented = "owner_consented" in columns
             for name, declaration in (
                 ("source_id", "TEXT NOT NULL DEFAULT ''"),
                 ("source_version", "TEXT NOT NULL DEFAULT 'legacy'"),
                 ("confidence", "REAL NOT NULL DEFAULT 0.5"),
                 ("owner_scope", "TEXT NOT NULL DEFAULT 'local-owner'"),
-                ("owner_consented", "INTEGER NOT NULL DEFAULT 1"),
+                ("owner_consented", "INTEGER NOT NULL DEFAULT 0"),
             ):
                 if name not in columns:
                     db.execute(f"ALTER TABLE knowledge_items ADD COLUMN {name} {declaration}")
             if not had_owner_scope:
                 db.execute("UPDATE knowledge_items SET owner_scope=?", (self.owner_scope,))
+            if not had_owner_consented:
+                # The legacy remember API required explicit owner consent before insert.
+                db.execute("UPDATE knowledge_items SET owner_consented=1")
             db.execute("UPDATE knowledge_items SET source_id='legacy:' || substr(content_sha256,1,16) WHERE source_id=''")
             db.execute("CREATE INDEX IF NOT EXISTS idx_knowledge_expiry ON knowledge_items(expires_at)")
             db.execute("CREATE INDEX IF NOT EXISTS idx_knowledge_category ON knowledge_items(category)")
