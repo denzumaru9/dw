@@ -50,12 +50,12 @@ class KnowledgeStore:
             raise ValueError("Knowledge capacity must be 1..50000 items.")
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         try:
-            self.path = checked_knowledge_path(self.path, allow_missing=True)
+            self.path = checked_knowledge_path(self.path, allow_missing=allow_missing)
         except (OSError, ValueError) as exc:
             raise KnowledgeError("Knowledge database path cannot contain symlink components or unsafe traversal.") from exc
         if self.path.parent.stat().st_mode & 0o077:
             raise KnowledgeError("Knowledge database directory must be private (0700 or stricter).")
-        with self._connect() as db:
+        with self._connect(allow_missing=True) as db:
             db.execute("""
                 CREATE TABLE IF NOT EXISTS knowledge_items(
                     id TEXT PRIMARY KEY,
@@ -155,7 +155,7 @@ class KnowledgeStore:
             with self._connect() as db:
                 db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
-    def _connect(self):
+    def _connect(self, *, allow_missing: bool = False):
         # Revalidate at every open, not only during construction: callers may
         # retain a store while its database path or an ancestor is replaced.
         try:
