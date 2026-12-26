@@ -193,9 +193,18 @@ class KnowledgeEncryptionTests(unittest.TestCase):
         journal = RecordingJournal()
         store = KnowledgeStore(self.root / "journal.sqlite3", journal, encryption_key=self.key)
         marker = "JOURNAL-PLAINTEXT-MUST-NOT-LEAK-4812"
-        store.remember(marker, category="test", provenance="synthetic fixture", owner_consented=True)
+        private_category = "JOURNAL-PRIVATE-CATEGORY-947"
+        private_tag = "journal-private-tag"
+        private_provenance = "JOURNAL-PRIVATE-PROVENANCE-264"
+        private_source = "JOURNAL-PRIVATE-SOURCE-531"
+        store.remember(
+            marker, category=private_category, tags=[private_tag],
+            provenance=private_provenance, source_id=private_source,
+            owner_consented=True,
+        )
         serialized = repr(journal.events)
-        self.assertNotIn(marker, serialized)
+        for private_value in (marker, private_category, private_tag, private_provenance, private_source):
+            self.assertNotIn(private_value, serialized)
         self.assertIn("content_sha256", serialized)
         self.assertIn("owner_consented", serialized)
 
