@@ -223,7 +223,7 @@ jobs:
                       "status": "not_run",
                       "reason": "owner_opt_in_not_granted",
                       "step_id": step_id,
-                  }, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+                  }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
           PY
       - name: Run full repository regression suite
         id: full_regression
