@@ -157,6 +157,7 @@ const PAGE = "<!doctype html>
     session = null;
     cursor = 0;
     rendered.clear();
+    optimistic.clear();
     messages.replaceChildren();
     chat.style.display = "none";
     login.style.display = "block";
