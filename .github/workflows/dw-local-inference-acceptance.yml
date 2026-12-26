@@ -76,6 +76,7 @@ jobs:
       - name: Run real local inference, memory, task-ledger, and recovery acceptance
         run: bash scripts/prepare_local_inference.sh
       - name: Run DW Native on the frozen coding suite (benchmark evidence, non-blocking)
+        if: github.event_name == 'workflow_dispatch'
         run: |
           if python3 scripts/dw_native_benchmark.py --suite benchmarks/dw_native_coding_v1/suite.json --track dw_native --output dw-native-coding-native.json; then
             benchmark_exit=0
@@ -106,6 +107,7 @@ jobs:
           print(json.dumps(report, indent=2, sort_keys=True))
           PY
       - name: Upload DW Native benchmark evidence
+        if: always() && github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: dw-native-benchmark-${{ github.sha }}
