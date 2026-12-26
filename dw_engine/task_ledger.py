@@ -24,6 +24,7 @@ _RETRYABLE_ERROR_KINDS = frozenset({
     "worker_interrupted",
     "connection_reset",
     "temporary_network",
+    "runtime_exception",
 })
 
 
