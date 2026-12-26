@@ -85,11 +85,13 @@ jobs:
         run: bash scripts/prepare_local_inference.sh
       - name: Run real multi-turn conversation acceptance
         run: |
-          set -Eeuo pipefail
+          set -uo pipefail
           REPORT="$RUNNER_TEMP/dw-multiturn-acceptance.json"
           python scripts/dw_multiturn_acceptance.py > "$REPORT"
+          STATUS=$?
           cat "$REPORT"
           echo "DW_MULTITURN_REPORT=$REPORT" >> "$GITHUB_ENV"
+          exit "$STATUS"
       - name: Upload multi-turn acceptance evidence
         if: always()
         uses: actions/upload-artifact@v4
