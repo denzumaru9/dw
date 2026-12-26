@@ -319,9 +319,4 @@ class KnowledgeStore:
                 "ORDER BY created_at DESC LIMIT ?",
                 (time.time(), limit),
             ).fetchall()
-        return [{
-            "id": row[0], "category": row[1], "content": row[2],
-            "tags": json.loads(row[3]), "provenance": row[4],
-            "content_sha256": row[5], "created_at": row[6], "expires_at": row[7],
-            "source_id": row[8], "source_version": row[9], "confidence": row[10],
-        } for row in rows]
+        return [self._row_to_item(row) for row in rows]
