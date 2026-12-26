@@ -120,7 +120,7 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
                 self.assertEqual(0, terminal_runner.main())
 
         claim_call = next(call for call in calls if call[1] == "/v1/terminal/runner/claim")
-        self.assertEqual({"limit": 1}, claim_call[2])
+        self.assertEqual({"limit": 3}, claim_call[2])
         history_calls = [call for call in calls if call[1].startswith("/v1/terminal/history?")]
         self.assertEqual(
             ["/v1/terminal/history?before=9007199254740991&limit=50",
