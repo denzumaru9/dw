@@ -36,12 +36,14 @@ def make_fixture():
         "job": "native-engineering",
         "job_outcome": "success",
         "suite_id": "dw-native-coding-v1",
-        "coding_benchmark_status": "blocked",
-        "coding_benchmark_blockers": ["environment_blocked"],
+        "capability_probe_status": "not_run",
+        "coding_benchmark_status": "not_run",
+        "coding_benchmark_blockers": [],
         "coding_benchmark_is_score": False,
         "suite_sha256": "a" * 64,
         "steps": [
-            {"step_id": step_id, "command": "python -m unittest", "outcome": "success"}
+            {"step_id": step_id, "command": "python -m unittest",
+             "outcome": "skipped" if step_id in {"capability_probe", "coding_benchmark"} else "success"}
             for step_id in STEP_NAMES
         ],
     }
@@ -67,7 +69,11 @@ def make_fixture():
         "id": 456, "run_id": RUN_ID, "name": "native-engineering",
         "status": "completed", "conclusion": "success",
         "steps": [
-            {"name": name, "status": "completed", "conclusion": "success"}
+            {"name": name, "status": "completed",
+             "conclusion": "skipped" if name in {
+                 "Run deterministic capability probe (explicit opt-in)",
+                 "Run DW through production Brain and isolated coding benchmark",
+             } else "success"}
             for name in STEP_NAMES.values()
         ],
     }]}
@@ -114,8 +120,33 @@ class GitHubActionsEvidenceTests(unittest.TestCase):
         )
         self.assertEqual(result["status"], "verified_from_github_api")
         self.assertEqual(result["trust_level"], "github_api_and_artifact_consistent")
-        self.assertEqual(len(result["verified_steps"]), len(STEP_NAMES))
+        self.assertEqual(len(result["verified_steps"]), len(STEP_NAMES) - 2)
+        self.assertEqual(len(result["verified_skipped_steps"]), 2)
 
+
+    def test_rejects_benchmark_execution_on_pull_request(self):
+        get_json, get_bytes, payloads, _ = make_fixture()
+        jobs_url = f"https://api.github.com/repos/{REPO}/actions/runs/{RUN_ID}/jobs"
+        benchmark_name = "Run DW through production Brain and isolated coding benchmark"
+        for step in payloads[jobs_url]["jobs"][0]["steps"]:
+            if step["name"] == benchmark_name:
+                step["conclusion"] = "success"
+        with self.assertRaisesRegex(EvidenceVerificationError, "unexpected outcome: coding_benchmark"):
+            verify_github_actions_evidence(
+                REPO, RUN_ID, PR, get_json=get_json, get_bytes=get_bytes
+            )
+
+    def test_rejects_capability_probe_execution_on_pull_request(self):
+        get_json, get_bytes, payloads, _ = make_fixture()
+        jobs_url = f"https://api.github.com/repos/{REPO}/actions/runs/{RUN_ID}/jobs"
+        probe_name = "Run deterministic capability probe (explicit opt-in)"
+        for step in payloads[jobs_url]["jobs"][0]["steps"]:
+            if step["name"] == probe_name:
+                step["conclusion"] = "success"
+        with self.assertRaisesRegex(EvidenceVerificationError, "unexpected outcome: capability_probe"):
+            verify_github_actions_evidence(
+                REPO, RUN_ID, PR, get_json=get_json, get_bytes=get_bytes
+            )
 
     def test_allows_in_progress_run_only_when_explicitly_enabled(self):
         get_json, get_bytes, payloads, _ = make_fixture()
