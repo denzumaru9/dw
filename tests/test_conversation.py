@@ -30,16 +30,16 @@ class ConversationContextBudgetTests(unittest.TestCase):
 
     @staticmethod
     def dynamic_sections(prompt):
-        knowledge = prompt.split("Knowledge relevan:\n", 1)[1].split(
-            "\n\nRiwayat percakapan terbaru:", 1
+        knowledge = prompt.split("KNOWLEDGE RELEVAN:\n", 1)[1].split(
+            "\n\nRIWAYAT PERCAKAPAN (gunakan untuk menjawab):", 1
         )[0]
-        history = prompt.split("Riwayat percakapan terbaru:\n", 1)[1].split(
-            "\n\nPesan pemilik saat ini:", 1
+        history = prompt.split("RIWAYAT PERCAKAPAN (gunakan untuk menjawab):\n", 1)[1].split(
+            "\n\nPESAN PENGGUNA SAAT INI:", 1
         )[0]
-        current = prompt.split("Pesan pemilik saat ini:\n", 1)[1].split(
-            "\n\nBalasan DW:", 1
+        current = prompt.split("PESAN PENGGUNA SAAT INI:\n", 1)[1].split(
+            "\n\nBALASAN DW:", 1
         )[0]
-        if knowledge == "(tidak ada knowledge relevan)":
+        if knowledge == "(tidak ada)":
             knowledge = ""
         if history == "(belum ada)":
             history = ""
