@@ -1,5 +1,5 @@
 # DW Operations Runbook
-**Status: Aturan disetujui; perubahan dokumentasi berada di PR dan belum merge.**
+**Status: Runbook operasional pada branch `main`; mengikuti aturan proyek yang disetujui.**
 
 ## Readiness versus health
 - /health reports only checks actually implemented locally (repository boundary, journal integrity, filesystem permissions, local inference config, processor limits as applicable).
