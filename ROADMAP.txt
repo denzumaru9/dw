@@ -195,7 +195,7 @@ Validasi: integrity, isolation, retention/deletion, migration, quota/restore.
 Acceptance: lintas-sesi retrieval dengan izin, provenance, retensi, deletion,
 dan integrity yang terverifikasi.
 Risiko: data leak, memory poisoning, D1 capacity, same-provider backup.
-Status awal: IN PROGRESS — PR fase 5 menambahkan penyimpanan knowledge lokal owner-consented, provenance, retention, exact/relevance retrieval, deletion audit, Runtime/Brain/Terminal integration. Storage bukan encryption at rest; deletion tidak menjamin penghapusan dari backup/snapshot. Acceptance dan deletion drills belum dijalankan.
+Status: IN PROGRESS — PR #148 menambahkan verifikasi SHA-256 pada search, relevance retrieval, export, dan jalur technical retrieval serta pemeriksaan izin direktori induk. PR #149 menambahkan synthetic deletion, retention-prune, dan capacity drills; CI lulus. Knowledge aktif dihapus dan audit hanya menyimpan ID/digest, bukan isi. Storage belum encrypted at rest; penghapusan tidak menjamin penghapusan dari backup/snapshot. Acceptance produksi/backup belum dijalankan. Implementasi kriptografi tetap menunggu persetujuan pemilik yang terpisah.
 
 FASE 6 — MULTIMODAL INTELLIGENCE
 --------------------------------

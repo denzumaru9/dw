@@ -97,6 +97,14 @@ Q4_K_M coding-capability benchmark remains manual-only and has not been run;
 its workflow input defaults to false and requires explicit owner `uji`
 authorization.
 
+## Phase 5 knowledge integrity and lifecycle evidence
+
+- PR [#148](https://github.com/denzumaru9/dw/pull/148) merged read-path SHA-256 verification for exact search, relevance search, export, and technical-knowledge retrieval; tampered content is not returned.
+- PR [#149](https://github.com/denzumaru9/dw/pull/149) merged synthetic local drills proving deletion, expired-item pruning, and capacity rejection. Audit events contain identifiers/digests, not knowledge content.
+- CI evidence: DW Engine Validation run [#51954953849](https://github.com/denzumaru9/dw/actions/runs/51954953849) and DW Multi-language Coding Acceptance run [#51954937915](https://github.com/denzumaru9/dw/actions/runs/51954937915) passed.
+- These are temporary local SQLite tests only. No live D1, production data, backups, snapshots, or deployment were touched.
+- **Phase 5 remains IN_PROGRESS.** Knowledge storage is not encrypted at rest, and deletion does not guarantee removal from backups/snapshots. Cryptographic implementation requires separate explicit owner approval; no phase is accepted by these tests.
+
 ## Known gaps / next engineering steps
 
 1. Re-run the dedicated 1.5B benchmark with sufficient job execution time and inspect the model-generated source and test output.

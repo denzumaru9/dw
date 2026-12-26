@@ -808,3 +808,11 @@
 - **Fase 4 implementation:** PR #147 adds explicit retryable error classification; permanent and unknown failures block immediately, while only bounded transient/repairable failure kinds may retry. Full CI and cross-job snapshot/restore validation passed on the PR head.
 - Execution metadata advances to `active_phase=5` and `implementation_completed_phases=[1,2,3,4]`. `accepted_phases` remains empty and all phase acceptance statuses remain separate; Fase 0 remains `IN_PROGRESS`.
 - Terminal Runner remains held. No production deployment, Android/device work, paid service, capability benchmark, or live mailbox processing was performed.
+
+
+## 2026-12-26 — Phase 5 knowledge integrity and lifecycle drills
+
+- PR #148 merged content-digest verification on knowledge search, relevance search, export, and technical retrieval; tampered content is rejected or excluded.
+- PR #149 merged synthetic local deletion, retention-prune, and capacity drills. Both DW Engine Validation run #51954953849 and DW Multi-language Coding Acceptance run #51954937915 passed.
+- No live/hosted data, production deletion, backup/snapshot removal, or deployment was performed.
+- Phase 5 remains `IN_PROGRESS`: encryption at rest is not implemented and requires separate owner approval for cryptographic changes. `accepted_phases` remains unchanged.
