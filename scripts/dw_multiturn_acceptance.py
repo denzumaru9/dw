@@ -114,7 +114,8 @@ def main() -> int:
         )
         report = {
             "status": "PASS" if (
-                recalled and prompt_has_context and actual_local_model
+                marker.casefold() in first_reply.casefold()
+                and recalled and prompt_has_context and actual_local_model
                 and bool(first_reply.strip()) and bool(second_reply.strip())
                 and second_reply.strip() != second and history_rows == 4
                 and processed_rows == 2
@@ -133,7 +134,10 @@ def main() -> int:
             ),
             "context_marker_in_second_prompt": marker in second_prompt,
             "previous_reply_in_second_prompt": bool(first_reply) and first_reply in second_prompt,
+            "first_reply_contains_marker": marker.casefold() in first_reply.casefold(),
             "context_marker_recalled": recalled,
+            "first_reply_excerpt": first_reply[:120],
+            "second_reply_excerpt": second_reply[:120],
             "reply_nonempty": bool(second_reply.strip()),
             "second_reply_not_question_echo": second_reply.strip() != second,
             "external_fallback": False,
