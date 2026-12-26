@@ -31,10 +31,11 @@
 ## Change, test, and merge controls
 - Work lanes may proceed in parallel only within the currently authorized phase and implementation queue, where contracts, dependencies, ownership and approved scope allow. Phases remain ordered; do not start a later phase ahead of the execution authority.
 - Critical paths get automated tests on each relevant change; noncritical paths use staged risk-based tests. Integration/regression/E2E are required at relevant integration and acceptance gates.
-- Integration coordinator reviews every lane result; critical work also requires second-specialist cross-check.
-- DW self-code changes require approved scope; P is not blanket permission. Iterative fixes/retests are allowed inside approved scope only.
-- PR preparation/review may be parallel. Merge one PR at a time after its acceptance gates and required authorization; verify main after every merge and rebase/check next PR against current main.
-- Merge never authorizes production deployment, security response, destructive actions, paid services, secret changes, or ENCEP resource changes.
+- Integration coordinator consolidates lane outcomes; do not treat an independent review as a mandatory acceptance gate unless a specific project requirement explicitly says so.
+- DW self-code changes require approved scope. A user message `p` or `P` authorizes one active work batch of up to **11,000 concrete steps** in that turn. Continue as far as tools and permissions allow; do not stop after ten steps or request another `p` mid-batch. If blocked, continue independent safe work. This batch authorization does not override explicit approval gates for secrets/credentials, authentication or privileges, critical cryptography, CI privilege expansion, production/hosted data, paid infrastructure, destructive operations, external repositories, or other separately restricted actions.
+- Keep **at most one open DW pull request** at any time. Check open PRs before creating one; update the existing active PR if applicable. Do not create a second PR while one is open.
+- The owner grants general permission to merge and deploy suitable DW changes. Merge only after exact-head validation and required checks pass, and verify `main` after the merge. Deploy only when the target, scope, cost, and rollback path are known and the change is within the granted scope. This general permission does not authorize changes to secrets/credentials, authentication/privileges, CI privileges, paid infrastructure, destructive operations, hosted D1 data, or production configuration/deployment where separate approval is required.
+- After each merge, verify the resulting main SHA and re-check open PR state before starting another PR.
 - Repository remains public during development, but sensitive data/secrets must be protected from the start. Privatisation only after readiness evidence and specific authorization.
 - Record exact SHA, evidence, status, blockers, approvals and unresolved limitations.
 
