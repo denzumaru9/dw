@@ -246,7 +246,7 @@ class MemoryEventMerger:
 
         valid = [
             {key: value for key, value in item.items() if key != "envelope"}
-            for item in local_sequence_valid
+            for item in unique_events
             if item["event_id"] not in server_sequence_conflicts
             and item["event_id"] not in local_sequence_conflicts
         ]
