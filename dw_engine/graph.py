@@ -64,6 +64,7 @@ def build_repository_graph(root:Path,*,max_files:int=5000,max_file_bytes:int=500
             if isinstance(item,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)):
                 sid=f"symbol:{path}:{item.name}"
                 nodes[sid]=GraphNode(sid,"symbol",path,item.name)
+                edges.add(GraphEdge(file_id,sid,"defines"))
                 exported.setdefault(module,[]).append((item.name,sid))
         imports=[]
         for item in ast.walk(tree):
@@ -72,7 +73,9 @@ def build_repository_graph(root:Path,*,max_files:int=5000,max_file_bytes:int=500
                     target_path=_resolve_import(alias.name,modules)
                     if target_path:
                         edges.add(GraphEdge(file_id,"file:"+target_path,"imports"))
-                    imports.append((alias.asname or alias.name.split(".")[0],alias.name,None))
+                    local_name=alias.asname or alias.name.split(".")[0]
+                    target_module=alias.name if alias.asname else alias.name.split(".")[0]
+                    imports.append((local_name,None,target_module))
             elif isinstance(item,ast.ImportFrom):
                 target_module=item.module or ""
                 if item.level:
@@ -82,15 +85,33 @@ def build_repository_graph(root:Path,*,max_files:int=5000,max_file_bytes:int=500
                 target_path=_resolve_import(target_module,modules)
                 if target_path:
                     edges.add(GraphEdge(file_id,"file:"+target_path,"imports"))
-                imports.extend((alias.asname or alias.name,alias.name,target_module)
-                               for alias in item.names if alias.name!="*")
+                for alias in item.names:
+                    if alias.name=="*":
+                        continue
+                    imported_module=f"{target_module}.{alias.name}" if target_module else alias.name
+                    submodule_path=_resolve_import(imported_module,modules)
+                    if submodule_path:
+                        edges.add(GraphEdge(file_id,"file:"+submodule_path,"imports"))
+                        imports.append((alias.asname or alias.name,None,imported_module))
+                    else:
+                        imports.append((alias.asname or alias.name,alias.name,target_module))
         imports_by_path[path]=imports
     for path,_,tree in files:
         used={n.id for n in ast.walk(tree) if isinstance(n,ast.Name) and isinstance(n.ctx,ast.Load)}
+        attribute_uses={}
+        for node in ast.walk(tree):
+            if isinstance(node,ast.Attribute) and isinstance(node.value,ast.Name):
+                attribute_uses.setdefault(node.value.id,set()).add(node.attr)
         for local_name,imported_name,target_module in imports_by_path.get(path,[]):
-            if local_name not in used or not target_module:
+            if not target_module:
                 continue
+            if imported_name is None:
+                symbol_names=attribute_uses.get(local_name,set())
+            else:
+                if local_name not in used:
+                    continue
+                symbol_names={imported_name}
             for name,sid in exported.get(target_module,[]):
-                if name==imported_name:
+                if name in symbol_names:
                     edges.add(GraphEdge("file:"+path,sid,"uses_symbol"))
     return RepositoryGraph(tuple(sorted(nodes.values(),key=lambda x:x.id)),tuple(sorted(edges,key=lambda x:(x.source,x.kind,x.target))),truncated)
