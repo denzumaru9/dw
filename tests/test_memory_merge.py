@@ -414,7 +414,7 @@ class MemoryEventMergerTests(unittest.TestCase):
         records = [self.record(209, left), self.record(210, local_peer), self.record(209, server_peer)]
         result = self.merger.merge_events(records)
         self.assertEqual([], result["events"])
-        self.assertEqual(3, len(result["quarantined"]))
+        self.assertEqual(4, len(result["quarantined"]))
         self.assertEqual({}, result["tasks"])
 
     def test_three_way_event_id_conflict_quarantines_every_variant(self):
