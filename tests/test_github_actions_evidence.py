@@ -1,9 +1,11 @@
 import hashlib
 import io
 import json
+import re
 import unittest
 import urllib.request
 import zipfile
+from pathlib import Path
 
 from scripts.verify_github_actions_evidence import (
     EvidenceVerificationError,
@@ -34,12 +36,14 @@ def make_fixture():
         "job": "native-engineering",
         "job_outcome": "success",
         "suite_id": "dw-native-coding-v1",
-        "coding_benchmark_status": "blocked",
-        "coding_benchmark_blockers": ["environment_blocked"],
+        "capability_probe_status": "not_run",
+        "coding_benchmark_status": "not_run",
+        "coding_benchmark_blockers": [],
         "coding_benchmark_is_score": False,
         "suite_sha256": "a" * 64,
         "steps": [
-            {"step_id": step_id, "command": "python -m unittest", "outcome": "success"}
+            {"step_id": step_id, "command": "python -m unittest",
+             "outcome": "skipped" if step_id in {"capability_probe", "coding_benchmark"} else "success"}
             for step_id in STEP_NAMES
         ],
     }
@@ -65,7 +69,11 @@ def make_fixture():
         "id": 456, "run_id": RUN_ID, "name": "native-engineering",
         "status": "completed", "conclusion": "success",
         "steps": [
-            {"name": name, "status": "completed", "conclusion": "success"}
+            {"name": name, "status": "completed",
+             "conclusion": "skipped" if name in {
+                 "Run deterministic capability probe (explicit opt-in)",
+                 "Run DW through production Brain and isolated coding benchmark",
+             } else "success"}
             for name in STEP_NAMES.values()
         ],
     }]}
@@ -112,8 +120,33 @@ class GitHubActionsEvidenceTests(unittest.TestCase):
         )
         self.assertEqual(result["status"], "verified_from_github_api")
         self.assertEqual(result["trust_level"], "github_api_and_artifact_consistent")
-        self.assertEqual(len(result["verified_steps"]), len(STEP_NAMES))
+        self.assertEqual(len(result["verified_steps"]), len(STEP_NAMES) - 2)
+        self.assertEqual(len(result["verified_skipped_steps"]), 2)
 
+
+    def test_rejects_benchmark_execution_on_pull_request(self):
+        get_json, get_bytes, payloads, _ = make_fixture()
+        jobs_url = f"https://api.github.com/repos/{REPO}/actions/runs/{RUN_ID}/jobs"
+        benchmark_name = "Run DW through production Brain and isolated coding benchmark"
+        for step in payloads[jobs_url]["jobs"][0]["steps"]:
+            if step["name"] == benchmark_name:
+                step["conclusion"] = "success"
+        with self.assertRaisesRegex(EvidenceVerificationError, "unexpected outcome: coding_benchmark"):
+            verify_github_actions_evidence(
+                REPO, RUN_ID, PR, get_json=get_json, get_bytes=get_bytes
+            )
+
+    def test_rejects_capability_probe_execution_on_pull_request(self):
+        get_json, get_bytes, payloads, _ = make_fixture()
+        jobs_url = f"https://api.github.com/repos/{REPO}/actions/runs/{RUN_ID}/jobs"
+        probe_name = "Run deterministic capability probe (explicit opt-in)"
+        for step in payloads[jobs_url]["jobs"][0]["steps"]:
+            if step["name"] == probe_name:
+                step["conclusion"] = "success"
+        with self.assertRaisesRegex(EvidenceVerificationError, "unexpected outcome: capability_probe"):
+            verify_github_actions_evidence(
+                REPO, RUN_ID, PR, get_json=get_json, get_bytes=get_bytes
+            )
 
     def test_allows_in_progress_run_only_when_explicitly_enabled(self):
         get_json, get_bytes, payloads, _ = make_fixture()
@@ -161,6 +194,107 @@ class GitHubActionsEvidenceTests(unittest.TestCase):
             verify_github_actions_evidence(
                 REPO, RUN_ID, PR, get_json=get_json, get_bytes=lambda _: changed
             )
+
+
+class NativeBenchmarkOptInWorkflowTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.workflow = (
+            Path(__file__).resolve().parents[1]
+            / ".github" / "workflows" / "dw-native-engineering.yml"
+        ).read_text(encoding="utf-8")
+
+    def step(self, name):
+        match = re.search(
+            rf"(?ms)^      - name: {re.escape(name)}\n(.*?)(?=^      - name: |^  verify-evidence:)",
+            self.workflow,
+        )
+        self.assertIsNotNone(match, f"workflow step missing: {name}")
+        return match.group(1)
+
+    def test_manual_dispatch_input_is_boolean_and_defaults_false(self):
+        dispatch = re.search(
+            r"(?ms)^  workflow_dispatch:\n(.*?)(?=^permissions:)",
+            self.workflow,
+        )
+        self.assertIsNotNone(dispatch)
+        self.assertIn("run_capability_benchmark:", dispatch.group(1))
+        self.assertIn("default: false", dispatch.group(1))
+        self.assertIn("type: boolean", dispatch.group(1))
+
+    def test_capability_probe_requires_manual_dispatch_and_true_opt_in(self):
+        block = self.step("Run deterministic capability probe (explicit opt-in)")
+        self.assertIn(
+            "if: github.event_name == 'workflow_dispatch' && inputs.run_capability_benchmark == true",
+            block,
+        )
+
+    def test_coding_benchmark_requires_manual_dispatch_and_true_opt_in(self):
+        block = self.step("Run DW through production Brain and isolated coding benchmark")
+        self.assertIn(
+            "if: github.event_name == 'workflow_dispatch' && inputs.run_capability_benchmark == true",
+            block,
+        )
+
+    def test_capability_probe_command_is_in_its_gated_step(self):
+        block = self.step("Run deterministic capability probe (explicit opt-in)")
+        self.assertIn("run: python scripts/dw_native_capability_probe.py", block)
+
+    def test_coding_benchmark_command_is_in_its_gated_step(self):
+        block = self.step("Run DW through production Brain and isolated coding benchmark")
+        self.assertIn("python scripts/dw_native_benchmark.py --track dw_native", block)
+
+    def test_suite_validation_does_not_execute_capability_probe(self):
+        block = self.step("Validate frozen suite and scoring CLI")
+        self.assertNotIn("python scripts/dw_native_capability_probe.py", block)
+
+    def test_normal_pull_request_and_push_triggers_remain_enabled(self):
+        self.assertRegex(self.workflow, r"(?m)^  pull_request:$")
+        self.assertRegex(self.workflow, r"(?m)^  push:$")
+        self.assertIn("tests/test_github_actions_evidence.py", self.workflow)
+
+    def test_full_regression_is_not_gated_by_benchmark_opt_in(self):
+        block = self.step("Run full repository regression suite")
+        self.assertIn("python -m unittest discover -s tests -v", block)
+        self.assertNotIn("\n        if:", block)
+
+    def test_skipped_benchmarks_get_explicit_not_run_evidence(self):
+        block = self.step("Record skipped benchmark evidence")
+        self.assertIn("steps.capability_probe.outcome == 'skipped'", block)
+        self.assertIn("steps.coding_benchmark.outcome == 'skipped'", block)
+        self.assertIn('"status": "not_run"', block)
+        self.assertIn('"reason": "owner_opt_in_not_granted"', block)
+
+    def test_skipped_evidence_writer_uses_valid_json_whitespace(self):
+        block = self.step("Record skipped benchmark evidence")
+        self.assertIn('sort_keys=True) + "\\n"', block)
+        self.assertNotIn('sort_keys=True) + "\\\\n"', block)
+
+    def test_capability_probe_outcome_is_recorded_in_manifest(self):
+        self.assertIn("CAPABILITY_PROBE_OUTCOME: ${{ steps.capability_probe.outcome }}", self.workflow)
+        self.assertIn('"capability_probe": "CAPABILITY_PROBE_OUTCOME"', self.workflow)
+        self.assertIn('"capability_probe_status": capability_probe.get(', self.workflow)
+
+    def test_coding_benchmark_manifest_defaults_to_not_run(self):
+        self.assertIn('"coding_benchmark_status": benchmark_run.get("status", "not_run")', self.workflow)
+
+    def test_artifact_upload_keeps_both_evidence_files(self):
+        block = self.step("Upload CI evidence artifact")
+        self.assertIn("dw-native-capability-probe.json", block)
+        self.assertIn("dw-native-coding-run.json", block)
+
+    def test_ci_permissions_are_not_expanded(self):
+        permissions = re.search(r"(?ms)^permissions:\n(.*?)(?=^concurrency:)", self.workflow)
+        self.assertIsNotNone(permissions)
+        self.assertEqual(permissions.group(1).strip(), "contents: read")
+
+    def test_benchmark_opt_in_is_not_implicitly_enabled(self):
+        self.assertNotRegex(self.workflow, r"(?m)^        default: true$")
+        self.assertEqual(
+            self.workflow.count("inputs.run_capability_benchmark == true"),
+            2,
+        )
+
 
 
 if __name__ == "__main__":
