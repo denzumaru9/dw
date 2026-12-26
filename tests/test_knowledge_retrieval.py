@@ -1,4 +1,5 @@
 from pathlib import Path
+import hashlib
 import sqlite3
 import tempfile
 import unittest
@@ -16,16 +17,18 @@ class KnowledgeRetrievalTests(unittest.TestCase):
                     content_sha256 TEXT NOT NULL, created_at REAL NOT NULL, expires_at REAL
                 )
             """)
+            compiler_note = "For C++ syntax checks use g++ -std=c++17 -fsyntax-only."
+            algorithm_note = "Dijkstra shortest path uses a min-priority queue."
             db.execute(
                 "INSERT INTO knowledge_items VALUES(?,?,?,?,?,?,?,?)",
-                ("1", "engineering", "For C++ syntax checks use g++ -std=c++17 -fsyntax-only.", '["cpp","compiler"]',
-                 "verified CI benchmark", "0" * 64, 1.0, None),
+                ("1", "engineering", compiler_note, '["cpp","compiler"]',
+                 "verified CI benchmark", hashlib.sha256(compiler_note.encode("utf-8")).hexdigest(), 1.0, None),
             )
             db.execute(
                 "INSERT INTO knowledge_items VALUES(?,?,?,?,?,?,?,?)",
-                ("2", "algorithms", "Dijkstra shortest path uses a min-priority queue.",
+                ("2", "algorithms", algorithm_note,
                  '["graph","algorithm","shortest path"]', "verified algorithm assessment",
-                 "1" * 64, 2.0, None),
+                 hashlib.sha256(algorithm_note.encode("utf-8")).hexdigest(), 2.0, None),
             )
         path.chmod(0o600)
         return path
