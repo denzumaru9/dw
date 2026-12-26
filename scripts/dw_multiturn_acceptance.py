@@ -81,7 +81,7 @@ def main() -> int:
             raise SystemExit("FAIL: pesan giliran pertama tidak diproses melalui antrean Terminal.")
         first_reply = first_record["text"]
 
-        second = "Salin persis ID pengingat yang saya berikan pada pesan pertama. Jangan tambahkan kata lain."
+        second = "Lihat pesan User pertama pada RIWAYAT PERCAKAPAN. ID apa yang tertulis di sana? Balas hanya ID tersebut."
         second_message = mailbox.send_from_owner("multiturn-2", second)
         second_processed = responder.process_pending()
         second_record = mailbox.existing_reply(second_message["id"])
