@@ -924,7 +924,7 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
   const url = new URL(request.url);
   if (url.pathname === "/chat") {
     if (request.method.toUpperCase() !== "GET") return error(405, "method_not_allowed", requestId);
-    if (url.search) return error(400, "unexpected_query", requestId);
+    // The chat page does not consume URL parameters; tolerate app/browser-added query strings.
     return createChatPageResponse();
   }
   let routeName: ReturnType<typeof route>;
