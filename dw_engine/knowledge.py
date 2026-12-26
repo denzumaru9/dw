@@ -32,12 +32,13 @@ _SECRET_PATTERNS = (
 class KnowledgeStore:
     """Bounded local knowledge with explicit consent, provenance and retention."""
 
-    def __init__(self, path: Path, journal, *, max_items: int = 5000, encryption_key: bytes | str | None = None, owner_scope: str = "local-owner"):
+    def __init__(self, path: Path, journal, *, max_items: int = 5000, encryption_key: bytes | str | None = None, owner_scope: str | None = None):
         self._cipher = KnowledgeCipher.from_config(encryption_key)
         self.path = Path(path).expanduser()
         self.journal = journal
         self.max_items = max_items
-        self.owner_scope = self._validate_text(owner_scope, "Owner scope", 128)
+        configured_scope = os.getenv("DW_KNOWLEDGE_OWNER_SCOPE", "local-owner") if owner_scope is None else owner_scope
+        self.owner_scope = self._validate_text(configured_scope, "Owner scope", 128)
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", self.owner_scope):
             raise ValueError("Owner scope must use 1..128 safe identifier characters.")
         if isinstance(max_items, bool) or not isinstance(max_items, int) or not 1 <= max_items <= 50000:
