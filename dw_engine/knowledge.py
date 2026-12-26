@@ -1,8 +1,8 @@
 """Consent-gated local knowledge store with authenticated encryption.
 
-Knowledge content is encrypted in a private SQLite database, separate from the
-append-only engineering journal. The journal records metadata and content
-digests only; it never stores knowledge plaintext or encryption keys.
+Knowledge content and descriptive metadata are encrypted in a private SQLite
+database, separate from the append-only engineering journal. The journal stores
+only item identifiers, owner-scope/consent/retention facts, and content digests.
 """
 from __future__ import annotations
 
@@ -63,7 +63,8 @@ class KnowledgeStore:
                     source_version TEXT NOT NULL DEFAULT 'legacy',
                     confidence REAL NOT NULL DEFAULT 0.5,
                     owner_scope TEXT NOT NULL DEFAULT 'local-owner',
-                    owner_consented INTEGER NOT NULL DEFAULT 0
+                    owner_consented INTEGER NOT NULL DEFAULT 0,
+                    metadata_enc TEXT NOT NULL DEFAULT ''
                 )
             """)
             columns = {row[1] for row in db.execute("PRAGMA table_info(knowledge_items)")}
@@ -75,6 +76,7 @@ class KnowledgeStore:
                 ("confidence", "REAL NOT NULL DEFAULT 0.5"),
                 ("owner_scope", "TEXT NOT NULL DEFAULT 'local-owner'"),
                 ("owner_consented", "INTEGER NOT NULL DEFAULT 0"),
+                ("metadata_enc", "TEXT NOT NULL DEFAULT ''"),
             ):
                 if name not in columns:
                     db.execute(f"ALTER TABLE knowledge_items ADD COLUMN {name} {declaration}")
@@ -85,23 +87,63 @@ class KnowledgeStore:
                 db.execute("UPDATE knowledge_items SET owner_consented=1")
             db.execute("UPDATE knowledge_items SET source_id='legacy:' || substr(content_sha256,1,16) WHERE source_id=''")
             db.execute("CREATE INDEX IF NOT EXISTS idx_knowledge_expiry ON knowledge_items(expires_at)")
-            db.execute("CREATE INDEX IF NOT EXISTS idx_knowledge_category ON knowledge_items(category)")
+            db.execute("DROP INDEX IF EXISTS idx_knowledge_category")
+            db.execute(
+                "CREATE INDEX IF NOT EXISTS idx_knowledge_scope_expiry "
+                "ON knowledge_items(owner_scope,owner_consented,expires_at)"
+            )
             db.commit()
             db.execute("BEGIN IMMEDIATE")
             migrated = False
-            rows = db.execute("SELECT id,content,content_sha256 FROM knowledge_items").fetchall()
-            for item_id, stored_content, stored_digest in rows:
+            rows = db.execute(
+                "SELECT id,category,content,tags_json,provenance,content_sha256,source_id,source_version,confidence,metadata_enc "
+                "FROM knowledge_items"
+            ).fetchall()
+            for item_id, category, stored_content, tags_json, provenance, stored_digest, source_id, source_version, confidence, stored_metadata in rows:
                 if self._cipher.is_encrypted(stored_content):
                     try:
-                        self._cipher.decrypt(item_id, stored_content)
+                        plaintext = self._cipher.decrypt(item_id, stored_content)
                     except KnowledgeCipherError as exc:
                         raise KnowledgeError("Encrypted knowledge cannot be opened with the configured key.") from exc
-                    continue
-                if not isinstance(stored_content, str) or hashlib.sha256(stored_content.encode("utf-8")).hexdigest() != stored_digest:
-                    raise KnowledgeError("Legacy knowledge integrity check failed; migration was not applied.")
-                encrypted = self._cipher.encrypt(item_id, stored_content)
-                db.execute("UPDATE knowledge_items SET content=? WHERE id=?", (encrypted, item_id))
-                migrated = True
+                    if hashlib.sha256(plaintext.encode("utf-8")).hexdigest() != stored_digest:
+                        raise KnowledgeError("Encrypted knowledge content digest mismatch; migration stopped.")
+                    encrypted_content = stored_content
+                else:
+                    if not isinstance(stored_content, str) or hashlib.sha256(stored_content.encode("utf-8")).hexdigest() != stored_digest:
+                        raise KnowledgeError("Legacy knowledge integrity check failed; migration was not applied.")
+                    plaintext = stored_content
+                    encrypted_content = self._cipher.encrypt(item_id, plaintext)
+                    migrated = True
+
+                if stored_metadata and self._cipher.is_encrypted(stored_metadata):
+                    metadata = self._decrypt_metadata(item_id, stored_metadata)
+                    encrypted_metadata = stored_metadata
+                else:
+                    try:
+                        tags = json.loads(tags_json)
+                    except (TypeError, json.JSONDecodeError) as exc:
+                        raise KnowledgeError("Legacy knowledge tag metadata is invalid; migration stopped.") from exc
+                    metadata = {
+                        "category": category,
+                        "tags": tags,
+                        "provenance": provenance,
+                        "source_id": source_id,
+                        "source_version": source_version,
+                        "confidence": confidence,
+                    }
+                    self._validate_metadata(metadata)
+                    encrypted_metadata = self._cipher.encrypt(
+                        item_id + ":metadata",
+                        json.dumps(metadata, ensure_ascii=False, sort_keys=True),
+                    )
+                    migrated = True
+
+                if encrypted_content != stored_content or encrypted_metadata != stored_metadata:
+                    db.execute(
+                        "UPDATE knowledge_items SET content=?,metadata_enc=?,category='',tags_json='[]',"
+                        "provenance='',source_id='',source_version='',confidence=0.5 WHERE id=?",
+                        (encrypted_content, encrypted_metadata, item_id),
+                    )
         if migrated:
             with self._connect() as db:
                 db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -132,6 +174,47 @@ class KnowledgeStore:
         if any(pattern.search(value) for pattern in _SECRET_PATTERNS):
             raise PermissionError("Secret-like content is not eligible for knowledge storage.")
         return value
+
+    @staticmethod
+    def _validate_metadata(metadata: object) -> dict:
+        required = {"category", "tags", "provenance", "source_id", "source_version", "confidence"}
+        if not isinstance(metadata, dict) or set(metadata) != required:
+            raise KnowledgeError("Knowledge metadata schema is invalid.")
+        try:
+            category = KnowledgeStore._validate_text(metadata["category"], "Category", 64)
+            provenance = KnowledgeStore._validate_text(metadata["provenance"], "Provenance", 300)
+            source_id = KnowledgeStore._validate_text(metadata["source_id"], "Source ID", 160)
+            source_version = KnowledgeStore._validate_text(metadata["source_version"], "Source version", 80)
+        except (ValueError, PermissionError) as exc:
+            raise KnowledgeError("Knowledge metadata validation failed.") from exc
+        tags = metadata["tags"]
+        if not isinstance(tags, list) or len(tags) > 20:
+            raise KnowledgeError("Knowledge tag metadata is invalid.")
+        clean_tags = []
+        for tag in tags:
+            try:
+                clean_tags.append(KnowledgeStore._validate_text(tag, "Tag", 48).lower())
+            except (ValueError, PermissionError) as exc:
+                raise KnowledgeError("Knowledge tag metadata is invalid.") from exc
+        confidence = metadata["confidence"]
+        if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0.0 <= confidence <= 1.0:
+            raise KnowledgeError("Knowledge confidence metadata is invalid.")
+        return {
+            "category": category,
+            "tags": sorted(set(clean_tags)),
+            "provenance": provenance,
+            "source_id": source_id,
+            "source_version": source_version,
+            "confidence": float(confidence),
+        }
+
+    def _decrypt_metadata(self, item_id: str, stored_metadata: str) -> dict:
+        try:
+            plaintext = self._cipher.decrypt(item_id + ":metadata", stored_metadata)
+            metadata = json.loads(plaintext)
+        except (KnowledgeCipherError, TypeError, json.JSONDecodeError) as exc:
+            raise KnowledgeError("Knowledge metadata decryption or integrity check failed.") from exc
+        return self._validate_metadata(metadata)
 
     def remember(
         self,
@@ -165,6 +248,18 @@ class KnowledgeStore:
         expires = now + retention_days * 86400
         item_id = str(uuid.uuid4())
         digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
+        metadata = {
+            "category": category,
+            "tags": clean_tags,
+            "provenance": provenance,
+            "source_id": source_id,
+            "source_version": source_version,
+            "confidence": confidence,
+        }
+        encrypted_metadata = self._cipher.encrypt(
+            item_id + ":metadata",
+            json.dumps(metadata, ensure_ascii=False, sort_keys=True),
+        )
         self.prune_expired()
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -176,16 +271,15 @@ class KnowledgeStore:
                 raise KnowledgeError("Knowledge capacity reached; delete items before storing more.")
             encrypted_content = self._cipher.encrypt(item_id, content)
             db.execute(
-                "INSERT INTO knowledge_items (id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence,owner_scope,owner_consented) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (item_id, category, encrypted_content, json.dumps(clean_tags, ensure_ascii=False), provenance, digest, now, expires, source_id, source_version, confidence, self.owner_scope, 1),
+                "INSERT INTO knowledge_items (id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence,owner_scope,owner_consented,metadata_enc) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (item_id, "", encrypted_content, "[]", "", digest, now, expires, "", "", 0.5, self.owner_scope, 1, encrypted_metadata),
             )
         try:
-            # Only metadata and a digest enter the append-only journal, never content.
+            # The journal stores identifiers and lifecycle facts only; descriptive metadata stays encrypted.
             self.journal.append("knowledge_item_saved", {
-                "item_id": item_id, "owner_scope": self.owner_scope, "category": category, "tags": clean_tags,
-                "provenance": provenance, "content_sha256": digest,
-                "owner_consented": True, "retention_days": retention_days, "source_id": source_id,
-                "source_version": source_version, "confidence": confidence,
+                "item_id": item_id, "owner_scope": self.owner_scope,
+                "content_sha256": digest, "owner_consented": True,
+                "retention_days": retention_days,
             })
         except Exception:
             with self._connect() as db:
@@ -196,6 +290,8 @@ class KnowledgeStore:
         return item_id
 
     def _row_to_item(self, row, *, include_relevance: bool = False) -> dict:
+        if row[11] != self.owner_scope or row[12] != 1:
+            raise KnowledgeError("Knowledge owner scope or consent check failed.")
         try:
             content = self._cipher.decrypt(row[0], row[2])
         except KnowledgeCipherError as exc:
@@ -206,23 +302,17 @@ class KnowledgeStore:
         actual_digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
         if actual_digest != stored_digest:
             raise KnowledgeError("Knowledge content integrity check failed.")
-        try:
-            tags = json.loads(row[3])
-        except (TypeError, json.JSONDecodeError) as exc:
-            raise KnowledgeError("Knowledge tag metadata is invalid.") from exc
-        if not isinstance(tags, list) or any(not isinstance(tag, str) for tag in tags):
-            raise KnowledgeError("Knowledge tag metadata is invalid.")
-        if row[11] != self.owner_scope or row[12] != 1:
-            raise KnowledgeError("Knowledge owner scope or consent check failed.")
+        metadata = self._decrypt_metadata(row[0], row[13])
         item = {
-            "id": row[0], "category": row[1], "content": content,
-            "tags": tags, "provenance": row[4],
+            "id": row[0], "category": metadata["category"], "content": content,
+            "tags": metadata["tags"], "provenance": metadata["provenance"],
             "content_sha256": stored_digest, "created_at": row[6], "expires_at": row[7],
-            "source_id": row[8], "source_version": row[9], "confidence": row[10],
+            "source_id": metadata["source_id"], "source_version": metadata["source_version"],
+            "confidence": metadata["confidence"],
             "owner_scope": row[11], "owner_consented": bool(row[12]),
         }
         if include_relevance:
-            item["relevance"] = row[13]
+            item["relevance"] = row[14]
         return item
 
     def search(self, query: str, *, category: str | None = None, limit: int = 10) -> list[dict]:
@@ -237,11 +327,9 @@ class KnowledgeStore:
         params: list[object] = [self.owner_scope, now]
         if category is not None:
             category = self._validate_text(category, "Category", 64)
-            clauses.append("category = ?")
-            params.append(category)
         with self._connect() as db:
             rows = db.execute(
-                "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence,owner_scope,owner_consented "
+                "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence,owner_scope,owner_consented,metadata_enc "
                 "FROM knowledge_items WHERE " + " AND ".join(clauses) +
                 " ORDER BY created_at DESC LIMIT ?",
                 params + [self.max_items],
@@ -249,6 +337,8 @@ class KnowledgeStore:
         results = []
         for row in rows:
             item = self._row_to_item(row)
+            if category is not None and item["category"] != category:
+                continue
             haystack = " ".join((item["content"], item["category"], " ".join(item["tags"]), item["provenance"])).lower()
             if all(token in haystack for token in tokens):
                 results.append(item)
@@ -279,11 +369,9 @@ class KnowledgeStore:
         params: list[object] = [self.owner_scope, now]
         if category is not None:
             category = self._validate_text(category, "Category", 64)
-            clauses.append("category = ?")
-            params.append(category)
         with self._connect() as db:
             rows = db.execute(
-                "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence,owner_scope,owner_consented "
+                "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence,owner_scope,owner_consented,metadata_enc "
                 "FROM knowledge_items WHERE " + " AND ".join(clauses) +
                 " ORDER BY created_at DESC LIMIT ?",
                 params + [self.max_items],
@@ -291,6 +379,8 @@ class KnowledgeStore:
         ranked = []
         for row in rows:
             item = self._row_to_item(row)
+            if category is not None and item["category"] != category:
+                continue
             haystack = " ".join((item["content"], item["category"], " ".join(item["tags"]), item["provenance"])).lower()
             score = sum(1 for token in tokens if token in haystack)
             if score:
@@ -310,9 +400,9 @@ class KnowledgeStore:
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             rows = db.execute(
-                "SELECT id,content,content_sha256 FROM knowledge_items ORDER BY id"
+                "SELECT id,content,content_sha256,metadata_enc FROM knowledge_items ORDER BY id"
             ).fetchall()
-            for item_id, stored_content, stored_digest in rows:
+            for item_id, stored_content, stored_digest, stored_metadata in rows:
                 try:
                     plaintext = self._cipher.decrypt(item_id, stored_content)
                 except KnowledgeCipherError as exc:
@@ -324,13 +414,21 @@ class KnowledgeStore:
                     raise KnowledgeError(
                         "Knowledge key rotation stopped: content integrity check failed."
                     )
-                replacements.append((new_cipher.encrypt(item_id, plaintext), item_id))
+                metadata = self._decrypt_metadata(item_id, stored_metadata)
+                replacements.append((
+                    new_cipher.encrypt(item_id, plaintext),
+                    new_cipher.encrypt(
+                        item_id + ":metadata",
+                        json.dumps(metadata, ensure_ascii=False, sort_keys=True),
+                    ),
+                    item_id,
+                ))
             # Audit records contain only a count; never include keys or plaintext.
             self.journal.append("knowledge_encryption_key_rotation_started", {
                 "record_count": len(replacements),
             })
             db.executemany(
-                "UPDATE knowledge_items SET content=? WHERE id=?",
+                "UPDATE knowledge_items SET content=?,metadata_enc=? WHERE id=?",
                 replacements,
             )
         # The database commit is complete. Keep this instance on the new key
@@ -354,13 +452,13 @@ class KnowledgeStore:
             raise ValueError("A valid knowledge item id is required.") from exc
         with self._connect() as db:
             row = db.execute(
-                "SELECT content_sha256, category FROM knowledge_items WHERE id=? AND owner_scope=?",
+                "SELECT content_sha256 FROM knowledge_items WHERE id=? AND owner_scope=?",
                 (item_id, self.owner_scope),
             ).fetchone()
         if row is None:
             return False
         self.journal.append("knowledge_item_delete_requested", {
-            "item_id": item_id, "content_sha256": row[0], "category": row[1], "owner_scope": self.owner_scope,
+            "item_id": item_id, "content_sha256": row[0], "owner_scope": self.owner_scope,
         })
         with self._connect() as db:
             db.execute(
@@ -419,7 +517,7 @@ class KnowledgeStore:
             raise ValueError("Export limit must be 1..1000.")
         with self._connect() as db:
             rows = db.execute(
-                "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence,owner_scope,owner_consented "
+                "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence,owner_scope,owner_consented,metadata_enc "
                 "FROM knowledge_items WHERE owner_scope=? AND owner_consented=1 AND (expires_at IS NULL OR expires_at > ?) "
                 "ORDER BY created_at DESC LIMIT ?",
                 (self.owner_scope, time.time(), limit),

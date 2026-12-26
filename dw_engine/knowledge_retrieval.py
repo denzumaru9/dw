@@ -78,19 +78,13 @@ def retrieve_technical_knowledge(
         with sqlite3.connect(uri, uri=True, timeout=2) as db:
             columns = {row[1] for row in db.execute("PRAGMA table_info(knowledge_items)")}
             required = {
-                "id", "category", "content", "tags_json", "provenance",
-                "content_sha256", "created_at", "expires_at",
-                "owner_scope", "owner_consented",
+                "id", "content", "content_sha256", "created_at", "expires_at",
+                "owner_scope", "owner_consented", "metadata_enc",
             }
             if not required.issubset(columns):
                 return built_in()
-            source_id_expr = "source_id" if "source_id" in columns else "''"
-            source_version_expr = "source_version" if "source_version" in columns else "'legacy'"
-            confidence_expr = "confidence" if "confidence" in columns else "0.5"
             rows = db.execute(
-                "SELECT id, category, content, tags_json, provenance, "
-                + source_id_expr + ", " + source_version_expr + ", " + confidence_expr
-                + ", content_sha256, created_at FROM knowledge_items "
+                "SELECT id, content, metadata_enc, content_sha256, created_at FROM knowledge_items "
                 "WHERE owner_scope=? AND owner_consented=1 "
                 "AND (expires_at IS NULL OR expires_at > ?) "
                 "ORDER BY created_at DESC LIMIT ?",
@@ -103,17 +97,24 @@ def retrieve_technical_knowledge(
     # token matching against ciphertext, and invalid rows are excluded.
     usable_rows = []
     for row in rows:
-        item_id, category, stored_content, tags_json, provenance, source_id, source_version, confidence, digest, created_at = row
+        item_id, stored_content, stored_metadata, digest, created_at = row
         try:
             content = cipher.decrypt(item_id, stored_content)
-        except KnowledgeCipherError:
+            metadata = json.loads(cipher.decrypt(item_id + ":metadata", stored_metadata))
+        except (KnowledgeCipherError, TypeError, ValueError):
             continue
         if not isinstance(digest, str) or hashlib.sha256(content.encode("utf-8")).hexdigest() != digest:
             continue
-        try:
-            tags = json.loads(tags_json)
-        except (TypeError, ValueError):
+        if not isinstance(metadata, dict) or set(metadata) != {
+            "category", "tags", "provenance", "source_id", "source_version", "confidence"
+        }:
             continue
+        category = metadata["category"]
+        tags = metadata["tags"]
+        provenance = metadata["provenance"]
+        source_id = metadata["source_id"]
+        source_version = metadata["source_version"]
+        confidence = metadata["confidence"]
         if not isinstance(tags, list) or any(not isinstance(tag, str) for tag in tags):
             continue
         if not all(isinstance(value, str) for value in (category, provenance, source_id, source_version)):

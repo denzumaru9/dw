@@ -1,6 +1,6 @@
 # DW Local Knowledge Encryption
 
-DW encrypts every knowledge item's content in the local SQLite database using AES-256-GCM.
+DW encrypts every knowledge item's content and descriptive metadata in the local SQLite database using AES-256-GCM.
 
 ## Key setup
 
@@ -25,12 +25,12 @@ Do not commit the key, put it in SQLite, paste it into chat, or add it to workfl
 ## Format and behavior
 
 - AES-256-GCM with a fresh 96-bit nonce for each record.
-- Per-record associated data binds ciphertext to its knowledge item ID.
-- The database stores a versioned `dwenc:v1:` ciphertext envelope; the append-only journal continues to store metadata and SHA-256 digests only.
+- Per-record associated data binds content ciphertext to its knowledge item ID and metadata ciphertext to a separate item-ID metadata context.
+- The database stores versioned `dwenc:v1:` ciphertext envelopes for both content and descriptive metadata. The append-only journal stores only item IDs, owner-scope/consent/retention facts, and content SHA-256 digests.
 - Missing, malformed, or incorrect keys fail closed. DW does not silently fall back to plaintext.
 - Existing plaintext records are migrated in one SQLite transaction after their existing SHA-256 digest is verified. If verification fails, migration stops and leaves the original record unchanged.
-- Searches decrypt and authenticate records before matching them. Tampered ciphertext or a wrong key raises a storage error.
-- Local key rotation is available through `KnowledgeStore.rotate_encryption_key(new_key)`. It authenticates and digest-checks every existing record before updating any row, then re-encrypts all content in one SQLite transaction. Its journal events record only the number of records, never keys or plaintext.
+- Searches decrypt and authenticate both content and descriptive metadata before matching them. Tampered ciphertext or a wrong key raises a storage error.
+- Local key rotation is available through `KnowledgeStore.rotate_encryption_key(new_key)`. It authenticates and digest-checks every existing content record, authenticates metadata, and re-encrypts both in one SQLite transaction. Its journal events record only the number of records, never keys or plaintext.
 - Encrypted backups are not included.
 
 ## Operational cautions
@@ -41,4 +41,4 @@ For key rotation, stop every other DW process that can access the database. Keep
 
 The migration encrypts the active SQLite database. It cannot guarantee removal of plaintext from older external backups, filesystem snapshots, storage-device remanence, or copies made before migration. Deleting an item likewise does not guarantee deletion from external snapshots. Treat old backups as plaintext-sensitive until their retention expires or they are securely handled.
 
-Only knowledge content is encrypted in this version. SQLite metadata such as item IDs, category, tags, provenance, timestamps, source identifiers, and content digests remains visible. Do not store credentials, secrets, or highly sensitive personal information in the knowledge store.
+Content and descriptive metadata (category, tags, provenance, source identifiers, source version, and confidence) are encrypted. Operational fields remain visible in SQLite: item IDs, timestamps/expiry, owner_scope, owner_consented, and content SHA-256 digests. Digests can reveal equality and should not be treated as secret-safe. Do not store credentials, secrets, or highly sensitive personal information in the knowledge store.
