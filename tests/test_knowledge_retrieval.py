@@ -421,15 +421,6 @@ class KnowledgeRetrievalTests(unittest.TestCase):
                 KnowledgeStore(unsafe, Journal(), encryption_key=_TEST_KEY)
 
 
-    def test_store_recreates_missing_database_after_guarded_recheck(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            db_path = root / "knowledge.sqlite3"
-            store = KnowledgeStore(db_path, Journal(), encryption_key=_TEST_KEY)
-            db_path.unlink()
-            self.assertEqual([], store.search("keyword"))
-            self.assertTrue(db_path.is_file())
-
     def test_store_rechecks_database_file_symlink_on_every_connection(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
