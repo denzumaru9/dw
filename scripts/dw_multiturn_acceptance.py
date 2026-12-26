@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import tempfile
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -15,7 +16,10 @@ from llm_provider import ProviderError, generate_text, local_runtime_status
 
 
 def main() -> int:
-    expected_model = "qwen2.5-coder-1.5b-instruct-q4_k_m"
+    expected_model = os.getenv(
+        "DW_MULTITURN_EXPECTED_MODEL",
+        os.getenv("DW_LOCAL_MODEL", "qwen2.5-coder-1.5b-instruct-q4_k_m"),
+    ).strip()
     runtime_status = local_runtime_status()
     if runtime_status.get("configured") is not True:
         print(json.dumps({
