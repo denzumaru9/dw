@@ -19,6 +19,7 @@ on:
       - "tests/test_conversation.py"
       - "tests/test_terminal.py"
       - "tests/test_terminal_runner.py"
+      - "tests/test_terminal_runner_roundtrip.py"
       - "tests/test_brain_conversation_acceptance.py"
       - "tests/test_cross_language_runtime_callers.py"
       - "tests/test_dw_capability_acceptance.py"
@@ -45,6 +46,7 @@ on:
       - "tests/test_conversation.py"
       - "tests/test_terminal.py"
       - "tests/test_terminal_runner.py"
+      - "tests/test_terminal_runner_roundtrip.py"
       - "tests/test_brain_conversation_acceptance.py"
       - "tests/test_cross_language_runtime_callers.py"
       - "tests/test_dw_capability_acceptance.py"
@@ -90,4 +92,5 @@ jobs:
           python -m unittest discover -s tests -p 'test_brain_conversation_acceptance.py' -v
           python -m unittest discover -s tests -p 'test_terminal.py' -v
           python -m unittest discover -s tests -p 'test_terminal_runner.py' -v
+          python -m unittest discover -s tests -p 'test_terminal_runner_roundtrip.py' -v
           python -m unittest discover -s tests -p 'test_cross_language_runtime_callers.py' -v

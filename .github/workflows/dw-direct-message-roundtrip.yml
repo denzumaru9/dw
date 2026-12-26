@@ -1,0 +1,42 @@
+name: DW Direct Message Roundtrip
+
+on:
+  pull_request:
+    paths:
+      - "dw_engine/terminal_runner.py"
+      - "tests/test_terminal_runner_roundtrip.py"
+      - ".github/workflows/dw-direct-message-roundtrip.yml"
+  push:
+    paths:
+      - "dw_engine/terminal_runner.py"
+      - "tests/test_terminal_runner_roundtrip.py"
+      - ".github/workflows/dw-direct-message-roundtrip.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dw-direct-message-roundtrip-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  runner-roundtrip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      DW_CODING_PROVIDER: local
+      DW_EXTERNAL_AI_ENABLED: "false"
+      DW_WORKERS_AI_FALLBACK_ENABLED: "false"
+      DW_TASK_LEDGER_SNAPSHOT_ENABLED: "false"
+      DW_TERMINAL_GATEWAY_URL: ""
+      DW_TERMINAL_INSTALLATION_ID: ""
+      DW_TERMINAL_INSTALLATION_TOKEN: ""
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test authenticated message claim-to-reply round-trip
+        run: python -m unittest discover -s tests -p 'test_terminal_runner_roundtrip.py' -v
