@@ -154,8 +154,13 @@ benchmark workflow can override it with `DW_MULTITURN_EXPECTED_MODEL`.
 The GitHub local-inference acceptance workflow runs this after the one-turn
 memory/task-ledger/recovery harness. The separate coding-capability benchmark
 is gated to explicit manual workflow dispatch and is not run by ordinary PR
-validation. Until a completed run reports `PASS`, multi-turn behavior remains
-NOT RUN rather than accepted.
+validation. GitHub Actions run [#51950572122](https://github.com/denzumaru9/dw/actions/runs/51950572122)
+completed with `PASS` on 2026-12-26 using
+`qwen2.5-coder:1.5b-instruct-q5_0`: two local inference calls, two processed
+turns, four history rows, both replies delivered, and the synthetic marker
+`DW-ORBIT-7319` recalled exactly on turn two. This proves multi-turn recall on
+that GitHub-hosted Linux runner only; it does not prove Codespaces persistence,
+Android inference, or production mailbox operation.
 
 ## Limits of this evidence
 
