@@ -1,4 +1,5 @@
 """Knowledge-store regression tests; authored but not run before final validation."""
+import hashlib
 import sqlite3
 import tempfile
 import time
@@ -55,6 +56,26 @@ class KnowledgeStoreTests(unittest.TestCase):
     def test_consent_is_required(self):
         with self.assertRaises(PermissionError):
             self.store.remember("sensitive item", category="note", provenance="owner", owner_consented=False)
+
+    def test_owner_consented_knowledge_survives_store_reopen(self):
+        marker = "DW-CROSS-SESSION-KNOWLEDGE-9137"
+        item_id = self.remember(
+            marker, category="project", tags=("cross-session", "verified"),
+            provenance="owner-approved synthetic source",
+        )
+        reopened = KnowledgeStore(self.store.path, self.journal)
+        results = reopened.search(marker)
+        self.assertEqual(1, len(results))
+        self.assertEqual(item_id, results[0]["id"])
+        self.assertEqual(marker, results[0]["content"])
+        self.assertEqual("owner-approved synthetic source", results[0]["provenance"])
+        self.assertEqual(
+            hashlib.sha256(marker.encode("utf-8")).hexdigest(),
+            results[0]["content_sha256"],
+        )
+        saved = [payload for kind, payload in self.journal.events if kind == "knowledge_item_saved"]
+        self.assertTrue(saved[-1]["owner_consented"])
+        self.assertNotIn(marker, repr(saved[-1]))
 
     def test_relevance_matches_metadata_and_ranks(self):
         weaker = self.remember("general engineering memory")
