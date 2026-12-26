@@ -12,6 +12,28 @@ The MEK-to-store-key derivation design (HKDF with explicit domain separation), t
 
 When the approved MEK flow is implemented, its procedure must ensure that the random key is generated locally, shown only to the owner at the local terminal, stored in an owner-controlled secure location with a recovery copy, and never committed, logged, placed in SQLite, pasted into chat, or sent to a service. Loss of the MEK would make the encrypted data unrecoverable. The login token remains a separate authentication credential.
 
+## Local database filesystem boundary
+
+The local knowledge database path is checked component by component with
+`lstat` before use. Existing symlink components in the path are rejected,
+including non-immediate ancestor directories, and explicit `..` traversal
+components are rejected rather than normalized away. `KnowledgeStore`
+revalidates the path on each SQLite connection; read-only technical retrieval
+also validates the path immediately before opening the database.
+
+These checks are defense in depth for the configured local path, not a
+substitute for operating-system ownership and permissions. Keep the database
+and its parent directory private to the DW owner. Path validation and opening
+are separate filesystem operations, so this implementation does not claim
+race-free protection against a hostile process that can concurrently modify
+the containing directory. Do not place the database in a directory writable
+by untrusted users.
+
+Regression tests use synthetic data and temporary directories to cover
+symlinked database files, immediate and nested symlink ancestors, traversal
+components, and replacement of a database path after store initialization.
+No real owner database is needed for these tests.
+
 ## Current implementation test fixtures
 
 Tests use synthetic 32-byte keys and temporary SQLite databases. A GitHub Actions test key is synthetic and must never be reused for real data. Never put a real key in workflow files or repository configuration.
