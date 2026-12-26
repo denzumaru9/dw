@@ -117,7 +117,7 @@ class HostedMemoryContractParityTests(unittest.TestCase):
         self.assertIn("workflow_dispatch:", workflow)
         self.assertNotIn("schedule:", workflow)
         self.assertIn("if: false", workflow)
-        self.assertIn("owner-requested hold", workflow)
+        self.assertIn("Owner-requested hold", workflow)
         self.assertIn("Terminal Runner is currently held", readme)
         self.assertIn("explicitly reauthorizes", readme)
         for name in (
