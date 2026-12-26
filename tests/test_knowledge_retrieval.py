@@ -56,6 +56,27 @@ class KnowledgeRetrievalTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             self.assertEqual(retrieve_technical_knowledge("Python coding", db_path=Path(directory) / "missing.db"), "")
 
+    def test_tampered_private_content_is_not_retrieved(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.make_store(Path(directory))
+            with sqlite3.connect(path) as db:
+                db.execute(
+                    "UPDATE knowledge_items SET content=? WHERE id='1'",
+                    ("DW-ORBIT-TAMPERED-KNOWLEDGE-ENTRY",),
+                )
+            result = retrieve_technical_knowledge(
+                "DW-ORBIT-TAMPERED-KNOWLEDGE-ENTRY", db_path=path
+            )
+            self.assertNotIn("DW-ORBIT-TAMPERED-KNOWLEDGE-ENTRY", result)
+            self.assertNotIn("g++ -std=c++17", result)
+
+    def test_nonprivate_parent_directory_is_not_read(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.make_store(Path(directory))
+            path.parent.chmod(0o755)
+            result = retrieve_technical_knowledge("C++ compiler", db_path=path)
+            self.assertNotIn("g++ -std=c++17", result)
+
     def test_unprivate_database_is_not_read(self):
         with tempfile.TemporaryDirectory() as directory:
             path = self.make_store(Path(directory))
