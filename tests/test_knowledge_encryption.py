@@ -84,5 +84,77 @@ class KnowledgeEncryptionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "encryption is required"):
             KnowledgeStore(self.root / "missing-key.sqlite3", Journal(), encryption_key="")
 
+
+    def test_ciphertext_tampering_fails_closed(self):
+        import base64
+        self.store.remember("tamper detection fixture", category="test", provenance="fixture", owner_consented=True)
+        item_id = self.store.export()[0]["id"]
+        with sqlite3.connect(self.store.path) as db:
+            stored = db.execute("SELECT content FROM knowledge_items WHERE id=?", (item_id,)).fetchone()[0]
+            payload = bytearray(base64.urlsafe_b64decode(stored[len("dwenc:v1:"):]))
+            payload[-1] ^= 1
+            tampered = "dwenc:v1:" + base64.urlsafe_b64encode(payload).decode("ascii")
+            db.execute("UPDATE knowledge_items SET content=? WHERE id=?", (tampered, item_id))
+        with self.assertRaisesRegex(KnowledgeError, "decryption failed"):
+            self.store.search("tamper detection")
+
+    def test_ciphertext_cannot_be_moved_between_records(self):
+        self.store.remember("first encrypted fixture", category="test", provenance="fixture-a", owner_consented=True)
+        self.store.remember("second encrypted fixture", category="test", provenance="fixture-b", owner_consented=True)
+        with sqlite3.connect(self.store.path) as db:
+            rows = db.execute("SELECT id,content FROM knowledge_items ORDER BY created_at").fetchall()
+            self.assertEqual(2, len(rows))
+            first_id, first_ciphertext = rows[0]
+            second_id, second_ciphertext = rows[1]
+            db.execute("UPDATE knowledge_items SET content=? WHERE id=?", (second_ciphertext, first_id))
+            db.execute("UPDATE knowledge_items SET content=? WHERE id=?", (first_ciphertext, second_id))
+        with self.assertRaisesRegex(KnowledgeError, "decryption failed"):
+            self.store.export()
+
+    def test_journal_contains_no_plaintext_knowledge(self):
+        class RecordingJournal:
+            def __init__(self):
+                self.events = []
+            def append(self, kind, payload):
+                self.events.append((kind, payload))
+                return len(self.events)
+
+        journal = RecordingJournal()
+        store = KnowledgeStore(self.root / "journal.sqlite3", journal, encryption_key=self.key)
+        marker = "JOURNAL-PLAINTEXT-MUST-NOT-LEAK-4812"
+        store.remember(marker, category="test", provenance="synthetic fixture", owner_consented=True)
+        serialized = repr(journal.events)
+        self.assertNotIn(marker, serialized)
+        self.assertIn("content_sha256", serialized)
+        self.assertIn("owner_consented", serialized)
+
+    def test_legacy_migration_rolls_back_all_content_if_any_row_is_invalid(self):
+        import hashlib
+        path = self.root / "partial-migration.sqlite3"
+        valid_content = "valid first legacy row"
+        invalid_content = "invalid second legacy row"
+        with sqlite3.connect(path) as db:
+            db.execute("""CREATE TABLE knowledge_items(
+                id TEXT PRIMARY KEY, category TEXT NOT NULL, content TEXT NOT NULL,
+                tags_json TEXT NOT NULL, provenance TEXT NOT NULL,
+                content_sha256 TEXT NOT NULL, created_at REAL NOT NULL, expires_at REAL
+            )""")
+            db.executemany(
+                "INSERT INTO knowledge_items VALUES(?,?,?,?,?,?,?,?)",
+                [
+                    ("legacy-valid", "engineering", valid_content, "[]", "legacy-doc",
+                     hashlib.sha256(valid_content.encode()).hexdigest(), 100.0, None),
+                    ("legacy-invalid", "engineering", invalid_content, "[]", "legacy-doc",
+                     "f" * 64, 101.0, None),
+                ],
+            )
+        path.chmod(0o600)
+        with self.assertRaisesRegex(KnowledgeError, "Legacy knowledge integrity"):
+            KnowledgeStore(path, Journal(), encryption_key=self.key)
+        with sqlite3.connect(path) as db:
+            stored = dict(db.execute("SELECT id,content FROM knowledge_items"))
+        self.assertEqual(valid_content, stored["legacy-valid"])
+        self.assertEqual(invalid_content, stored["legacy-invalid"])
+
 if __name__ == "__main__":
     unittest.main()
