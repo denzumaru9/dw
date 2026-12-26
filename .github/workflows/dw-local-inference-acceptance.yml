@@ -3,6 +3,12 @@ name: DW Local Inference Acceptance
 # Narrow feature-branch validation: one real local model request, never the live mailbox.
 on:
   workflow_dispatch:
+    inputs:
+      run_capability_benchmark:
+        description: "Run the separate coding-capability benchmark (requires explicit owner 'uji' authorization)."
+        required: false
+        type: boolean
+        default: false
   pull_request:
     branches: [main]
     paths:
@@ -93,7 +99,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: Run DW Native on the frozen coding suite (benchmark evidence, non-blocking)
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.run_capability_benchmark == true
         run: |
           if python3 scripts/dw_native_benchmark.py --suite benchmarks/dw_native_coding_v1/suite.json --track dw_native --output dw-native-coding-native.json; then
             benchmark_exit=0
@@ -124,7 +130,7 @@ jobs:
           print(json.dumps(report, indent=2, sort_keys=True))
           PY
       - name: Upload DW Native benchmark evidence
-        if: always() && github.event_name == 'workflow_dispatch'
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.run_capability_benchmark == true
         uses: actions/upload-artifact@v4
         with:
           name: dw-native-benchmark-${{ github.sha }}
