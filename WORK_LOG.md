@@ -836,7 +836,7 @@
 - Migration now handles both original plaintext databases and the already-merged content-only encryption format. Content digest and metadata schema are verified before the transaction commits; failure leaves existing content and metadata unchanged.
 - Key rotation now re-encrypts both content and descriptive metadata atomically. Technical retrieval decrypts/authenticates metadata before relevance matching.
 - Added tests for ciphertext-at-rest, metadata tampering, cross-record metadata swaps, journal non-disclosure, content-only upgrade, atomic migration rollback, and metadata-preserving key rotation.
-- Exact-head Engine Validation #51965618581 and Native Engineering Validation #51965618541 passed, including complete repository regression and CI evidence verification. Post-merge Multi-language Coding Acceptance run #51965817902 was queued at the time this entry was written.
+- Exact-head Engine Validation #51965618581 and Native Engineering Validation #51965618541 passed, including complete repository regression and CI evidence verification. Post-merge Multi-language Coding Acceptance run #51965817902 also passed, including fixture creation, behavior checks, and language validators.
 - Remaining plaintext operational fields are item IDs, timestamps/expiry, owner_scope, owner_consented, and content SHA-256 digests. Encrypted backups are not implemented.
 - Codespaces key setup remains deferred per owner instruction. No real local database migration/runtime acceptance, hosted D1, production, backup, or deployment was performed. Phase 5 remains IN_PROGRESS; accepted_phases remains empty; Terminal Runner remains held.
 
