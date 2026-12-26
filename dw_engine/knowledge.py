@@ -156,6 +156,14 @@ class KnowledgeStore:
                 db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
     def _connect(self):
+        # Revalidate at every open, not only during construction: callers may
+        # retain a store while its database path or an ancestor is replaced.
+        try:
+            self.path = checked_knowledge_path(self.path)
+        except (OSError, ValueError) as exc:
+            raise KnowledgeError(
+                "Knowledge database path cannot contain symlink components or unsafe traversal."
+            ) from exc
         db = sqlite3.connect(self.path, timeout=20)
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("PRAGMA synchronous=FULL")
