@@ -2,7 +2,7 @@
 
 Knowledge content and descriptive metadata are encrypted in a private SQLite
 database, separate from the append-only engineering journal. The journal stores
-only non-content identifiers, consent/retention facts, and content digests.
+only item identifiers, owner-scope/consent/retention facts, and content digests.
 """
 from __future__ import annotations
 
