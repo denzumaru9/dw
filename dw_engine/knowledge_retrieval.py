@@ -111,6 +111,12 @@ def retrieve_technical_knowledge(
             continue
         if not isinstance(tags, list) or any(not isinstance(tag, str) for tag in tags):
             continue
+        if not all(isinstance(value, str) for value in (category, provenance, source_id, source_version)):
+            continue
+        if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0.0 <= confidence <= 1.0:
+            continue
+        if isinstance(created_at, bool) or not isinstance(created_at, (int, float)):
+            continue
         haystack = " ".join((content, category, " ".join(tags), provenance)).lower()
         relevance = sum(1 for token in tokens if token in haystack)
         if relevance:
