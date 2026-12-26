@@ -6,7 +6,9 @@ on:
       - "dw_engine/conversation.py"
       - "dw_engine/native_engine.py"
       - "dw_engine/problem_analysis.py"
+      - "requirements.txt"
       - "dw_engine/runtime.py"
+      - "requirements.txt"
       - "dw_engine/self_model.py"
       - "dw_engine/identity.py"
       - "benchmarks/dw_native_qwen_v1.json"
@@ -71,6 +73,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install Python runtime dependencies
+        run: python -m pip install -r requirements.txt
       - name: Run DW capability acceptance without a production inference runtime
         env:
           DW_EXTERNAL_AI_ENABLED: "false"
