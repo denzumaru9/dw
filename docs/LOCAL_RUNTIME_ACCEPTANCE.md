@@ -137,6 +137,26 @@ inference was unavailable. `FAIL` means a check ran and did not meet its
 assertion. Preserve the output as acceptance evidence without adding private
 conversation content to a public commit.
 
+## Multi-turn local conversation acceptance
+
+The separate `scripts/dw_multiturn_acceptance.py` harness sends two consecutive
+owner messages through `TerminalMailbox → TerminalResponder → ConversationEngine
+→ local loopback inference`. The second message asks the model to recall a
+unique marker supplied in the first turn. The harness verifies:
+- Both turns were processed and both replies were delivered.
+- Exactly two inference calls used backend `local` and the expected configured model.
+- The second prompt contains both the first-turn marker and the first reply.
+- The second response actually recalls the marker rather than echoing the question.
+- The isolated mailbox history contains both owner messages and both replies.
+
+The expected model defaults to the configured `DW_LOCAL_MODEL`; a dedicated
+benchmark workflow can override it with `DW_MULTITURN_EXPECTED_MODEL`.
+The GitHub local-inference acceptance workflow runs this after the one-turn
+memory/task-ledger/recovery harness. The separate coding-capability benchmark
+is gated to explicit manual workflow dispatch and is not run by ordinary PR
+validation. Until a completed run reports `PASS`, multi-turn behavior remains
+NOT RUN rather than accepted.
+
 ## Limits of this evidence
 
 - Task recovery uses an expired lease timestamp to exercise the recovery
