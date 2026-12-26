@@ -85,6 +85,51 @@ class KnowledgeStoreTests(unittest.TestCase):
         self.assertEqual(stronger, results[0]["id"])
         self.assertIn(weaker, {item["id"] for item in results})
 
+    def test_owner_scope_isolates_search_export_capacity_and_delete(self):
+        other = KnowledgeStore(
+            self.store.path, self.journal, encryption_key=bytes(range(32)),
+            owner_scope="another-owner",
+        )
+        marker = "DW-OTHER-OWNER-PRIVATE-MEMORY-8241"
+        item_id = other.remember(
+            marker, category="private", provenance="other owner fixture",
+            owner_consented=True,
+        )
+        self.assertEqual([], self.store.search(marker))
+        self.assertEqual([], self.store.export())
+        self.assertFalse(self.store.delete(item_id))
+        self.assertEqual(marker, other.search(marker)[0]["content"])
+        self.assertEqual("another-owner", other.export()[0]["owner_scope"])
+
+    def test_direct_database_insert_defaults_to_unconsented(self):
+        item_id = "direct-insert-without-consent"
+        marker = "DW-DIRECT-INSERT-NO-CONSENT-5928"
+        digest = hashlib.sha256(marker.encode("utf-8")).hexdigest()
+        encrypted = self.store._cipher.encrypt(item_id, marker)
+        with sqlite3.connect(self.store.path) as db:
+            db.execute(
+                "INSERT INTO knowledge_items "
+                "(id,category,content,tags_json,provenance,content_sha256,created_at,expires_at) "
+                "VALUES(?,?,?,?,?,?,?,?)",
+                (item_id, "private", encrypted, "[]", "direct fixture", digest, time.time(), None),
+            )
+        self.assertEqual([], self.store.search(marker))
+        self.assertEqual([], self.store.search_relevant(marker))
+        self.assertEqual([], self.store.export())
+
+    def test_nonconsented_rows_are_excluded_from_store_reads(self):
+        item_id = self.remember("consent revoked fixture")
+        with sqlite3.connect(self.store.path) as db:
+            db.execute(
+                "UPDATE knowledge_items SET owner_consented=0 WHERE id=?",
+                (item_id,),
+            )
+        self.assertEqual([], self.store.search("consent revoked"))
+        self.assertEqual([], self.store.search_relevant("consent revoked"))
+        self.assertEqual([], self.store.export())
+        self.assertTrue(self.store.delete(item_id))
+        self.assertEqual([], self.store.export())
+
     def test_search_relevance_and_export_reject_tampered_content(self):
         item_id = self.remember("original owner-approved note")
         with sqlite3.connect(self.store.path) as db:

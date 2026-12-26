@@ -44,6 +44,30 @@ class KnowledgeProvenanceTests(unittest.TestCase):
         self.assertEqual(event["confidence"], 0.91)
         self.assertNotIn("content", event)
 
+    def test_legacy_schema_migration_assigns_configured_owner_scope(self):
+        path = self.root / "legacy-owner-scope.sqlite3"
+        content = "legacy owner-scoped note"
+        with sqlite3.connect(path) as db:
+            db.execute("""CREATE TABLE knowledge_items(
+                id TEXT PRIMARY KEY, category TEXT NOT NULL, content TEXT NOT NULL,
+                tags_json TEXT NOT NULL, provenance TEXT NOT NULL,
+                content_sha256 TEXT NOT NULL, created_at REAL NOT NULL, expires_at REAL
+            )""")
+            db.execute(
+                "INSERT INTO knowledge_items VALUES(?,?,?,?,?,?,?,?)",
+                ("legacy-owner-scope", "engineering", content, "[]", "legacy-doc",
+                 hashlib.sha256(content.encode()).hexdigest(), 100.0, None),
+            )
+        path.chmod(0o600)
+        scoped = KnowledgeStore(
+            path, self.journal, encryption_key=bytes(range(32)),
+            owner_scope="migration-owner",
+        )
+        item = scoped.export(limit=1)[0]
+        self.assertEqual("migration-owner", item["owner_scope"])
+        self.assertTrue(item["owner_consented"])
+        self.assertEqual(content, item["content"])
+
     def test_confidence_outside_unit_interval_is_rejected(self):
         for confidence in (-0.1, 1.1, True, "high"):
             with self.subTest(confidence=confidence), self.assertRaises(ValueError):
@@ -73,6 +97,8 @@ class KnowledgeProvenanceTests(unittest.TestCase):
         self.assertEqual(item["source_id"], "legacy:" + legacy_digest[:16])
         self.assertEqual(item["source_version"], "legacy")
         self.assertEqual(item["confidence"], 0.5)
+        self.assertEqual(item["owner_scope"], "local-owner")
+        self.assertTrue(item["owner_consented"])
 
 
 if __name__ == "__main__":

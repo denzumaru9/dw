@@ -43,6 +43,9 @@ def retrieve_technical_knowledge(
         db_path
         or os.getenv("DW_KNOWLEDGE_DB", str(Path.home() / ".dw" / "knowledge.sqlite3"))
     ).expanduser()
+    owner_scope = os.getenv("DW_KNOWLEDGE_OWNER_SCOPE", "local-owner")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", owner_scope):
+        return built_in()
     if path.is_symlink() or not path.is_file() or path.parent.is_symlink():
         return built_in()
     try:
@@ -77,6 +80,7 @@ def retrieve_technical_knowledge(
             required = {
                 "id", "category", "content", "tags_json", "provenance",
                 "content_sha256", "created_at", "expires_at",
+                "owner_scope", "owner_consented",
             }
             if not required.issubset(columns):
                 return built_in()
@@ -87,9 +91,10 @@ def retrieve_technical_knowledge(
                 "SELECT id, category, content, tags_json, provenance, "
                 + source_id_expr + ", " + source_version_expr + ", " + confidence_expr
                 + ", content_sha256, created_at FROM knowledge_items "
-                "WHERE (expires_at IS NULL OR expires_at > ?) "
+                "WHERE owner_scope=? AND owner_consented=1 "
+                "AND (expires_at IS NULL OR expires_at > ?) "
                 "ORDER BY created_at DESC LIMIT ?",
-                [time.time(), 5000],
+                [owner_scope, time.time(), 5000],
             ).fetchall()
     except (OSError, sqlite3.Error, ValueError):
         return built_in()

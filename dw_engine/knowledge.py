@@ -32,11 +32,15 @@ _SECRET_PATTERNS = (
 class KnowledgeStore:
     """Bounded local knowledge with explicit consent, provenance and retention."""
 
-    def __init__(self, path: Path, journal, *, max_items: int = 5000, encryption_key: bytes | str | None = None):
+    def __init__(self, path: Path, journal, *, max_items: int = 5000, encryption_key: bytes | str | None = None, owner_scope: str | None = None):
         self._cipher = KnowledgeCipher.from_config(encryption_key)
         self.path = Path(path).expanduser()
         self.journal = journal
         self.max_items = max_items
+        configured_scope = os.getenv("DW_KNOWLEDGE_OWNER_SCOPE", "local-owner") if owner_scope is None else owner_scope
+        self.owner_scope = self._validate_text(configured_scope, "Owner scope", 128)
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", self.owner_scope):
+            raise ValueError("Owner scope must use 1..128 safe identifier characters.")
         if isinstance(max_items, bool) or not isinstance(max_items, int) or not 1 <= max_items <= 50000:
             raise ValueError("Knowledge capacity must be 1..50000 items.")
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -57,17 +61,28 @@ class KnowledgeStore:
                     expires_at REAL,
                     source_id TEXT NOT NULL DEFAULT '',
                     source_version TEXT NOT NULL DEFAULT 'legacy',
-                    confidence REAL NOT NULL DEFAULT 0.5
+                    confidence REAL NOT NULL DEFAULT 0.5,
+                    owner_scope TEXT NOT NULL DEFAULT 'local-owner',
+                    owner_consented INTEGER NOT NULL DEFAULT 0
                 )
             """)
             columns = {row[1] for row in db.execute("PRAGMA table_info(knowledge_items)")}
+            had_owner_scope = "owner_scope" in columns
+            had_owner_consented = "owner_consented" in columns
             for name, declaration in (
                 ("source_id", "TEXT NOT NULL DEFAULT ''"),
                 ("source_version", "TEXT NOT NULL DEFAULT 'legacy'"),
                 ("confidence", "REAL NOT NULL DEFAULT 0.5"),
+                ("owner_scope", "TEXT NOT NULL DEFAULT 'local-owner'"),
+                ("owner_consented", "INTEGER NOT NULL DEFAULT 0"),
             ):
                 if name not in columns:
                     db.execute(f"ALTER TABLE knowledge_items ADD COLUMN {name} {declaration}")
+            if not had_owner_scope:
+                db.execute("UPDATE knowledge_items SET owner_scope=?", (self.owner_scope,))
+            if not had_owner_consented:
+                # The legacy remember API required explicit owner consent before insert.
+                db.execute("UPDATE knowledge_items SET owner_consented=1")
             db.execute("UPDATE knowledge_items SET source_id='legacy:' || substr(content_sha256,1,16) WHERE source_id=''")
             db.execute("CREATE INDEX IF NOT EXISTS idx_knowledge_expiry ON knowledge_items(expires_at)")
             db.execute("CREATE INDEX IF NOT EXISTS idx_knowledge_category ON knowledge_items(category)")
@@ -153,18 +168,21 @@ class KnowledgeStore:
         self.prune_expired()
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            count = db.execute("SELECT COUNT(*) FROM knowledge_items").fetchone()[0]
+            count = db.execute(
+                "SELECT COUNT(*) FROM knowledge_items WHERE owner_scope=?",
+                (self.owner_scope,),
+            ).fetchone()[0]
             if count >= self.max_items:
                 raise KnowledgeError("Knowledge capacity reached; delete items before storing more.")
             encrypted_content = self._cipher.encrypt(item_id, content)
             db.execute(
-                "INSERT INTO knowledge_items (id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                (item_id, category, encrypted_content, json.dumps(clean_tags, ensure_ascii=False), provenance, digest, now, expires, source_id, source_version, confidence),
+                "INSERT INTO knowledge_items (id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence,owner_scope,owner_consented) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (item_id, category, encrypted_content, json.dumps(clean_tags, ensure_ascii=False), provenance, digest, now, expires, source_id, source_version, confidence, self.owner_scope, 1),
             )
         try:
             # Only metadata and a digest enter the append-only journal, never content.
             self.journal.append("knowledge_item_saved", {
-                "item_id": item_id, "category": category, "tags": clean_tags,
+                "item_id": item_id, "owner_scope": self.owner_scope, "category": category, "tags": clean_tags,
                 "provenance": provenance, "content_sha256": digest,
                 "owner_consented": True, "retention_days": retention_days, "source_id": source_id,
                 "source_version": source_version, "confidence": confidence,
@@ -194,14 +212,17 @@ class KnowledgeStore:
             raise KnowledgeError("Knowledge tag metadata is invalid.") from exc
         if not isinstance(tags, list) or any(not isinstance(tag, str) for tag in tags):
             raise KnowledgeError("Knowledge tag metadata is invalid.")
+        if row[11] != self.owner_scope or row[12] != 1:
+            raise KnowledgeError("Knowledge owner scope or consent check failed.")
         item = {
             "id": row[0], "category": row[1], "content": content,
             "tags": tags, "provenance": row[4],
             "content_sha256": stored_digest, "created_at": row[6], "expires_at": row[7],
             "source_id": row[8], "source_version": row[9], "confidence": row[10],
+            "owner_scope": row[11], "owner_consented": bool(row[12]),
         }
         if include_relevance:
-            item["relevance"] = row[11]
+            item["relevance"] = row[13]
         return item
 
     def search(self, query: str, *, category: str | None = None, limit: int = 10) -> list[dict]:
@@ -212,15 +233,15 @@ class KnowledgeStore:
         if not tokens:
             raise ValueError("Search query must contain at least one useful term.")
         now = time.time()
-        clauses = ["(expires_at IS NULL OR expires_at > ?)"]
-        params: list[object] = [now]
+        clauses = ["owner_scope = ?", "owner_consented = 1", "(expires_at IS NULL OR expires_at > ?)"]
+        params: list[object] = [self.owner_scope, now]
         if category is not None:
             category = self._validate_text(category, "Category", 64)
             clauses.append("category = ?")
             params.append(category)
         with self._connect() as db:
             rows = db.execute(
-                "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence "
+                "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence,owner_scope,owner_consented "
                 "FROM knowledge_items WHERE " + " AND ".join(clauses) +
                 " ORDER BY created_at DESC LIMIT ?",
                 params + [self.max_items],
@@ -254,15 +275,15 @@ class KnowledgeStore:
         if not tokens:
             return []
         now = time.time()
-        clauses = ["(expires_at IS NULL OR expires_at > ?)"]
-        params: list[object] = [now]
+        clauses = ["owner_scope = ?", "owner_consented = 1", "(expires_at IS NULL OR expires_at > ?)"]
+        params: list[object] = [self.owner_scope, now]
         if category is not None:
             category = self._validate_text(category, "Category", 64)
             clauses.append("category = ?")
             params.append(category)
         with self._connect() as db:
             rows = db.execute(
-                "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence "
+                "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence,owner_scope,owner_consented "
                 "FROM knowledge_items WHERE " + " AND ".join(clauses) +
                 " ORDER BY created_at DESC LIMIT ?",
                 params + [self.max_items],
@@ -333,22 +354,25 @@ class KnowledgeStore:
             raise ValueError("A valid knowledge item id is required.") from exc
         with self._connect() as db:
             row = db.execute(
-                "SELECT content_sha256, category FROM knowledge_items WHERE id=?",
-                (item_id,),
+                "SELECT content_sha256, category FROM knowledge_items WHERE id=? AND owner_scope=?",
+                (item_id, self.owner_scope),
             ).fetchone()
         if row is None:
             return False
         self.journal.append("knowledge_item_delete_requested", {
-            "item_id": item_id, "content_sha256": row[0], "category": row[1],
+            "item_id": item_id, "content_sha256": row[0], "category": row[1], "owner_scope": self.owner_scope,
         })
         with self._connect() as db:
-            db.execute("DELETE FROM knowledge_items WHERE id=?", (item_id,))
+            db.execute(
+                "DELETE FROM knowledge_items WHERE id=? AND owner_scope=?",
+                (item_id, self.owner_scope),
+            )
         # This truncates the local WAL; it cannot erase external snapshots or flash remanence.
         with self._connect() as db:
             db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         try:
             self.journal.append("knowledge_item_deleted", {
-                "item_id": item_id, "content_sha256": row[0],
+                "item_id": item_id, "content_sha256": row[0], "owner_scope": self.owner_scope,
             })
         except Exception as exc:
             # Deletion is already committed; be explicit about partial audit
@@ -366,8 +390,8 @@ class KnowledgeStore:
             with self._connect() as db:
                 rows = db.execute(
                     "SELECT id,content_sha256 FROM knowledge_items "
-                    "WHERE expires_at IS NOT NULL AND expires_at <= ? ORDER BY created_at LIMIT 500",
-                    (now,),
+                    "WHERE owner_scope=? AND expires_at IS NOT NULL AND expires_at <= ? ORDER BY created_at LIMIT 500",
+                    (self.owner_scope, now),
                 ).fetchall()
             if not rows:
                 break
@@ -375,14 +399,17 @@ class KnowledgeStore:
             # Journal payload contains identifiers/digests only, never content.
             batch = [{"item_id": row[0], "content_sha256": row[1]} for row in rows]
             self.journal.append("knowledge_retention_prune_started", {
-                "count": len(rows), "items": batch,
+                "owner_scope": self.owner_scope, "count": len(rows), "items": batch,
             })
             with self._connect() as db:
-                db.executemany("DELETE FROM knowledge_items WHERE id=?", [(row[0],) for row in rows])
+                db.executemany(
+                    "DELETE FROM knowledge_items WHERE id=? AND owner_scope=?",
+                    [(row[0], self.owner_scope) for row in rows],
+                )
             with self._connect() as db:
                 db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
             self.journal.append("knowledge_retention_pruned", {
-                "count": len(rows), "items": batch,
+                "owner_scope": self.owner_scope, "count": len(rows), "items": batch,
             })
             removed += len(rows)
         return removed
@@ -392,9 +419,9 @@ class KnowledgeStore:
             raise ValueError("Export limit must be 1..1000.")
         with self._connect() as db:
             rows = db.execute(
-                "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence "
-                "FROM knowledge_items WHERE expires_at IS NULL OR expires_at > ? "
+                "SELECT id,category,content,tags_json,provenance,content_sha256,created_at,expires_at,source_id,source_version,confidence,owner_scope,owner_consented "
+                "FROM knowledge_items WHERE owner_scope=? AND owner_consented=1 AND (expires_at IS NULL OR expires_at > ?) "
                 "ORDER BY created_at DESC LIMIT ?",
-                (time.time(), limit),
+                (self.owner_scope, time.time(), limit),
             ).fetchall()
         return [self._row_to_item(row) for row in rows]

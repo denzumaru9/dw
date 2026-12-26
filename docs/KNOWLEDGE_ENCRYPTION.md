@@ -13,6 +13,15 @@ export DW_KNOWLEDGE_ENCRYPTION_KEY="<generated-base64-key>"
 
 Do not commit the key, put it in SQLite, paste it into chat, or add it to workflow files. In Codespaces, configure it as a Codespaces secret and expose it to the workspace environment. A GitHub Actions test key is synthetic and must never be reused for real data.
 
+## Owner scope and consent
+
+- Every knowledge record carries an owner_scope and an owner_consented flag. New records are written only after explicit consent and are bound to the store's owner scope.
+- The default local scope is local-owner. Set DW_KNOWLEDGE_OWNER_SCOPE consistently for the DW runtime when an installation needs a distinct local scope; the value is a non-secret partition label, not an authentication credential.
+- KnowledgeStore reads, relevance search, and export require both the active owner scope and explicit consent. Deletion, retention pruning, and capacity accounting are restricted to the active owner scope; deletion and pruning remain available for records whose consent has been revoked.
+- Technical prompt retrieval applies the same owner-scope and consent filters before decrypting/searching. Missing scope metadata, a missing key, or an invalid key does not expose private records.
+- When an older database first gains the owner-scope column, existing records are assigned to the configured local scope. Existing rows receive consent state 1 because the prior remember API required explicit consent before insertion. New database rows default to unconsented (0); only the consent-gated remember API writes consent state 1.
+- Owner scope is a logical partition inside a private local database. It does not replace OS filesystem permissions or provide multi-tenant authentication for a shared/untrusted host.
+
 ## Format and behavior
 
 - AES-256-GCM with a fresh 96-bit nonce for each record.
