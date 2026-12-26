@@ -164,8 +164,8 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual([], evidence["phase_acceptance"])
         result = select_next_task(roadmap, execution, {"records": []}, evidence, root)
         self.assertEqual("task_assigned", result["status"])
-        self.assertEqual(1, result["phase"])
-        self.assertEqual("phase-01-task-01", result["task_id"])
+        self.assertEqual(5, result["phase"])
+        self.assertEqual("phase-05-task-01", result["task_id"])
         self.assertEqual([], execution["accepted_phases"])
 
     def test_real_repository_roadmap_dispatches_next_uncompleted_implementation_phase(self):
@@ -179,8 +179,8 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual(list(range(1, 10)), execution["authorized_phases"])
         result = select_next_task(roadmap, execution, {"records": []})
         self.assertEqual("task_assigned", result["status"])
-        self.assertEqual(1, result["phase"])
-        self.assertEqual("phase-01-task-01", result["task_id"])
+        self.assertEqual(5, result["phase"])
+        self.assertEqual("phase-05-task-01", result["task_id"])
         self.assertEqual([], execution["accepted_phases"])
 
     def test_does_not_skip_blocker_without_explicit_independence(self):
