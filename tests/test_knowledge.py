@@ -101,6 +101,22 @@ class KnowledgeStoreTests(unittest.TestCase):
         self.assertEqual(marker, other.search(marker)[0]["content"])
         self.assertEqual("another-owner", other.export()[0]["owner_scope"])
 
+    def test_direct_database_insert_defaults_to_unconsented(self):
+        item_id = "direct-insert-without-consent"
+        marker = "DW-DIRECT-INSERT-NO-CONSENT-5928"
+        digest = hashlib.sha256(marker.encode("utf-8")).hexdigest()
+        encrypted = self.store._cipher.encrypt(item_id, marker)
+        with sqlite3.connect(self.store.path) as db:
+            db.execute(
+                "INSERT INTO knowledge_items "
+                "(id,category,content,tags_json,provenance,content_sha256,created_at,expires_at) "
+                "VALUES(?,?,?,?,?,?,?,?)",
+                (item_id, "private", encrypted, "[]", "direct fixture", digest, time.time(), None),
+            )
+        self.assertEqual([], self.store.search(marker))
+        self.assertEqual([], self.store.search_relevant(marker))
+        self.assertEqual([], self.store.export())
+
     def test_nonconsented_rows_are_excluded_from_store_reads(self):
         item_id = self.remember("consent revoked fixture")
         with sqlite3.connect(self.store.path) as db:
