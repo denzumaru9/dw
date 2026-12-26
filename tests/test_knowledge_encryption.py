@@ -233,8 +233,13 @@ class KnowledgeEncryptionTests(unittest.TestCase):
             KnowledgeStore(path, Journal(), encryption_key=self.key)
         with sqlite3.connect(path) as db:
             stored = dict(db.execute("SELECT id,content FROM knowledge_items"))
+            metadata = dict(db.execute("SELECT id,metadata_enc FROM knowledge_items"))
+            categories = dict(db.execute("SELECT id,category FROM knowledge_items"))
         self.assertEqual(valid_content, stored["legacy-valid"])
         self.assertEqual(invalid_content, stored["legacy-invalid"])
+        self.assertEqual("", metadata["legacy-valid"])
+        self.assertEqual("", metadata["legacy-invalid"])
+        self.assertEqual("engineering", categories["legacy-valid"])
 
 
     def test_key_rotation_reencrypts_all_records_and_reopens_with_new_key(self):
