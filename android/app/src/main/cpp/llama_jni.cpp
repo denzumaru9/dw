@@ -56,18 +56,6 @@ bool fill_batch(llama_batch_ext * batch, const llama_token * tokens, int32_t cou
     return llama_batch_ext_set_output_logits(batch, count - 1, true);
 }
 
-void release_session(Session * session) {
-    if (session == nullptr) return;
-    if (session->context != nullptr) {
-        llama_free(session->context);
-        session->context = nullptr;
-    }
-    if (session->model != nullptr) {
-        llama_model_free(session->model);
-        session->model = nullptr;
-    }
-    delete session;
-}
 } // namespace
 
 extern "C" JNIEXPORT jlong JNICALL
@@ -105,6 +93,8 @@ Java_id_dw_terminal_core_inference_LlamaCppNative_nativeLoadModel(
 
     session->context = llama_init_from_model(session->model, context_params);
     if (session->context == nullptr) {
+        llama_model_free(session->model);
+        session->model = nullptr;
         throw_java(env, "llama.cpp could not create a bounded inference context.");
         return 0;
     }
@@ -222,6 +212,16 @@ Java_id_dw_terminal_core_inference_LlamaCppNative_nativeRelease(JNIEnv *, jclass
     auto * session = reinterpret_cast<Session *>(handle);
     if (session == nullptr) return;
     session->cancel_requested.store(true, std::memory_order_relaxed);
-    std::lock_guard<std::mutex> lock(session->generation_mutex);
-    release_session(session);
+    {
+        std::lock_guard<std::mutex> lock(session->generation_mutex);
+        if (session->context != nullptr) {
+            llama_free(session->context);
+            session->context = nullptr;
+        }
+        if (session->model != nullptr) {
+            llama_model_free(session->model);
+            session->model = nullptr;
+        }
+    }
+    delete session;
 }
