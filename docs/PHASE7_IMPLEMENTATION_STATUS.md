@@ -51,3 +51,14 @@ Phase 7 remains `IN_PROGRESS`. `accepted_phases` remains unchanged. This impleme
 ### JNI cancellation race hardening (latest working-branch change)
 
 The Kotlin provider now clears the native cancellation flag through a serialized JNI reset immediately before launching a generation call. Native generation no longer clears the flag after entering JNI, so a cancel/close event arriving between coroutine dispatch and native generation start is preserved instead of being overwritten. Native reset checks the closing state and uses the session generation mutex. This is source-level race hardening only; NDK compilation and device cancellation acceptance remain pending.
+
+
+## Structured source audit follow-up — 2026-12-28
+
+- Fixed overlapping submission control: the Core now admits only one active submission and rejects a second request immediately instead of sharing a cancellation flag across queued tasks. Owner cancellation is checked before each goal step, after each handler returns, and before final evidence/completion.
+- Fixed the early-cancel race: the UI now arms a submission synchronously before dispatching its coroutine. A stop request made before the IO worker begins is preserved rather than cleared by task startup. Instrumentation coverage was added for cancellation before worker dispatch.
+- Fixed Core initialization failure handling: database migration, Keystore, or startup-recovery exceptions now produce a locked fail-closed screen with a safe exception type; the Activity no longer relies only on the later history-load catch.
+- Added one shared Phone-First golden fixture under `android/app/src/test/resources/phone_first_contracts.properties`. Kotlin contract tests and Python task-ledger regression tests consume it for task states, risk values, retryable failure kinds, and the Phone Core capability/approval/evidence/memory baseline.
+- Preserved Python task-ledger retryability parity: `runtime_exception` remains a known retryable class only when the Android recovery coordinator also receives both evidence availability and side-effect-free proof. Missing either gate blocks or requests evidence.
+
+These are source and test additions only. No Android compilation, NDK build, unit/instrumentation execution, APK packaging, or Vivo Y16 test has run in this audit batch. Phase 7 remains IN_PROGRESS; WBS PHONE-FIRST-1 is partially represented by the shared fixture and still needs broader Brain/goal/approval/evidence schema parity. Native inference, updater E2E, diagnostics, and physical device acceptance remain open gates.
