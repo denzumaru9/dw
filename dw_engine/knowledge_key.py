@@ -42,6 +42,11 @@ def create_runtime_mek(path: Path | None = None) -> Path:
         raise ValueError("MEK path must be absolute and cannot contain traversal.")
     _check_no_symlink(target)
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    parent_info = target.parent.stat()
+    if not stat.S_ISDIR(parent_info.st_mode):
+        raise ValueError("MEK parent must be a directory.")
+    if hasattr(os, "getuid") and parent_info.st_uid != os.getuid():
+        raise PermissionError("MEK directory must be owned by the current runtime user.")
     os.chmod(target.parent, 0o700)
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
     if hasattr(os, "O_NOFOLLOW"):
