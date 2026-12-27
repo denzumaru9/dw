@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import id.dw.terminal.OfflineOwnerSession
 import id.dw.terminal.core.crypto.AndroidCoreCrypto
 import id.dw.terminal.core.contracts.FailureKind
 import id.dw.terminal.core.contracts.TaskEnvelope
@@ -37,6 +38,7 @@ data class CoreReply(
 
 /** Phone-first Core host. Cloud inference is never used as an automatic fallback. */
 class DwCoreRuntime(context: Context) : AutoCloseable {
+    private val ownerSession = OfflineOwnerSession(context.applicationContext)
     private val store = CoreStore(context.applicationContext)
     private val planner = TaskPlanner()
     private val evidenceVerifier = EvidenceVerifier()
@@ -73,6 +75,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
 
     suspend fun loadModel(info: LocalModelInfo) {
         check(!closed) { "DW Core runtime is closed." }
+        ownerSession.requireAuthenticated()
         inferenceProvider.loadModel(info)
     }
 
@@ -89,6 +92,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
 
     suspend fun submit(text: String): CoreReply {
         check(!closed) { "DW Core runtime is closed." }
+        ownerSession.requireAuthenticated()
         val normalized = text.trim()
         require(normalized.isNotEmpty()) { "Pesan tidak boleh kosong." }
         require(normalized.length <= MAX_INPUT_CHARS) { "Pesan terlalu panjang." }
@@ -194,6 +198,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
 
     fun history(): List<CoreReply> {
         check(!closed) { "DW Core runtime is closed." }
+        ownerSession.requireAuthenticated()
         return store.history()
     }
 
