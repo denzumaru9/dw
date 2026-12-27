@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from dw_training import (
-    CheckpointError, ModelRegistry, NativeNgramLanguageModel, PromotionRejected,
+    CheckpointError, ModelRegistry, NativeNgramLanguageModel, PromotionRejected, TransformerTrainingError, train_lora_adapter,
     fine_tune, load_checkpoint, save_checkpoint, train, NativeTrainingService,
 )
 
@@ -84,6 +84,27 @@ class TrainingPipelineTests(unittest.TestCase):
                 registry.promote("v2")
             registry.rollback("v1")
             self.assertEqual(registry.load_active().to_dict(), first.to_dict())
+
+    def test_transformer_backend_rejects_remote_model_identifiers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(TransformerTrainingError):
+                train_lora_adapter(
+                    base_model_path="organization/model-name",
+                    train_texts=["training sample"], eval_texts=["held out sample"],
+                    output_adapter_path=Path(directory) / "adapter",
+                )
+
+    def test_transformer_backend_rejects_train_eval_leakage(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory) / "base"
+            base.mkdir()
+            (base / "config.json").write_text("{}")
+            with self.assertRaises(ValueError):
+                train_lora_adapter(
+                    base_model_path=base,
+                    train_texts=["duplicate sample"], eval_texts=["duplicate sample"],
+                    output_adapter_path=Path(directory) / "adapter",
+                )
 
     def test_training_service_rejects_checkpoint_path_traversal(self):
         with tempfile.TemporaryDirectory() as directory:
