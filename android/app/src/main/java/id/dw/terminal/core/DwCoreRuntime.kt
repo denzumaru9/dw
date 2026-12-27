@@ -37,6 +37,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     private val planner = TaskPlanner()
     private val evidenceVerifier = EvidenceVerifier()
     private val recoveryCoordinator = RecoveryCoordinator()
+    private val localMemory = LocalConversationMemory()
     private val policyGate = PolicyGate(CapabilityRegistry.phoneCoreDefaults())
     private val cancellationRequested = AtomicBoolean(false)
     private val inferenceProvider = LlamaCppInferenceProvider(context.applicationContext.filesDir)
@@ -49,7 +50,15 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             "Perintah lokal: /status dan /help. Tugas bahasa alami memerlukan model GGUF lokal yang dimuat."
         }
         bind("inference.local", "generate") { input, isCancelled ->
-            inferenceProvider.generate(buildConversationPrompt(input), MAX_OUTPUT_TOKENS, isCancelled)
+            val recentTurns = store.history()
+                .filter { it.state == "COMPLETED" }
+                .takeLast(LocalConversationMemory.DEFAULT_MAX_TURNS)
+                .map { ConversationTurn(it.userText, it.assistantText) }
+            inferenceProvider.generate(
+                localMemory.buildPrompt(input, recentTurns),
+                MAX_OUTPUT_TOKENS,
+                isCancelled
+            )
         }
     }
 
@@ -157,28 +166,6 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
 
     fun history(): List<CoreReply> = store.history()
 
-    private fun buildConversationPrompt(current: String): String {
-        val recent = store.history().filter { it.state == "COMPLETED" }.takeLast(MAX_MEMORY_TURNS)
-        val historyText = recent.joinToString("\n") { "User: ${it.userText}\nDW: ${it.assistantText}" }
-        val header = if (historyText.isBlank()) {
-            "Current user message:\n"
-        } else {
-            "Previous local conversation:\n"
-        }
-        val separator = if (historyText.isBlank()) "" else "\n\n"
-        val historyBudget = (MAX_PROMPT_CHARS - current.length - header.length - separator.length).coerceAtLeast(0)
-        val compactHistory = historyText.takeLast(historyBudget)
-        val prefix = if (compactHistory.isBlank()) {
-            "Current user message:\n"
-        } else {
-            "Previous local conversation:\n$compactHistory\n\nCurrent user message:\n"
-        }
-        return if (prefix.length + current.length <= MAX_PROMPT_CHARS) {
-            prefix + current
-        } else {
-            current.take(MAX_PROMPT_CHARS)
-        }
-    }
 
     override fun close() {
         cancellationRequested.set(true)
@@ -188,8 +175,6 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     companion object {
         private const val MAX_INPUT_CHARS = 4000
         private const val MAX_OUTPUT_TOKENS = 128
-        private const val MAX_PROMPT_CHARS = 4000
-        private const val MAX_MEMORY_TURNS = 4
     }
 }
 
