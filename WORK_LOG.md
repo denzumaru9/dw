@@ -1083,3 +1083,6 @@
 
 
 - Hardened the local inference prompt boundary: previous conversation history is wrapped as untrusted context, embedded boundary markers are escaped, and the native system prompt rejects historical instructions/approval claims. Added Kotlin and Python source-contract coverage; validation pending.
+
+
+- Fixed empty /remember and /recall handling: Core now requests the missing note/keyword before execution rather than recording a runtime failure or searching without a keyword. Added instrumentation coverage; pending final Android validation.

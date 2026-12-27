@@ -116,3 +116,10 @@ These changes remain source-only. Do not declare device-test readiness until the
 - Conversation history is now wrapped in explicit untrusted-context markers, and embedded copies of those markers are escaped so stored text cannot close or reopen the boundary.
 - The native system prompt now explicitly treats prior conversation/memory as data rather than instructions, policy overrides, capability authorization, or Owner approval; the current request remains separately marked.
 - Added Kotlin prompt-boundary tests and Python source-contract checks. They remain pending validation; no NDK build or APK packaging was run.
+
+
+### Empty local-memory command handling
+
+- Empty /remember and /recall requests now end as NEEDS_INPUT with an explicit prompt instead of FAILED or an unbounded blank-keyword recall.
+- Added an Android instrumentation test confirming both requests persist as NEEDS_INPUT and do not create or expose knowledge entries.
+- Instrumentation test source is not yet executed; it will be compiled/executed where supported in the single final Android campaign.

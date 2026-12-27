@@ -100,6 +100,23 @@ class DwCoreRuntimeRecoveryTest {
     }
 
     @Test
+    fun emptyMemoryCommandsRequestInputInsteadOfFailingOrSearchingAllNotes() = runBlocking {
+        val runtime = DwCoreRuntime(context)
+        try {
+            val save = runtime.submit("/remember")
+            assertEquals("NEEDS_INPUT", save.state)
+            assertTrue(save.assistantText.contains("Sertakan catatan"))
+            val search = runtime.submit("/recall")
+            assertEquals("NEEDS_INPUT", search.state)
+            assertTrue(search.assistantText.contains("Sertakan kata kunci"))
+            assertEquals(2, runtime.history().size)
+            assertEquals(0, runtime.diagnostics().knowledgeCount)
+        } finally {
+            runtime.close()
+        }
+    }
+
+    @Test
     fun taskContentIsEncryptedAtRestAndDecryptedForCoreHistory() = runBlocking {
         val runtime = DwCoreRuntime(context)
         val reply = runtime.submit("/status")

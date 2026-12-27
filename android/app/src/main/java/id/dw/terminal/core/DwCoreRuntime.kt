@@ -174,6 +174,24 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             store.needsInput(id, "summary_source_required", message)
             return CoreReply(id, normalized, message, "NEEDS_INPUT")
         }
+        val commandPayload = when (plan.intent) {
+            PlannedIntent.SUMMARIZE_AND_ACTIONS -> normalized.drop("/summarize-and-actions".length).trim()
+            PlannedIntent.MEMORY_SAVE, PlannedIntent.MEMORY_SEARCH -> normalized.substringAfter(" ", "").trim()
+            else -> normalized
+        }
+        val missingCommandInput = when {
+            plan.intent == PlannedIntent.MEMORY_SAVE && commandPayload.isBlank() ->
+                "Sertakan catatan setelah /remember agar DW tahu apa yang harus disimpan."
+            plan.intent == PlannedIntent.MEMORY_SEARCH && commandPayload.isBlank() ->
+                "Sertakan kata kunci setelah /recall agar pencarian catatan tetap terarah."
+            else -> null
+        }
+        if (missingCommandInput != null) {
+            val reason = if (plan.intent == PlannedIntent.MEMORY_SAVE) "memory_note_required" else "memory_query_required"
+            store.needsInput(id, reason, missingCommandInput)
+            return CoreReply(id, normalized, missingCommandInput, "NEEDS_INPUT")
+        }
+
         val modelReady = plan.requiresInference && inferenceProvider.isAvailable
 
         if (plan.requiresInference && !modelReady) {
@@ -190,13 +208,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         try {
             store.start(id)
             taskStarted = true
-            var stepInput = when (plan.intent) {
-                PlannedIntent.SUMMARIZE_AND_ACTIONS ->
-                    normalized.drop("/summarize-and-actions".length).trim()
-                PlannedIntent.MEMORY_SAVE -> normalized.substringAfter(" ", "").trim()
-                PlannedIntent.MEMORY_SEARCH -> normalized.substringAfter(" ", "").trim()
-                else -> normalized
-            }
+            var stepInput = commandPayload
             var finalOutput: String? = null
             plan.goalGraph.steps.forEachIndexed { index, step ->
                 ensureNotCancelled()
