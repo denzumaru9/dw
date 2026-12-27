@@ -54,7 +54,16 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "Local model: ${if (inferenceProvider.isAvailable) "loaded" else "not loaded"}."
         }
         bind("core.help", "read") { _, _ ->
-            "Perintah lokal: /status dan /help. Tugas bahasa alami memerlukan model GGUF lokal yang dimuat."
+            "Perintah lokal: /status, /help, /remember <catatan>, dan /recall <kata kunci>. Tugas bahasa alami memerlukan model GGUF lokal yang dimuat."
+        }
+        bind("memory.local", "append") { input, _ ->
+            store.saveKnowledge(input)
+            "Catatan tersimpan terenkripsi di memori lokal DW."
+        }
+        bind("memory.local", "search") { input, _ ->
+            val matches = store.searchKnowledge(input)
+            if (matches.isEmpty()) "Tidak ada catatan lokal yang cocok."
+            else matches.joinToString("\\n\\n")
         }
         bind("inference.local", "generate") { input, isCancelled ->
             val recentTurns = store.history()
@@ -119,10 +128,14 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         try {
             store.start(id)
             taskStarted = true
-            var stepInput = if (plan.intent == PlannedIntent.SUMMARIZE_AND_ACTIONS) {
-                normalized.drop("/summarize-and-actions".length).trim()
-                    .ifEmpty { "Tidak ada teks yang diberikan; minta Owner menyediakan teks." }
-            } else normalized
+            var stepInput = when (plan.intent) {
+                PlannedIntent.SUMMARIZE_AND_ACTIONS ->
+                    normalized.drop("/summarize-and-actions".length).trim()
+                        .ifEmpty { "Tidak ada teks yang diberikan; minta Owner menyediakan teks." }
+                PlannedIntent.MEMORY_SAVE -> normalized.removePrefix("/remember").trim()
+                PlannedIntent.MEMORY_SEARCH -> normalized.removePrefix("/recall").trim()
+                else -> normalized
+            }
             var finalOutput: String? = null
             plan.goalGraph.steps.forEachIndexed { index, step ->
                 val effectiveStepInput = step.instructionPrefix + stepInput
@@ -261,6 +274,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                 createCheckpointSchema(db)
             }
             if (oldVersion < 5) encryptExistingRows(db)
+            if (oldVersion < 6) createKnowledgeSchema(db)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -286,6 +300,17 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         )
         db.execSQL("CREATE INDEX idx_core_tasks_state_updated ON core_tasks(state,updated_at)")
         createCheckpointSchema(db)
+        createKnowledgeSchema(db)
+    }
+
+    private fun createKnowledgeSchema(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS core_knowledge (" +
+                "entry_id TEXT PRIMARY KEY NOT NULL," +
+                "content TEXT NOT NULL," +
+                "created_at INTEGER NOT NULL)"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_core_knowledge_created ON core_knowledge(created_at DESC)")
     }
 
     private fun createCheckpointSchema(db: SQLiteDatabase) {
@@ -541,6 +566,57 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         )
     }
 
+    fun saveKnowledge(content: String) {
+        val normalized = content.trim()
+        require(normalized.isNotEmpty() && normalized.length <= MAX_KNOWLEDGE_CHARS) {
+            "Catatan harus berisi 1 sampai $MAX_KNOWLEDGE_CHARS karakter."
+        }
+        val id = UUID.randomUUID().toString()
+        val values = ContentValues().apply {
+            put("entry_id", id)
+            put("content", crypto.encrypt(normalized, knowledgeAad(id)))
+            put("created_at", System.currentTimeMillis())
+        }
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.insertOrThrow("core_knowledge", null, values)
+            db.execSQL(
+                "DELETE FROM core_knowledge WHERE entry_id NOT IN " +
+                    "(SELECT entry_id FROM core_knowledge ORDER BY created_at DESC LIMIT ?)",
+                arrayOf(MAX_KNOWLEDGE_ENTRIES)
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun searchKnowledge(query: String): List<String> {
+        val normalized = query.trim()
+        require(normalized.isNotEmpty() && normalized.length <= MAX_KNOWLEDGE_QUERY_CHARS) {
+            "Kata kunci pencarian tidak valid."
+        }
+        val entries = mutableListOf<Pair<Long, String>>()
+        readableDatabase.query(
+            "core_knowledge", arrayOf("entry_id", "content", "created_at"),
+            null, null, null, null, "created_at DESC", MAX_KNOWLEDGE_ENTRIES.toString()
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val id = cursor.getString(0)
+                val content = crypto.decrypt(cursor.getString(1), knowledgeAad(id))
+                entries += cursor.getLong(2) to content
+            }
+        }
+        return entries.asSequence()
+            .filter { (_, content) -> content.contains(normalized, ignoreCase = true) }
+            .take(MAX_KNOWLEDGE_RESULTS)
+            .map { it.second }
+            .toList()
+    }
+
+    private fun knowledgeAad(entryId: String) = "core_knowledge:$entryId:content:v1"
+
     fun history(): List<CoreReply> {
         val result = mutableListOf<CoreReply>()
         readableDatabase.query(
@@ -584,5 +660,11 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
     private fun userTextAad(taskId: String) = "core_tasks:$taskId:user_text:v1"
     private fun assistantTextAad(taskId: String) = "core_tasks:$taskId:assistant_text:v1"
 
-    companion object { private const val DATABASE_VERSION = 5 }
+    companion object {
+        private const val DATABASE_VERSION = 6
+        private const val MAX_KNOWLEDGE_CHARS = 4000
+        private const val MAX_KNOWLEDGE_QUERY_CHARS = 120
+        private const val MAX_KNOWLEDGE_ENTRIES = 100
+        private const val MAX_KNOWLEDGE_RESULTS = 5
+    }
 }
