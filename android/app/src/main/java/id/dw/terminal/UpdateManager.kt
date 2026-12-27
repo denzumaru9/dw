@@ -135,7 +135,7 @@ class UpdateManager(context: Context) {
         val installed = appContext.packageManager.getPackageInfo(appContext.packageName, flags)
         val archiveSigners = signerDigests(archive)
         val installedSigners = signerDigests(installed)
-        if (archiveSigners.isEmpty() || installedSigners.isEmpty() || archiveSigners != installedSigners) {
+        if (!sameSigningCertificateSet(archiveSigners, installedSigners)) {
             throw IOException("Sertifikat penanda tangan APK berbeda dari aplikasi DW terpasang.")
         }
     }
