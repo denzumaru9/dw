@@ -1,11 +1,7 @@
 name: DW Terminal Android
 
-# Build and publish a short-lived debug APK artifact for each Android PR.
+# Build the final APK only when explicitly dispatched after Phase 7 validation.
 on:
-  pull_request:
-    paths:
-      - "android/**"
-      - ".github/workflows/dw-terminal-android.yml"
   workflow_dispatch:
 
 permissions:
