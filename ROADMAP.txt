@@ -297,6 +297,7 @@ client PR #215 tetap valid untuk ruang lingkup terdahulu, tetapi tidak memenuhi
 Core Host. Updater pertama dibuat di PR #231; E2E update masih BLOCKED tanpa
 signed release dan owner signing identity. Phase 7 tetap IN_PROGRESS dan belum
 accepted; tidak ada phase_status atau accepted_phases yang dinaikkan.
+Working branch PR #232 kini memuat fondasi Core Kotlin, goal graph terbatas, ledger/checkpoint SQLite, memory konteks lokal, policy/executor, serta sumber JNI llama.cpp Qwen2.5. Semua itu belum dianggap operasional sebelum validasi akhir dan uji Vivo Y16; enkripsi data Core, autentikasi Owner offline, serta signed updater E2E tetap menjadi gate terpisah.
 
 FASE 8 — SECURITY, RELIABILITY, DAN OPERATIONS
 ----------------------------------------------
