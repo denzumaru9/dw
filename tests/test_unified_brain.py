@@ -243,3 +243,37 @@ class BrainGovernanceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_brain_retrieval_reads_runtime_knowledge_store_database(self):
+        import base64
+        import os
+        from unittest.mock import patch
+
+        marker = "DW-BRAIN-KNOWLEDGE-ROUTING-ACCEPTANCE-481"
+        key = bytes(range(32))
+        encoded_key = base64.urlsafe_b64encode(key).decode("ascii")
+        with patch.dict(os.environ, {
+            "DW_KNOWLEDGE_ENCRYPTION_KEY": encoded_key,
+            "DW_KNOWLEDGE_OWNER_SCOPE": "local-owner",
+            "DW_KNOWLEDGE_DB": "",
+        }):
+            self.runtime.remember(
+                marker,
+                category="integration",
+                provenance="synthetic Runtime-to-Brain acceptance fixture",
+                owner_consented=True,
+                tags=("runtime", "brain", "knowledge"),
+            )
+            result = self.brain.orchestrator.invoke(
+                "knowledge_retrieval",
+                "retrieve_technical_knowledge",
+                task=marker,
+            )
+
+        self.assertTrue(result.success, result.reason)
+        self.assertIn(marker, result.output)
+        self.assertEqual(
+            self.runtime.config.memory_path.with_name("knowledge.sqlite3"),
+            self.runtime._knowledge_database_path(),
+        )
+
