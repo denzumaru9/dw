@@ -289,7 +289,7 @@ private fun TerminalScreen() {
                     value = ownerToken,
                     onValueChange = { ownerToken = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Owner Token", color = MatrixGreen.copy(alpha = 0.55f)) },
+                    label = { Text("Owner Token") },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
                     shape = RoundedCornerShape(8.dp)
@@ -332,7 +332,7 @@ private fun TerminalScreen() {
                     ),
                     shape = RoundedCornerShape(8.dp)
                 ) {
-                    Text("›", fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    Text("Masuk", fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(24.dp))
             }
