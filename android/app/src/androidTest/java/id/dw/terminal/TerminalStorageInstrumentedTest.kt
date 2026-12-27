@@ -107,7 +107,8 @@ class TerminalStorageInstrumentedTest {
         val baseline = 1_609_459_200_000L // 2021-01-01T00:00:00Z
 
         assertTrue(cursor.initializeBaseline(12L, baseline))
-        assertFalse(cursor.isNewSinceBaseline("2020-12-31T23:59:59Z"))
+        assertFalse(cursor.isNewSinceBaseline("1609459199")) // Gateway Unix seconds
+        assertTrue(cursor.isNewSinceBaseline("1609459200"))
         assertTrue(cursor.isNewSinceBaseline("2021-01-01T00:00:00Z"))
         assertFalse(cursor.isNewSinceBaseline("not-a-timestamp"))
         assertTrue(cursor.initializeBaseline(99L, baseline + 10_000L))
