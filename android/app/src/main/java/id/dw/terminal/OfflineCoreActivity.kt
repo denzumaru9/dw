@@ -350,11 +350,8 @@ class OfflineCoreActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (activeSubmission) {
-            boundCore?.cancelGeneration()
-        } else if (submissionPrepared) {
-            boundCore?.abortPreparedSubmission()
-        }
+        if (activeSubmission) boundCore?.cancelGeneration()
+        if (submissionPrepared || activeSubmission) boundCore?.abortPreparedSubmission()
         if (serviceBound) {
             unbindService(serviceConnection)
             serviceBound = false
