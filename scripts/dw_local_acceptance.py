@@ -165,6 +165,45 @@ def main() -> int:
             runtime_root,
             state / "conversation-runtime.sqlite3",
         ))
+
+        # Capture only safe Brain-boundary diagnostics. Never persist arbitrary
+        # exception messages, prompts, provider bodies, paths, or credentials.
+        observed["brain_invocation"] = {"attempted": False}
+
+        def safe_brain_failure(reason: object) -> str:
+            if reason == "No trusted handler is bound.":
+                return "handler_not_bound"
+            if reason == "Capability unavailable.":
+                return "capability_unavailable"
+            if reason == "Undeclared operation.":
+                return "operation_not_declared"
+            if reason == "Unknown operation is denied by the fail-closed policy.":
+                return "operation_denied_by_policy"
+            if isinstance(reason, str) and reason.startswith("Handler failed: "):
+                return "handler_failed"
+            return "brain_invocation_denied"
+
+        brain = runtime.brain
+        original_brain_invoke = brain.invoke
+
+        def observed_brain_invoke(capability: str, operation: str, **kwargs):
+            observed["brain_invocation"] = {
+                "attempted": True,
+                "capability": capability,
+                "operation": operation,
+            }
+            try:
+                result = original_brain_invoke(capability, operation, **kwargs)
+            except Exception as exc:
+                observed["brain_invocation"]["success"] = False
+                observed["brain_invocation"]["failure_kind"] = type(exc).__name__
+                raise
+            observed["brain_invocation"]["success"] = bool(result.success)
+            if not result.success:
+                observed["brain_invocation"]["failure_kind"] = safe_brain_failure(result.reason)
+            return result
+
+        brain.invoke = observed_brain_invoke
         conversation_responder = TerminalResponder(
             mailbox,
             runtime,
@@ -203,6 +242,8 @@ def main() -> int:
                     "http_status": observed.get("error_status"),
                     "retryable": observed.get("retryable"),
                 },
+                brain_invocation=observed.get("brain_invocation"),
+                inference_adapter_reached=observed["calls"] > 0,
                 durable_checks=durable_results,
             )
         if (processed != 1 or observed.get("backend") != "local"

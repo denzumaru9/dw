@@ -42,18 +42,21 @@ class Runtime:
             from .brain import UnifiedBrain
             self._brain=UnifiedBrain(self)
         return self._brain
+    def _knowledge_database_path(self) -> Path:
+        """Resolve the configured knowledge path without opening or creating it."""
+        configured_path = os.getenv("DW_KNOWLEDGE_DB")
+        return (
+            Path(configured_path).expanduser()
+            if configured_path
+            else self.config.memory_path.with_name("knowledge.sqlite3")
+        )
+
     @property
     def knowledge(self):
         """Lazily expose owner-consented local knowledge storage."""
         if self._knowledge is None:
             from .knowledge import KnowledgeStore
-            configured_path = os.getenv("DW_KNOWLEDGE_DB")
-            path = (
-                Path(configured_path).expanduser()
-                if configured_path
-                else self.config.memory_path.with_name("knowledge.sqlite3")
-            )
-            self._knowledge=KnowledgeStore(path,self.memory)
+            self._knowledge=KnowledgeStore(self._knowledge_database_path(),self.memory)
         return self._knowledge
     def remember(self,content:str,*,category:str,provenance:str,tags=(),owner_consented:bool=False,retention_days:int=90,source_id:str|None=None,source_version:str="1",confidence:float=0.5):
         return self.knowledge.remember(content,category=category,provenance=provenance,tags=tags,owner_consented=owner_consented,retention_days=retention_days,source_id=source_id,source_version=source_version,confidence=confidence)
@@ -125,7 +128,7 @@ class Runtime:
             inference_status=local_runtime_status(),
             state_paths=(
                 self.config.memory_path,
-                self.config.memory_path.with_name("knowledge.sqlite3"),
+                self._knowledge_database_path(),
                 self.config.memory_path.with_name("task-ledger.sqlite3"),
             ),
         )
