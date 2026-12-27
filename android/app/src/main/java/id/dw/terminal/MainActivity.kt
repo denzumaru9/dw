@@ -340,7 +340,7 @@ private fun TerminalScreen() {
                         scope.launch {
                             try {
                                 val baselineMillis = System.currentTimeMillis()
-                                val inbox = fetchInbox(0L)
+                                val inbox = fetchLatestInbox()
                                 check(TerminalInboxCursor(context).initializeBaseline(
                                     inbox.maxOfOrNull { it.id } ?: 0L,
                                     baselineMillis
