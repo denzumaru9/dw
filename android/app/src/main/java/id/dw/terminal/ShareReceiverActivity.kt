@@ -6,11 +6,11 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
@@ -28,10 +29,11 @@ import androidx.compose.ui.unit.dp
 class ShareReceiverActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val parsed = parseShareIntent(intent)
+        val previewState = mutableStateOf("" to "Memeriksa metadata berbagi…")
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
+                    val parsed = previewState.value
                     SharePreview(
                         text = parsed.first,
                         attachments = parsed.second,
@@ -55,9 +57,12 @@ class ShareReceiverActivity : ComponentActivity() {
                 }
             }
         }
+        lifecycleScope.launch {
+            previewState.value = withContext(Dispatchers.IO) { parseShareIntent(intent) }
+        }
     }
 
-    private suspend fun parseShareIntent(source: Intent): Pair<String, String> = withContext(Dispatchers.IO) {
+    private fun parseShareIntent(source: Intent): Pair<String, String> {
         if (source.action != Intent.ACTION_SEND && source.action != Intent.ACTION_SEND_MULTIPLE) {
             return "" to "Jenis berbagi tidak didukung."
         }
@@ -76,24 +81,29 @@ class ShareReceiverActivity : ComponentActivity() {
         }
         val descriptions = uris.take(MAX_ATTACHMENTS).mapIndexed { position, uri ->
             val name = displayName(uri) ?: "Lampiran ${position + 1}"
-            val mime = runCatching { contentResolver.getType(uri) }.getOrNull() ?: source.type ?: "tipe tidak diketahui"
+            val mime = runCatching { contentResolver.getType(uri) }.getOrNull()
+                ?: source.type ?: "tipe tidak diketahui"
             "${position + 1}. ${name.take(100)} · ${mime.take(100)}"
         }
         val summary = if (descriptions.isEmpty()) {
             if (text.isBlank()) "Tidak ada teks atau lampiran yang dapat dibaca." else ""
         } else descriptions.joinToString("\n")
-        text to summary
+        return text to summary
     }
 
+    /** Content-provider metadata may block; caller always invokes this on Dispatchers.IO. */
     private fun displayName(uri: Uri): String? {
         if (uri.scheme != "content") return null
         var cursor: Cursor? = null
         return try {
-            cursor = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            if (cursor != null && cursor.moveToFirst()) {
-                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (index >= 0) cursor.getString(index) else null
-            } else null
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.also { cursor = it }
+                ?.use { result ->
+                    if (result.moveToFirst()) {
+                        val index = result.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (index >= 0) result.getString(index) else null
+                    } else null
+                }
         } catch (_: Exception) {
             null
         } finally {
