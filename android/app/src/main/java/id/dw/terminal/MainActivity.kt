@@ -145,8 +145,8 @@ private fun TerminalScreen() {
         }
     }
 
-    suspend fun fetchLatestInbox(): List<TerminalMessage> = withContext(Dispatchers.IO) {
-        val latest = TerminalApi(serverUrl, ownerToken).inboxLatest()
+    suspend fun fetchLatestInbox(token: String = ownerToken): List<TerminalMessage> = withContext(Dispatchers.IO) {
+        val latest = TerminalApi(serverUrl, token).inboxLatest()
         if (latest.isNotEmpty()) {
             check(TerminalInboxCursor(context).advance(latest.maxOf { it.id })) {
                 "Riwayat inbox gagal disimpan untuk pemulihan latar belakang."
@@ -209,7 +209,7 @@ private fun TerminalScreen() {
         if (saved != null) {
             try {
                 val baselineMillis = System.currentTimeMillis()
-                val inbox = fetchLatestInbox()
+                val inbox = fetchLatestInbox(saved)
                 TerminalInboxCursor(context).initializeBaseline(
                     inbox.maxOfOrNull { it.id } ?: 0L,
                     baselineMillis
