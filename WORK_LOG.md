@@ -940,5 +940,13 @@
 - The D1 security-audit schema stores bounded metadata (installation ID, action, outcome, HTTP status, request ID, key ID) and no token/message-body columns. Audit coverage is partial; no claim of complete action coverage or repository-wide log-redaction verification is made.
 - Read-only GitHub metadata at main `1021a1f55ff0ba29b2e58d64c23ac13f9b3831b4` reports `main` unprotected with no rulesets or required status checks. PR #217 pins all 65 workflow action references across 18 workflow files to verified commit SHAs; Python/npm dependency locking remains incomplete.
 - Terminal Runner state was reconciled: `workflow_dispatch`, no schedule, no `if:false`, TerminalHub event-triggered dispatch, 10-second cooldown, max three claimed messages per invocation, and no scheduled recovery. Temporary 2026-12-27 unlock was previously owner-authorized; no dispatch or behavior change was made.
-- No authentication/authorization/cryptography code, secrets/credentials, CI privileges, branch protection, workflows, hosted data, production/deployment, paid infrastructure, or destructive operations were changed.
+- No authentication/authorization/cryptography code, secrets/credentials, CI privileges, branch protection, hosted data, production/deployment, paid infrastructure, or destructive operations were changed. PR #217 changed only workflow action references to verified commit SHAs; triggers, permissions, job steps, environment, concurrency, and runner dispatch behavior were unchanged.
 - Phase 8 remains `IN_PROGRESS`. Branch protection, post-campaign runner decision, complete audit/redaction coverage, independent Rp0 backup, live hosted recovery, quota/capacity evidence, and incident/rollback drill remain unresolved or owner-gated. `accepted_phases` and `roadmap_evidence.json` remain unchanged.
+
+
+## 2026-12-27 — Phase 8 gateway security regression coverage
+
+- Added tests for fail-closed behavior when the gateway rate-limiter binding is missing or throws, signed nonce replay rejection on terminal history, and append-only D1 security-audit rows with no credential/message-body columns.
+- Tests use the isolated Cloudflare test D1 binding and synthetic installation/token values; no hosted D1 data or production credentials are used.
+- These are regression tests only; no gateway authentication, authorization, cryptography, rate-limit, audit, schema, or production behavior was changed.
+- Validation and merge are pending exact-head CI. Phase 8 remains `IN_PROGRESS`; `accepted_phases` and `roadmap_evidence.json` remain unchanged.
