@@ -192,6 +192,7 @@ class DwCoreRuntimeRecoveryTest {
         try {
             val db = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
             try {
+                assertEquals(9, db.version)
                 val blocked = runCatching {
                     db.execSQL("UPDATE core_task_events SET reason_code='tampered' WHERE task_id=?", arrayOf(reply.taskId))
                 }.exceptionOrNull() is SQLiteException
@@ -199,7 +200,7 @@ class DwCoreRuntimeRecoveryTest {
             } finally {
                 db.close()
             }
-            assertEquals(9, upgradedRuntime.diagnostics().let { context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null).version })
+            assertEquals(5, upgradedRuntime.diagnostics().eventCount)
         } finally {
             upgradedRuntime.close()
         }
