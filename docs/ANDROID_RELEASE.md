@@ -1,0 +1,26 @@
+# DW Terminal Android release procedure
+
+## Current state
+
+- Application ID: `id.dw.terminal`.
+- Minimum Android version: API 26.
+- The repository currently builds a debug APK in CI. The release build has no signing configuration or owner-provided signing material.
+- A signed release APK/AAB is therefore **BLOCKED**. No keystore, alias, password, or signing secret is stored in this repository or GitHub Actions.
+- Physical-device acceptance remains reserved for the consolidated final campaign. A successful debug build is not release or device acceptance.
+
+## Owner-controlled signing
+
+1. The owner creates or selects the production signing keystore using a trusted local Android Studio installation.
+2. Keep the keystore and its passwords outside the repository, Codespaces artifacts, issue/PR text, and logs. Maintain a separate owner-controlled backup of the keystore; losing it can prevent future updates signed with the same identity.
+3. Confirm the application ID, version code/name, release notes, and the exact source commit intended for release.
+4. In Android Studio, use **Build → Generate Signed Bundle / APK** and select the owner-controlled keystore. Do not commit the keystore or export passwords into shell history.
+5. Verify the generated artifact's signature with the Android SDK's `apksigner verify --verbose --print-certs` and record its SHA-256 digest alongside the source commit.
+6. Keep the signed artifact private until the owner explicitly authorizes distribution. Signing does not authorize deployment, publication, or release.
+
+## Current release gate
+
+Before a signed candidate can be produced, the owner must separately authorize the signing integration and provide signing material through a secure local workflow. No secrets or credentials are requested by this document. Until that gate is met, use only the unsigned/debug CI artifact for internal engineering checks and do not describe it as a signed release.
+
+## Device action boundary
+
+The current Android device report is read-only and non-identifying. The app does not expose arbitrary shell execution or privileged device-control actions. Any future device action must have an explicit, narrow permission contract and user confirmation before execution.
