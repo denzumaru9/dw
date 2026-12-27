@@ -1,0 +1,82 @@
+name: DW Paired Benchmark One Shot
+
+on:
+  push:
+    branches:
+      - benchmark/paired-dw-qwen-once
+
+permissions:
+  contents: read
+
+jobs:
+  paired-benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DW_CODING_PROVIDER: local
+      DW_EXTERNAL_AI_ENABLED: "false"
+      DW_LOCAL_MODEL: qwen2.5-coder:1.5b-instruct-q5_0
+      DW_QWEN_CHAT_COMPLETIONS_URL: http://127.0.0.1:11434/v1/chat/completions
+      DW_QWEN_MODEL_ID: qwen2.5-coder:1.5b-instruct-q5_0
+      DW_BENCHMARK_COMMIT_SHA: \${{ github.sha }}
+      DW_LOCAL_MODEL_URL: http://127.0.0.1:11434/v1/chat/completions
+      DW_LOCAL_TIMEOUT_SECONDS: "150"
+      DW_MAX_OUTPUT_TOKENS: "700"
+      DW_LOCAL_SKIP_ACCEPTANCE: "true"
+      OLLAMA_HOST: 127.0.0.1:11434
+      OLLAMA_MODELS: \${{ github.workspace }}/.dw-ollama-models
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Install DW Python dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Restore cached local model weights
+        uses: actions/cache@v4
+        with:
+          path: \${{ github.workspace }}/.dw-ollama-models
+          key: dw-ollama-\${{ runner.os }}-qwen2.5-coder-1.5b-instruct-q5_0-v1
+      - name: Prepare loopback-only local Qwen runtime
+        run: bash scripts/prepare_local_inference.sh
+      - name: Record exact local Qwen model digest
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          model_id = "qwen2.5-coder:1.5b-instruct-q5_0"
+          with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=10) as response:
+              models = json.load(response).get("models", [])
+          matches = [row for row in models if row.get("name") == model_id]
+          if len(matches) != 1 or not matches[0].get("digest"):
+              raise SystemExit("Exact local Qwen model digest could not be established")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write("DW_QWEN_MODEL_DIGEST=" + matches[0]["digest"] + "\n")
+          print("Qwen model digest recorded:", matches[0]["digest"])
+          PY
+      - name: Run DW-native track on the frozen coding suite
+        run: |
+          python3 scripts/dw_native_benchmark.py --suite benchmarks/dw_native_coding_v1/suite.json --track dw_native --output dw-native-coding-native.json || test -s dw-native-coding-native.json
+          test -s dw-native-coding-native.json
+      - name: Run local Qwen 1.5B reference track on identical suite
+        run: |
+          python3 scripts/dw_native_benchmark.py --suite benchmarks/dw_native_coding_v1/suite.json --track qwen_only --output dw-native-coding-qwen.json || test -s dw-native-coding-qwen.json
+          test -s dw-native-coding-qwen.json
+      - name: Compare paired DW-native versus Qwen 1.5B evidence
+        if: always() && hashFiles('dw-native-coding-native.json') != '' && hashFiles('dw-native-coding-qwen.json') != ''
+        run: |
+          python3 scripts/compare_dw_qwen_benchmark.py --suite benchmarks/dw_native_coding_v1/suite.json --dw dw-native-coding-native.json --qwen dw-native-coding-qwen.json --output dw-native-vs-qwen-1.5b-report.json
+      - name: Upload paired benchmark evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dw-native-vs-qwen-1.5b-one-shot-\${{ github.sha }}
+          path: |
+            dw-native-coding-native.json
+            dw-native-coding-native_evidence/**
+            dw-native-coding-qwen.json
+            dw-native-coding-qwen_evidence/**
+            dw-native-vs-qwen-1.5b-report.json
+          if-no-files-found: warn
+          retention-days: 30
