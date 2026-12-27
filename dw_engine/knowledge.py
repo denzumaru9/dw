@@ -114,7 +114,12 @@ class KnowledgeStore:
                         raise KnowledgeError("Encrypted knowledge cannot be opened with the configured key.") from exc
                     if hashlib.sha256(plaintext.encode("utf-8")).hexdigest() != stored_digest:
                         raise KnowledgeError("Encrypted knowledge content digest mismatch; migration stopped.")
-                    encrypted_content = stored_content
+                    # Upgrade authenticated v1 records to the HKDF/domain-separated v2 format.
+                    encrypted_content = (
+                        self._cipher.encrypt(item_id, plaintext)
+                        if stored_content.startswith(self._cipher.LEGACY_PREFIX)
+                        else stored_content
+                    )
                 else:
                     if not isinstance(stored_content, str) or hashlib.sha256(stored_content.encode("utf-8")).hexdigest() != stored_digest:
                         raise KnowledgeError("Legacy knowledge integrity check failed; migration was not applied.")
@@ -124,7 +129,16 @@ class KnowledgeStore:
 
                 if stored_metadata and self._cipher.is_encrypted(stored_metadata):
                     metadata = self._decrypt_metadata(item_id, stored_metadata)
-                    encrypted_metadata = stored_metadata
+                    # Metadata uses an independent HKDF key and AAD domain.
+                    encrypted_metadata = (
+                        self._cipher.encrypt(
+                            item_id + ":metadata",
+                            json.dumps(metadata, ensure_ascii=False, sort_keys=True),
+                            purpose="metadata",
+                        )
+                        if stored_metadata.startswith(self._cipher.LEGACY_PREFIX)
+                        else stored_metadata
+                    )
                 else:
                     try:
                         tags = json.loads(tags_json)
@@ -142,6 +156,7 @@ class KnowledgeStore:
                     encrypted_metadata = self._cipher.encrypt(
                         item_id + ":metadata",
                         json.dumps(metadata, ensure_ascii=False, sort_keys=True),
+                        purpose="metadata",
                     )
                     migrated = True
 
@@ -225,7 +240,7 @@ class KnowledgeStore:
 
     def _decrypt_metadata(self, item_id: str, stored_metadata: str) -> dict:
         try:
-            plaintext = self._cipher.decrypt(item_id + ":metadata", stored_metadata)
+            plaintext = self._cipher.decrypt(item_id + ":metadata", stored_metadata, purpose="metadata")
             metadata = json.loads(plaintext)
         except (KnowledgeCipherError, TypeError, json.JSONDecodeError) as exc:
             raise KnowledgeError("Knowledge metadata decryption or integrity check failed.") from exc
@@ -309,6 +324,7 @@ class KnowledgeStore:
         encrypted_metadata = self._cipher.encrypt(
             item_id + ":metadata",
             json.dumps(metadata, ensure_ascii=False, sort_keys=True),
+            purpose="metadata",
         )
         self.prune_expired()
         with self._connect() as db:
@@ -470,6 +486,7 @@ class KnowledgeStore:
                     new_cipher.encrypt(
                         item_id + ":metadata",
                         json.dumps(metadata, ensure_ascii=False, sort_keys=True),
+                        purpose="metadata",
                     ),
                     item_id,
                 ))
