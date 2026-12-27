@@ -65,6 +65,21 @@ private val MatrixDarkGreen = Color(0xFF003B12)
 private val MatrixBlack = Color(0xFF000000)
 
 class MainActivity : ComponentActivity() {
+    override fun onStart() {
+        super.onStart()
+        TerminalInboxSyncWorker.cancel(this)
+    }
+
+    override fun onStop() {
+        val token = TokenVault.load(this)
+        if (token != null && token.toByteArray(Charsets.UTF_8).size >= 32) {
+            TerminalInboxSyncWorker.enqueue(this)
+        } else {
+            TerminalInboxSyncWorker.cancel(this)
+        }
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
@@ -130,6 +145,16 @@ private fun TerminalScreen() {
         }
     }
 
+    suspend fun fetchInbox(after: Long): List<TerminalMessage> = withContext(Dispatchers.IO) {
+        val fresh = TerminalApi(serverUrl, ownerToken).inbox(after)
+        if (fresh.isNotEmpty()) {
+            check(TerminalInboxCursor(context).advance(fresh.maxOf { it.id })) {
+                "Riwayat inbox gagal disimpan untuk pemulihan latar belakang."
+            }
+        }
+        fresh
+    }
+
     suspend fun flushOutbox() {
         if (!authenticated || flushingOutbox || serverUrl.isBlank() || ownerToken.length < 32) return
         flushingOutbox = true
@@ -174,9 +199,7 @@ private fun TerminalScreen() {
         if (saved != null) {
             try {
                 val baselineMillis = System.currentTimeMillis()
-                val inbox = withContext(Dispatchers.IO) {
-                    TerminalApi(serverUrl, saved).inbox(0)
-                }
+                val inbox = fetchInbox(0L)
                 TerminalInboxCursor(context).initializeBaseline(
                     inbox.maxOfOrNull { it.id } ?: 0L,
                     baselineMillis
@@ -184,7 +207,6 @@ private fun TerminalScreen() {
                 mergeMessages(inbox)
                 authenticated = true
                 OutboxFlushWorker.enqueue(context)
-                TerminalInboxSyncWorker.enqueue(context)
                 status = "Terhubung · ${inbox.size} pesan"
             } catch (error: Exception) {
                 Toast.makeText(
@@ -201,9 +223,7 @@ private fun TerminalScreen() {
         if (!authenticated || serverUrl.isBlank() || ownerToken.length < 32) return
         scope.launch {
             try {
-                val fresh = withContext(Dispatchers.IO) {
-                    TerminalApi(serverUrl, ownerToken).inbox(cursor)
-                }
+                val fresh = fetchInbox(cursor)
                 mergeMessages(fresh, notifyReplies = true)
             } catch (_: Exception) {
                 // HTTP polling remains the recovery path.
@@ -251,9 +271,7 @@ private fun TerminalScreen() {
         while (isActive) {
             try {
                 flushOutbox()
-                val fresh = withContext(Dispatchers.IO) {
-                    TerminalApi(serverUrl, ownerToken).inbox(cursor)
-                }
+                val fresh = fetchInbox(cursor)
                 mergeMessages(fresh, notifyReplies = true)
                 if (!status.startsWith("Real-time aktif") && !status.startsWith("Antrean offline")) {
                     status = "Terhubung · " + messages.size + " pesan"
@@ -302,9 +320,7 @@ private fun TerminalScreen() {
                         scope.launch {
                             try {
                                 val baselineMillis = System.currentTimeMillis()
-                                val inbox = withContext(Dispatchers.IO) {
-                                    TerminalApi(serverUrl, ownerToken).inbox(0)
-                                }
+                                val inbox = fetchInbox(0L)
                                 TerminalInboxCursor(context).initializeBaseline(
                                     inbox.maxOfOrNull { it.id } ?: 0L,
                                     baselineMillis
@@ -313,7 +329,6 @@ private fun TerminalScreen() {
                                 mergeMessages(inbox)
                                 authenticated = true
                                 OutboxFlushWorker.enqueue(context)
-                                TerminalInboxSyncWorker.enqueue(context)
                                 status = "Login berhasil · ${inbox.size} pesan dimuat"
                             } catch (error: Exception) {
                                 Toast.makeText(
