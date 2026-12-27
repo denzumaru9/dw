@@ -208,6 +208,8 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         transition(id, setOf("QUEUED"), "NEEDS_INPUT", error, incrementAttempt = false)
     fun block(id: String, error: String) =
         transition(id, setOf("RUNNING"), "BLOCKED", error, incrementAttempt = false)
+    fun fail(id: String, error: String) =
+        transition(id, setOf("RUNNING"), "FAILED", error, incrementAttempt = false)
 
     private fun transition(
         id: String,
