@@ -100,6 +100,20 @@ class TerminalStorageInstrumentedTest {
         assertEquals(42L, first.current())
     }
 
+
+    @Test
+    fun inboxBaselineSkipsHistoricalRepliesAndAllowsNewReplies() {
+        val cursor = TerminalInboxCursor(context)
+        val baseline = 1_609_459_200_000L // 2021-01-01T00:00:00Z
+
+        assertTrue(cursor.initializeBaseline(12L, baseline))
+        assertFalse(cursor.isNewSinceBaseline("2020-12-31T23:59:59Z"))
+        assertTrue(cursor.isNewSinceBaseline("2021-01-01T00:00:00Z"))
+        assertFalse(cursor.isNewSinceBaseline("not-a-timestamp"))
+        assertTrue(cursor.initializeBaseline(99L, baseline + 10_000L))
+        assertEquals(12L, cursor.current())
+    }
+
     private companion object {
         const val OUTBOX_STORE = "dw_terminal_outbox_v1"
         const val OUTBOX_KEY = "encrypted_pending_messages"
