@@ -444,7 +444,7 @@ Acceptance:
   unauthorized, cross-owner, redaction, dan replay tests lulus.
 - Tidak ada mock reply, paid API/relay, secret leakage, atau perubahan Runner
   di luar yang secara eksplisit disetujui.
-- Biaya inkremental terverifikasi Rp0/USD0.
+- Tidak ada layanan berbayar dipanggil selama acceptance; billing dashboard tidak diaudit.
 
 Status: COMPLETE — implementasi, hardening, regression/security validation,
 real ChatGPT/GitHub → Worker/TerminalHub → event-driven Runner → local Brain /
