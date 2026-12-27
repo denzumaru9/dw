@@ -28,7 +28,7 @@ Audit reference: 2026-12-27, main commit `642674119027e6bd6350419895d45c93f3c159
 - Local inference configuration does not prove that a model process is running, responsive, or producing acceptable output.
 - Android source, unit tests, debug build, and instrumentation APK compilation passed. Instrumentation execution, emulator acceptance, offline/background delivery, notifications, and Vivo Y16 device round-trip remain unaccepted until the consolidated final campaign.
 - Signed Android release remains blocked pending separately authorized signing integration and owner-controlled keystore material. No keystore or signing secret is stored in the repository.
-- D1 seven-day recovery retention is not an independent off-provider backup. No independent backup or live hosted restore drill is proven.
+- D1 seven-day recovery retention is not an independent backup. R2 is selected as a D1-separate copy, but no provider-independent backup or live hosted restore drill is proven.
 - Restore tests were run only in isolated `tesdw` with dummy data. No restore or overwrite was performed against the primary DW database or hosted D1 data.
 - The GitHub `main` branch is currently unprotected; no rulesets or required status checks are enforced. Branch protection and required-check policy changes require separate owner approval.
 - All 65 workflow action references across 18 workflow files are pinned to verified commit SHAs after PR #217. Triggers, permissions, job steps, environment, concurrency, and runner dispatch behavior were not changed by pinning. Python dependencies are not fully hash-locked and the gateway workflow does not commit an npm lockfile; dependency-lock changes remain separate.
