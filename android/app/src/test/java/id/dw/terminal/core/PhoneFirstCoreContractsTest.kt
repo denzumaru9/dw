@@ -47,6 +47,25 @@ class PhoneFirstCoreContractsTest {
         assertEquals(fixture.getProperty("evidence.algorithm"), "sha256")
         assertTrue(evidence.sha256.matches(Regex("[0-9a-f]{64}")))
     }
+    @Test fun taskEnvelopeEnforcesSharedRetryBudget() {
+        val fixture = Properties().apply {
+            val stream = PhoneFirstCoreContractsTest::class.java.classLoader!!.getResourceAsStream("phone_first_contracts.properties")!!
+            stream.use { load(it) }
+        }
+        val maximum = fixture.getProperty("task.max_attempts").toInt()
+        val valid = TaskEnvelope("fixture-task", "fixture-idem", TaskRisk.NORMAL, false,
+            attempts = maximum, maxAttempts = maximum)
+        assertEquals(maximum, valid.maxAttempts)
+        runCatching {
+            TaskEnvelope("fixture-task-over", "fixture-idem-over", TaskRisk.NORMAL, false,
+                attempts = 0, maxAttempts = maximum + 1)
+        }.onSuccess { error("Retry budget above the shared maximum was accepted.") }
+        runCatching {
+            TaskEnvelope("fixture-attempt-over", "fixture-idem-attempt-over", TaskRisk.NORMAL, false,
+                attempts = maximum + 1, maxAttempts = maximum)
+        }.onSuccess { error("Attempts above the task retry budget were accepted.") }
+    }
+
     @Test fun unknownLifecycleStateFailsClosed() {
         runCatching { TaskState.fromWire("unexpected") }.onSuccess { error("Unknown state accepted.") }
     }
