@@ -14,6 +14,8 @@ class NativeTrainingService:
             raise ValueError("training root must not be a symlink")
         self.root.mkdir(parents=True, exist_ok=True)
         self.registry = ModelRegistry(self.root / "registry")
+        from .adapter_registry import TransformerAdapterRegistry
+        self.transformer_registry = TransformerAdapterRegistry(self.root / "transformer-registry")
         self.current = NativeNgramLanguageModel()
         self.current_checkpoint: str | None = None
 
@@ -74,6 +76,20 @@ class NativeTrainingService:
             resume_from_checkpoint=resume_from_checkpoint, **options,
         )
         return report.to_dict()
+
+    def register_transformer_adapter(self, version: str, adapter_path, *, evaluation_score: float) -> dict:
+        return self.transformer_registry.register(version, adapter_path, evaluation_score=evaluation_score)
+
+    def promote_transformer_adapter(self, version: str, *, minimum_score: float = 0.8,
+                                    max_regression: float = 0.02) -> dict:
+        return self.transformer_registry.promote(version, minimum_score=minimum_score,
+                                                 max_regression=max_regression)
+
+    def rollback_transformer_adapter(self, version: str) -> dict:
+        return self.transformer_registry.rollback(version)
+
+    def active_transformer_adapter(self) -> dict:
+        return {"path": self.transformer_registry.active_path()}
 
     def status(self) -> dict:
         return {"backend": "native_character_ngram", "transformer_finetuning": False,
