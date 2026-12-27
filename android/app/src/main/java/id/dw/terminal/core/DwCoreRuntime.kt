@@ -315,6 +315,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
 
     fun markInterruptedTasks(recovery: RecoveryCoordinator) {
         val interrupted = mutableListOf<TaskEnvelope>()
+        val malformedTaskIds = mutableListOf<String>()
         readableDatabase.query(
             "core_tasks",
             arrayOf("task_id", "idempotency_key", "risk", "approval_required", "attempts", "max_attempts", "evidence_ref"),
@@ -335,8 +336,21 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                         maxAttempts = maxAttempts,
                         evidenceRef = cursor.getString(6)
                     )
-                }.getOrNull()?.let(interrupted::add)
+                }.getOrNull()?.let(interrupted::add) ?: malformedTaskIds.add(cursor.getString(0))
             }
+        }
+
+        malformedTaskIds.forEach { taskId ->
+            val values = ContentValues().apply {
+                put("state", "BLOCKED")
+                put("last_error_kind", FailureKind.UNKNOWN.wireValue)
+                put("assistant_text", "Tugas diblokir karena metadata pemulihan tidak valid.")
+                put("updated_at", System.currentTimeMillis())
+            }
+            writableDatabase.update(
+                "core_tasks", values, "task_id=? AND state=?",
+                arrayOf(taskId, "RUNNING")
+            )
         }
 
         interrupted.forEach { task ->
