@@ -74,7 +74,7 @@ class SystemIntegrationTests(unittest.TestCase):
             self.assertEqual(by_name["self_model_introspection"]["binding_status"],"brain_bound")
             self.assertEqual(by_name["self_model_introspection"]["bound_operations"],["describe_self"])
             expected = {
-                "native_training": ["evaluate_model", "fine_tune_model", "get_training_status", "promote_model_version", "register_model_version", "resume_checkpoint", "rollback_model_version", "save_checkpoint", "train_model"],
+                "native_training": ["evaluate_model", "fine_tune_model", "fine_tune_transformer_lora_adapter", "get_training_status", "promote_model_version", "register_model_version", "resume_checkpoint", "rollback_model_version", "save_checkpoint", "train_model", "train_transformer_lora_adapter"],
                 "coding_engine": ["extract_code", "inspect_codebase", "run_coding_validators"],
                 "reasoning_engine": ["diagnose_validation_failure", "engineering_reasoning_protocol", "structure_validation_feedback"],
                 "algorithm_verification": ["verify_algorithm"],
