@@ -187,8 +187,7 @@ Java_id_dw_terminal_core_inference_LlamaCppNative_nativeGenerate(
         throw_java(env, "Local inference session is closing.");
         return nullptr;
     }
-    session->cancel_requested.store(false, std::memory_order_relaxed);
-    if (session->closing.load(std::memory_order_acquire)) {
+    if (session->cancel_requested.load(std::memory_order_relaxed) || session->closing.load(std::memory_order_acquire)) {
         session->cancel_requested.store(true, std::memory_order_relaxed);
         throw_java(env, "Local inference session is closing.");
         return nullptr;
@@ -272,6 +271,17 @@ Java_id_dw_terminal_core_inference_LlamaCppNative_nativeGenerate(
     }
 
     return to_java_string(env, output);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_id_dw_terminal_core_inference_LlamaCppNative_nativeResetCancellation(JNIEnv *, jclass, jlong handle) {
+    const auto session = find_session(handle);
+    if (session != nullptr && !session->closing.load(std::memory_order_acquire)) {
+        std::lock_guard<std::mutex> lock(session->generation_mutex);
+        if (!session->closing.load(std::memory_order_acquire)) {
+            session->cancel_requested.store(false, std::memory_order_relaxed);
+        }
+    }
 }
 
 extern "C" JNIEXPORT void JNICALL
