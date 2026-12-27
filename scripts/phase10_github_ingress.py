@@ -15,7 +15,7 @@ MAILBOX_ISSUE = 227
 OWNER_ACCOUNT_ID = 91170423
 MAX_COMMENT_BYTES = 8192
 MAX_REQUEST_BYTES = 3500
-ENVELOPE_PREFIX = "DW-BRIDGE/1\\n"
+ENVELOPE_PREFIX = "DW-BRIDGE/1\n"
 _ALLOWED_KEYS = {"request_id", "conversation_id", "text"}
 
 
@@ -80,7 +80,7 @@ def validate_event(event: dict[str, Any]) -> dict[str, str]:
         raise IngressRejected("request_too_large")
     if text != text.strip():
         raise IngressRejected("request_not_trimmed")
-    if re.search(r"[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f]", text):
+    if re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", text):
         raise IngressRejected("request_has_control_characters")
     return {
         "status": "validated_only",
