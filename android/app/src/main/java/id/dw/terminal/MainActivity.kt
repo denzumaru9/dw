@@ -130,6 +130,9 @@ private fun TerminalScreen() {
     val outbox = remember(context) { TerminalOutbox(context) }
     var flushingOutbox by remember { mutableStateOf(false) }
     var pendingOutboxCount by remember { mutableStateOf(0) }
+    var updateStatus by rememberSaveable { mutableStateOf("Pembaruan aplikasi diperiksa secara manual.") }
+    var updateBusy by remember { mutableStateOf(false) }
+    var downloadedUpdate by remember { mutableStateOf<DownloadedUpdate?>(null) }
 
     LaunchedEffect(outbox) {
         try {
@@ -171,6 +174,52 @@ private fun TerminalScreen() {
             }
         }
         fresh
+    }
+
+    fun checkForUpdates() {
+        if (updateBusy) return
+        updateBusy = true
+        updateStatus = "Memeriksa rilis resmi DW…"
+        scope.launch {
+            try {
+                when (val result = withContext(Dispatchers.IO) {
+                    UpdateManager(context).checkAndDownload()
+                }) {
+                    UpdateCheckResult.NoRelease -> {
+                        downloadedUpdate = null
+                        updateStatus = "Belum ada rilis Android resmi DW."
+                    }
+                    UpdateCheckResult.UpToDate -> {
+                        downloadedUpdate = null
+                        updateStatus = "Aplikasi sudah menggunakan versi terbaru."
+                    }
+                    is UpdateCheckResult.Downloaded -> {
+                        downloadedUpdate = result.update
+                        updateStatus = "Versi ${result.update.versionName} sudah diunduh dan SHA-256 terverifikasi."
+                    }
+                }
+            } catch (error: Exception) {
+                downloadedUpdate = null
+                updateStatus = error.message?.take(180) ?: "Pemeriksaan pembaruan gagal."
+            } finally {
+                updateBusy = false
+            }
+        }
+    }
+
+    fun installDownloadedUpdate() {
+        val update = downloadedUpdate ?: return
+        try {
+            val manager = UpdateManager(context)
+            if (!manager.canInstallPackages()) {
+                updateStatus = "Izinkan DW memasang pembaruan dari sumber ini, lalu tekan Pasang pembaruan lagi."
+                startActivity(manager.unknownSourcesSettingsIntent())
+                return
+            }
+            startActivity(manager.installIntent(update))
+        } catch (error: Exception) {
+            updateStatus = error.message?.take(180) ?: "Pemasangan pembaruan tidak dapat dimulai."
+        }
     }
 
     suspend fun flushOutbox() {
@@ -322,7 +371,26 @@ private fun TerminalScreen() {
                     letterSpacing = 12.sp,
                     textAlign = TextAlign.Center
                 )
-                Spacer(Modifier.height(42.dp))
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    enabled = !updateBusy,
+                    onClick = { checkForUpdates() },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MatrixDarkGreen,
+                        contentColor = MatrixGreen
+                    )
+                ) { Text(if (updateBusy) "Memeriksa…" else "Periksa pembaruan") }
+                downloadedUpdate?.let {
+                    Button(
+                        onClick = { installDownloadedUpdate() },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MatrixGreen,
+                            contentColor = MatrixBlack
+                        )
+                    ) { Text("Pasang pembaruan ${it.versionName}") }
+                }
+                Text(updateStatus, style = MaterialTheme.typography.bodySmall, color = MatrixGreen)
+                Spacer(Modifier.height(22.dp))
                 OutlinedTextField(
                     value = ownerToken,
                     onValueChange = { ownerToken = it },
@@ -424,6 +492,30 @@ private fun TerminalScreen() {
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MatrixGreen)
             Text("Antrean offline: $pendingOutboxCount", style = MaterialTheme.typography.labelSmall, color = MatrixGreen)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    enabled = !updateBusy,
+                    onClick = { checkForUpdates() },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MatrixDarkGreen,
+                        contentColor = MatrixGreen
+                    )
+                ) { Text(if (updateBusy) "Memeriksa…" else "Periksa pembaruan") }
+                downloadedUpdate?.let {
+                    Button(
+                        onClick = { installDownloadedUpdate() },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MatrixGreen,
+                            contentColor = MatrixBlack
+                        )
+                    ) { Text("Pasang ${it.versionName}") }
+                }
+            }
+            Text(updateStatus, style = MaterialTheme.typography.labelSmall, color = MatrixGreen)
             LazyColumn(
                 state = messageListState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
