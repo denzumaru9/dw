@@ -18,7 +18,8 @@ def _private_path(path: Path) -> str:
 
 
 def build_local_health_report(repository: Path, memory, *, inference_status: dict,
-                              state_paths: tuple[Path, ...] = ()) -> dict:
+                              state_paths: tuple[Path, ...] = (),
+                              capability_health: tuple[dict, ...] = ()) -> dict:
     """Report local evidence only; configured inference is not a process-health probe."""
     checks = {}
     repo = Path(repository)
@@ -48,6 +49,31 @@ def build_local_health_report(repository: Path, memory, *, inference_status: dic
     checks["local_inference_process_health"] = "not_probed"
     checks["external_fallback"] = "disabled" if inference_status.get("external_fallback") is False else "unknown"
     checks["endpoint_disclosure"] = "disabled" if inference_status.get("endpoint_disclosed") is False else "unknown"
+
+    capability_rows = tuple(
+        item for item in capability_health if isinstance(item, dict)
+    )
+    fully_bound = sum(
+        1 for item in capability_rows
+        if item.get("available") is True and item.get("healthy") is True
+    )
+    unavailable = sum(1 for item in capability_rows if item.get("available") is not True)
+    unbound_operations = sum(
+        len(item.get("unbound_operations", ()))
+        for item in capability_rows
+        if isinstance(item.get("unbound_operations", ()), (list, tuple))
+    )
+    checks["brain_capability_bindings"] = {
+        "status": (
+            "unknown" if not capability_rows
+            else "pass" if fully_bound == len(capability_rows)
+            else "partial"
+        ),
+        "registered": len(capability_rows),
+        "fully_bound": fully_bound,
+        "unavailable": unavailable,
+        "unbound_operations": unbound_operations,
+    }
     checks["media_processing"] = {
         "supported": ["text/plain", "text/markdown"],
         "unavailable": ["application/pdf", "image/*", "audio/*", "video/*"],
