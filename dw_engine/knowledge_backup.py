@@ -54,6 +54,9 @@ def _check_path(path: Path, *, allow_missing: bool) -> Path:
 def _private_parent(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     _check_path(path.parent, allow_missing=False)
+    parent_info = path.parent.stat()
+    if hasattr(os, "getuid") and parent_info.st_uid != os.getuid():
+        raise KnowledgeBackupError("Backup directory must be owned by the current runtime user.")
     os.chmod(path.parent, 0o700)
     if path.parent.stat().st_mode & 0o077:
         raise KnowledgeBackupError("Backup directory must be private (0700 or stricter).")
@@ -65,6 +68,11 @@ def create_knowledge_backup(database_path: Path, backup_path: Path, mek: bytes) 
     target = _check_path(Path(backup_path), allow_missing=True)
     if not source.is_file():
         raise KnowledgeBackupError("Knowledge database must be a regular file.")
+    source_info = source.stat()
+    if source_info.st_mode & 0o077:
+        raise KnowledgeBackupError("Knowledge database permissions must be 0600 or stricter.")
+    if hasattr(os, "getuid") and source_info.st_uid != os.getuid():
+        raise KnowledgeBackupError("Knowledge database must be owned by the current runtime user.")
     if target.exists():
         raise FileExistsError("Backup target already exists; refusing to overwrite it.")
     _private_parent(target)
