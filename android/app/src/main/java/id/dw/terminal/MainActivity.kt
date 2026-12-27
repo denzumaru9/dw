@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -125,8 +126,22 @@ private fun TerminalScreen() {
     var deviceReport by remember { mutableStateOf<String?>(null) }
     var cursor by remember { mutableStateOf(0L) }
     val messages = remember { mutableStateListOf<TerminalMessage>() }
+    val messageListState = rememberLazyListState()
     val outbox = remember(context) { TerminalOutbox(context) }
     var flushingOutbox by remember { mutableStateOf(false) }
+    var pendingOutboxCount by remember { mutableStateOf(0) }
+
+    LaunchedEffect(outbox) {
+        try {
+            pendingOutboxCount = withContext(Dispatchers.IO) { outbox.pending().size }
+        } catch (_: Exception) {
+            status = "Antrean offline terenkripsi perlu pemeriksaan penyimpanan."
+        }
+    }
+
+    LaunchedEffect(messages.lastOrNull()?.id) {
+        if (messages.isNotEmpty()) messageListState.animateScrollToItem(messages.lastIndex)
+    }
 
     fun mergeMessages(fresh: List<TerminalMessage>, notifyReplies: Boolean = false) {
         fresh.forEach { item ->
@@ -170,13 +185,15 @@ private fun TerminalScreen() {
         flushingOutbox = true
         try {
             val pending = withContext(Dispatchers.IO) { outbox.pending() }
+            pendingOutboxCount = pending.size
             var deliveryFailed = false
-            for (item in pending) {
+            for ((index, item) in pending.withIndex()) {
                 try {
                     val accepted = withContext(Dispatchers.IO) {
                         TerminalApi(serverUrl, ownerToken).send(item.text, item.id)
                     }
                     withContext(Dispatchers.IO) { outbox.remove(item.id) }
+                    pendingOutboxCount = pending.size - index - 1
                     mergeMessages(listOf(accepted))
                 } catch (_: Exception) {
                     deliveryFailed = true
@@ -413,7 +430,9 @@ private fun TerminalScreen() {
                 }
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MatrixGreen)
+            Text("Antrean offline: $pendingOutboxCount", style = MaterialTheme.typography.labelSmall, color = MatrixGreen)
             LazyColumn(
+                state = messageListState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -457,6 +476,7 @@ private fun TerminalScreen() {
                     scope.launch {
                         try {
                             withContext(Dispatchers.IO) { outbox.enqueue(textToSend) }
+                            pendingOutboxCount = withContext(Dispatchers.IO) { outbox.pending().size }
                             OutboxFlushWorker.enqueue(context)
                             status = "Pesan disimpan di antrean · mengirim ke DW…"
                             flushOutbox()
