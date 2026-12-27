@@ -94,7 +94,8 @@ The original source inventory above is the audited `main` baseline. The current 
 - `core/execution/BoundedExecutor.kt`: suspendable registered handlers, cancellation propagation, input/output bounds, and policy gate; no arbitrary shell or process execution.
 - `core/validation/EvidenceVerifier.kt`: task-bound SHA-256 evidence verification.
 - `core/recovery/RecoveryCoordinator.kt`: bounded, side-effect-aware recovery decisions.
-- `core/DwCoreRuntime.kt`: Android composition root, SQLite task ledger, persisted replies, per-step hash checkpoints, and fail-closed restart blocking (not yet Room or encrypted memory).
+- `core/DwCoreRuntime.kt`: Android composition root, SQLite task ledger, encrypted persisted replies, per-step hash checkpoints, and fail-closed restart blocking (not yet Room).
+- `core/crypto/AndroidCoreCrypto.kt`: AES-256-GCM using a non-exportable Android Keystore key, per-column/task AAD, versioned ciphertext, no silent key replacement, and fail-closed decryption.
 - `core/memory/LocalConversationMemory.kt`: bounded recent-turn prompt context that prioritizes the current request and never exceeds the configured character budget.
 - `core/inference/LocalModelManager.kt`: bounded GGUF import, SHA-256 verification, private-storage enforcement, and device preflight.
 - `core/inference/LocalInferenceProvider.kt`: provider-neutral inference contract and explicit unavailable fallback implementation.
@@ -103,4 +104,4 @@ The original source inventory above is the audited `main` baseline. The current 
 - `PhoneFirstCoreContractsTest.kt`: unit coverage for lifecycle, policy, bounded executor, goal graph, recovery, and evidence.
 - `androidTest/.../DwCoreRuntimeRecoveryTest.kt`: instrumentation coverage for persisted replies, completed checkpoints, and interrupted-task blocking.
 
-This is partial implementation evidence, not parity with all Python modules. The working branch contains a real llama.cpp/JNI integration path and checkpoint metadata, but it must not be described as operational local inference until Android NDK compilation, GGUF load/generation, cancellation, and Vivo Y16 resource acceptance pass. Goal planning currently emits one step; checkpoint records contain digests rather than restorable payloads. The physical Vivo Y16 and signed updater gates remain open.
+The current working branch now encrypts Core user/assistant content at rest and includes a transactional plaintext-to-ciphertext schema migration; AES-GCM, AAD separation, and migration instrumentation tests are added but not yet executed. This is partial implementation evidence, not parity with all Python modules. The working branch contains a real llama.cpp/JNI integration path and checkpoint metadata, but it must not be described as operational local inference until Android NDK compilation, GGUF load/generation, cancellation, and Vivo Y16 resource acceptance pass. Goal planning currently emits one step; checkpoint records contain digests rather than restorable payloads. The physical Vivo Y16 and signed updater gates remain open.
