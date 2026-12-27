@@ -139,7 +139,13 @@ class LocalModelManager(private val context: Context) {
     private fun hasGgufMagic(file: File): Boolean = runCatching {
         FileInputStream(file).use { input ->
             val header = ByteArray(4)
-            input.read(header) == 4 && header.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))
+            var offset = 0
+            while (offset < header.size) {
+                val count = input.read(header, offset, header.size - offset)
+                if (count <= 0) return@use false
+                offset += count
+            }
+            header.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))
         }
     }.getOrDefault(false)
 
