@@ -1,6 +1,5 @@
 package id.dw.terminal
 
-import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -52,16 +51,6 @@ class DeviceAccessActivity : ComponentActivity() {
                     }.onFailure { status = it.message ?: "Foto gagal disimpan." }
                 }
             }
-            val microphonePermission = rememberLauncherForActivityResult(
-                ActivityResultContracts.RequestPermission()
-            ) { granted ->
-                status = if (granted) "Izin mikrofon diberikan. Fitur perekaman langsung belum diaktifkan." else "Izin mikrofon ditolak."
-            }
-            val locationPermission = rememberLauncherForActivityResult(
-                ActivityResultContracts.RequestMultiplePermissions()
-            ) { result ->
-                status = if (result.values.any { it }) "Izin lokasi terbatas diberikan." else "Izin lokasi tidak diberikan."
-            }
             val notificationPermission = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestPermission()
             ) { granted ->
@@ -85,14 +74,8 @@ class DeviceAccessActivity : ComponentActivity() {
                     Text("Akses perangkat DW", style = MaterialTheme.typography.headlineSmall)
                     Text("DW meminta izin hanya saat fitur dipilih. Foto/video/dokumen menggunakan pemilih sistem; tidak perlu akses penyimpanan luas.")
                     Button(onClick = { cameraCapture.launch(null) }, modifier = Modifier.fillMaxWidth()) { Text("Ambil foto via kamera Android") }
-                    Button(onClick = {
-                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                            status = "Izin mikrofon sudah aktif. Perekaman langsung belum diaktifkan."
-                        } else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Izinkan mikrofon") }
-                    Button(onClick = {
-                        locationPermission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Izinkan lokasi saat diperlukan") }
+                    Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text("Perekaman mikrofon belum diimplementasikan") }
+                    Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text("Pembacaan lokasi belum diimplementasikan") }
                     Button(onClick = {
                         if (Build.VERSION.SDK_INT < 33) {
                             status = "Android versi ini tidak memerlukan izin notifikasi runtime."
