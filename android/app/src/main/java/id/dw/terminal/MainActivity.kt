@@ -348,10 +348,10 @@ private fun TerminalScreen() {
                             try {
                                 val baselineMillis = System.currentTimeMillis()
                                 val inbox = fetchInbox(0L)
-                                TerminalInboxCursor(context).initializeBaseline(
+                                check(TerminalInboxCursor(context).initializeBaseline(
                                     inbox.maxOfOrNull { it.id } ?: 0L,
                                     baselineMillis
-                                )
+                                )) { "Baseline notifikasi gagal disimpan." }
                                 TokenVault.save(context, ownerToken)
                                 mergeMessages(inbox)
                                 authenticated = true
