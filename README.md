@@ -2,17 +2,20 @@
 
 
 
-## Current execution order (2026-12-23)
+## Current target: Phone-First DW (2026-12-28)
 
-**GitHub/Codespaces first; Android device acceptance last.** The current work order is:
+**The Android phone is the initial DW host.** The owner currently has no computer. DW Core must therefore become a native, offline-first Android/Kotlin host on the Vivo Y16; a future computer is only a capacity upgrade. GitHub remains source/CI/release distribution, while Cloudflare and Phase 10 are optional adapters.
 
-1. Audit project rules, roadmap, repository/branch/PR state, workflow state, and dependencies.
-2. Prove the DW runtime actually starts and handles real requests/tasks in GitHub/Codespaces. Green CI alone is not runtime evidence.
-3. Prove roadmap reading, phase/objective selection, dependency handling, task lifecycle, and evidence reporting.
-4. Evaluate real model inference and output quality in the available zero-cost GitHub/Codespaces environment. Record model/provider identity, environment, test prompts/tasks, actual outputs, reasoning/coding quality, consistency, errors, latency/resources, and limitations. Mock/canned responses are not model-quality evidence.
-5. Verify Memory Service and engineering pipeline integration.
-6. Complete roadmap phases against their individual acceptance gates.
-7. Perform Android/device tests only once in the consolidated final integration/acceptance campaign. No interim APK installation or GGUF import is requested during the GitHub-first stage.
+Execution priority:
+1. Correct source/documentation mismatches and preserve evidence-based phase states.
+2. Define shared Python/Kotlin contracts and the module porting map.
+3. Implement the Android Core Host (Brain, planner, policy, executor, validator, task ledger, memory, recovery).
+4. Prove deterministic offline request-to-result before local model inference.
+5. Integrate bounded local inference only when present in source and accepted on the physical Vivo Y16.
+6. Complete final device, security, recovery, and signed-release acceptance.
+
+See [Phone-First Architecture](docs/PHONE_FIRST_ARCHITECTURE.md), [Python-to-Kotlin Module Map](docs/PYTHON_ANDROID_MODULE_MAP.md), and [2026-12-28 Source Audit](docs/PHONE_FIRST_AUDIT_2026-12-28.md). The current Android source is still a gateway client; no local Brain or JNI inference is claimed until implemented and proven. All Phase 0–9 states remain IN_PROGRESS and `accepted_phases=[]`; Phase 10 remains a separate optional bridge.
+
 
 ### Runner status caution
 The workflow `.github/workflows/dw-terminal-runner.yml` currently exposes `workflow_dispatch` and has no schedule. It is not guarded by `if: false`. In addition to manual dispatch, the Cloudflare `TerminalHub` can request a GitHub workflow dispatch when an authenticated mailbox message arrives. The current dispatch cooldown is 10 seconds and each runner invocation claims at most three messages; there is no scheduled recovery path, so bursts or failed dispatches can leave backlog pending another trigger. The owner confirmed on 2026-12-27 that Terminal Runner remains active and event-driven on authenticated owner mailbox events. This documentation records the selected policy; it does not add a schedule or change the existing dispatch mechanism.
