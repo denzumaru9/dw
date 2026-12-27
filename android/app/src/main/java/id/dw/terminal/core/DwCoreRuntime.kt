@@ -5,6 +5,8 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import id.dw.terminal.core.contracts.TaskRisk
+import id.dw.terminal.core.contracts.TaskState
+import id.dw.terminal.core.contracts.TaskTransitions
 import id.dw.terminal.core.execution.BoundedExecutor
 import id.dw.terminal.core.planning.PlannedIntent
 import id.dw.terminal.core.planning.TaskPlanner
@@ -192,9 +194,9 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                 arrayOf(id), null, null, null, "1"
             ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
             check(currentState in expected) { "Illegal or missing task lifecycle transition." }
-            val from = id.dw.terminal.core.contracts.TaskState.valueOf(requireNotNull(currentState))
-            val to = id.dw.terminal.core.contracts.TaskState.valueOf(next)
-            id.dw.terminal.core.contracts.TaskTransitions.requireAllowed(from, to)
+            val from = TaskState.valueOf(requireNotNull(currentState))
+            val to = TaskState.valueOf(next)
+            TaskTransitions.requireAllowed(from, to)
             val assignments = if (incrementAttempt) {
                 "state=?,attempts=attempts+1,updated_at=?"
             } else if (next == "COMPLETED") {
