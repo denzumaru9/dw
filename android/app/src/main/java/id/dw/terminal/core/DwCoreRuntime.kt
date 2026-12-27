@@ -720,11 +720,21 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                 entries += cursor.getLong(2) to content
             }
         }
-        return entries.asSequence()
-            .filter { (_, content) -> content.contains(normalized, ignoreCase = true) }
-            .take(MAX_KNOWLEDGE_RESULTS)
-            .map { it.second }
-            .toList()
+        val results = mutableListOf<String>()
+        var remaining = MAX_KNOWLEDGE_OUTPUT_CHARS
+        for ((_, content) in entries) {
+            if (!content.contains(normalized, ignoreCase = true) || results.size >= MAX_KNOWLEDGE_RESULTS) continue
+            if (remaining <= 0) break
+            if (content.length > remaining) {
+                val suffix = "\\n[Catatan dipotong agar respons tetap dalam batas Core.]"
+                val contentBudget = (remaining - suffix.length).coerceAtLeast(0)
+                if (contentBudget > 0) results += content.take(contentBudget) + suffix
+                break
+            }
+            results += content
+            remaining -= content.length + 2
+        }
+        return results
     }
 
     private fun knowledgeAad(entryId: String) = "core_knowledge:$entryId:content:v1"
@@ -779,5 +789,6 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         private const val MAX_KNOWLEDGE_QUERY_CHARS = 120
         private const val MAX_KNOWLEDGE_ENTRIES = 100
         private const val MAX_KNOWLEDGE_RESULTS = 5
+        private const val MAX_KNOWLEDGE_OUTPUT_CHARS = 11000
     }
 }
