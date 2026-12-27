@@ -513,9 +513,10 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         val db = writableDatabase
         db.beginTransaction()
         try {
-            db.insertWithOnConflict(
+            val checkpointRow = db.insertWithOnConflict(
                 "core_checkpoints", null, values, SQLiteDatabase.CONFLICT_REPLACE
             )
+            check(checkpointRow != -1L) { "Checkpoint persistence failed." }
             recordEvent(db, taskId, "checkpoint", null, state, "step_${state.lowercase()}")
             db.setTransactionSuccessful()
         } finally {
