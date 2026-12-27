@@ -12,14 +12,14 @@ This file records implementation evidence without changing formal phase acceptan
 - On process restart, interrupted tasks are evaluated by the recovery coordinator. Because the current store has only an evidence digest (not a verifiable evidence payload) and no persisted side-effect proof, they are marked `BLOCKED` rather than automatically replayed.
 - Added fail-closed recovery decisions and instrumentation coverage for persisted replies and interrupted-task blocking. Only known transient failures with verified evidence and proven side-effect-free work can be considered for retry; high-risk work requires Owner control.
 - Added bounded owner-selected GGUF import into app-private storage, SHA-256 integrity calculation, GGUF magic validation, storage/RAM/ABI preflight, and conservative thread/context recommendations.
-- Added a provider-neutral inference interface and a pinned llama.cpp CPU/JNI implementation with bounded context/output/thread settings, cancellation callback, per-turn KV reset, Unicode-safe JNI conversion, and no network fallback. The source integration is present but has not yet passed an Android NDK build or real-device inference test.
+- Added a provider-neutral inference interface and a pinned llama.cpp CPU/JNI implementation with Qwen2.5 architecture/ChatML validation, bounded context/output/thread settings, cancellation callback, per-turn KV reset, Unicode-safe JNI conversion, and no network fallback. The source integration is present but has not yet passed an Android NDK build or real-device inference test.
 - Moved SQLite reads/writes off the Compose UI thread.
 - Existing gateway chat and in-app updater remain present.
 - APK packaging is now manual-dispatch only. Full diagnostics run on main pushes or manual dispatch; PR updates do not start the long diagnostics campaign. No APK is built for each component or PR.
 
 ## Important limitations / acceptance still pending
 
-- The pinned llama.cpp/JNI source and Kotlin adapter are now integrated in the working branch, but native compilation, GGUF loading, token generation, cancellation, memory pressure, and performance remain unverified until the consolidated validation and Vivo Y16 device campaign. Source presence is not proof of usable inference.
+- The pinned llama.cpp/JNI source and Kotlin adapter are now integrated in the working branch, but native compilation, GGUF loading, token generation, cancellation, memory pressure, and performance remain unverified until the consolidated validation and Vivo Y16 device campaign. The current native formatter deliberately rejects non-Qwen2 GGUF architectures. Source presence is not proof of usable inference.
 - Full Python-to-Kotlin Brain parity, goal graph, richer multi-step planning, task checkpoint snapshots, durable recovery replay, and a dedicated memory/knowledge repository remain incomplete. The current conversation memory is a bounded recent-turn context backed by the local task ledger.
 - Current task content is stored in the Core SQLite database without a dedicated Core-memory encryption adapter. This is not production-ready; cryptographic implementation remains separately approval-gated.
 - The store is SQLiteOpenHelper, not yet Room. Migration and repository tests remain required.
