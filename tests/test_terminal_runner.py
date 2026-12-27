@@ -276,7 +276,7 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
 
         def fake_request(base, installation, token, method, path, payload=None):
             if path == "/v1/terminal/runner/claim":
-                return {"messages": [{"id": 7, "text": "hello"}]}
+                return {"messages": [{"id": 7, "client_message_id": "owner-7", "text": "hello"}]}
             if path == "/v1/terminal/history?before=9007199254740991&limit=50":
                 return {"messages": [], "next_cursor": 9007199254740991}
             self.fail(f"Unexpected gateway path: {path}")
