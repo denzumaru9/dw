@@ -82,3 +82,21 @@ id.dw.android
 ```
 
 This package layout is a proposed destination; do not create empty modules merely to make the tree look complete. Implement each module with tests and evidence when its dependency is ready.
+
+
+## Phase 7 working-branch implementation snapshot
+
+The original source inventory above is the audited `main` baseline. The current Phone-First working branch adds an initial Kotlin control-plane slice:
+
+- `core/contracts/TaskContracts.kt`: stable task states, risk/failure classes, bounded task envelope, transition rules.
+- `core/policy/CapabilityPolicy.kt`: explicit registry and fail-closed policy gate.
+- `core/planning/TaskPlanner.kt`: deterministic `/status` and `/help` routing; natural language is delegated to inference rather than fabricated.
+- `core/execution/BoundedExecutor.kt`: registered handlers only; no arbitrary shell or process execution.
+- `core/validation/EvidenceVerifier.kt`: task-bound SHA-256 evidence verification.
+- `core/recovery/RecoveryCoordinator.kt`: bounded, side-effect-aware recovery decisions.
+- `core/DwCoreRuntime.kt`: Android composition root and SQLite lifecycle ledger (initial implementation; not yet Room or encrypted memory).
+- `core/inference/LocalModelManager.kt`: bounded GGUF import and device preflight only.
+- `core/inference/LocalInferenceProvider.kt`: provider interface plus explicit unavailable implementation; no JNI/native model engine yet.
+- `PhoneFirstCoreContractsTest.kt`: unit coverage for lifecycle, policy, planning, recovery, and evidence.
+
+This is partial implementation evidence, not parity with all Python modules. In particular, local model import/preflight must not be described as local inference. The physical Vivo Y16 and signed updater gates remain open.
