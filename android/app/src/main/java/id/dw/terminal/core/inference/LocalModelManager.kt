@@ -157,7 +157,7 @@ class LocalModelManager(private val context: Context) {
         private const val MIN_RUNTIME_HEADROOM_BYTES = 256L * 1024L * 1024L
         private const val MIN_STORAGE_HEADROOM_BYTES = 96L * 1024L * 1024L
         private const val MAX_CPU_THREADS = 4
-        private const val DEFAULT_CONTEXT_TOKENS = 1024
+        private const val DEFAULT_CONTEXT_TOKENS = 2048
     }
 }
 
