@@ -1,0 +1,227 @@
+#include <jni.h>
+#include <android/log.h>
+#include "llama.h"
+
+#include <algorithm>
+#include <atomic>
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+namespace {
+constexpr const char * LOG_TAG = "DWLocalInference";
+constexpr int32_t MAX_PROMPT_BYTES = 12000;
+constexpr int32_t MAX_OUTPUT_TOKENS = 128;
+constexpr int32_t TOKEN_PIECE_BYTES = 512;
+
+struct Session {
+    llama_model * model = nullptr;
+    llama_context * context = nullptr;
+    std::mutex generation_mutex;
+    std::atomic<bool> cancel_requested{false};
+};
+
+std::once_flag backend_once;
+
+bool abort_requested(void * user_data) {
+    auto * session = static_cast<Session *>(user_data);
+    return session == nullptr || session->cancel_requested.load(std::memory_order_relaxed);
+}
+
+void throw_java(JNIEnv * env, const char * message) {
+    jclass type = env->FindClass("java/lang/IllegalStateException");
+    if (type != nullptr) env->ThrowNew(type, message);
+}
+
+std::string to_utf8(JNIEnv * env, jstring value) {
+    if (value == nullptr) return {};
+    const char * chars = env->GetStringUTFChars(value, nullptr);
+    if (chars == nullptr) return {};
+    std::string result(chars);
+    env->ReleaseStringUTFChars(value, chars);
+    return result;
+}
+
+bool fill_batch(llama_batch_ext * batch, const llama_token * tokens, int32_t count, llama_pos start_pos) {
+    if (batch == nullptr || tokens == nullptr || count <= 0) return false;
+    llama_batch_ext_clear(batch);
+    for (int32_t i = 0; i < count; ++i) {
+        const int32_t index = llama_batch_ext_add_token(batch, 0, tokens[i]);
+        if (index < 0) return false;
+        const llama_pos position = start_pos + i;
+        if (!llama_batch_ext_set_pos(batch, index, &position)) return false;
+    }
+    return llama_batch_ext_set_output_logits(batch, count - 1, true);
+}
+
+void release_session(Session * session) {
+    if (session == nullptr) return;
+    if (session->context != nullptr) {
+        llama_free(session->context);
+        session->context = nullptr;
+    }
+    if (session->model != nullptr) {
+        llama_model_free(session->model);
+        session->model = nullptr;
+    }
+    delete session;
+}
+} // namespace
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_id_dw_terminal_core_inference_LlamaCppNative_nativeLoadModel(
+    JNIEnv * env, jclass, jstring path_value, jint context_tokens, jint threads) {
+    const std::string path = to_utf8(env, path_value);
+    if (path.empty() || context_tokens < 256 || context_tokens > 2048 || threads < 1 || threads > 4) {
+        throw_java(env, "Model path or bounded runtime settings are invalid.");
+        return 0;
+    }
+
+    std::call_once(backend_once, [] { llama_backend_init(); });
+    std::unique_ptr<Session> session(new Session());
+
+    llama_model_params model_params = llama_model_default_params();
+    model_params.n_gpu_layers = 0;
+    model_params.load_mode = LLAMA_LOAD_MODE_MMAP;
+    session->model = llama_model_load_from_file(path.c_str(), model_params);
+    if (session->model == nullptr) {
+        throw_java(env, "llama.cpp could not load this GGUF model.");
+        return 0;
+    }
+
+    llama_context_params context_params = llama_context_default_params();
+    context_params.n_ctx = static_cast<uint32_t>(context_tokens);
+    context_params.n_batch = static_cast<uint32_t>(context_tokens);
+    context_params.n_ubatch = static_cast<uint32_t>(std::min(context_tokens, 128));
+    context_params.n_seq_max = 1;
+    context_params.n_threads = threads;
+    context_params.n_threads_batch = threads;
+    context_params.offload_kqv = false;
+    context_params.no_perf = true;
+    context_params.abort_callback = abort_requested;
+    context_params.abort_callback_data = session.get();
+
+    session->context = llama_init_from_model(session->model, context_params);
+    if (session->context == nullptr) {
+        throw_java(env, "llama.cpp could not create a bounded inference context.");
+        return 0;
+    }
+
+    return reinterpret_cast<jlong>(session.release());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_id_dw_terminal_core_inference_LlamaCppNative_nativeGenerate(
+    JNIEnv * env, jclass, jlong handle, jstring prompt_value, jint max_output_tokens) {
+    auto * session = reinterpret_cast<Session *>(handle);
+    if (session == nullptr || session->context == nullptr || session->model == nullptr) {
+        throw_java(env, "Local inference session is not loaded.");
+        return nullptr;
+    }
+    if (max_output_tokens < 1 || max_output_tokens > MAX_OUTPUT_TOKENS) {
+        throw_java(env, "Output token budget is outside the supported bound.");
+        return nullptr;
+    }
+
+    const std::string user_prompt = to_utf8(env, prompt_value);
+    if (user_prompt.empty() || user_prompt.size() > MAX_PROMPT_BYTES) {
+        throw_java(env, "Prompt is empty or exceeds the local inference limit.");
+        return nullptr;
+    }
+
+    std::lock_guard<std::mutex> lock(session->generation_mutex);
+    session->cancel_requested.store(false, std::memory_order_relaxed);
+
+    // The initial Android model profile is Qwen2.5 Instruct/Coder and uses its ChatML format.
+    const std::string prompt =
+        "<|im_start|>system\nYou are DW, a local-first assistant. Be accurate and concise. "
+        "If a task is outside your available capabilities, say so. Never claim an action was completed without evidence."
+        "<|im_end|>\n<|im_start|>user\n" + user_prompt + "\n<|im_end|>\n<|im_start|>assistant\n";
+
+    const llama_vocab * vocab = llama_model_get_vocab(session->model);
+    const int32_t required = -llama_tokenize(
+        vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()), nullptr, 0, true, true);
+    if (required <= 0 || required + max_output_tokens > static_cast<int32_t>(llama_n_ctx(session->context))) {
+        throw_java(env, "Prompt plus output budget exceeds the loaded context window.");
+        return nullptr;
+    }
+
+    std::vector<llama_token> prompt_tokens(static_cast<size_t>(required));
+    const int32_t tokenized = llama_tokenize(
+        vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
+        prompt_tokens.data(), required, true, true);
+    if (tokenized < 0) {
+        throw_java(env, "Prompt tokenization failed.");
+        return nullptr;
+    }
+
+    auto sampler_params = llama_sampler_chain_default_params();
+    sampler_params.no_perf = true;
+    std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
+        llama_sampler_chain_init(sampler_params), llama_sampler_free);
+    if (!sampler) {
+        throw_java(env, "Could not initialize the local sampler.");
+        return nullptr;
+    }
+    llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
+
+    std::unique_ptr<llama_batch_ext, decltype(&llama_batch_ext_free)> batch(
+        llama_batch_ext_init(session->context), llama_batch_ext_free);
+    if (!batch) {
+        throw_java(env, "Could not allocate the local inference batch.");
+        return nullptr;
+    }
+
+    if (!fill_batch(batch.get(), prompt_tokens.data(), tokenized, 0)) {
+        throw_java(env, "Could not prepare the local prompt batch.");
+        return nullptr;
+    }
+
+    std::string output;
+    int32_t processed = 0;
+    int32_t batch_tokens = tokenized;
+    for (int32_t generated = 0; generated < max_output_tokens; ++generated) {
+        if (session->cancel_requested.load(std::memory_order_relaxed)) break;
+        const int32_t result = llama_process(session->context, LLAMA_PROCESS_TYPE_DECODE, batch.get());
+        if (result != 0) {
+            if (session->cancel_requested.load(std::memory_order_relaxed)) break;
+            throw_java(env, "llama.cpp failed while evaluating the local prompt.");
+            return nullptr;
+        }
+        processed += batch_tokens;
+        const llama_token next = llama_sampler_sample(sampler.get(), session->context, -1);
+        if (llama_vocab_is_eog(vocab, next)) break;
+
+        char piece[TOKEN_PIECE_BYTES];
+        const int32_t piece_size = llama_token_to_piece(vocab, next, piece, sizeof(piece), 0, true);
+        if (piece_size < 0) {
+            throw_java(env, "The generated token could not be decoded.");
+            return nullptr;
+        }
+        output.append(piece, static_cast<size_t>(piece_size));
+        if (!fill_batch(batch.get(), &next, 1, processed)) {
+            throw_java(env, "Could not prepare the next inference token.");
+            return nullptr;
+        }
+        batch_tokens = 1;
+    }
+
+    return env->NewStringUTF(output.c_str());
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_id_dw_terminal_core_inference_LlamaCppNative_nativeCancel(JNIEnv *, jclass, jlong handle) {
+    auto * session = reinterpret_cast<Session *>(handle);
+    if (session != nullptr) session->cancel_requested.store(true, std::memory_order_relaxed);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_id_dw_terminal_core_inference_LlamaCppNative_nativeRelease(JNIEnv *, jclass, jlong handle) {
+    auto * session = reinterpret_cast<Session *>(handle);
+    if (session == nullptr) return;
+    session->cancel_requested.store(true, std::memory_order_relaxed);
+    std::lock_guard<std::mutex> lock(session->generation_mutex);
+    release_session(session);
+}
