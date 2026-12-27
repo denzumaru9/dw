@@ -20,12 +20,14 @@ class TerminalStorageInstrumentedTest {
     fun clearTestStorage() {
         context.getSharedPreferences(OUTBOX_STORE, Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences(TOKEN_STORE, Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences(SYNC_STORE, Context.MODE_PRIVATE).edit().clear().commit()
     }
 
     @After
     fun cleanTestStorage() {
         context.getSharedPreferences(OUTBOX_STORE, Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences(TOKEN_STORE, Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences(SYNC_STORE, Context.MODE_PRIVATE).edit().clear().commit()
     }
 
     @Test
@@ -87,10 +89,22 @@ class TerminalStorageInstrumentedTest {
         )
     }
 
+
+    @Test
+    fun inboxCursorIsPersistentAndNeverMovesBackward() {
+        val first = TerminalInboxCursor(context)
+        assertEquals(0L, first.current())
+        assertTrue(first.advance(42L))
+        assertEquals(42L, TerminalInboxCursor(context).current())
+        assertTrue(TerminalInboxCursor(context).advance(17L))
+        assertEquals(42L, first.current())
+    }
+
     private companion object {
         const val OUTBOX_STORE = "dw_terminal_outbox_v1"
         const val OUTBOX_KEY = "encrypted_pending_messages"
         const val TOKEN_STORE = "dw_terminal_secure"
         const val TOKEN_KEY = "owner_token"
+        const val SYNC_STORE = "dw_terminal_inbox_sync_v1"
     }
 }
