@@ -879,3 +879,15 @@
 - Exact-head `ba442ecf5ed13ca7115ad0cb779b81834ca1ce91`: DW Engine Validation #52037139056 and DW Memory Worker #52037139128 both passed.
 - PR #185 merged as `e9080a01de305074208f010f0c1aa0a791078425`; main was verified at that exact SHA. No hosted data, credentials, cryptography, deployment, production, paid services, Android/device acceptance, or Terminal Runner execution was involved.
 - Phase 5 remains `IN_PROGRESS`; `accepted_phases` remains empty.
+
+
+## 2026-12-27 — Phase 5 HKDF, runtime MEK, and encrypted backup
+
+- **PR #187** implemented HKDF-SHA-256 domain separation for knowledge content and metadata, plus an independent backup key domain; new knowledge ciphertext uses `dwenc:v2:` while authenticated `v1` records migrate transactionally on local store open.
+- Added owner-local MEK provisioning/check commands. Runtime reads an existing 32-byte MEK from the owner-only file or the explicit base64 environment configuration; it does not silently generate a replacement. The owner MEK was not provisioned or rotated as part of CI.
+- Added encrypted SQLite-consistent backup creation, authenticated restore with SQLite integrity verification, no-overwrite-by-default behavior, and explicit overwrite opt-in. The CLI requires the configured runtime MEK.
+- Regression coverage: 57 focused knowledge-encryption tests and the full 825-test native repository regression suite passed on exact PR head `ad5f8eb0f9d0ec32dabd3b1cf9fa221a0f147779`.
+- Exact-head workflows passed: DW Engine Validation #52039521058, DW Native Engineering Validation #52039520987 (including uploaded CI evidence verification), DW Memory Service #52039521012, and DW Memory Worker #52039520970.
+- PR #187 merged as `b6acac350e8a588344b65e7ee1d76eeca8a5222e`; main was verified at that exact SHA. No D1/hosted data, production data, existing owner knowledge database, production secret, deployment, paid service, or Terminal Runner was accessed or modified.
+- Isolated restore acceptance is maintained separately in `denzumaru9/tesdw` on branch `test/phase5-restore-isolation`; only disposable synthetic SQLite fixtures are used. The test verifies new-target restore, default overwrite refusal, explicit overwrite on a dummy target, and preservation of existing dummy targets after wrong-key or tampered-backup failures.
+- Phase 5 remains `IN_PROGRESS`; `accepted_phases` remains empty. Actual owner MEK provisioning, real owner-database migration, and any owner-data restore remain unperformed.
