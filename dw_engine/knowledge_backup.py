@@ -14,7 +14,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 
-MAGIC = b"DWBK1\\x00"
+MAGIC = b"DWBK1\x00"
 NONCE_BYTES = 12
 MAX_DATABASE_BYTES = 512 * 1024 * 1024
 BACKUP_SALT = b"dw-knowledge-backup-hkdf-sha256-v1"
