@@ -29,6 +29,7 @@ class DwCoreRuntime(context: Context) {
     private val store = CoreStore(context.applicationContext)
     private val planner = TaskPlanner()
     private val evidenceVerifier = EvidenceVerifier()
+    init { store.markInterruptedTasks() }
     private val executor = BoundedExecutor(
         PolicyGate(CapabilityRegistry.phoneCoreDefaults())
     ).apply {
@@ -213,6 +214,15 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         } finally {
             db.endTransaction()
         }
+    }
+
+    fun markInterruptedTasks() {
+        val values = ContentValues().apply {
+            put("state", "FAILED")
+            put("last_error_kind", "worker_interrupted")
+            put("updated_at", System.currentTimeMillis())
+        }
+        writableDatabase.update("core_tasks", values, "state=?", arrayOf("RUNNING"))
     }
 
     fun history(): List<CoreReply> {
