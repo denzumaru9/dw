@@ -29,6 +29,8 @@ import id.dw.terminal.core.validation.EvidenceVerifier
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class CoreReply(
     val taskId: String,
@@ -48,6 +50,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     private val localMemory = LocalConversationMemory()
     private val policyGate = PolicyGate(CapabilityRegistry.phoneCoreDefaults())
     private val cancellationRequested = AtomicBoolean(false)
+    private val submitMutex = Mutex()
     @Volatile private var closed = false
     private val inferenceProvider = LlamaCppInferenceProvider(appContext.filesDir)
     private val executor = BoundedExecutor(policyGate).apply {
@@ -106,7 +109,11 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         }
     }
 
-    suspend fun submit(text: String): CoreReply {
+    suspend fun submit(text: String): CoreReply = submitMutex.withLock {
+        submitExclusive(text)
+    }
+
+    private suspend fun submitExclusive(text: String): CoreReply {
         check(!closed) { "DW Core runtime is closed." }
         ownerSession.requireAuthenticated()
         val normalized = text.trim()
@@ -143,6 +150,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             }
             var finalOutput: String? = null
             plan.goalGraph.steps.forEachIndexed { index, step ->
+                ensureNotCancelled()
                 val effectiveStepInput = step.instructionPrefix + stepInput
                 val inputEvidence = evidenceVerifier.create(id, step.stepId, "input", effectiveStepInput)
                 activeStep = step
@@ -168,6 +176,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                     cancellationRequested = { cancellationRequested.get() }
                 )
                 if (!result.completed) throw IllegalStateException(result.reason)
+                ensureNotCancelled()
                 val stepOutput = requireNotNull(result.output) { "Executor returned no output." }
                 val outputEvidence = evidenceVerifier.create(id, step.stepId, "output", stepOutput)
                 store.checkpoint(
@@ -183,6 +192,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 stepInput = stepOutput
                 finalOutput = stepOutput
             }
+            ensureNotCancelled()
             val output = requireNotNull(finalOutput) { "Goal graph produced no output." }
             require(output.isNotBlank()) { "Local inference returned an empty response." }
             val evidence = evidenceVerifier.create(id, "goal_graph", plan.intent.name, output)
@@ -219,6 +229,10 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "FAILED"
             )
         }
+    }
+
+    private fun ensureNotCancelled() {
+        if (cancellationRequested.get()) throw CancellationException("Task cancellation was requested by Owner.")
     }
 
     fun history(): List<CoreReply> {
