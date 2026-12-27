@@ -208,8 +208,8 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
 }
 
 /**
- * SQLite task ledger with idempotency and compare-and-set lifecycle transitions.
- * User-content encryption remains a separate required integration before production release.
+ * SQLite task ledger with idempotency, compare-and-set lifecycle transitions,
+ * and Android Keystore-backed AES-GCM encryption for user/assistant content.
  */
 private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.db", null, DATABASE_VERSION) {
     private val crypto = AndroidCoreCrypto(context)
