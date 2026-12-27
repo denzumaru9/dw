@@ -169,6 +169,7 @@ class OfflineCoreActivity : ComponentActivity() {
                                                     appendLine("Model SHA-256: ${coreState.modelSha256 ?: "not loaded"}")
                                                     appendLine("Task rows: ${coreState.taskCount}")
                                                     appendLine("Checkpoint rows: ${coreState.checkpointCount}")
+                                                    appendLine("Task journal events: ${coreState.eventCount}")
                                                     appendLine("Knowledge rows: ${coreState.knowledgeCount}")
                                                     appendLine("SQLite quick_check: ${coreState.databaseIntegrity}")
                                                     appendLine("High/critical capabilities: disabled (fail-closed)")
