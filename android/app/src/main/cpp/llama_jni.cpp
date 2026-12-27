@@ -118,6 +118,25 @@ Java_id_dw_terminal_core_inference_LlamaCppNative_nativeLoadModel(
         return 0;
     }
 
+    // The initial prompt formatter is ChatML. Reject incompatible GGUF families
+    // rather than silently generating with a mismatched template.
+    char architecture[64] = {};
+    const int32_t architecture_size = llama_model_meta_val_str(
+        session->model, "general.architecture", architecture, sizeof(architecture));
+    if (architecture_size <= 0 || std::string(architecture) != "qwen2") {
+        throw_java(env, "This build currently supports Qwen2.5 Instruct/Coder GGUF models only.");
+        return 0;
+    }
+    const char * chat_template = llama_model_chat_template(session->model, nullptr);
+    if (chat_template != nullptr) {
+        const std::string template_text(chat_template);
+        if (template_text.find("<|im_start|>") == std::string::npos ||
+            template_text.find("<|im_end|>") == std::string::npos) {
+            throw_java(env, "The GGUF chat template is not compatible with the current ChatML runtime.");
+            return 0;
+        }
+    }
+
     llama_context_params context_params = llama_context_default_params();
     context_params.n_ctx = static_cast<uint32_t>(context_tokens);
     context_params.n_batch = static_cast<uint32_t>(context_tokens);
