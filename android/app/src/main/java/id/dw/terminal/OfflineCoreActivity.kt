@@ -1,7 +1,10 @@
 package id.dw.terminal
 
 import android.content.Intent
+import android.content.ComponentName
+import android.content.ServiceConnection
 import android.os.Bundle
+import android.os.IBinder
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -39,7 +42,31 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class OfflineCoreActivity : ComponentActivity() {
-    private var coreRuntime: DwCoreRuntime? = null
+    private sealed class CoreServiceState {
+        object Starting : CoreServiceState()
+        data class Ready(val runtime: DwCoreRuntime) : CoreServiceState()
+        data class Failed(val reason: String) : CoreServiceState()
+    }
+
+    private val coreServiceState = mutableStateOf<CoreServiceState>(CoreServiceState.Starting)
+    private var serviceBound = false
+    private val serviceConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+            val service = (binder as? DwCoreService.LocalBinder)?.service()
+            val runtime = service?.runtime
+            coreServiceState.value = if (runtime != null) {
+                CoreServiceState.Ready(runtime)
+            } else {
+                CoreServiceState.Failed(
+                    "Inisialisasi Core gagal: ${service?.initializationError ?: "service_unavailable"}. Data tetap dikunci."
+                )
+            }
+        }
+
+        override fun onServiceDisconnected(name: ComponentName) {
+            coreServiceState.value = CoreServiceState.Failed("Core lifecycle service terputus; buka ulang DW Core untuk pemulihan aman.")
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,30 +96,43 @@ class OfflineCoreActivity : ComponentActivity() {
             }
             return
         }
-        val core = try {
-            DwCoreRuntime(this)
-        } catch (error: Exception) {
-            // Database migration, Keystore, or recovery initialization must fail closed
-            // without crashing the Activity or presenting an unlocked Core screen.
-            setContent {
-                MaterialTheme {
+        setContent {
+            when (val state = coreServiceState.value) {
+                CoreServiceState.Starting -> MaterialTheme {
                     Surface(modifier = Modifier.fillMaxSize()) {
-                        Column(
-                            modifier = Modifier.fillMaxSize().padding(24.dp),
-                            verticalArrangement = Arrangement.Center
-                        ) {
+                        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+                            Text("Memulai DW Core lokal…")
+                            Text("Inisialisasi hanya berjalan di perangkat; gateway tidak diperlukan.")
+                        }
+                    }
+                }
+                is CoreServiceState.Ready -> CoreContent(state.runtime)
+                is CoreServiceState.Failed -> MaterialTheme {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
                             Text("DW Core belum siap", style = MaterialTheme.typography.headlineSmall)
-                            Text("Inisialisasi penyimpanan terenkripsi atau pemulihan gagal. Data tetap dikunci; tidak ada mode plaintext atau fallback jaringan. Kode masalah: ${error::class.java.simpleName}.")
+                            Text(state.reason)
                             Button(onClick = { finish() }) { Text("Kembali") }
                         }
                     }
                 }
             }
-            return
         }
-        coreRuntime = core
+        serviceBound = bindService(
+            Intent(this, DwCoreService::class.java),
+            serviceConnection,
+            BIND_AUTO_CREATE
+        )
+        if (!serviceBound) {
+            coreServiceState.value = CoreServiceState.Failed("Android tidak dapat mengikat DW Core lifecycle service.")
+        }
+    }
+
+
+
+    @androidx.compose.runtime.Composable
+    private fun CoreContent(core: DwCoreRuntime) {
         val modelManager = LocalModelManager(this)
-        setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val messages = remember { mutableStateListOf<CoreReply>() }
@@ -293,12 +333,13 @@ class OfflineCoreActivity : ComponentActivity() {
                     }
                 }
             }
-        }
     }
 
     override fun onDestroy() {
-        coreRuntime?.close()
-        coreRuntime = null
+        if (serviceBound) {
+            unbindService(serviceConnection)
+            serviceBound = false
+        }
         super.onDestroy()
     }
 }
