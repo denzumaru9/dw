@@ -726,7 +726,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             if (!content.contains(normalized, ignoreCase = true) || results.size >= MAX_KNOWLEDGE_RESULTS) continue
             if (remaining <= 0) break
             if (content.length > remaining) {
-                val suffix = "\\n[Catatan dipotong agar respons tetap dalam batas Core.]"
+                val suffix = "\n[Catatan dipotong agar respons tetap dalam batas Core.]"
                 val contentBudget = (remaining - suffix.length).coerceAtLeast(0)
                 if (contentBudget > 0) results += content.take(contentBudget) + suffix
                 break
