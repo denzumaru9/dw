@@ -36,7 +36,8 @@ def _task_ledger_summary(path: Path) -> dict:
     if not path.exists():
         return {"status": "not_created", **empty}
     try:
-        with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=2) as db:
+        resolved = path.resolve(strict=True)
+        with sqlite3.connect(resolved.as_uri() + "?mode=ro", uri=True, timeout=2) as db:
             rows = db.execute(
                 "SELECT status, COUNT(*) FROM tasks GROUP BY status"
             ).fetchall()
