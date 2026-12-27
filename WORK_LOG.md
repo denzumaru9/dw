@@ -909,3 +909,12 @@
 - The actual local `KnowledgeStore` was initialized through the `Runtime` composition root at its private per-repository database path. Knowledge integrity verification passed; the new database contained zero knowledge records, so no legacy plaintext records were migrated.
 - The runtime memory journal integrity check passed (26 journal events verified). An authenticated encrypted SQLite backup snapshot was created successfully and kept in the private owner state directory; its path and contents are intentionally not recorded here.
 - No restore or overwrite was performed against the primary DW database. No D1/hosted data, production deployment, or Terminal Runner was touched. Phase 5 remains `IN_PROGRESS`; `accepted_phases` remains empty.
+
+
+## 2026-12-27 — Documentation and roadmap state reconciliation
+
+- Read-only audit verified main at `29b88dc11e4a2e5b3853f9458321e95f8b9eee1d`, no open PRs, and no schedule or `if: false` guard on `.github/workflows/dw-terminal-runner.yml`.
+- Reconciled README, ROADMAP, PROJECT_RULES, and Operations Runbook with the observed Terminal Runner state: manual workflow dispatch plus TerminalHub event-triggered dispatch, 10-second dispatch cooldown, maximum three claimed messages per invocation, and no scheduled recovery path. This is documentation only; no workflow or runner behavior changed.
+- Recorded Phase 5 and Phase 6 as implementation-completed in `roadmap_execution.json` and advanced `active_phase` to 7. All phase statuses remain `IN_PROGRESS`; `accepted_phases` remains empty. Phase 6 notes now include the prior local Codespaces STT/VLM acceptance evidence and its limitations.
+- `roadmap_evidence.json` remains unchanged and empty; this documentation PR does not create phase acceptance evidence, accept a phase, or declare Operationally Ready.
+- No branch protection/rulesets, secrets, authentication/authorization, CI privileges, workflow triggers, Terminal Runner execution, hosted data, deployment, production configuration, or paid infrastructure were changed.
