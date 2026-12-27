@@ -200,6 +200,7 @@ def run_track(suite_path: Path, track: str, output: Path, endpoint: str | None, 
         "commit_sha": commit_sha,
         "config": ({
             "model_id": model_id,
+            "model_digest": os.environ.get("DW_QWEN_MODEL_DIGEST"),
             "endpoint_host": urllib.parse.urlparse(endpoint).hostname,
             "temperature": 0,
             "max_tokens": 500,

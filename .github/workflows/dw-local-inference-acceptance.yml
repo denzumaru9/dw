@@ -16,6 +16,7 @@ on:
       - "scripts/dw_local_acceptance.py"
       - "scripts/dw_multiturn_acceptance.py"
       - "scripts/dw_native_benchmark.py"
+      - "scripts/compare_dw_qwen_benchmark.py"
       - "dw_engine/native_experiments.py"
       - "benchmarks/dw_native_coding_v1/**"
       - "dw_engine/problem_analysis.py"
@@ -37,6 +38,7 @@ on:
       - "scripts/dw_local_acceptance.py"
       - "scripts/dw_multiturn_acceptance.py"
       - "scripts/dw_native_benchmark.py"
+      - "scripts/compare_dw_qwen_benchmark.py"
       - "dw_engine/native_experiments.py"
       - "benchmarks/dw_native_coding_v1/**"
       - "dw_engine/problem_analysis.py"
@@ -63,6 +65,9 @@ jobs:
       DW_CODING_PROVIDER: local
       DW_EXTERNAL_AI_ENABLED: "false"
       DW_LOCAL_MODEL: qwen2.5-coder:1.5b-instruct-q5_0
+      DW_QWEN_CHAT_COMPLETIONS_URL: http://127.0.0.1:11434/v1/chat/completions
+      DW_QWEN_MODEL_ID: qwen2.5-coder:1.5b-instruct-q5_0
+      DW_BENCHMARK_COMMIT_SHA: ${{ github.sha }}
       DW_LOCAL_MODEL_URL: http://127.0.0.1:11434/v1/chat/completions
       DW_LOCAL_TIMEOUT_SECONDS: "150"
       DW_MAX_OUTPUT_TOKENS: "700"
@@ -105,44 +110,45 @@ jobs:
           path: ${{ runner.temp }}/dw-multiturn-acceptance.json
           if-no-files-found: ignore
           retention-days: 7
-      - name: Run DW Native on the frozen coding suite (benchmark evidence, non-blocking)
+      - name: Record exact local Qwen model digest
         if: github.event_name == 'workflow_dispatch' && inputs.run_capability_benchmark == true
         run: |
-          if python3 scripts/dw_native_benchmark.py --suite benchmarks/dw_native_coding_v1/suite.json --track dw_native --output dw-native-coding-native.json; then
-            benchmark_exit=0
-          else
-            benchmark_exit=$?
-          fi
-          test -s dw-native-coding-native.json
           python3 - <<'PY'
-          import json
-          from pathlib import Path
-
-          bundle = json.loads(Path("dw-native-coding-native.json").read_text(encoding="utf-8"))
-          results = bundle.get("results", [])
-          attempted = len(results)
-          passed = sum(row.get("status") == "passed" for row in results)
-          failed = [row for row in results if row.get("status") not in ("passed", "environment_blocked")]
-          blocked = [row for row in results if row.get("status") == "environment_blocked"]
-          report = {
-              "benchmark": "DW_NATIVE_ONLY",
-              "run_status": bundle.get("status"),
-              "attempted": attempted,
-              "passed": passed,
-              "task_failures": [{"task_id": row.get("task_id"), "status": row.get("status"), "generation_error": row.get("generation_error")} for row in failed],
-              "sandbox_blocked_tasks": [row.get("task_id") for row in blocked],
-              "score_status": "NOT_SCORED" if bundle.get("status") == "blocked" else "SCORED",
-              "merge_gate": "NON_BLOCKING_EVIDENCE",
-          }
-          print(json.dumps(report, indent=2, sort_keys=True))
+          import json, os, urllib.request
+          model_id = "qwen2.5-coder:1.5b-instruct-q5_0"
+          with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=10) as response:
+              models = json.load(response).get("models", [])
+          matches = [row for row in models if row.get("name") == model_id]
+          if len(matches) != 1 or not matches[0].get("digest"):
+              raise SystemExit("Exact local Qwen model digest could not be established")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write("DW_QWEN_MODEL_DIGEST=" + matches[0]["digest"] + "\n")
+          print("Qwen model digest recorded:", matches[0]["digest"])
           PY
-      - name: Upload DW Native benchmark evidence
+      - name: Run DW-native track on the frozen coding suite
+        if: github.event_name == 'workflow_dispatch' && inputs.run_capability_benchmark == true
+        run: |
+          python3 scripts/dw_native_benchmark.py --suite benchmarks/dw_native_coding_v1/suite.json --track dw_native --output dw-native-coding-native.json || test -s dw-native-coding-native.json
+          test -s dw-native-coding-native.json
+      - name: Run local Qwen 1.5B reference track on identical suite
+        if: github.event_name == 'workflow_dispatch' && inputs.run_capability_benchmark == true
+        run: |
+          python3 scripts/dw_native_benchmark.py --suite benchmarks/dw_native_coding_v1/suite.json --track qwen_only --output dw-native-coding-qwen.json || test -s dw-native-coding-qwen.json
+          test -s dw-native-coding-qwen.json
+      - name: Compare paired DW-native versus Qwen 1.5B evidence
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.run_capability_benchmark == true && hashFiles('dw-native-coding-native.json') != '' && hashFiles('dw-native-coding-qwen.json') != ''
+        run: |
+          python3 scripts/compare_dw_qwen_benchmark.py --suite benchmarks/dw_native_coding_v1/suite.json --dw dw-native-coding-native.json --qwen dw-native-coding-qwen.json --output dw-native-vs-qwen-1.5b-report.json
+      - name: Upload paired benchmark evidence
         if: always() && github.event_name == 'workflow_dispatch' && inputs.run_capability_benchmark == true
         uses: actions/upload-artifact@v4
         with:
-          name: dw-native-benchmark-${{ github.sha }}
+          name: dw-native-vs-qwen-1.5b-${{ github.sha }}
           path: |
             dw-native-coding-native.json
             dw-native-coding-native_evidence/**
-          if-no-files-found: error
+            dw-native-coding-qwen.json
+            dw-native-coding-qwen_evidence/**
+            dw-native-vs-qwen-1.5b-report.json
+          if-no-files-found: warn
           retention-days: 30
