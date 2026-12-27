@@ -25,7 +25,7 @@ import java.util.Properties
 class PhoneFirstCoreContractsTest {
     @Test fun sharedPhoneFirstGoldenFixtureMatchesKotlinContracts() {
         val fixture = Properties().apply {
-            javaClass.classLoader!!.getResourceAsStream("phone_first_contracts.properties")!!.use(::load)
+            PhoneFirstCoreContractsTest::class.java.classLoader!!.getResourceAsStream("phone_first_contracts.properties")!!.use(::load)
         }
         fun values(key: String) = fixture.getProperty(key).split(',').toSet()
 
