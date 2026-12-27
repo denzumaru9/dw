@@ -7,6 +7,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileInputStream
+import java.nio.file.Files
+import java.security.MessageDigest
 
 /** JNI bindings to the pinned llama.cpp CPU runtime. */
 internal object LlamaCppNative {
@@ -21,7 +25,7 @@ internal object LlamaCppNative {
 }
 
 /** Single-session, CPU-only GGUF provider. No network or external provider fallback exists. */
-class LlamaCppInferenceProvider : LocalInferenceProvider, AutoCloseable {
+class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceProvider, AutoCloseable {
     @Volatile private var nativeHandle: Long = 0L
     @Volatile private var modelHash: String? = null
     @Volatile private var cancellationFlag: Boolean = false
@@ -37,9 +41,19 @@ class LlamaCppInferenceProvider : LocalInferenceProvider, AutoCloseable {
         check(LlamaCppNative.isLibraryLoaded) {
             "Native llama.cpp library is unavailable for this device ABI."
         }
+        val modelFile = info.file.canonicalFile
+        val expectedDirectory = File(appFilesDir, LocalModelManager.MODEL_DIRECTORY).canonicalFile
+        check(!Files.isSymbolicLink(info.file.toPath())) { "Symbolic-link model files are not accepted." }
+        check(modelFile.parentFile == expectedDirectory && modelFile.isFile) {
+            "GGUF model must be stored in DW's private model directory."
+        }
+        check(modelFile.length() == info.sizeBytes && info.sha256.matches(SHA256_PATTERN)) {
+            "GGUF model size or digest metadata is invalid."
+        }
+        check(sha256(modelFile) == info.sha256) { "GGUF model integrity verification failed." }
         unload()
         val loaded = LlamaCppNative.nativeLoadModel(
-            info.file.canonicalPath,
+            modelFile.canonicalPath,
             info.preflight.contextTokens,
             info.preflight.recommendedThreads
         )
@@ -96,7 +110,21 @@ class LlamaCppInferenceProvider : LocalInferenceProvider, AutoCloseable {
 
     override fun close() = unload()
 
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
+
     companion object {
+        private val SHA256_PATTERN = Regex("[0-9a-f]{64}")
         private const val MAX_PROMPT_CHARS = 4000
         private const val MAX_OUTPUT_TOKENS = 128
         private const val CANCEL_POLL_MS = 50L
