@@ -88,7 +88,7 @@ The following remain outside this documentation audit and require separate expli
 
 ## 8. Evidence and next safe steps
 
-The component-level incident and rollback procedure is maintained in [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md). It is a procedure draft; no production rollback, restore, or incident drill has been performed.
+The component-level incident and rollback procedure is maintained in [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md). Backup destination selection and restore boundaries are documented in [BACKUP_AND_RESTORE_STRATEGY.md](BACKUP_AND_RESTORE_STRATEGY.md). These are procedures/designs only; no production rollback, independent backup transfer, restore, or incident drill has been performed.
 
 - Reconcile this threat model against the exact main SHA before any acceptance claim.
 - Add automated redaction tests only after a bounded, approved scope is defined; do not log secrets or message bodies to create test fixtures.
