@@ -68,7 +68,27 @@ class OfflineCoreActivity : ComponentActivity() {
             }
             return
         }
-        val core = DwCoreRuntime(this)
+        val core = try {
+            DwCoreRuntime(this)
+        } catch (error: Exception) {
+            // Database migration, Keystore, or recovery initialization must fail closed
+            // without crashing the Activity or presenting an unlocked Core screen.
+            setContent {
+                MaterialTheme {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(24.dp),
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text("DW Core belum siap", style = MaterialTheme.typography.headlineSmall)
+                            Text("Inisialisasi penyimpanan terenkripsi atau pemulihan gagal. Data tetap dikunci; tidak ada mode plaintext atau fallback jaringan. Kode masalah: ${error::class.java.simpleName}.")
+                            Button(onClick = { finish() }) { Text("Kembali") }
+                        }
+                    }
+                }
+            }
+            return
+        }
         coreRuntime = core
         val modelManager = LocalModelManager(this)
         setContent {
