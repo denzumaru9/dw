@@ -640,6 +640,10 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                 "UPDATE core_tasks SET $assignments WHERE task_id=? AND state IN ($placeholders)",
                 args.toTypedArray()
             )
+            val changedRows = db.rawQuery("SELECT changes()", null).use { cursor ->
+                if (cursor.moveToFirst()) cursor.getInt(0) else 0
+            }
+            check(changedRows == 1) { "Task lifecycle compare-and-set did not update exactly one row." }
             val state = db.query(
                 "core_tasks", arrayOf("state"), "task_id=?",
                 arrayOf(id), null, null, null, "1"
