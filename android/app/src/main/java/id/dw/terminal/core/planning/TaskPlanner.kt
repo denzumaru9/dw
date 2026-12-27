@@ -54,10 +54,10 @@ class TaskPlanner {
         if (command == "/summarize-and-actions" || command.startsWith("/summarize-and-actions ")) {
             val steps = listOf(
                 GoalStep("summarize-source", "inference.local", "generate", TaskRisk.NORMAL, true,
-                    instructionPrefix = "Buat ringkasan faktual dan setia pada teks. Jangan menambah fakta.\\n\\nTEKS:\\n"),
+                    instructionPrefix = "Buat ringkasan faktual dan setia pada teks. Jangan menambah fakta.\n\nTEKS:\n"),
                 GoalStep("derive-actions", "inference.local", "generate", TaskRisk.NORMAL, true,
                     dependsOnStepId = "summarize-source",
-                    instructionPrefix = "Dari ringkasan berikut, susun daftar tindakan yang relevan. Pisahkan fakta dan saran.\\n\\nRINGKASAN:\\n")
+                    instructionPrefix = "Dari ringkasan berikut, susun daftar tindakan yang relevan. Pisahkan fakta dan saran.\n\nRINGKASAN:\n")
             )
             return TaskPlan(PlannedIntent.SUMMARIZE_AND_ACTIONS, GoalGraph(steps))
         }
