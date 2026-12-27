@@ -42,6 +42,32 @@ class OfflineCoreActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!OfflineOwnerSession(this).isAuthenticated()) {
+            setContent {
+                MaterialTheme {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(24.dp),
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text("DW Core terkunci", style = MaterialTheme.typography.headlineSmall)
+                            Text(
+                                "Untuk membuat identitas Owner lokal, login sekali melalui gateway DW. " +
+                                    "Setelah login berhasil, Core dapat digunakan offline hingga 30 hari. " +
+                                    "Sesi yang kedaluwarsa harus diverifikasi ulang saat online."
+                            )
+                            Button(
+                                onClick = {
+                                    startActivity(Intent(this@OfflineCoreActivity, MainActivity::class.java))
+                                    finish()
+                                }
+                            ) { Text("Buka halaman login DW") }
+                        }
+                    }
+                }
+            }
+            return
+        }
         val core = DwCoreRuntime(this)
         coreRuntime = core
         val modelManager = LocalModelManager(this)
