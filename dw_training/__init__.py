@@ -4,4 +4,8 @@ from .checkpoint import CheckpointError, save_checkpoint, load_checkpoint
 from .registry import ModelRegistry, PromotionRejected
 from .service import NativeTrainingService
 
-__all__ = ['NativeNgramLanguageModel', 'TrainingReport', 'train', 'fine_tune', 'CheckpointError', 'save_checkpoint', 'load_checkpoint', 'ModelRegistry', 'PromotionRejected']
+__all__ = [
+    "NativeNgramLanguageModel", "TrainingReport", "EvaluationReport", "train", "fine_tune",
+    "evaluate", "CheckpointError", "save_checkpoint", "load_checkpoint",
+    "ModelRegistry", "PromotionRejected", "NativeTrainingService",
+]
