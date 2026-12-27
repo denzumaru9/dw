@@ -1,6 +1,6 @@
 """One-shot GitHub Actions runner for the authenticated DW Terminal mailbox."""
 from __future__ import annotations
-import hashlib, hmac, json, os, signal, time, urllib.error, urllib.request, uuid
+import hashlib, hmac, json, os, re, signal, time, urllib.error, urllib.request, uuid
 from pathlib import Path
 from .runtime import Runtime, RuntimeConfig
 from .terminal import TerminalMailbox, TerminalResponder
@@ -129,6 +129,37 @@ def _log_timing(phase: str, started: float) -> None:
     print(f"DW_TIMING phase={phase} duration_seconds={time.monotonic() - started:.3f}", flush=True)
 
 
+def _bridge_conversation_id(client_message_id: str) -> str | None:
+    """Return the UUID scope for a Phase 10 comment message; reject malformed bridge IDs."""
+    if not client_message_id.startswith("gh-comment-"):
+        return None
+    match = re.fullmatch(
+        r"gh-comment-[0-9]+-([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})",
+        client_message_id,
+    )
+    if match is None:
+        raise SystemExit("Invalid Phase 10 conversation identifier.")
+    return match.group(1).lower()
+
+
+def _conversation_context_rows(history_rows: list[dict], conversation_id: str | None) -> list[dict]:
+    """Keep one bridge conversation together and never mix it with other bridge sessions."""
+    owner_rows = []
+    for row in history_rows:
+        if row["direction"] != "owner_to_dw":
+            continue
+        row_conversation = _bridge_conversation_id(row["client_message_id"])
+        if row_conversation == conversation_id:
+            owner_rows.append(row)
+    owner_ids = {row["id"] for row in owner_rows}
+    reply_ids = {f"reply:{message_id}" for message_id in owner_ids}
+    replies = [
+        row for row in history_rows
+        if row["direction"] == "dw_to_owner" and row["client_message_id"] in reply_ids
+    ]
+    return sorted(owner_rows + replies, key=lambda row: row["id"])
+
+
 def main() -> int:
     run_started = time.monotonic()
     base = os.environ.get("DW_TERMINAL_GATEWAY_URL", "").strip()
@@ -181,10 +212,6 @@ def main() -> int:
         )
         snapshot_version = saved_snapshot["snapshot_version"]
     _log_timing("task_ledger_restore_and_save", snapshot_started)
-    mailbox = TerminalMailbox(temp / "dw-terminal-mailbox.sqlite3")
-    # Inference is local to the Runner host; no Worker/hosted AI route or fallback.
-    conversation = ConversationEngine()
-    responder = TerminalResponder(mailbox, runtime, conversation=conversation)
     # Fetch backwards so the 500-row cap preserves the newest conversation context.
     history_started = time.monotonic()
     before_cursor = 9_007_199_254_740_991
@@ -228,18 +255,56 @@ def main() -> int:
         before_cursor = next_cursor
         if len(history_messages) < 50 or history_count >= 500:
             break
-    # Pages arrive newest-first; restore chronological order before replaying
-    # them into the isolated mailbox so the newest messages remain at its tail.
+    # Pages arrive newest-first; restore chronological order before building
+    # isolated context mailboxes. Bridge conversations are scoped by their UUID;
+    # non-bridge terminal messages retain their own legacy local context only.
     _log_timing("history_fetch", history_started)
     print(f"DW_TIMING phase=history_context rows={history_count} pages={len(history_pages)}", flush=True)
-    for page in reversed(history_pages):
-        for prior in page:
-            if prior["direction"] == "owner_to_dw":
-                mailbox.send_from_owner(prior["client_message_id"], prior["text"])
-            else:
-                mailbox.send_from_dw(prior["client_message_id"], prior["text"])
+    history_rows = [prior for page in reversed(history_pages) for prior in page]
+    context_mailboxes: dict[str, TerminalMailbox] = {}
+    context_responders: dict[str, TerminalResponder] = {}
+
     for item in messages:
+        message_id = item["id"]
         message = item["text"]
+        client_message_id = item.get("client_message_id")
+        if not isinstance(client_message_id, str) or not client_message_id:
+            raise SystemExit("Claimed message is missing its client message identifier.")
+        conversation_id = _bridge_conversation_id(client_message_id)
+        scope_key = f"bridge:{conversation_id}" if conversation_id else "local"
+        if scope_key not in context_mailboxes:
+            scoped_rows = _conversation_context_rows(history_rows, conversation_id)
+            current_row = next((row for row in scoped_rows if row["id"] == message_id), None)
+            if current_row is not None and (
+                current_row["client_message_id"] != client_message_id or current_row["text"] != message
+            ):
+                raise SystemExit("Claimed message does not match its history row.")
+            if current_row is None:
+                scoped_rows.append({
+                    "id": message_id,
+                    "direction": "owner_to_dw",
+                    "client_message_id": client_message_id,
+                    "text": message,
+                    "created_at": "",
+                    "status": "claimed",
+                })
+                scoped_rows.sort(key=lambda row: row["id"])
+            mailbox_name = "dw-terminal-mailbox-" + (
+                conversation_id if conversation_id else "local"
+            ) + ".sqlite3"
+            scoped_mailbox = TerminalMailbox(temp / mailbox_name)
+            for prior in scoped_rows:
+                if prior["direction"] == "owner_to_dw":
+                    scoped_mailbox.send_from_owner(prior["client_message_id"], prior["text"])
+                else:
+                    scoped_mailbox.send_from_dw(prior["client_message_id"], prior["text"])
+            context_mailboxes[scope_key] = scoped_mailbox
+            context_responders[scope_key] = TerminalResponder(
+                scoped_mailbox, runtime, conversation=ConversationEngine()
+            )
+
+        scoped_mailbox = context_mailboxes[scope_key]
+        responder = context_responders[scope_key]
         inference_started = time.monotonic()
         try:
             reply = _handle_with_timeout(responder, message)
@@ -260,7 +325,10 @@ def main() -> int:
             snapshot_version = saved_snapshot["snapshot_version"]
         _log_timing("message_inference_and_response_build", inference_started)
         reply_started = time.monotonic()
-        _request(base, installation, token, "POST", "/v1/terminal/runner/reply", {"message_id": item["id"], "text": reply[:4000]})
+        _request(base, installation, token, "POST", "/v1/terminal/runner/reply", {"message_id": message_id, "text": reply[:4000]})
+        # Preserve this turn in the same in-memory conversation scope for any
+        # subsequent claimed message from the same conversation in this batch.
+        scoped_mailbox.send_from_dw(f"reply:{message_id}", reply[:4000])
         _log_timing("mailbox_reply_persist", reply_started)
     print(f"DW Terminal runner completed; processed={len(messages)}")
     _log_timing("runner_total", run_started)
