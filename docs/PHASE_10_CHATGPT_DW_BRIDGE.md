@@ -13,12 +13,12 @@ The bridge is a transport adapter around DW. It is not a second Brain, a replace
 ## 2. Target architecture
 
 ```text
-ChatGPT conversation / approved ChatGPT app surface
+ChatGPT conversation using the connected GitHub account integration
                   |
-                  | tool call: submit_task / get_task
+                  | GitHub issue comment: submit request / read reply
                   v
-       DW Chat Communication Bridge
-       - protocol adapter (MCP-compatible boundary)
+       GitHub comment transport adapter
+       - fixed repository + dedicated issue mailbox
        - owner/session binding
        - request correlation + idempotency
        - bounded wait / status retrieval
@@ -43,35 +43,36 @@ ChatGPT conversation / approved ChatGPT app surface
 
 The Bridge must call the existing TerminalHub/mailbox contract. It must not call the Brain internals directly, create a parallel queue, dispatch GitHub Actions itself, or bypass TerminalHub's authenticated owner-event dispatch.
 
-## 3. ChatGPT-side compatibility gate
+## 3. Direct GitHub / Cloudflare transport — no MCP
 
-A bridge endpoint alone does not make an ordinary ChatGPT conversation capable of calling it. The ChatGPT-side tool/app surface is a separate dependency and must be verified on the owner's actual account and client.
+The ChatGPT assistant can already use the connected GitHub integration to create and read GitHub issue comments. This is the selected user-facing transport for Phase 10: a dedicated issue in the DW repository acts as a narrowly scoped conversation mailbox. ChatGPT posts a request comment and later reads the correlated DW reply comment. No MCP server, custom ChatGPT app, GPT Action, OpenAI API, or separate chat UI is part of this design.
 
-- Preferred integration shape: a reviewed ChatGPT app backed by a remote MCP-compatible server, if that app can be published and is actually callable by the owner's ChatGPT Free account on the intended Android client.
-- Do not assume custom MCP configuration, GPT Actions, app-directory publication, mobile support, or streaming is available. Verify the exact capability in the live account/client before claiming compatibility.
-- If the app surface is unavailable, the bridge service may be contract-tested, but Phase 10's ChatGPT round-trip remains **BLOCKED / NOT PROVEN**. Do not substitute a paid OpenAI API, a paid relay, a plan upgrade, or a separate chat UI and call it ChatGPT integration.
-- The transport boundary should remain protocol-neutral enough to adopt another officially supported ChatGPT tool surface without changing the DW mailbox contract.
+Cloudflare remains the DW runtime/gateway and authoritative encrypted mailbox. The current Cloudflare connector can manage Cloudflare resources, but its API execution tool is restricted to the Cloudflare API host; it cannot issue arbitrary HTTP requests to the public Worker URL. Therefore direct Worker POST/GET from this ChatGPT session is not currently an available transport capability. Do not claim otherwise.
 
-## 4. Minimal tool contract
+The GitHub issue-comment path is not yet wired to DW: the current workflow audit found no `issue_comment` trigger. A secure relay from a dedicated owner-only issue comment into the existing Cloudflare TerminalHub mailbox must be implemented and validated before comments can cause DW processing. The relay must not use GitHub comments as a second plaintext memory store; comments should contain only the request envelope and non-sensitive status/correlation data, while the authoritative message and reply remain in the existing encrypted DW mailbox.
 
-Expose only owner-scoped conversational operations. Names below are logical contract names; final MCP schema and route names must be fixed in implementation review.
+Compatibility is therefore split into two proven capabilities: (1) ChatGPT can post/read GitHub comments through its connected GitHub integration; (2) DW must be wired to receive only authenticated owner comments and relay them into TerminalHub. The first capability exists; the second is not implemented yet. If the second is blocked by required secrets, workflow permissions, webhook registration, or auth changes, stop at design/tests and request the specific approval rather than weakening security.
 
-### submit_task
+## 4. GitHub comment envelope and mailbox contract
+
+Expose only owner-scoped conversational operations through a dedicated GitHub issue comment envelope. The issue number and repository are fixed configuration, not user-controlled parameters.
+
+### Submit request comment
 
 Input:
 - text: non-empty UTF-8 request, bounded by a documented byte limit.
-- client_request_id: client-generated UUID/idempotency key.
-- session_id: opaque bridge session identifier; never a DW credential.
+- client_request_id: UUID idempotency key embedded in the comment envelope.
+- conversation_id: opaque conversation identifier; never a DW credential.
 
 Output:
-- request_id: bridge correlation UUID.
+- request_id: correlation UUID returned by DW.
 - message_id: DW mailbox message identifier, when accepted.
 - status: accepted, processing, completed, failed, or needs_input.
 - created_at: UTC timestamp.
 - reply: present only when the original correlated DW reply is available.
 - provenance: processor/provider class and evidence state; never expose secret values or internal credential identifiers.
 
-### get_task
+### Read reply comments
 
 Input:
 - request_id: UUID returned by submit_task.
@@ -95,8 +96,10 @@ Output:
 Security implementation is a separate approval gate because it changes the authenticated attack surface.
 
 Required design properties:
-- Use a supported authorization flow for the ChatGPT app surface (prefer OAuth 2.1 authorization-code flow with PKCE if supported by the platform); do not embed an installation token, Worker HMAC key, or owner token in a prompt, tool schema, source file, transcript, or client bundle.
-- Bind each ChatGPT principal/session to exactly one enrolled DW owner installation. Enforce owner scope on every submit and retrieval operation.
+- Accept GitHub comments only from the exact owner account numeric ID and only on the fixed dedicated issue in the fixed repository. Never trust display name, comment text claiming to be the owner, or repository membership alone.
+- Verify the GitHub webhook signature (or an equivalently authenticated GitHub Actions event context) before processing. Reject edits/deletes, bot comments, pull-request comments, duplicate deliveries, stale events, and comments outside the dedicated issue.
+- Do not embed an installation token, Worker HMAC key, or owner token in a prompt, comment, source file, or client bundle.
+- Bind each accepted GitHub conversation/comment to exactly one enrolled DW owner installation. Enforce owner scope on every submit and retrieval operation.
 - Bridge-to-Worker authentication must use a server-side credential and the existing signed request contract. The bridge must not expose or accept caller-supplied HMAC material.
 - Validate issuer/audience, token expiry, scopes, state/nonce, redirect URI, request size, content type, rate limits, and replay protection.
 - Keep credentials in the approved secret store; never read them into model context or return them in diagnostics.
@@ -133,14 +136,13 @@ The ChatGPT surface must label the source as DW and include request/message corr
 
 ## 8. Implementation sequence inside Phase 10
 
-1. **Contract freeze:** confirm the existing TerminalHub enqueue/history/reply semantics and record the exact source paths and schemas.
-2. **Bridge core:** implement pure request validation, session/request correlation, idempotency, bounded status transitions, and safe response mapping. No external calls or secrets in unit tests.
-3. **Protocol adapter:** expose only submit_task and get_task through the selected MCP-compatible app transport; keep transport code separate from DW mailbox logic.
-4. **Security integration:** after explicit approval, implement the supported OAuth/client registration and server-side bridge credential path. Add threat-focused tests before any deployment.
-5. **Runtime integration:** after explicit deployment/secret approval, connect to the existing Worker/TerminalHub owner mailbox API. Do not change Runner behavior.
-6. **ChatGPT availability proof:** install/publish/connect only through a genuinely available, zero-cost ChatGPT surface; prove it can invoke both tools from the owner's Free account and intended Android client.
-7. **End-to-end acceptance:** submit a synthetic marker, verify the exact mailbox message, Brain/local inference evidence, persisted reply, and original response returned to the same ChatGPT conversation. Repeat for multi-turn and failure cases.
-8. **Cost and operational review:** record actual provider, request counts, latency, Worker/DO/D1 usage, quotas, and total incremental cost.
+1. **Contract freeze:** preserve the audited TerminalHub enqueue/history/reply contract and define a fixed GitHub issue mailbox envelope.
+2. **GitHub ingress adapter:** add a dedicated issue-comment event path that validates the exact owner numeric ID, repository, issue number, event action, and webhook delivery identity. No free-form command execution.
+3. **Secure relay:** forward the validated request into the existing Worker owner mailbox using the existing signed request contract. The relay must not expose secrets to ChatGPT or store them in comments. If this requires a new secret, permission, webhook, or auth change, pause and request approval.
+4. **Reply publisher:** after the exact persisted DW reply is found in TerminalHub history, publish a reply comment with the same request correlation ID. Never publish an invented reply.
+5. **Correlation/idempotency:** repeated delivery of the same comment must map to the same mailbox message. Different body under the same ID is rejected.
+6. **Acceptance:** use ChatGPT's connected GitHub integration to post a synthetic request comment, verify DW Brain/local inference processed it, and read the exact reply comment back in this conversation.
+7. **Cost and operational review:** record actual provider, request counts, latency, Worker/DO/D1 usage, quotas, and total incremental cost.
 
 One integrated validation bundle is run after implementation is complete; avoid repeated CI/build cycles for small edits.
 
@@ -148,10 +150,10 @@ One integrated validation bundle is run after implementation is complete; avoid 
 
 Phase 10 can be accepted only when all are true:
 
-- The owner can invoke DW from the intended ChatGPT Free account and intended Android client.
-- The ChatGPT app/tool call reaches the real Bridge and existing authenticated DW mailbox.
+- The owner can post a request comment and retrieve its correlated DW reply from the intended ChatGPT Free account and Android client using the connected GitHub integration.
+- The authenticated GitHub issue-comment relay reaches the existing TerminalHub owner mailbox.
 - The exact submitted message is processed by DW Brain and the configured local inference provider.
-- The exact persisted DW reply is returned to the same ChatGPT request/session.
+- The exact persisted DW reply is published as a correlated GitHub reply comment and can be read back in the same ChatGPT conversation.
 - Correlation and idempotency tests prove no duplicate message on retry.
 - Multi-turn, timeout, unavailable, malformed response, unauthorized, and cross-session tests pass.
 - Evidence proves no mock/canned reply and no paid OpenAI API/relay.
@@ -165,7 +167,7 @@ Until then, report separate states: design, implementation, ChatGPT surface avai
 
 - Existing memory Worker code is not automatically a ChatGPT bridge. Its routes and auth contract must be audited independently from the TerminalHub mailbox API.
 - Existing TerminalHub WebSocket events are notifications/cursors; do not claim message-body streaming unless the authenticated reply retrieval path proves it.
-- The current repository does not establish that a DW app is callable by ChatGPT Free on Android. This is a live-account compatibility gate, not a reason to build a paid fallback.
+- The connected GitHub integration can post/read issue comments, but DW's issue_comment ingress relay does not yet exist. This is the current implementation gate.
 - The existing Worker/TerminalHub deployment, owner credentials, and Runner remain untouched by this document.
 
 ## 11. Approval boundary
@@ -178,7 +180,7 @@ This Phase 10 design work authorizes documentation and non-production, secret-fr
 - deploying any Worker/app or modifying CI privileges;
 - adding paid services, paid API usage, or infrastructure.
 
-This is not a new phase. It is the implementation specification for **Phase 10**.
+This is not a new phase. It is the implementation specification for **Phase 10**. No MCP server or ChatGPT app is required.
 
 ## 12. Existing TerminalHub contract audit (source: main, 2026-12-27)
 
