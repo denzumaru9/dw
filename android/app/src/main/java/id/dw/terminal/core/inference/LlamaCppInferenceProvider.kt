@@ -38,6 +38,9 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
     override val isAvailable: Boolean
         get() = nativeHandle != 0L && LlamaCppNative.isLibraryLoaded
 
+    val isNativeRuntimeAvailable: Boolean
+        get() = LlamaCppNative.isLibraryLoaded
+
     override val loadedModelSha256: String?
         get() = modelHash
 
