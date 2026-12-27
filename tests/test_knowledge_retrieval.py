@@ -473,5 +473,23 @@ class KnowledgeRetrievalTests(unittest.TestCase):
             self.assertNotIn(marker, result)
             self.assertNotIn("synthetic consent-revocation fixture", result)
 
+    def test_expired_owner_knowledge_is_not_retrieved(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.make_store(Path(directory))
+            marker = "DW-EXPIRED-OWNER-KNOWLEDGE-KEYWORD-9417"
+            store = KnowledgeStore(path, Journal(), encryption_key=_TEST_KEY)
+            store.remember(
+                marker,
+                category="engineering",
+                tags=["expiration", "retrieval"],
+                provenance="synthetic expired-record fixture",
+                owner_consented=True,
+                expires_at=1,
+            )
+
+            result = retrieve_technical_knowledge(marker, db_path=path)
+            self.assertNotIn(marker, result)
+            self.assertNotIn("synthetic expired-record fixture", result)
+
 if __name__ == "__main__":
     unittest.main()
