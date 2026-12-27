@@ -43,6 +43,18 @@ else
   fail "Cannot verify available RAM safely in this environment."
 fi
 
+# The Terminal Brain imports the encrypted knowledge layer at startup. Keep the
+# runtime host aligned with the repository's declared Python dependencies.
+python_dependencies_started="$(date +%s)"
+if ! python3 -c "import cryptography" >/dev/null 2>&1; then
+  printf '%s\n' "Installing declared DW Python runtime dependencies..."
+  python3 -m pip install --disable-pip-version-check -r "$ROOT/requirements.txt" \
+    || fail "Could not install the declared DW Python runtime dependencies."
+fi
+python3 -c "import cryptography" >/dev/null 2>&1 \
+  || fail "The required cryptography runtime dependency is unavailable."
+log_timing "python_runtime_dependencies" "$python_dependencies_started"
+
 runtime_started="$(date +%s)"
 if ! command -v ollama >/dev/null 2>&1; then
   printf '%s\n' "Installing the official Ollama Linux runtime..."
