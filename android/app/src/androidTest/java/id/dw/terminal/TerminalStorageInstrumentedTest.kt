@@ -112,7 +112,8 @@ class TerminalStorageInstrumentedTest {
         assertTrue(cursor.isNewSinceBaseline("2021-01-01T00:00:00Z"))
         assertFalse(cursor.isNewSinceBaseline("not-a-timestamp"))
         assertTrue(cursor.initializeBaseline(99L, baseline + 10_000L))
-        assertEquals(12L, cursor.current())
+        assertEquals(99L, cursor.current())
+        assertTrue(cursor.isNewSinceBaseline("2021-01-01T00:00:05Z"))
     }
 
     private companion object {
