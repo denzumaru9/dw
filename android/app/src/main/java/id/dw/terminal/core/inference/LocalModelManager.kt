@@ -7,6 +7,9 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.FileInputStream
 import java.io.IOException
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
 data class LocalModelInfo(
@@ -69,8 +72,19 @@ class LocalModelManager(private val context: Context) {
             }
 
             val target = File(modelDir, MODEL_FILE_NAME)
-            if (target.exists() && !target.delete()) throw IOException("Model lama tidak dapat diganti.")
-            if (!temporary.renameTo(target)) throw IOException("Model terverifikasi gagal disimpan.")
+            if (Files.isSymbolicLink(target.toPath())) {
+                throw IOException("Target model tidak boleh berupa symbolic link.")
+            }
+            try {
+                Files.move(
+                    temporary.toPath(),
+                    target.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING
+                )
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
             val hash = digest.digest().toHex()
             return LocalModelInfo(
                 file = target,
@@ -116,7 +130,7 @@ class LocalModelManager(private val context: Context) {
         }
         return ModelPreflightResult(
             accepted = reason.isEmpty(),
-            reason = reason.ifEmpty { "Preflight sumber daya lulus; runtime inference native belum terpasang." },
+            reason = reason.ifEmpty { "Preflight sumber daya lulus; model siap dimuat." },
             recommendedThreads = minOf(device.cpuCoreCount, MAX_CPU_THREADS).coerceAtLeast(1),
             contextTokens = DEFAULT_CONTEXT_TOKENS
         )
