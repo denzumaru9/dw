@@ -113,11 +113,16 @@ class PhoneFirstCoreContractsTest {
             coordinator.decide(retryable, FailureKind.TIMEOUT, false, true).action)
     }
 
-    @Test fun runtimeExceptionsAreNeverAutomaticallyRetried() {
+    @Test fun runtimeExceptionRetryRequiresBothEvidenceAndSideEffectProof() {
         val task = TaskEnvelope("task-runtime", "idem-runtime", TaskRisk.NORMAL, false,
             TaskState.FAILED, attempts = 1, maxAttempts = 2)
+        val recovery = RecoveryCoordinator()
+        assertEquals(RecoveryAction.RETRY,
+            recovery.decide(task, FailureKind.RUNTIME_EXCEPTION, true, true).action)
         assertEquals(RecoveryAction.BLOCK,
-            RecoveryCoordinator().decide(task, FailureKind.RUNTIME_EXCEPTION, true, true).action)
+            recovery.decide(task, FailureKind.RUNTIME_EXCEPTION, false, true).action)
+        assertEquals(RecoveryAction.COLLECT_EVIDENCE,
+            recovery.decide(task, FailureKind.RUNTIME_EXCEPTION, true, false).action)
     }
 
     @Test fun highRiskRecoveryRequiresOwnerControl() {
