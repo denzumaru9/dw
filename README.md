@@ -130,7 +130,7 @@ DW has a canonical, versioned identity and operating charter distinct from ENCEP
 - `memory.py` and `recovery.py`: hash-chained SQLite evidence and bounded recovery decisions.
 - `github.py` and `autonomy.py`: PR planning and explicit operational gates.
 
-See [Standalone Architecture](docs/LOCAL_CODING_ARCHITECTURE.md), [DW Roadmap](ROADMAP.txt), [Android release procedure](docs/ANDROID_RELEASE.md), and [WORK_LOG.md](WORK_LOG.md). The roadmap defines phases 0–9; `roadmap_execution.json` is the execution authority. Its current implementation queue has Phase 8 active; implementation work for Phases 1–7 is recorded as completed, and Phases 8–9 remain in order. Phase 0 remains `IN_PROGRESS` pending its separate runtime acceptance; no phase is accepted until its measurable evidence is recorded in `roadmap_evidence.json`.
+See [Standalone Architecture](docs/LOCAL_CODING_ARCHITECTURE.md), [DW Roadmap](ROADMAP.txt), [Android release procedure](docs/ANDROID_RELEASE.md), [Threat Model](docs/THREAT_MODEL.md), and [WORK_LOG.md](WORK_LOG.md). The roadmap defines phases 0–9; `roadmap_execution.json` is the execution authority. Its current implementation queue has Phase 8 active; implementation work for Phases 1–7 is recorded as completed, and Phases 8–9 remain in order. Phase 0 remains `IN_PROGRESS` pending its separate runtime acceptance; no phase is accepted until its measurable evidence is recorded in `roadmap_evidence.json`.
 
 ## Qwen2.5 1.5B Instruct profile
 
