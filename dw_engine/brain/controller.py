@@ -154,7 +154,7 @@ class UnifiedBrain:
                 self.runtime.config.repository / "services" / "dw-memory-service" / "migrations"
             ),
             ("knowledge_retrieval", "retrieve_technical_knowledge"): lambda task, limit=5, max_chars=5000: retrieve_technical_knowledge(
-                task, db_path=self.runtime.config.memory_path.with_name("knowledge.sqlite3"),
+                task, db_path=self.runtime._knowledge_database_path(),
                 limit=limit, max_chars=max_chars,
             ),
             ("knowledge_retrieval", "retrieve_domain_knowledge"): lambda task, max_chars=3500: retrieve_domain_knowledge(
