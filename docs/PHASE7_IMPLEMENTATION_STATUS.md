@@ -101,3 +101,11 @@ These changes remain source-only. Do not declare device-test readiness until the
 - Removed an unused Kotlin FAILED → BLOCKED transition that Python's durable ledger does not expose; permanent failures move directly from RUNNING to BLOCKED in both implementations.
 - Added Kotlin/Python checks for the shared maximum retry budget and lifecycle transitions. These tests are awaiting the current CI run; they have not been reported as passing.
 - No APK/NDK build or device acceptance was run. Phase 7 remains IN_PROGRESS.
+
+
+### Identifier contract parity follow-up
+
+- Kotlin TaskEnvelope now applies the Python ledger's distinct identifier limits: task IDs up to 96 characters and idempotency keys up to 128 characters.
+- The shared golden fixture and both language test suites now cover the exact limits and rejection immediately above them.
+- The lifecycle matrix also distinguishes the Android-only running-cancellation extension from the shared Python lifecycle transitions.
+- Tests remain unexecuted pending the appropriate validation workflow; Phase 7 remains IN_PROGRESS.
