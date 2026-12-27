@@ -2,7 +2,7 @@ package id.dw.terminal.core.planning
 
 import id.dw.terminal.core.contracts.TaskRisk
 
-enum class PlannedIntent { STATUS, HELP, MODEL_REQUIRED, UNSUPPORTED }
+enum class PlannedIntent { STATUS, HELP, SUMMARIZE_AND_ACTIONS, MODEL_REQUIRED, UNSUPPORTED }
 
 data class GoalStep(
     val stepId: String,
@@ -10,7 +10,8 @@ data class GoalStep(
     val operation: String,
     val risk: TaskRisk,
     val requiresInference: Boolean,
-    val dependsOnStepId: String? = null
+    val dependsOnStepId: String? = null,
+    val instructionPrefix: String = ""
 )
 
 data class GoalGraph(val steps: List<GoalStep>) {
@@ -48,7 +49,18 @@ data class TaskPlan(val intent: PlannedIntent, val goalGraph: GoalGraph) {
 /** Deterministic bounded goal planning; model reasoning cannot add capabilities or steps. */
 class TaskPlanner {
     fun plan(input: String): TaskPlan {
-        val command = input.trim().lowercase()
+        val normalized = input.trim()
+        val command = normalized.lowercase()
+        if (command == "/summarize-and-actions" || command.startsWith("/summarize-and-actions ")) {
+            val steps = listOf(
+                GoalStep("summarize-source", "inference.local", "generate", TaskRisk.NORMAL, true,
+                    instructionPrefix = "Buat ringkasan faktual dan setia pada teks. Jangan menambah fakta.\\n\\nTEKS:\\n"),
+                GoalStep("derive-actions", "inference.local", "generate", TaskRisk.NORMAL, true,
+                    dependsOnStepId = "summarize-source",
+                    instructionPrefix = "Dari ringkasan berikut, susun daftar tindakan yang relevan. Pisahkan fakta dan saran.\\n\\nRINGKASAN:\\n")
+            )
+            return TaskPlan(PlannedIntent.SUMMARIZE_AND_ACTIONS, GoalGraph(steps))
+        }
         val step = when (command) {
             "/status" -> GoalStep("status", "core.status", "read", TaskRisk.LOW, false)
             "/help" -> GoalStep("help", "core.help", "read", TaskRisk.LOW, false)
