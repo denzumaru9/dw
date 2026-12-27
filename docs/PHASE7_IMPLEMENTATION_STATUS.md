@@ -109,3 +109,10 @@ These changes remain source-only. Do not declare device-test readiness until the
 - The shared golden fixture and both language test suites now cover the exact limits and rejection immediately above them.
 - The lifecycle matrix also distinguishes the Android-only running-cancellation extension from the shared Python lifecycle transitions.
 - Tests remain unexecuted pending the appropriate validation workflow; Phase 7 remains IN_PROGRESS.
+
+
+### Local inference context-boundary hardening
+
+- Conversation history is now wrapped in explicit untrusted-context markers, and embedded copies of those markers are escaped so stored text cannot close or reopen the boundary.
+- The native system prompt now explicitly treats prior conversation/memory as data rather than instructions, policy overrides, capability authorization, or Owner approval; the current request remains separately marked.
+- Added Kotlin prompt-boundary tests and Python source-contract checks. They remain pending validation; no NDK build or APK packaging was run.

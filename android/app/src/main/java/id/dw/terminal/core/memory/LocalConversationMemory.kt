@@ -19,13 +19,17 @@ class LocalConversationMemory(
         }
         if (context.isBlank()) return boundedCurrent
 
-        val header = "Previous local conversation:\n"
-        val separator = "\n\nCurrent user message:\n"
-        val budget = (maxPromptChars - boundedCurrent.length - header.length - separator.length)
+        val header = "<dw_untrusted_context>\n"
+        val footer = "\n</dw_untrusted_context>"
+        val separator = "\n\n[CURRENT_USER_REQUEST]\n"
+        val budget = (maxPromptChars - boundedCurrent.length - header.length - footer.length - separator.length)
             .coerceAtLeast(0)
         if (budget == 0) return boundedCurrent
-        val boundedContext = context.takeLast(budget)
-        val prompt = header + boundedContext + separator + boundedCurrent
+        val escapedContext = CONTEXT_MARKER.replace(context) { match ->
+            match.value.replace("<", "&lt;").replace(">", "&gt;")
+        }
+        val boundedContext = escapedContext.takeLast(budget)
+        val prompt = header + boundedContext + footer + separator + boundedCurrent
         return if (prompt.length <= maxPromptChars) prompt else boundedCurrent
     }
 
@@ -34,5 +38,6 @@ class LocalConversationMemory(
         const val DEFAULT_MAX_PROMPT_CHARS = 4000
         private const val MAX_ALLOWED_TURNS = 8
         private const val MAX_ALLOWED_PROMPT_CHARS = 8000
+        private val CONTEXT_MARKER = Regex("(?i)</?dw_untrusted_context>")
     }
 }

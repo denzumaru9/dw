@@ -1080,3 +1080,6 @@
 - Aligned Kotlin task ID and idempotency-key length validation with the Python ledger (96 and 128 characters respectively), with shared fixture coverage.
 - Added Python and Kotlin tests for the shared lifecycle transition matrix, the Android-only running-cancellation extension, and retry-budget boundaries.
 - No Android Gradle/NDK build, APK packaging, or physical-device acceptance was run.
+
+
+- Hardened the local inference prompt boundary: previous conversation history is wrapped as untrusted context, embedded boundary markers are escaped, and the native system prompt rejects historical instructions/approval claims. Added Kotlin and Python source-contract coverage; validation pending.
