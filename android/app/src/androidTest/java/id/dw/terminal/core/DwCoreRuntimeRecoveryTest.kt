@@ -46,6 +46,89 @@ class DwCoreRuntimeRecoveryTest {
     }
 
     @Test
+    fun taskContentIsEncryptedAtRestAndDecryptedForCoreHistory() = runBlocking {
+        val runtime = DwCoreRuntime(context)
+        val reply = runtime.submit("/status")
+        assertEquals("COMPLETED", reply.state)
+
+        val database = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
+        try {
+            database.rawQuery(
+                "SELECT user_text,assistant_text FROM core_tasks WHERE task_id=?",
+                arrayOf(reply.taskId)
+            ).use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                val storedUser = cursor.getString(0)
+                val storedAssistant = cursor.getString(1)
+                assertEquals(true, storedUser.startsWith("dwcore:v1:"))
+                assertEquals(true, storedAssistant.startsWith("dwcore:v1:"))
+                assertEquals(false, storedUser.contains("/status"))
+                assertEquals(false, storedAssistant.contains(reply.assistantText))
+            }
+        } finally {
+            database.close()
+        }
+
+        val restored = runtime.history().single()
+        assertEquals("/status", restored.userText)
+        assertEquals(reply.assistantText, restored.assistantText)
+        runtime.close()
+    }
+
+    @Test
+    fun versionFourPlaintextRowsAreEncryptedDuringDatabaseUpgrade() = runBlocking {
+        val now = System.currentTimeMillis()
+        val legacy = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
+        try {
+            legacy.execSQL(
+                "CREATE TABLE core_tasks (" +
+                    "task_id TEXT PRIMARY KEY NOT NULL,idempotency_key TEXT NOT NULL UNIQUE," +
+                    "user_text TEXT NOT NULL,assistant_text TEXT NOT NULL DEFAULT ''," +
+                    "risk TEXT NOT NULL,approval_required INTEGER NOT NULL,state TEXT NOT NULL," +
+                    "attempts INTEGER NOT NULL,max_attempts INTEGER NOT NULL,last_error_kind TEXT," +
+                    "evidence_ref TEXT,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL)"
+            )
+            legacy.execSQL(
+                "CREATE TABLE core_checkpoints (" +
+                    "task_id TEXT NOT NULL,step_id TEXT NOT NULL,step_index INTEGER NOT NULL," +
+                    "state TEXT NOT NULL,input_sha256 TEXT NOT NULL,output_sha256 TEXT," +
+                    "updated_at INTEGER NOT NULL,PRIMARY KEY(task_id,step_id))"
+            )
+            legacy.execSQL(
+                "INSERT INTO core_tasks(task_id,idempotency_key,user_text,assistant_text,risk," +
+                    "approval_required,state,attempts,max_attempts,created_at,updated_at) " +
+                    "VALUES('legacy-1','legacy-1','pesan lama Owner','jawaban lama DW'," +
+                    "'normal',0,'COMPLETED',1,2,?,?)",
+                arrayOf(now, now)
+            )
+            legacy.version = 4
+        } finally {
+            legacy.close()
+        }
+
+        val runtime = DwCoreRuntime(context)
+        val restored = runtime.history().single()
+        assertEquals("legacy-1", restored.taskId)
+        assertEquals("pesan lama Owner", restored.userText)
+        assertEquals("jawaban lama DW", restored.assistantText)
+
+        val upgraded = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
+        try {
+            upgraded.rawQuery(
+                "SELECT user_text,assistant_text FROM core_tasks WHERE task_id='legacy-1'",
+                null
+            ).use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                assertEquals(true, cursor.getString(0).startsWith("dwcore:v1:"))
+                assertEquals(true, cursor.getString(1).startsWith("dwcore:v1:"))
+            }
+        } finally {
+            upgraded.close()
+        }
+        runtime.close()
+    }
+
+    @Test
     fun queuedTaskRequiresResubmissionAfterRestart() = runBlocking {
         val firstRuntime = DwCoreRuntime(context)
         val reply = firstRuntime.submit("/status")
