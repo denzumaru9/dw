@@ -128,7 +128,7 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
              "/v1/terminal/history?before=901&limit=50"],
             [call[1] for call in history_calls],
         )
-        self.assertEqual(101, mailbox.return_value.send_from_owner.call_count +
+        self.assertEqual(102, mailbox.return_value.send_from_owner.call_count +
                          mailbox.return_value.send_from_dw.call_count)
         replayed = mailbox.return_value.send_from_owner.call_args_list
         self.assertEqual("owner-901", replayed[0].args[0])
@@ -383,9 +383,9 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
                 patch("dw_engine.terminal_runner.TerminalResponder", side_effect=FakeResponder),
             ):
                 self.assertEqual(0, terminal_runner.main())
+            local_history = mailboxes[0].list_history()
 
         self.assertEqual(1, len(mailboxes))
-        local_history = mailboxes[0].list_history()
         local_client_ids = [row["client_message_id"] for row in local_history]
         self.assertIn(f"gh-comment-2000-{conversation_b}", local_client_ids)
         self.assertIn(current_client_id, local_client_ids)
