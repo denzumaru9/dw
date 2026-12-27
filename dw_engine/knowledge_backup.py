@@ -123,6 +123,8 @@ def restore_knowledge_backup(
         raise KnowledgeBackupError("Backup source directory must be private (0700 or stricter).")
     if hasattr(os, "getuid") and source_info.st_uid != os.getuid():
         raise KnowledgeBackupError("Backup source must be owned by the current runtime user.")
+    if hasattr(os, "getuid") and source.parent.stat().st_uid != os.getuid():
+        raise KnowledgeBackupError("Backup source directory must be owned by the current runtime user.")
     if source_info.st_size > MAX_DATABASE_BYTES + len(MAGIC) + NONCE_BYTES + 16:
         raise KnowledgeBackupError("Backup file exceeds the configured size limit.")
     if target.exists() and not overwrite:
