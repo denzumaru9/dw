@@ -292,7 +292,7 @@ private fun TerminalScreen() {
             try {
                 flushOutbox()
                 val fresh = fetchInbox(cursor)
-                mergeMessages(fresh, notifyReplies = true)
+                mergeMessages(fresh)
                 if (!status.startsWith("Real-time aktif") && !status.startsWith("Antrean offline")) {
                     status = "Terhubung · " + messages.size + " pesan"
                 }
