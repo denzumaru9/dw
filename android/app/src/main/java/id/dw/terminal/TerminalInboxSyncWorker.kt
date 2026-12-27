@@ -148,8 +148,10 @@ internal class TerminalInboxCursor(context: Context) {
 
     fun isNewSinceBaseline(createdAt: String): Boolean = synchronized(LOCK) {
         val baseline = preferences.getLong(BASELINE_KEY, Long.MAX_VALUE)
-        val createdAtMillis = runCatching { Instant.parse(createdAt).toEpochMilli() }.getOrNull()
-            ?: return@synchronized false
+        val createdAtMillis = runCatching {
+            createdAt.toLongOrNull()?.let { Instant.ofEpochSecond(it).toEpochMilli() }
+                ?: Instant.parse(createdAt).toEpochMilli()
+        }.getOrNull() ?: return@synchronized false
         createdAtMillis >= baseline
     }
 
