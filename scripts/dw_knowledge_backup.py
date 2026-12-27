@@ -11,7 +11,7 @@ import os
 from pathlib import Path
 
 from dw_engine.knowledge_backup import create_knowledge_backup, restore_knowledge_backup
-from dw_engine.knowledge_key import load_runtime_mek
+from dw_engine.knowledge_key import load_configured_mek
 
 
 def main() -> int:
@@ -25,7 +25,7 @@ def main() -> int:
     restore.add_argument("--target", type=Path, required=True)
     restore.add_argument("--overwrite", action="store_true")
     args = parser.parse_args()
-    mek = load_runtime_mek()
+    mek = load_configured_mek()
     if args.command == "create":
         result = create_knowledge_backup(args.database, args.output, mek)
     else:
