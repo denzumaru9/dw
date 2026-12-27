@@ -43,7 +43,7 @@ ChatGPT conversation using the connected GitHub account integration
 
 The Bridge must call the existing TerminalHub/mailbox contract. It must not call the Brain internals directly, create a parallel queue, dispatch GitHub Actions itself, or bypass TerminalHub's authenticated owner-event dispatch.
 
-## 3. Direct GitHub / Cloudflare transport — no MCP
+## 3. Direct GitHub / Cloudflare transport
 
 The ChatGPT assistant can already use the connected GitHub integration to create and read GitHub issue comments. This is the selected user-facing transport for Phase 10: a dedicated issue in the DW repository acts as a narrowly scoped conversation mailbox. ChatGPT posts a request comment and later reads the correlated DW reply comment. No MCP server, custom ChatGPT app, GPT Action, OpenAI API, or separate chat UI is part of this design.
 
@@ -107,7 +107,7 @@ Required design properties:
 - Fail closed when auth, rate limiting, mailbox access, or provenance verification is unavailable.
 - Do not weaken existing Worker, TerminalHub, mailbox, Brain, GitHub, or Runner authorization to make the integration work.
 
-No secret rotation, new production secret, OAuth client registration, Worker binding, D1/DO migration, auth/authz modification, privilege change, or deployment is authorized by this design document.
+No secret rotation, new production secret, webhook registration, Worker binding, D1/DO migration, auth/authz modification, privilege change, or deployment is authorized by this design document.
 
 ## 6. Runner and execution invariants
 
@@ -175,7 +175,7 @@ Until then, report separate states: design, implementation, ChatGPT surface avai
 This Phase 10 design work authorizes documentation and non-production, secret-free contract/unit tests only. Separate explicit approval is required before:
 - changing authentication/authorization or trust relationships;
 - creating, reading, rotating, or setting secrets/credentials;
-- registering OAuth clients or changing external app configuration;
+- registering webhooks or changing external GitHub/Cloudflare configuration;
 - changing Worker routes/bindings, D1/DO schema, hosted data, or production;
 - deploying any Worker/app or modifying CI privileges;
 - adding paid services, paid API usage, or infrastructure.
