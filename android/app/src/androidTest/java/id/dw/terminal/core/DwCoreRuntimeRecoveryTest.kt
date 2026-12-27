@@ -243,6 +243,7 @@ class DwCoreRuntimeRecoveryTest {
         val restartedRuntime = DwCoreRuntime(context)
         val restored = restartedRuntime.history().single()
         assertEquals("NEEDS_INPUT", restored.state)
+        assertEquals(6, restartedRuntime.diagnostics().eventCount)
         assertEquals(
             "Tugas tertunda sebelum eksekusi. Kirim ulang untuk memulai dengan sesi baru.",
             restored.assistantText
@@ -271,6 +272,7 @@ class DwCoreRuntimeRecoveryTest {
         assertNotNull(restored.assistantText)
         assertEquals("Tugas dihentikan ketika aplikasi tidak aktif. Recovery evidence is incomplete.", restored.assistantText)
         assertEquals("BLOCKED", checkpointState(reply.taskId))
+        assertEquals(7, restartedRuntime.diagnostics().eventCount)
         restartedRuntime.close()
     }
 
