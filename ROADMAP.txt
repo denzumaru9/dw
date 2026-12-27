@@ -299,6 +299,16 @@ signed release dan owner signing identity. Phase 7 tetap IN_PROGRESS dan belum
 accepted; tidak ada phase_status atau accepted_phases yang dinaikkan.
 Working branch PR #232 kini memuat fondasi Core Kotlin, goal graph terbatas, ledger/checkpoint SQLite, memory konteks lokal, policy/executor, sumber JNI llama.cpp Qwen2.5, dan enkripsi isi ledger/memory AES-256-GCM melalui Android Keystore dengan migrasi plaintext transaksional. Enkripsi belum dianggap tervalidasi sampai instrumentation test dan uji perangkat lulus; autentikasi Owner offline serta signed updater E2E tetap menjadi gate terbuka.
 
+Audit source lanjutan 2026-12-28 pada PR #232 menemukan dan memperbaiki race
+pembatalan/submit bersamaan, serta kegagalan inisialisasi Core yang sebelumnya
+dapat menutup Activity tanpa layar fail-closed. Ditambahkan shared golden fixture
+Phone-First yang dipakai tes Kotlin dan Python untuk subset task-state, risk,
+failure-kind, capability, approval-risk, evidence, dan memory budget. Semua tes
+baru masih pending eksekusi; PHONE-FIRST-1 baru parsial. Native NDK build,
+inference Qwen2.5 di perangkat, diagnostics lengkap, signed updater E2E, dan
+Vivo Y16 acceptance tetap belum terbukti. Phase 7 tetap IN_PROGRESS dan
+accepted_phases tidak berubah.
+
 FASE 8 — SECURITY, RELIABILITY, DAN OPERATIONS
 ----------------------------------------------
 Tujuan: DW aman, dapat dipulihkan, terukur, dan dalam anggaran.
