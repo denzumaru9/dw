@@ -125,6 +125,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         var activeStep: GoalStep? = null
         var activeStepIndex = -1
         var activeInputHash: String? = null
+        var activeInputPayload: String? = null
         try {
             store.start(id)
             taskStarted = true
@@ -143,13 +144,15 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 activeStep = step
                 activeStepIndex = index
                 activeInputHash = inputEvidence.sha256
+                activeInputPayload = effectiveStepInput
                 store.checkpoint(
                     taskId = id,
                     stepId = step.stepId,
                     stepIndex = index,
                     state = "RUNNING",
                     inputSha256 = inputEvidence.sha256,
-                    outputSha256 = null
+                    outputSha256 = null,
+                    inputPayload = effectiveStepInput
                 )
                 val result = executor.execute(
                     taskId = id,
@@ -169,7 +172,9 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                     stepIndex = index,
                     state = "COMPLETED",
                     inputSha256 = inputEvidence.sha256,
-                    outputSha256 = outputEvidence.sha256
+                    outputSha256 = outputEvidence.sha256,
+                    inputPayload = effectiveStepInput,
+                    outputPayload = stepOutput
                 )
                 stepInput = stepOutput
                 finalOutput = stepOutput
@@ -184,7 +189,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             if (!closed && taskStarted) {
                 activeStep?.let { step ->
                     runCatching {
-                        store.checkpoint(id, step.stepId, activeStepIndex, "CANCELLED", activeInputHash.orEmpty(), null)
+                        store.checkpoint(id, step.stepId, activeStepIndex, "CANCELLED", activeInputHash.orEmpty(), null, inputPayload = activeInputPayload)
                     }
                 }
                 store.cancel(id, "Generasi dihentikan oleh Owner.")
@@ -196,7 +201,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             if (!closed && taskStarted) {
                 activeStep?.let { step ->
                     runCatching {
-                        store.checkpoint(id, step.stepId, activeStepIndex, "FAILED", activeInputHash.orEmpty(), null)
+                        store.checkpoint(id, step.stepId, activeStepIndex, "FAILED", activeInputHash.orEmpty(), null, inputPayload = activeInputPayload)
                     }
                 }
                 store.fail(id, "runtime_exception", "Tugas gagal dengan aman: ${error::class.java.simpleName}.")
@@ -275,6 +280,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             }
             if (oldVersion < 5) encryptExistingRows(db)
             if (oldVersion < 6) createKnowledgeSchema(db)
+            if (oldVersion < 7) ensureCheckpointPayloadColumns(db)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -322,6 +328,8 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                 "state TEXT NOT NULL CHECK(state IN ('RUNNING','COMPLETED','FAILED','BLOCKED','CANCELLED'))," +
                 "input_sha256 TEXT NOT NULL," +
                 "output_sha256 TEXT," +
+                "input_payload TEXT," +
+                "output_payload TEXT," +
                 "updated_at INTEGER NOT NULL," +
                 "PRIMARY KEY(task_id,step_id))"
         )
@@ -363,12 +371,16 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         stepIndex: Int,
         state: String,
         inputSha256: String,
-        outputSha256: String?
+        outputSha256: String?,
+        inputPayload: String?,
+        outputPayload: String? = null
     ) {
         require(stepIndex in 0 until GoalGraph.MAX_GOAL_STEPS)
         require(state in setOf("RUNNING", "COMPLETED", "FAILED", "BLOCKED", "CANCELLED"))
         require(inputSha256.matches(Regex("[0-9a-f]{64}")))
         require(outputSha256 == null || outputSha256.matches(Regex("[0-9a-f]{64}")))
+        require(inputPayload != null && inputPayload.length <= MAX_CHECKPOINT_PAYLOAD_CHARS)
+        require(outputPayload == null || outputPayload.length <= MAX_CHECKPOINT_PAYLOAD_CHARS)
         val values = ContentValues().apply {
             put("task_id", taskId)
             put("step_id", stepId)
@@ -376,12 +388,32 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             put("state", state)
             put("input_sha256", inputSha256)
             if (outputSha256 == null) putNull("output_sha256") else put("output_sha256", outputSha256)
+            put("input_payload", crypto.encrypt(inputPayload, checkpointAad(taskId, stepId, "input")))
+            if (outputPayload == null) putNull("output_payload")
+            else put("output_payload", crypto.encrypt(outputPayload, checkpointAad(taskId, stepId, "output")))
             put("updated_at", System.currentTimeMillis())
         }
         writableDatabase.insertWithOnConflict(
             "core_checkpoints", null, values, SQLiteDatabase.CONFLICT_REPLACE
         )
     }
+
+    private fun ensureCheckpointPayloadColumns(db: SQLiteDatabase) {
+        val columns = mutableSetOf<String>()
+        db.rawQuery("PRAGMA table_info(core_checkpoints)", null).use { cursor ->
+            val nameIndex = cursor.getColumnIndex("name")
+            while (cursor.moveToNext()) if (nameIndex >= 0) columns += cursor.getString(nameIndex)
+        }
+        if ("input_payload" !in columns) {
+            db.execSQL("ALTER TABLE core_checkpoints ADD COLUMN input_payload TEXT")
+        }
+        if ("output_payload" !in columns) {
+            db.execSQL("ALTER TABLE core_checkpoints ADD COLUMN output_payload TEXT")
+        }
+    }
+
+    private fun checkpointAad(taskId: String, stepId: String, field: String) =
+        "core_checkpoints:$taskId:$stepId:$field:v1"
 
     fun start(id: String) =
         transition(id, setOf("QUEUED"), "RUNNING", incrementAttempt = true)
@@ -661,7 +693,8 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
     private fun assistantTextAad(taskId: String) = "core_tasks:$taskId:assistant_text:v1"
 
     companion object {
-        private const val DATABASE_VERSION = 6
+        private const val DATABASE_VERSION = 7
+        private const val MAX_CHECKPOINT_PAYLOAD_CHARS = 12000
         private const val MAX_KNOWLEDGE_CHARS = 4000
         private const val MAX_KNOWLEDGE_QUERY_CHARS = 120
         private const val MAX_KNOWLEDGE_ENTRIES = 100
