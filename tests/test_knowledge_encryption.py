@@ -960,7 +960,7 @@ class KnowledgeEncryptionTests(unittest.TestCase):
         result = create_knowledge_backup(self.store.path, backup_path, self.key)
         blob = backup_path.read_bytes()
         self.assertTrue(blob.startswith(b"DWBK1\x00"))
-        self.assertNotIn(marker, blob)
+        self.assertNotIn(marker.encode('utf-8'), blob)
         self.assertTrue(result["encrypted"])
         with self.assertRaises(FileExistsError):
             create_knowledge_backup(self.store.path, backup_path, self.key)
