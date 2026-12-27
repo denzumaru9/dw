@@ -478,14 +478,15 @@ class KnowledgeRetrievalTests(unittest.TestCase):
             path = self.make_store(Path(directory))
             marker = "DW-EXPIRED-OWNER-KNOWLEDGE-KEYWORD-9417"
             store = KnowledgeStore(path, Journal(), encryption_key=_TEST_KEY)
-            store.remember(
+            item_id = store.remember(
                 marker,
                 category="engineering",
                 tags=["expiration", "retrieval"],
                 provenance="synthetic expired-record fixture",
                 owner_consented=True,
-                expires_at=1,
             )
+            with sqlite3.connect(path) as db:
+                db.execute("UPDATE knowledge_items SET expires_at=1 WHERE id=?", (item_id,))
 
             result = retrieve_technical_knowledge(marker, db_path=path)
             self.assertNotIn(marker, result)
