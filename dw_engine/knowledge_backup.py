@@ -73,13 +73,15 @@ def create_knowledge_backup(database_path: Path, backup_path: Path, mek: bytes) 
         raise KnowledgeBackupError("Knowledge database permissions must be 0600 or stricter.")
     if hasattr(os, "getuid") and source_info.st_uid != os.getuid():
         raise KnowledgeBackupError("Knowledge database must be owned by the current runtime user.")
+    if source.parent.stat().st_mode & 0o077:
+        raise KnowledgeBackupError("Knowledge database directory must be private (0700 or stricter).")
     if target.exists():
         raise FileExistsError("Backup target already exists; refusing to overwrite it.")
     _private_parent(target)
     with tempfile.TemporaryDirectory(prefix="dw-knowledge-backup-") as temp_dir:
         os.chmod(temp_dir, 0o700)
         snapshot = Path(temp_dir) / "snapshot.sqlite3"
-        with sqlite3.connect(f"file:{source}?mode=ro", uri=True) as src, sqlite3.connect(snapshot) as dst:
+        with sqlite3.connect(source.as_uri() + "?mode=ro", uri=True) as src, sqlite3.connect(snapshot) as dst:
             src.backup(dst)
         payload = snapshot.read_bytes()
     if not payload or len(payload) > MAX_DATABASE_BYTES:
@@ -117,6 +119,8 @@ def restore_knowledge_backup(
     source_info = source.stat()
     if source_info.st_mode & 0o077:
         raise KnowledgeBackupError("Backup source permissions must be 0600 or stricter.")
+    if source.parent.stat().st_mode & 0o077:
+        raise KnowledgeBackupError("Backup source directory must be private (0700 or stricter).")
     if hasattr(os, "getuid") and source_info.st_uid != os.getuid():
         raise KnowledgeBackupError("Backup source must be owned by the current runtime user.")
     if source_info.st_size > MAX_DATABASE_BYTES + len(MAGIC) + NONCE_BYTES + 16:
@@ -146,7 +150,7 @@ def restore_knowledge_backup(
             stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
-        with sqlite3.connect(f"file:{temp_path}?mode=ro", uri=True) as db:
+        with sqlite3.connect(temp_path.as_uri() + "?mode=ro", uri=True) as db:
             result = db.execute("PRAGMA integrity_check").fetchone()
         if not result or result[0] != "ok":
             raise KnowledgeBackupError("Restored SQLite integrity check failed.")
