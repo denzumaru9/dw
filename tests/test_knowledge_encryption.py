@@ -971,6 +971,92 @@ class KnowledgeEncryptionTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             create_knowledge_backup(self.store.path, backup_path, self.key)
 
+    def test_authenticated_backup_restore_round_trips_synthetic_database(self):
+        from dw_engine.knowledge_backup import create_knowledge_backup, restore_knowledge_backup
+
+        marker = "DW-RESTORE-SYNTHETIC-ROUNDTRIP-551"
+        self.store.remember(
+            marker, category="restore-test", provenance="synthetic fixture",
+            owner_consented=True,
+        )
+        backup_path = self.root / "knowledge.backup"
+        restored_path = self.root / "restored.sqlite3"
+        create_knowledge_backup(self.store.path, backup_path, self.key)
+
+        result = restore_knowledge_backup(backup_path, restored_path, self.key)
+        self.assertEqual("ok", result["integrity"])
+        self.assertFalse(result["overwritten"])
+        self.assertEqual(0o600, restored_path.stat().st_mode & 0o777)
+        restored = KnowledgeStore(restored_path, Journal(), encryption_key=self.key)
+        self.assertEqual(marker, restored.search(marker)[0]["content"])
+
+    def test_restore_rejects_wrong_key_without_creating_target(self):
+        from dw_engine.knowledge_backup import (
+            KnowledgeBackupError, create_knowledge_backup, restore_knowledge_backup,
+        )
+
+        self.store.remember(
+            "wrong-key restore fixture", category="restore-test",
+            provenance="synthetic", owner_consented=True,
+        )
+        backup_path = self.root / "wrong-key.backup"
+        target = self.root / "wrong-key-restored.sqlite3"
+        create_knowledge_backup(self.store.path, backup_path, self.key)
+        with self.assertRaisesRegex(KnowledgeBackupError, "authentication failed"):
+            restore_knowledge_backup(backup_path, target, bytes(reversed(self.key)))
+        self.assertFalse(target.exists())
+
+    def test_restore_rejects_tampered_backup_without_creating_target(self):
+        from dw_engine.knowledge_backup import (
+            KnowledgeBackupError, create_knowledge_backup, restore_knowledge_backup,
+        )
+
+        self.store.remember(
+            "tamper restore fixture", category="restore-test",
+            provenance="synthetic", owner_consented=True,
+        )
+        backup_path = self.root / "tampered.backup"
+        target = self.root / "tampered-restored.sqlite3"
+        create_knowledge_backup(self.store.path, backup_path, self.key)
+        blob = bytearray(backup_path.read_bytes())
+        blob[-1] ^= 0x01
+        backup_path.write_bytes(blob)
+        with self.assertRaisesRegex(KnowledgeBackupError, "authentication failed"):
+            restore_knowledge_backup(backup_path, target, self.key)
+        self.assertFalse(target.exists())
+
+    def test_restore_refuses_existing_target_without_explicit_overwrite(self):
+        from dw_engine.knowledge_backup import create_knowledge_backup, restore_knowledge_backup
+
+        self.store.remember(
+            "no overwrite restore fixture", category="restore-test",
+            provenance="synthetic", owner_consented=True,
+        )
+        backup_path = self.root / "no-overwrite.backup"
+        target = self.root / "existing-target.sqlite3"
+        create_knowledge_backup(self.store.path, backup_path, self.key)
+        target.write_bytes(b"preserve existing fixture")
+        with self.assertRaises(FileExistsError):
+            restore_knowledge_backup(backup_path, target, self.key)
+        self.assertEqual(b"preserve existing fixture", target.read_bytes())
+
+    def test_restore_overwrites_only_when_explicitly_requested(self):
+        from dw_engine.knowledge_backup import create_knowledge_backup, restore_knowledge_backup
+
+        marker = "DW-RESTORE-EXPLICIT-OVERWRITE-772"
+        self.store.remember(
+            marker, category="restore-test", provenance="synthetic",
+            owner_consented=True,
+        )
+        backup_path = self.root / "explicit-overwrite.backup"
+        target = self.root / "replace-fixture.sqlite3"
+        create_knowledge_backup(self.store.path, backup_path, self.key)
+        target.write_bytes(b"old synthetic target")
+        result = restore_knowledge_backup(backup_path, target, self.key, overwrite=True)
+        self.assertTrue(result["overwritten"])
+        restored = KnowledgeStore(target, Journal(), encryption_key=self.key)
+        self.assertEqual(marker, restored.search(marker)[0]["content"])
+
     def test_runtime_mek_resolution_accepts_synthetic_base64_environment_value(self):
         import base64
         from unittest.mock import patch
