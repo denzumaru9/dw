@@ -102,6 +102,7 @@ def validate_media_input(item: MediaInput) -> MediaIntakeResult:
 
 class MediaProcessingStatus(str, Enum):
     EXTRACTED_TEXT = "extracted_text"
+    EXTRACTED_FRAMES = "extracted_frames"
     GENERATED_AUDIO = "generated_audio"
     METADATA_REJECTED = "metadata_rejected"
     DIGEST_MISMATCH = "digest_mismatch"
@@ -119,6 +120,7 @@ class MediaProcessingResult:
     content_sha256: str = ""
     audio_bytes: bytes = b""
     media_type: str = ""
+    frame_count: int = 0
 
 
 def _verified_content(item: MediaInput, content: bytes):
@@ -135,8 +137,8 @@ def _verified_content(item: MediaInput, content: bytes):
     return digest, None
 
 
-def _result(status, reason, digest="", text=""):
-    return MediaProcessingResult(status, reason, text=text[:MAX_EXTRACTED_CHARS], content_sha256=digest)
+def _result(status, reason, digest="", text="", frame_count=0):
+    return MediaProcessingResult(status, reason, text=text[:MAX_EXTRACTED_CHARS], content_sha256=digest, frame_count=frame_count)
 
 
 def _require_magic(mime: str, content: bytes) -> bool:
@@ -291,7 +293,7 @@ def process_local_media_bytes(item: MediaInput, content: bytes) -> MediaProcessi
             if not frames:
                 return _result(MediaProcessingStatus.INVALID_CONTENT, "No valid frames could be extracted from the video.", digest)
             if not shutil.which("tesseract"):
-                return _result(MediaProcessingStatus.PROCESSOR_UNAVAILABLE, "Video frames extracted, but Tesseract is not installed for local frame OCR.", digest)
+                return _result(MediaProcessingStatus.EXTRACTED_FRAMES, "Video frames extracted locally; Tesseract is not installed, so frame OCR is BLOCKED.", digest, frame_count=len(frames))
             texts = []
             for frame in frames:
                 text, _ = _run_local(["tesseract", "stdin", "stdout", "-l", os.environ.get("DW_OCR_LANG", "eng+ind")], input_bytes=frame, timeout=30)
@@ -300,8 +302,8 @@ def process_local_media_bytes(item: MediaInput, content: bytes) -> MediaProcessi
                     if value:
                         texts.append(value)
             if not texts:
-                return _result(MediaProcessingStatus.INVALID_CONTENT, "Frames extracted but no readable on-screen text was detected.", digest)
-            return _result(MediaProcessingStatus.EXTRACTED_TEXT, "Video sampled locally into bounded frames and OCR-processed; this is not full scene understanding.", digest, "\n\n".join(texts))
+                return _result(MediaProcessingStatus.EXTRACTED_FRAMES, "Video frames extracted locally; OCR found no readable on-screen text.", digest, frame_count=len(frames))
+            return _result(MediaProcessingStatus.EXTRACTED_TEXT, "Video sampled locally into bounded frames and OCR-processed; this is not full scene understanding.", digest, "\n\n".join(texts), frame_count=len(frames))
     return _result(MediaProcessingStatus.PROCESSOR_UNAVAILABLE, "No processor is registered for this media kind.", digest)
 
 
