@@ -21,7 +21,12 @@ set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 
 FetchContent_Declare(
     llama_cpp
-    URL https://github.com/ggml-org/llama.cpp/archive/7b923e60af99239b876f33c192b736623ab573cf.tar.gz
+    GIT_REPOSITORY https://github.com/ggml-org/llama.cpp.git
+    GIT_TAG 7b923e60af99239b876f33c192b736623ab573cf
+    # A pinned commit hash requires a full clone; shallow mode only supports branch/tag refs.
+    GIT_SHALLOW FALSE
+    GIT_SUBMODULES_RECURSE TRUE
+    GIT_PROGRESS TRUE
 )
 FetchContent_MakeAvailable(llama_cpp)
 
