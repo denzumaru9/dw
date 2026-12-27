@@ -115,6 +115,9 @@ class KnowledgeStore:
                     if hashlib.sha256(plaintext.encode("utf-8")).hexdigest() != stored_digest:
                         raise KnowledgeError("Encrypted knowledge content digest mismatch; migration stopped.")
                     encrypted_content = stored_content
+                    if not self._cipher.is_current_encrypted(stored_content):
+                        encrypted_content = self._cipher.encrypt(item_id, plaintext)
+                        migrated = True
                 else:
                     if not isinstance(stored_content, str) or hashlib.sha256(stored_content.encode("utf-8")).hexdigest() != stored_digest:
                         raise KnowledgeError("Legacy knowledge integrity check failed; migration was not applied.")
@@ -125,6 +128,11 @@ class KnowledgeStore:
                 if stored_metadata and self._cipher.is_encrypted(stored_metadata):
                     metadata = self._decrypt_metadata(item_id, stored_metadata)
                     encrypted_metadata = stored_metadata
+                    if not self._cipher.is_current_encrypted(stored_metadata):
+                        encrypted_metadata = self._cipher.encrypt_metadata(
+                            item_id, json.dumps(metadata, ensure_ascii=False, sort_keys=True)
+                        )
+                        migrated = True
                 else:
                     try:
                         tags = json.loads(tags_json)
@@ -139,9 +147,8 @@ class KnowledgeStore:
                         "confidence": confidence,
                     }
                     self._validate_metadata(metadata)
-                    encrypted_metadata = self._cipher.encrypt(
-                        item_id + ":metadata",
-                        json.dumps(metadata, ensure_ascii=False, sort_keys=True),
+                    encrypted_metadata = self._cipher.encrypt_metadata(
+                        item_id, json.dumps(metadata, ensure_ascii=False, sort_keys=True)
                     )
                     migrated = True
 
@@ -225,7 +232,7 @@ class KnowledgeStore:
 
     def _decrypt_metadata(self, item_id: str, stored_metadata: str) -> dict:
         try:
-            plaintext = self._cipher.decrypt(item_id + ":metadata", stored_metadata)
+            plaintext = self._cipher.decrypt_metadata(item_id, stored_metadata)
             metadata = json.loads(plaintext)
         except (KnowledgeCipherError, TypeError, json.JSONDecodeError) as exc:
             raise KnowledgeError("Knowledge metadata decryption or integrity check failed.") from exc
@@ -306,9 +313,8 @@ class KnowledgeStore:
             "source_version": source_version,
             "confidence": confidence,
         }
-        encrypted_metadata = self._cipher.encrypt(
-            item_id + ":metadata",
-            json.dumps(metadata, ensure_ascii=False, sort_keys=True),
+        encrypted_metadata = self._cipher.encrypt_metadata(
+            item_id, json.dumps(metadata, ensure_ascii=False, sort_keys=True)
         )
         self.prune_expired()
         with self._connect() as db:
@@ -467,9 +473,8 @@ class KnowledgeStore:
                 metadata = self._decrypt_metadata(item_id, stored_metadata)
                 replacements.append((
                     new_cipher.encrypt(item_id, plaintext),
-                    new_cipher.encrypt(
-                        item_id + ":metadata",
-                        json.dumps(metadata, ensure_ascii=False, sort_keys=True),
+                    new_cipher.encrypt_metadata(
+                        item_id, json.dumps(metadata, ensure_ascii=False, sort_keys=True)
                     ),
                     item_id,
                 ))
