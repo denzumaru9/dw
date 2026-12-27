@@ -647,10 +647,18 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                 ))
                 put("updated_at", System.currentTimeMillis())
             }
-            writableDatabase.update(
-                "core_tasks", queuedValues, "task_id=? AND state=?",
-                arrayOf(taskId, "QUEUED")
-            )
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                val updated = db.update(
+                    "core_tasks", queuedValues, "task_id=? AND state=?",
+                    arrayOf(taskId, "QUEUED")
+                )
+                if (updated == 1) recordEvent(db, taskId, "lifecycle", "QUEUED", "NEEDS_INPUT", "worker_interrupted_before_start")
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
         }
 
         val interrupted = mutableListOf<TaskEnvelope>()
@@ -689,10 +697,15 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                 ))
                 put("updated_at", System.currentTimeMillis())
             }
-            writableDatabase.update(
-                "core_tasks", values, "task_id=? AND state=?",
-                arrayOf(taskId, "RUNNING")
-            )
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                val updated = db.update("core_tasks", values, "task_id=? AND state=?", arrayOf(taskId, "RUNNING"))
+                if (updated == 1) recordEvent(db, taskId, "lifecycle", "RUNNING", "BLOCKED", "invalid_recovery_metadata")
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
         }
 
         interrupted.forEach { task ->
@@ -718,10 +731,15 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                 ))
                 put("updated_at", System.currentTimeMillis())
             }
-            writableDatabase.update(
-                "core_tasks", values, "task_id=? AND state=?",
-                arrayOf(task.taskId, "RUNNING")
-            )
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                val updated = db.update("core_tasks", values, "task_id=? AND state=?", arrayOf(task.taskId, "RUNNING"))
+                if (updated == 1) recordEvent(db, task.taskId, "lifecycle", "RUNNING", nextState, "worker_interrupted")
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
         }
         writableDatabase.execSQL(
             "UPDATE core_checkpoints SET state='BLOCKED',updated_at=? " +
