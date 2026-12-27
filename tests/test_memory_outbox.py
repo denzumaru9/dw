@@ -90,6 +90,35 @@ class TransactionalMemoryOutboxTests(unittest.TestCase):
             self.outbox.mark_uploaded(self.event["event_id"], server_sequence=8)
         self.assertEqual({"pending": 0, "uploaded": 1}, self.outbox.status())
 
+    def test_upload_acknowledgement_batch_rolls_back_on_existing_sequence_conflict(self):
+        self.outbox.enqueue(self.event)
+        self.outbox.mark_uploaded(self.event["event_id"], server_sequence=7)
+        second = create_event_envelope(
+            event_id="00000000-0000-4000-8000-000000000028",
+            installation_id="install-01",
+            local_sequence=2,
+            event_type="engineering_task",
+            payload={"task_id": "task-28", "status": "completed"},
+        )
+        third = create_event_envelope(
+            event_id="00000000-0000-4000-8000-000000000029",
+            installation_id="install-01",
+            local_sequence=3,
+            event_type="engineering_task",
+            payload={"task_id": "task-29", "status": "completed"},
+        )
+        self.outbox.enqueue(second)
+        self.outbox.enqueue(third)
+
+        with self.assertRaises(OutboxConflictError):
+            self.outbox.mark_uploaded_batch([
+                {"event_id": second["event_id"], "server_sequence": 8},
+                {"event_id": third["event_id"], "server_sequence": 7},
+            ])
+
+        self.assertEqual({"pending": 2, "uploaded": 1}, self.outbox.status())
+        self.assertEqual(3, self.memory.verify())
+
     def test_download_batch_and_cursor_commit_atomically_and_replay_safely(self):
         remote = create_event_envelope(
             event_id="00000000-0000-4000-8000-000000000022",
