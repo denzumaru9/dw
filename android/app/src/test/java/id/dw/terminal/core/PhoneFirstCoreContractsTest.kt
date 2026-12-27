@@ -113,6 +113,13 @@ class PhoneFirstCoreContractsTest {
             coordinator.decide(retryable, FailureKind.TIMEOUT, false, true).action)
     }
 
+    @Test fun runtimeExceptionsAreNeverAutomaticallyRetried() {
+        val task = TaskEnvelope("task-runtime", "idem-runtime", TaskRisk.NORMAL, false,
+            TaskState.FAILED, attempts = 1, maxAttempts = 2)
+        assertEquals(RecoveryAction.BLOCK,
+            RecoveryCoordinator().decide(task, FailureKind.RUNTIME_EXCEPTION, true, true).action)
+    }
+
     @Test fun highRiskRecoveryRequiresOwnerControl() {
         val task = TaskEnvelope("task-2", "idem-2", TaskRisk.HIGH, true,
             TaskState.FAILED, attempts = 0, maxAttempts = 2)
