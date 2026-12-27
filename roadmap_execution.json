@@ -2,7 +2,7 @@
   "schema": 2,
   "roadmap_status": "active",
   "accepted_phases": [],
-  "active_phase": 7,
+  "active_phase": 8,
   "authorized_phases": [
     1,
     2,
@@ -92,6 +92,7 @@
     3,
     4,
     5,
-    6
+    6,
+    7
   ]
 }

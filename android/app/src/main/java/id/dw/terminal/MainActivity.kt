@@ -1,10 +1,6 @@
 package id.dw.terminal
 
 import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -27,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -68,35 +65,22 @@ private val MatrixGreen = Color(0xFF00FF41)
 private val MatrixDarkGreen = Color(0xFF003B12)
 private val MatrixBlack = Color(0xFF000000)
 
-private const val DW_REPLY_CHANNEL = "dw_terminal_replies"
-
-private fun showDwReplyNotification(context: android.content.Context, messageId: Long) {
-    val manager = context.getSystemService(NotificationManager::class.java)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        manager.createNotificationChannel(
-            NotificationChannel(
-                DW_REPLY_CHANNEL,
-                "Balasan DW",
-                NotificationManager.IMPORTANCE_DEFAULT
-            )
-        )
-    }
-    val intent = Intent(context, MainActivity::class.java)
-    val pendingIntent = PendingIntent.getActivity(
-        context, 0, intent,
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-    )
-    val notification = android.app.Notification.Builder(context, DW_REPLY_CHANNEL)
-        .setSmallIcon(android.R.drawable.stat_notify_chat)
-        .setContentTitle("DW Terminal")
-        .setContentText("DW mengirim balasan baru.")
-        .setContentIntent(pendingIntent)
-        .setAutoCancel(true)
-        .build()
-    manager.notify((messageId % Int.MAX_VALUE).toInt(), notification)
-}
-
 class MainActivity : ComponentActivity() {
+    override fun onStart() {
+        super.onStart()
+        TerminalInboxSyncWorker.cancel(this)
+    }
+
+    override fun onStop() {
+        val token = TokenVault.load(this)
+        if (token != null && token.toByteArray(Charsets.UTF_8).size >= 32) {
+            TerminalInboxSyncWorker.enqueue(this)
+        } else {
+            TerminalInboxSyncWorker.cancel(this)
+        }
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
@@ -142,24 +126,51 @@ private fun TerminalScreen() {
     var deviceReport by remember { mutableStateOf<String?>(null) }
     var cursor by remember { mutableStateOf(0L) }
     val messages = remember { mutableStateListOf<TerminalMessage>() }
+    val messageListState = rememberLazyListState()
     val outbox = remember(context) { TerminalOutbox(context) }
     var flushingOutbox by remember { mutableStateOf(false) }
+    var pendingOutboxCount by remember { mutableStateOf(0) }
 
-    fun mergeMessages(fresh: List<TerminalMessage>, notifyReplies: Boolean = false) {
+    LaunchedEffect(outbox) {
+        try {
+            pendingOutboxCount = withContext(Dispatchers.IO) { outbox.pending().size }
+        } catch (_: Exception) {
+            status = "Antrean offline terenkripsi perlu pemeriksaan penyimpanan."
+        }
+    }
+
+    LaunchedEffect(messages.lastOrNull()?.id) {
+        if (messages.isNotEmpty()) messageListState.animateScrollToItem(messages.lastIndex)
+    }
+
+    fun mergeMessages(fresh: List<TerminalMessage>) {
         fresh.forEach { item ->
             if (messages.none { it.id == item.id }) {
                 messages.add(item)
                 if (messages.size > 500) messages.removeAt(0)
-                if (notifyReplies && item.direction == "dw_to_owner") {
-                    val granted = Build.VERSION.SDK_INT < 33 ||
-                        ContextCompat.checkSelfPermission(
-                            context, Manifest.permission.POST_NOTIFICATIONS
-                        ) == PackageManager.PERMISSION_GRANTED
-                    if (granted) showDwReplyNotification(context, item.id)
-                }
             }
             if (item.id > cursor) cursor = item.id
         }
+    }
+
+    suspend fun fetchLatestInbox(token: String = ownerToken): List<TerminalMessage> = withContext(Dispatchers.IO) {
+        val latest = TerminalApi(serverUrl, token).inboxLatest()
+        if (latest.isNotEmpty()) {
+            check(TerminalInboxCursor(context).advance(latest.maxOf { it.id })) {
+                "Riwayat inbox gagal disimpan untuk pemulihan latar belakang."
+            }
+        }
+        latest
+    }
+
+    suspend fun fetchInbox(after: Long): List<TerminalMessage> = withContext(Dispatchers.IO) {
+        val fresh = TerminalApi(serverUrl, ownerToken).inbox(after)
+        if (fresh.isNotEmpty()) {
+            check(TerminalInboxCursor(context).advance(fresh.maxOf { it.id })) {
+                "Riwayat inbox gagal disimpan untuk pemulihan latar belakang."
+            }
+        }
+        fresh
     }
 
     suspend fun flushOutbox() {
@@ -167,13 +178,15 @@ private fun TerminalScreen() {
         flushingOutbox = true
         try {
             val pending = withContext(Dispatchers.IO) { outbox.pending() }
+            pendingOutboxCount = pending.size
             var deliveryFailed = false
-            for (item in pending) {
+            for ((index, item) in pending.withIndex()) {
                 try {
                     val accepted = withContext(Dispatchers.IO) {
                         TerminalApi(serverUrl, ownerToken).send(item.text, item.id)
                     }
                     withContext(Dispatchers.IO) { outbox.remove(item.id) }
+                    pendingOutboxCount = pending.size - index - 1
                     mergeMessages(listOf(accepted))
                 } catch (_: Exception) {
                     deliveryFailed = true
@@ -205,9 +218,12 @@ private fun TerminalScreen() {
         val saved = savedOwnerToken?.takeIf { it.toByteArray(Charsets.UTF_8).size >= 32 }
         if (saved != null) {
             try {
-                val inbox = withContext(Dispatchers.IO) {
-                    TerminalApi(serverUrl, saved).inbox(0)
-                }
+                val baselineMillis = System.currentTimeMillis()
+                val inbox = fetchLatestInbox(saved)
+                check(TerminalInboxCursor(context).initializeBaseline(
+                    inbox.maxOfOrNull { it.id } ?: 0L,
+                    baselineMillis
+                )) { "Baseline notifikasi gagal disimpan." }
                 mergeMessages(inbox)
                 authenticated = true
                 OutboxFlushWorker.enqueue(context)
@@ -227,10 +243,8 @@ private fun TerminalScreen() {
         if (!authenticated || serverUrl.isBlank() || ownerToken.length < 32) return
         scope.launch {
             try {
-                val fresh = withContext(Dispatchers.IO) {
-                    TerminalApi(serverUrl, ownerToken).inbox(cursor)
-                }
-                mergeMessages(fresh, notifyReplies = true)
+                val fresh = fetchInbox(cursor)
+                mergeMessages(fresh)
             } catch (_: Exception) {
                 // HTTP polling remains the recovery path.
             }
@@ -277,10 +291,8 @@ private fun TerminalScreen() {
         while (isActive) {
             try {
                 flushOutbox()
-                val fresh = withContext(Dispatchers.IO) {
-                    TerminalApi(serverUrl, ownerToken).inbox(cursor)
-                }
-                mergeMessages(fresh, notifyReplies = true)
+                val fresh = fetchInbox(cursor)
+                mergeMessages(fresh)
                 if (!status.startsWith("Real-time aktif") && !status.startsWith("Antrean offline")) {
                     status = "Terhubung · " + messages.size + " pesan"
                 }
@@ -315,7 +327,7 @@ private fun TerminalScreen() {
                     value = ownerToken,
                     onValueChange = { ownerToken = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Owner Token", color = MatrixGreen.copy(alpha = 0.55f)) },
+                    label = { Text("Owner Token") },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
                     shape = RoundedCornerShape(8.dp)
@@ -327,9 +339,12 @@ private fun TerminalScreen() {
                     onClick = {
                         scope.launch {
                             try {
-                                val inbox = withContext(Dispatchers.IO) {
-                                    TerminalApi(serverUrl, ownerToken).inbox(0)
-                                }
+                                val baselineMillis = System.currentTimeMillis()
+                                val inbox = fetchLatestInbox()
+                                check(TerminalInboxCursor(context).initializeBaseline(
+                                    inbox.maxOfOrNull { it.id } ?: 0L,
+                                    baselineMillis
+                                )) { "Baseline notifikasi gagal disimpan." }
                                 TokenVault.save(context, ownerToken)
                                 mergeMessages(inbox)
                                 authenticated = true
@@ -352,7 +367,7 @@ private fun TerminalScreen() {
                     ),
                     shape = RoundedCornerShape(8.dp)
                 ) {
-                    Text("›", fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    Text("Masuk", fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(24.dp))
             }
@@ -391,6 +406,8 @@ private fun TerminalScreen() {
                     ) { Text("Perangkat") }
                     Button(
                         onClick = {
+                            TerminalInboxSyncWorker.cancel(context)
+                            OutboxFlushWorker.cancel(context)
                             TokenVault.clear(context)
                             ownerToken = ""
                             authenticated = false
@@ -406,7 +423,9 @@ private fun TerminalScreen() {
                 }
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MatrixGreen)
+            Text("Antrean offline: $pendingOutboxCount", style = MaterialTheme.typography.labelSmall, color = MatrixGreen)
             LazyColumn(
+                state = messageListState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -450,6 +469,7 @@ private fun TerminalScreen() {
                     scope.launch {
                         try {
                             withContext(Dispatchers.IO) { outbox.enqueue(textToSend) }
+                            pendingOutboxCount = withContext(Dispatchers.IO) { outbox.pending().size }
                             OutboxFlushWorker.enqueue(context)
                             status = "Pesan disimpan di antrean · mengirim ke DW…"
                             flushOutbox()
