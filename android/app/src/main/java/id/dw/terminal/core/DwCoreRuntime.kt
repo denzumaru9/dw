@@ -30,7 +30,6 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 data class CoreReply(
     val taskId: String,
@@ -109,8 +108,13 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         }
     }
 
-    suspend fun submit(text: String): CoreReply = submitMutex.withLock {
-        submitExclusive(text)
+    suspend fun submit(text: String): CoreReply {
+        check(submitMutex.tryLock()) { "DW Core sedang memproses tugas lain; tunggu hingga selesai." }
+        return try {
+            submitExclusive(text)
+        } finally {
+            submitMutex.unlock()
+        }
     }
 
     private suspend fun submitExclusive(text: String): CoreReply {
