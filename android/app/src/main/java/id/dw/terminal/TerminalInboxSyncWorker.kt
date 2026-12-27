@@ -37,7 +37,7 @@ internal class TerminalInboxSyncWorker(
         val after = cursor.current()
         return try {
             val fresh = TerminalApi(DW_TERMINAL_ORIGIN, token).inbox(after)
-            if (fresh.isEmpty()) return Result.success()
+            if (isStopped || fresh.isEmpty()) return Result.success()
 
             fresh.asSequence()
                 .filter { it.direction == "dw_to_owner" && cursor.isNewSinceBaseline(it.createdAt) }
