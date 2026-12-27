@@ -48,7 +48,7 @@ class DwCoreRuntime(context: Context) {
         val id = UUID.randomUUID().toString()
         store.register(id, normalized)
         val plan = planner.plan(normalized)
-        store.start(id)
+        if (!plan.requiresInference) store.start(id)
 
         val result = when (plan.intent) {
             PlannedIntent.STATUS, PlannedIntent.HELP -> executor.execute(
@@ -173,7 +173,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
     fun complete(id: String, evidence: String) =
         transition(id, setOf("RUNNING"), "COMPLETED", evidence, incrementAttempt = false)
     fun needsInput(id: String, error: String) =
-        transition(id, setOf("RUNNING"), "NEEDS_INPUT", error, incrementAttempt = false)
+        transition(id, setOf("QUEUED"), "NEEDS_INPUT", error, incrementAttempt = false)
     fun block(id: String, error: String) =
         transition(id, setOf("RUNNING"), "BLOCKED", error, incrementAttempt = false)
 
@@ -187,6 +187,14 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         val db = writableDatabase
         db.beginTransaction()
         try {
+            val currentState = db.query(
+                "core_tasks", arrayOf("state"), "task_id=?",
+                arrayOf(id), null, null, null, "1"
+            ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            check(currentState in expected) { "Illegal or missing task lifecycle transition." }
+            val from = id.dw.terminal.core.contracts.TaskState.valueOf(requireNotNull(currentState))
+            val to = id.dw.terminal.core.contracts.TaskState.valueOf(next)
+            id.dw.terminal.core.contracts.TaskTransitions.requireAllowed(from, to)
             val assignments = if (incrementAttempt) {
                 "state=?,attempts=attempts+1,updated_at=?"
             } else if (next == "COMPLETED") {
@@ -204,7 +212,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                 "UPDATE core_tasks SET $assignments WHERE task_id=? AND state IN ($placeholders)",
                 args.toTypedArray()
             )
-            // SQLiteDatabase.execSQL has no affected-row count; read back and enforce the target state.
+            // Read back the row so a failed compare-and-set cannot be mistaken for success.
             val state = db.query(
                 "core_tasks", arrayOf("state"), "task_id=?",
                 arrayOf(id), null, null, null, "1"
