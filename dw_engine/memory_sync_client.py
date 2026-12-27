@@ -275,10 +275,13 @@ class MemorySyncClient:
 
     def upload_batch(self, events: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
         if not isinstance(events, list) or not 1 <= len(events) <= self.MAX_BATCH_EVENTS:
-            raise ValueError("Upload batch must contain 1 to 100 events.")
+            raise SyncClientError("Upload batch must contain 1 to 100 events.")
         event_ids = set()
         for event in events:
-            validate_event_envelope(event)
+            try:
+                validate_event_envelope(event)
+            except (TypeError, ValueError):
+                raise SyncClientError("Upload batch contains an invalid event envelope.") from None
             if event["event_id"] in event_ids:
                 raise SyncClientError("Upload batch contains a duplicate event ID.")
             event_ids.add(event["event_id"])
