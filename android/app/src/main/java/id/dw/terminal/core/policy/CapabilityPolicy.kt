@@ -36,7 +36,8 @@ class CapabilityRegistry(descriptors: List<CapabilityDescriptor>) {
             listOf(
                 CapabilityDescriptor("core.status", setOf("read"), true, TaskRisk.LOW),
                 CapabilityDescriptor("core.help", setOf("read"), true, TaskRisk.LOW),
-                CapabilityDescriptor("memory.local", setOf("read", "append"), true, TaskRisk.NORMAL)
+                CapabilityDescriptor("memory.local", setOf("read", "append"), true, TaskRisk.NORMAL),
+                CapabilityDescriptor("inference.local", setOf("generate"), true, TaskRisk.NORMAL)
             )
         )
     }
