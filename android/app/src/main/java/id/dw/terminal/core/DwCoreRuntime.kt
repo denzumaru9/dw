@@ -69,7 +69,10 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         }
     }
 
-    init { store.markInterruptedTasks(recoveryCoordinator) }
+    init {
+        ownerSession.requireAuthenticated()
+        store.markInterruptedTasks(recoveryCoordinator)
+    }
 
     val isModelLoaded: Boolean get() = inferenceProvider.isAvailable
 
