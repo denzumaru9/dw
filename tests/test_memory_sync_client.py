@@ -260,6 +260,22 @@ class MemorySyncClientTests(unittest.TestCase):
         self.assertIsNone(caught.exception.error_code)
         self.assertIsNone(caught.exception.request_id)
 
+    def test_upload_rejects_invalid_submitted_batches_with_client_error(self):
+        invalid_batches = (
+            None,
+            {},
+            [],
+            [self.event, self.event],
+            [dict(self.event, event_id="not-a-uuid")],
+            [None],
+            [self.event] * (self.client.MAX_BATCH_EVENTS + 1),
+        )
+        for batch in invalid_batches:
+            with self.subTest(batch_type=type(batch).__name__, length=len(batch) if isinstance(batch, list) else None):
+                with self.assertRaises(SyncClientError):
+                    self.client.upload_batch(batch)
+        self.assertEqual([], self.calls)
+
     def test_upload_rejects_malformed_rejection_event_id(self):
         self.responses.append(self.response({
             "accepted": [],
