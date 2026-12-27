@@ -67,7 +67,7 @@ jobs:
       DW_LOCAL_MODEL: qwen2.5-coder:1.5b-instruct-q5_0
       DW_QWEN_CHAT_COMPLETIONS_URL: http://127.0.0.1:11434/v1/chat/completions
       DW_QWEN_MODEL_ID: qwen2.5-coder:1.5b-instruct-q5_0
-      DW_BENCHMARK_COMMIT_SHA: __GITHUB_SHA__
+      DW_BENCHMARK_COMMIT_SHA: ${{ github.sha }}
       DW_LOCAL_MODEL_URL: http://127.0.0.1:11434/v1/chat/completions
       DW_LOCAL_TIMEOUT_SECONDS: "150"
       DW_MAX_OUTPUT_TOKENS: "700"
@@ -136,7 +136,7 @@ jobs:
           python3 scripts/dw_native_benchmark.py --suite benchmarks/dw_native_coding_v1/suite.json --track qwen_only --output dw-native-coding-qwen.json || test -s dw-native-coding-qwen.json
           test -s dw-native-coding-qwen.json
       - name: Compare paired DW-native versus Qwen 1.5B evidence
-        if: always() && github.event_name == 'workflow_dispatch' && inputs.run_capability_benchmark == true && hashFiles('dw-native-coding-native.json', 'dw-native-coding-qwen.json') != ''
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.run_capability_benchmark == true && hashFiles('dw-native-coding-native.json') != '' && hashFiles('dw-native-coding-qwen.json') != ''
         run: |
           python3 scripts/compare_dw_qwen_benchmark.py --suite benchmarks/dw_native_coding_v1/suite.json --dw dw-native-coding-native.json --qwen dw-native-coding-qwen.json --output dw-native-vs-qwen-1.5b-report.json
       - name: Upload paired benchmark evidence
