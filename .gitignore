@@ -26,3 +26,8 @@ worker-result.json
 # Local Cloudflare development secrets
 **/.dev.vars
 .cloudflare/
+
+# Local knowledge key material and encrypted backup artifacts (never commit)
+*.mek
+*.dwbackup
+*.knowledge-backup
