@@ -127,14 +127,12 @@ Java_id_dw_terminal_core_inference_LlamaCppNative_nativeLoadModel(
     context_params.n_threads_batch = threads;
     context_params.offload_kqv = false;
     context_params.no_perf = true;
-    context_params.abort_callback = abort_requested;
-    context_params.abort_callback_data = session.get();
-
     session->context = llama_init_from_model(session->model, context_params);
     if (session->context == nullptr) {
         throw_java(env, "llama.cpp could not create a bounded inference context.");
         return 0;
     }
+    llama_set_abort_callback(session->context, abort_requested, session.get());
 
     const jlong handle = next_session_handle.fetch_add(1, std::memory_order_relaxed);
     {
