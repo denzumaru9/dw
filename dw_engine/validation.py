@@ -34,7 +34,7 @@ def run_validation(root: Path, commands: list[ValidationCommand] | tuple[Validat
         if not isinstance(item.name, str) or not item.name.strip() or len(item.name) > 120:
             raise ValidationError("Each check requires a bounded non-empty name.")
         if (not isinstance(item.argv, tuple) or not item.argv
-                or not all(isinstance(value, str) and value and "\\x00" not in value
+                or not all(isinstance(value, str) and value and chr(0) not in value
                            for value in item.argv)):
             raise ValidationError("Each check requires a tuple of non-empty argv strings.")
         if not isinstance(item.cwd, str) or not item.cwd:
