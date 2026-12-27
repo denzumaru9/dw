@@ -1,7 +1,7 @@
 name: DW Terminal Runner
 
-# Owner-requested hold: no scheduled or manually dispatched mailbox processing
-# until the owner explicitly reauthorizes Terminal Runner operation.
+# Temporarily unlocked by explicit owner instruction for the current test campaign.
+# Manual dispatch only: no schedule or unattended mailbox polling.
 on:
   workflow_dispatch:
 
@@ -14,7 +14,6 @@ concurrency:
 
 jobs:
   process-mailbox:
-    if: false # Keep the runner inert until explicit owner reauthorization.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
