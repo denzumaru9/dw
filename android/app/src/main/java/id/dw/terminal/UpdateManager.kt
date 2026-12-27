@@ -128,7 +128,7 @@ class UpdateManager(context: Context) {
             ?: throw IOException("APK tidak dapat dibaca untuk verifikasi identitas.")
         if (archive.packageName != APPLICATION_ID) throw IOException("Identitas paket APK pembaruan tidak cocok.")
         val archiveMinSdk = archive.applicationInfo?.minSdkVersion ?: -1
-        if (archiveMinSdk < 26 || archiveMinSdk > Build.VERSION.SDK_INT) throw IOException("APK tidak kompatibel dengan Android perangkat ini.")
+        if (!isCompatibleMinSdk(archiveMinSdk, Build.VERSION.SDK_INT)) throw IOException("APK tidak kompatibel dengan Android perangkat ini.")
         val archiveVersion = if (Build.VERSION.SDK_INT >= 28) archive.longVersionCode else {
             archive.versionCode.toLong()
         }
@@ -337,6 +337,9 @@ class UpdateManager(context: Context) {
             "release-assets.githubusercontent.com",
             "objects.githubusercontent.com"
         )
+
+        internal fun isCompatibleMinSdk(apkMinSdk: Int, deviceApi: Int): Boolean =
+            apkMinSdk in 26..deviceApi
 
         internal fun sameSigningCertificateSet(candidate: Set<String>, installed: Set<String>): Boolean =
             candidate.isNotEmpty() && installed.isNotEmpty() && candidate == installed
