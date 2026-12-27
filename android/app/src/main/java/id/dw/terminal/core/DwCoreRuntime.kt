@@ -211,17 +211,25 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         db.beginTransaction()
         try {
             if (oldVersion < 3) {
-                db.execSQL("DROP INDEX IF EXISTS idx_core_tasks_state_updated")
-                db.execSQL("ALTER TABLE core_tasks RENAME TO core_tasks_legacy")
-                createSchema(db)
-                db.execSQL(
-                    "INSERT INTO core_tasks(task_id,idempotency_key,user_text,assistant_text,risk," +
-                        "approval_required,state,attempts,max_attempts,last_error_kind,evidence_ref,created_at,updated_at) " +
-                        "SELECT task_id,task_id,user_text,assistant_text,'normal',0," +
-                        "CASE WHEN state='NEEDS_MODEL' THEN 'NEEDS_INPUT' ELSE state END," +
-                        "0,2,NULL,NULL,created_at,created_at FROM core_tasks_legacy"
-                )
-                db.execSQL("DROP TABLE core_tasks_legacy")
+                val hasCoreTasks = db.rawQuery(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='core_tasks'",
+                    null
+                ).use { it.moveToFirst() }
+                if (hasCoreTasks) {
+                    db.execSQL("DROP INDEX IF EXISTS idx_core_tasks_state_updated")
+                    db.execSQL("ALTER TABLE core_tasks RENAME TO core_tasks_legacy")
+                    createSchema(db)
+                    db.execSQL(
+                        "INSERT INTO core_tasks(task_id,idempotency_key,user_text,assistant_text,risk," +
+                            "approval_required,state,attempts,max_attempts,last_error_kind,evidence_ref,created_at,updated_at) " +
+                            "SELECT task_id,task_id,user_text,assistant_text,'normal',0," +
+                            "CASE WHEN state='NEEDS_MODEL' THEN 'NEEDS_INPUT' ELSE state END," +
+                            "0,2,NULL,NULL,created_at,created_at FROM core_tasks_legacy"
+                    )
+                    db.execSQL("DROP TABLE core_tasks_legacy")
+                } else {
+                    createSchema(db)
+                }
             } else if (oldVersion < 4) {
                 createCheckpointSchema(db)
             }
