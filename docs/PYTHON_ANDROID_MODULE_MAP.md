@@ -95,8 +95,10 @@ The original source inventory above is the audited `main` baseline. The current 
 - `core/validation/EvidenceVerifier.kt`: task-bound SHA-256 evidence verification.
 - `core/recovery/RecoveryCoordinator.kt`: bounded, side-effect-aware recovery decisions.
 - `core/DwCoreRuntime.kt`: Android composition root and SQLite lifecycle ledger (initial implementation; not yet Room or encrypted memory).
-- `core/inference/LocalModelManager.kt`: bounded GGUF import and device preflight only.
-- `core/inference/LocalInferenceProvider.kt`: provider interface plus explicit unavailable implementation; no JNI/native model engine yet.
+- `core/inference/LocalModelManager.kt`: bounded GGUF import, SHA-256 verification, private-storage enforcement, and device preflight.
+- `core/inference/LocalInferenceProvider.kt`: provider-neutral contract and explicit unavailable fallback implementation.
+- `core/inference/LlamaCppInferenceProvider.kt`: JNI adapter with model path/digest verification, bounded CPU configuration, cancellation, and no network fallback.
+- `src/main/cpp/CMakeLists.txt` and `llama_jni.cpp`: pinned llama.cpp CPU backend and native token-generation loop. Native build and device execution are not yet proven.
 - `PhoneFirstCoreContractsTest.kt`: unit coverage for lifecycle, policy, planning, recovery, and evidence.
 
-This is partial implementation evidence, not parity with all Python modules. In particular, local model import/preflight must not be described as local inference. The physical Vivo Y16 and signed updater gates remain open.
+This is partial implementation evidence, not parity with all Python modules. The working branch contains a real llama.cpp/JNI integration path, but it must not be described as operational local inference until Android NDK compilation, GGUF load/generation, cancellation, and Vivo Y16 resource acceptance pass. The physical Vivo Y16 and signed updater gates remain open.
