@@ -2,23 +2,26 @@
 
 
 
-## Current execution order (2026-12-23)
+## Current target: Phone-First DW (2026-12-28)
 
-**GitHub/Codespaces first; Android device acceptance last.** The current work order is:
+**The Android phone is the initial DW host.** The owner currently has no computer. DW Core must therefore become a native, offline-first Android/Kotlin host on the Vivo Y16; a future computer is only a capacity upgrade. GitHub remains source/CI/release distribution, while Cloudflare and Phase 10 are optional adapters.
 
-1. Audit project rules, roadmap, repository/branch/PR state, workflow state, and dependencies.
-2. Prove the DW runtime actually starts and handles real requests/tasks in GitHub/Codespaces. Green CI alone is not runtime evidence.
-3. Prove roadmap reading, phase/objective selection, dependency handling, task lifecycle, and evidence reporting.
-4. Evaluate real model inference and output quality in the available zero-cost GitHub/Codespaces environment. Record model/provider identity, environment, test prompts/tasks, actual outputs, reasoning/coding quality, consistency, errors, latency/resources, and limitations. Mock/canned responses are not model-quality evidence.
-5. Verify Memory Service and engineering pipeline integration.
-6. Complete roadmap phases against their individual acceptance gates.
-7. Perform Android/device tests only once in the consolidated final integration/acceptance campaign. No interim APK installation or GGUF import is requested during the GitHub-first stage.
+Execution priority:
+1. Correct source/documentation mismatches and preserve evidence-based phase states.
+2. Define shared Python/Kotlin contracts and the module porting map.
+3. Implement the Android Core Host (Brain, planner, policy, executor, validator, task ledger, memory, recovery).
+4. Prove deterministic offline request-to-result before local model inference.
+5. Integrate bounded local inference only when present in source and accepted on the physical Vivo Y16.
+6. Complete final device, security, recovery, and signed-release acceptance.
+
+See [Phone-First Architecture](docs/PHONE_FIRST_ARCHITECTURE.md), [Python-to-Kotlin Module Map](docs/PYTHON_ANDROID_MODULE_MAP.md), and [2026-12-28 Source Audit](docs/PHONE_FIRST_AUDIT_2026-12-28.md). The current Android source is still a gateway client; no local Brain or JNI inference is claimed until implemented and proven. All Phase 0–9 states remain IN_PROGRESS and `accepted_phases=[]`; Phase 10 remains a separate optional bridge.
+
 
 ### Runner status caution
 The workflow `.github/workflows/dw-terminal-runner.yml` currently exposes `workflow_dispatch` and has no schedule. It is not guarded by `if: false`. In addition to manual dispatch, the Cloudflare `TerminalHub` can request a GitHub workflow dispatch when an authenticated mailbox message arrives. The current dispatch cooldown is 10 seconds and each runner invocation claims at most three messages; there is no scheduled recovery path, so bursts or failed dispatches can leave backlog pending another trigger. The owner confirmed on 2026-12-27 that Terminal Runner remains active and event-driven on authenticated owner mailbox events. This documentation records the selected policy; it does not add a schedule or change the existing dispatch mechanism.
 
 ### Roadmap state caution
-`roadmap_execution.json` schema 2 is the current execution authority: roadmap status `active`, `dispatch_mode=implementation_queue`, `active_phase=8`, `implementation_completed_phases=[1,2,3,4,5,6,7]`, and the owner-authorized implementation queue contains Fase 1–9. `accepted_phases` remains empty. This queue permits implementation work only: it does not accept any phase, complete Fase 0, bypass dependencies, or grant critical security/authentication/authorization/privilege changes. Fase 0 remains `IN_PROGRESS` pending its own runtime acceptance evidence. The queue advances implementation work in phase order; phase acceptance remains a separate evidence-backed gate. See [Project Rules](PROJECT_RULES.md), [Roadmap](ROADMAP.txt), and [Operations Runbook](docs/OPERATIONS_RUNBOOK.md).
+`roadmap_execution.json` schema 2 is the current execution authority: roadmap status `active`, `dispatch_mode=implementation_queue`, `active_phase=7`, `implementation_completed_phases=[1,2,3,4,5,6]`, and the owner-authorized implementation queue contains Fase 1–9. Phase 7 implementation is reopened for Phone-First Android Core Host work; all Phase 0–9 `phase_status` entries remain `IN_PROGRESS` and `accepted_phases` remains empty. This queue permits implementation work only: it does not accept any phase, complete Fase 0, bypass dependencies, or grant critical security/authentication/authorization/privilege changes. Fase 0 remains `IN_PROGRESS` pending its own runtime acceptance evidence. The queue advances implementation work in phase order; phase acceptance remains a separate evidence-backed gate. See [Project Rules](PROJECT_RULES.md), [Roadmap](ROADMAP.txt), and [Operations Runbook](docs/OPERATIONS_RUNBOOK.md).
 
 DW (Deterministic Worker) is an independent, repository-agnostic engineering engine. Its deterministic foundation is implemented in the `dw_engine/` package and is designed to keep discovery, planning, execution, validation, review, memory, recovery, GitHub coordination, and autonomous state transitions behind explicit contracts.
 
@@ -26,7 +29,7 @@ DW (Deterministic Worker) is an independent, repository-agnostic engineering eng
 
 - This repository is the sole source of truth for DW's engine, roadmap, runtime configuration, tests, and workflows.
 - No external application repository is fetched, cloned, or read unless a future target is explicitly configured and separately authorized.
-- DW inference is local-loopback only; no external AI provider adapter, hosted inference route, or cloud fallback is available.
+- Python DW inference currently uses an explicit local-loopback adapter with no hosted fallback. The audited Android app does not yet contain local inference; Phone-First Android inference remains an implementation and device-acceptance target.
 - Patch execution requires explicit task path authorization, existing regular files, SHA-256 preconditions, bounded patch size, and rollback on a failed write sequence.
 - Validation uses argument arrays with `shell=False`, confined working directories, and timeouts.
 - Review coverage is fail-closed: every changed path must be represented before approval is possible.
@@ -130,7 +133,7 @@ DW has a canonical, versioned identity and operating charter distinct from ENCEP
 - `memory.py` and `recovery.py`: hash-chained SQLite evidence and bounded recovery decisions.
 - `github.py` and `autonomy.py`: PR planning and explicit operational gates.
 
-See [Standalone Architecture](docs/LOCAL_CODING_ARCHITECTURE.md), [DW Roadmap](ROADMAP.txt), [Android release procedure](docs/ANDROID_RELEASE.md), [Threat Model](docs/THREAT_MODEL.md), [Incident Response](docs/INCIDENT_RESPONSE.md), [Backup/Restore Strategy](docs/BACKUP_AND_RESTORE_STRATEGY.md), and [WORK_LOG.md](WORK_LOG.md). The roadmap defines phases 0–10; Phase 10 is the ChatGPT ↔ DW Direct Communication Bridge described in [Phase 10 Bridge Specification](docs/PHASE_10_CHATGPT_DW_BRIDGE.md). The owner-only ingress, signed TerminalHub relay, local Brain round-trip, same-session multi-turn context, and duplicate-ingress behavior passed live synthetic acceptance on 2026-12-27; no paid AI API/model/relay path was used. `roadmap_execution.json` remains the execution authority for the existing implementation queue; Phase 10 does not change accepted phase state or authorize protected auth/secret/deployment operations. Its current implementation queue has Phase 8 active; implementation work for Phases 1–7 is recorded as completed, and Phases 8–9 remain in order. Phase 0 remains `IN_PROGRESS` pending its separate runtime acceptance; no phase in the existing queue is accepted until its measurable evidence is recorded in `roadmap_evidence.json`.
+See [Standalone Architecture](docs/LOCAL_CODING_ARCHITECTURE.md), [DW Roadmap](ROADMAP.txt), [Android release procedure](docs/ANDROID_RELEASE.md), [Threat Model](docs/THREAT_MODEL.md), [Incident Response](docs/INCIDENT_RESPONSE.md), [Backup/Restore Strategy](docs/BACKUP_AND_RESTORE_STRATEGY.md), and [WORK_LOG.md](WORK_LOG.md). The roadmap defines phases 0–10; Phase 10 is the ChatGPT ↔ DW Direct Communication Bridge described in [Phase 10 Bridge Specification](docs/PHASE_10_CHATGPT_DW_BRIDGE.md). The owner-only ingress, signed TerminalHub relay, local Brain round-trip, same-session multi-turn context, and duplicate-ingress behavior passed live synthetic acceptance on 2026-12-27; no paid AI API/model/relay path was used. `roadmap_execution.json` remains the execution authority for the existing implementation queue; Phase 10 does not change accepted phase state or authorize protected auth/secret/deployment operations. Phase 7 is the current implementation cursor again because the Phone-First Core host is not present on main; implementation completion remains recorded only for Phases 1–6. Phase 8–9 remain authorized and queued after Phase 7. Phase 0 remains `IN_PROGRESS` pending its separate runtime acceptance; no phase in the existing queue is accepted until its measurable evidence is recorded in `roadmap_evidence.json`.
 
 ## Qwen2.5 1.5B Instruct profile
 

@@ -32,25 +32,22 @@ The endpoint is local to the Python process environment. In Codespaces,
 owner's Android phone. A model running only inside an Android app therefore
 cannot satisfy the Phase 0 Codespaces inference gate.
 
-The Android application has a separate on-device implementation:
-`LlamaCppLocalInferenceEngine` loads an owner-selected GGUF file through
-the pinned llama.cpp JNI CPU runtime. The Local Model panel's conversation is
-currently an isolated on-device chat; it does not act as a Python
-`llm_provider` endpoint and does not return inference results into the
-Codespaces DW conversation/mailbox. It is therefore valid Android-local
-inference functionality, but not evidence for the Phase 0 Codespaces
-request/response gate. Android/device integration remains in the final
-device acceptance campaign as required by the roadmap.
+The Android application on audited `main` does **not** currently
+contain an on-device inference implementation. A source-tree inspection found
+no `LlamaCppLocalInferenceEngine`, JNI/C++ bridge, CMake/NDK configuration,
+GGUF loader, or local model chat UI. Earlier documentation and historical
+workflow references described such an implementation, but those claims do
+not match the current main source snapshot. Do not use them as current
+acceptance evidence. The Android app currently provides gateway messaging,
+encrypted token storage, an encrypted offline network outbox, inbox
+synchronization, and device capability reporting.
 
-The current Android implementation also has explicit compatibility limits:
-arm64-v8a, Android API 26+, owner-imported GGUF in app-private storage,
-a 768 MiB import cap, CPU-only inference, 512-token context, two native
-threads, and a maximum 128 generated tokens. Device RAM is checked before
-loading using a conservative estimate; passing that estimate is not a
-guarantee that a particular model will run. The application does not download
-model weights. Do not assume an arbitrary model already installed in another
-Android application can be accessed or imported; it must be available as an
-owner-selected GGUF file.
+Android local inference is a Phone-First implementation target, not a current
+capability. Its future acceptance must prove native model loading, a real
+local response through the DW Core conversation path, memory/cancellation
+bounds, and offline operation on the physical Vivo Y16. A GitHub/Codespaces
+local model test does not prove Android inference, and an isolated model demo
+would not prove integration with the DW Brain.
 
 **Phase 0 configuration decision:** use an already-installed model exposed by
 a loopback OpenAI-compatible endpoint in the same Codespaces runtime. Keep the

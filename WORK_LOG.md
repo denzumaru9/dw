@@ -1015,3 +1015,24 @@
   acceptance is complete; Phases 0–9 remain IN_PROGRESS and
   roadmap_execution.json, accepted_phases, and roadmap_evidence.json were
   not changed.
+
+
+## Phone-First architecture, source audit, and Android updater — 2026-12-28
+
+- Audited public `main` at `f71368c9bc1a4763d350a4e2f9c9110703b82119`; recursive tree contained 442 entries. No open PRs and no published Android releases existed at audit time. No PR was available to merge.
+- Confirmed the Android source on main is a native Kotlin/Compose gateway client with TerminalApi, Keystore token vault, encrypted offline network outbox, WorkManager inbox/outbox workers, and device capability reporting. The current source tree does not contain Kotlin DW Core/Unified Brain, Room Core ledger, JNI/C++ llama.cpp, CMake/NDK, GGUF loading, or local inference UI.
+- Found and corrected historical documentation that claimed Android JNI/GGUF/local chat was currently implemented. Source on main is authoritative; historical PR/artifact references are not current source evidence.
+- Added `docs/PHONE_FIRST_ARCHITECTURE.md`, `docs/PYTHON_ANDROID_MODULE_MAP.md`, and `docs/PHONE_FIRST_AUDIT_2026-12-28.md`. The Phone-First target makes the Vivo Y16 the initial host, keeps GitHub as source/CI/release, Cloudflare and Phase 10 optional, and a computer a future capacity upgrade.
+- Updated `ROADMAP.txt` and `README.md` to supersede the old GitHub/Codespaces-first strategy. Preserved `roadmap_execution.json`, `roadmap_evidence.json`, all Phase 0–9 statuses, `active_phase=8`, implementation queue 1–9, and `accepted_phases=[]`. Phase 10 remains separately COMPLETE.
+- Corrected stale documentation about scheduled Runner recovery and local knowledge encryption. Updated project rules to keep targeted validation, regression/security tests, evidence, and owner approval as gates without making independent/second-specialist review a mandatory merge condition.
+- Added Android in-app update controls and `UpdateManager`: check latest official GitHub Release; read `dw-update.json`; bounded HTTPS allowlisted download; verify byte count and SHA-256; stage in app-private cache; hand off to Android's package installer. The control is available before and after login. It does not use Actions artifacts or silently install.
+- Updater acceptance is necessarily incomplete while the repository has no published release and no owner-controlled production signing key. Debug package IDs cannot update the production package; Android's installer confirmation remains mandatory. No signing secret, keystore, branch protection, deployment, production, Runner behavior, Cloudflare configuration, or paid service was changed.
+- New branch: `feature/phone-first-updater-roadmap`. Android unit/build/CI acceptance is pending the exact-head PR validation. No phase acceptance or operational readiness claim is made.
+
+
+## Phone-First roadmap cursor reactivation — 2026-12-28
+
+- Reopened Phase 7 implementation in `roadmap_execution.json` because the source audit proved the existing Android gateway-client work does not satisfy the new Phone-First Core-host target.
+- Set `active_phase=7`, retained the authorized implementation queue `[1..9]`, and recorded implementation-completed phases `[1..6]`.
+- Preserved all Phase 0–9 `phase_status=IN_PROGRESS` entries, `accepted_phases=[]`, and empty `roadmap_evidence.json` phase acceptance. Phase 10 remains separately COMPLETE.
+- Updated roadmap/README and dispatcher state assertions. This is an implementation-cursor change only; it does not accept Phase 7 or claim device readiness.
