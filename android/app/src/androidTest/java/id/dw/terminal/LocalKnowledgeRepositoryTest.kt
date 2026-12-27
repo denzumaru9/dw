@@ -75,6 +75,31 @@ class LocalKnowledgeRepositoryTest {
     }
 
     @Test
+    fun knowledgeRepositoryCapsEntryCountAndRecallResults() = runBlocking {
+        val runtime = DwCoreRuntime(context)
+        try {
+            repeat(101) { index ->
+                val saved = runtime.submit("/remember marker-$index")
+                assertEquals("COMPLETED", saved.state)
+            }
+            val database = context.openOrCreateDatabase("dw_core.db", Context.MODE_PRIVATE, null)
+            try {
+                database.rawQuery("SELECT COUNT(*) FROM core_knowledge", null).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(100, cursor.getInt(0))
+                }
+            } finally {
+                database.close()
+            }
+            val recalled = runtime.submit("/recall marker-")
+            assertEquals("COMPLETED", recalled.state)
+            assertEquals(5, Regex("marker-").findAll(recalled.assistantText).count())
+        } finally {
+            runtime.close()
+        }
+    }
+
+    @Test
     fun emptyKnowledgeCommandsFailWithoutModelOrNetwork() = runBlocking {
         val runtime = DwCoreRuntime(context)
         try {
