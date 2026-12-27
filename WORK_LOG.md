@@ -1075,3 +1075,8 @@
 - Tightened Kotlin transition declarations to remove a FAILED → BLOCKED edge that is not part of the Python task-ledger API; the Python ledger transitions directly from RUNNING to BLOCKED for permanent failures.
 - Added matching Kotlin and Python coverage for the maximum retry budget and shared lifecycle transition matrix.
 - These additions are source/test changes only. Current branch CI is pending; Android Gradle/NDK/APK and Vivo Y16 acceptance remain deferred to the single final campaign.
+
+
+- Aligned Kotlin task ID and idempotency-key length validation with the Python ledger (96 and 128 characters respectively), with shared fixture coverage.
+- Added Python and Kotlin tests for the shared lifecycle transition matrix, the Android-only running-cancellation extension, and retry-budget boundaries.
+- No Android Gradle/NDK build, APK packaging, or physical-device acceptance was run.
