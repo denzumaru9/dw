@@ -76,3 +76,14 @@ These are source and test additions only. No Android compilation, NDK build, uni
 - Updater now compares the APK's actual `versionName` as well as package ID, versionCode, and installed signer set against the release manifest.
 
 All new Kotlin/Python tests remain source-only and unexecuted. No APK or NDK build has run. The bound service is process-local and not a persistent foreground worker; process-death recovery remains fail-closed. Phase 7 remains IN_PROGRESS pending consolidated Android/native validation and Vivo Y16 acceptance.
+
+### Final audit hardening before consolidated validation
+
+- Submission admission now reserves the Core mutex before UI coroutine dispatch, rejects duplicate preparation, releases abandoned reservations during Activity teardown, and returns Owner cancellation as a persisted terminal CANCELLED reply. Lifecycle cancellation still propagates and interrupted work remains fail-closed.
+- Task lifecycle updates now require an exact one-row compare-and-set before journaling; completion/retry clears stale failure metadata. Recovery also appends checkpoint BLOCKED events. Schema version is now 9; v8-to-v9 migration installs the append-only journal triggers, with instrumentation coverage.
+- Corrected model storage preflight: the staged/existing model is not counted as a second copy; a fixed free-space headroom is required after staging. Multi-note recall is bounded below the executor output ceiling.
+- Removed the automatic notification permission prompt after login; notification permission remains declared and can be requested only from the explicit device-access screen. Temporary camera previews are cleaned on screen exit and next entry.
+- Updater archive validation now also rejects APKs whose actual minSdk is incompatible with the running Android version.
+- Prepared device runbook: docs/PHASE7_VIVO_Y16_DEVICE_ACCEPTANCE.md.
+
+These changes remain source-only. Do not declare device-test readiness until the pending Kotlin/Python CI checks pass and the single consolidated Android validation/NDK/APK workflow completes. The signed updater E2E remains separately blocked on Owner release signing identity.
