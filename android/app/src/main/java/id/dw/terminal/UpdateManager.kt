@@ -127,6 +127,8 @@ class UpdateManager(context: Context) {
         val archive = appContext.packageManager.getPackageArchiveInfo(apk.absolutePath, flags)
             ?: throw IOException("APK tidak dapat dibaca untuk verifikasi identitas.")
         if (archive.packageName != APPLICATION_ID) throw IOException("Identitas paket APK pembaruan tidak cocok.")
+        val archiveMinSdk = archive.applicationInfo?.minSdkVersion ?: -1
+        if (archiveMinSdk < 26 || archiveMinSdk > Build.VERSION.SDK_INT) throw IOException("APK tidak kompatibel dengan Android perangkat ini.")
         val archiveVersion = if (Build.VERSION.SDK_INT >= 28) archive.longVersionCode else {
             archive.versionCode.toLong()
         }
