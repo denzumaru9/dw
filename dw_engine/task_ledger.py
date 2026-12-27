@@ -382,26 +382,6 @@ class TaskLedger:
             row = self._select(db, task_id)
         return self._record(row) if row else None
 
-    def status_summary(self) -> dict:
-        """Return aggregate lifecycle counts without exposing task payloads or evidence."""
-        statuses = (
-            "queued", "running", "needs_input", "failed",
-            "blocked", "completed", "cancelled",
-        )
-        with self._connect() as db:
-            rows = db.execute(
-                "SELECT status,COUNT(*) FROM tasks GROUP BY status"
-            ).fetchall()
-        observed = {status: count for status, count in rows}
-        counts = {status: int(observed.get(status, 0)) for status in statuses}
-        return {
-            "total": sum(counts.values()),
-            "by_status": counts,
-            "active": counts["queued"] + counts["running"],
-            "attention_required": counts["needs_input"] + counts["failed"] + counts["blocked"],
-            "terminal": counts["completed"] + counts["cancelled"],
-        }
-
     def list(self, *, status: str | None = None, limit: int = 100) -> list[dict]:
         if status is not None and status not in {"queued", "running", "needs_input", "failed", "blocked", "completed", "cancelled"}:
             raise ValueError("Unknown task status.")
