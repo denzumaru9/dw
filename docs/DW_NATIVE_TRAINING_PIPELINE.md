@@ -1,30 +1,47 @@
-# DW Native Training Lifecycle (initial implementation)
+# DW Training and Fine-Tuning Lifecycle
 
-DW now has a local-only, dependency-free training lifecycle for a small character n-gram language model, exposed through the Runtime and Unified Brain.
+DW now has two local training backends exposed through Runtime and Unified Brain.
 
-## Implemented
+## 1. Native statistical baseline
 
-- Deterministic local training and incremental fine-tuning that updates existing transition counts.
-- Held-out next-character evaluation reporting accuracy, context coverage, and mean negative log-likelihood.
-- Dataset/model SHA-256 fingerprints in training reports.
-- Atomic local checkpoints with integrity verification, schema validation, and resume.
-- Local model registry with evaluation-score threshold, regression threshold, explicit promotion, and rollback.
-- Unified Brain capability: `native_training`, with operations for train, fine-tune, evaluate, save/resume checkpoint, register/promote/rollback versions, and status.
-- Acceptance tests for training, generation, fine-tuning, held-out evaluation, checkpoint integrity/resume, symlink rejection, registry gates, rollback, and Brain routing.
+- Deterministic character n-gram training and incremental updates.
+- Held-out next-character accuracy, context coverage, and negative log-likelihood.
+- Dataset/model SHA-256 fingerprints.
+- Atomic local checkpoints with integrity verification and resume.
+- Version registry with evaluation thresholds, explicit promotion, and rollback.
 
-## Safety and operational boundaries
+## 2. Optional transformer LoRA backend
 
-- Training is local only; no network access, external inference provider, hosted storage, or automatic deployment is used.
-- Promotion is explicit and requires a caller-supplied evaluation score; there is no automatic promotion.
-- Checkpoints are stored beneath the Runtime's local state directory, not in the repository by default.
-- Do not mix training and held-out evaluation examples; the API accepts separate lists but dataset splitting/curation remains the operator's responsibility.
+- Uses locally cached Hugging Face causal-language-model weights only.
+- Uses PEFT LoRA adapters; it does not rewrite the base model weights.
+- Can initialize a new adapter or continue training an existing adapter.
+- Saves Trainer checkpoints and a final adapter directory with a manifest and SHA-256 fingerprint.
+- Uses separate train/evaluation text lists and rejects exact duplicate examples across the split.
+- Requires optional packages from `requirements-training.txt`.
+- Every Transformers model/tokenizer load uses `local_files_only=True` and `trust_remote_code=False`; remote model IDs and downloads are prohibited.
+- No automatic adapter promotion, provider switching, deployment, or hosted checkpoint upload.
 
-## Explicit model limitation
+Unified Brain capability `native_training` exposes training/evaluation/checkpoint/registry operations and explicit LoRA adapter training operations.
 
-This is a small statistical character n-gram model, **not a neural transformer**. It does not modify Qwen or any existing DW inference-provider weights. No tokenizer, GPU backend, LoRA/PEFT, or transformer fine-tuning is included. The feature proves DW can execute and manage a local training lifecycle, not that it can fine-tune an LLM.
+## Important limitations
 
-Run tests:
+- The statistical backend is not a transformer.
+- LoRA updates adapter weights, not the base Qwen weights. This is the normal parameter-efficient fine-tuning path.
+- Actual LoRA training has **not yet been demonstrated against a real local model in CI**; CI tests the offline boundary, input validation, and native lifecycle without downloading model weights.
+- Before using LoRA, install `requirements-training.txt`, ensure the base model directory is already present locally, and use a held-out evaluation set that was not used for training.
+- Model architecture target modules may differ; default `q_proj` and `v_proj` are common but must match the local model.
+- Hardware capacity is model- and environment-dependent. The backend uses CPU when CUDA is unavailable, gradient checkpointing, and conservative batch defaults; this does not guarantee a given model will fit in memory.
+- Checkpoints and adapters remain in the local Runtime state directory. Nothing is uploaded to Cloudflare or another hosted store.
+
+## Unified Brain operations
+
+- `train_model`, `fine_tune_model`, `evaluate_model`
+- `save_checkpoint`, `resume_checkpoint`
+- `register_model_version`, `promote_model_version`, `rollback_model_version`
+- `train_transformer_lora_adapter`, `fine_tune_transformer_lora_adapter`
+
+Run the dependency-free acceptance tests:
 
 ```bash
-python -m unittest tests.test_dw_training_pipeline tests.test_dw_native_training_brain -v
+python -m unittest tests.test_dw_training_pipeline tests.test_dw_native_training_brain tests.test_dw_system_integration -v
 ```
