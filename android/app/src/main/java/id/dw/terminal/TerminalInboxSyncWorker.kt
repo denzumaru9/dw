@@ -134,7 +134,11 @@ internal class TerminalInboxCursor(context: Context) {
 
     fun initializeBaseline(lastSeenMessageId: Long, baselineMillis: Long): Boolean = synchronized(LOCK) {
         require(lastSeenMessageId >= 0L && baselineMillis >= 0L)
-        if (preferences.getBoolean(INITIALIZED_KEY, false)) return@synchronized true
+        if (preferences.getBoolean(INITIALIZED_KEY, false)) {
+            val current = preferences.getLong(CURSOR_KEY, 0L).coerceAtLeast(0L)
+            if (lastSeenMessageId <= current) return@synchronized true
+            return@synchronized preferences.edit().putLong(CURSOR_KEY, lastSeenMessageId).commit()
+        }
         preferences.edit()
             .putLong(CURSOR_KEY, lastSeenMessageId)
             .putLong(BASELINE_KEY, baselineMillis)
