@@ -292,6 +292,18 @@ class TerminalResponder:
         self.mailbox = mailbox
         self.runtime = runtime
         self.conversation = conversation or ConversationEngine()
+        # Resolve lazy conversation dependencies before the API starts accepting
+        # messages. Missing Brain/knowledge modules must fail startup, never the
+        # first owner message.
+        try:
+            _ = self.runtime.brain
+            from .knowledge import KnowledgeStore as _KnowledgeStore  # noqa: F401
+        except ImportError as exc:
+            module_name = getattr(exc, "name", None)
+            detail = f" (module={module_name!r})" if isinstance(module_name, str) else ""
+            raise TerminalConfigurationError(
+                f"DW conversation startup dependency check failed: {type(exc).__name__}{detail}."
+            ) from exc
         self._stop = threading.Event()
 
     def _invoke_brain(self, capability: str, operation: str, **kwargs):
