@@ -210,6 +210,7 @@ class OfflineCoreActivity : ComponentActivity() {
                                 onClick = {
                                     val value = draft
                                     if (value.isNotBlank() && !busy) {
+                                        core.prepareSubmission()
                                         busy = true
                                         generating = true
                                         draft = ""
