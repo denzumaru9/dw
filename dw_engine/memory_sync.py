@@ -53,6 +53,68 @@ class MemorySync:
         self.page_size = page_size
         self.max_download_pages = max_download_pages
 
+    @staticmethod
+    def _validate_upload_acknowledgement(
+        acknowledgement: Any,
+        submitted_events: list[dict[str, Any]],
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Validate the complete acknowledgement before mutating local outbox state."""
+        if not isinstance(acknowledgement, dict) or set(acknowledgement) != {"accepted", "rejected"}:
+            raise SyncClientError("Upload acknowledgement has an invalid shape.")
+        accepted = acknowledgement["accepted"]
+        rejected = acknowledgement["rejected"]
+        if not isinstance(accepted, list) or not isinstance(rejected, list):
+            raise SyncClientError("Upload acknowledgement lists are invalid.")
+
+        submitted_ids = {item.get("event_id") for item in submitted_events}
+        if len(submitted_ids) != len(submitted_events) or None in submitted_ids:
+            raise SyncClientError("Submitted upload batch contains invalid event identities.")
+
+        accepted_ids: set[str] = set()
+        accepted_sequences: set[int] = set()
+        normalized_accepted = []
+        for item in accepted:
+            if not isinstance(item, dict) or set(item) != {"event_id", "server_sequence"}:
+                raise SyncClientError("Upload acknowledgement is malformed.")
+            event_id = item["event_id"]
+            sequence = item["server_sequence"]
+            if (
+                not isinstance(event_id, str)
+                or event_id not in submitted_ids
+                or event_id in accepted_ids
+                or isinstance(sequence, bool)
+                or not isinstance(sequence, int)
+                or sequence < 1
+                or sequence in accepted_sequences
+            ):
+                raise SyncClientError("Upload acknowledgement does not match the submitted batch.")
+            accepted_ids.add(event_id)
+            accepted_sequences.add(sequence)
+            normalized_accepted.append({"event_id": event_id, "server_sequence": sequence})
+
+        rejected_ids: set[str] = set()
+        normalized_rejected = []
+        for item in rejected:
+            if not isinstance(item, dict) or set(item) != {"event_id", "code"}:
+                raise SyncClientError("Upload rejection is malformed.")
+            event_id, code = item["event_id"], item["code"]
+            if (
+                not isinstance(event_id, str)
+                or event_id not in submitted_ids
+                or event_id in accepted_ids
+                or event_id in rejected_ids
+                or not isinstance(code, str)
+                or not code
+                or len(code) > 64
+            ):
+                raise SyncClientError("Upload rejection does not match the submitted batch.")
+            rejected_ids.add(event_id)
+            normalized_rejected.append({"event_id": event_id, "code": code})
+
+        if accepted_ids | rejected_ids != submitted_ids:
+            raise SyncClientError("Upload acknowledgement omitted one or more submitted events.")
+        return normalized_accepted, normalized_rejected
+
     def run_once(self) -> dict[str, Any]:
         """Perform one bounded explicit sync pass; failures leave local data intact."""
         state = self.client.sync_state()
@@ -79,15 +141,16 @@ class MemorySync:
         rejected = 0
         if pending:
             acknowledgement = self.client.upload_batch(pending)
-            accepted_ids = set()
-            for item in acknowledgement["accepted"]:
+            accepted, rejected_items = self._validate_upload_acknowledgement(
+                acknowledgement, pending
+            )
+            for item in accepted:
                 self.outbox.mark_uploaded(
                     item["event_id"],
                     server_sequence=item["server_sequence"],
                 )
-                accepted_ids.add(item["event_id"])
-            uploaded = len(accepted_ids)
-            rejected = len(acknowledgement["rejected"])
+            uploaded = len(accepted)
+            rejected = len(rejected_items)
 
         cursor = self.outbox.download_cursor(self.installation_id)
         downloaded = 0
