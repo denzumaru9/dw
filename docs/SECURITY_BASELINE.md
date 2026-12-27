@@ -37,6 +37,8 @@ Audit reference: 2026-12-27, main commit `1021a1f55ff0ba29b2e58d64c23ac13f9b3831
 
 ## Incident handling
 
+Use the detailed [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md) playbook. It distinguishes read-only diagnosis from owner-gated recovery and is not evidence that a production incident drill has been executed.
+
 1. Stop the affected workflow; do not retry destructive or high-risk operations.
 2. Preserve non-secret request IDs, commit SHAs, timestamps, and bounded diagnostic types.
 3. Rotate credentials only through trusted provider interfaces and explicit owner authorization.
