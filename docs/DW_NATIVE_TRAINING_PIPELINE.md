@@ -16,6 +16,7 @@ DW now has two local training backends exposed through Runtime and Unified Brain
 - Uses PEFT LoRA adapters; it does not rewrite the base model weights.
 - Can initialize a new adapter or continue training an existing adapter.
 - Saves Trainer checkpoints and a final adapter directory with a manifest and SHA-256 fingerprint.
+- Includes a separate transformer adapter registry that copies immutable adapter snapshots, verifies their hashes, and gates promotion/rollback by held-out evaluation score.
 - Uses separate train/evaluation text lists and rejects exact duplicate examples across the split.
 - Requires optional packages from `requirements-training.txt`.
 - Every Transformers model/tokenizer load uses `local_files_only=True` and `trust_remote_code=False`; remote model IDs and downloads are prohibited.
@@ -39,6 +40,7 @@ Unified Brain capability `native_training` exposes training/evaluation/checkpoin
 - `save_checkpoint`, `resume_checkpoint`
 - `register_model_version`, `promote_model_version`, `rollback_model_version`
 - `train_transformer_lora_adapter`, `fine_tune_transformer_lora_adapter`
+- `register_transformer_adapter_version`, `promote_transformer_adapter_version`, `rollback_transformer_adapter_version`, `get_active_transformer_adapter`
 
 Run the dependency-free acceptance tests:
 
