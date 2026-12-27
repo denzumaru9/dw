@@ -49,6 +49,10 @@ internal class OutboxFlushWorker(
     companion object {
         private const val UNIQUE_WORK_NAME = "dw-terminal-outbox-flush"
 
+        fun cancel(context: Context) {
+            WorkManager.getInstance(context.applicationContext).cancelUniqueWork(UNIQUE_WORK_NAME)
+        }
+
         fun enqueue(context: Context) {
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
