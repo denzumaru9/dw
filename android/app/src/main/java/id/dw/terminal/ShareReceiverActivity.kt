@@ -40,11 +40,11 @@ class ShareReceiverActivity : ComponentActivity() {
                         isLoading = parsed.isLoading,
                         onOpenCore = {
                             val draft = buildString {
-                                if (parsed.first.isNotBlank()) append(parsed.first.take(MAX_SHARED_TEXT))
-                                if (parsed.second.isNotBlank()) {
+                                if (parsed.text.isNotBlank()) append(parsed.text.take(MAX_SHARED_TEXT))
+                                if (parsed.attachments.isNotBlank()) {
                                     if (isNotEmpty()) append("\n\n")
                                     append("Lampiran yang dibagikan (metadata saja; file belum dibaca atau dianalisis):\n")
-                                    append(parsed.second)
+                                    append(parsed.attachments)
                                 }
                             }.take(MAX_SHARED_TEXT)
                             startActivity(
@@ -119,7 +119,6 @@ class ShareReceiverActivity : ComponentActivity() {
     }
 }
 
-@Composable
 private data class SharePreviewState(val text: String, val attachments: String, val isLoading: Boolean)
 
 @Composable
