@@ -6,6 +6,10 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -53,7 +57,7 @@ class ShareReceiverActivity : ComponentActivity() {
         }
     }
 
-    private fun parseShareIntent(source: Intent): Pair<String, String> {
+    private suspend fun parseShareIntent(source: Intent): Pair<String, String> = withContext(Dispatchers.IO) {
         if (source.action != Intent.ACTION_SEND && source.action != Intent.ACTION_SEND_MULTIPLE) {
             return "" to "Jenis berbagi tidak didukung."
         }
@@ -78,7 +82,7 @@ class ShareReceiverActivity : ComponentActivity() {
         val summary = if (descriptions.isEmpty()) {
             if (text.isBlank()) "Tidak ada teks atau lampiran yang dapat dibaca." else ""
         } else descriptions.joinToString("\n")
-        return text to summary
+        text to summary
     }
 
     private fun displayName(uri: Uri): String? {
