@@ -33,6 +33,7 @@ class DwCoreRuntimeRecoveryTest {
         val reply = firstRuntime.submit("/status")
         assertEquals("COMPLETED", reply.state)
         assertEquals(reply.assistantText, firstRuntime.history().single().assistantText)
+        assertEquals("COMPLETED", checkpointState(reply.taskId))
         firstRuntime.close()
 
         val restartedRuntime = DwCoreRuntime(context)
@@ -40,6 +41,7 @@ class DwCoreRuntimeRecoveryTest {
         assertEquals(reply.taskId, restored.taskId)
         assertEquals(reply.assistantText, restored.assistantText)
         assertEquals("COMPLETED", restored.state)
+        assertEquals("COMPLETED", checkpointState(reply.taskId))
         restartedRuntime.close()
     }
 
@@ -53,6 +55,7 @@ class DwCoreRuntimeRecoveryTest {
         try {
             val values = ContentValues().apply { put("state", "RUNNING") }
             assertEquals(1, database.update("core_tasks", values, "task_id=?", arrayOf(reply.taskId)))
+            assertEquals(1, database.update("core_checkpoints", values, "task_id=?", arrayOf(reply.taskId)))
         } finally {
             database.close()
         }
@@ -62,7 +65,20 @@ class DwCoreRuntimeRecoveryTest {
         assertEquals("BLOCKED", restored.state)
         assertNotNull(restored.assistantText)
         assertEquals("Tugas dihentikan ketika aplikasi tidak aktif. Recovery evidence is incomplete.", restored.assistantText)
+        assertEquals("BLOCKED", checkpointState(reply.taskId))
         restartedRuntime.close()
+    }
+
+    private fun checkpointState(taskId: String): String? {
+        val database = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
+        return try {
+            database.rawQuery(
+                "SELECT state FROM core_checkpoints WHERE task_id=?",
+                arrayOf(taskId)
+            ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        } finally {
+            database.close()
+        }
     }
 
     companion object {
