@@ -8,7 +8,7 @@ The runtime uses a stable, owner-held 32-byte Master Encryption Key (MEK), separ
 
 HKDF-SHA-256 derives purpose-separated content, metadata, and backup keys from the MEK. Do not assume that `DW_KNOWLEDGE_MASTER_KEY` is supported. Do not substitute the login token or silently generate a replacement key.
 
-**Owner-data migration remains deliberately deferred.** The provisioning CLI can create a MEK locally, but repository validation and provisioning do not migrate the owner's real SQLite database. Do not rotate, replace, or use a real key for ordinary tests. Use synthetic keys and temporary databases for repository validation.
+**Owner-data migration remains deliberately deferred.** The owner-local MEK has since been provisioned and verified in the Codespace runtime. The actual local KnowledgeStore was initialized through the Runtime composition root at its private database path; integrity verification passed, the database contained zero knowledge records, and an encrypted backup snapshot was created successfully. Because the database was newly initialized and empty, no legacy plaintext-record migration was performed. No restore was run against the primary database. Do not rotate, replace, or use the real key for ordinary tests. Use synthetic keys and temporary databases for repository validation.
 
 Generate the MEK locally with `python scripts/dw_knowledge_key.py init`, store it in the owner-controlled local file with restrictive permissions, and keep a separate recovery copy in an owner-controlled secure location. The command does not print the key. Never commit, log, place the MEK in SQLite, paste it into chat, or send it to a service. Loss of the MEK makes the encrypted data unrecoverable. The login token remains a separate authentication credential.
 
@@ -81,4 +81,4 @@ Content and descriptive metadata (category, tags, provenance, source identifiers
 - Restore CLI syntax is `python scripts/dw_knowledge_backup.py restore --input /absolute/path/knowledge.dwbackup --target /absolute/private/path/knowledge.sqlite3`; add `--overwrite` only for the explicit disposable restore acceptance in `tesdw`. Never use the overwrite option against the primary DW database in this project work.
 
 - Restore acceptance must be performed only in the isolated `denzumaru9/tesdw` repository with disposable synthetic databases. Do not run restore against the primary `dw` database, D1/hosted data, production, or owner data as part of this work.
-- The implementation does not rotate or read any existing owner/production secret. Existing real databases are not migrated by CI; migrations are covered only by synthetic temporary fixtures.
+- The owner-local runtime reads the already-provisioned MEK only when opening the encrypted store or creating its encrypted backup. This verification did not rotate, replace, print, or disclose the key. Existing real databases are not migrated by CI; migration behavior is covered with synthetic temporary fixtures.
