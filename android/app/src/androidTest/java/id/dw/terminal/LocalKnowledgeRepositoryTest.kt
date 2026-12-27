@@ -58,6 +58,23 @@ class LocalKnowledgeRepositoryTest {
     }
 
     @Test
+    fun recallOutputRemainsInsideBoundedExecutorLimit() = runBlocking {
+        val runtime = DwCoreRuntime(context)
+        try {
+            repeat(5) { index ->
+                val saved = runtime.submit("/remember marker-$index ${"x".repeat(3900)}")
+                assertEquals("COMPLETED", saved.state)
+            }
+            val recalled = runtime.submit("/recall marker")
+            assertEquals("COMPLETED", recalled.state)
+            assertTrue(recalled.assistantText.length <= 11000)
+            assertTrue(recalled.assistantText.contains("Catatan dipotong"))
+        } finally {
+            runtime.close()
+        }
+    }
+
+    @Test
     fun emptyKnowledgeCommandsFailWithoutModelOrNetwork() = runBlocking {
         val runtime = DwCoreRuntime(context)
         try {
