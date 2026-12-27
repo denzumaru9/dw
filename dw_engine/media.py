@@ -275,7 +275,10 @@ def process_local_media_bytes(item: MediaInput, content: bytes) -> MediaProcessi
             converted, reason = _run_local(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", source, "-t", str(MAX_AUDIO_SECONDS), "-ac", "1", "-ar", "16000", wav], timeout=60, output_limit=1024)
             if converted is None or not os.path.isfile(wav):
                 return _result(MediaProcessingStatus.INVALID_CONTENT, reason or "Audio normalization failed.", digest)
-            output, reason = _run_local([binary, "-m", model, "-f", wav, "-nt", "-np"], timeout=180)
+            language = os.environ.get("DW_WHISPER_LANGUAGE", "auto").strip().lower()
+            if not re.fullmatch(r"[a-z]{2,8}|auto", language):
+                return _result(MediaProcessingStatus.INVALID_CONTENT, "Whisper language configuration is invalid.", digest)
+            output, reason = _run_local([binary, "-m", model, "-f", wav, "-l", language, "-nt", "-np"], timeout=180)
             if output is None:
                 return _result(MediaProcessingStatus.PROCESSING_FAILED, reason, digest)
             text = output.decode("utf-8", errors="replace").strip()
