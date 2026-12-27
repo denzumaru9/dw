@@ -1053,7 +1053,7 @@
 ### Phase 7 audit continuation — Android lifecycle, journal, diagnostics, and output bounds
 
 - Added private bound-only `DwCoreService` and moved Core runtime ownership from Activity construction into service lifecycle. Activity now binds/unbinds; service initializes, exposes, and closes runtime without an exported entry point or network work.
-- Added SQLite schema v8 append-only `core_task_events` journal with registration, lifecycle, checkpoint, and recovery events. Event inserts share transactions with the associated task/checkpoint mutations where possible; SQLite triggers reject UPDATE/DELETE.
+- Added SQLite schema v9 append-only `core_task_events` journal with registration, lifecycle, checkpoint, and recovery events. Event inserts share transactions with the associated task/checkpoint mutations where possible; SQLite triggers reject UPDATE/DELETE.
 - Added diagnostics for SQLite quick-check, row counts including journal events, native library availability, loaded model hash, Owner session state, and device memory/storage facts. Diagnostic data stays on-device.
 - Bounded knowledge recall output to 11,000 chars, added test coverage for long multi-note recall, and made empty summary requests ask for source text instead of running inference on a placeholder.
 - Hardened updater metadata comparison by checking APK `versionName` against the release manifest in addition to package, versionCode, and signer identity.
