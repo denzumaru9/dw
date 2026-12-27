@@ -4,13 +4,13 @@ DW encrypts every knowledge item's content and descriptive metadata in the local
 
 ## Current key contract and owner key decision
 
-The current implementation accepts a 32-byte key through `DW_KNOWLEDGE_ENCRYPTION_KEY` (base64 text or raw bytes). The owner has decided that the long-term key must be a stable, owner-held Master Encryption Key (MEK), separate from the login/authentication token. Login tokens can expire or rotate and must never be used as the persistent encryption key.
+The runtime uses a stable, owner-held 32-byte Master Encryption Key (MEK), separate from the login/authentication token. Login tokens can expire or rotate and must never be used as the persistent encryption key. The supported runtime configuration is either `DW_KNOWLEDGE_ENCRYPTION_KEY` containing base64 for exactly 32 bytes, or an owner-local MEK file selected by `DW_KNOWLEDGE_MEK_FILE` (default: `~/.config/dw/knowledge.mek`). Raw bytes are accepted by the internal Python API, not as a shell environment string.
 
-The MEK-to-store-key derivation design (HKDF with explicit domain separation), the corresponding runtime key provider, and owner-runtime configuration are not implemented yet. Until that work is separately implemented and validated, do not assume that `DW_KNOWLEDGE_MASTER_KEY` is supported. Do not substitute the login token or silently change the current key contract.
+HKDF-SHA-256 derives purpose-separated content, metadata, and backup keys from the MEK. Do not assume that `DW_KNOWLEDGE_MASTER_KEY` is supported. Do not substitute the login token or silently generate a replacement key.
 
-**Owner-runtime setup and migration are deliberately deferred.** No permanent key has been generated or configured by this repository work, and the owner's real local SQLite database has not been migrated. Do not create, rotate, or replace a real key as part of ordinary tests. Use synthetic keys and temporary databases only for repository validation.
+**Owner-data migration remains deliberately deferred.** The provisioning CLI can create a MEK locally, but repository validation and provisioning do not migrate the owner's real SQLite database. Do not rotate, replace, or use a real key for ordinary tests. Use synthetic keys and temporary databases for repository validation.
 
-When the approved MEK flow is implemented, its procedure must ensure that the random key is generated locally, shown only to the owner at the local terminal, stored in an owner-controlled secure location with a recovery copy, and never committed, logged, placed in SQLite, pasted into chat, or sent to a service. Loss of the MEK would make the encrypted data unrecoverable. The login token remains a separate authentication credential.
+Generate the MEK locally with `python scripts/dw_knowledge_key.py init`, store it in the owner-controlled local file with restrictive permissions, and keep a separate recovery copy in an owner-controlled secure location. The command does not print the key. Never commit, log, place the MEK in SQLite, paste it into chat, or send it to a service. Loss of the MEK makes the encrypted data unrecoverable. The login token remains a separate authentication credential.
 
 ## Local database filesystem boundary
 
@@ -51,7 +51,7 @@ Tests use synthetic 32-byte keys and temporary SQLite databases. A GitHub Action
 
 - AES-256-GCM with a fresh 96-bit nonce for each record.
 - Per-record associated data binds content ciphertext to its knowledge item ID and metadata ciphertext to a separate item-ID metadata context.
-- The database stores versioned `dwenc:v1:` ciphertext envelopes for both content and descriptive metadata. The append-only journal stores only item IDs, owner-scope/consent/retention facts, and content SHA-256 digests.
+- New database writes use versioned `dwenc:v2:` ciphertext envelopes for content and descriptive metadata. Authenticated `dwenc:v1:` records are supported only for the transactional migration to v2. The append-only journal stores only item IDs, owner-scope/consent/retention facts, and content SHA-256 digests.
 - Missing, malformed, or incorrect keys fail closed. DW does not silently fall back to plaintext.
 - Existing plaintext records are migrated in one SQLite transaction after their existing SHA-256 digest is verified. If verification fails, migration stops and leaves the original record unchanged.
 - Searches decrypt and authenticate both content and descriptive metadata before matching them. Tampered ciphertext or a wrong key raises a storage error.
@@ -60,7 +60,7 @@ Tests use synthetic 32-byte keys and temporary SQLite databases. A GitHub Action
 
 ## Operational cautions
 
-The current implementation requires the same configured 32-byte key to reopen an encrypted database. Losing that key makes the data unrecoverable. Do not use a test key for real data. The owner must explicitly provision the local MEK before first use. The runtime refuses to generate a replacement implicitly; until provisioned and validated in the target runtime, operational key readiness remains unverified.
+The runtime requires the same MEK to reopen an encrypted database and derive its purpose-specific keys. Losing that key makes the data unrecoverable. Do not use a test key for real data. The owner must explicitly provision the local MEK before first use. The runtime refuses to generate a replacement implicitly; key readiness must be checked in each target runtime.
 
 For any future controlled key rotation, stop every other DW process that can access the database. Keep both keys available in a secure owner-controlled location, invoke `rotate_encryption_key(new_key)` from the controlled maintenance process, and only after it succeeds update the runtime key configuration before restarting DW. If the method reports that rotation committed but the completion-audit append failed, the database already uses the new key; the runtime must use that key. Never run rotation concurrently with other DW writers. This procedure is documentation of the current low-level API, not authorization to rotate the owner's key or modify the real database.
 
