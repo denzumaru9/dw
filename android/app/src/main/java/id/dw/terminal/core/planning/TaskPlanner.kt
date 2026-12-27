@@ -4,22 +4,61 @@ import id.dw.terminal.core.contracts.TaskRisk
 
 enum class PlannedIntent { STATUS, HELP, MODEL_REQUIRED, UNSUPPORTED }
 
-data class TaskPlan(
-    val intent: PlannedIntent,
-    val capability: String?,
-    val operation: String?,
+data class GoalStep(
+    val stepId: String,
+    val capability: String,
+    val operation: String,
     val risk: TaskRisk,
-    val requiresInference: Boolean
+    val requiresInference: Boolean,
+    val dependsOnStepId: String? = null
 )
 
-/** Deterministic command routing only; natural-language reasoning belongs to a real model adapter. */
+data class GoalGraph(val steps: List<GoalStep>) {
+    init {
+        require(steps.isNotEmpty() && steps.size <= MAX_GOAL_STEPS) {
+            "Goal graph must contain between 1 and $MAX_GOAL_STEPS bounded steps."
+        }
+        val seen = mutableSetOf<String>()
+        steps.forEachIndexed { index, step ->
+            require(STEP_ID.matches(step.stepId)) { "Goal step id is invalid." }
+            if (index == 0) {
+                require(step.dependsOnStepId == null) { "First goal step cannot have a dependency." }
+            } else {
+                require(step.dependsOnStepId == steps[index - 1].stepId) {
+                    "Phone Core currently accepts only a sequential, topologically ordered goal graph."
+                }
+            }
+            require(seen.add(step.stepId)) { "Duplicate goal step id." }
+        }
+    }
+
+    companion object {
+        const val MAX_GOAL_STEPS = 8
+        private val STEP_ID = Regex("[a-z0-9][a-z0-9_.-]{0,47}")
+    }
+}
+
+data class TaskPlan(val intent: PlannedIntent, val goalGraph: GoalGraph) {
+    val requiresInference: Boolean get() = goalGraph.steps.any { it.requiresInference }
+    val capability: String? get() = goalGraph.steps.firstOrNull()?.capability
+    val operation: String? get() = goalGraph.steps.firstOrNull()?.operation
+    val risk: TaskRisk get() = goalGraph.steps.maxByOrNull { it.risk.ordinal }?.risk ?: TaskRisk.LOW
+}
+
+/** Deterministic bounded goal planning; model reasoning cannot add capabilities or steps. */
 class TaskPlanner {
     fun plan(input: String): TaskPlan {
         val command = input.trim().lowercase()
-        return when (command) {
-            "/status" -> TaskPlan(PlannedIntent.STATUS, "core.status", "read", TaskRisk.LOW, false)
-            "/help" -> TaskPlan(PlannedIntent.HELP, "core.help", "read", TaskRisk.LOW, false)
-            else -> TaskPlan(PlannedIntent.MODEL_REQUIRED, "inference.local", "generate", TaskRisk.NORMAL, true)
+        val step = when (command) {
+            "/status" -> GoalStep("status", "core.status", "read", TaskRisk.LOW, false)
+            "/help" -> GoalStep("help", "core.help", "read", TaskRisk.LOW, false)
+            else -> GoalStep("local-generation", "inference.local", "generate", TaskRisk.NORMAL, true)
         }
+        val intent = when (command) {
+            "/status" -> PlannedIntent.STATUS
+            "/help" -> PlannedIntent.HELP
+            else -> PlannedIntent.MODEL_REQUIRED
+        }
+        return TaskPlan(intent, GoalGraph(listOf(step)))
     }
 }
