@@ -6,6 +6,8 @@ import id.dw.terminal.core.contracts.TaskRisk
 import id.dw.terminal.core.contracts.TaskState
 import id.dw.terminal.core.contracts.TaskTransitions
 import id.dw.terminal.core.execution.BoundedExecutor
+import id.dw.terminal.core.planning.GoalGraph
+import id.dw.terminal.core.planning.GoalStep
 import id.dw.terminal.core.planning.PlannedIntent
 import id.dw.terminal.core.planning.TaskPlanner
 import id.dw.terminal.core.policy.CapabilityRegistry
@@ -34,6 +36,32 @@ class PhoneFirstCoreContractsTest {
         assertEquals(PlannedIntent.STATUS, planner.plan("/status").intent)
         assertEquals(PlannedIntent.HELP, planner.plan("/help").intent)
         assertEquals(PlannedIntent.MODEL_REQUIRED, planner.plan("tolong jelaskan ini").intent)
+    }
+
+    @Test fun plannerProducesBoundedGoalGraphForLocalInference() {
+        val plan = TaskPlanner().plan("tolong jelaskan ini")
+        assertEquals(PlannedIntent.MODEL_REQUIRED, plan.intent)
+        assertTrue(plan.requiresInference)
+        assertEquals(1, plan.goalGraph.steps.size)
+        assertEquals("inference.local", plan.goalGraph.steps.single().capability)
+        assertEquals("generate", plan.goalGraph.steps.single().operation)
+    }
+
+    @Test fun goalGraphRejectsInvalidDependenciesAndExcessSteps() {
+        runCatching {
+            GoalGraph(
+                listOf(
+                    GoalStep("first", "core.status", "read", TaskRisk.LOW, false),
+                    GoalStep("second", "core.help", "read", TaskRisk.LOW, false, "unknown")
+                )
+            )
+        }.onSuccess { error("Invalid dependency accepted.") }
+
+        val tooMany = (0..GoalGraph.MAX_GOAL_STEPS).map { index ->
+            GoalStep("step-$index", "core.status", "read", TaskRisk.LOW, false,
+                if (index == 0) null else "step-${index - 1}")
+        }
+        runCatching { GoalGraph(tooMany) }.onSuccess { error("Unbounded graph accepted.") }
     }
 
     @Test fun policyRejectsShellAndAnyNonZeroCost() {
