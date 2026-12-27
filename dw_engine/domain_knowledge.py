@@ -156,6 +156,31 @@ _DOMAIN_KNOWLEDGE = {
 - Apply SOLID and design patterns only when they reduce coupling or clarify a real variation point; patterns are tools, not goals.
 - Make changes minimal and reviewable. Add regression tests for the root cause, run focused checks first, then the relevant full suite. Report unrun checks honestly.""",
     },
+    "learning": {
+        "triggers": (
+            "machine learning", "deep learning", "training pipeline", "fine-tuning",
+            "fine tuning", "model evaluation", "model benchmark", "continual learning",
+            "pembelajaran mesin", "pembelajaran berkelanjutan", "pelatihan model",
+            "training loop", "checkpoint", "tokenizer", "dataset curation",
+            "model registry", "experiment tracking", "knowledge representation",
+            "knowledge graph", "research reproduction", "computer science research",
+            "riset ilmiah", "model promotion", "catastrophic forgetting", "provenance",
+        ),
+        "content": """DW learning engineering reference (derived from the six-module learning curriculum):
+- Separate six capabilities: (1) training/fine-tuning, (2) model evaluation, (3) information retrieval, (4) continual learning, (5) knowledge representation, and (6) computer-science research. They are connected lifecycle stages, not interchangeable features.
+- Training pipeline: validate and deduplicate data; preserve source, license, consent, and dataset version; split train/validation/test before tuning; record tokenizer/model/config/dependency versions; log resource use; save immutable checkpoints; support deterministic resume and rollback. Start with small synthetic or explicitly licensed data when compute is constrained.
+- Evaluation: use frozen, versioned suites with held-out data; choose task-appropriate metrics; test instruction following, multi-turn context, coding correctness, robustness, and regressions. Keep native, external-model, and hybrid tracks separate. Report failed tasks, sample size, limitations, and uncertainty; a development-suite score is not generalization evidence.
+- Retrieval: combine lexical methods (inverted index, TF-IDF/BM25) with semantic retrieval only when a suitable local embedding model exists. Measure Precision@k, Recall@k, MRR, or nDCG on relevance-labelled queries. Preserve provenance, permission/consent filters, expiry, deletion semantics, and source locations. Retrieval improvement is not weight training.
+- Continual learning: collect candidate examples only from consented, quality-labelled experiences; distinguish accepted, rejected, uncertain, synthetic, and untrusted records; remove secrets and unnecessary personal data; deduplicate; retain representative replay examples; evaluate catastrophic forgetting and regressions before considering a candidate model.
+- Knowledge representation: define typed entities, concepts, attributes, relations, temporal versions, provenance, confidence, and contradiction handling. Distinguish verified facts from inference, hypothesis, and unresolved conflict. Every important inference should expose its evidence path.
+- Computer-science research: state a falsifiable question, assess source quality and license, identify assumptions and limitations, reproduce a baseline, vary one factor at a time, run ablations, record dependencies/configuration, and report failed reproductions rather than hiding them.
+- Safe model lifecycle: DATA + CONSENT -> VERSIONED DATASET -> TRAIN/FINE-TUNE -> CHECKPOINT -> HELD-OUT EVALUATION -> RELEASE GATE -> MODEL REGISTRY -> INFERENCE. Failed evaluation means reject/rollback, never silent promotion.
+- Memory and learning are different: storing a verified repair or retrieving a note does not change model weights. Promote repair patterns only after regression validation and deterministic quality checks; retain fingerprints/provenance rather than copying source code or secrets into learning records.
+- Keep model calls, network access, and external providers explicit per evaluation track. Native acceptance must prove offline operation without hidden fallback. Model output is a proposal, not authorization to run tools or change privileged state.
+- Resource policy: estimate CPU/RAM/storage/duration before experiments; enforce bounded batches and output; stop safely when capacity is unavailable. Do not create paid resources or assume unlimited CI/Codespaces compute.
+- Evidence for every experiment includes source commit, model/artifact identity and checksum, dataset manifest/license, frozen suite hash, configuration, environment, metrics, logs or bounded evidence references, and rollback status. Never claim a module is implemented merely because it appears in a curriculum.
+""",
+    },
     "testing_and_debugging": {
         "triggers": (
             "unit test", "unit testing", "integration test", "property-based",
@@ -230,6 +255,7 @@ _CONCEPT_GROUPS = {
                      "system design", "arsitektur perangkat lunak"),
     "testing": ("testing", "test", "tests", "pengujian", "uji", "tes",
                 "fuzzing", "property-based"),
+    "learning": ("learning", "machine learning", "deep learning", "training", "fine-tuning", "model evaluation", "continual learning", "pembelajaran", "pelatihan model", "dataset", "checkpoint", "knowledge graph", "riset ilmiah"),
     "debugging": ("debugging", "debug", "debugger", "bug", "bugs", "diagnose",
                   "diagnosis", "root cause", "traceback", "stack trace", "error log",
                   "log analysis", "fault isolation", "reproduce", "reproduction",
@@ -248,6 +274,7 @@ _CONCEPT_RELATIONS = {
     "database": ("architecture", "testing"),
     "orchestration": ("architecture", "testing"),
     "knowledge_retrieval": ("database", "architecture"),
+    "learning": ("testing", "knowledge_retrieval", "architecture"),
     "debugging": ("testing", "architecture"),
     "security": ("architecture", "testing"),
 }
