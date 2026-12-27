@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from scripts.phase10_github_ingress import (
     ENVELOPE_PREFIX, BridgeFailure, IngressRejected, gateway_base_url,
-    signed_worker_request, validate_event,
+    signed_worker_request, validate_event, publish_reply,
 )
 
 
@@ -117,6 +117,40 @@ class Phase10GitHubIngressTests(unittest.TestCase):
             "installation_123", "installation-v1")).encode()
         expected = hmac.new(("x" * 40).encode(), canonical, hashlib.sha256).hexdigest()
         self.assertEqual(request.get_header("X-dw-gateway-signature"), expected)
+
+
+    def test_reply_publisher_escapes_untrusted_markup_and_mentions(self):
+        calls = []
+        def fake_api(method, url, token, payload=None):
+            calls.append((method, url, payload))
+            if method == "GET":
+                return []
+            return {"id": 123}
+        with patch("scripts.phase10_github_ingress.github_api", side_effect=fake_api):
+            publish_reply("987654321", "4f2b2a1a-8e6c-4f70-9b23-2a89d4bb7b5d",
+                          '<img src="https://example.invalid/x"> @everyone',
+                          "x" * 40)
+        self.assertEqual([call[0] for call in calls], ["GET", "POST"])
+        body = calls[1][2]["body"]
+        self.assertIn("&lt;img", body)
+        self.assertNotIn("<img", body)
+        self.assertIn("@\\u200b" + "everyone", body)
+
+    def test_reply_publisher_scans_later_pages_before_posting(self):
+        calls = []
+        marker = "<!-- DW-BRIDGE-REPLY:987654321:4f2b2a1a-8e6c-4f70-9b23-2a89d4bb7b5d -->"
+        def fake_api(method, url, token, payload=None):
+            calls.append((method, url, payload))
+            if method == "GET":
+                if "page=1" in url:
+                    return [{"body": "older comment"}] * 100
+                return [{"body": marker}]
+            self.fail("duplicate reply must not be posted")
+        with patch("scripts.phase10_github_ingress.github_api", side_effect=fake_api):
+            publish_reply("987654321", "4f2b2a1a-8e6c-4f70-9b23-2a89d4bb7b5d",
+                          "DW response", "x" * 40)
+        self.assertEqual(len(calls), 2)
+        self.assertIn("page=2", calls[1][1])
 
 
 if __name__ == "__main__":
