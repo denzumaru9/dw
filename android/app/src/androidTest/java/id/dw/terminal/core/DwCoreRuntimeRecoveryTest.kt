@@ -123,6 +123,40 @@ class DwCoreRuntimeRecoveryTest {
     }
 
     @Test
+    fun taskJournalStoresLifecycleMetadataAndEvidenceDigestOnly() = runBlocking {
+        val runtime = DwCoreRuntime(context)
+        try {
+            val reply = runtime.submit("/status")
+            assertEquals("COMPLETED", reply.state)
+            val database = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
+            try {
+                database.rawQuery(
+                    "SELECT reason_code,evidence_sha256 FROM core_task_events WHERE task_id=? ORDER BY event_id",
+                    arrayOf(reply.taskId)
+                ).use { cursor ->
+                    val reasons = mutableListOf<String>()
+                    var evidenceCount = 0
+                    while (cursor.moveToNext()) {
+                        val reason = cursor.getString(0)
+                        reasons += reason
+                        assertTrue(!reason.contains("/status"))
+                        if (!cursor.isNull(1)) {
+                            evidenceCount += 1
+                            assertTrue(cursor.getString(1).matches(Regex("[0-9a-f]{64}")))
+                        }
+                    }
+                    assertEquals(listOf("task_registered", "task_started", "step_running", "step_completed", "task_completed"), reasons)
+                    assertEquals(1, evidenceCount)
+                }
+            } finally {
+                database.close()
+            }
+        } finally {
+            runtime.close()
+        }
+    }
+
+    @Test
     fun versionFourPlaintextRowsAreEncryptedDuringDatabaseUpgrade() = runBlocking {
         val now = System.currentTimeMillis()
         val legacy = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
