@@ -80,6 +80,22 @@ class _FakeRuntime:
         self.brain.invoke = invoke
 
 
+class _LazyBrainRuntime:
+    def __init__(self, *, missing_module: str | None = None):
+        self.brain_initializations = 0
+        self.missing_module = missing_module
+
+    @property
+    def brain(self):
+        self.brain_initializations += 1
+        if self.missing_module:
+            raise ModuleNotFoundError(
+                f"No module named '{self.missing_module}'",
+                name=self.missing_module,
+            )
+        return SimpleNamespace(status=SimpleNamespace(value="ready"))
+
+
 class TerminalTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -132,6 +148,19 @@ class TerminalTests(unittest.TestCase):
         status, payload = self.request("GET", "/v1/terminal/history")
         self.assertEqual(status, "429 Too Many Requests")
         self.assertEqual(payload["error"], "rate_limited")
+
+    def test_brain_is_initialized_when_responder_is_constructed(self):
+        runtime = _LazyBrainRuntime()
+        responder = TerminalResponder(self.mailbox, runtime)
+        self.assertIsNotNone(responder)
+        self.assertEqual(runtime.brain_initializations, 1)
+
+    def test_missing_brain_module_fails_before_message_processing(self):
+        runtime = _LazyBrainRuntime(missing_module="dw_engine.brain")
+        with self.assertRaisesRegex(TerminalConfigurationError, "dw_engine.brain"):
+            TerminalResponder(self.mailbox, runtime)
+        self.assertEqual(runtime.brain_initializations, 1)
+        self.assertEqual(self.mailbox.pending(), [])
 
     def test_owner_message_is_processed_and_reply_is_pollable(self):
         status, payload = self.request(
