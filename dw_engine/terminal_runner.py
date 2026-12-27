@@ -267,6 +267,7 @@ def main() -> int:
     history_rows = [prior for page in reversed(history_pages) for prior in page]
     context_mailboxes: dict[str, TerminalMailbox] = {}
     context_responders: dict[str, TerminalResponder] = {}
+    context_message_ids: dict[str, set[int]] = {}
 
     for item in messages:
         message_id = item["id"]
@@ -306,8 +307,12 @@ def main() -> int:
             context_responders[scope_key] = TerminalResponder(
                 scoped_mailbox, runtime, conversation=ConversationEngine()
             )
+            context_message_ids[scope_key] = {row["id"] for row in scoped_rows}
 
         scoped_mailbox = context_mailboxes[scope_key]
+        if message_id not in context_message_ids[scope_key]:
+            scoped_mailbox.send_from_owner(client_message_id, message)
+            context_message_ids[scope_key].add(message_id)
         responder = context_responders[scope_key]
         inference_started = time.monotonic()
         try:
