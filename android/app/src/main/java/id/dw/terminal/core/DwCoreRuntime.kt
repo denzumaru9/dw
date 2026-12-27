@@ -371,7 +371,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             if (oldVersion < 5) encryptExistingRows(db)
             if (oldVersion < 6) createKnowledgeSchema(db)
             if (oldVersion < 7) ensureCheckpointPayloadColumns(db)
-            if (oldVersion < 8) createEventSchema(db)
+            if (oldVersion < 9) createEventSchema(db)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -924,7 +924,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
     private fun assistantTextAad(taskId: String) = "core_tasks:$taskId:assistant_text:v1"
 
     companion object {
-        private const val DATABASE_VERSION = 8
+        private const val DATABASE_VERSION = 9
         private const val MAX_CHECKPOINT_PAYLOAD_CHARS = 12000
         private const val MAX_KNOWLEDGE_CHARS = 4000
         private const val MAX_KNOWLEDGE_QUERY_CHARS = 120
