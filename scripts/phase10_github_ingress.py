@@ -183,8 +183,8 @@ def publish_reply(comment_id: str, request_id: str, reply_text: str, github_toke
 
     # DW output is untrusted text. Render it as escaped literal text, not Markdown
     # or HTML, so a model reply cannot inject links, images, mentions, or markup.
-    safe_reply = html.escape(reply_text[:12000].replace("@", "@\\u200b"))
-    body = (f"**DW reply**\\n\\n<pre>{safe_reply}</pre>\\n\\n{marker}\\n\\n"
+    safe_reply = html.escape(reply_text[:12000].replace("@", "@\u200b"))
+    body = (f"**DW reply**\n\n<pre>{safe_reply}</pre>\n\n{marker}\n\n"
             f"_Request correlation: {request_id} · source comment {comment_id}._")
     github_api("POST", base_url, github_token, {"body": body})
 
