@@ -142,7 +142,7 @@ class Phase10GitHubIngressTests(unittest.TestCase):
         def fake_api(method, url, token, payload=None):
             calls.append((method, url, payload))
             if method == "GET":
-                if "page=1" in url:
+                if url.endswith("&page=1"):
                     return [{"body": "older comment"}] * 100
                 return [{"body": marker}]
             self.fail("duplicate reply must not be posted")
