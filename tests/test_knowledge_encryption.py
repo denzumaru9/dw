@@ -900,6 +900,7 @@ class KnowledgeEncryptionTests(unittest.TestCase):
 
 
     def test_hkdf_uses_distinct_content_and_metadata_domains(self):
+        from dw_engine.knowledge_crypto import KnowledgeCipherError
         cipher = self.store._cipher
         self.assertNotEqual(cipher._content_key, cipher._metadata_key)
         self.assertTrue(cipher.encrypt("domain-1", "content").startswith("dwenc:v2:"))
@@ -907,9 +908,9 @@ class KnowledgeEncryptionTests(unittest.TestCase):
         metadata_ciphertext = cipher.encrypt_metadata("domain-1", "metadata")
         self.assertEqual("content", cipher.decrypt("domain-1", content_ciphertext))
         self.assertEqual("metadata", cipher.decrypt_metadata("domain-1", metadata_ciphertext))
-        with self.assertRaises(Exception):
+        with self.assertRaises(KnowledgeCipherError):
             cipher.decrypt("domain-1", metadata_ciphertext)
-        with self.assertRaises(Exception):
+        with self.assertRaises(KnowledgeCipherError):
             cipher.decrypt_metadata("domain-1", content_ciphertext)
 
     def test_legacy_v1_content_and_metadata_migrate_to_v2(self):
