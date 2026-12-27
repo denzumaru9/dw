@@ -310,9 +310,11 @@ class OfflineCoreActivity : ComponentActivity() {
                                                 } catch (cancelled: CancellationException) {
                                                     throw cancelled
                                                 } catch (error: Exception) {
-                                                    val refreshed = withContext(Dispatchers.IO) { core.history() }
-                                                    messages.clear()
-                                                    messages.addAll(refreshed)
+                                                    val refreshed = runCatching { withContext(Dispatchers.IO) { core.history() } }.getOrNull()
+                                                    if (refreshed != null) {
+                                                        messages.clear()
+                                                        messages.addAll(refreshed)
+                                                    }
                                                     modelStatus = error.message ?: "Permintaan gagal."
                                                 } finally {
                                                     activeSubmission = false
