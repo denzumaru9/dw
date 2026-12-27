@@ -235,7 +235,11 @@ internal class TerminalApi(baseUrl: String, private val token: String) {
         }
     }
 
-    private companion object {\n        const val MAX_SAFE_MESSAGE_ID = 9_007_199_254_740_991L\n    }\n\n    private fun sha256(bytes: ByteArray): String =
+    private companion object {
+        const val MAX_SAFE_MESSAGE_ID = 9_007_199_254_740_991L
+    }
+
+    private fun sha256(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     private fun hmacSha256(key: ByteArray, value: ByteArray): String {
