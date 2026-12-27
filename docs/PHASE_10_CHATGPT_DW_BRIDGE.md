@@ -195,7 +195,7 @@ The following is grounded in the current Worker source; it is an interface audit
 - Runner dispatch: a newly inserted owner message emits message_available with dispatchRunner=true to TerminalHub. The Bridge must not dispatch GitHub Actions itself or alter TerminalHub's dispatch policy.
 - The Runner claim/reply endpoints are internal worker operations and must never be exposed as ChatGPT tools.
 
-Implementation consequence: the Bridge's request store must durably map (owner, session, client_request_id, request_digest) to (DW client_message_id, numeric mailbox message id). The bridge returns completed only after history contains the exact reply:<mailbox-id> row. It must reject a conflicting retry and retain the original mapping after timeout. Existing mailbox rows and hosted owner data are not modified by this audit.
+Implementation consequence for the fixed GitHub issue-comment adapter: derive the Worker `client_message_id` deterministically from the immutable GitHub comment ID and conversation UUID (`gh-comment-<comment-id>-<conversation-id>`). The Worker mailbox's existing unique/idempotent insert is the durable mapping: a retry with the same key and body returns the same numeric mailbox row; a changed body under that key must fail with conflict. The bridge then reads only `reply:<mailbox-row-id>`. No parallel plaintext bridge database or new hosted schema is introduced. A workflow timeout does not cancel the original mailbox message; a later retry of the same comment can recover the same row and reply.
 
 ## 13. GitHub ingress and signed TerminalHub relay (2026-12-27)
 
