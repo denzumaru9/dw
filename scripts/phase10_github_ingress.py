@@ -185,7 +185,7 @@ def run_bridge(event: dict[str, Any]) -> int:
     if not github_token or len(github_token) < 20:
         raise BridgeFailure("github_token_missing")
     comment_id, request_id = details["comment_id"], details["request_id"]
-    message_id = "gh-comment-" + comment_id
+    message_id = "gh-comment-" + comment_id + "-" + details["conversation_id"]
     accepted = signed_worker_request(base, installation_id, installation_token, "POST",
         "/v1/terminal/messages", {"message_id": message_id, "text": details["text"]})
     message = accepted.get("message")
