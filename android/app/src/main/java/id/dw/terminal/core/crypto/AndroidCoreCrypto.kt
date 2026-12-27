@@ -62,10 +62,11 @@ internal class AndroidCoreCrypto(context: Context) {
                 .build()
         )
         val generated = generator.generateKey()
-        check(preferences().edit().putBoolean(KEY_CREATED_MARKER, true).commit()) {
-            "DW Core encryption-key state could not be persisted."
+        if (!preferences().edit().putBoolean(KEY_CREATED_MARKER, true).commit()) {
+            loadKeyStore().deleteEntry(KEY_ALIAS)
+            throw IllegalStateException("DW Core encryption-key state could not be persisted.")
         }
-        return generated
+        generated
     }
 
     private fun getExistingKey(): SecretKey {
@@ -91,5 +92,6 @@ internal class AndroidCoreCrypto(context: Context) {
         const val GCM_IV_BYTES = 12
         const val GCM_TAG_BITS = 128
         const val GCM_TAG_BYTES = GCM_TAG_BITS / 8
+        val KEY_LOCK = Any()
     }
 }
