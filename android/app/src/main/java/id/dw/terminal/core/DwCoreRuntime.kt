@@ -103,11 +103,13 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             return CoreReply(id, normalized, message, "NEEDS_INPUT")
         }
 
-        store.start(id)
+        var taskStarted = false
         var activeStep: GoalStep? = null
         var activeStepIndex = -1
         var activeInputHash: String? = null
         try {
+            store.start(id)
+            taskStarted = true
             var stepInput = normalized
             var finalOutput: String? = null
             plan.goalGraph.steps.forEachIndexed { index, step ->
@@ -153,23 +155,27 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             store.complete(id, output, "sha256:" + evidence.sha256)
             return CoreReply(id, normalized, output, "COMPLETED")
         } catch (cancelled: CancellationException) {
-            if (!closed) {
+            if (!closed && taskStarted) {
                 activeStep?.let { step ->
                     runCatching {
                         store.checkpoint(id, step.stepId, activeStepIndex, "CANCELLED", activeInputHash.orEmpty(), null)
                     }
                 }
                 store.cancel(id, "Generasi dihentikan oleh Owner.")
+            } else if (!closed) {
+                runCatching { store.needsInput(id, "worker_interrupted", "Tugas belum mulai dijalankan; kirim ulang untuk memulai.") }
             }
             throw cancelled
         } catch (error: Exception) {
-            if (!closed) {
+            if (!closed && taskStarted) {
                 activeStep?.let { step ->
                     runCatching {
                         store.checkpoint(id, step.stepId, activeStepIndex, "FAILED", activeInputHash.orEmpty(), null)
                     }
                 }
                 store.fail(id, "runtime_exception", "Tugas gagal dengan aman: ${error::class.java.simpleName}.")
+            } else if (!closed) {
+                runCatching { store.needsInput(id, "runtime_exception", "Tugas belum dapat dimulai; periksa status Core lalu kirim ulang.") }
             }
             return CoreReply(
                 id,
@@ -415,6 +421,14 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
     }
 
     fun markInterruptedTasks(recovery: RecoveryCoordinator) {
+        val queuedValues = ContentValues().apply {
+            put("state", "NEEDS_INPUT")
+            put("last_error_kind", FailureKind.WORKER_INTERRUPTED.wireValue)
+            put("assistant_text", "Tugas tertunda sebelum eksekusi. Kirim ulang untuk memulai dengan sesi baru.")
+            put("updated_at", System.currentTimeMillis())
+        }
+        writableDatabase.update("core_tasks", queuedValues, "state=?", arrayOf("QUEUED"))
+
         val interrupted = mutableListOf<TaskEnvelope>()
         val malformedTaskIds = mutableListOf<String>()
         readableDatabase.query(
