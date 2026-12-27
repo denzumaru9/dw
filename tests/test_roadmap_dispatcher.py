@@ -235,13 +235,16 @@ class RoadmapDispatcherTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
         phases = parse_official_phases(roadmap)
-        self.assertEqual(list(range(10)), sorted(phases))
+        self.assertEqual(list(range(11)), sorted(phases))
         self.assertEqual("BASELINE, INTEGRASI, DAN KOMUNIKASI TERBUKTI", phases[0])
         work_items = parse_phase_work_items(roadmap)
         # Phase 0 is a separate runtime-acceptance gate, not part of the
         # owner-authorized implementation queue. Phases 1-9 have work items.
         self.assertNotIn(0, work_items)
+        # Phase 10 is PLANNED and intentionally remains outside the authorized
+        # implementation work-breakdown queue until a separate owner decision.
         self.assertEqual(list(range(1, 10)), sorted(work_items))
+        self.assertNotIn(10, work_items)
         self.assertTrue(all(work_items[number] for number in range(1, 10)))
 
     def test_native_roadmap_field_variants_are_parsed_without_cross_field_leakage(self):
