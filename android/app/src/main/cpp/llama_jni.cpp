@@ -9,6 +9,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace {
@@ -21,9 +22,24 @@ struct Session {
     llama_context * context = nullptr;
     std::mutex generation_mutex;
     std::atomic<bool> cancel_requested{false};
+    std::atomic<bool> closing{false};
+
+    ~Session() {
+        if (context != nullptr) llama_free(context);
+        if (model != nullptr) llama_model_free(model);
+    }
 };
 
 std::once_flag backend_once;
+std::mutex sessions_mutex;
+std::unordered_map<jlong, std::shared_ptr<Session>> sessions;
+std::atomic<jlong> next_session_handle{1};
+
+std::shared_ptr<Session> find_session(jlong handle) {
+    std::lock_guard<std::mutex> lock(sessions_mutex);
+    const auto it = sessions.find(handle);
+    return it == sessions.end() ? nullptr : it->second;
+}
 
 bool abort_requested(void * user_data) {
     auto * session = static_cast<Session *>(user_data);
@@ -91,7 +107,7 @@ Java_id_dw_terminal_core_inference_LlamaCppNative_nativeLoadModel(
     }
 
     std::call_once(backend_once, [] { llama_backend_init(); });
-    std::unique_ptr<Session> session(new Session());
+    std::shared_ptr<Session> session = std::make_shared<Session>();
 
     llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = 0;
@@ -116,19 +132,22 @@ Java_id_dw_terminal_core_inference_LlamaCppNative_nativeLoadModel(
 
     session->context = llama_init_from_model(session->model, context_params);
     if (session->context == nullptr) {
-        llama_model_free(session->model);
-        session->model = nullptr;
         throw_java(env, "llama.cpp could not create a bounded inference context.");
         return 0;
     }
 
-    return reinterpret_cast<jlong>(session.release());
+    const jlong handle = next_session_handle.fetch_add(1, std::memory_order_relaxed);
+    {
+        std::lock_guard<std::mutex> lock(sessions_mutex);
+        sessions.emplace(handle, session);
+    }
+    return handle;
 }
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_id_dw_terminal_core_inference_LlamaCppNative_nativeGenerate(
     JNIEnv * env, jclass, jlong handle, jstring prompt_value, jint max_output_tokens) {
-    auto * session = reinterpret_cast<Session *>(handle);
+    const auto session = find_session(handle);
     if (session == nullptr || session->context == nullptr || session->model == nullptr) {
         throw_java(env, "Local inference session is not loaded.");
         return nullptr;
@@ -145,7 +164,16 @@ Java_id_dw_terminal_core_inference_LlamaCppNative_nativeGenerate(
     }
 
     std::lock_guard<std::mutex> lock(session->generation_mutex);
+    if (session->closing.load(std::memory_order_acquire)) {
+        throw_java(env, "Local inference session is closing.");
+        return nullptr;
+    }
     session->cancel_requested.store(false, std::memory_order_relaxed);
+    if (session->closing.load(std::memory_order_acquire)) {
+        session->cancel_requested.store(true, std::memory_order_relaxed);
+        throw_java(env, "Local inference session is closing.");
+        return nullptr;
+    }
     // A request is an independent turn; do not leak KV state from the previous prompt.
     llama_memory_clear(llama_get_memory(session->context), true);
 
@@ -229,25 +257,22 @@ Java_id_dw_terminal_core_inference_LlamaCppNative_nativeGenerate(
 
 extern "C" JNIEXPORT void JNICALL
 Java_id_dw_terminal_core_inference_LlamaCppNative_nativeCancel(JNIEnv *, jclass, jlong handle) {
-    auto * session = reinterpret_cast<Session *>(handle);
+    const auto session = find_session(handle);
     if (session != nullptr) session->cancel_requested.store(true, std::memory_order_relaxed);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_id_dw_terminal_core_inference_LlamaCppNative_nativeRelease(JNIEnv *, jclass, jlong handle) {
-    auto * session = reinterpret_cast<Session *>(handle);
-    if (session == nullptr) return;
-    session->cancel_requested.store(true, std::memory_order_relaxed);
+    std::shared_ptr<Session> session;
     {
-        std::lock_guard<std::mutex> lock(session->generation_mutex);
-        if (session->context != nullptr) {
-            llama_free(session->context);
-            session->context = nullptr;
-        }
-        if (session->model != nullptr) {
-            llama_model_free(session->model);
-            session->model = nullptr;
-        }
+        std::lock_guard<std::mutex> lock(sessions_mutex);
+        const auto it = sessions.find(handle);
+        if (it == sessions.end()) return;
+        session = it->second;
+        session->closing.store(true, std::memory_order_release);
+        session->cancel_requested.store(true, std::memory_order_relaxed);
+        sessions.erase(it);
     }
-    delete session;
+    // In-flight JNI calls retain a shared reference. Session resources are released only
+    // after the final call returns, avoiding a handle use-after-free during Activity teardown.
 }
