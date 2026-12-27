@@ -139,7 +139,14 @@ def run_isolated_python(
         bwrap,
         "--die-with-parent",
         "--new-session",
-        "--unshare-all",
+        # Keep the isolation boundaries required for untrusted code, while
+        # avoiding the optional cgroup namespace. Resource limits are enforced
+        # with RLIMIT below; no cgroup filesystem is exposed in the sandbox.
+        "--unshare-user",
+        "--unshare-pid",
+        "--unshare-net",
+        "--unshare-ipc",
+        "--unshare-uts",
         "--cap-drop", "ALL",
         "--ro-bind", "/usr", "/usr",
     ]
