@@ -1,0 +1,70 @@
+package id.dw.terminal.core
+
+import id.dw.terminal.core.contracts.FailureKind
+import id.dw.terminal.core.contracts.TaskEnvelope
+import id.dw.terminal.core.contracts.TaskRisk
+import id.dw.terminal.core.contracts.TaskState
+import id.dw.terminal.core.contracts.TaskTransitions
+import id.dw.terminal.core.planning.PlannedIntent
+import id.dw.terminal.core.planning.TaskPlanner
+import id.dw.terminal.core.policy.CapabilityRegistry
+import id.dw.terminal.core.policy.PolicyGate
+import id.dw.terminal.core.recovery.RecoveryAction
+import id.dw.terminal.core.recovery.RecoveryCoordinator
+import id.dw.terminal.core.validation.EvidenceVerifier
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PhoneFirstCoreContractsTest {
+    @Test fun unknownLifecycleStateFailsClosed() {
+        runCatching { TaskState.fromWire("unexpected") }.onSuccess { error("Unknown state accepted.") }
+    }
+
+    @Test fun illegalLifecycleTransitionIsRejected() {
+        runCatching { TaskTransitions.requireAllowed(TaskState.COMPLETED, TaskState.RUNNING) }
+            .onSuccess { error("Completed task was allowed to restart.") }
+    }
+
+    @Test fun plannerOnlyRoutesExplicitDeterministicCommands() {
+        val planner = TaskPlanner()
+        assertEquals(PlannedIntent.STATUS, planner.plan("/status").intent)
+        assertEquals(PlannedIntent.HELP, planner.plan("/help").intent)
+        assertEquals(PlannedIntent.MODEL_REQUIRED, planner.plan("tolong jelaskan ini").intent)
+    }
+
+    @Test fun policyRejectsShellAndAnyNonZeroCost() {
+        val gate = PolicyGate(CapabilityRegistry.phoneCoreDefaults())
+        assertFalse(gate.authorize("t1", "shell", "run", TaskRisk.LOW, true).allowed)
+        assertFalse(gate.authorize("t1", "core.status", "read", TaskRisk.LOW, true, 1).allowed)
+        assertTrue(gate.authorize("t1", "core.status", "read", TaskRisk.LOW, true).allowed)
+    }
+
+    @Test fun recoveryRetriesOnlyKnownTransientSideEffectFreeWork() {
+        val coordinator = RecoveryCoordinator()
+        val retryable = TaskEnvelope("task-1", "idem-1", TaskRisk.NORMAL, false,
+            TaskState.FAILED, attempts = 1, maxAttempts = 2)
+        assertEquals(RecoveryAction.RETRY,
+            coordinator.decide(retryable, FailureKind.TIMEOUT, true, true).action)
+        assertEquals(RecoveryAction.BLOCK,
+            coordinator.decide(retryable, FailureKind.UNKNOWN, true, true).action)
+        assertEquals(RecoveryAction.BLOCK,
+            coordinator.decide(retryable, FailureKind.TIMEOUT, false, true).action)
+    }
+
+    @Test fun highRiskRecoveryRequiresOwnerControl() {
+        val task = TaskEnvelope("task-2", "idem-2", TaskRisk.HIGH, true,
+            TaskState.FAILED, attempts = 0, maxAttempts = 2)
+        assertEquals(RecoveryAction.REQUEST_OWNER,
+            RecoveryCoordinator().decide(task, FailureKind.TIMEOUT, true, true).action)
+    }
+
+    @Test fun evidenceIsBoundToTaskAndContent() {
+        val verifier = EvidenceVerifier()
+        val evidence = verifier.create("task-3", "core.status", "read", "ready")
+        assertTrue(verifier.verify(evidence, "task-3"))
+        assertFalse(verifier.verify(evidence, "task-other"))
+        assertFalse(verifier.verify(evidence.copy(output = "tampered"), "task-3"))
+    }
+}
