@@ -357,104 +357,94 @@ Phase 5 cryptography and backup follow-up (2026-12-27): PR #187 adds HKDF-SHA-25
 Phase 5 expanded encrypted-backup boundary acceptance (2026-12-27): tesdw PR #6 merged as `2eb7316c363bb57e7ac277200fdf5566c5fa62c0`. Exact-head isolated workflow runs #52041949712 and #52041945940 both passed 12/12 synthetic restore/backup boundary tests against DW main `a2b42bc47f5bffb45a9136a9d588dde02c428490`. Added coverage includes malformed/truncated envelopes, symlinked source/target path components, malformed synthetic MEK, invalid backup key length, private-permission enforcement, and preservation of dummy targets on failure. No DW implementation code, owner data, real MEK, D1/hosted data, production, secrets, deployment, paid infrastructure, or Terminal Runner was touched. Phase 5 remains IN_PROGRESS and accepted_phases remains empty.
 
 
-FASE 10 — INTEGRASI CHATGPT ↔ DW GRATIS DAN KOMUNIKASI INTERAKTIF REAL-TIME
--------------------------------------------------------------------------------
-Tujuan: memungkinkan pengguna berkomunikasi dua arah dengan DW dari percakapan
-ChatGPT secara interaktif, dengan jawaban yang benar-benar diproses oleh DW,
-tanpa menyimulasikan hasil dan tanpa biaya tambahan (target Rp0/USD0).
+FASE 10 — INTEGRASI CHATGPT ↔ DW DIRECT COMMUNICATION BRIDGE
+----------------------------------------------------------------
+Tujuan: memungkinkan pemilik mengirim permintaan ke DW dari percakapan
+ChatGPT dan menerima balasan asli DW pada interaksi yang sama, tanpa mock,
+canned response, OpenAI API berbayar, relay berbayar, atau upgrade paket.
+Target biaya tetap Rp0/USD0.
 
-Prinsip dan batas:
-- Gunakan hanya kemampuan integrasi ChatGPT yang benar-benar tersedia pada
-  akun/paket gratis pengguna dan infrastruktur DW/Cloudflare yang sudah berada
-  dalam kuota gratis terverifikasi. Kelayakan fitur ChatGPT Free wajib dibuktikan
-  terlebih dahulu; jangan mengasumsikan remote MCP, custom connector, GPT Actions,
-  atau streaming tersedia pada paket tersebut.
-- Dilarang memakai OpenAI API berbayar, API key berbayar, trial, upgrade paket,
-  layanan relay berbayar, atau fallback eksternal berbayar. Jika integrasi langsung
-  tidak dapat dilakukan pada ChatGPT Free, tandai BLOCKED dan jelaskan batasnya;
-  jangan mengubah target menjadi layanan berbayar.
-- "Real-time" pada fase ini berarti request/response interaktif saat percakapan
-  berlangsung, dengan streaming bila didukung kedua sisi. Push proaktif,
-  koneksi selalu terbuka, dan background messaging bukan asumsi maupun acceptance
-  kecuali ada dukungan resmi gratis yang dapat dibuktikan.
-- ChatGPT harus menampilkan respons asli yang diterima dari DW beserta status
-  korelasi request/message; jangan mengganti kegagalan DW dengan jawaban buatan
-  ChatGPT seolah-olah berasal dari DW.
-- Semua akses ke mailbox/Brain/Runner tetap melalui kontrak API terautentikasi.
-  Jangan mengekspos HMAC secret, token, kredensial, isi mailbox privat, atau
-  endpoint admin kepada model maupun pengguna. Tidak boleh melemahkan auth,
-  nonce/replay protection, rate limit, owner scope, atau audit redaction.
-- Runner tetap event-driven sesuai keputusan pemilik; fase ini tidak mengubah
-  schedule, cooldown, claim limit, workflow trigger, atau dispatch behavior.
-- Tidak ada deployment, provisioning secret/binding, perubahan auth/authz,
-  privilege CI, produksi, atau hosted owner-data tanpa persetujuan khusus.
+Arsitektur:
+ChatGPT app/tool surface yang benar-benar tersedia
+→ DW Chat Communication Bridge (MCP-compatible adapter)
+→ Cloudflare Worker / TerminalHub / mailbox yang sudah ada
+→ DW Brain → local inference → reply persisten
+→ Bridge mengambil reply ter-korelasi → ChatGPT menampilkan jawaban DW asli.
 
-Ruang lingkup:
-1. Audit kemampuan aktual ChatGPT Free untuk memanggil integrasi eksternal
-   interaktif; dokumentasikan batas paket, transport, auth, timeout, dan streaming.
-2. Tetapkan arsitektur paling kecil tanpa biaya: ChatGPT integration surface →
-   adapter/MCP gateway yang aman → Cloudflare Worker → TerminalHub/mailbox →
-   Brain/local inference → reply API → ChatGPT.
-3. Definisikan kontrak request/reply, correlation ID, idempotency key, timeout,
-   cancellation, bounded polling/streaming, status queued/processing/completed/
-   failed, serta penanganan backlog tanpa dispatch manual.
-4. Buat adapter yang tidak menyimpan atau menampilkan secret, memakai mekanisme
-   autentikasi yang sesuai dan fail-closed, serta membatasi tool hanya untuk
-   mengirim pesan dan mengambil reply pada owner scope yang diizinkan.
-5. Buktikan satu round-trip nyata dengan pesan sintetis non-sensitif: ChatGPT
-   mengirim → DW menerima → Brain/local inference memproses → DW membalas →
-   ChatGPT menampilkan respons asli. Catat bukti request ID, message ID,
-   processor/provider yang dipakai, timestamp, status, dan hasil biaya.
-6. Uji multi-turn/context handoff, timeout, duplicate submission, retry,
-   unavailable/degraded Worker, inference offline, malformed reply, serta
-   redaction log. Bedakan streaming dari polling dan jangan klaim push real-time
-   bila hanya polling.
-7. Verifikasi kuota/biaya aktual seluruh komponen; batas biaya tetap Rp0/USD0.
+Bridge adalah adapter transport, bukan Brain kedua, mailbox paralel, atau
+jalur dispatch baru. Ia wajib memakai kontrak mailbox owner-authenticated yang
+sudah ada. Tidak boleh mengakses Brain internal secara langsung, memanggil
+GitHub Actions dispatch sendiri, atau melewati TerminalHub.
 
-Deliverable: feasibility decision untuk ChatGPT Free; architecture/sequence
-diagram; adapter/tool contract; threat model dan auth boundary; implementation
-dan regression tests; round-trip evidence bundle; panduan penggunaan dan
-troubleshooting.
+Kontrak minimum:
+- submit_task: teks, client_request_id idempotent, dan session_id opaque;
+  menghasilkan request_id, message_id, status, timestamp, dan reply hanya
+  setelah balasan asli DW tersimpan.
+- get_task: mengambil status/balasan berdasarkan request_id dalam owner/session
+  scope yang sama.
+- Status accepted/processing bukan completed. Timeout tidak membatalkan atau
+  menggandakan pesan; retry memakai idempotency key yang sama.
+- Duplicate key dengan body sama mengembalikan request awal; body berbeda
+  menghasilkan conflict. Cross-session/cross-owner access fail-closed.
+- Polling harus bounded; WebSocket notification/cursor tidak boleh diklaim
+  sebagai streaming isi pesan.
 
-Dependensi: Fase 0, 1, 2, 5, dan 8; Worker/Terminal mailbox API serta Brain/local
-inference harus siap. Runner policy tetap mengikuti keputusan owner.
+Gerbang kompatibilitas ChatGPT:
+Endpoint Bridge tidak otomatis membuat ChatGPT dapat memanggilnya. Remote MCP/
+ChatGPT app adalah bentuk integrasi yang akan dievaluasi, tetapi ketersediaan
+pada akun ChatGPT Free dan aplikasi Android pemilik harus dibuktikan secara
+langsung. Tidak boleh mengasumsikan custom MCP, GPT Actions, app publication,
+mobile support, atau streaming tersedia. Jika permukaan tool tidak tersedia,
+status round-trip tetap BLOCKED/NOT PROVEN; jangan menggantinya dengan layanan
+berbayar, upgrade, atau UI lain yang diklaim sebagai ChatGPT.
 
-Validasi: tes kontrak dan security; tes adapter; exact-head CI; round-trip runtime
-nyata dari ChatGPT Free ke DW dan kembali; verifikasi tidak ada mock/canned reply,
-tidak ada paid API, dan biaya aktual Rp0.
+Batas keamanan dan operasional:
+- Autentikasi app ke Bridge dan Bridge ke Worker wajib server-side, owner-scoped,
+  replay-protected, rate-limited, redacted, dan fail-closed.
+- OAuth/client registration, secret baru/rotasi, auth/authz, Worker route/binding,
+  D1/DO, hosted owner data, CI privilege, dan deployment memerlukan persetujuan
+  khusus sebelum perubahan.
+- Tidak ada token, HMAC key, installation credential, atau secret di prompt,
+  tool schema, transcript, response, log, artifact, atau repository.
+- Terminal Runner tetap aktif event-driven pada authenticated owner mailbox
+  events. Cooldown 10 detik, claim maksimum tiga pesan, workflow trigger,
+  schedule, dan dispatch behavior tidak berubah.
+- ChatGPT hanya mendapat dua operasi percakapan awal: submit_task dan get_task.
+  Tidak ada shell, terminal, repo write, privileged operation, atau arbitrary
+  tool execution.
+
+Dependensi: Fase 0, 1, 2, 5, dan 8 serta kontrak Worker/Terminal mailbox dan
+Brain/local inference yang siap. Fase 10 tidak mengubah accepted_phases atau
+roadmap_execution.json.
+
+Deliverable: spesifikasi arsitektur dan threat boundary; kontrak tool/request/
+reply; core correlation/idempotency/status; MCP-compatible adapter; regression
+tests; compatibility proof pada akun/client aktual; real round-trip evidence;
+latency, quota, dan biaya aktual. Rincian implementasi ada di
+docs/PHASE_10_CHATGPT_DW_BRIDGE.md.
+
+Validasi: satu validation bundle terpadu setelah implementasi; contract/security
+tests, exact-head CI, synthetic real round-trip dari ChatGPT ke Brain/local
+inference dan kembali, multi-turn, duplicate/retry, timeout, unavailable,
+malformed response, unauthorized/cross-session, redaction, dan bukti biaya.
 
 Acceptance:
-- Pengguna pada ChatGPT Free dapat memulai percakapan dan menerima jawaban asli
-  DW melalui jalur yang terautentikasi.
-- Setiap balasan dapat dikorelasikan ke request/message ID dan bukti menunjukkan
-  Brain serta local inference benar-benar memprosesnya.
-- Multi-turn berjalan sesuai batas konteks yang terdokumentasi; timeout,
-  duplicate, retry, dan unavailable menghasilkan status yang jujur.
-- Secret tidak pernah masuk ke prompt, transcript, response body, log, atau repo.
-- Tidak ada deployment/production mutation tanpa persetujuan khusus.
-- Seluruh jalur tetap Rp0/USD0. Jika syarat paket gratis atau biaya tidak terpenuhi,
-  acceptance BLOCKED, bukan diganti dengan integrasi berbayar.
+- ChatGPT Free pada client Android pemilik benar-benar dapat memanggil Bridge.
+- Request masuk melalui owner-authenticated TerminalHub/mailbox yang ada.
+- Brain dan local inference benar-benar memproses pesan; reply persisten yang
+  tepat dikembalikan ke sesi ChatGPT yang mengirimkannya.
+- Korelasi, idempotency, multi-turn, timeout, failure, dan isolasi owner/session
+  terbukti melalui tes/evidence.
+- Tidak ada mock/canned reply, paid API/relay, secret leakage, atau perubahan
+  perilaku Runner.
+- Biaya inkremental terverifikasi Rp0/USD0.
 
-Risiko: fitur integrasi ChatGPT Free tidak tersedia pada akun pengguna; batas
-transport/streaming; credential exposure; replay/duplicate; mailbox backlog;
-latency inference; kuota Worker; ketidakcocokan antara "real-time" dan kemampuan
-client. Status fase: PLANNED — penambahan roadmap ini tidak mengotorisasi
-implementasi, perubahan auth/secrets, provisioning, deployment, atau produksi.
-
-WORK BREAKDOWN FASE 10
-======================
-- Verifikasi fitur integrasi eksternal yang benar-benar tersedia pada ChatGPT Free.
-- Audit kontrak Worker/TerminalHub enqueue, claim, reply, dan history secara read-only.
-- Susun ADR arsitektur Rp0 dan threat model adapter tanpa mengekspos secret.
-- Definisikan schema request/reply, correlation, idempotency, timeout, dan status.
-- Implementasikan adapter hanya setelah batas auth/secret dan izin khusus disetujui.
-- Tambahkan regression tests untuk auth boundary, redaction, replay, duplicate,
-  timeout, retry, dan unavailable.
-- Jalankan round-trip sintetis end-to-end dari ChatGPT Free ke Brain/local inference.
-- Verifikasi bukti respons asli DW, multi-turn, latensi, streaming/polling, dan biaya.
-- Dokumentasikan hasil; tandai BLOCKED jika ChatGPT Free tidak mendukung jalur
-  integrasi yang diperlukan tanpa biaya atau upgrade.
-
+Status: PLANNED — desain teknis Phase 10 telah diperinci; implementasi Bridge,
+app-surface availability, dan runtime round-trip belum dibuktikan. Desain dan
+tes kontrak non-production yang tidak membutuhkan secret dapat dikerjakan.
+Perubahan auth/authz, secret, OAuth registration, Worker/hosted resources,
+deployment, produksi, CI privilege, atau paid infrastructure tetap menunggu
+persetujuan khusus.
 
 Phase 10 feasibility gate — 2026-12-27 (official OpenAI documentation audit):
 - Custom MCP connections are documented for ChatGPT Business and Enterprise/Edu on web; the same documentation explicitly says custom MCP connections are not supported on mobile. This does not provide a ChatGPT Free path or an Android-app path.
