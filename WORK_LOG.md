@@ -901,3 +901,11 @@
 - An initial test attempt exposed an assertion mismatch: the implementation's documented fail-closed permission error is `KnowledgeBackupError`, not `PermissionError`. The test expectation was corrected; both final runs passed. No DW implementation code was changed by this acceptance expansion.
 - Only disposable synthetic SQLite fixtures and synthetic MEK bytes were used. No owner data, real MEK, D1/hosted data, production, secrets, deployment, paid infrastructure, or Terminal Runner was accessed or changed.
 - Phase 5 remains `IN_PROGRESS`; `accepted_phases` remains empty. This is expanded isolated regression evidence, not owner-data migration or operational acceptance.
+
+
+## Phase 5 owner-local runtime initialization (2026-12-27)
+
+- The owner-local MEK was provisioned before this verification and was confirmed available by the owner in the Codespace runtime; no key material was printed, copied into the repository, or disclosed.
+- The actual local `KnowledgeStore` was initialized through the production `Runtime` composition root at its private per-repository database path. Knowledge integrity verification passed; the new database contained zero knowledge records, so no legacy plaintext records were migrated.
+- The runtime memory journal integrity check passed (26 journal events verified). An authenticated encrypted SQLite backup snapshot was created successfully and kept in the private owner state directory; its path and contents are intentionally not recorded here.
+- No restore or overwrite was performed against the primary DW database. No D1/hosted data, production deployment, or Terminal Runner was touched. Phase 5 remains `IN_PROGRESS`; `accepted_phases` remains empty.
