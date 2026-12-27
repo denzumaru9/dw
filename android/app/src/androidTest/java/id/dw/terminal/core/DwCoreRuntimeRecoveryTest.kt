@@ -74,6 +74,19 @@ class DwCoreRuntimeRecoveryTest {
     }
 
     @Test
+    fun abandonedPreparedSubmissionReleasesCoreAdmissionLock() = runBlocking {
+        val runtime = DwCoreRuntime(context)
+        try {
+            runtime.prepareSubmission()
+            runtime.abortPreparedSubmission()
+            val reply = runtime.submit("/status")
+            assertEquals("COMPLETED", reply.state)
+        } finally {
+            runtime.close()
+        }
+    }
+
+    @Test
     fun summaryCommandWithoutSourceRequestsInputInsteadOfGeneratingPlaceholder() = runBlocking {
         val runtime = DwCoreRuntime(context)
         try {
