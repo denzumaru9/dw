@@ -43,7 +43,7 @@ class UpdateManager(context: Context) {
         .readTimeout(60, TimeUnit.SECONDS)
         .callTimeout(3, TimeUnit.MINUTES)
         .followRedirects(true)
-        .addInterceptor { chain ->
+        .addNetworkInterceptor { chain ->
             val url = chain.request().url
             if (!url.isHttps || url.host !in TRUSTED_DOWNLOAD_HOSTS) {
                 throw IOException("DW update URL is outside the trusted HTTPS hosts.")
