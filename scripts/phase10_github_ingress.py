@@ -164,7 +164,7 @@ def github_api(method: str, url: str, token: str, payload: dict[str, Any] | None
 
 def publish_reply(comment_id: str, request_id: str, reply_text: str, github_token: str) -> None:
     marker = f"<!-- DW-BRIDGE-REPLY:{comment_id}:{request_id} -->"
-    url = f"https://api.github.com/repos/{REPOSITORY}/issues/{MAILBOX_ISSUE}/comments?per_page=100"
+    url = f"https://api.github.com/repos/{REPOSITORY}/issues/{MAILBOX_ISSUE}/comments?per_page=100&sort=created&direction=desc"
     existing = github_api("GET", url, github_token)
     if not isinstance(existing, list):
         raise BridgeFailure("github_comments_response_invalid")
