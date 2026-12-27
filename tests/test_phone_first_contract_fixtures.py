@@ -76,6 +76,22 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertNotIn("POST_NOTIFICATIONS", main_activity)
         self.assertNotIn("RequestPermission()", main_activity)
 
+    def test_python_task_ledger_enforces_shared_retry_budget(self):
+        maximum = int(self.fixture["task.max_attempts"])
+        with tempfile.TemporaryDirectory() as directory:
+            ledger = TaskLedger(Path(directory) / "retry-budget.db")
+            record = ledger.register(
+                "retry-valid", "retry-valid-idem", max_attempts=maximum
+            )
+            self.assertEqual(maximum, record["max_attempts"])
+            for invalid in (0, maximum + 1):
+                with self.subTest(max_attempts=invalid), self.assertRaises(ValueError):
+                    ledger.register(
+                        f"retry-invalid-{invalid}",
+                        f"retry-invalid-idem-{invalid}",
+                        max_attempts=invalid,
+                    )
+
     def test_python_task_ledger_restores_every_shared_state_value(self):
         now = datetime.now(timezone.utc).isoformat()
         states = self.fixture["task.states"].split(",")
