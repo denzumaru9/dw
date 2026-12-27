@@ -65,12 +65,13 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
             "android.permission.RECORD_AUDIO",
             "android.permission.ACCESS_FINE_LOCATION",
             "android.permission.ACCESS_COARSE_LOCATION",
-            "android.permission.POST_NOTIFICATIONS",
             "android.permission.READ_EXTERNAL_STORAGE",
         ):
             self.assertNotIn(unused, permissions)
+        self.assertIn("android.permission.POST_NOTIFICATIONS", permissions)
         device_access = (ROOT / "android/app/src/main/java/id/dw/terminal/DeviceAccessActivity.kt").read_text(encoding="utf-8")
-        self.assertNotIn("RequestPermission()", device_access)
+        self.assertIn("RequestPermission()", device_access)
+        self.assertIn("notificationPermission.launch", device_access)
         main_activity = (ROOT / "android/app/src/main/java/id/dw/terminal/MainActivity.kt").read_text(encoding="utf-8")
         self.assertNotIn("POST_NOTIFICATIONS", main_activity)
         self.assertNotIn("RequestPermission()", main_activity)
