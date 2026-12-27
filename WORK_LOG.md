@@ -840,3 +840,12 @@
 - Remaining plaintext operational fields are item IDs, timestamps/expiry, owner_scope, owner_consented, and content SHA-256 digests. Encrypted backups are not implemented.
 - Codespaces key setup remains deferred per owner instruction. No real local database migration/runtime acceptance, hosted D1, production, backup, or deployment was performed. Phase 5 remains IN_PROGRESS; accepted_phases remains empty; Terminal Runner remains held.
 
+
+## 2026-12-27 — Phase 5 sync conflict and integrity recovery evidence
+
+- **PR #161** preserved verified repair-pattern metadata during memory merge; **PR #162** added deterministic quarantine for conflicting cross-installation events; **PR #163** expanded knowledge lifecycle integrity coverage; **PR #164** added explicit owner-consent revocation.
+- **PR #167** added a read-only local knowledge integrity audit. **PR #172** covered retrieval boundaries. **PRs #173–175** added and documented symlink-ancestor validation and per-open path revalidation for the local knowledge database.
+- **PR #176** added audit coverage for expired and consent-revoked retained records, metadata authentication failures, and owner isolation. Exact-head Engine Validation run #51991885990, Native Engineering Validation run #51991885732, and Multi-language Coding Acceptance run #51991874926 all passed.
+- **PR #177** added persistence/reopen/replay coverage for sync conflict metadata, preserving stable conflict identity and first-seen time while ensuring payload data is not exposed. CI path filters were corrected so the relevant Native Engineering and Multi-language workflows execute for this regression. On exact head `ec06d9655ee4c015d3c3a06238d2139397b184e6`, DW Engine Validation #52034277277, Native Engineering Validation #52034277304 (including uploaded-evidence verification), and Multi-language Coding Acceptance #52034277255 passed. Duplicate Multi-language run #52034274877 also passed.
+- PR #177 merged as `eb3a1f0736ff6b07276a85b91c35eef9e3813e41`; `main` was verified at that exact commit. No hosted D1 data, runtime secrets, deployment, paid service, Android/device acceptance, or Terminal Runner execution was involved.
+- Phase 5 remains `IN_PROGRESS`; `accepted_phases` remains empty. This records implementation and CI evidence only, not operational/runtime acceptance.
