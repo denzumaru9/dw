@@ -46,6 +46,7 @@ class DwCoreRuntimeRecoveryTest {
         assertEquals(true, diagnostics.ownerSessionActive)
         assertEquals(1, diagnostics.taskCount)
         assertEquals(1, diagnostics.checkpointCount)
+        assertEquals(5, diagnostics.eventCount)
         assertEquals("ok", diagnostics.databaseIntegrity.lowercase())
         firstRuntime.close()
 
