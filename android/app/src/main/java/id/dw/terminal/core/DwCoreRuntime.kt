@@ -82,28 +82,61 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         }
 
         store.start(id)
+        var activeStep: id.dw.terminal.core.planning.GoalStep? = null
+        var activeInputHash: String? = null
         try {
-            val capability = requireNotNull(plan.capability) { "Planner did not assign a capability." }
-            val operation = requireNotNull(plan.operation) { "Planner did not assign an operation." }
-            val result = executor.execute(
-                taskId = id,
-                capability = capability,
-                operation = operation,
-                input = normalized,
-                risk = plan.risk,
-                offline = true,
-                cancellationRequested = { cancellationRequested.get() }
-            )
-            if (!result.completed) throw IllegalStateException(result.reason)
-            val output = requireNotNull(result.output) { "Executor returned no output." }
-            val evidence = evidenceVerifier.create(id, capability, operation, output)
+            var stepInput = normalized
+            var finalOutput: String? = null
+            plan.goalGraph.steps.forEachIndexed { index, step ->
+                activeStep = step
+                val inputEvidence = evidenceVerifier.create(id, step.stepId, "input", stepInput)
+                activeInputHash = inputEvidence.sha256
+                store.checkpoint(
+                    taskId = id,
+                    stepId = step.stepId,
+                    stepIndex = index,
+                    state = "RUNNING",
+                    inputSha256 = inputEvidence.sha256,
+                    outputSha256 = null
+                )
+                val result = executor.execute(
+                    taskId = id,
+                    capability = step.capability,
+                    operation = step.operation,
+                    input = stepInput,
+                    risk = step.risk,
+                    offline = true,
+                    cancellationRequested = { cancellationRequested.get() }
+                )
+                if (!result.completed) throw IllegalStateException(result.reason)
+                val stepOutput = requireNotNull(result.output) { "Executor returned no output." }
+                val outputEvidence = evidenceVerifier.create(id, step.stepId, "output", stepOutput)
+                store.checkpoint(
+                    taskId = id,
+                    stepId = step.stepId,
+                    stepIndex = index,
+                    state = "COMPLETED",
+                    inputSha256 = inputEvidence.sha256,
+                    outputSha256 = outputEvidence.sha256
+                )
+                stepInput = stepOutput
+                finalOutput = stepOutput
+            }
+            val output = requireNotNull(finalOutput) { "Goal graph produced no output." }
+            val evidence = evidenceVerifier.create(id, "goal_graph", plan.intent.name, output)
             check(evidenceVerifier.verify(evidence, id)) { "Evidence verification failed." }
             store.complete(id, output, "sha256:" + evidence.sha256)
             return CoreReply(id, normalized, output, "COMPLETED")
         } catch (cancelled: CancellationException) {
+            activeStep?.let { step ->
+                store.checkpoint(id, step.stepId, plan.goalGraph.steps.indexOf(step), "CANCELLED", activeInputHash.orEmpty(), null)
+            }
             store.cancel(id, "Generasi dihentikan atau aplikasi dihentikan.")
             throw cancelled
         } catch (error: Exception) {
+            activeStep?.let { step ->
+                store.checkpoint(id, step.stepId, plan.goalGraph.steps.indexOf(step), "FAILED", activeInputHash.orEmpty(), null)
+            }
             store.fail(id, "runtime_exception", "Tugas gagal dengan aman: ${error::class.java.simpleName}.")
             return CoreReply(
                 id,
@@ -173,6 +206,8 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                         "0,2,NULL,NULL,created_at,created_at FROM core_tasks_legacy"
                 )
                 db.execSQL("DROP TABLE core_tasks_legacy")
+            } else if (oldVersion < 4) {
+                createCheckpointSchema(db)
             }
             db.setTransactionSuccessful()
         } finally {
@@ -198,6 +233,22 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                 "updated_at INTEGER NOT NULL)"
         )
         db.execSQL("CREATE INDEX idx_core_tasks_state_updated ON core_tasks(state,updated_at)")
+        createCheckpointSchema(db)
+    }
+
+    private fun createCheckpointSchema(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS core_checkpoints (" +
+                "task_id TEXT NOT NULL," +
+                "step_id TEXT NOT NULL," +
+                "step_index INTEGER NOT NULL CHECK(step_index BETWEEN 0 AND 7)," +
+                "state TEXT NOT NULL CHECK(state IN ('RUNNING','COMPLETED','FAILED','BLOCKED','CANCELLED'))," +
+                "input_sha256 TEXT NOT NULL," +
+                "output_sha256 TEXT," +
+                "updated_at INTEGER NOT NULL," +
+                "PRIMARY KEY(task_id,step_id))"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_core_checkpoints_task_state ON core_checkpoints(task_id,state)")
     }
 
     fun register(id: String, input: String) {
@@ -227,6 +278,32 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         } finally {
             db.endTransaction()
         }
+    }
+
+    fun checkpoint(
+        taskId: String,
+        stepId: String,
+        stepIndex: Int,
+        state: String,
+        inputSha256: String,
+        outputSha256: String?
+    ) {
+        require(stepIndex in 0 until id.dw.terminal.core.planning.GoalGraph.MAX_GOAL_STEPS)
+        require(state in setOf("RUNNING", "COMPLETED", "FAILED", "BLOCKED", "CANCELLED"))
+        require(inputSha256.matches(Regex("[0-9a-f]{64}")))
+        require(outputSha256 == null || outputSha256.matches(Regex("[0-9a-f]{64}")))
+        val values = ContentValues().apply {
+            put("task_id", taskId)
+            put("step_id", stepId)
+            put("step_index", stepIndex)
+            put("state", state)
+            put("input_sha256", inputSha256)
+            if (outputSha256 == null) putNull("output_sha256") else put("output_sha256", outputSha256)
+            put("updated_at", System.currentTimeMillis())
+        }
+        writableDatabase.insertWithOnConflict(
+            "core_checkpoints", null, values, SQLiteDatabase.CONFLICT_REPLACE
+        )
     }
 
     fun start(id: String) =
@@ -378,6 +455,11 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                 arrayOf(task.taskId, "RUNNING")
             )
         }
+        writableDatabase.execSQL(
+            "UPDATE core_checkpoints SET state='BLOCKED',updated_at=? " +
+                "WHERE state='RUNNING' AND task_id IN (SELECT task_id FROM core_tasks WHERE state='BLOCKED')",
+            arrayOf(System.currentTimeMillis())
+        )
     }
 
     fun history(): List<CoreReply> {
@@ -396,5 +478,5 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         return result
     }
 
-    companion object { private const val DATABASE_VERSION = 3 }
+    companion object { private const val DATABASE_VERSION = 4 }
 }
