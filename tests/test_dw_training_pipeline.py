@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from dw_training import (
     CheckpointError, ModelRegistry, NativeNgramLanguageModel, PromotionRejected,
-    fine_tune, load_checkpoint, save_checkpoint, train,
+    fine_tune, load_checkpoint, save_checkpoint, train, NativeTrainingService,
 )
 
 class TrainingPipelineTests(unittest.TestCase):
@@ -84,6 +84,12 @@ class TrainingPipelineTests(unittest.TestCase):
                 registry.promote("v2")
             registry.rollback("v1")
             self.assertEqual(registry.load_active().to_dict(), first.to_dict())
+
+    def test_training_service_rejects_checkpoint_path_traversal(self):
+        with tempfile.TemporaryDirectory() as directory:
+            service = NativeTrainingService(Path(directory) / "training")
+            with self.assertRaises(ValueError):
+                service.save("../outside")
 
     def test_registry_rejects_non_finite_score(self):
         with tempfile.TemporaryDirectory() as directory:
