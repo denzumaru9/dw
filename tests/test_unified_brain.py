@@ -302,10 +302,11 @@ class BrainGovernanceTests(unittest.TestCase):
                 "retrieve_technical_knowledge",
                 task=marker,
             )
+            self.assertEqual(configured_db, self.runtime._knowledge_database_path())
 
         self.assertTrue(result.success, result.reason)
         self.assertIn(marker, result.output)
-        self.assertEqual(configured_db, self.runtime._knowledge_database_path())
+        self.assertTrue(configured_db.is_file())
 
 
 if __name__ == "__main__":
