@@ -1,5 +1,6 @@
 package id.dw.terminal
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -49,7 +50,7 @@ class OfflineCoreActivity : ComponentActivity() {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val messages = remember { mutableStateListOf<CoreReply>() }
                     val scope = rememberCoroutineScope()
-                    var draft by remember { mutableStateOf("") }
+                    var draft by remember { mutableStateOf(intent.getStringExtra(Intent.EXTRA_TEXT)?.take(4000).orEmpty()) }
                     var busy by remember { mutableStateOf(false) }
                     var generating by remember { mutableStateOf(false) }
                     var modelInfo by remember { mutableStateOf<LocalModelInfo?>(null) }
@@ -97,6 +98,7 @@ class OfflineCoreActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text("DW Core Lokal", style = MaterialTheme.typography.headlineSmall)
+                        Button(onClick = { startActivity(Intent(this@OfflineCoreActivity, DeviceAccessActivity::class.java)) }) { Text("Izin perangkat & aplikasi") }
                         Text("Mode offline · inferensi CPU lokal · tanpa fallback jaringan")
                         Text(
                             "Model hanya dijalankan setelah dipilih dan dimuat. Batas awal: satu sesi, " +
