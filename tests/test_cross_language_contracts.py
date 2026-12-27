@@ -116,10 +116,11 @@ class HostedMemoryContractParityTests(unittest.TestCase):
         runner = (ROOT / "dw_engine/terminal_runner.py").read_text(encoding="utf-8")
         self.assertIn("workflow_dispatch:", workflow)
         self.assertNotIn("schedule:", workflow)
-        self.assertIn("if: false", workflow)
-        self.assertIn("Owner-requested hold", workflow)
-        self.assertIn("Terminal Runner is currently held", readme)
-        self.assertIn("explicitly reauthorizes", readme)
+        self.assertNotIn("if: false", workflow)
+        self.assertIn("Temporarily unlocked by explicit owner instruction", workflow)
+        self.assertIn("manual dispatch only", workflow.lower())
+        self.assertIn("Terminal Runner is temporarily unlocked", readme)
+        self.assertIn("no schedule or unattended polling", readme)
         for name in (
             "DW_TERMINAL_GATEWAY_URL",
             "DW_TERMINAL_INSTALLATION_ID",

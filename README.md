@@ -186,7 +186,7 @@ DW may inspect and diagnose its own repository, but its generation and execution
 
 ## Repository visibility and memory policy
 
-The repository intentionally remains **public during development**. Public visibility must not disable ordinary CI or PR creation. Operational workers and mailbox-processing schedules are controlled separately by explicit owner authorization; the Terminal Runner is currently held. Do not change repository visibility to private during development; changing it to private is a required operational-readiness step only when DW is judged ready to run.
+The repository intentionally remains **public during development**. Public visibility must not disable ordinary CI or PR creation. Operational workers and mailbox processing are controlled separately by explicit owner authorization; Terminal Runner is temporarily unlocked for the 2026-12-27 test campaign through manual dispatch only, with no schedule or unattended polling. Re-lock it after the campaign. Do not change repository visibility to private during development; changing it to private is a required operational-readiness step only when DW is judged ready to run.
 
 Public visibility does not authorize publishing private data. SQLite databases, WAL/SHM files, memory snapshots, tokens, credentials, and user/private data must never be committed, uploaded as public artifacts, or placed in public branches. The standard GitHub Actions workflow uses runner-local ephemeral SQLite memory and does not require repository-private access.
 
