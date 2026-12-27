@@ -20,8 +20,31 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlinx.coroutines.runBlocking
+import java.util.Properties
 
 class PhoneFirstCoreContractsTest {
+    @Test fun sharedPhoneFirstGoldenFixtureMatchesKotlinContracts() {
+        val fixture = Properties().apply {
+            javaClass.classLoader!!.getResourceAsStream("phone_first_contracts.properties")!!.use(::load)
+        }
+        fun values(key: String) = fixture.getProperty(key).split(',').toSet()
+
+        assertEquals(values("task.states"), TaskState.entries.map { it.wireValue }.toSet())
+        assertEquals(values("task.risks"), TaskRisk.entries.map { it.wireValue }.toSet())
+        assertEquals(values("failure.retryable"), FailureKind.entries.filter { it.retryable }.map { it.wireValue }.toSet())
+        assertEquals(values("failure.permanent"), FailureKind.entries.filterNot { it.retryable }.map { it.wireValue }.toSet())
+        val capabilities = CapabilityRegistry.phoneCoreDefaults().all()
+        assertEquals(values("capabilities"), capabilities.map { it.name }.toSet())
+        capabilities.forEach { descriptor ->
+            assertEquals(values("capability.${descriptor.name}.operations"), descriptor.operations)
+        }
+        assertEquals(values("approval.required_risks"), setOf(TaskRisk.HIGH.wireValue, TaskRisk.CRITICAL.wireValue))
+        assertEquals(fixture.getProperty("memory.max_recent_turns").toInt(), LocalConversationMemory.DEFAULT_MAX_TURNS)
+        assertEquals(fixture.getProperty("memory.max_prompt_chars").toInt(), LocalConversationMemory.DEFAULT_MAX_PROMPT_CHARS)
+        val evidence = EvidenceVerifier().create("fixture-task", "core.status", "read", "ready")
+        assertEquals(fixture.getProperty("evidence.algorithm"), "sha256")
+        assertTrue(evidence.sha256.matches(Regex("[0-9a-f]{64}")))
+    }
     @Test fun unknownLifecycleStateFailsClosed() {
         runCatching { TaskState.fromWire("unexpected") }.onSuccess { error("Unknown state accepted.") }
     }
