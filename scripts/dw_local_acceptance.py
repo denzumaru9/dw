@@ -89,7 +89,10 @@ def main() -> int:
         # a crash after reply insertion but before the owner message is acknowledged.
         mailbox_path = state / "terminal-mailbox.sqlite3"
         mailbox = TerminalMailbox(mailbox_path)
-        runtime_stub = SimpleNamespace(recall_relevant=lambda _query, limit=3: [])
+        runtime_stub = SimpleNamespace(
+            brain=SimpleNamespace(),
+            recall_relevant=lambda _query, limit=3: [],
+        )
         responder = TerminalResponder(mailbox, runtime_stub)
         recovery_id = "recovery-" + uuid.uuid4().hex
         interrupted = mailbox.send_from_owner(recovery_id, "fixture for reply-recovery check")
