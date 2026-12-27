@@ -73,17 +73,24 @@ def load_runtime_mek(path: Path | None = None) -> bytes:
         raise ValueError("MEK path must be a regular file.")
     if info.st_mode & 0o077:
         raise PermissionError("MEK file permissions must be 0600 or stricter.")
-    if info.st_uid != os.getuid():
+    if hasattr(os, "getuid") and info.st_uid != os.getuid():
         raise PermissionError("MEK file must be owned by the current runtime user.")
+    parent_info = target.parent.stat()
+    if parent_info.st_mode & 0o077:
+        raise PermissionError("MEK directory permissions must be 0700 or stricter.")
+    if hasattr(os, "getuid") and parent_info.st_uid != os.getuid():
+        raise PermissionError("MEK directory must be owned by the current runtime user.")
     flags = os.O_RDONLY
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
     descriptor = os.open(target, flags)
-    try:
-        with os.fdopen(descriptor, "rb") as stream:
-            value = stream.read(MEK_BYTES + 1)
-    finally:
-        pass
+    with os.fdopen(descriptor, "rb") as stream:
+        opened = os.fstat(stream.fileno())
+        if not stat.S_ISREG(opened.st_mode) or opened.st_mode & 0o077:
+            raise PermissionError("Opened MEK file is not a private regular file.")
+        if hasattr(os, "getuid") and opened.st_uid != os.getuid():
+            raise PermissionError("Opened MEK file is not owned by the current runtime user.")
+        value = stream.read(MEK_BYTES + 1)
     if len(value) != MEK_BYTES:
         raise ValueError("MEK file must contain exactly 32 bytes.")
     return value
