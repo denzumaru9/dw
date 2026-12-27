@@ -397,6 +397,16 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                 "created_at INTEGER NOT NULL)"
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_core_task_events_task_id ON core_task_events(task_id,event_id)")
+        db.execSQL(
+            "CREATE TRIGGER IF NOT EXISTS core_task_events_no_update " +
+                "BEFORE UPDATE ON core_task_events BEGIN " +
+                "SELECT RAISE(ABORT,'task event journal is append-only'); END"
+        )
+        db.execSQL(
+            "CREATE TRIGGER IF NOT EXISTS core_task_events_no_delete " +
+                "BEFORE DELETE ON core_task_events BEGIN " +
+                "SELECT RAISE(ABORT,'task event journal is append-only'); END"
+        )
     }
 
     private fun recordEvent(
