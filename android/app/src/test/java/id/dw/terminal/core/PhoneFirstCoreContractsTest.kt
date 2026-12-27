@@ -6,6 +6,7 @@ import id.dw.terminal.core.contracts.TaskRisk
 import id.dw.terminal.core.contracts.TaskState
 import id.dw.terminal.core.contracts.TaskTransitions
 import id.dw.terminal.core.execution.BoundedExecutor
+import id.dw.terminal.core.memory.LocalConversationMemory
 import id.dw.terminal.core.planning.GoalGraph
 import id.dw.terminal.core.planning.GoalStep
 import id.dw.terminal.core.planning.PlannedIntent
@@ -25,7 +26,8 @@ import java.util.Properties
 class PhoneFirstCoreContractsTest {
     @Test fun sharedPhoneFirstGoldenFixtureMatchesKotlinContracts() {
         val fixture = Properties().apply {
-            PhoneFirstCoreContractsTest::class.java.classLoader!!.getResourceAsStream("phone_first_contracts.properties")!!.use(::load)
+            val stream = PhoneFirstCoreContractsTest::class.java.classLoader!!.getResourceAsStream("phone_first_contracts.properties")!!
+            stream.use { load(it) }
         }
         fun values(key: String) = fixture.getProperty(key).split(',').toSet()
 
