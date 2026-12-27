@@ -19,7 +19,7 @@ class TaskPlanner {
         return when (command) {
             "/status" -> TaskPlan(PlannedIntent.STATUS, "core.status", "read", TaskRisk.LOW, false)
             "/help" -> TaskPlan(PlannedIntent.HELP, "core.help", "read", TaskRisk.LOW, false)
-            else -> TaskPlan(PlannedIntent.MODEL_REQUIRED, null, null, TaskRisk.NORMAL, true)
+            else -> TaskPlan(PlannedIntent.MODEL_REQUIRED, "inference.local", "generate", TaskRisk.NORMAL, true)
         }
     }
 }
