@@ -5,6 +5,7 @@ import android.net.Uri
 import id.dw.terminal.DeviceCapabilities
 import java.io.File
 import java.io.FileOutputStream
+import java.io.FileInputStream
 import java.io.IOException
 import java.security.MessageDigest
 
@@ -82,6 +83,22 @@ class LocalModelManager(private val context: Context) {
         }
     }
 
+    fun existingModel(): LocalModelInfo? {
+        val model = File(File(context.filesDir, MODEL_DIRECTORY), MODEL_FILE_NAME)
+        if (!model.isFile || java.nio.file.Files.isSymbolicLink(model.toPath())) return null
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(model).use { input ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        val hash = digest.digest().toHex()
+        return LocalModelInfo(model, model.length(), hash, preflight(model))
+    }
+
     fun preflight(modelFile: File, modelBytes: Long = modelFile.length()): ModelPreflightResult {
         val device = DeviceCapabilities.capture(context)
         val requiredRam = modelBytes + MIN_RUNTIME_HEADROOM_BYTES
@@ -94,7 +111,7 @@ class LocalModelManager(private val context: Context) {
             modelBytes !in MIN_MODEL_BYTES..MAX_MODEL_BYTES -> "Ukuran model di luar profil yang didukung."
             device.availableMemoryBytes < requiredRam -> "RAM tersedia belum cukup; model tidak akan dimuat."
             device.availableAppStorageBytes < requiredStorage -> "Penyimpanan kosong belum cukup."
-            !modelFile.isFile || modelFile.length() != modelBytes -> "File model tidak lengkap."
+            !modelFile.isFile || modelFile.length() != modelBytes || !hasGgufMagic(modelFile) -> "File model tidak lengkap atau bukan GGUF."
             else -> ""
         }
         return ModelPreflightResult(
@@ -105,6 +122,13 @@ class LocalModelManager(private val context: Context) {
         )
     }
 
+    private fun hasGgufMagic(file: File): Boolean = runCatching {
+        FileInputStream(file).use { input ->
+            val header = ByteArray(4)
+            input.read(header) == 4 && header.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))
+        }
+    }.getOrDefault(false)
+
     companion object {
         const val MODEL_DIRECTORY = "models"
         const val MODEL_FILE_NAME = "dw-local.gguf"
@@ -112,7 +136,6 @@ class LocalModelManager(private val context: Context) {
         const val MAX_MODEL_BYTES = 700L * 1024L * 1024L
         private const val MIN_RUNTIME_HEADROOM_BYTES = 256L * 1024L * 1024L
         private const val MIN_STORAGE_HEADROOM_BYTES = 96L * 1024L * 1024L
-        private const val MIN_CPU_THREADS = 1
         private const val MAX_CPU_THREADS = 4
         private const val DEFAULT_CONTEXT_TOKENS = 1024
     }
