@@ -72,3 +72,23 @@ class LocalHealthTests(unittest.TestCase):
             )
             self.assertEqual("degraded", report["overall_status"])
             self.assertEqual("failed_symlink", report["checks"]["state_files_permissions"]["memory-link.sqlite3"])
+
+
+    def test_capability_binding_health_is_reported_separately(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            root.chmod(0o700)
+            report = build_local_health_report(
+                root, MemoryStub(root / "memory.sqlite3"),
+                inference_status={"configured": False, "endpoint_disclosed": False, "external_fallback": False},
+                capability_health=(
+                    {"name": "runtime", "available": True, "healthy": True, "unbound_operations": []},
+                    {"name": "planning", "available": True, "healthy": False, "unbound_operations": ["plan"]},
+                ),
+            )
+        bindings = report["checks"]["brain_capability_bindings"]
+        self.assertEqual(bindings["status"], "partial")
+        self.assertEqual(bindings["registered"], 2)
+        self.assertEqual(bindings["fully_bound"], 1)
+        self.assertEqual(bindings["unbound_operations"], 1)
+        self.assertEqual(report["overall_status"], "not_ready")
