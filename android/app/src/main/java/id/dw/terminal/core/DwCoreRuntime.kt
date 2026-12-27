@@ -472,7 +472,10 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                 "core_tasks", arrayOf("task_id"), "idempotency_key=?",
                 arrayOf(id), null, null, null, "1"
             ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-            if (existing == null) db.insertOrThrow("core_tasks", null, values)
+            if (existing == null) {
+                db.insertOrThrow("core_tasks", null, values)
+                recordEvent(db, id, "lifecycle", null, "QUEUED", "task_registered")
+            }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -607,6 +610,13 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                 arrayOf(id), null, null, null, "1"
             ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
             check(state == next) { "Illegal or missing task lifecycle transition." }
+            val reasonCode = errorKind ?: when (next) {
+                "RUNNING" -> "task_started"
+                "COMPLETED" -> "task_completed"
+                else -> "task_state_changed"
+            }
+            val evidenceDigest = evidenceRef?.removePrefix("sha256:")
+            recordEvent(db, id, "lifecycle", currentState, next, reasonCode, evidenceDigest)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
