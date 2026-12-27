@@ -1028,3 +1028,11 @@
 - Added Android in-app update controls and `UpdateManager`: check latest official GitHub Release; read `dw-update.json`; bounded HTTPS allowlisted download; verify byte count and SHA-256; stage in app-private cache; hand off to Android's package installer. The control is available before and after login. It does not use Actions artifacts or silently install.
 - Updater acceptance is necessarily incomplete while the repository has no published release and no owner-controlled production signing key. Debug package IDs cannot update the production package; Android's installer confirmation remains mandatory. No signing secret, keystore, branch protection, deployment, production, Runner behavior, Cloudflare configuration, or paid service was changed.
 - New branch: `feature/phone-first-updater-roadmap`. Android unit/build/CI acceptance is pending the exact-head PR validation. No phase acceptance or operational readiness claim is made.
+
+
+## Phone-First roadmap cursor reactivation — 2026-12-28
+
+- Reopened Phase 7 implementation in `roadmap_execution.json` because the source audit proved the existing Android gateway-client work does not satisfy the new Phone-First Core-host target.
+- Set `active_phase=7`, retained the authorized implementation queue `[1..9]`, and recorded implementation-completed phases `[1..6]`.
+- Preserved all Phase 0–9 `phase_status=IN_PROGRESS` entries, `accepted_phases=[]`, and empty `roadmap_evidence.json` phase acceptance. Phase 10 remains separately COMPLETE.
+- Updated roadmap/README and dispatcher state assertions. This is an implementation-cursor change only; it does not accept Phase 7 or claim device readiness.
