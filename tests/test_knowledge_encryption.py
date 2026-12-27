@@ -902,7 +902,7 @@ class KnowledgeEncryptionTests(unittest.TestCase):
     def test_hkdf_uses_distinct_content_and_metadata_domains(self):
         cipher = self.store._cipher
         self.assertNotEqual(cipher._content_key, cipher._metadata_key)
-        self.assertEqual("dwenc:v2:", cipher.encrypt("domain-1", "content").split(":", 2)[0] + ":")
+        self.assertTrue(cipher.encrypt("domain-1", "content").startswith("dwenc:v2:"))
         self.assertEqual("metadata", cipher.decrypt_metadata(
             "domain-1", cipher.encrypt_metadata("domain-1", "metadata")
         ))
@@ -954,7 +954,8 @@ class KnowledgeEncryptionTests(unittest.TestCase):
 
     def test_backup_creation_is_encrypted_and_never_overwrites(self):
         from dw_engine.knowledge_backup import create_knowledge_backup
-        marker = b"DW-BACKUP-SYNTHETIC-MARKER-991"
+        marker = "DW-BACKUP-SYNTHETIC-MARKER-991"
+        self.store.remember(marker, category="backup-test", provenance="synthetic", owner_consented=True)
         backup_path = self.root / "knowledge.backup"
         result = create_knowledge_backup(self.store.path, backup_path, self.key)
         blob = backup_path.read_bytes()
