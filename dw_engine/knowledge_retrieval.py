@@ -107,7 +107,7 @@ def retrieve_technical_knowledge(
         item_id, stored_content, stored_metadata, digest, created_at = row
         try:
             content = cipher.decrypt(item_id, stored_content)
-            metadata = json.loads(cipher.decrypt(item_id + ":metadata", stored_metadata))
+            metadata = json.loads(cipher.decrypt_metadata(item_id, stored_metadata))
         except (KnowledgeCipherError, TypeError, ValueError):
             continue
         if not isinstance(digest, str) or hashlib.sha256(content.encode("utf-8")).hexdigest() != digest:
