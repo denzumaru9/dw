@@ -29,7 +29,7 @@ enum class FailureKind(val wireValue: String, val retryable: Boolean) {
     WORKER_INTERRUPTED("worker_interrupted", true),
     CONNECTION_RESET("connection_reset", true),
     TEMPORARY_NETWORK("temporary_network", true),
-    RUNTIME_EXCEPTION("runtime_exception", true),
+    RUNTIME_EXCEPTION("runtime_exception", false),
     AUTHORIZATION("authorization", false),
     PROTECTED_PATH("protected_path", false),
     VALIDATION("validation", false),
