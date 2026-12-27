@@ -62,3 +62,15 @@ The Kotlin provider now clears the native cancellation flag through a serialized
 - Preserved Python task-ledger retryability parity: `runtime_exception` remains a known retryable class only when the Android recovery coordinator also receives both evidence availability and side-effect-free proof. Missing either gate blocks or requests evidence.
 
 These are source and test additions only. No Android compilation, NDK build, unit/instrumentation execution, APK packaging, or Vivo Y16 test has run in this audit batch. Phase 7 remains IN_PROGRESS; WBS PHONE-FIRST-1 is partially represented by the shared fixture and still needs broader Brain/goal/approval/evidence schema parity. Native inference, updater E2E, diagnostics, and physical device acceptance remain open gates.
+
+
+### Additional audit fixes — lifecycle service, journal, diagnostics, and bounded recall
+
+- Added a private, bound-only `DwCoreService` as the Android lifecycle owner of `DwCoreRuntime`. The Core Activity binds to the service; the service creates and closes the runtime, exposes no exported entry point, and performs no network work. Service initialization failures return a safe error state to the Activity.
+- Added SQLite schema v8 `core_task_events` with lifecycle and checkpoint events, task correlation, reason codes, evidence digest reference, and timestamps. Task registration/transitions and checkpoint writes append events transactionally. Recovery state changes also append journal events. SQLite triggers reject event UPDATE/DELETE operations.
+- Added diagnostics for task/checkpoint/event/knowledge counts, SQLite `quick_check`, local native-library availability, loaded-model digest, Owner session status, and device resource facts. Diagnostics remain local and are not uploaded.
+- Bounded multi-entry `/recall` output to 11,000 characters so the executor's 12,000-character output limit is not exceeded; added an instrumentation case for five long matching notes.
+- Fixed empty `/summarize-and-actions`: it now returns `NEEDS_INPUT` asking for source text instead of sending a placeholder to inference and risking an invented summary.
+- Updater now compares the APK's actual `versionName` as well as package ID, versionCode, and installed signer set against the release manifest.
+
+All new Kotlin/Python tests remain source-only and unexecuted. No APK or NDK build has run. The bound service is process-local and not a persistent foreground worker; process-death recovery remains fail-closed. Phase 7 remains IN_PROGRESS pending consolidated Android/native validation and Vivo Y16 acceptance.
