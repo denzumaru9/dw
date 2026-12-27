@@ -156,7 +156,7 @@ class Runtime:
             request, original_content,
             expected_source_commit_sha=expected_source_commit_sha,
             expected_base_sha256=expected_base_sha256,
-            db_path=self.config.memory_path.with_name("knowledge.sqlite3"),
+            db_path=self._knowledge_database_path(),
             verified_learning_context=verified_learning_context,
             **options,
         )
