@@ -71,6 +71,11 @@ class LocalModelManager(private val context: Context) {
                 throw IOException("File bukan GGUF valid atau ukurannya tidak memenuhi batas minimum.")
             }
 
+            // Validate the staged file before replacing the currently installed model.
+            // A low-memory or low-storage import must never destroy a previously usable model.
+            val stagedPreflight = preflight(temporary, total)
+            if (!stagedPreflight.accepted) throw IOException(stagedPreflight.reason)
+
             val target = File(modelDir, MODEL_FILE_NAME)
             if (Files.isSymbolicLink(target.toPath())) {
                 throw IOException("Target model tidak boleh berupa symbolic link.")
@@ -90,7 +95,7 @@ class LocalModelManager(private val context: Context) {
                 file = target,
                 sizeBytes = total,
                 sha256 = hash,
-                preflight = preflight(target, total)
+                preflight = stagedPreflight
             )
         } finally {
             if (temporary.exists()) temporary.delete()
