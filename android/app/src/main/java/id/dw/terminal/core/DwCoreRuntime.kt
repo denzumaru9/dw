@@ -132,8 +132,8 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 PlannedIntent.SUMMARIZE_AND_ACTIONS ->
                     normalized.drop("/summarize-and-actions".length).trim()
                         .ifEmpty { "Tidak ada teks yang diberikan; minta Owner menyediakan teks." }
-                PlannedIntent.MEMORY_SAVE -> normalized.removePrefix("/remember").trim()
-                PlannedIntent.MEMORY_SEARCH -> normalized.removePrefix("/recall").trim()
+                PlannedIntent.MEMORY_SAVE -> normalized.substringAfter(" ", "").trim()
+                PlannedIntent.MEMORY_SEARCH -> normalized.substringAfter(" ", "").trim()
                 else -> normalized
             }
             var finalOutput: String? = null
