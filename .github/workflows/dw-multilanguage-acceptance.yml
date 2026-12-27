@@ -1,6 +1,13 @@
 name: DW Multi-language Coding Acceptance
 
 on:
+  pull_request:
+    paths:
+      - "dw_engine/memory_sync_contracts.py"
+      - "dw_engine/verified_learning_sync.py"
+      - "tests/test_verified_learning_sync.py"
+      - "tests/test_memory_merge.py"
+      - ".github/workflows/dw-multilanguage-acceptance.yml"
   workflow_dispatch:
   push:
     paths:
@@ -44,6 +51,7 @@ on:
       - "dw_engine/memory_sync_contracts.py"
       - "dw_engine/verified_learning_sync.py"
       - "tests/test_verified_learning_sync.py"
+      - "tests/test_memory_merge.py"
       - ".github/workflows/dw-multilanguage-acceptance.yml"
 
 permissions:

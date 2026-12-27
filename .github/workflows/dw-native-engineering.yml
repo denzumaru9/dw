@@ -14,6 +14,7 @@ on:
       - "tests/test_knowledge_provenance.py"
       - "tests/test_knowledge_encryption.py"
       - "tests/test_knowledge.py"
+      - "tests/test_memory_merge.py"
       - "tests/test_dw_native_nl_ir.py"
       - "tests/test_dw_native_orchestration_acceptance.py"
       - "scripts/dw_native_benchmark.py"
