@@ -120,7 +120,7 @@ class HostedMemoryContractParityTests(unittest.TestCase):
         self.assertIn("Temporarily unlocked by explicit owner instruction", workflow)
         self.assertIn("manual dispatch only", workflow.lower())
         self.assertIn("Terminal Runner is temporarily unlocked", readme)
-        self.assertIn("no schedule or unattended mailbox polling", readme)
+        self.assertIn("no schedule or unattended polling", readme)
         for name in (
             "DW_TERMINAL_GATEWAY_URL",
             "DW_TERMINAL_INSTALLATION_ID",
