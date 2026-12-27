@@ -990,6 +990,33 @@ class KnowledgeEncryptionTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             create_runtime_mek(key_path)
 
+    def test_runtime_mek_rejects_symlinked_parent_component(self):
+        from dw_engine.knowledge_key import create_runtime_mek, load_runtime_mek
+
+        real_parent = self.root / "real-private"
+        real_parent.mkdir(mode=0o700)
+        symlink_parent = self.root / "linked-private"
+        symlink_parent.symlink_to(real_parent, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            create_runtime_mek(symlink_parent / "knowledge.mek")
+
+        real_key = real_parent / "knowledge.mek"
+        real_key.write_bytes(self.key)
+        real_key.chmod(0o600)
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            load_runtime_mek(symlink_parent / "knowledge.mek")
+
+    def test_runtime_mek_rejects_symlinked_key_file(self):
+        from dw_engine.knowledge_key import load_runtime_mek
+
+        real_key = self.root / "real-knowledge.mek"
+        real_key.write_bytes(self.key)
+        real_key.chmod(0o600)
+        linked_key = self.root / "linked-knowledge.mek"
+        linked_key.symlink_to(real_key)
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            load_runtime_mek(linked_key)
+
 
 if __name__ == "__main__":
     unittest.main()
