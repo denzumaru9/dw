@@ -14,6 +14,7 @@ import id.dw.terminal.core.contracts.TaskTransitions
 import id.dw.terminal.core.execution.BoundedExecutor
 import id.dw.terminal.core.inference.LlamaCppInferenceProvider
 import id.dw.terminal.core.inference.LocalModelInfo
+import id.dw.terminal.core.inference.LocalModelManager
 import id.dw.terminal.core.memory.ConversationTurn
 import id.dw.terminal.core.memory.LocalConversationMemory
 import id.dw.terminal.core.planning.GoalGraph
