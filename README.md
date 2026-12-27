@@ -29,7 +29,7 @@ DW (Deterministic Worker) is an independent, repository-agnostic engineering eng
 
 - This repository is the sole source of truth for DW's engine, roadmap, runtime configuration, tests, and workflows.
 - No external application repository is fetched, cloned, or read unless a future target is explicitly configured and separately authorized.
-- DW inference is local-loopback only; no external AI provider adapter, hosted inference route, or cloud fallback is available.
+- Python DW inference currently uses an explicit local-loopback adapter with no hosted fallback. The audited Android app does not yet contain local inference; Phone-First Android inference remains an implementation and device-acceptance target.
 - Patch execution requires explicit task path authorization, existing regular files, SHA-256 preconditions, bounded patch size, and rollback on a failed write sequence.
 - Validation uses argument arrays with `shell=False`, confined working directories, and timeouts.
 - Review coverage is fail-closed: every changed path must be represented before approval is possible.
