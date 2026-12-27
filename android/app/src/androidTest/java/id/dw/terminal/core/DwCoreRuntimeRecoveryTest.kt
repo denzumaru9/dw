@@ -46,6 +46,30 @@ class DwCoreRuntimeRecoveryTest {
     }
 
     @Test
+    fun queuedTaskRequiresResubmissionAfterRestart() = runBlocking {
+        val firstRuntime = DwCoreRuntime(context)
+        val reply = firstRuntime.submit("/status")
+        firstRuntime.close()
+
+        val database = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
+        try {
+            val values = ContentValues().apply { put("state", "QUEUED") }
+            assertEquals(1, database.update("core_tasks", values, "task_id=?", arrayOf(reply.taskId)))
+        } finally {
+            database.close()
+        }
+
+        val restartedRuntime = DwCoreRuntime(context)
+        val restored = restartedRuntime.history().single()
+        assertEquals("NEEDS_INPUT", restored.state)
+        assertEquals(
+            "Tugas tertunda sebelum eksekusi. Kirim ulang untuk memulai dengan sesi baru.",
+            restored.assistantText
+        )
+        restartedRuntime.close()
+    }
+
+    @Test
     fun runningTaskIsMarkedInterruptedInsteadOfReplayed() = runBlocking {
         val firstRuntime = DwCoreRuntime(context)
         val reply = firstRuntime.submit("/status")
