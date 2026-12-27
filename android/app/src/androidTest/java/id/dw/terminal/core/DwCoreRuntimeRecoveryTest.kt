@@ -66,6 +66,7 @@ class DwCoreRuntimeRecoveryTest {
         val runtime = DwCoreRuntime(context)
         try {
             runtime.prepareSubmission()
+            assertTrue(runCatching { runtime.prepareSubmission() }.isFailure)
             runtime.cancelGeneration()
             supervisorScope {
                 val pending = async { runtime.submit("/status") }
