@@ -906,6 +906,6 @@
 ## Phase 5 owner-local runtime initialization (2026-12-27)
 
 - The owner-local MEK was provisioned before this verification and was confirmed available by the owner in the Codespace runtime; no key material was printed, copied into the repository, or disclosed.
-- The actual local `KnowledgeStore` was initialized through the production `Runtime` composition root at its private per-repository database path. Knowledge integrity verification passed; the new database contained zero knowledge records, so no legacy plaintext records were migrated.
+- The actual local `KnowledgeStore` was initialized through the `Runtime` composition root at its private per-repository database path. Knowledge integrity verification passed; the new database contained zero knowledge records, so no legacy plaintext records were migrated.
 - The runtime memory journal integrity check passed (26 journal events verified). An authenticated encrypted SQLite backup snapshot was created successfully and kept in the private owner state directory; its path and contents are intentionally not recorded here.
 - No restore or overwrite was performed against the primary DW database. No D1/hosted data, production deployment, or Terminal Runner was touched. Phase 5 remains `IN_PROGRESS`; `accepted_phases` remains empty.
