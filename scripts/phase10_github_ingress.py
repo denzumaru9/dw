@@ -15,6 +15,14 @@ KEY_ID = "installation-v1"
 WORKER_HOST = "dw-memory-worker.denzumaru.workers.dev"
 ALLOWED_KEYS = {"request_id", "conversation_id", "text"}
 USER_AGENT = "DW-Phase10-GitHub-Bridge/1.0"
+SENSITIVE_OUTPUT_PATTERNS = (
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})\b"),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"\bBearer\s+[A-Za-z0-9._~+/=-]{20,}", re.IGNORECASE),
+    re.compile(r"\b(?:api[_-]?key|access[_-]?token|client[_-]?secret)\s*[:=]\s*[\"']?[A-Za-z0-9._~+/=-]{16,}", re.IGNORECASE),
+    re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b"),
+)
 
 
 class IngressRejected(ValueError):
@@ -163,6 +171,8 @@ def github_api(method: str, url: str, token: str, payload: dict[str, Any] | None
 
 
 def publish_reply(comment_id: str, request_id: str, reply_text: str, github_token: str) -> None:
+    if any(pattern.search(reply_text) for pattern in SENSITIVE_OUTPUT_PATTERNS):
+        raise BridgeFailure("dw_reply_sensitive_output_blocked")
     marker = f"<!-- DW-BRIDGE-REPLY:{comment_id}:{request_id} -->"
     base_url = f"https://api.github.com/repos/{REPOSITORY}/issues/{MAILBOX_ISSUE}/comments"
     # Search every page before publishing. If the bounded scan cannot prove that
