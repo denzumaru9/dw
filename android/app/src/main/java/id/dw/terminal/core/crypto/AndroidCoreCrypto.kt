@@ -43,7 +43,17 @@ internal class AndroidCoreCrypto(context: Context) {
 
     private fun getOrCreateKey(): SecretKey = synchronized(KEY_LOCK) {
         val store = loadKeyStore()
-        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return@synchronized it }
+        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { existing ->
+            // A crash may occur after KeyStore creates the key but before its marker is
+            // committed. No ciphertext can have been returned from encrypt() yet, so
+            // safely seal that existing key's presence before using it.
+            if (!preferences().getBoolean(KEY_CREATED_MARKER, false)) {
+                check(preferences().edit().putBoolean(KEY_CREATED_MARKER, true).commit()) {
+                    "DW Core encryption-key state could not be persisted."
+                }
+            }
+            return@synchronized existing
+        }
 
         check(!preferences().getBoolean(KEY_CREATED_MARKER, false)) {
             "DW Core encryption key is missing. Existing encrypted memory is locked; refusing to replace its key."
