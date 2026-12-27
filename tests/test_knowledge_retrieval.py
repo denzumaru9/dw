@@ -495,7 +495,7 @@ class KnowledgeRetrievalTests(unittest.TestCase):
 
     def test_six_module_learning_curriculum_is_retrieved_without_private_database(self):
         result = retrieve_technical_knowledge(
-            "Implement machine learning training pipeline, model evaluation, information retrieval, continual learning, knowledge representation, and computer science research",
+            "continual learning curriculum",
             db_path=Path("/missing/knowledge.sqlite3"),
             max_chars=8000,
         )
