@@ -51,6 +51,14 @@ class NativeTrainingBrainTests(unittest.TestCase):
             self.assertFalse(denied.success)
             self.assertIn("High/critical-risk", denied.reason)
 
+            offline_only = brain.invoke(
+                "native_training", "train_transformer_lora_adapter",
+                base_model_path="organization/remote-model",
+                train_texts=["local training example"], eval_texts=["held out example"],
+            )
+            self.assertFalse(offline_only.success)
+            self.assertIn("remote model IDs are prohibited", offline_only.reason)
+
             health = {item["name"]: item for item in brain.orchestrator.health_report()}
             self.assertEqual(health["native_training"]["unbound_operations"], [])
 
