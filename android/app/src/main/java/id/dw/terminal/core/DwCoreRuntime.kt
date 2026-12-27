@@ -510,9 +510,17 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             else put("output_payload", crypto.encrypt(outputPayload, checkpointAad(taskId, stepId, "output")))
             put("updated_at", System.currentTimeMillis())
         }
-        writableDatabase.insertWithOnConflict(
-            "core_checkpoints", null, values, SQLiteDatabase.CONFLICT_REPLACE
-        )
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.insertWithOnConflict(
+                "core_checkpoints", null, values, SQLiteDatabase.CONFLICT_REPLACE
+            )
+            recordEvent(db, taskId, "checkpoint", null, state, "step_${state.lowercase()}")
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     private fun ensureCheckpointPayloadColumns(db: SQLiteDatabase) {
