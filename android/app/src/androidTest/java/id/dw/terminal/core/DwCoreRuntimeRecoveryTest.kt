@@ -59,9 +59,9 @@ class DwCoreRuntimeRecoveryTest {
 
         val restartedRuntime = DwCoreRuntime(context)
         val restored = restartedRuntime.history().single()
-        assertEquals("FAILED", restored.state)
+        assertEquals("BLOCKED", restored.state)
         assertNotNull(restored.assistantText)
-        assertEquals("Tugas sebelumnya dihentikan ketika aplikasi tidak aktif.", restored.assistantText)
+        assertEquals("Tugas dihentikan ketika aplikasi tidak aktif. Recovery evidence is incomplete.", restored.assistantText)
         restartedRuntime.close()
     }
 
