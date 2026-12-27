@@ -90,15 +90,16 @@ The original source inventory above is the audited `main` baseline. The current 
 
 - `core/contracts/TaskContracts.kt`: stable task states, risk/failure classes, bounded task envelope, transition rules.
 - `core/policy/CapabilityPolicy.kt`: explicit registry and fail-closed policy gate.
-- `core/planning/TaskPlanner.kt`: deterministic `/status` and `/help` routing; natural language is delegated to inference rather than fabricated.
-- `core/execution/BoundedExecutor.kt`: registered handlers only; no arbitrary shell or process execution.
+- `core/planning/TaskPlanner.kt`: deterministic bounded sequential `GoalGraph` (up to eight ordered steps); current planner emits one allowlisted step for `/status`, `/help`, or local inference.
+- `core/execution/BoundedExecutor.kt`: suspendable registered handlers, cancellation propagation, input/output bounds, and policy gate; no arbitrary shell or process execution.
 - `core/validation/EvidenceVerifier.kt`: task-bound SHA-256 evidence verification.
 - `core/recovery/RecoveryCoordinator.kt`: bounded, side-effect-aware recovery decisions.
-- `core/DwCoreRuntime.kt`: Android composition root and SQLite lifecycle ledger (initial implementation; not yet Room or encrypted memory).
+- `core/DwCoreRuntime.kt`: Android composition root, SQLite task ledger, persisted replies, per-step hash checkpoints, recent-turn local conversation context, and fail-closed restart blocking (not yet Room or encrypted memory).
 - `core/inference/LocalModelManager.kt`: bounded GGUF import, SHA-256 verification, private-storage enforcement, and device preflight.
-- `core/inference/LocalInferenceProvider.kt`: provider-neutral contract and explicit unavailable fallback implementation.
+- `core/inference/LocalInferenceProvider.kt`: provider-neutral inference contract and explicit unavailable fallback implementation.
 - `core/inference/LlamaCppInferenceProvider.kt`: JNI adapter with model path/digest verification, bounded CPU configuration, cancellation, and no network fallback.
 - `src/main/cpp/CMakeLists.txt` and `llama_jni.cpp`: pinned llama.cpp CPU backend and native token-generation loop. Native build and device execution are not yet proven.
-- `PhoneFirstCoreContractsTest.kt`: unit coverage for lifecycle, policy, planning, recovery, and evidence.
+- `PhoneFirstCoreContractsTest.kt`: unit coverage for lifecycle, policy, bounded executor, goal graph, recovery, and evidence.
+- `androidTest/.../DwCoreRuntimeRecoveryTest.kt`: instrumentation coverage for persisted replies, completed checkpoints, and interrupted-task blocking.
 
-This is partial implementation evidence, not parity with all Python modules. The working branch contains a real llama.cpp/JNI integration path, but it must not be described as operational local inference until Android NDK compilation, GGUF load/generation, cancellation, and Vivo Y16 resource acceptance pass. The physical Vivo Y16 and signed updater gates remain open.
+This is partial implementation evidence, not parity with all Python modules. The working branch contains a real llama.cpp/JNI integration path and checkpoint metadata, but it must not be described as operational local inference until Android NDK compilation, GGUF load/generation, cancellation, and Vivo Y16 resource acceptance pass. Goal planning currently emits one step; checkpoint records contain digests rather than restorable payloads. The physical Vivo Y16 and signed updater gates remain open.
