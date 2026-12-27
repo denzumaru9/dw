@@ -10,10 +10,10 @@
 
 ## Owner-controlled signing
 
-1. The owner creates or selects the production signing keystore using a trusted local Android Studio installation.
+1. The owner creates or selects the production signing keystore in a trusted environment they control; a desktop computer is not an architectural prerequisite, but the key-generation and backup process must be secure.
 2. Keep the keystore and its passwords outside the repository, Codespaces artifacts, issue/PR text, and logs. Maintain a separate owner-controlled backup of the keystore; losing it can prevent future updates signed with the same identity.
 3. Confirm the application ID, version code/name, release notes, and the exact source commit intended for release.
-4. In Android Studio, use **Build → Generate Signed Bundle / APK** and select the owner-controlled keystore. Do not commit the keystore or export passwords into shell history.
+4. Use an owner-controlled signing workflow to produce the signed release APK. If release signing is later automated, it requires a separate explicit approval for the signing integration and secure provider-secret handling. Do not commit the keystore or expose passwords in shell history, chat, logs, or workflow output.
 5. Verify the generated artifact's signature with the Android SDK's `apksigner verify --verbose --print-certs` and record its SHA-256 digest alongside the source commit.
 6. Keep the signed artifact private until the owner explicitly authorizes distribution. Signing does not authorize deployment, publication, or release.
 
