@@ -121,7 +121,9 @@ class LocalModelManager(private val context: Context) {
     fun preflight(modelFile: File, modelBytes: Long = modelFile.length()): ModelPreflightResult {
         val device = DeviceCapabilities.capture(context)
         val requiredRam = modelBytes + MIN_RUNTIME_HEADROOM_BYTES
-        val requiredStorage = modelBytes + MIN_STORAGE_HEADROOM_BYTES
+        // The candidate file is already staged (or already installed) when preflight runs.
+        // Require safe free-space headroom, not a second copy of the same model.
+        val requiredStorage = MIN_STORAGE_HEADROOM_BYTES
         val reason = when {
             device.androidApi < 26 -> "Android API terlalu lama."
             device.supportedAbis.none { it == "arm64-v8a" } -> "Model runtime DW memerlukan ABI arm64-v8a."
