@@ -950,3 +950,11 @@
 - Tests use the isolated Cloudflare test D1 binding and synthetic installation/token values; no hosted D1 data or production credentials are used.
 - These are regression tests only; no gateway authentication, authorization, cryptography, rate-limit, audit, schema, or production behavior was changed.
 - Validation and merge are pending exact-head CI. Phase 8 remains `IN_PROGRESS`; `accepted_phases` and `roadmap_evidence.json` remain unchanged.
+
+
+## 2026-12-27 — Phase 8 gateway security regression validation
+
+- PR #218 added isolated Cloudflare Worker tests for missing/throwing rate-limiter bindings (fail closed), HMAC nonce replay rejection, and D1 security-audit append-only/update-delete protection with no credential/message-body columns.
+- Exact-head validation at `b6da34f2746e5858312817f3fc125b660752961d`: DW Memory Worker run `52122323792` PASS (typecheck, build, Workers runtime tests, read-only readiness); DW Engine Validation `52122323798` PASS; DW Memory Service `52122323809` PASS; Full Phase and Capability Diagnostics `52122323830` PASS. PR #218 merged as `87c8a88c96741cfef95509c99d1f92ceeaff4649`.
+- Added further isolated capacity tests on the next Phase 8 branch for the 1 MiB request cap, 2 KiB query cap, 50-row terminal history page, and 100-event batch cap. These tests use synthetic data and test D1 only; exact-head validation is pending.
+- No production auth/crypto/rate-limit/audit behavior or schema changed. `accepted_phases` and `roadmap_evidence.json` remain unchanged; Phase 8 remains `IN_PROGRESS`.
