@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 class DeviceAccessActivity : ComponentActivity() {
+    private var temporaryPhoto: File? = null
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
@@ -40,7 +41,9 @@ class DeviceAccessActivity : ComponentActivity() {
                     status = "Pengambilan foto dibatalkan."
                 } else {
                     runCatching {
+                        temporaryPhoto?.delete()
                         val photo = File(context.cacheDir, "dw-camera-${System.currentTimeMillis()}.jpg")
+                        temporaryPhoto = photo
                         FileOutputStream(photo).use { output ->
                             check(bitmap.compress(Bitmap.CompressFormat.JPEG, 88, output)) { "Foto gagal disimpan." }
                         }
@@ -85,5 +88,11 @@ class DeviceAccessActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        temporaryPhoto?.delete()
+        temporaryPhoto = null
+        super.onDestroy()
     }
 }
