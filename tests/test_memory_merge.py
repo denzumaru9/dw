@@ -476,6 +476,14 @@ class MemoryEventMergerTests(unittest.TestCase):
         self.assertNotIn("payload", first[0]["values"])
 
         reopened = MemoryEventMerger(EngineeringMemory(self.path))
+        persisted_before_replay = reopened.conflict_records(limit=10)
+        self.assertEqual(1, len(persisted_before_replay))
+        self.assertEqual(first[0]["conflict_id"], persisted_before_replay[0]["conflict_id"])
+        self.assertEqual(first[0]["first_seen"], persisted_before_replay[0]["first_seen"])
+        self.assertEqual("open", persisted_before_replay[0]["status"])
+        self.assertNotIn("payload", persisted_before_replay[0])
+        self.assertNotIn("payload", persisted_before_replay[0]["values"])
+
         reopened.merge_events(list(reversed(records)))
         after = reopened.conflict_records(limit=10)
         self.assertEqual(1, len(after))
