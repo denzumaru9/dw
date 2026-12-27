@@ -42,6 +42,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     private val localMemory = LocalConversationMemory()
     private val policyGate = PolicyGate(CapabilityRegistry.phoneCoreDefaults())
     private val cancellationRequested = AtomicBoolean(false)
+    @Volatile private var closed = false
     private val inferenceProvider = LlamaCppInferenceProvider(context.applicationContext.filesDir)
     private val executor = BoundedExecutor(policyGate).apply {
         bind("core.status", "read") { _, _ ->
@@ -69,16 +70,23 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     val isModelLoaded: Boolean get() = inferenceProvider.isAvailable
 
     suspend fun loadModel(info: LocalModelInfo) {
+        check(!closed) { "DW Core runtime is closed." }
         inferenceProvider.loadModel(info)
     }
 
-    fun unloadModel() = inferenceProvider.unload()
+    fun unloadModel() {
+        if (!closed) inferenceProvider.unload()
+    }
+
     fun cancelGeneration() {
-        cancellationRequested.set(true)
-        inferenceProvider.cancel()
+        if (!closed) {
+            cancellationRequested.set(true)
+            inferenceProvider.cancel()
+        }
     }
 
     suspend fun submit(text: String): CoreReply {
+        check(!closed) { "DW Core runtime is closed." }
         val normalized = text.trim()
         require(normalized.isNotEmpty()) { "Pesan tidak boleh kosong." }
         require(normalized.length <= MAX_INPUT_CHARS) { "Pesan terlalu panjang." }
@@ -145,20 +153,24 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             store.complete(id, output, "sha256:" + evidence.sha256)
             return CoreReply(id, normalized, output, "COMPLETED")
         } catch (cancelled: CancellationException) {
-            activeStep?.let { step ->
-                runCatching {
-                    store.checkpoint(id, step.stepId, activeStepIndex, "CANCELLED", activeInputHash.orEmpty(), null)
+            if (!closed) {
+                activeStep?.let { step ->
+                    runCatching {
+                        store.checkpoint(id, step.stepId, activeStepIndex, "CANCELLED", activeInputHash.orEmpty(), null)
+                    }
                 }
+                store.cancel(id, "Generasi dihentikan oleh Owner.")
             }
-            store.cancel(id, "Generasi dihentikan atau aplikasi dihentikan.")
             throw cancelled
         } catch (error: Exception) {
-            activeStep?.let { step ->
-                runCatching {
-                    store.checkpoint(id, step.stepId, activeStepIndex, "FAILED", activeInputHash.orEmpty(), null)
+            if (!closed) {
+                activeStep?.let { step ->
+                    runCatching {
+                        store.checkpoint(id, step.stepId, activeStepIndex, "FAILED", activeInputHash.orEmpty(), null)
+                    }
                 }
+                store.fail(id, "runtime_exception", "Tugas gagal dengan aman: ${error::class.java.simpleName}.")
             }
-            store.fail(id, "runtime_exception", "Tugas gagal dengan aman: ${error::class.java.simpleName}.")
             return CoreReply(
                 id,
                 normalized,
@@ -168,12 +180,18 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         }
     }
 
-    fun history(): List<CoreReply> = store.history()
+    fun history(): List<CoreReply> {
+        check(!closed) { "DW Core runtime is closed." }
+        return store.history()
+    }
 
-
+    @Synchronized
     override fun close() {
+        if (closed) return
+        closed = true
         cancellationRequested.set(true)
         inferenceProvider.close()
+        store.close()
     }
 
     companion object {
