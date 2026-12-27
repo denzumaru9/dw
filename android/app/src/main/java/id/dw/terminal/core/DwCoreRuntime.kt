@@ -12,8 +12,10 @@ import id.dw.terminal.core.contracts.TaskTransitions
 import id.dw.terminal.core.execution.BoundedExecutor
 import id.dw.terminal.core.inference.LlamaCppInferenceProvider
 import id.dw.terminal.core.inference.LocalModelInfo
-import id.dw.terminal.core.planning.PlannedIntent
+import id.dw.terminal.core.planning.GoalGraph
+import id.dw.terminal.core.planning.GoalStep
 import id.dw.terminal.core.planning.TaskPlanner
+import id.dw.terminal.core.recovery.RecoveryAction
 import id.dw.terminal.core.recovery.RecoveryCoordinator
 import id.dw.terminal.core.policy.CapabilityRegistry
 import id.dw.terminal.core.policy.PolicyGate
@@ -82,14 +84,16 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         }
 
         store.start(id)
-        var activeStep: id.dw.terminal.core.planning.GoalStep? = null
+        var activeStep: GoalStep? = null
+        var activeStepIndex = -1
         var activeInputHash: String? = null
         try {
             var stepInput = normalized
             var finalOutput: String? = null
             plan.goalGraph.steps.forEachIndexed { index, step ->
-                activeStep = step
                 val inputEvidence = evidenceVerifier.create(id, step.stepId, "input", stepInput)
+                activeStep = step
+                activeStepIndex = index
                 activeInputHash = inputEvidence.sha256
                 store.checkpoint(
                     taskId = id,
@@ -129,13 +133,17 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             return CoreReply(id, normalized, output, "COMPLETED")
         } catch (cancelled: CancellationException) {
             activeStep?.let { step ->
-                store.checkpoint(id, step.stepId, plan.goalGraph.steps.indexOf(step), "CANCELLED", activeInputHash.orEmpty(), null)
+                runCatching {
+                    store.checkpoint(id, step.stepId, activeStepIndex, "CANCELLED", activeInputHash.orEmpty(), null)
+                }
             }
             store.cancel(id, "Generasi dihentikan atau aplikasi dihentikan.")
             throw cancelled
         } catch (error: Exception) {
             activeStep?.let { step ->
-                store.checkpoint(id, step.stepId, plan.goalGraph.steps.indexOf(step), "FAILED", activeInputHash.orEmpty(), null)
+                runCatching {
+                    store.checkpoint(id, step.stepId, activeStepIndex, "FAILED", activeInputHash.orEmpty(), null)
+                }
             }
             store.fail(id, "runtime_exception", "Tugas gagal dengan aman: ${error::class.java.simpleName}.")
             return CoreReply(
@@ -288,7 +296,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         inputSha256: String,
         outputSha256: String?
     ) {
-        require(stepIndex in 0 until id.dw.terminal.core.planning.GoalGraph.MAX_GOAL_STEPS)
+        require(stepIndex in 0 until GoalGraph.MAX_GOAL_STEPS)
         require(state in setOf("RUNNING", "COMPLETED", "FAILED", "BLOCKED", "CANCELLED"))
         require(inputSha256.matches(Regex("[0-9a-f]{64}")))
         require(outputSha256 == null || outputSha256.matches(Regex("[0-9a-f]{64}")))
@@ -439,7 +447,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                 sideEffectFree = false,
                 evidenceAvailable = false
             )
-            val nextState = if (decision.action == id.dw.terminal.core.recovery.RecoveryAction.RETRY) {
+            val nextState = if (decision.action == RecoveryAction.RETRY) {
                 "QUEUED"
             } else {
                 "BLOCKED"
