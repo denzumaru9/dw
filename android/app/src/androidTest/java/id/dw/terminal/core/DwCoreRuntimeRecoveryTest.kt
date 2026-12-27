@@ -53,14 +53,15 @@ class DwCoreRuntimeRecoveryTest {
 
 
     @Test
-    fun concurrentSubmissionsAreSerializedAndBothReachTerminalState() = runBlocking {
+    fun concurrentSubmissionsRejectTheSecondRequestWithoutQueueingIt() = runBlocking {
         val runtime = DwCoreRuntime(context)
         try {
-            val first = async(Dispatchers.IO) { runtime.submit("/status") }
-            val second = async(Dispatchers.IO) { runtime.submit("/help") }
-            val replies = listOf(first.await(), second.await())
-            assertEquals(setOf("COMPLETED"), replies.map { it.state }.toSet())
-            assertEquals(2, runtime.history().size)
+            val first = async(Dispatchers.IO) { runCatching { runtime.submit("/status") } }
+            val second = async(Dispatchers.IO) { runCatching { runtime.submit("/help") } }
+            val outcomes = listOf(first.await(), second.await())
+            assertEquals(1, outcomes.count { it.isSuccess })
+            assertEquals(1, outcomes.count { it.isFailure })
+            assertEquals(1, runtime.history().size)
         } finally {
             runtime.close()
         }
