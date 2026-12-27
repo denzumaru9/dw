@@ -82,7 +82,7 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
         def fake_request(base, installation, token, method, path, payload=None):
             calls.append((method, path, payload))
             if path == "/v1/terminal/runner/claim":
-                return {"messages": [{"id": 1001, "text": "hello"}]}
+                return {"messages": [{"id": 1001, "client_message_id": "owner-1001", "text": "hello"}]}
             if path == "/v1/terminal/history?before=9007199254740991&limit=50":
                 return {"messages": [
                     {"id": index, "direction": "owner_to_dw",
@@ -128,11 +128,11 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
              "/v1/terminal/history?before=901&limit=50"],
             [call[1] for call in history_calls],
         )
-        self.assertEqual(100, mailbox.return_value.send_from_owner.call_count +
+        self.assertEqual(101, mailbox.return_value.send_from_owner.call_count +
                          mailbox.return_value.send_from_dw.call_count)
         replayed = mailbox.return_value.send_from_owner.call_args_list
         self.assertEqual("owner-901", replayed[0].args[0])
-        self.assertEqual("owner-1000", replayed[-1].args[0])
+        self.assertEqual("owner-1001", replayed[-1].args[0])
         reply = next(call for call in calls if call[1] == "/v1/terminal/runner/reply")
         self.assertEqual({"message_id": 1001, "text": "hello back"}, reply[2])
 
@@ -144,7 +144,7 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
 
         def fake_request(base, installation, token, method, path, payload=None):
             if path == "/v1/terminal/runner/claim":
-                return {"messages": [{"id": 600, "text": "current"}]}
+                return {"messages": [{"id": 600, "client_message_id": "owner-600", "text": "current"}]}
             if path.startswith("/v1/terminal/history?before="):
                 history_paths.append(path)
                 cursor = int(path.split("before=", 1)[1].split("&", 1)[0])
@@ -180,10 +180,10 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
                 self.assertEqual(0, terminal_runner.main())
 
         self.assertEqual(10, len(history_paths))
-        self.assertEqual(500, mailbox.return_value.send_from_owner.call_count)
+        self.assertEqual(501, mailbox.return_value.send_from_owner.call_count)
         replayed = mailbox.return_value.send_from_owner.call_args_list
         self.assertEqual("owner-100", replayed[0].args[0])
-        self.assertEqual("owner-599", replayed[-1].args[0])
+        self.assertEqual("owner-600", replayed[-1].args[0])
 
     def test_runner_rejects_non_advancing_history_cursor_before_reply(self):
         from tempfile import TemporaryDirectory
@@ -191,7 +191,7 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
 
         def fake_request(base, installation, token, method, path, payload=None):
             if path == "/v1/terminal/runner/claim":
-                return {"messages": [{"id": 7, "text": "hello"}]}
+                return {"messages": [{"id": 7, "client_message_id": "owner-7", "text": "hello"}]}
             if path == "/v1/terminal/history?before=9007199254740991&limit=50":
                 return {
                     "messages": [{"id": 1, "direction": "owner_to_dw",
@@ -244,9 +244,9 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
         from dw_engine import terminal_runner
 
         malformed_messages = [
-            {"id": True, "text": "hello"},
-            {"id": 7, "text": ""},
-            {"id": 7, "text": "x" * 4001},
+            {"id": True, "client_message_id": "owner-bad", "text": "hello"},
+            {"id": 7, "client_message_id": "owner-7", "text": ""},
+            {"id": 7, "client_message_id": "owner-7", "text": "x" * 4001},
         ]
         for malformed in malformed_messages:
             with self.subTest(message=malformed):
