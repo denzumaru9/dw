@@ -1,0 +1,89 @@
+"""Owner-local MEK file provisioning and loading.
+
+The MEK is never generated implicitly by the runtime: an absent key must be
+provisioned explicitly so restarts cannot silently strand existing ciphertext.
+"""
+from __future__ import annotations
+
+import os
+import secrets
+import stat
+from pathlib import Path
+
+
+MEK_BYTES = 32
+DEFAULT_MEK_PATH = Path.home() / ".config" / "dw" / "knowledge.mek"
+
+
+def _mek_path() -> Path:
+    configured = os.environ.get("DW_KNOWLEDGE_MEK_FILE")
+    path = Path(configured).expanduser() if configured else DEFAULT_MEK_PATH
+    if not path.is_absolute() or ".." in path.parts:
+        raise ValueError("DW_KNOWLEDGE_MEK_FILE must be an absolute path without traversal.")
+    return path
+
+
+def _check_no_symlink(path: Path) -> None:
+    current = Path(path.anchor)
+    for part in path.parts[1:]:
+        current = current / part
+        try:
+            info = current.lstat()
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(info.st_mode):
+            raise ValueError("MEK path cannot contain symlink components.")
+
+
+def create_runtime_mek(path: Path | None = None) -> Path:
+    """Create a fresh owner-only MEK file; refuse to overwrite any existing path."""
+    target = path.expanduser() if path is not None else _mek_path()
+    if not target.is_absolute() or ".." in target.parts:
+        raise ValueError("MEK path must be absolute and cannot contain traversal.")
+    _check_no_symlink(target)
+    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(target.parent, 0o700)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    descriptor = os.open(target, flags, 0o600)
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(secrets.token_bytes(MEK_BYTES))
+            stream.flush()
+            os.fsync(stream.fileno())
+    except Exception:
+        try:
+            target.unlink()
+        except OSError:
+            pass
+        raise
+    os.chmod(target, 0o600)
+    return target
+
+
+def load_runtime_mek(path: Path | None = None) -> bytes:
+    """Load an existing MEK without creating or printing it."""
+    target = path.expanduser() if path is not None else _mek_path()
+    if not target.is_absolute() or ".." in target.parts:
+        raise ValueError("MEK path must be absolute and cannot contain traversal.")
+    _check_no_symlink(target)
+    info = target.stat()
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError("MEK path must be a regular file.")
+    if info.st_mode & 0o077:
+        raise PermissionError("MEK file permissions must be 0600 or stricter.")
+    if info.st_uid != os.getuid():
+        raise PermissionError("MEK file must be owned by the current runtime user.")
+    flags = os.O_RDONLY
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    descriptor = os.open(target, flags)
+    try:
+        with os.fdopen(descriptor, "rb") as stream:
+            value = stream.read(MEK_BYTES + 1)
+    finally:
+        pass
+    if len(value) != MEK_BYTES:
+        raise ValueError("MEK file must contain exactly 32 bytes.")
+    return value
