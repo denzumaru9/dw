@@ -71,7 +71,7 @@ object TaskTransitions {
     private val allowed = mapOf(
         TaskState.QUEUED to setOf(TaskState.RUNNING, TaskState.NEEDS_INPUT, TaskState.CANCELLED),
         TaskState.NEEDS_INPUT to setOf(TaskState.RUNNING, TaskState.CANCELLED),
-        TaskState.RUNNING to setOf(TaskState.COMPLETED, TaskState.FAILED, TaskState.BLOCKED),
+        TaskState.RUNNING to setOf(TaskState.COMPLETED, TaskState.FAILED, TaskState.BLOCKED, TaskState.CANCELLED),
         TaskState.FAILED to setOf(TaskState.QUEUED, TaskState.BLOCKED, TaskState.CANCELLED)
     )
 
