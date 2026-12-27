@@ -491,7 +491,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         readableDatabase.query(
             "core_tasks",
             arrayOf("task_id", "user_text", "assistant_text", "state"),
-            null, null, null, null, "created_at ASC", "200"
+            null, null, null, null, "created_at DESC", "200"
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 result += CoreReply(
@@ -499,7 +499,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                 )
             }
         }
-        return result
+        return result.asReversed()
     }
 
     companion object { private const val DATABASE_VERSION = 4 }
