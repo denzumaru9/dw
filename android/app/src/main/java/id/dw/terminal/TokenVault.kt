@@ -14,6 +14,8 @@ internal object TokenVault {
     private const val STORE = "dw_terminal_secure"
     private const val KEY_ALIAS = "dw_terminal_owner_token_v1"
     private const val TOKEN_KEY = "owner_token"
+    private const val AUTHENTICATED_AT_KEY = "owner_authenticated_at"
+    private const val OFFLINE_SESSION_MAX_AGE_MS = 30L * 24 * 60 * 60 * 1000
 
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -42,13 +44,17 @@ internal object TokenVault {
             context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
                 .edit()
                 .putString(TOKEN_KEY, Base64.encodeToString(packed, Base64.NO_WRAP))
+                .putLong(AUTHENTICATED_AT_KEY, System.currentTimeMillis())
                 .commit()
         ) { "Owner token could not be persisted securely." }
     }
 
     fun load(context: Context): String? {
-        val packedText = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
-            .getString(TOKEN_KEY, null) ?: return null
+        val preferences = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+        val packedText = preferences.getString(TOKEN_KEY, null) ?: return null
+        val authenticatedAt = preferences.getLong(AUTHENTICATED_AT_KEY, 0L)
+        val age = System.currentTimeMillis() - authenticatedAt
+        if (authenticatedAt <= 0L || age < 0L || age > OFFLINE_SESSION_MAX_AGE_MS) return null
         return try {
             val packed = Base64.decode(packedText, Base64.NO_WRAP)
             require(packed.size > 12)
@@ -67,6 +73,7 @@ internal object TokenVault {
             context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
                 .edit()
                 .remove(TOKEN_KEY)
+                .remove(AUTHENTICATED_AT_KEY)
                 .commit()
         ) { "Owner token could not be cleared from local storage." }
     }
