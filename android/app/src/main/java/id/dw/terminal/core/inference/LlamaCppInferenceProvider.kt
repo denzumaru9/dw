@@ -24,6 +24,7 @@ internal object LlamaCppNative {
 class LlamaCppInferenceProvider : LocalInferenceProvider, AutoCloseable {
     @Volatile private var nativeHandle: Long = 0L
     @Volatile private var modelHash: String? = null
+    @Volatile private var cancellationFlag: Boolean = false
 
     override val isAvailable: Boolean
         get() = nativeHandle != 0L && LlamaCppNative.isLibraryLoaded
@@ -54,6 +55,7 @@ class LlamaCppInferenceProvider : LocalInferenceProvider, AutoCloseable {
     ): String = coroutineScope {
         require(prompt.isNotBlank() && prompt.length <= MAX_PROMPT_CHARS)
         require(maxOutputTokens in 1..MAX_OUTPUT_TOKENS)
+        cancellationFlag = false
         val handle = nativeHandle
         check(handle != 0L) { "Local GGUF model is not loaded." }
         if (cancellationRequested()) throw CancellationException("Local generation was cancelled.")
@@ -63,11 +65,11 @@ class LlamaCppInferenceProvider : LocalInferenceProvider, AutoCloseable {
         }
         try {
             while (!generation.isCompleted) {
-                if (cancellationRequested()) LlamaCppNative.nativeCancel(handle)
+                if (cancellationRequested() || cancellationFlag) LlamaCppNative.nativeCancel(handle)
                 delay(CANCEL_POLL_MS)
             }
             val output = generation.await()
-            if (cancellationRequested()) throw CancellationException("Local generation was cancelled.")
+            if (cancellationRequested() || cancellationFlag) throw CancellationException("Local generation was cancelled.")
             output
         } catch (cancelled: CancellationException) {
             LlamaCppNative.nativeCancel(handle)
@@ -77,6 +79,7 @@ class LlamaCppInferenceProvider : LocalInferenceProvider, AutoCloseable {
     }
 
     fun cancel() {
+        cancellationFlag = true
         val handle = nativeHandle
         if (handle != 0L) LlamaCppNative.nativeCancel(handle)
     }
@@ -86,6 +89,7 @@ class LlamaCppInferenceProvider : LocalInferenceProvider, AutoCloseable {
         if (handle != 0L) {
             nativeHandle = 0L
             modelHash = null
+            cancellationFlag = true
             LlamaCppNative.nativeRelease(handle)
         }
     }
