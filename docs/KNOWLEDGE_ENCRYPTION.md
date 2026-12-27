@@ -56,15 +56,15 @@ Tests use synthetic 32-byte keys and temporary SQLite databases. A GitHub Action
 - Existing plaintext records are migrated in one SQLite transaction after their existing SHA-256 digest is verified. If verification fails, migration stops and leaves the original record unchanged.
 - Searches decrypt and authenticate both content and descriptive metadata before matching them. Tampered ciphertext or a wrong key raises a storage error.
 - Local key rotation is available through `KnowledgeStore.rotate_encryption_key(new_key)`. It authenticates and digest-checks every existing content record, authenticates metadata, and re-encrypts both in one SQLite transaction. Its journal events record only the number of records, never keys or plaintext.
-- Encrypted backups are not included.
+- Encrypted backups are provided by `dw_engine.knowledge_backup`; see the HKDF/runtime MEK section below.
 
 ## Operational cautions
 
-The current implementation requires the same configured 32-byte key to reopen an encrypted database. Losing that key makes the data unrecoverable. Do not use a test key for real data. The owner's permanent MEK flow is pending implementation and must not be treated as operational yet.
+The current implementation requires the same configured 32-byte key to reopen an encrypted database. Losing that key makes the data unrecoverable. Do not use a test key for real data. The owner must explicitly provision the local MEK before first use. The runtime refuses to generate a replacement implicitly; until provisioned and validated in the target runtime, operational key readiness remains unverified.
 
 For any future controlled key rotation, stop every other DW process that can access the database. Keep both keys available in a secure owner-controlled location, invoke `rotate_encryption_key(new_key)` from the controlled maintenance process, and only after it succeeds update the runtime key configuration before restarting DW. If the method reports that rotation committed but the completion-audit append failed, the database already uses the new key; the runtime must use that key. Never run rotation concurrently with other DW writers. This procedure is documentation of the current low-level API, not authorization to rotate the owner's key or modify the real database.
 
-The migration encrypts the active SQLite database. It cannot guarantee removal of plaintext from older external backups, filesystem snapshots, storage-device remanence, or copies made before migration. Deleting an item likewise does not guarantee deletion from external snapshots. Treat old backups as plaintext-sensitive until their retention expires or they are securely handled. Encrypted backup creation and hosted D1 migration are outside this implementation scope.
+The migration encrypts the active SQLite database. It cannot guarantee removal of plaintext from older external backups, filesystem snapshots, storage-device remanence, or copies made before migration. Deleting an item likewise does not guarantee deletion from external snapshots. Treat old backups as plaintext-sensitive until their retention expires or they are securely handled. Hosted D1 migration remains outside this implementation scope; encrypted local backup creation is now implemented.
 
 Content and descriptive metadata (category, tags, provenance, source identifiers, source version, and confidence) are encrypted. Operational fields remain visible in SQLite: item IDs, timestamps/expiry, owner_scope, owner_consented, and content SHA-256 digests. Digests can reveal equality and should not be treated as secret-safe. Do not store credentials, secrets, or highly sensitive personal information in the knowledge store.
 
