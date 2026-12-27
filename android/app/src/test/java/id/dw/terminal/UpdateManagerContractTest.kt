@@ -1,0 +1,42 @@
+package id.dw.terminal
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class UpdateManagerContractTest {
+    @Test
+    fun trustedDownloadUrlsRequireHttpsAndExactAllowlistedHost() {
+        assertTrue(UpdateManager.isTrustedDownloadUrl("https://api.github.com/repos/denzumaru9/dw/releases/latest"))
+        assertTrue(UpdateManager.isTrustedDownloadUrl("https://release-assets.githubusercontent.com/download/file.apk"))
+        assertFalse(UpdateManager.isTrustedDownloadUrl("http://api.github.com/repos/denzumaru9/dw"))
+        assertFalse(UpdateManager.isTrustedDownloadUrl("https://api.github.com.evil.example/file"))
+        assertFalse(UpdateManager.isTrustedDownloadUrl("https://attacker@api.github.com/file"))
+        assertFalse(UpdateManager.isTrustedDownloadUrl("https://api.github.com/file#fragment"))
+    }
+
+    @Test
+    fun updaterAcceptsOnlySafeApkAssetNames() {
+        assertTrue(UpdateManager.isSafeApkAssetName("dw-terminal-v1.apk"))
+        assertFalse(UpdateManager.isSafeApkAssetName("../dw.apk"))
+        assertFalse(UpdateManager.isSafeApkAssetName("dw.apk?download=1"))
+        assertFalse(UpdateManager.isSafeApkAssetName("dw.zip"))
+    }
+
+    @Test
+    fun updaterRequiresNonEmptyExactSignerSetMatch() {
+        assertTrue(UpdateManager.sameSigningCertificateSet(setOf("a", "b"), setOf("b", "a")))
+        assertFalse(UpdateManager.sameSigningCertificateSet(emptySet(), emptySet()))
+        assertFalse(UpdateManager.sameSigningCertificateSet(setOf("a"), emptySet()))
+        assertFalse(UpdateManager.sameSigningCertificateSet(setOf("a"), setOf("b")))
+    }
+
+    @Test
+    fun sha256HexUsesLowercaseFixedLengthDigest() {
+        assertEquals(
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            UpdateManager.sha256Hex("abc".toByteArray())
+        )
+    }
+}
