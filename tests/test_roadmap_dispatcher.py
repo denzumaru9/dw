@@ -181,7 +181,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
         result = select_next_task(roadmap, execution, {"records": []})
         self.assertEqual("task_assigned", result["status"])
         self.assertEqual(7, result["phase"])
-        self.assertEqual("phase-08-task-01", result["task_id"])
+        self.assertEqual("phase-07-task-01", result["task_id"])
         self.assertEqual([], execution["accepted_phases"])
 
     def test_does_not_skip_blocker_without_explicit_independence(self):
