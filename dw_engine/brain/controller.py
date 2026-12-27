@@ -27,6 +27,7 @@ from ..knowledge_retrieval import retrieve_technical_knowledge
 from ..intent import classify_task_intent
 from ..clarification import normalize_request
 from ..code_extraction import extract_code
+from ..impact import analyze_change_impact
 import hashlib
 from llm_provider import local_runtime_status
 from .state import GlobalStateReconciler, create_checkpoint, restore_checkpoint
@@ -64,7 +65,9 @@ class UnifiedBrain:
     def _bind_runtime_capabilities(self) -> None:
         """Bind trusted deterministic Runtime adapters; never bind model or patch writers."""
         bindings = {
-            ("repository_intelligence", "discover_repository"): lambda: self.runtime.discover(),
+            ("repository_intelligence", "discover_repository"): lambda changed_paths=None, max_results=500: self._discover_repository(
+                changed_paths=changed_paths, max_results=max_results,
+            ),
             ("operations_readiness", "get_local_health"): lambda: self.runtime.health_report(),
             ("continuous_evolution", "evaluate_release_gate"): lambda expected_commit_sha: self.runtime.evaluate_release_gate(expected_commit_sha=expected_commit_sha),
             ("media_processing", "validate_media_input"): lambda item: self.runtime.validate_media(item),
@@ -188,6 +191,15 @@ class UnifiedBrain:
                 continue
             if operation in descriptor.operations:
                 self.orchestrator.bind(capability, operation, handler)
+
+    def _discover_repository(self, *, changed_paths=None, max_results=500):
+        """Return inventory/graph and optionally compute bounded changed-file impact."""
+        discovered = self.runtime.discover()
+        if changed_paths is not None:
+            discovered["change_impact"] = analyze_change_impact(
+                discovered["graph"], changed_paths, max_results=max_results,
+            )
+        return discovered
 
     def _analyze_structured_problem(self, requirements, completed=None):
         """Validate structured requirements through the deterministic problem analyzer."""

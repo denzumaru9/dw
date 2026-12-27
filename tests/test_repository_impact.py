@@ -42,6 +42,29 @@ class RepositoryImpactTests(unittest.TestCase):
         with self.assertRaises(ImpactAnalysisError):
             analyze_change_impact({**graph, "edges": [{"source": "file:a.py", "target": "missing", "kind": "imports"}]}, ["a.py"])
 
+    def test_unified_brain_discovery_includes_repository_change_impact(self):
+        from dw_engine.runtime import Runtime, RuntimeConfig
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "base.py").write_text("def value():\n    return 1\n", encoding="utf-8")
+            (root / "consumer.py").write_text(
+                "from base import value\ndef consume():\n    return value()\n",
+                encoding="utf-8",
+            )
+            state = root / "state"
+            state.mkdir(mode=0o700)
+            runtime = Runtime(RuntimeConfig(root, state / "memory.sqlite3"))
+            result = runtime.brain.invoke(
+                "repository_intelligence", "discover_repository",
+                changed_paths=["base.py"],
+            )
+            self.assertTrue(result.success, result.reason)
+            self.assertEqual(result.output["change_impact"]["impacted_files"], ["consumer.py"])
+            self.assertTrue(result.output["change_impact"]["complete"])
+            health = {item["name"]: item for item in runtime.brain.orchestrator.health_report()}
+            self.assertIn("discover_repository", health["repository_intelligence"]["bound_operations"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
