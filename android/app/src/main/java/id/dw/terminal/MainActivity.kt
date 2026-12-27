@@ -1,6 +1,7 @@
 package id.dw.terminal
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -373,6 +374,10 @@ private fun TerminalScreen() {
                 )
                 Spacer(Modifier.height(16.dp))
                 Button(
+                    onClick = { context.startActivity(Intent(context, OfflineCoreActivity::class.java)) },
+                    colors = ButtonDefaults.buttonColors(containerColor = MatrixDarkGreen, contentColor = MatrixGreen)
+                ) { Text("Buka DW Core Lokal") }
+                Button(
                     enabled = !updateBusy,
                     onClick = { checkForUpdates() },
                     colors = ButtonDefaults.buttonColors(
@@ -459,6 +464,10 @@ private fun TerminalScreen() {
                     letterSpacing = 4.sp
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Button(
+                        onClick = { context.startActivity(Intent(context, OfflineCoreActivity::class.java)) },
+                        colors = ButtonDefaults.buttonColors(containerColor = MatrixDarkGreen, contentColor = MatrixGreen)
+                    ) { Text("Core Lokal") }
                     Button(
                         onClick = {
                             deviceReport = try {
