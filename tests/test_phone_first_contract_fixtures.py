@@ -71,6 +71,9 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
             self.assertNotIn(unused, permissions)
         device_access = (ROOT / "android/app/src/main/java/id/dw/terminal/DeviceAccessActivity.kt").read_text(encoding="utf-8")
         self.assertNotIn("RequestPermission()", device_access)
+        main_activity = (ROOT / "android/app/src/main/java/id/dw/terminal/MainActivity.kt").read_text(encoding="utf-8")
+        self.assertNotIn("POST_NOTIFICATIONS", main_activity)
+        self.assertNotIn("RequestPermission()", main_activity)
 
     def test_python_task_ledger_restores_every_shared_state_value(self):
         now = datetime.now(timezone.utc).isoformat()
