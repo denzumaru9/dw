@@ -17,6 +17,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import java.time.Instant
 import java.util.concurrent.TimeUnit
 
 /**
@@ -39,7 +40,7 @@ internal class TerminalInboxSyncWorker(
             if (fresh.isEmpty()) return Result.success()
 
             fresh.asSequence()
-                .filter { it.direction == "dw_to_owner" }
+                .filter { it.direction == "dw_to_owner" && cursor.isNewSinceBaseline(it.createdAt) }
                 .forEach { showReplyNotification(applicationContext, it.id) }
 
             if (!cursor.advance(fresh.maxOf { it.id })) {
@@ -78,7 +79,7 @@ internal class TerminalInboxSyncWorker(
         val intent = Intent(context, MainActivity::class.java)
         val pendingIntent = PendingIntent.getActivity(
             context,
-            messageId.hashCode(),
+            (messageId % Int.MAX_VALUE).toInt(),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -90,7 +91,7 @@ internal class TerminalInboxSyncWorker(
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .build()
-        manager.notify(messageId.hashCode(), notification)
+        manager.notify((messageId % Int.MAX_VALUE).toInt(), notification)
     }
 
     companion object {
@@ -131,6 +132,23 @@ internal class TerminalInboxCursor(context: Context) {
         preferences.getLong(CURSOR_KEY, 0L).coerceAtLeast(0L)
     }
 
+    fun initializeBaseline(lastSeenMessageId: Long, baselineMillis: Long): Boolean = synchronized(LOCK) {
+        require(lastSeenMessageId >= 0L && baselineMillis >= 0L)
+        if (preferences.getBoolean(INITIALIZED_KEY, false)) return@synchronized true
+        preferences.edit()
+            .putLong(CURSOR_KEY, lastSeenMessageId)
+            .putLong(BASELINE_KEY, baselineMillis)
+            .putBoolean(INITIALIZED_KEY, true)
+            .commit()
+    }
+
+    fun isNewSinceBaseline(createdAt: String): Boolean = synchronized(LOCK) {
+        val baseline = preferences.getLong(BASELINE_KEY, Long.MAX_VALUE)
+        val createdAtMillis = runCatching { Instant.parse(createdAt).toEpochMilli() }.getOrNull()
+            ?: return@synchronized false
+        createdAtMillis >= baseline
+    }
+
     fun advance(next: Long): Boolean = synchronized(LOCK) {
         require(next >= 0L)
         val current = preferences.getLong(CURSOR_KEY, 0L).coerceAtLeast(0L)
@@ -141,5 +159,7 @@ internal class TerminalInboxCursor(context: Context) {
     private companion object {
         val LOCK = Any()
         const val CURSOR_KEY = "last_seen_message_id"
+        const val BASELINE_KEY = "baseline_timestamp_ms"
+        const val INITIALIZED_KEY = "baseline_initialized"
     }
 }
