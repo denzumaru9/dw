@@ -16,6 +16,7 @@ import id.dw.terminal.core.policy.CapabilityRegistry
 import id.dw.terminal.core.policy.PolicyGate
 import id.dw.terminal.core.validation.EvidenceVerifier
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 
 data class CoreReply(
@@ -31,14 +32,18 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     private val planner = TaskPlanner()
     private val evidenceVerifier = EvidenceVerifier()
     private val policyGate = PolicyGate(CapabilityRegistry.phoneCoreDefaults())
+    private val cancellationRequested = AtomicBoolean(false)
     private val inferenceProvider = LlamaCppInferenceProvider(context.applicationContext.filesDir)
     private val executor = BoundedExecutor(policyGate).apply {
-        bind("core.status", "read") {
+        bind("core.status", "read") { _, _ ->
             "DW Core lokal aktif. Task ledger tersedia. " +
                 "Local model: ${if (inferenceProvider.isAvailable) "loaded" else "not loaded"}."
         }
-        bind("core.help", "read") {
+        bind("core.help", "read") { _, _ ->
             "Perintah lokal: /status dan /help. Tugas bahasa alami memerlukan model GGUF lokal yang dimuat."
+        }
+        bind("inference.local", "generate") { input, isCancelled ->
+            inferenceProvider.generate(input, MAX_OUTPUT_TOKENS, isCancelled)
         }
     }
 
@@ -51,12 +56,16 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     }
 
     fun unloadModel() = inferenceProvider.unload()
-    fun cancelGeneration() = inferenceProvider.cancel()
+    fun cancelGeneration() {
+        cancellationRequested.set(true)
+        inferenceProvider.cancel()
+    }
 
     suspend fun submit(text: String): CoreReply {
         val normalized = text.trim()
         require(normalized.isNotEmpty()) { "Pesan tidak boleh kosong." }
         require(normalized.length <= MAX_INPUT_CHARS) { "Pesan terlalu panjang." }
+        cancellationRequested.set(false)
         val id = UUID.randomUUID().toString()
         store.register(id, normalized)
         val plan = planner.plan(normalized)
@@ -70,42 +79,25 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
 
         store.start(id)
         try {
-            val output = when (plan.intent) {
-                PlannedIntent.STATUS, PlannedIntent.HELP -> {
-                    val result = executor.execute(
-                        taskId = id,
-                        capability = requireNotNull(plan.capability),
-                        operation = requireNotNull(plan.operation),
-                        input = normalized,
-                        risk = plan.risk,
-                        offline = true
-                    )
-                    if (!result.completed) throw IllegalStateException(result.reason)
-                    result.output.orEmpty()
-                }
-                PlannedIntent.MODEL_REQUIRED -> {
-                    val decision = policyGate.authorize(
-                        taskId = id,
-                        capability = "inference.local",
-                        operation = "generate",
-                        risk = plan.risk,
-                        offline = true,
-                        estimatedCostMicros = 0
-                    )
-                    check(decision.allowed) { decision.reason }
-                    inferenceProvider.generate(normalized, MAX_OUTPUT_TOKENS) { false }
-                }
-                PlannedIntent.UNSUPPORTED -> throw IllegalArgumentException("Intent is not supported.")
-            }
-
-            val capability = if (plan.requiresInference) "inference.local" else requireNotNull(plan.capability)
-            val operation = if (plan.requiresInference) "generate" else requireNotNull(plan.operation)
+            val capability = requireNotNull(plan.capability) { "Planner did not assign a capability." }
+            val operation = requireNotNull(plan.operation) { "Planner did not assign an operation." }
+            val result = executor.execute(
+                taskId = id,
+                capability = capability,
+                operation = operation,
+                input = normalized,
+                risk = plan.risk,
+                offline = true,
+                cancellationRequested = { cancellationRequested.get() }
+            )
+            if (!result.completed) throw IllegalStateException(result.reason)
+            val output = requireNotNull(result.output) { "Executor returned no output." }
             val evidence = evidenceVerifier.create(id, capability, operation, output)
             check(evidenceVerifier.verify(evidence, id)) { "Evidence verification failed." }
             store.complete(id, output, "sha256:" + evidence.sha256)
             return CoreReply(id, normalized, output, "COMPLETED")
         } catch (cancelled: CancellationException) {
-            store.fail(id, "worker_interrupted", "Generasi dihentikan atau aplikasi dihentikan.")
+            store.cancel(id, "Generasi dihentikan atau aplikasi dihentikan.")
             throw cancelled
         } catch (error: Exception) {
             store.fail(id, "runtime_exception", "Tugas gagal dengan aman: ${error::class.java.simpleName}.")
@@ -120,7 +112,10 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
 
     fun history(): List<CoreReply> = store.history()
 
-    override fun close() = inferenceProvider.close()
+    override fun close() {
+        cancellationRequested.set(true)
+        inferenceProvider.close()
+    }
 
     companion object {
         private const val MAX_INPUT_CHARS = 4000
@@ -224,6 +219,12 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         transition(
             id, setOf("RUNNING"), "FAILED",
             assistantText = assistantText, errorKind = error
+        )
+
+    fun cancel(id: String, assistantText: String) =
+        transition(
+            id, setOf("RUNNING"), "CANCELLED",
+            assistantText = assistantText, errorKind = "cancelled"
         )
 
     private fun transition(
