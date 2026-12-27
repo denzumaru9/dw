@@ -337,6 +337,9 @@ class UpdateManager(context: Context) {
             "objects.githubusercontent.com"
         )
 
+        internal fun sameSigningCertificateSet(candidate: Set<String>, installed: Set<String>): Boolean =
+            candidate.isNotEmpty() && installed.isNotEmpty() && candidate == installed
+
         internal fun isTrustedDownloadUrl(value: String): Boolean {
             return try {
                 val uri = URI(value)
