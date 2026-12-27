@@ -7,6 +7,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.io.FileInputStream
 import java.nio.file.Files
@@ -29,6 +31,7 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
     @Volatile private var nativeHandle: Long = 0L
     @Volatile private var modelHash: String? = null
     @Volatile private var cancellationFlag: Boolean = false
+    private val generationMutex = Mutex()
 
     override val isAvailable: Boolean
         get() = nativeHandle != 0L && LlamaCppNative.isLibraryLoaded
@@ -66,7 +69,8 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
         prompt: String,
         maxOutputTokens: Int,
         cancellationRequested: () -> Boolean
-    ): String = coroutineScope {
+    ): String = generationMutex.withLock {
+        coroutineScope {
         require(prompt.isNotBlank() && prompt.length <= MAX_PROMPT_CHARS)
         require(maxOutputTokens in 1..MAX_OUTPUT_TOKENS)
         cancellationFlag = false
@@ -89,6 +93,7 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
             LlamaCppNative.nativeCancel(handle)
             withContext(NonCancellable) { runCatching { generation.await() } }
             throw cancelled
+        }
         }
     }
 
