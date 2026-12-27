@@ -891,3 +891,13 @@
 - PR #187 merged as `b6acac350e8a588344b65e7ee1d76eeca8a5222e`; main was verified at that exact SHA. No D1/hosted data, production data, existing owner knowledge database, production secret, deployment, paid service, or Terminal Runner was accessed or modified.
 - Isolated restore acceptance ran successfully in `denzumaru9/tesdw`: workflow #52039731022 checked out DW main at exact SHA `b6acac350e8a588344b65e7ee1d76eeca8a5222e` and passed all 5 restore tests on branch `test/phase5-restore-isolation`. Only disposable synthetic SQLite fixtures were used: new-target restore, default overwrite refusal, explicit overwrite on a dummy target, and preservation of existing dummy targets after wrong-key or tampered-backup failures.
 - Phase 5 remains `IN_PROGRESS`; `accepted_phases` remains empty. Actual owner MEK provisioning, real owner-database migration, and any owner-data restore remain unperformed.
+
+
+
+## Phase 5 expanded encrypted-backup boundary acceptance (2026-12-27)
+
+- **tesdw PR #6** added synthetic-fixture coverage for malformed/truncated backup envelopes, symlink components on backup/restore source and target paths, malformed MEK and wrong-length backup keys, and non-private backup permissions. The tests also assert that existing dummy restore targets remain unchanged on rejection.
+- PR #6 merged to `denzumaru9/tesdw/main` as `2eb7316c363bb57e7ac277200fdf5566c5fa62c0`. Final exact-head workflow runs #52041949712 (pull request) and #52041945940 (push) both passed **12/12 tests**. Both workflows checked out DW `main` at exact source SHA `a2b42bc47f5bffb45a9136a9d588dde02c428490`.
+- An initial test attempt exposed an assertion mismatch: the implementation's documented fail-closed permission error is `KnowledgeBackupError`, not `PermissionError`. The test expectation was corrected; both final runs passed. No DW implementation code was changed by this acceptance expansion.
+- Only disposable synthetic SQLite fixtures and synthetic MEK bytes were used. No owner data, real MEK, D1/hosted data, production, secrets, deployment, paid infrastructure, or Terminal Runner was accessed or changed.
+- Phase 5 remains `IN_PROGRESS`; `accepted_phases` remains empty. This is expanded isolated regression evidence, not owner-data migration or operational acceptance.
