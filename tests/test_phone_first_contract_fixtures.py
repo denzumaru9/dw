@@ -1,0 +1,74 @@
+"""Cross-language golden fixture checks for the Android Phone-First Core."""
+from __future__ import annotations
+
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+
+from dw_engine.task_ledger import TaskLedger, _RETRYABLE_ERROR_KINDS
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = ROOT / "android/app/src/test/resources/phone_first_contracts.properties"
+
+
+def _properties(path: Path) -> dict[str, str]:
+    values: dict[str, str] = {}
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        key, separator, value = line.partition("=")
+        if not separator or not key.strip():
+            raise AssertionError(f"Malformed Phone-First fixture line: {raw!r}")
+        values[key.strip()] = value.strip()
+    return values
+
+
+class PhoneFirstGoldenFixtureTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.fixture = _properties(FIXTURE)
+
+    def test_retryable_failure_kinds_match_python_task_ledger(self):
+        self.assertEqual(
+            set(self.fixture["failure.retryable"].split(",")),
+            set(_RETRYABLE_ERROR_KINDS),
+        )
+
+    def test_python_task_ledger_accepts_every_shared_risk_value(self):
+        with tempfile.TemporaryDirectory() as directory:
+            ledger = TaskLedger(Path(directory) / "phone-first.db")
+            for index, risk in enumerate(self.fixture["task.risks"].split(",")):
+                record = ledger.register(f"fixture-{index}", f"fixture-idem-{index}", risk=risk)
+                self.assertEqual(risk, record["risk"])
+
+    def test_python_task_ledger_restores_every_shared_state_value(self):
+        now = datetime.now(timezone.utc).isoformat()
+        states = self.fixture["task.states"].split(",")
+        for index, state in enumerate(states):
+            with self.subTest(state=state), tempfile.TemporaryDirectory() as directory:
+                ledger = TaskLedger(Path(directory) / "phone-first.db")
+                snapshot = {
+                    "schema_version": 1,
+                    "tasks": [{
+                        "task_id": f"fixture-{index}",
+                        "idempotency_key": f"fixture-idem-{index}",
+                        "risk": "normal",
+                        "approval_required": False,
+                        "approval_ref_hash": None,
+                        "status": state,
+                        "attempts": 0,
+                        "max_attempts": 2,
+                        "last_error_kind": None,
+                        "evidence_ref": None,
+                        "created_at": now,
+                        "updated_at": now,
+                    }],
+                }
+                result = ledger.restore_snapshot(snapshot)
+                self.assertEqual(1, result["restored"])
+
+
+if __name__ == "__main__":
+    unittest.main()
