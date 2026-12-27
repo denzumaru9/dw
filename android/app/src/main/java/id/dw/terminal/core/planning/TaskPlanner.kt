@@ -51,13 +51,13 @@ class TaskPlanner {
     fun plan(input: String): TaskPlan {
         val normalized = input.trim()
         val command = normalized.lowercase()
-        if (command.startsWith("/remember ")) {
+        if (command == "/remember" || command.startsWith("/remember ")) {
             return TaskPlan(
                 PlannedIntent.MEMORY_SAVE,
                 GoalGraph(listOf(GoalStep("memory-save", "memory.local", "append", TaskRisk.NORMAL, false)))
             )
         }
-        if (command.startsWith("/recall ")) {
+        if (command == "/recall" || command.startsWith("/recall ")) {
             return TaskPlan(
                 PlannedIntent.MEMORY_SEARCH,
                 GoalGraph(listOf(GoalStep("memory-search", "memory.local", "search", TaskRisk.NORMAL, false)))
