@@ -146,6 +146,40 @@ internal class TerminalApi(baseUrl: String, private val token: String) {
         return messages
     }
 
+    /** Load the newest bounded history window, preserving chronological display order. */
+    fun inboxLatest(): List<TerminalMessage> {
+        val messages = mutableListOf<TerminalMessage>()
+        var before = MAX_SAFE_MESSAGE_ID
+        repeat(10) {
+            val response = request("GET", "/v1/terminal/history?before=$before&limit=50")
+            val items = response.getJSONArray("messages")
+            val page = (0 until items.length()).map { parseMessage(items.getJSONObject(it)) }
+            require(response.has("next_cursor")) {
+                "DW Terminal omitted the history cursor."
+            }
+            val nextCursor = response.getLong("next_cursor")
+            if (page.isEmpty()) {
+                require(nextCursor == before) {
+                    "DW Terminal returned an invalid empty-page cursor."
+                }
+                return messages
+            }
+            require(
+                page.all { it.id < before } &&
+                    page.zipWithNext().all { (a, b) -> b.id > a.id }
+            ) {
+                "DW Terminal returned unordered reverse history messages."
+            }
+            require(nextCursor < before && nextCursor == page.first().id) {
+                "DW Terminal returned an invalid reverse history cursor."
+            }
+            messages.addAll(0, page)
+            before = nextCursor
+            if (page.size < 50) return messages
+        }
+        return messages
+    }
+
     private fun request(method: String, path: String, body: String? = null): JSONObject {
         val bytes = body?.toByteArray(Charsets.UTF_8) ?: ByteArray(0)
         val timestamp = (System.currentTimeMillis() / 1000L).toString()
@@ -201,7 +235,7 @@ internal class TerminalApi(baseUrl: String, private val token: String) {
         }
     }
 
-    private fun sha256(bytes: ByteArray): String =
+    private companion object {\n        const val MAX_SAFE_MESSAGE_ID = 9_007_199_254_740_991L\n    }\n\n    private fun sha256(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     private fun hmacSha256(key: ByteArray, value: ByteArray): String {
