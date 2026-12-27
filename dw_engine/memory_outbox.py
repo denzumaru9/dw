@@ -164,32 +164,77 @@ class MemorySyncOutbox:
         return result
 
     def mark_uploaded(self, event_id: str, *, server_sequence: int) -> None:
-        if isinstance(server_sequence, bool) or not isinstance(server_sequence, int) or server_sequence < 1:
-            raise ValueError("Server sequence must be a positive integer.")
+        """Idempotently acknowledge one outbox event."""
+        self.mark_uploaded_batch([{"event_id": event_id, "server_sequence": server_sequence}])
+
+    def mark_uploaded_batch(self, acknowledgements: list[dict[str, Any]]) -> None:
+        """Atomically apply a complete, validated upload acknowledgement batch."""
+        if not isinstance(acknowledgements, list) or len(acknowledgements) > 500:
+            raise ValueError("Upload acknowledgement batch must contain at most 500 records.")
+        if not acknowledgements:
+            return
+
+        normalized = []
+        event_ids: set[str] = set()
+        server_sequences: set[int] = set()
+        for item in acknowledgements:
+            if not isinstance(item, dict) or set(item) != {"event_id", "server_sequence"}:
+                raise ValueError("Upload acknowledgement record has an invalid shape.")
+            event_id = item["event_id"]
+            sequence = item["server_sequence"]
+            if (
+                not isinstance(event_id, str)
+                or not event_id
+                or event_id in event_ids
+                or isinstance(sequence, bool)
+                or not isinstance(sequence, int)
+                or sequence < 1
+                or sequence in server_sequences
+            ):
+                raise ValueError("Upload acknowledgement identities or sequences are invalid.")
+            event_ids.add(event_id)
+            server_sequences.add(sequence)
+            normalized.append((event_id, sequence))
+
         with closing(self.memory._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             self._verify_journal(db)
-            row = db.execute(
-                "SELECT state,server_sequence FROM sync_outbox WHERE event_id=?",
-                (event_id,),
-            ).fetchone()
-            if row is None:
-                db.rollback()
-                raise OutboxConflictError("Cannot acknowledge an event absent from the outbox.")
-            if row[0] == "uploaded":
-                if row[1] != server_sequence:
+            pending_updates = []
+            for event_id, sequence in normalized:
+                row = db.execute(
+                    "SELECT state,server_sequence FROM sync_outbox WHERE event_id=?",
+                    (event_id,),
+                ).fetchone()
+                if row is None:
                     db.rollback()
-                    raise OutboxConflictError("Event was already uploaded with a different server sequence.")
-                db.commit()
-                return
+                    raise OutboxConflictError("Cannot acknowledge an event absent from the outbox.")
+                if row[0] == "uploaded":
+                    if row[1] != sequence:
+                        db.rollback()
+                        raise OutboxConflictError("Event was already uploaded with a different server sequence.")
+                    continue
+                assigned = db.execute(
+                    "SELECT event_id FROM sync_outbox WHERE server_sequence=? AND event_id<>?",
+                    (sequence, event_id),
+                ).fetchone()
+                if assigned is not None:
+                    db.rollback()
+                    raise OutboxConflictError("Server sequence is already assigned to another event.")
+                pending_updates.append((sequence, event_id))
+
             try:
-                db.execute(
-                    "UPDATE sync_outbox SET state='uploaded',server_sequence=? WHERE event_id=?",
-                    (server_sequence, event_id),
-                )
+                for sequence, event_id in pending_updates:
+                    cursor = db.execute(
+                        "UPDATE sync_outbox SET state='uploaded',server_sequence=? "
+                        "WHERE event_id=? AND state='pending'",
+                        (sequence, event_id),
+                    )
+                    if cursor.rowcount != 1:
+                        db.rollback()
+                        raise OutboxConflictError("Outbox state changed during acknowledgement.")
             except sqlite3.IntegrityError as exc:
                 db.rollback()
-                raise OutboxConflictError("Server sequence is already assigned to another event.") from exc
+                raise OutboxConflictError("Upload acknowledgement conflicts with stored server sequences.") from exc
             db.commit()
 
     def download_cursor(self, installation_id: str) -> int:
