@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import id.dw.terminal.core.crypto.AndroidCoreCrypto
 import id.dw.terminal.core.contracts.FailureKind
 import id.dw.terminal.core.contracts.TaskEnvelope
 import id.dw.terminal.core.contracts.TaskRisk
@@ -211,6 +212,13 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
  * User-content encryption remains a separate required integration before production release.
  */
 private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.db", null, DATABASE_VERSION) {
+    private val crypto = AndroidCoreCrypto(context)
+
+    override fun onConfigure(db: SQLiteDatabase) {
+        super.onConfigure(db)
+        db.execSQL("PRAGMA secure_delete=ON")
+    }
+
     override fun onCreate(db: SQLiteDatabase) = createSchema(db)
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -239,6 +247,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             } else if (oldVersion < 4) {
                 createCheckpointSchema(db)
             }
+            if (oldVersion < 5) encryptExistingRows(db)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -286,8 +295,8 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         val values = ContentValues().apply {
             put("task_id", id)
             put("idempotency_key", id)
-            put("user_text", input)
-            put("assistant_text", "")
+            put("user_text", crypto.encrypt(input, userTextAad(id)))
+            put("assistant_text", crypto.encrypt("", assistantTextAad(id)))
             put("risk", risk.wireValue)
             put("approval_required", if (approvalRequired) 1 else 0)
             put("state", "QUEUED")
@@ -393,11 +402,11 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             when {
                 incrementAttempt -> Unit
                 next == "COMPLETED" -> {
-                    args += assistantText.orEmpty()
+                    args += crypto.encrypt(assistantText.orEmpty(), assistantTextAad(id))
                     args += evidenceRef.orEmpty()
                 }
                 else -> {
-                    args += assistantText.orEmpty()
+                    args += crypto.encrypt(assistantText.orEmpty(), assistantTextAad(id))
                     args += errorKind.orEmpty()
                 }
             }
@@ -421,13 +430,26 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
     }
 
     fun markInterruptedTasks(recovery: RecoveryCoordinator) {
-        val queuedValues = ContentValues().apply {
-            put("state", "NEEDS_INPUT")
-            put("last_error_kind", FailureKind.WORKER_INTERRUPTED.wireValue)
-            put("assistant_text", "Tugas tertunda sebelum eksekusi. Kirim ulang untuk memulai dengan sesi baru.")
-            put("updated_at", System.currentTimeMillis())
+        val queuedIds = mutableListOf<String>()
+        readableDatabase.query(
+            "core_tasks", arrayOf("task_id"), "state=?", arrayOf("QUEUED"),
+            null, null, null
+        ).use { cursor -> while (cursor.moveToNext()) queuedIds += cursor.getString(0) }
+        queuedIds.forEach { taskId ->
+            val queuedValues = ContentValues().apply {
+                put("state", "NEEDS_INPUT")
+                put("last_error_kind", FailureKind.WORKER_INTERRUPTED.wireValue)
+                put("assistant_text", crypto.encrypt(
+                    "Tugas tertunda sebelum eksekusi. Kirim ulang untuk memulai dengan sesi baru.",
+                    assistantTextAad(taskId)
+                ))
+                put("updated_at", System.currentTimeMillis())
+            }
+            writableDatabase.update(
+                "core_tasks", queuedValues, "task_id=? AND state=?",
+                arrayOf(taskId, "QUEUED")
+            )
         }
-        writableDatabase.update("core_tasks", queuedValues, "state=?", arrayOf("QUEUED"))
 
         val interrupted = mutableListOf<TaskEnvelope>()
         val malformedTaskIds = mutableListOf<String>()
@@ -459,7 +481,10 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             val values = ContentValues().apply {
                 put("state", "BLOCKED")
                 put("last_error_kind", FailureKind.UNKNOWN.wireValue)
-                put("assistant_text", "Tugas diblokir karena metadata pemulihan tidak valid.")
+                put("assistant_text", crypto.encrypt(
+                    "Tugas diblokir karena metadata pemulihan tidak valid.",
+                    assistantTextAad(taskId)
+                ))
                 put("updated_at", System.currentTimeMillis())
             }
             writableDatabase.update(
@@ -485,7 +510,10 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             val values = ContentValues().apply {
                 put("state", nextState)
                 put("last_error_kind", FailureKind.WORKER_INTERRUPTED.wireValue)
-                put("assistant_text", "Tugas dihentikan ketika aplikasi tidak aktif. ${decision.reason}")
+                put("assistant_text", crypto.encrypt(
+                    "Tugas dihentikan ketika aplikasi tidak aktif. ${decision.reason}",
+                    assistantTextAad(task.taskId)
+                ))
                 put("updated_at", System.currentTimeMillis())
             }
             writableDatabase.update(
@@ -509,12 +537,39 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 result += CoreReply(
-                    cursor.getString(0), cursor.getString(1), cursor.getString(2), cursor.getString(3)
+                    cursor.getString(0),
+                    crypto.decrypt(cursor.getString(1), userTextAad(cursor.getString(0))),
+                    crypto.decrypt(cursor.getString(2), assistantTextAad(cursor.getString(0))),
+                    cursor.getString(3)
                 )
             }
         }
         return result.asReversed()
     }
 
-    companion object { private const val DATABASE_VERSION = 4 }
+    private fun encryptExistingRows(db: SQLiteDatabase) {
+        val rows = mutableListOf<Triple<String, String, String>>()
+        db.query(
+            "core_tasks", arrayOf("task_id", "user_text", "assistant_text"),
+            null, null, null, null, null
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                rows += Triple(cursor.getString(0), cursor.getString(1), cursor.getString(2))
+            }
+        }
+        rows.forEach { (taskId, userText, assistantText) ->
+            val values = ContentValues().apply {
+                put("user_text", crypto.encrypt(userText, userTextAad(taskId)))
+                put("assistant_text", crypto.encrypt(assistantText, assistantTextAad(taskId)))
+            }
+            check(db.update("core_tasks", values, "task_id=?", arrayOf(taskId)) == 1) {
+                "Core content encryption migration lost a task row."
+            }
+        }
+    }
+
+    private fun userTextAad(taskId: String) = "core_tasks:$taskId:user_text:v1"
+    private fun assistantTextAad(taskId: String) = "core_tasks:$taskId:assistant_text:v1"
+
+    companion object { private const val DATABASE_VERSION = 5 }
 }
