@@ -1040,6 +1040,23 @@ class KnowledgeEncryptionTests(unittest.TestCase):
             restore_knowledge_backup(backup_path, target, self.key)
         self.assertEqual(b"preserve existing fixture", target.read_bytes())
 
+    def test_restore_overwrites_only_when_explicitly_requested(self):
+        from dw_engine.knowledge_backup import create_knowledge_backup, restore_knowledge_backup
+
+        marker = "DW-RESTORE-EXPLICIT-OVERWRITE-772"
+        self.store.remember(
+            marker, category="restore-test", provenance="synthetic",
+            owner_consented=True,
+        )
+        backup_path = self.root / "explicit-overwrite.backup"
+        target = self.root / "replace-fixture.sqlite3"
+        create_knowledge_backup(self.store.path, backup_path, self.key)
+        target.write_bytes(b"old synthetic target")
+        result = restore_knowledge_backup(backup_path, target, self.key, overwrite=True)
+        self.assertTrue(result["overwritten"])
+        restored = KnowledgeStore(target, Journal(), encryption_key=self.key)
+        self.assertEqual(marker, restored.search(marker)[0]["content"])
+
     def test_runtime_mek_resolution_accepts_synthetic_base64_environment_value(self):
         import base64
         from unittest.mock import patch
