@@ -99,3 +99,19 @@ def load_runtime_mek(path: Path | None = None) -> bytes:
     if len(value) != MEK_BYTES:
         raise ValueError("MEK file must contain exactly 32 bytes.")
     return value
+
+
+def load_configured_mek() -> bytes:
+    """Resolve the runtime MEK from the explicit environment value or owner file."""
+    import base64
+
+    configured = os.environ.get("DW_KNOWLEDGE_ENCRYPTION_KEY")
+    if configured is None or configured == "":
+        return load_runtime_mek()
+    try:
+        value = base64.b64decode(configured.encode("ascii"), altchars=b"-_", validate=True)
+    except (UnicodeEncodeError, ValueError) as exc:
+        raise ValueError("DW_KNOWLEDGE_ENCRYPTION_KEY must be valid base64.") from exc
+    if len(value) != MEK_BYTES:
+        raise ValueError("DW_KNOWLEDGE_ENCRYPTION_KEY must encode exactly 32 bytes.")
+    return value
