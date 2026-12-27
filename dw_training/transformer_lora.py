@@ -30,7 +30,7 @@ def _local_directory(value: str | Path, label: str) -> Path:
 
 def _tree_digest(root: Path) -> str:
     digest = hashlib.sha256()
-    for path in sorted(p for p in root.rglob("*") if p.is_file()):
+    for path in sorted(p for p in root.rglob("*") if p.is_file() and p.name != "dw_training_manifest.json"):
         if path.is_symlink():
             raise TransformerTrainingError("adapter output contains a symlink")
         digest.update(path.relative_to(root).as_posix().encode("utf-8"))
@@ -77,6 +77,8 @@ def train_lora_adapter(
     output = Path(output_adapter_path).expanduser().absolute()
     if output.exists() and output.is_symlink():
         raise TransformerTrainingError("output adapter path must not be a symlink")
+    if output.exists() and any(output.iterdir()):
+        raise TransformerTrainingError("output adapter directory must be empty to prevent checkpoint overwrite")
     if isinstance(epochs, bool) or not isinstance(epochs, int) or not 1 <= epochs <= 20:
         raise ValueError("epochs must be between 1 and 20")
     if isinstance(max_length, bool) or not isinstance(max_length, int) or not 8 <= max_length <= 4096:
