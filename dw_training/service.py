@@ -29,6 +29,10 @@ class NativeTrainingService:
         return evaluate(self.current, held_out_texts).to_dict()
 
     def save(self, name: str = "latest") -> dict:
+        if not isinstance(name, str) or not name or len(name) > 64 or any(
+            char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-" for char in name
+        ):
+            raise ValueError("checkpoint name must be a safe identifier")
         path = self.root / (name + ".dwckpt")
         digest = save_checkpoint(self.current, path, metadata={"checkpoint": name})
         self.current_checkpoint = str(path)
