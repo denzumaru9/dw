@@ -62,15 +62,23 @@ Codespaces public port. DW rejects non-loopback endpoints and HTTP redirects.
 
 ## Real local acceptance
 
-After both model files and runtimes are present, run:
+After both model files and runtimes are present, run this command from the
+repository root:
 
     python scripts/dw_multimodal_acceptance.py
 
-This creates a short Indonesian audio fixture with offline eSpeak NG, sends it
-through the actual local whisper.cpp model, creates a synthetic test image, and
-sends it to the actual local VLM. Success requires both real model calls to
-return non-empty outputs and prints DW_MULTIMODAL_ACCEPTANCE_OK. This is
-separate from CI contract tests; do not mark STT/VLM accepted based on CI alone.
+The script resolves the repository root from its own file location, so this
+documented direct invocation does not require PYTHONPATH configuration. It
+creates a short Indonesian audio fixture with offline eSpeak NG and sends it
+through the actual local whisper.cpp model. The STT check requires a non-empty
+transcript containing the key fixture words "transkripsi" and "lokal".
+
+It also creates a synthetic image containing a red rectangle and no embedded
+text, then sends it to the actual local VLM. The VLM check requires the model
+response to identify both the red color and rectangular shape; OCR output or
+a generic non-empty response is not sufficient. Success requires both checks
+and prints DW_MULTIMODAL_ACCEPTANCE_OK. This is separate from CI contract
+tests; do not mark STT/VLM accepted based on CI alone.
 
 ## Implemented processors
 
