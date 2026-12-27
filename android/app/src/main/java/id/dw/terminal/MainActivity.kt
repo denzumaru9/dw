@@ -1,10 +1,6 @@
 package id.dw.terminal
 
 import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -67,34 +63,6 @@ import okhttp3.WebSocketListener
 private val MatrixGreen = Color(0xFF00FF41)
 private val MatrixDarkGreen = Color(0xFF003B12)
 private val MatrixBlack = Color(0xFF000000)
-
-private const val DW_REPLY_CHANNEL = "dw_terminal_replies"
-
-private fun showDwReplyNotification(context: android.content.Context, messageId: Long) {
-    val manager = context.getSystemService(NotificationManager::class.java)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        manager.createNotificationChannel(
-            NotificationChannel(
-                DW_REPLY_CHANNEL,
-                "Balasan DW",
-                NotificationManager.IMPORTANCE_DEFAULT
-            )
-        )
-    }
-    val intent = Intent(context, MainActivity::class.java)
-    val pendingIntent = PendingIntent.getActivity(
-        context, 0, intent,
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-    )
-    val notification = android.app.Notification.Builder(context, DW_REPLY_CHANNEL)
-        .setSmallIcon(android.R.drawable.stat_notify_chat)
-        .setContentTitle("DW Terminal")
-        .setContentText("DW mengirim balasan baru.")
-        .setContentIntent(pendingIntent)
-        .setAutoCancel(true)
-        .build()
-    manager.notify((messageId % Int.MAX_VALUE).toInt(), notification)
-}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -211,6 +179,7 @@ private fun TerminalScreen() {
                 mergeMessages(inbox)
                 authenticated = true
                 OutboxFlushWorker.enqueue(context)
+                TerminalInboxSyncWorker.enqueue(context)
                 status = "Terhubung · ${inbox.size} pesan"
             } catch (error: Exception) {
                 Toast.makeText(
@@ -334,6 +303,7 @@ private fun TerminalScreen() {
                                 mergeMessages(inbox)
                                 authenticated = true
                                 OutboxFlushWorker.enqueue(context)
+                                TerminalInboxSyncWorker.enqueue(context)
                                 status = "Login berhasil · ${inbox.size} pesan dimuat"
                             } catch (error: Exception) {
                                 Toast.makeText(
@@ -391,6 +361,7 @@ private fun TerminalScreen() {
                     ) { Text("Perangkat") }
                     Button(
                         onClick = {
+                            TerminalInboxSyncWorker.cancel(context)
                             TokenVault.clear(context)
                             ownerToken = ""
                             authenticated = false
