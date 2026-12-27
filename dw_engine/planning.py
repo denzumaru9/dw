@@ -1,4 +1,3 @@
-"""Dependency-aware deterministic task planner."""
 """Dependency-aware deterministic task planner with strict input contracts."""
 from __future__ import annotations
 
