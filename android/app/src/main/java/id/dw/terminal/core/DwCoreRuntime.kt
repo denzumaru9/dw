@@ -193,6 +193,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         db.beginTransaction()
         try {
             if (oldVersion < 3) {
+                db.execSQL("DROP INDEX IF EXISTS idx_core_tasks_state_updated")
                 db.execSQL("ALTER TABLE core_tasks RENAME TO core_tasks_legacy")
                 createSchema(db)
                 db.execSQL(
