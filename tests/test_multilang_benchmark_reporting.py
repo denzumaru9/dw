@@ -32,7 +32,7 @@ class MultiLanguageBenchmarkReportingTests(unittest.TestCase):
             }
             write_checkpoint(path, second)
             self.assertEqual(json.loads(path.read_text(encoding="utf-8")), second)
-            self.assertFalse(path.with_name("report.json.tmp").exists())
+            self.assertEqual(list(path.parent.glob("report.json.*.tmp")), [])
 
     def test_checkpoint_creates_parent_directory(self):
         with tempfile.TemporaryDirectory() as directory:
