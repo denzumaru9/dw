@@ -29,15 +29,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import id.dw.terminal.core.CoreReply
 import id.dw.terminal.core.DwCoreRuntime
+import id.dw.terminal.core.inference.LocalModelInfo
 import id.dw.terminal.core.inference.LocalModelManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class OfflineCoreActivity : ComponentActivity() {
+    private var coreRuntime: DwCoreRuntime? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val core = DwCoreRuntime(this)
+        coreRuntime = core
+        val modelManager = LocalModelManager(this)
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -45,15 +51,19 @@ class OfflineCoreActivity : ComponentActivity() {
                     val scope = rememberCoroutineScope()
                     var draft by remember { mutableStateOf("") }
                     var busy by remember { mutableStateOf(false) }
+                    var generating by remember { mutableStateOf(false) }
+                    var modelInfo by remember { mutableStateOf<LocalModelInfo?>(null) }
                     var modelStatus by remember { mutableStateOf("Model GGUF belum diimpor.") }
+
                     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                         if (uri != null && !busy) {
                             busy = true
                             scope.launch {
                                 try {
                                     val info = withContext(Dispatchers.IO) {
-                                        LocalModelManager(this@OfflineCoreActivity).importAndPreflight(uri)
+                                        modelManager.importAndPreflight(uri)
                                     }
+                                    modelInfo = info
                                     modelStatus = if (info.preflight.accepted) {
                                         "GGUF tersimpan · SHA-256 ${info.sha256.take(16)}… · ${info.preflight.reason}"
                                     } else {
@@ -71,6 +81,15 @@ class OfflineCoreActivity : ComponentActivity() {
                     LaunchedEffect(Unit) {
                         val previous = withContext(Dispatchers.IO) { core.history() }
                         messages.addAll(previous)
+                        val savedModel = withContext(Dispatchers.IO) { modelManager.existingModel() }
+                        if (savedModel != null) {
+                            modelInfo = savedModel
+                            modelStatus = if (savedModel.preflight.accepted) {
+                                "Model tersedia · SHA-256 ${savedModel.sha256.take(16)}… · siap dimuat."
+                            } else {
+                                "Model ditemukan tetapi preflight gagal: ${savedModel.preflight.reason}"
+                            }
+                        }
                     }
 
                     Column(
@@ -78,13 +97,41 @@ class OfflineCoreActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text("DW Core Lokal", style = MaterialTheme.typography.headlineSmall)
-                        Text("Mode offline · penyimpanan lokal")
+                        Text("Mode offline · inferensi CPU lokal · tanpa fallback jaringan")
                         Text(
-                            "Core menjalankan perintah deterministik yang diizinkan. " +
-                                "Native inference belum tersedia; pesan bahasa alami menunggu model/runtime."
+                            "Model hanya dijalankan setelah dipilih dan dimuat. Batas awal: satu sesi, " +
+                                "context 1024 token, output maksimum 128 token."
                         )
-                        Button(onClick = { modelPicker.launch(arrayOf("*/*")) }, enabled = !busy) {
-                            Text("Impor model GGUF")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { modelPicker.launch(arrayOf("*/*")) }, enabled = !busy) {
+                                Text("Impor GGUF")
+                            }
+                            Button(
+                                onClick = {
+                                    val info = modelInfo
+                                    if (info != null && info.preflight.accepted && !busy) {
+                                        busy = true
+                                        scope.launch {
+                                            try {
+                                                withContext(Dispatchers.IO) { core.loadModel(info) }
+                                                modelStatus = "Model aktif di memori · ${info.sha256.take(16)}…"
+                                            } catch (error: Exception) {
+                                                modelStatus = error.message ?: "Model gagal dimuat."
+                                            } finally {
+                                                busy = false
+                                            }
+                                        }
+                                    }
+                                },
+                                enabled = !busy && modelInfo?.preflight?.accepted == true && !core.isModelLoaded
+                            ) { Text("Muat model") }
+                            Button(
+                                onClick = {
+                                    core.unloadModel()
+                                    modelStatus = "Model dilepas dari memori."
+                                },
+                                enabled = !busy && core.isModelLoaded
+                            ) { Text("Lepas") }
                         }
                         Text(modelStatus, style = MaterialTheme.typography.bodySmall)
                         LazyColumn(
@@ -100,7 +147,7 @@ class OfflineCoreActivity : ComponentActivity() {
                             value = draft,
                             onValueChange = { draft = it.take(4000) },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Pesan untuk Core lokal") },
+                            label = { Text("Pesan untuk DW lokal") },
                             enabled = !busy
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -109,12 +156,18 @@ class OfflineCoreActivity : ComponentActivity() {
                                     val value = draft
                                     if (value.isNotBlank() && !busy) {
                                         busy = true
+                                        generating = true
                                         draft = ""
                                         scope.launch {
                                             try {
                                                 val reply = withContext(Dispatchers.IO) { core.submit(value) }
                                                 messages += reply
+                                            } catch (cancelled: CancellationException) {
+                                                modelStatus = "Generasi dihentikan."
+                                            } catch (error: Exception) {
+                                                modelStatus = error.message ?: "Permintaan gagal."
                                             } finally {
+                                                generating = false
                                                 busy = false
                                             }
                                         }
@@ -122,11 +175,21 @@ class OfflineCoreActivity : ComponentActivity() {
                                 },
                                 enabled = draft.isNotBlank() && !busy
                             ) { Text(if (busy) "Memproses…" else "Kirim") }
+                            Button(
+                                onClick = { core.cancelGeneration() },
+                                enabled = generating
+                            ) { Text("Hentikan") }
                             Button(onClick = { finish() }, enabled = !busy) { Text("Kembali") }
                         }
                     }
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        coreRuntime?.close()
+        coreRuntime = null
+        super.onDestroy()
     }
 }
