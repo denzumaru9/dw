@@ -31,7 +31,7 @@ Audit reference: 2026-12-27, main commit `1021a1f55ff0ba29b2e58d64c23ac13f9b3831
 - D1 seven-day recovery retention is not an independent off-provider backup. No independent backup or live hosted restore drill is proven.
 - Restore tests were run only in isolated `tesdw` with dummy data. No restore or overwrite was performed against the primary DW database or hosted D1 data.
 - The GitHub `main` branch is currently unprotected; no rulesets or required status checks are enforced. Branch protection and required-check policy changes require separate owner approval.
-- The workflow inventory audit found 24 of 32 action references SHA-pinned and 8 floating tags. Python dependencies are not fully hash-locked; the gateway workflow does not commit an npm lockfile. No dependency/CI changes were made in this audit.
+- All 65 workflow action references across 18 workflow files are pinned to verified commit SHAs after PR #217. Python dependencies are not fully hash-locked and the gateway workflow does not commit an npm lockfile; dependency-lock changes remain separate.
 - The Terminal Runner is an event/manual-dispatch workflow on an ephemeral GitHub-hosted runner, not a persistent always-on runtime. TerminalHub dispatch has a 10-second cooldown, each invocation claims at most three messages, and no scheduled recovery path exists.
 - Remote Worker, D1, Durable Object, and hosted runner health cannot be inferred from local diagnostics or CI success.
 

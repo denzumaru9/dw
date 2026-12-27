@@ -29,7 +29,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Restore temporary local Qwen model cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ github.workspace }}/.dw-ollama-models
           key: dw-ollama-${{ runner.os }}-qwen2.5-coder-1.5b-instruct-q5_0-v1
@@ -40,7 +40,7 @@ jobs:
       - name: Execute identical frozen cases through DW-native and local Qwen
         run: python scripts/dw_paired_benchmark.py
       - name: Preserve paired benchmark evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: dw-paired-native-qwen-${{ github.run_id }}
           path: dw-paired-benchmark.json
