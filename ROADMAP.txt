@@ -451,17 +451,20 @@ trigger/permission, secret, webhook, auth/authz, Worker/hosted resources,
 deployment, produksi, CI privilege, atau paid infrastructure menunggu
 persetujuan khusus. Rincian ada di docs/PHASE_10_CHATGPT_DW_BRIDGE.md.
 
-Phase 10 compatibility note — 2026-12-27:
-- The prior feasibility-only proposal is superseded by the direct Communication
-  Bridge design above. OpenAI's public documentation still does not prove that
-  a DW remote app/tool is callable by this owner's ChatGPT Free account in the
-  intended Android client.
-- This is a compatibility gate, not a reason to create another roadmap phase or
-  adopt a paid API/upgrade. Bridge contract and secret-free local tests may
-  proceed; ChatGPT-side invocation and runtime round-trip remain NOT PROVEN
-  until tested on the actual account/client.
-- Sources audited in the original feasibility review:
-  https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt
-  https://help.openai.com/en/articles/11487775-connectors-in-chatgpt
-  https://developers.openai.com/plugins/deploy/submission
-  https://openai.com/policies/developer-apps-terms/
+Phase 10 transport note — 2026-12-27:
+- The earlier remote-app/custom-tool feasibility proposal is superseded. Phase 10
+  now uses ChatGPT's connected GitHub integration to post/read comments on a
+  fixed DW issue mailbox; Cloudflare remains the authoritative DW runtime
+  gateway/mailbox. No custom MCP server, GPT Action, paid API, or plan upgrade.
+- ChatGPT's GitHub integration can post/read comments, but the DW repository
+  currently has no issue_comment Runner trigger. The secure GitHub-to-TerminalHub
+  ingress relay is not yet implemented; therefore live DW round-trip remains
+  NOT PROVEN.
+- The Cloudflare account connector is scoped to Cloudflare API endpoints and
+  cannot send arbitrary HTTP requests to the public Worker URL. Do not claim
+  direct Worker POST/GET from ChatGPT until a supported path exists.
+- Adding the issue_comment event path, permissions, webhook or credentials can
+  alter workflow/security boundaries and requires explicit approval after the
+  minimum secure design is established. Existing Runner behavior remains intact.
+- Earlier OpenAI remote-app/MCP feasibility references are historical context,
+  not requirements or the selected architecture.
