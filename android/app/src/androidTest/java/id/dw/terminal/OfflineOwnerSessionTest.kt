@@ -44,4 +44,13 @@ class OfflineOwnerSessionTest {
             .commit()
         assertFalse(session.isAuthenticated())
     }
+    @Test
+    fun futureOfflineAuthenticationTimestampFailsClosed() {
+        TokenVault.save(context, "owner-token-for-instrumentation-test-0123456789")
+        context.getSharedPreferences("dw_terminal_secure", Context.MODE_PRIVATE)
+            .edit()
+            .putLong("owner_authenticated_at", System.currentTimeMillis() + 60_000L)
+            .commit()
+        assertFalse(session.isAuthenticated())
+    }
 }
