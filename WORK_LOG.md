@@ -1067,3 +1067,11 @@
 - Removed automatic POST_NOTIFICATIONS prompting after login while retaining explicit user-initiated permission request; cleaned temporary camera previews.
 - Tightened updater archive compatibility checks with actual APK minSdk validation.
 - Added the Vivo Y16 device acceptance runbook. No APK/NDK build, test execution, workflow dispatch, merge, signing, deployment, or paid infrastructure was performed in this batch.
+
+
+## 2026-12-28 — Phone-First contract parity continuation
+
+- Extended the shared Android/Python golden fixture with the common task lifecycle transition matrix and an explicit Android-only running-cancellation extension.
+- Tightened Kotlin transition declarations to remove a FAILED → BLOCKED edge that is not part of the Python task-ledger API; the Python ledger transitions directly from RUNNING to BLOCKED for permanent failures.
+- Added matching Kotlin and Python coverage for the maximum retry budget and shared lifecycle transition matrix.
+- These additions are source/test changes only. Current branch CI is pending; Android Gradle/NDK/APK and Vivo Y16 acceptance remain deferred to the single final campaign.
