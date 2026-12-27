@@ -13,6 +13,15 @@ TOKEN_RE = re.compile(r"[a-zA-Z][a-zA-Z0-9_]{1,}")
 TASK_ID_RE = re.compile(r"\[DW_TASK_ID=([a-zA-Z0-9_.-]+)\]")
 PHASE_RE = re.compile(r"\[ROADMAP_PHASE=(\d+)\]")
 
+# Accept both DW's canonical FASE headings and external Markdown roadmaps
+# that use Indonesian TAHAP headings. The optional Markdown prefix is ignored
+# when extracting the phase name and number.
+PHASE_HEADING_RE = re.compile(
+    r"^(?P<markdown>#{1,6}\s*)?(?:FASE|TAHAP)\s+(?P<number>\d+)\s+[—-]\s+(?P<name>.+?)\s*$",
+    re.IGNORECASE,
+)
+MARKDOWN_HEADING_RE = re.compile(r"^(?P<level>#{1,6})\s+")
+
 # Domain vocabulary is intentionally explicit and inspectable. It adds related
 # implementation terms without allowing a generic word such as "account" to
 # dominate unrelated modules.
@@ -212,29 +221,64 @@ def rank_repository_targets(task: str, tracked_paths, root: Path, limit: int = 1
 
 
 def build_roadmap_context(task: str, roadmap_text: str, execution_state=None, memory_state=None, work_log_text: str = "") -> dict:
-    """Resolve task metadata against the official roadmap and persisted DW state."""
+    """Resolve task metadata against DW or external Markdown phase roadmaps."""
     metadata = extract_task_metadata(task)
     phase = metadata["phase"]
     official = {}
     work_items = {}
-    for line in roadmap_text.splitlines():
-        match = re.match(r"^FASE\s+(\d+)\s+[—-]\s+(.+?)\s*$", line.strip(), re.IGNORECASE)
+    lines = roadmap_text.splitlines()
+
+    for line in lines:
+        match = PHASE_HEADING_RE.match(line.strip())
         if match:
-            official[int(match.group(1))] = match.group(2).strip()
-    try:
-        section = roadmap_text.split("WORK BREAKDOWN PER FASE", 1)[1].split("ATURAN DEPENDENCY DAN ANTI-DEVIASI", 1)[0]
+            official[int(match.group("number"))] = match.group("name").strip()
+
+    # Preserve DW's structured WORK BREAKDOWN section when it exists. External
+    # roadmaps often use Markdown "Tahap N" sections instead, so parse bullets
+    # from each phase section without requiring DW-specific marker headings.
+    if "WORK BREAKDOWN PER FASE" in roadmap_text:
+        try:
+            section = roadmap_text.split("WORK BREAKDOWN PER FASE", 1)[1].split(
+                "ATURAN DEPENDENCY DAN ANTI-DEVIASI", 1
+            )[0]
+            current = None
+            for line in section.splitlines():
+                match = PHASE_HEADING_RE.match(line.strip())
+                if match:
+                    current = int(match.group("number"))
+                    work_items.setdefault(current, [])
+                elif current is not None and line.lstrip().startswith("- "):
+                    item = line.lstrip()[2:].strip()
+                    if item and not item.lower().startswith("tujuan:"):
+                        work_items[current].append(item)
+        except IndexError:
+            pass
+    else:
         current = None
-        for line in section.splitlines():
-            match = re.match(r"^FASE\s+(\d+)\s+[—-]\s+(.+?)\s*$", line.strip(), re.IGNORECASE)
+        current_level = None
+        for line in lines:
+            stripped = line.strip()
+            match = PHASE_HEADING_RE.match(stripped)
             if match:
-                current = int(match.group(1))
+                current = int(match.group("number"))
+                markdown = (match.group("markdown") or "").strip()
+                current_level = len(markdown) if markdown else 0
                 work_items.setdefault(current, [])
-            elif current is not None and line.startswith("- "):
-                item = line[2:].strip()
+                continue
+
+            heading = MARKDOWN_HEADING_RE.match(stripped)
+            if current is not None and heading:
+                level = len(heading.group("level"))
+                if current_level == 0 or level <= current_level:
+                    current = None
+                    current_level = None
+                continue
+
+            if current is not None and stripped.startswith("- "):
+                item = stripped[2:].strip()
                 if item and not item.lower().startswith("tujuan:"):
                     work_items[current].append(item)
-    except IndexError:
-        pass
+
     state = execution_state if isinstance(execution_state, dict) else {}
     memory = memory_state if isinstance(memory_state, dict) else {}
     records = memory.get("records", []) if isinstance(memory.get("records", []), list) else []
