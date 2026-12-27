@@ -241,8 +241,8 @@ class RoadmapDispatcherTests(unittest.TestCase):
         # Phase 0 is a separate runtime-acceptance gate, not part of the
         # owner-authorized implementation queue. Phases 1-9 have work items.
         self.assertNotIn(0, work_items)
-        # Phase 10 is PLANNED and intentionally remains outside the authorized
-        # implementation work-breakdown queue until a separate owner decision.
+        # Phase 10 is a separately authorized communications workstream and remains
+        # outside the existing sequential Phase 1-9 implementation queue.
         self.assertEqual(list(range(1, 10)), sorted(work_items))
         self.assertNotIn(10, work_items)
         self.assertTrue(all(work_items[number] for number in range(1, 10)))
