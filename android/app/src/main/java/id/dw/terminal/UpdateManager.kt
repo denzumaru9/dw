@@ -104,6 +104,7 @@ class UpdateManager(context: Context) {
 
     private fun findLatestRelease(): ReleaseManifest? {
         val releaseJson = getText(LATEST_RELEASE_URL, MAX_RELEASE_JSON_BYTES)
+        if (releaseJson.isBlank()) return null
         val release = JSONObject(releaseJson)
         if (release.optBoolean("draft", true) || release.optBoolean("prerelease", true)) return null
 
