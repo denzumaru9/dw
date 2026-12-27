@@ -28,7 +28,7 @@ class KnowledgeEncryptionTests(unittest.TestCase):
         item_id = self.store.export()[0]["id"]
         with sqlite3.connect(self.store.path) as db:
             stored = db.execute("SELECT content FROM knowledge_items WHERE id=?", (item_id,)).fetchone()[0]
-        self.assertTrue(stored.startswith("dwenc:v1:"))
+        self.assertTrue(stored.startswith("dwenc:v2:"))
         self.assertNotIn(marker, stored)
         reopened = KnowledgeStore(self.store.path, Journal(), encryption_key=self.key)
         self.assertEqual(marker, reopened.search(marker)[0]["content"])
@@ -59,7 +59,7 @@ class KnowledgeEncryptionTests(unittest.TestCase):
                 (item["id"],),
             ).fetchone()
         self.assertEqual(("", "[]", "", "", ""), row[:5])
-        self.assertTrue(row[5].startswith("dwenc:v1:"))
+        self.assertTrue(row[5].startswith("dwenc:v2:"))
         self.assertNotIn(category, row[5])
         self.assertNotIn(tag, row[5])
         self.assertNotIn(provenance, row[5])
@@ -76,9 +76,9 @@ class KnowledgeEncryptionTests(unittest.TestCase):
             stored = db.execute(
                 "SELECT metadata_enc FROM knowledge_items WHERE id=?", (item_id,)
             ).fetchone()[0]
-            payload = bytearray(base64.urlsafe_b64decode(stored[len("dwenc:v1:"):]))
+            payload = bytearray(base64.urlsafe_b64decode(stored[len("dwenc:v2:"):]))
             payload[-1] ^= 1
-            tampered = "dwenc:v1:" + base64.urlsafe_b64encode(payload).decode("ascii")
+            tampered = "dwenc:v2:" + base64.urlsafe_b64encode(payload).decode("ascii")
             db.execute("UPDATE knowledge_items SET metadata_enc=? WHERE id=?", (tampered, item_id))
         with self.assertRaisesRegex(KnowledgeError, "metadata decryption"):
             self.store.export()
@@ -120,7 +120,7 @@ class KnowledgeEncryptionTests(unittest.TestCase):
         self.assertEqual(content, migrated.export()[0]["content"])
         with sqlite3.connect(path) as db:
             stored = db.execute("SELECT content FROM knowledge_items WHERE id='legacy-1'").fetchone()[0]
-        self.assertTrue(stored.startswith("dwenc:v1:"))
+        self.assertTrue(stored.startswith("dwenc:v2:"))
         self.assertNotIn(content, stored)
         migrated_item = migrated.export()[0]
         self.assertEqual("engineering", migrated_item["category"])
@@ -130,7 +130,7 @@ class KnowledgeEncryptionTests(unittest.TestCase):
                 "SELECT category,tags_json,provenance,metadata_enc FROM knowledge_items WHERE id='legacy-1'"
             ).fetchone()
         self.assertEqual(("", "[]", ""), metadata_row[:3])
-        self.assertTrue(metadata_row[3].startswith("dwenc:v1:"))
+        self.assertTrue(metadata_row[3].startswith("dwenc:v2:"))
 
     def test_content_only_encrypted_database_migrates_plaintext_metadata(self):
         import hashlib
@@ -171,7 +171,7 @@ class KnowledgeEncryptionTests(unittest.TestCase):
                 (item_id,),
             ).fetchone()
         self.assertEqual(("", "[]", "", ""), row[:4])
-        self.assertTrue(row[4].startswith("dwenc:v1:"))
+        self.assertTrue(row[4].startswith("dwenc:v2:"))
 
     def test_legacy_digest_mismatch_blocks_migration(self):
         path = self.root / "bad-legacy.sqlite3"
@@ -204,9 +204,9 @@ class KnowledgeEncryptionTests(unittest.TestCase):
         item_id = self.store.export()[0]["id"]
         with sqlite3.connect(self.store.path) as db:
             stored = db.execute("SELECT content FROM knowledge_items WHERE id=?", (item_id,)).fetchone()[0]
-            payload = bytearray(base64.urlsafe_b64decode(stored[len("dwenc:v1:"):]))
+            payload = bytearray(base64.urlsafe_b64decode(stored[len("dwenc:v2:"):]))
             payload[-1] ^= 1
-            tampered = "dwenc:v1:" + base64.urlsafe_b64encode(payload).decode("ascii")
+            tampered = "dwenc:v2:" + base64.urlsafe_b64encode(payload).decode("ascii")
             db.execute("UPDATE knowledge_items SET content=? WHERE id=?", (tampered, item_id))
         with self.assertRaisesRegex(KnowledgeError, "decryption failed"):
             self.store.search("tamper detection")
@@ -315,9 +315,9 @@ class KnowledgeEncryptionTests(unittest.TestCase):
         with sqlite3.connect(self.store.path) as db:
             rows = db.execute("SELECT id,content FROM knowledge_items ORDER BY id").fetchall()
             damaged_id, damaged_ciphertext = rows[-1]
-            payload = bytearray(base64.urlsafe_b64decode(damaged_ciphertext[len("dwenc:v1:"):]))
+            payload = bytearray(base64.urlsafe_b64decode(damaged_ciphertext[len("dwenc:v2:"):]))
             payload[-1] ^= 1
-            tampered = "dwenc:v1:" + base64.urlsafe_b64encode(payload).decode("ascii")
+            tampered = "dwenc:v2:" + base64.urlsafe_b64encode(payload).decode("ascii")
             db.execute("UPDATE knowledge_items SET content=? WHERE id=?", (tampered, damaged_id))
             before = dict(db.execute("SELECT id,content FROM knowledge_items"))
         with self.assertRaisesRegex(KnowledgeError, "rotation stopped"):
@@ -696,7 +696,7 @@ class KnowledgeEncryptionTests(unittest.TestCase):
                 "SELECT content,owner_consented FROM knowledge_items WHERE id=?",
                 (item_id,),
             ).fetchone()
-        self.assertTrue(row[0].startswith("dwenc:v1:"))
+        self.assertTrue(row[0].startswith("dwenc:v2:"))
         self.assertEqual(0, row[1])
 
 
@@ -752,9 +752,9 @@ class KnowledgeEncryptionTests(unittest.TestCase):
             item_id, stored = db.execute(
                 "SELECT id,content FROM knowledge_items"
             ).fetchone()
-            payload = bytearray(base64.urlsafe_b64decode(stored[len("dwenc:v1:"):]))
+            payload = bytearray(base64.urlsafe_b64decode(stored[len("dwenc:v2:"):]))
             payload[-1] ^= 1
-            tampered = "dwenc:v1:" + base64.urlsafe_b64encode(payload).decode("ascii")
+            tampered = "dwenc:v2:" + base64.urlsafe_b64encode(payload).decode("ascii")
             db.execute(
                 "UPDATE knowledge_items SET content=? WHERE id=?",
                 (tampered, item_id),
@@ -782,9 +782,9 @@ class KnowledgeEncryptionTests(unittest.TestCase):
             item_id, stored = db.execute(
                 "SELECT id,metadata_enc FROM knowledge_items"
             ).fetchone()
-            payload = bytearray(base64.urlsafe_b64decode(stored[len("dwenc:v1:"):]))
+            payload = bytearray(base64.urlsafe_b64decode(stored[len("dwenc:v2:"):]))
             payload[-1] ^= 1
-            tampered = "dwenc:v1:" + base64.urlsafe_b64encode(payload).decode("ascii")
+            tampered = "dwenc:v2:" + base64.urlsafe_b64encode(payload).decode("ascii")
             db.execute(
                 "UPDATE knowledge_items SET metadata_enc=? WHERE id=?",
                 (tampered, item_id),
@@ -897,6 +897,83 @@ class KnowledgeEncryptionTests(unittest.TestCase):
         with sqlite3.connect(self.store.path) as db:
             self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
 
+
+
+    def test_hkdf_uses_distinct_content_and_metadata_domains(self):
+        cipher = self.store._cipher
+        self.assertNotEqual(cipher._content_key, cipher._metadata_key)
+        self.assertEqual("dwenc:v2:", cipher.encrypt("domain-1", "content").split(":", 2)[0] + ":")
+        self.assertEqual("metadata", cipher.decrypt_metadata(
+            "domain-1", cipher.encrypt_metadata("domain-1", "metadata")
+        ))
+
+    def test_legacy_v1_content_and_metadata_migrate_to_v2(self):
+        import json
+        import os
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+        self.store.remember(
+            "legacy v1 compatibility fixture", category="private-category",
+            tags=["legacy"], provenance="legacy-source", owner_consented=True,
+        )
+        item = self.store.export()[0]
+        item_id = item["id"]
+        aead = AESGCM(self.key)
+
+        def legacy(value, aad):
+            nonce = os.urandom(12)
+            encrypted = aead.encrypt(nonce, value.encode("utf-8"), aad.encode("utf-8"))
+            import base64
+            return "dwenc:v1:" + base64.urlsafe_b64encode(nonce + encrypted).decode("ascii")
+
+        metadata = {
+            "category": item["category"], "tags": item["tags"],
+            "provenance": item["provenance"], "source_id": item["source_id"],
+            "source_version": item["source_version"], "confidence": item["confidence"],
+        }
+        with sqlite3.connect(self.store.path) as db:
+            db.execute(
+                "UPDATE knowledge_items SET content=?,metadata_enc=? WHERE id=?",
+                (
+                    legacy(item["content"], "dw-knowledge:v1:" + item_id),
+                    legacy(
+                        json.dumps(metadata, ensure_ascii=False, sort_keys=True),
+                        "dw-knowledge:v1:" + item_id + ":metadata",
+                    ),
+                    item_id,
+                ),
+            )
+        reopened = KnowledgeStore(self.store.path, Journal(), encryption_key=self.key)
+        self.assertEqual("legacy v1 compatibility fixture", reopened.export()[0]["content"])
+        with sqlite3.connect(self.store.path) as db:
+            content, metadata_ciphertext = db.execute(
+                "SELECT content,metadata_enc FROM knowledge_items WHERE id=?", (item_id,)
+            ).fetchone()
+        self.assertTrue(content.startswith("dwenc:v2:"))
+        self.assertTrue(metadata_ciphertext.startswith("dwenc:v2:"))
+
+    def test_backup_creation_is_encrypted_and_never_overwrites(self):
+        from dw_engine.knowledge_backup import create_knowledge_backup
+        marker = b"DW-BACKUP-SYNTHETIC-MARKER-991"
+        backup_path = self.root / "knowledge.backup"
+        result = create_knowledge_backup(self.store.path, backup_path, self.key)
+        blob = backup_path.read_bytes()
+        self.assertTrue(blob.startswith(b"DWBK1\\x00"))
+        self.assertNotIn(marker, blob)
+        self.assertTrue(result["encrypted"])
+        with self.assertRaises(FileExistsError):
+            create_knowledge_backup(self.store.path, backup_path, self.key)
+
+    def test_local_mek_file_is_owner_only_and_never_overwritten(self):
+        from dw_engine.knowledge_key import create_runtime_mek, load_runtime_mek
+        key_path = self.root / "private" / "knowledge.mek"
+        created = create_runtime_mek(key_path)
+        self.assertEqual(key_path, created)
+        self.assertEqual(0o600, key_path.stat().st_mode & 0o777)
+        self.assertEqual(0o700, key_path.parent.stat().st_mode & 0o777)
+        self.assertEqual(32, len(load_runtime_mek(key_path)))
+        with self.assertRaises(FileExistsError):
+            create_runtime_mek(key_path)
 
 
 if __name__ == "__main__":
