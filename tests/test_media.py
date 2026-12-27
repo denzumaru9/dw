@@ -130,10 +130,17 @@ class MediaIntakeTests(unittest.TestCase):
         self.assertEqual([jpeg, jpeg], _split_jpeg_frames(jpeg + jpeg))
 
     def test_local_vision_requires_local_model(self):
-        content = b"not-an-image"
-        item = self.descriptor(content, kind=MediaKind.IMAGE, mime="image/jpeg")
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Pillow is not installed")
+        import io
+        buffer = io.BytesIO()
+        Image.new("RGB", (8, 8), "white").save(buffer, format="PNG")
+        content = buffer.getvalue()
+        item = self.descriptor(content, kind=MediaKind.IMAGE, mime="image/png")
         result = understand_local_image(item, content, "Describe this.", env={})
-        self.assertEqual(MediaProcessingStatus.INVALID_CONTENT, result.status)
+        self.assertEqual(MediaProcessingStatus.MODEL_UNAVAILABLE, result.status)
 
     def test_tts_reports_missing_runtime_without_fallback(self):
         with mock.patch("dw_engine.media.shutil.which", return_value=None):
