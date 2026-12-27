@@ -38,8 +38,9 @@ data class CoreReply(
 
 /** Phone-first Core host. Cloud inference is never used as an automatic fallback. */
 class DwCoreRuntime(context: Context) : AutoCloseable {
-    private val ownerSession = OfflineOwnerSession(context.applicationContext)
-    private val store = CoreStore(context.applicationContext)
+    private val appContext = context.applicationContext
+    private val ownerSession = OfflineOwnerSession(appContext)
+    private val store = CoreStore(appContext)
     private val planner = TaskPlanner()
     private val evidenceVerifier = EvidenceVerifier()
     private val recoveryCoordinator = RecoveryCoordinator()
@@ -47,7 +48,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     private val policyGate = PolicyGate(CapabilityRegistry.phoneCoreDefaults())
     private val cancellationRequested = AtomicBoolean(false)
     @Volatile private var closed = false
-    private val inferenceProvider = LlamaCppInferenceProvider(context.applicationContext.filesDir)
+    private val inferenceProvider = LlamaCppInferenceProvider(appContext.filesDir)
     private val executor = BoundedExecutor(policyGate).apply {
         bind("core.status", "read") { _, _ ->
             "DW Core lokal aktif. Task ledger tersedia. " +
@@ -88,7 +89,9 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     suspend fun loadModel(info: LocalModelInfo) {
         check(!closed) { "DW Core runtime is closed." }
         ownerSession.requireAuthenticated()
-        inferenceProvider.loadModel(info)
+        val livePreflight = LocalModelManager(appContext).preflight(info.file, info.sizeBytes)
+        require(livePreflight.accepted) { livePreflight.reason }
+        inferenceProvider.loadModel(info.copy(preflight = livePreflight))
     }
 
     fun unloadModel() {
