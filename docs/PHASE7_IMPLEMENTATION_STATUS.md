@@ -93,3 +93,11 @@ These changes remain source-only. Do not declare device-test readiness until the
 
 - Extended the existing Phone-First golden-fixture checks so Kotlin TaskEnvelope and Python TaskLedger both enforce the shared maximum retry budget and reject attempts beyond that bound.
 - These are test-source additions only; they have not been executed yet and do not change Phase 7 acceptance state.
+
+
+### Shared lifecycle and retry-budget contract tightening
+
+- The Phone-First golden fixture now enumerates the shared Python/Kotlin task transition matrix and explicitly identifies Android's running-task cancellation extension.
+- Removed an unused Kotlin FAILED → BLOCKED transition that Python's durable ledger does not expose; permanent failures move directly from RUNNING to BLOCKED in both implementations.
+- Added Kotlin/Python checks for the shared maximum retry budget and lifecycle transitions. These tests are awaiting the current CI run; they have not been reported as passing.
+- No APK/NDK build or device acceptance was run. Phase 7 remains IN_PROGRESS.
