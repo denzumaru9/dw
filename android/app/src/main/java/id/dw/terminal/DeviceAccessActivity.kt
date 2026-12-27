@@ -1,8 +1,6 @@
 package id.dw.terminal
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
@@ -52,14 +50,6 @@ class DeviceAccessActivity : ComponentActivity() {
                     }.onFailure { status = it.message ?: "Foto gagal disimpan." }
                 }
             }
-            val cameraPermission = rememberLauncherForActivityResult(
-                ActivityResultContracts.RequestPermission()
-            ) { granted ->
-                status = if (granted) {
-                    cameraCapture.launch(null)
-                    "Izin kamera diberikan; kamera dibuka."
-                } else "Izin kamera ditolak."
-            }
             val microphonePermission = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestPermission()
             ) { granted ->
@@ -92,11 +82,7 @@ class DeviceAccessActivity : ComponentActivity() {
                 ) {
                     Text("Akses perangkat DW", style = MaterialTheme.typography.headlineSmall)
                     Text("DW meminta izin hanya saat fitur dipilih. Foto/video/dokumen menggunakan pemilih sistem; tidak perlu akses penyimpanan luas.")
-                    Button(onClick = {
-                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                            cameraCapture.launch(null)
-                        } else cameraPermission.launch(Manifest.permission.CAMERA)
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Izinkan kamera & ambil foto") }
+                    Button(onClick = { cameraCapture.launch(null) }, modifier = Modifier.fillMaxWidth()) { Text("Ambil foto via kamera Android") }
                     Button(onClick = {
                         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                             status = "Izin mikrofon sudah aktif. Perekaman langsung belum diaktifkan."
