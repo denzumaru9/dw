@@ -863,3 +863,10 @@
 - Exact-head `f2c968b80c267d8fc3066da5bc82ac9df96619fa`: DW Memory Service #52035442684, DW Engine Validation #52035442757 (including the complete standard-library regression suite), and DW Memory Worker #52035442765 all passed.
 - PR #181 merged as `dec7e8938f21dca86591846271679ba726ece773`; `main` was verified at that SHA. No hosted data, credentials, cryptography, deployment, production, paid services, Android/device acceptance, or Terminal Runner execution was involved.
 - Phase 5 remains `IN_PROGRESS`; `accepted_phases` remains empty. Runtime MEK setup, live local-database migration, HKDF/domain separation, and encrypted backups remain unimplemented/deferred.
+
+
+## 2026-12-27 — Phase 5 submitted upload batch validation
+- **PR #183** hardens the acknowledgement boundary by validating the submitted batch itself before examining gateway results. Empty/non-list batches, non-object records, empty/non-string IDs, and duplicate IDs now fail consistently with `SyncClientError` rather than incidental exceptions.
+- Regression tests cover each malformed batch shape. Exact-head `5589168e390196d8b2f875c8b0ae58a08f5a2cef`: DW Engine Validation #52036386961, DW Memory Service #52036386998, and DW Memory Worker #52036386979 all passed.
+- PR #183 merged as `f9c5f5b71dc92eee11334e048a9cbb3adc0b20f2`; `main` was verified at that exact SHA. No cryptography, credentials, hosted data, deployment, production, paid services, Android/device acceptance, or Terminal Runner execution was involved.
+- Phase 5 remains `IN_PROGRESS`; `accepted_phases` remains empty.
