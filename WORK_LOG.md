@@ -870,3 +870,12 @@
 - Regression tests cover each malformed batch shape. Exact-head `5589168e390196d8b2f875c8b0ae58a08f5a2cef`: DW Engine Validation #52036386961, DW Memory Service #52036386998, and DW Memory Worker #52036386979 all passed.
 - PR #183 merged as `f9c5f5b71dc92eee11334e048a9cbb3adc0b20f2`; `main` was verified at that exact SHA. No cryptography, credentials, hosted data, deployment, production, paid services, Android/device acceptance, or Terminal Runner execution was involved.
 - Phase 5 remains `IN_PROGRESS`; `accepted_phases` remains empty.
+
+
+## 2026-12-27 — Phase 5 upload input error contract
+
+- **PR #185** normalizes invalid submitted upload batches to the sync client's public `SyncClientError` contract. Invalid list shape/size and malformed event envelopes no longer leak incidental `ValueError` or `TypeError` exceptions.
+- Regression coverage includes non-list, empty, duplicate, malformed-ID, non-object, and oversized batches, and verifies rejection occurs before any network request.
+- Exact-head `ba442ecf5ed13ca7115ad0cb779b81834ca1ce91`: DW Engine Validation #52037139056 and DW Memory Worker #52037139128 both passed.
+- PR #185 merged as `e9080a01de305074208f010f0c1aa0a791078425`; main was verified at that exact SHA. No hosted data, credentials, cryptography, deployment, production, paid services, Android/device acceptance, or Terminal Runner execution was involved.
+- Phase 5 remains `IN_PROGRESS`; `accepted_phases` remains empty.
