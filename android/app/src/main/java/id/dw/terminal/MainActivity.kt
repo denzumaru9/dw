@@ -1,16 +1,12 @@
 package id.dw.terminal
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -115,9 +111,6 @@ class MainActivity : ComponentActivity() {
 private fun TerminalScreen() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { }
     var serverUrl by rememberSaveable { mutableStateOf(DW_TERMINAL_ORIGIN) }
     val savedOwnerToken = remember(context) { TokenVault.load(context) }
     var ownerToken by remember { mutableStateOf(savedOwnerToken.orEmpty()) }
@@ -253,17 +246,6 @@ private fun TerminalScreen() {
             }
         } finally {
             flushingOutbox = false
-        }
-    }
-
-    LaunchedEffect(authenticated) {
-        if (
-            authenticated && Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(
-                context, Manifest.permission.POST_NOTIFICATIONS
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
