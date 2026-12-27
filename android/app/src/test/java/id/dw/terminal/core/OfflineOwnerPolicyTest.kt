@@ -59,6 +59,15 @@ class OfflineOwnerPolicyTest {
     }
 
     @Test
+    fun phoneCoreDefaultRegistryContainsNoHighRiskCapabilities() {
+        assertTrue(
+            CapabilityRegistry.phoneCoreDefaults().all().all {
+                it.maximumRisk == TaskRisk.LOW || it.maximumRisk == TaskRisk.NORMAL
+            }
+        )
+    }
+
+    @Test
     fun offlineAndZeroCostRestrictionsRemainMandatory() {
         val gate = PolicyGate(registry)
         assertTrue(gate.authorize("task-1", "safe.read", "read", TaskRisk.LOW, true).allowed)
