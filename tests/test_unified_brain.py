@@ -322,6 +322,8 @@ class BrainGovernanceTests(unittest.TestCase):
         def pipeline(*args, **kwargs):
             captured.update(kwargs)
             return SimpleNamespace(
+                status="blocked",
+                stages=(),
                 draft=SimpleNamespace(status="blocked", plan_order=()),
                 to_dict=lambda: {"status": "blocked", "stages": {}},
             )
