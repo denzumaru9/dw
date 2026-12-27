@@ -14,6 +14,9 @@ import java.io.File
 import java.io.ByteArrayOutputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.net.URI
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
@@ -189,8 +192,19 @@ class UpdateManager(context: Context) {
                 }
 
                 val target = File(directory, "dw-update-${release.versionCode}.apk")
-                if (target.exists() && !target.delete()) throw IOException("Cache pembaruan lama tidak dapat diganti.")
-                if (!temporary.renameTo(target)) throw IOException("File APK terverifikasi tidak dapat disimpan.")
+                if (Files.isSymbolicLink(target.toPath())) {
+                    throw IOException("Target cache pembaruan tidak boleh berupa symbolic link.")
+                }
+                try {
+                    Files.move(
+                        temporary.toPath(),
+                        target.toPath(),
+                        StandardCopyOption.ATOMIC_MOVE,
+                        StandardCopyOption.REPLACE_EXISTING
+                    )
+                } catch (_: AtomicMoveNotSupportedException) {
+                    Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                }
                 return target
             } finally {
                 if (temporary.exists()) temporary.delete()
