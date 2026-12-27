@@ -103,7 +103,7 @@ class OfflineCoreActivity : ComponentActivity() {
                                 "context 1024 token, output maksimum 128 token."
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { modelPicker.launch(arrayOf("*/*")) }, enabled = !busy) {
+                            Button(onClick = { modelPicker.launch(arrayOf("*/*")) }, enabled = !busy && !core.isModelLoaded) {
                                 Text("Impor GGUF")
                             }
                             Button(
@@ -163,8 +163,14 @@ class OfflineCoreActivity : ComponentActivity() {
                                                 val reply = withContext(Dispatchers.IO) { core.submit(value) }
                                                 messages += reply
                                             } catch (cancelled: CancellationException) {
+                                                val refreshed = withContext(Dispatchers.IO) { core.history() }
+                                                messages.clear()
+                                                messages.addAll(refreshed)
                                                 modelStatus = "Generasi dihentikan."
                                             } catch (error: Exception) {
+                                                val refreshed = withContext(Dispatchers.IO) { core.history() }
+                                                messages.clear()
+                                                messages.addAll(refreshed)
                                                 modelStatus = error.message ?: "Permintaan gagal."
                                             } finally {
                                                 generating = false
