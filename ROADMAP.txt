@@ -346,3 +346,6 @@ Fase 4 IN PROGRESS; Fase 5 IN PROGRESS; Fase 6 IN PROGRESS; Fase 7 IN PROGRESS;
 Fase 8 IN PROGRESS; Fase 9 IN PROGRESS.
 Belum ada fase yang dinyatakan COMPLETE karena acceptance final belum dijalankan.
 Perubahan status wajib didukung evidence dan dicatat di WORK_LOG.md.
+
+
+Phase 5 sync-client follow-up (2026-12-27): PR #185 standardizes malformed submitted upload-batch failures as SyncClientError and proves rejection before network access. Exact-head Engine Validation #52037139056 and Memory Worker #52037139128 passed; merged main SHA: e9080a01de305074208f010f0c1aa0a791078425. Phase 5 remains IN PROGRESS; no acceptance phase was changed.
