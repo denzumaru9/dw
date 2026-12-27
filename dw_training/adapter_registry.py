@@ -23,10 +23,11 @@ def _safe_version(version: str) -> str:
 
 def _digest(root: Path) -> str:
     digest = hashlib.sha256()
-    files = sorted(p for p in root.rglob("*") if p.is_file())
+    all_paths = list(root.rglob("*"))
+    if any(path.is_symlink() for path in all_paths):
+        raise AdapterRegistryError("adapter contents must not contain symlinks")
+    files = sorted(p for p in all_paths if p.is_file())
     for path in files:
-        if path.is_symlink():
-            raise AdapterRegistryError("adapter files must not be symlinks")
         digest.update(path.relative_to(root).as_posix().encode("utf-8"))
         digest.update(path.read_bytes())
     return digest.hexdigest()
@@ -80,7 +81,7 @@ class TransformerAdapterRegistry:
         if destination.exists() or destination.is_symlink():
             raise AdapterRegistryError("adapter destination already exists")
         digest = _digest(source)
-        shutil.copytree(source, destination, symlinks=True)
+        shutil.copytree(source, destination, symlinks=False)
         copied_digest = _digest(destination)
         if copied_digest != digest:
             shutil.rmtree(destination, ignore_errors=True)
