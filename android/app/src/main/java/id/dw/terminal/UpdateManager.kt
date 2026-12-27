@@ -119,16 +119,15 @@ class UpdateManager(context: Context) {
      * Hash verification alone is not publisher authentication. Require the APK package,
      * version, and signing certificate set to match the installed DW application.
      */
+    @Suppress("DEPRECATION")
     private fun verifyInstalledSignerAndVersion(apk: File, expectedVersionCode: Int) {
         val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else {
-            @Suppress("DEPRECATION")
             PackageManager.GET_SIGNATURES
         }
         val archive = appContext.packageManager.getPackageArchiveInfo(apk.absolutePath, flags)
             ?: throw IOException("APK tidak dapat dibaca untuk verifikasi identitas.")
         if (archive.packageName != APPLICATION_ID) throw IOException("Identitas paket APK pembaruan tidak cocok.")
         val archiveVersion = if (Build.VERSION.SDK_INT >= 28) archive.longVersionCode else {
-            @Suppress("DEPRECATION")
             archive.versionCode.toLong()
         }
         if (archiveVersion != expectedVersionCode.toLong()) throw IOException("VersionCode APK tidak cocok dengan manifest rilis.")
@@ -144,7 +143,6 @@ class UpdateManager(context: Context) {
         val signatures = if (Build.VERSION.SDK_INT >= 28) {
             info.signingInfo?.apkContentsSigners?.toList().orEmpty()
         } else {
-            @Suppress("DEPRECATION")
             info.signatures?.toList().orEmpty()
         }
         return signatures.map { signature ->
