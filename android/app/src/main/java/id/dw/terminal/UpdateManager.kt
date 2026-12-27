@@ -73,7 +73,7 @@ class UpdateManager(context: Context) {
 
         val apk = downloadAndVerify(release)
         try {
-            verifyInstalledSignerAndVersion(apk, release.versionCode)
+            verifyInstalledSignerAndVersion(apk, release.versionCode, release.versionName)
         } catch (error: Exception) {
             apk.delete()
             throw error
@@ -97,7 +97,7 @@ class UpdateManager(context: Context) {
         if (apk.parentFile != directory || !apk.isFile || apk.length() <= 0L || apk.isSymbolicLink()) {
             throw IOException("File pembaruan tidak valid atau tidak berada di cache DW.")
         }
-        verifyInstalledSignerAndVersion(apk, update.versionCode)
+        verifyInstalledSignerAndVersion(apk, update.versionCode, update.versionName)
         val uri = FileProvider.getUriForFile(
             appContext,
             "${appContext.packageName}.fileprovider",
@@ -120,7 +120,7 @@ class UpdateManager(context: Context) {
      * version, and signing certificate set to match the installed DW application.
      */
     @Suppress("DEPRECATION")
-    private fun verifyInstalledSignerAndVersion(apk: File, expectedVersionCode: Int) {
+    private fun verifyInstalledSignerAndVersion(apk: File, expectedVersionCode: Int, expectedVersionName: String) {
         val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else {
             PackageManager.GET_SIGNATURES
         }
@@ -131,6 +131,7 @@ class UpdateManager(context: Context) {
             archive.versionCode.toLong()
         }
         if (archiveVersion != expectedVersionCode.toLong()) throw IOException("VersionCode APK tidak cocok dengan manifest rilis.")
+        if (archive.versionName != expectedVersionName) throw IOException("VersionName APK tidak cocok dengan manifest rilis.")
         val installed = appContext.packageManager.getPackageInfo(appContext.packageName, flags)
         val archiveSigners = signerDigests(archive)
         val installedSigners = signerDigests(installed)
