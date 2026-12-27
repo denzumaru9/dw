@@ -147,6 +147,13 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         val id = UUID.randomUUID().toString()
         val approvalRequired = plan.risk == TaskRisk.HIGH || plan.risk == TaskRisk.CRITICAL
         store.register(id, normalized, plan.risk, approvalRequired)
+        if (plan.intent == PlannedIntent.SUMMARIZE_AND_ACTIONS &&
+            normalized.drop("/summarize-and-actions".length).trim().isEmpty()
+        ) {
+            val message = "Sertakan teks sumber setelah /summarize-and-actions agar DW tidak mengarang ringkasan."
+            store.needsInput(id, "summary_source_required", message)
+            return CoreReply(id, normalized, message, "NEEDS_INPUT")
+        }
         val modelReady = plan.requiresInference && inferenceProvider.isAvailable
 
         if (plan.requiresInference && !modelReady) {
@@ -166,7 +173,6 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             var stepInput = when (plan.intent) {
                 PlannedIntent.SUMMARIZE_AND_ACTIONS ->
                     normalized.drop("/summarize-and-actions".length).trim()
-                        .ifEmpty { "Tidak ada teks yang diberikan; minta Owner menyediakan teks." }
                 PlannedIntent.MEMORY_SAVE -> normalized.substringAfter(" ", "").trim()
                 PlannedIntent.MEMORY_SEARCH -> normalized.substringAfter(" ", "").trim()
                 else -> normalized
