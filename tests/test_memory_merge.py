@@ -460,6 +460,31 @@ class MemoryEventMergerTests(unittest.TestCase):
             )
             self.assertNotIn("payload", item)
 
+    def test_conflict_record_survives_reopen_and_replay_without_payload(self):
+        left = self.event(
+            "00000000-0000-4000-8000-000000000217", "install-a", 1, "completed"
+        )
+        right = self.event(
+            "00000000-0000-4000-8000-000000000218", "install-b", 1, "blocked"
+        )
+        records = [self.record(223, left), self.record(224, right)]
+        self.merger.merge_events(records)
+        first = self.merger.conflict_records(limit=10)
+        self.assertEqual(1, len(first))
+        self.assertEqual("open", first[0]["status"])
+        self.assertNotIn("payload", first[0])
+        self.assertNotIn("payload", first[0]["values"])
+
+        reopened = MemoryEventMerger(EngineeringMemory(self.path))
+        reopened.merge_events(list(reversed(records)))
+        after = reopened.conflict_records(limit=10)
+        self.assertEqual(1, len(after))
+        self.assertEqual(first[0]["conflict_id"], after[0]["conflict_id"])
+        self.assertEqual(first[0]["first_seen"], after[0]["first_seen"])
+        self.assertGreaterEqual(after[0]["last_seen"], first[0]["last_seen"])
+        self.assertEqual("open", after[0]["status"])
+        self.assertNotIn("payload", after[0])
+
     def test_same_event_replay_conflict_is_idempotently_quarantined_in_storage(self):
         first = self.event("00000000-0000-4000-8000-000000000216", "install-a", 1, "completed")
         second = self.event("00000000-0000-4000-8000-000000000216", "install-a", 1, "blocked")
