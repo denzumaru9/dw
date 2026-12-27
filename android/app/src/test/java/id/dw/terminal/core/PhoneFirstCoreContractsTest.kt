@@ -47,6 +47,23 @@ class PhoneFirstCoreContractsTest {
         assertEquals(fixture.getProperty("evidence.algorithm"), "sha256")
         assertTrue(evidence.sha256.matches(Regex("[0-9a-f]{64}")))
     }
+    @Test fun taskAndIdempotencyIdentifierBoundsMatchPythonLedger() {
+        val fixture = Properties().apply {
+            val stream = PhoneFirstCoreContractsTest::class.java.classLoader!!.getResourceAsStream("phone_first_contracts.properties")!!
+            stream.use { load(it) }
+        }
+        val taskLimit = fixture.getProperty("task.task_id_max_chars").toInt()
+        val keyLimit = fixture.getProperty("task.idempotency_key_max_chars").toInt()
+        assertEquals(taskLimit, TaskEnvelope("t".repeat(taskLimit), "key", TaskRisk.NORMAL, false).taskId.length)
+        assertEquals(keyLimit, TaskEnvelope("task", "k".repeat(keyLimit), TaskRisk.NORMAL, false).idempotencyKey.length)
+        runCatching {
+            TaskEnvelope("t".repeat(taskLimit + 1), "key", TaskRisk.NORMAL, false)
+        }.onSuccess { error("Task id above the Python ledger limit was accepted.") }
+        runCatching {
+            TaskEnvelope("task", "k".repeat(keyLimit + 1), TaskRisk.NORMAL, false)
+        }.onSuccess { error("Idempotency key above the Python ledger limit was accepted.") }
+    }
+
     @Test fun taskEnvelopeEnforcesSharedRetryBudget() {
         val fixture = Properties().apply {
             val stream = PhoneFirstCoreContractsTest::class.java.classLoader!!.getResourceAsStream("phone_first_contracts.properties")!!
