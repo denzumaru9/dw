@@ -918,3 +918,16 @@
 - Recorded Phase 5 and Phase 6 as implementation-completed in `roadmap_execution.json` and advanced `active_phase` to 7. All phase statuses remain `IN_PROGRESS`; `accepted_phases` remains empty. Phase 6 notes now include the prior local Codespaces STT/VLM acceptance evidence and its limitations.
 - `roadmap_evidence.json` remains unchanged and empty; this documentation PR does not create phase acceptance evidence, accept a phase, or declare Operationally Ready.
 - No branch protection/rulesets, secrets, authentication/authorization, CI privileges, workflow triggers, Terminal Runner execution, hosted data, deployment, production configuration, or paid infrastructure were changed.
+
+
+## 2026-12-27 — Phase 7 Android implementation
+
+- Implemented bounded reverse-cursor history loading so the Android terminal starts with the newest 500 mailbox messages while preserving chronological order.
+- Added network-constrained periodic inbox synchronization while the Activity is stopped. Foreground entry cancels background inbox work; logout cancels inbox and outbox work while retaining encrypted queued messages. An already in-flight request cannot be revoked by WorkManager cancellation.
+- Persisted a monotonic inbox cursor and first-login notification baseline. Gateway `created_at` is Unix epoch seconds; background sync normalizes this format before deciding whether a generic reply notification is new. Notification bodies never include message content.
+- Improved Android UI with a descriptive login label, latest-message scrolling, and a visible offline queue count. Device capability reporting remains read-only and non-identifying.
+- Added Android instrumentation tests for encrypted outbox persistence/no-plaintext storage, preservation of unreadable ciphertext, token vault encrypt/load/clear, cursor monotonicity, and notification baseline behavior.
+- Added `docs/ANDROID_RELEASE.md`. Signed release remains BLOCKED pending owner approval for signing integration and owner-controlled keystore material; no signing secret or keystore was added.
+- Exact-head validation at `99d0a2a2f2db8822c26c74c54a3d3fbd5bb6af2d`: Engine Validation run `52119216917` PASS; Full Phase and Capability Diagnostics run `52119216961` PASS (14/14 jobs). Android unit tests, debug APK build, and instrumentation APK compilation passed. Instrumentation tests were compiled but not executed; emulator and physical-device acceptance remain deferred to the consolidated final campaign and explicit `uji`.
+- No production deployment, Worker/D1/DO write, Terminal Runner dispatch/change, secret/credential change, branch protection, CI privilege expansion, paid infrastructure, or destructive operation occurred.
+- Recorded Phase 7 implementation completion and advanced the implementation queue to Phase 8. All phase statuses remain `IN_PROGRESS`; `accepted_phases` remains empty; `roadmap_evidence.json` remains unchanged. This is not Phase 7 acceptance or Operational Readiness.
