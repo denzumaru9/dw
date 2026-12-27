@@ -6,6 +6,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import id.dw.terminal.TokenVault
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.CancellationException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -49,6 +52,23 @@ class DwCoreRuntimeRecoveryTest {
         restartedRuntime.close()
     }
 
+
+    @Test
+    fun cancellationRequestedBeforeWorkerStartsIsNotLost() = runBlocking {
+        val runtime = DwCoreRuntime(context)
+        try {
+            runtime.prepareSubmission()
+            runtime.cancelGeneration()
+            supervisorScope {
+                val pending = async { runtime.submit("/status") }
+                val outcome = runCatching { pending.await() }
+                assertEquals(true, outcome.exceptionOrNull() is CancellationException)
+            }
+            assertEquals("CANCELLED", runtime.history().single().state)
+        } finally {
+            runtime.close()
+        }
+    }
 
     @Test
     fun taskContentIsEncryptedAtRestAndDecryptedForCoreHistory() = runBlocking {
