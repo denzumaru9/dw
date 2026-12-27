@@ -57,6 +57,39 @@ class KnowledgeStoreTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.store.remember("sensitive item", category="note", provenance="owner", owner_consented=False)
 
+    def test_record_contract_persists_identity_scope_timestamps_and_provenance(self):
+        marker = "DW-KNOWLEDGE-RECORD-CONTRACT-62027"
+        before = time.time()
+        item_id = self.store.remember(
+            marker, category="contract", tags=("record",),
+            provenance="synthetic record-contract fixture",
+            owner_consented=True, retention_days=30,
+        )
+        after = time.time()
+
+        # The persisted identity and lifecycle fields must be complete and coherent.
+        import uuid
+        self.assertEqual(item_id, str(uuid.UUID(item_id)))
+        with sqlite3.connect(self.store.path) as db:
+            row = db.execute(
+                "SELECT id,created_at,expires_at,owner_scope,owner_consented,content_sha256 "
+                "FROM knowledge_items WHERE id=?",
+                (item_id,),
+            ).fetchone()
+        self.assertIsNotNone(row)
+        stored_id, created_at, expires_at, owner_scope, consented, digest = row
+        self.assertEqual(item_id, stored_id)
+        self.assertGreaterEqual(created_at, before)
+        self.assertLessEqual(created_at, after)
+        self.assertGreater(expires_at, created_at)
+        self.assertEqual(self.store.owner_scope, owner_scope)
+        self.assertEqual(1, consented)
+        self.assertEqual(hashlib.sha256(marker.encode("utf-8")).hexdigest(), digest)
+
+        result = self.store.search(marker)
+        self.assertEqual(1, len(result))
+        self.assertEqual("synthetic record-contract fixture", result[0]["provenance"])
+
     def test_owner_consented_knowledge_survives_store_reopen(self):
         marker = "DW-CROSS-SESSION-KNOWLEDGE-9137"
         item_id = self.remember(
