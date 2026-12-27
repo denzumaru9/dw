@@ -377,6 +377,10 @@ private fun TerminalScreen() {
                 )
                 Spacer(Modifier.height(16.dp))
                 Button(
+                    onClick = { context.startActivity(Intent(context, DeviceAccessActivity::class.java)) },
+                    colors = ButtonDefaults.buttonColors(containerColor = MatrixDarkGreen, contentColor = MatrixGreen)
+                ) { Text("Izin Perangkat & Aplikasi") }
+                Button(
                     onClick = { context.startActivity(Intent(context, OfflineCoreActivity::class.java)) },
                     colors = ButtonDefaults.buttonColors(containerColor = MatrixDarkGreen, contentColor = MatrixGreen)
                 ) { Text("Buka DW Core Lokal") }
