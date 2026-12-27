@@ -17,10 +17,10 @@ PHASE_RE = re.compile(r"\[ROADMAP_PHASE=(\d+)\]")
 # that use Indonesian TAHAP headings. The optional Markdown prefix is ignored
 # when extracting the phase name and number.
 PHASE_HEADING_RE = re.compile(
-    r"^(?P<markdown>#{1,6}\\s*)?(?:FASE|TAHAP)\\s+(?P<number>\\d+)\\s+[—-]\\s+(?P<name>.+?)\\s*$",
+    r"^(?P<markdown>#{1,6}\s*)?(?:FASE|TAHAP)\s+(?P<number>\d+)\s+[—-]\s+(?P<name>.+?)\s*$",
     re.IGNORECASE,
 )
-MARKDOWN_HEADING_RE = re.compile(r"^(?P<level>#{1,6})\\s+")
+MARKDOWN_HEADING_RE = re.compile(r"^(?P<level>#{1,6})\s+")
 
 # Domain vocabulary is intentionally explicit and inspectable. It adds related
 # implementation terms without allowing a generic word such as "account" to
@@ -286,7 +286,7 @@ def build_roadmap_context(task: str, roadmap_text: str, execution_state=None, me
     completed = []
     for record in records:
         if isinstance(record, dict) and str(record.get("status", "")).lower() == "merged":
-            completed.extend(re.findall(r"\\[DW_TASK_ID=([a-zA-Z0-9_.-]+)\\]", str(record.get("task", ""))))
+            completed.extend(re.findall(r"\[DW_TASK_ID=([a-zA-Z0-9_.-]+)\]", str(record.get("task", ""))))
     worklog_context = ""
     if isinstance(work_log_text, str) and work_log_text.strip():
         # Only include the compact, explicitly maintained execution summary;
