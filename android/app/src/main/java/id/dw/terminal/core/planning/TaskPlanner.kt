@@ -2,7 +2,7 @@ package id.dw.terminal.core.planning
 
 import id.dw.terminal.core.contracts.TaskRisk
 
-enum class PlannedIntent { STATUS, HELP, SUMMARIZE_AND_ACTIONS, MODEL_REQUIRED, UNSUPPORTED }
+enum class PlannedIntent { STATUS, HELP, SUMMARIZE_AND_ACTIONS, MEMORY_SAVE, MEMORY_SEARCH, MODEL_REQUIRED, UNSUPPORTED }
 
 data class GoalStep(
     val stepId: String,
@@ -51,6 +51,18 @@ class TaskPlanner {
     fun plan(input: String): TaskPlan {
         val normalized = input.trim()
         val command = normalized.lowercase()
+        if (command.startsWith("/remember ")) {
+            return TaskPlan(
+                PlannedIntent.MEMORY_SAVE,
+                GoalGraph(listOf(GoalStep("memory-save", "memory.local", "append", TaskRisk.NORMAL, false)))
+            )
+        }
+        if (command.startsWith("/recall ")) {
+            return TaskPlan(
+                PlannedIntent.MEMORY_SEARCH,
+                GoalGraph(listOf(GoalStep("memory-search", "memory.local", "search", TaskRisk.NORMAL, false)))
+            )
+        }
         if (command == "/summarize-and-actions" || command.startsWith("/summarize-and-actions ")) {
             val steps = listOf(
                 GoalStep("summarize-source", "inference.local", "generate", TaskRisk.NORMAL, true,
