@@ -134,6 +134,10 @@ class UnifiedBrain:
                     BenchmarkSuite.from_dict(suite_payload), bundle
                 )
             ],
+            ("native_training", "register_transformer_adapter_version"): lambda version, adapter_path, evaluation_score: self.runtime.training.register_transformer_adapter(version, adapter_path, evaluation_score=evaluation_score),
+            ("native_training", "promote_transformer_adapter_version"): lambda version, minimum_score=0.8, max_regression=0.02: self.runtime.training.promote_transformer_adapter(version, minimum_score=minimum_score, max_regression=max_regression),
+            ("native_training", "rollback_transformer_adapter_version"): lambda version: self.runtime.training.rollback_transformer_adapter(version),
+            ("native_training", "get_active_transformer_adapter"): self.runtime.training.active_transformer_adapter,
             ("native_training", "train_transformer_lora_adapter"): lambda base_model_path, train_texts, eval_texts, output_name="transformer-candidate", **options: self.runtime.training.train_transformer_lora(base_model_path=base_model_path, train_texts=train_texts, eval_texts=eval_texts, output_name=output_name, **options),
             ("native_training", "fine_tune_transformer_lora_adapter"): lambda base_model_path, existing_adapter_path, train_texts, eval_texts, output_name="transformer-continued", **options: self.runtime.training.train_transformer_lora(base_model_path=base_model_path, existing_adapter_path=existing_adapter_path, train_texts=train_texts, eval_texts=eval_texts, output_name=output_name, **options),
             ("native_training", "train_model"): lambda texts, epochs=1: self.runtime.training.train(texts, epochs=epochs),
