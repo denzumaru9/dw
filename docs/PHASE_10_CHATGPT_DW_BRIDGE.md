@@ -179,3 +179,19 @@ This Phase 10 design work authorizes documentation and non-production, secret-fr
 - adding paid services, paid API usage, or infrastructure.
 
 This is not a new phase. It is the implementation specification for **Phase 10**.
+
+## 12. Existing TerminalHub contract audit (source: main, 2026-12-27)
+
+The following is grounded in the current Worker source; it is an interface audit, not a live production request:
+
+- Submit: POST /v1/terminal/messages with JSON {message_id: string, text: string}. message_id is 1–80 characters from the Worker allowlist; text is trimmed and limited to 4,000 characters. The route requires the existing installation-token + timestamp + nonce + body-digest + HMAC authentication and the existing installation rate limiter.
+- Accepted response: HTTP 202 with message {id: integer, direction, client_message_id, text, created_at, status}. The numeric id is the canonical mailbox row ID; client_message_id is the caller-provided idempotency key.
+- Idempotency: the Worker uses INSERT OR IGNORE on owner + installation + direction + client_message_id, decrypts the existing row, and compares its text. Same key + same text returns the existing row; same key + different text returns 409 message_id_conflict. The Bridge should derive a stable client_message_id from its own persisted request mapping and must not invent a new key on retry.
+- Read: GET /v1/terminal/history?after=<cursor>&limit=<1..50> (or before= for reverse paging). Response contains messages and next_cursor. Rows are owner-scoped; the Bridge must additionally enforce its own session/request mapping and match the exact mailbox message IDs.
+- Reply correlation: the Runner persists a DW-to-owner row whose client_message_id is reply:<numeric owner-message row id>. The Bridge should treat only that exact row as the answer to the request. The owner-message status alone is not proof that a reply exists.
+- Notification: GET /v1/terminal/stream is an authenticated WebSocket cursor/notification channel. It does not carry message bodies. The Bridge must fetch the actual reply over authenticated history; bounded polling is the fallback when stream is unavailable.
+- Runner dispatch: a newly inserted owner message emits message_available with dispatchRunner=true to TerminalHub. The Bridge must not dispatch GitHub Actions itself or alter TerminalHub's dispatch policy.
+- The Runner claim/reply endpoints are internal worker operations and must never be exposed as ChatGPT tools.
+
+Implementation consequence: the Bridge's request store must durably map (owner, session, client_request_id, request_digest) to (DW client_message_id, numeric mailbox message id). The bridge returns completed only after history contains the exact reply:<mailbox-id> row. It must reject a conflicting retry and retain the original mapping after timeout. Existing mailbox rows and hosted owner data are not modified by this audit.
+
