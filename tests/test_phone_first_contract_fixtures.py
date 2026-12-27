@@ -56,6 +56,22 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertNotIn("TerminalApi", source)
         self.assertNotIn("OkHttpClient", source)
 
+    def test_unimplemented_device_features_do_not_request_permissions(self):
+        manifest = ET.parse(ROOT / "android/app/src/main/AndroidManifest.xml").getroot()
+        android_ns = "{http://schemas.android.com/apk/res/android}"
+        permissions = {item.get(android_ns + "name") for item in manifest.findall("uses-permission")}
+        for unused in (
+            "android.permission.CAMERA",
+            "android.permission.RECORD_AUDIO",
+            "android.permission.ACCESS_FINE_LOCATION",
+            "android.permission.ACCESS_COARSE_LOCATION",
+            "android.permission.POST_NOTIFICATIONS",
+            "android.permission.READ_EXTERNAL_STORAGE",
+        ):
+            self.assertNotIn(unused, permissions)
+        device_access = (ROOT / "android/app/src/main/java/id/dw/terminal/DeviceAccessActivity.kt").read_text(encoding="utf-8")
+        self.assertNotIn("RequestPermission()", device_access)
+
     def test_python_task_ledger_restores_every_shared_state_value(self):
         now = datetime.now(timezone.utc).isoformat()
         states = self.fixture["task.states"].split(",")
