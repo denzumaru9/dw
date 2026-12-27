@@ -1058,3 +1058,12 @@
 - Bounded knowledge recall output to 11,000 chars, added test coverage for long multi-note recall, and made empty summary requests ask for source text instead of running inference on a placeholder.
 - Hardened updater metadata comparison by checking APK `versionName` against the release manifest in addition to package, versionCode, and signer identity.
 - Added source tests for journal contents/immutability, diagnostics, missing summary input, and bounded recall. Tests and NDK/Gradle builds remain pending; no APK, workflow dispatch, merge, signing, or deployment occurred.
+
+### 2026-12-28 — final audit hardening batch
+
+- Hardened Core submission admission/cancellation across UI dispatch and Activity teardown; Owner cancellation now persists and returns a terminal CANCELLED reply, while lifecycle cancellation remains fail-closed.
+- Enforced exact-one-row compare-and-set for task lifecycle changes, cleared stale failure metadata, and journaled checkpoint recovery blocks. Bumped SQLite to schema v9 and added v8-to-v9 trigger migration coverage.
+- Corrected model storage preflight so existing/staged model bytes are not double-counted; bounded recall output to the executor ceiling.
+- Removed automatic POST_NOTIFICATIONS prompting after login while retaining explicit user-initiated permission request; cleaned temporary camera previews.
+- Tightened updater archive compatibility checks with actual APK minSdk validation.
+- Added the Vivo Y16 device acceptance runbook. No APK/NDK build, test execution, workflow dispatch, merge, signing, deployment, or paid infrastructure was performed in this batch.
