@@ -197,24 +197,27 @@ The following is grounded in the current Worker source; it is an interface audit
 
 Implementation consequence: the Bridge's request store must durably map (owner, session, client_request_id, request_digest) to (DW client_message_id, numeric mailbox message id). The bridge returns completed only after history contains the exact reply:<mailbox-id> row. It must reject a conflicting retry and retain the original mapping after timeout. Existing mailbox rows and hosted owner data are not modified by this audit.
 
-## 13. Initial GitHub ingress implementation (2026-12-27)
+## 13. GitHub ingress and signed TerminalHub relay (2026-12-27)
 
-The dedicated public transport mailbox has been created at **issue #227**:
+The dedicated public transport mailbox is **issue #227**:
 https://github.com/denzumaru9/dw/issues/227
 
-The authenticated repository owner account ID used by the ingress guard is **91170423**. The issue body warns that comments are public and must not contain secrets, credentials, private data, sensitive memory, or confidential repository content.
+The repository owner account ID is **91170423**. The issue body warns that comments are public and must not contain secrets, credentials, private data, sensitive memory, or confidential repository content.
 
-The PR adds `.github/workflows/dw-phase10-github-ingress.yml`, triggered only by `issue_comment: created`. Its job-level filter is fixed to repository `denzumaru9/dw`, issue `227`, non-PR issue comments, the exact numeric owner account ID, and a non-bot author. It requests only `contents: read`; checkout does not persist credentials. The workflow does not modify the existing Terminal Runner workflow or dispatch behavior.
+The dedicated workflow `.github/workflows/dw-phase10-github-ingress.yml` listens only for `issue_comment: created`. Its job filter is fixed to repository `denzumaru9/dw`, issue `227`, non-PR issue comments, exact owner numeric account ID, and a non-bot author. It grants `contents: read` and `issues: write`; the latter is used only by the bridge script to publish the correlated reply on issue #227. Checkout does not persist credentials. No other workflow permissions or Runner behavior are changed.
 
-The validator in `scripts/phase10_github_ingress.py` independently rechecks the GitHub event payload and accepts only:
+The script independently validates the GitHub Actions event payload and accepts only:
 - action `created`;
-- exact repository and issue;
-- issue comments (not pull-request comments);
+- exact repository and issue, and not a pull-request comment;
 - exact owner numeric account ID and non-bot author;
-- a positive comment ID;
-- a `DW-BRIDGE/1\n` JSON envelope with exactly `request_id`, `conversation_id`, and `text`;
-- canonical UUID correlation IDs, non-empty trimmed UTF-8 text up to 3,500 bytes, and a comment body up to 8,192 bytes.
+- positive comment ID;
+- `DW-BRIDGE/1\n` JSON envelope with exactly `request_id`, `conversation_id`, and `text`;
+- canonical UUID correlation IDs, non-empty trimmed UTF-8 text up to 3,500 bytes, and comment body up to 8,192 bytes.
 
-The validator returns only status and correlation metadata. It never prints or returns request text. Tests cover owner acceptance, non-owner and bot rejection, wrong repository/issue, PR comments, edited/deleted events, malformed/oversized requests, and unknown fields.
+For relay, the workflow injects only the three already-existing repository secrets: `DW_TERMINAL_GATEWAY_URL`, `DW_TERMINAL_INSTALLATION_ID`, and `DW_TERMINAL_INSTALLATION_TOKEN`. The gateway URL is pinned to the existing `dw-memory-worker.denzumaru.workers.dev` host. The installation token is used server-side as both the existing Bearer credential and HMAC-SHA-256 key; it is never logged, echoed, or posted to GitHub. Every Worker request creates a fresh timestamp and UUID nonce and signs the exact method, path/query, body SHA-256, installation ID, and key ID `installation-v1`, matching `src/signing.ts` and `worker.ts`.
 
-**Important current limit:** this is an authenticated event-context and envelope-validation stage only. It deliberately sends no request to Cloudflare/TerminalHub and prints `relay_disabled`. The relay remains fail-closed until its exact server-side credential and existing Worker HMAC signing integration are separately approved and implemented. The existing Runner's installation credentials are not reused or exposed to this new workflow. The GitHub comment transport remains public; do not send sensitive content there. A successful validation run is not a DW enqueue or a Brain/local-inference response.
+The Worker enqueue uses a stable idempotency key `gh-comment-<comment-id>-<conversation-id>` and the existing `POST /v1/terminal/messages` contract. A new row emits the existing `message_available` notification with `dispatchRunner=true`; the bridge does not dispatch Runner itself. The bridge reads only authenticated `GET /v1/terminal/history?after=<owner-row-id-minus-one>&limit=50` and accepts a response only when the exact `reply:<owner-row-id>` row is present, the owner row is `processed`, and the reply row is `delivered`. It then publishes the reply as a GitHub issue comment using the narrowly scoped `GITHUB_TOKEN`. A stable HTML marker prevents duplicate reply comments on workflow retries.
+
+The request and reply text are visible in the public GitHub issue transport. The Worker mailbox remains the authoritative encrypted storage, but this does not make the public GitHub copy private. Never send secrets, credentials, private data, sensitive memory, or confidential repository content through this bridge.
+
+Tests cover owner acceptance, non-owner/bot rejection, repository/issue/PR rejection, edited/deleted events, malformed and oversized envelopes, URL allowlisting, and HMAC canonicalization against the Worker contract. A successful CI run is still not sufficient to accept Phase 10: the end-to-end gate must prove a real ChatGPT → GitHub → signed Worker enqueue → event-driven Runner → local Brain inference → encrypted persisted reply → GitHub comment round-trip. No production deployment, Cloudflare configuration, secret values, paid infrastructure, or Runner workflow changes are included in this PR.
