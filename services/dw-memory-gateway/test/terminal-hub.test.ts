@@ -78,3 +78,53 @@ describe("TerminalHub event dispatch", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
+
+  
+
+describe("TerminalHub dispatch log redaction", () => {
+  it("keeps dispatch failure logs free of synthetic token and message details", async () => {
+    const privateToken = "synthetic-private-token-DO-NOT-LOG";
+    const privateMessage = "synthetic-owner-message-DO-NOT-LOG";
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchMock = vi.fn(async () => {
+      throw new Error(`request failed: ${privateToken}; body=${privateMessage}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await getHub("dispatch-log-redaction").notify({
+      type: "message_available",
+      cursor: 3,
+      dispatchRunner: true,
+    });
+
+    const renderedLogs = warn.mock.calls.map((call) => call.map(String).join(" ")).join("\n");
+    expect(renderedLogs).toContain("Runner dispatch request failed before an HTTP response.");
+    expect(renderedLogs).not.toContain(privateToken);
+    expect(renderedLogs).not.toContain(privateMessage);
+    expect(renderedLogs).not.toContain("request failed:");
+  });
+
+  it("logs only the HTTP status for rejected dispatches, not the response body", async () => {
+    const privateToken = "synthetic-private-token-DO-NOT-LOG";
+    const privateMessage = "synthetic-owner-message-DO-NOT-LOG";
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchMock = vi.fn(async () => new Response(
+      `provider diagnostic: ${privateToken}; payload=${privateMessage}`,
+      { status: 503 },
+    ));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await getHub("dispatch-response-log-redaction").notify({
+      type: "message_available",
+      cursor: 4,
+      dispatchRunner: true,
+    });
+
+    const renderedLogs = JSON.stringify(warn.mock.calls);
+    expect(renderedLogs).toContain("GitHub Runner dispatch rejected.");
+    expect(renderedLogs).toContain("503");
+    expect(renderedLogs).not.toContain(privateToken);
+    expect(renderedLogs).not.toContain(privateMessage);
+    expect(renderedLogs).not.toContain("provider diagnostic:");
+  });
+});
