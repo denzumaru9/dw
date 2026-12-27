@@ -126,6 +126,7 @@ class OfflineCoreActivity : ComponentActivity() {
                         Text("DW Core Lokal", style = MaterialTheme.typography.headlineSmall)
                         Button(onClick = { startActivity(Intent(this@OfflineCoreActivity, DeviceAccessActivity::class.java)) }) { Text("Izin perangkat & aplikasi") }
                         Text("Mode offline · inferensi CPU lokal · tanpa fallback jaringan")
+                        Text("Memori lokal terenkripsi: /remember <catatan> · /recall <kata kunci>")
                         Text(
                             "Model hanya dijalankan setelah dipilih dan dimuat. Batas awal: satu sesi, " +
                                 "context 2048 token, output maksimum 128 token."
