@@ -12,3 +12,13 @@
 
 - New DW replies trigger a generic local notification after the app obtains Android 13+ notification permission. Notification text does not expose message contents; existing history polling/WebSocket refresh remains the source of the message body.
 - New outbox work is appended behind an active unique WorkManager chain, preventing a message enqueued during an existing flush from being stranded when that flush completes. Permanent 4xx responses other than HTTP 429 fail the worker for owner intervention; rate limits, server errors, and transport failures use backoff retry.
+
+
+## Background inbox synchronization
+
+- An authenticated session schedules a unique, network-constrained periodic inbox worker at Android's minimum periodic interval (15 minutes). Logout cancels that periodic work; it does not change server-side credentials or revoke the owner token.
+- The worker reads only the configured gateway origin and the locally encrypted owner token. It advances a monotonic local message cursor after a successful bounded history fetch.
+- The first successful foreground history load establishes a notification baseline. Older messages encountered later because history exceeds the initial bounded page are not surfaced as new-reply notifications. New replies are reported with generic notification text; message bodies are never included in notifications.
+- Notifications are best-effort and depend on Android notification permission, network availability, WorkManager scheduling, and OEM background limits. This is not a real-time delivery guarantee.
+- Instrumentation coverage verifies encrypted outbox persistence across store recreation, absence of plaintext in preferences, preservation of unreadable ciphertext, token vault encrypt/load/clear behavior, monotonic cursor persistence, and suppression of historical notifications.
+- Emulator instrumentation and physical-device acceptance remain pending the consolidated final campaign. No owner-device behavior is claimed from source changes alone.
