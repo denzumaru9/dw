@@ -64,13 +64,22 @@ def strip_fence(raw: str, language: str) -> str:
 def write_checkpoint(report_path: Path, report: dict) -> None:
     """Atomically persist progress so interruption never erases completed evidence."""
     report_path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = report_path.with_name(report_path.name + ".tmp")
     payload = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
-    with temporary.open("w", encoding="utf-8") as handle:
-        handle.write(payload)
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(temporary, report_path)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=report_path.parent,
+            prefix=report_path.name + ".", suffix=".tmp", delete=False,
+        ) as handle:
+            temporary = Path(handle.name)
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, report_path)
+        temporary = None
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def run_checked(command: list[str], cwd: Path, timeout: int = 20) -> str:
