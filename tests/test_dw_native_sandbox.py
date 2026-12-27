@@ -49,7 +49,9 @@ class NativeSandboxTests(unittest.TestCase):
             self.assertEqual(result.status, "passed")
             self.assertEqual(result.stdout, "ok")
             invocation = fake_run_mock.call_args
-            self.assertIn("--unshare-all", invocation.args[0])
+            self.assertNotIn("--unshare-all", invocation.args[0])
+            for namespace in ("--unshare-user", "--unshare-pid", "--unshare-net", "--unshare-ipc", "--unshare-uts"):
+                self.assertIn(namespace, invocation.args[0])
             self.assertIn("--cap-drop", invocation.args[0])
             self.assertEqual(invocation.kwargs["stdin"], subprocess.DEVNULL)
             self.assertTrue(invocation.kwargs["close_fds"])

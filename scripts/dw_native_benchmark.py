@@ -28,6 +28,7 @@ sys.path.insert(0, str(ROOT))
 from dw_engine.brain.orchestration import CapabilityResult
 from dw_engine.native_engine import BenchmarkSuite
 from dw_engine.native_experiments import run_debug_experiment
+from dw_engine.native_sandbox import SandboxError
 from dw_engine.runtime import Runtime, RuntimeConfig
 
 
@@ -117,16 +118,43 @@ def run_track(suite_path: Path, track: str, output: Path, endpoint: str | None, 
     results = []
     runtime = None
     runtime_temp = None
-    if track == "dw_native":
-        runtime_temp = tempfile.TemporaryDirectory(prefix="dw-benchmark-runtime-")
-        runtime = Runtime(RuntimeConfig(ROOT, Path(runtime_temp.name) / "engineering-memory.sqlite3"))
-    elif track == "qwen_only":
+    if track == "qwen_only":
         if not endpoint or not model_id:
             raise ValueError("Qwen track requires --qwen-endpoint and --model-id")
         endpoint = _loopback_endpoint(endpoint)
 
+    # Probe the exact sandbox path before spending time on DW/Qwen generation.
+    # A blocked host must not trigger 12 unnecessary model generations.
+    preflight = None
+    preflight_blocker = None
     try:
-        for task in tasks:
+        with tempfile.TemporaryDirectory(prefix="dw-benchmark-preflight-") as directory:
+            preflight = run_debug_experiment(
+                "sandbox-preflight", commit_sha,
+                ["python3", "-I", "-c", "print('DW_SANDBOX_PREFLIGHT_OK')"],
+                Path(directory), evidence_dir,
+            )
+        preflight_payload = json.loads(Path(preflight["evidence_path"]).read_text(encoding="utf-8"))
+        preflight_stderr = preflight_payload.get("stderr", "")
+        namespace_denied = any(marker in preflight_stderr for marker in (
+            "Creating new namespace failed: Resource temporarily unavailable",
+            "Creating new namespace failed: Operation not permitted",
+        ))
+        if preflight["record"]["status"] != "passed":
+            preflight_blocker = (
+                "sandbox_namespace_unavailable" if namespace_denied
+                else "sandbox_preflight_failed"
+            )
+    except SandboxError as exc:
+        preflight_blocker = "sandbox_backend_unavailable"
+        preflight = {"error": type(exc).__name__}
+
+    if preflight_blocker is None and track == "dw_native":
+        runtime_temp = tempfile.TemporaryDirectory(prefix="dw-benchmark-runtime-")
+        runtime = Runtime(RuntimeConfig(ROOT, Path(runtime_temp.name) / "engineering-memory.sqlite3"))
+
+    try:
+        for task in ([] if preflight_blocker else tasks):
             source = ""
             generation_error = None
             generation_started = time.monotonic()
@@ -186,6 +214,27 @@ def run_track(suite_path: Path, track: str, output: Path, endpoint: str | None, 
         if runtime_temp is not None:
             runtime_temp.cleanup()
 
+    if preflight_blocker:
+        preflight_evidence = (
+            "sha256:" + preflight["evidence_sha256"] if preflight and "evidence_sha256" in preflight
+            else "unavailable:sandbox-preflight"
+        )
+        preflight_id = (
+            preflight["record"]["experiment_id"] if preflight and "record" in preflight
+            else "sandbox-preflight-unavailable"
+        )
+        results = [{
+            "task_id": task["id"],
+            "status": "environment_blocked",
+            "passed": False,
+            "evidence": preflight_evidence,
+            "source_sha256": hashlib.sha256(b"").hexdigest(),
+            "generation_error": None,
+            "blocker": preflight_blocker,
+            "experiment_id": preflight_id,
+            "sandbox_status": "environment_blocked",
+        } for task in tasks]
+
     # "completed" means every case was attempted and has evidence; correctness
     # belongs in the score, not in the run's execution-status field.
     bundle = {
@@ -212,6 +261,14 @@ def run_track(suite_path: Path, track: str, output: Path, endpoint: str | None, 
         },
         "model_calls": track == "qwen_only",
         "network_access": track == "qwen_only",
+        "sandbox_preflight": {
+            "status": "blocked" if preflight_blocker else "passed",
+            "blocker": preflight_blocker,
+            "evidence": (
+                "sha256:" + preflight["evidence_sha256"]
+                if preflight and "evidence_sha256" in preflight else None
+            ),
+        },
         "results": results,
     }
     output.write_text(json.dumps(bundle, indent=2, sort_keys=True), encoding="utf-8")
