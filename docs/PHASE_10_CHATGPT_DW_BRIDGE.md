@@ -1,6 +1,6 @@
 # Phase 10 — ChatGPT ↔ DW Direct Communication Bridge
 
-**Status:** DESIGN BASELINE / IMPLEMENTATION NOT YET OPERATIONALLY ENABLED  
+**Status:** IMPLEMENTED IN PR #226 / LIVE ROUND-TRIP ACCEPTANCE PENDING  
 **Cost ceiling:** Rp0 / USD0  
 **Scope:** This document refines Phase 10. It does not create another roadmap phase.
 
@@ -49,9 +49,9 @@ The ChatGPT assistant can already use the connected GitHub integration to create
 
 Cloudflare remains the DW runtime/gateway and authoritative encrypted mailbox. The current Cloudflare connector can manage Cloudflare resources, but its API execution tool is restricted to the Cloudflare API host; it cannot issue arbitrary HTTP requests to the public Worker URL. Therefore direct Worker POST/GET from this ChatGPT session is not currently an available transport capability. Do not claim otherwise.
 
-The GitHub issue-comment path is not yet wired to DW: the current workflow audit found no `issue_comment` trigger. A secure relay from a dedicated owner-only issue comment into the existing Cloudflare TerminalHub mailbox must be implemented and validated before comments can cause DW processing. The relay must not use GitHub comments as a second plaintext memory store; comments should contain only the request envelope and non-sensitive status/correlation data, while the authoritative message and reply remain in the existing encrypted DW mailbox.
+The owner-only ingress adapter is implemented in PR #226 on branch `roadmap/phase-10-chatgpt-bridge`: `.github/workflows/dw-phase10-github-ingress.yml` handles only newly created comments on the fixed issue, and `scripts/phase10_github_ingress.py` validates the GitHub Actions event before forwarding through the existing signed TerminalHub API. This is a repository implementation claim, not yet proof of a live end-to-end round-trip. The relay does not dispatch Runner itself and does not alter Worker/Runner code.
 
-Compatibility is therefore split into two proven capabilities: (1) ChatGPT can post/read GitHub comments through its connected GitHub integration; (2) DW must be wired to receive only authenticated owner comments and relay them into TerminalHub. The first capability exists; the second is not implemented yet. If the second is blocked by required secrets, workflow permissions, webhook registration, or auth changes, stop at design/tests and request the specific approval rather than weakening security.
+Compatibility is split into three distinct states: (1) ChatGPT's connected GitHub integration can post/read issue comments; (2) the authenticated ingress adapter and reply publisher are implemented and covered by exact-head CI; (3) a live owner comment traversing the production Worker, event-driven Runner, configured Brain/local inference, persisted reply, and correlated GitHub response remains to be demonstrated. GitHub comments are public transport, not private memory; only non-sensitive test prompts may be used.
 
 ## 4. GitHub comment envelope and mailbox contract
 
@@ -93,7 +93,7 @@ Output:
 
 ## 5. Authentication and trust boundaries
 
-Security implementation is a separate approval gate because it changes the authenticated attack surface.
+Security implementation changes the authenticated attack surface. The owner has explicitly approved the narrow Phase 10 ingress scope: exact owner/repository/issue filtering, the dedicated `issue_comment: created` workflow, `contents: read` plus `issues: write` limited to publishing the correlated reply, and use of the three existing repository secrets. This approval does not extend to new/rotated secrets, broader permissions, auth changes, Worker configuration, or deployment.
 
 Required design properties:
 - Accept GitHub comments only from the exact owner account numeric ID and only on the fixed dedicated issue in the fixed repository. Never trust display name, comment text claiming to be the owner, or repository membership alone.
@@ -107,7 +107,7 @@ Required design properties:
 - Fail closed when auth, rate limiting, mailbox access, or provenance verification is unavailable.
 - Do not weaken existing Worker, TerminalHub, mailbox, Brain, GitHub, or Runner authorization to make the integration work.
 
-No secret rotation, new production secret, webhook registration, Worker binding, D1/DO migration, auth/authz modification, privilege change, or deployment is authorized by this design document.
+No secret rotation, new production secret, webhook registration, Worker binding, D1/DO migration, auth/authz modification, broader privilege change, or deployment is included in the approved scope.
 
 ## 6. Runner and execution invariants
 
@@ -167,12 +167,12 @@ Until then, report separate states: design, implementation, ChatGPT surface avai
 
 - Existing memory Worker code is not automatically a ChatGPT bridge. Its routes and auth contract must be audited independently from the TerminalHub mailbox API.
 - Existing TerminalHub WebSocket events are notifications/cursors; do not claim message-body streaming unless the authenticated reply retrieval path proves it.
-- The connected GitHub integration can post/read issue comments, but DW's issue_comment ingress relay does not yet exist. This is the current implementation gate.
+- The connected GitHub integration can post/read issue comments. The dedicated owner-filtered `issue_comment` ingress workflow and signed relay script now exist in PR #226; live end-to-end acceptance remains the current gate.
 - The existing Worker/TerminalHub deployment, owner credentials, and Runner remain untouched by this document.
 
 ## 11. Approval boundary
 
-This Phase 10 design work authorizes documentation and non-production, secret-free contract/unit tests only. Separate explicit approval is required before:
+This Phase 10 work has the following explicit narrow owner approval (2026-12-27): add the dedicated issue-comment ingress workflow; use only the three already-existing repository secrets; grant only `contents: read` and `issues: write` for this workflow; validate the exact owner account, repository, issue, and comment envelope; relay to the existing signed TerminalHub API; and publish the correlated DW reply. This does not authorize any broader security or production change. Separate explicit approval is still required before:
 - changing authentication/authorization or trust relationships;
 - creating, reading, rotating, or setting secrets/credentials;
 - registering webhooks or changing external GitHub/Cloudflare configuration;
