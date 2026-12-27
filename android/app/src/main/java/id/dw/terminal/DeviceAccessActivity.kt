@@ -3,11 +3,11 @@ package id.dw.terminal
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Bundle
 import java.io.File
 import java.io.FileOutputStream
-import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -35,17 +35,10 @@ class DeviceAccessActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             val context = LocalContext.current
-            var status by remember { mutableStateOf("Izin diminta hanya ketika fitur dipakai. Anda tetap dapat menolak.") }
-            val cameraPermission = rememberLauncherForActivityResult(
-                ActivityResultContracts.RequestPermission()
-            ) { granted -> { status = if (granted) "Izin kamera diberikan. Tekan tombol kamera sekali lagi untuk mengambil foto." else "Izin kamera ditolak." } }
-            val microphonePermission = rememberLauncherForActivityResult(
-                ActivityResultContracts.RequestPermission()
-            ) { granted -> status = if (granted) "Izin mikrofon diberikan." else "Izin mikrofon ditolak." }
-            val locationPermission = rememberLauncherForActivityResult(
-                ActivityResultContracts.RequestMultiplePermissions()
-            ) { result -> status = if (result.values.any { it }) "Izin lokasi terbatas diberikan." else "Izin lokasi tidak diberikan." }
-            val cameraCapture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap: Bitmap? ->
+            var status by remember { mutableStateOf("Akses hanya diminta setelah Anda memilih fitur.") }
+            val cameraCapture = rememberLauncherForActivityResult(
+                ActivityResultContracts.TakePicturePreview()
+            ) { bitmap: Bitmap? ->
                 if (bitmap == null) {
                     status = "Pengambilan foto dibatalkan."
                 } else {
@@ -58,11 +51,33 @@ class DeviceAccessActivity : ComponentActivity() {
                     }.onFailure { status = it.message ?: "Foto gagal disimpan." }
                 }
             }
-            val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-                status = uri?.let { "Media dipilih melalui pemilih Android. DW belum mengunggah atau membagikannya." } ?: "Pemilihan media dibatalkan."
+            val cameraPermission = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                status = if (granted) {
+                    cameraCapture.launch(null)
+                    "Izin kamera diberikan; kamera dibuka."
+                } else "Izin kamera ditolak."
             }
-            val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-                status = uri?.let { "Dokumen dipilih melalui Storage Access Framework. DW belum mengunggah atau membagikannya." } ?: "Pemilihan dokumen dibatalkan."
+            val microphonePermission = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                status = if (granted) "Izin mikrofon diberikan. Fitur perekaman langsung belum diaktifkan." else "Izin mikrofon ditolak."
+            }
+            val locationPermission = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestMultiplePermissions()
+            ) { result ->
+                status = if (result.values.any { it }) "Izin lokasi terbatas diberikan." else "Izin lokasi tidak diberikan."
+            }
+            val imagePicker = rememberLauncherForActivityResult(
+                ActivityResultContracts.GetContent()
+            ) { uri: Uri? ->
+                status = if (uri == null) "Pemilihan media dibatalkan." else "Media dipilih melalui pemilih Android. Pembacaan dan analisis media belum diaktifkan."
+            }
+            val documentPicker = rememberLauncherForActivityResult(
+                ActivityResultContracts.OpenDocument()
+            ) { uri: Uri? ->
+                status = if (uri == null) "Pemilihan dokumen dibatalkan." else "Dokumen dipilih melalui Storage Access Framework. Impor isi dokumen ke Core belum diaktifkan."
             }
             Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 Column(
@@ -70,15 +85,15 @@ class DeviceAccessActivity : ComponentActivity() {
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text("Akses perangkat DW", style = MaterialTheme.typography.headlineSmall)
-                    Text("Akses kamera, mikrofon, dan lokasi diminta melalui dialog Android saat Anda menekan tombol. Foto, video, dan dokumen menggunakan pemilih sistem sehingga tidak memerlukan izin penyimpanan luas.")
+                    Text("DW meminta izin hanya saat fitur dipilih. Foto/video/dokumen menggunakan pemilih sistem; tidak perlu akses penyimpanan luas.")
                     Button(onClick = {
                         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                            status = "Izin kamera sudah aktif."
+                            cameraCapture.launch(null)
                         } else cameraPermission.launch(Manifest.permission.CAMERA)
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Izinkan kamera") }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Izinkan kamera & ambil foto") }
                     Button(onClick = {
                         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                            status = "Izin mikrofon sudah aktif."
+                            status = "Izin mikrofon sudah aktif. Perekaman langsung belum diaktifkan."
                         } else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
                     }, modifier = Modifier.fillMaxWidth()) { Text("Izinkan mikrofon") }
                     Button(onClick = {
@@ -90,11 +105,11 @@ class DeviceAccessActivity : ComponentActivity() {
                     Button(onClick = {
                         val share = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, "Dibagikan ke aplikasi melalui DW.")
+                            putExtra(Intent.EXTRA_TEXT, "Dibagikan melalui DW atas tindakan pengguna.")
                         }
                         context.startActivity(Intent.createChooser(share, "Bagikan melalui aplikasi"))
                     }, modifier = Modifier.fillMaxWidth()) { Text("Buka aplikasi lain / bagikan teks") }
-                    Text("Aplikasi lain dapat mengirim teks, gambar, video, dan PDF ke DW melalui menu Bagikan Android. DW tidak memperoleh akses membaca aplikasi lain secara menyeluruh.")
+                    Text("Aplikasi lain dapat mengirim teks, gambar, video, dan PDF ke DW melalui menu Bagikan Android. DW tidak mendapat akses membaca aplikasi lain secara menyeluruh.")
                     Text(status, style = MaterialTheme.typography.bodyMedium)
                     Button(onClick = { (context as? ComponentActivity)?.finish() }, modifier = Modifier.fillMaxWidth()) { Text("Kembali") }
                 }
@@ -106,21 +121,51 @@ class DeviceAccessActivity : ComponentActivity() {
 class ShareReceiverActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val action = intent?.action
+        val action = intent?.action.orEmpty()
         val type = intent?.type.orEmpty()
         val text = intent?.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
-        val uri = if (action == Intent.ACTION_SEND) {
-            @Suppress("DEPRECATION")
-            intent?.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
-        } else null
+        val attachmentCount = when (action) {
+            Intent.ACTION_SEND_MULTIPLE -> {
+                @Suppress("DEPRECATION")
+                intent?.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.size ?: (intent?.clipData?.itemCount ?: 0)
+            }
+            Intent.ACTION_SEND -> {
+                val stream = intent?.clipData?.itemCount ?: run {
+                    @Suppress("DEPRECATION")
+                    if (intent?.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) != null) 1 else 0
+                }
+                stream
+            }
+            else -> 0
+        }
         setContent {
             Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                Column(modifier = Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     Text("Konten diterima dari aplikasi lain", style = MaterialTheme.typography.headlineSmall)
-                    Text("Jenis konten: $type")
+                    Text("Jenis konten: ${type.ifBlank { "tidak diketahui" }}")
                     if (text.isNotBlank()) Text("Teks: ${text.take(2000)}")
-                    if (uri != null) Text("Lampiran diterima sebagai URI sementara. DW belum membaca atau menyimpan isi file.")
-                    Text("Konten hanya diterima untuk ditinjau. Tidak ada tindakan otomatis atau pengiriman jaringan.")
+                    if (attachmentCount > 0) Text("Lampiran diterima: $attachmentCount. File belum dibaca atau disalin.")
+                    Text("Tidak ada tindakan otomatis atau pengiriman jaringan. Tinjau konten sebelum meneruskannya ke Core.")
+                    Button(
+                        onClick = {
+                            val prompt = buildString {
+                                if (text.isNotBlank()) append(text.take(3500))
+                                if (attachmentCount > 0) {
+                                    if (isNotBlank()) append("\n\n")
+                                    append("Saya membagikan $attachmentCount lampiran bertipe ${type.ifBlank { "tidak diketahui" }} dari aplikasi lain. File belum dibaca atau diimpor. Tolong pandu langkah aman untuk menanganinya.")
+                                }
+                            }.take(4000)
+                            startActivity(
+                                Intent(this@ShareReceiverActivity, OfflineCoreActivity::class.java)
+                                    .putExtra(Intent.EXTRA_TEXT, prompt)
+                            )
+                            finish()
+                        },
+                        enabled = text.isNotBlank() || attachmentCount > 0
+                    ) { Text("Kirim konteks ke DW Core Lokal") }
                     Button(onClick = { finish() }) { Text("Tutup") }
                 }
             }
