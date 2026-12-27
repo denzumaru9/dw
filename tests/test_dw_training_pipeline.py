@@ -39,9 +39,20 @@ class TrainingPipelineTests(unittest.TestCase):
             restored, metadata = load_checkpoint(path)
             self.assertEqual(metadata, {"run": "unit"})
             self.assertEqual(restored.to_dict(), model.to_dict())
-            self.assertEqual(save_checkpoint(restored, path), digest)
+            self.assertEqual(save_checkpoint(restored, path, metadata=metadata), digest)
             fine_tune(restored, ["and continues"])
             self.assertGreater(restored.training_steps, model.training_steps)
+
+    def test_held_out_evaluation_reports_accuracy_coverage_and_loss(self):
+        from dw_training import evaluate
+        model = NativeNgramLanguageModel(order=2)
+        train(model, ["dw learns safely"])
+        report = evaluate(model, ["dw learns safely"])
+        self.assertEqual(report.samples, 1)
+        self.assertGreater(report.coverage, 0.0)
+        self.assertGreaterEqual(report.next_character_accuracy, 0.0)
+        self.assertLessEqual(report.next_character_accuracy, 1.0)
+        self.assertGreaterEqual(report.mean_negative_log_likelihood, 0.0)
 
     def test_corrupt_checkpoint_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
