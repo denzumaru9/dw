@@ -44,6 +44,7 @@ on:
       - "dw_engine/memory_sync_contracts.py"
       - "dw_engine/verified_learning_sync.py"
       - "tests/test_verified_learning_sync.py"
+      - "tests/test_memory_merge.py"
       - ".github/workflows/dw-multilanguage-acceptance.yml"
 
 permissions:
