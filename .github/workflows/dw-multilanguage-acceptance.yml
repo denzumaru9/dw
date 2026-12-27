@@ -16,6 +16,10 @@ on:
       - "dw_engine/impact.py"
       - "tests/test_repository_impact.py"
       - "tests/test_engineering_execution_acceptance.py"
+      - "tests/test_dw_qwen_paired_benchmark.py"
+      - "scripts/compare_dw_qwen_benchmark.py"
+      - "scripts/dw_native_benchmark.py"
+      - ".github/workflows/dw-local-inference-acceptance.yml"
       - "dw_engine/task_ledger.py"
       - "scripts/dw_multilang_model_benchmark.py"
       - "tests/test_planning_contracts.py"
@@ -96,6 +100,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_health.py' -v
           python -m unittest discover -s tests -p 'test_repository_impact.py' -v
           python -m unittest discover -s tests -p 'test_engineering_execution_acceptance.py' -v
+          python -m unittest discover -s tests -p 'test_dw_qwen_paired_benchmark.py' -v
           python -m unittest discover -s tests -p 'test_multilang_benchmark_reporting.py' -v
       - name: Run focused multi-language, retrieval and learning tests
         run: |
