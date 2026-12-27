@@ -114,7 +114,8 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             var stepInput = normalized
             var finalOutput: String? = null
             plan.goalGraph.steps.forEachIndexed { index, step ->
-                val inputEvidence = evidenceVerifier.create(id, step.stepId, "input", stepInput)
+                val effectiveStepInput = step.instructionPrefix + stepInput
+                val inputEvidence = evidenceVerifier.create(id, step.stepId, "input", effectiveStepInput)
                 activeStep = step
                 activeStepIndex = index
                 activeInputHash = inputEvidence.sha256
@@ -130,7 +131,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                     taskId = id,
                     capability = step.capability,
                     operation = step.operation,
-                    input = stepInput,
+                    input = effectiveStepInput,
                     risk = step.risk,
                     offline = true,
                     cancellationRequested = { cancellationRequested.get() }
