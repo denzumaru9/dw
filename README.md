@@ -15,7 +15,7 @@
 7. Perform Android/device tests only once in the consolidated final integration/acceptance campaign. No interim APK installation or GGUF import is requested during the GitHub-first stage.
 
 ### Runner status caution
-The workflow `.github/workflows/dw-terminal-runner.yml` currently exposes `workflow_dispatch` and has no schedule. It is not guarded by `if: false`. In addition to manual dispatch, the Cloudflare `TerminalHub` can request a GitHub workflow dispatch when an authenticated mailbox message arrives. The current dispatch cooldown is 10 seconds and each runner invocation claims at most three messages; there is no scheduled recovery path, so bursts or failed dispatches can leave backlog pending another trigger. The temporary test-campaign unlock was owner-authorized on 2026-12-27. This documentation records observed behavior only; it does not dispatch, disable, or otherwise change the runner.
+The workflow `.github/workflows/dw-terminal-runner.yml` currently exposes `workflow_dispatch` and has no schedule. It is not guarded by `if: false`. In addition to manual dispatch, the Cloudflare `TerminalHub` can request a GitHub workflow dispatch when an authenticated mailbox message arrives. The current dispatch cooldown is 10 seconds and each runner invocation claims at most three messages; there is no scheduled recovery path, so bursts or failed dispatches can leave backlog pending another trigger. The owner confirmed on 2026-12-27 that Terminal Runner remains active and event-driven on authenticated owner mailbox events. This documentation records the selected policy; it does not add a schedule or change the existing dispatch mechanism.
 
 ### Roadmap state caution
 `roadmap_execution.json` schema 2 is the current execution authority: roadmap status `active`, `dispatch_mode=implementation_queue`, `active_phase=8`, `implementation_completed_phases=[1,2,3,4,5,6,7]`, and the owner-authorized implementation queue contains Fase 1–9. `accepted_phases` remains empty. This queue permits implementation work only: it does not accept any phase, complete Fase 0, bypass dependencies, or grant critical security/authentication/authorization/privilege changes. Fase 0 remains `IN_PROGRESS` pending its own runtime acceptance evidence. The queue advances implementation work in phase order; phase acceptance remains a separate evidence-backed gate. See [Project Rules](PROJECT_RULES.md), [Roadmap](ROADMAP.txt), and [Operations Runbook](docs/OPERATIONS_RUNBOOK.md).
@@ -35,7 +35,7 @@ DW (Deterministic Worker) is an independent, repository-agnostic engineering eng
 
 ## Local GGUF inference in Codespaces
 
-When Codespaces cannot resolve Ollama Registry or Hugging Face, use the manual official model relay and pinned llama.cpp bootstrap in [GGUF local inference bootstrap](docs/GGUF_LOCAL_INFERENCE.md). Inference remains on the Codespaces host. Terminal Runner's event/manual dispatch state is documented above; no scheduled polling is configured.
+When Codespaces cannot resolve Ollama Registry or Hugging Face, use the manual official model relay and pinned llama.cpp bootstrap in [GGUF local inference bootstrap](docs/GGUF_LOCAL_INFERENCE.md). Inference remains on the Codespaces host. Terminal Runner remains active and event-driven on authenticated owner mailbox events, with manual `workflow_dispatch` also exposed; no scheduled polling is configured.
 
 ## Quick start
 
@@ -186,7 +186,7 @@ DW may inspect and diagnose its own repository, but its generation and execution
 
 ## Repository visibility and memory policy
 
-The repository intentionally remains **public during development**. Public visibility must not disable ordinary CI or PR creation. Operational workers and mailbox processing are controlled separately. As observed on 2026-12-27, Terminal Runner is temporarily unlocked for the owner-authorized test campaign: the workflow has manual dispatch and an event-triggered dispatch path through TerminalHub, but no schedule or unattended polling. Review its state with the owner after the campaign; this note does not change workflow behavior. Do not change repository visibility to private during development; changing it to private is a required operational-readiness step only when DW is judged ready to run.
+The repository intentionally remains **public during development**. Public visibility must not disable ordinary CI or PR creation. Operational workers and mailbox processing are controlled separately. As confirmed by the owner on 2026-12-27, Terminal Runner remains active and event-driven: TerminalHub may dispatch the existing workflow when an authenticated owner mailbox event arrives. Manual `workflow_dispatch` remains exposed; no schedule or unattended polling is configured. This note records the policy without changing workflow behavior. Do not change repository visibility to private during development; changing it to private is a required operational-readiness step only when DW is judged ready to run.
 
 Public visibility does not authorize publishing private data. SQLite databases, WAL/SHM files, memory snapshots, tokens, credentials, and user/private data must never be committed, uploaded as public artifacts, or placed in public branches. The standard GitHub Actions workflow uses runner-local ephemeral SQLite memory and does not require repository-private access.
 
