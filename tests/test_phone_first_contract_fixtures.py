@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import tempfile
+import xml.etree.ElementTree as ET
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
@@ -42,6 +43,18 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
             for index, risk in enumerate(self.fixture["task.risks"].split(",")):
                 record = ledger.register(f"fixture-{index}", f"fixture-idem-{index}", risk=risk)
                 self.assertEqual(risk, record["risk"])
+
+    def test_android_core_service_is_private_and_process_local(self):
+        manifest = ET.parse(ROOT / "android/app/src/main/AndroidManifest.xml").getroot()
+        android_ns = "{http://schemas.android.com/apk/res/android}"
+        services = [item for item in manifest.iter("service") if item.get(android_ns + "name") == ".DwCoreService"]
+        self.assertEqual(1, len(services))
+        self.assertEqual("false", services[0].get(android_ns + "exported"))
+        source = (ROOT / "android/app/src/main/java/id/dw/terminal/DwCoreService.kt").read_text(encoding="utf-8")
+        self.assertIn("DwCoreRuntime(applicationContext)", source)
+        self.assertIn("runtime?.close()", source)
+        self.assertNotIn("TerminalApi", source)
+        self.assertNotIn("OkHttpClient", source)
 
     def test_python_task_ledger_restores_every_shared_state_value(self):
         now = datetime.now(timezone.utc).isoformat()
