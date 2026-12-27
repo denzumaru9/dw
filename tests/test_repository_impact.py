@@ -56,14 +56,14 @@ class RepositoryImpactTests(unittest.TestCase):
             state.mkdir(mode=0o700)
             runtime = Runtime(RuntimeConfig(root, state / "memory.sqlite3"))
             result = runtime.brain.invoke(
-                "repository_intelligence", "analyze_change_impact",
+                "repository_intelligence", "discover_repository",
                 changed_paths=["base.py"],
             )
             self.assertTrue(result.success, result.reason)
-            self.assertEqual(result.output["impacted_files"], ["consumer.py"])
-            self.assertTrue(result.output["complete"])
+            self.assertEqual(result.output["change_impact"]["impacted_files"], ["consumer.py"])
+            self.assertTrue(result.output["change_impact"]["complete"])
             health = {item["name"]: item for item in runtime.brain.orchestrator.health_report()}
-            self.assertIn("analyze_change_impact", health["repository_intelligence"]["bound_operations"])
+            self.assertIn("discover_repository", health["repository_intelligence"]["bound_operations"])
 
 
 if __name__ == "__main__":
