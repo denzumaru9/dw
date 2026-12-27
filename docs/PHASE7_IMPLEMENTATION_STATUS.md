@@ -87,3 +87,9 @@ All new Kotlin/Python tests remain source-only and unexecuted. No APK or NDK bui
 - Prepared device runbook: docs/PHASE7_VIVO_Y16_DEVICE_ACCEPTANCE.md.
 
 These changes remain source-only. Do not declare device-test readiness until the pending Kotlin/Python CI checks pass and the single consolidated Android validation/NDK/APK workflow completes. The signed updater E2E remains separately blocked on Owner release signing identity.
+
+
+### Cross-language retry-budget contract expansion
+
+- Extended the existing Phone-First golden-fixture checks so Kotlin TaskEnvelope and Python TaskLedger both enforce the shared maximum retry budget and reject attempts beyond that bound.
+- These are test-source additions only; they have not been executed yet and do not change Phase 7 acceptance state.
