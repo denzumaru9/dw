@@ -50,10 +50,14 @@ class OfflineCoreActivity : ComponentActivity() {
 
     private val coreServiceState = mutableStateOf<CoreServiceState>(CoreServiceState.Starting)
     private var serviceBound = false
+    private var boundCore: DwCoreRuntime? = null
+    private var submissionPrepared = false
+    private var activeSubmission = false
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             val service = (binder as? DwCoreService.LocalBinder)?.service()
             val runtime = service?.runtime
+            boundCore = runtime
             coreServiceState.value = if (runtime != null) {
                 CoreServiceState.Ready(runtime)
             } else {
@@ -64,6 +68,7 @@ class OfflineCoreActivity : ComponentActivity() {
         }
 
         override fun onServiceDisconnected(name: ComponentName) {
+            boundCore = null
             coreServiceState.value = CoreServiceState.Failed("Core lifecycle service terputus; buka ulang DW Core untuk pemulihan aman.")
         }
     }
@@ -288,10 +293,13 @@ class OfflineCoreActivity : ComponentActivity() {
                                     val value = draft
                                     if (value.isNotBlank() && !busy) {
                                         core.prepareSubmission()
+                                        submissionPrepared = true
                                         busy = true
                                         generating = true
                                         draft = ""
                                         scope.launch {
+                                            submissionPrepared = false
+                                            activeSubmission = true
                                             try {
                                                 val reply = withContext(Dispatchers.IO) { core.submit(value) }
                                                 messages += reply
@@ -303,6 +311,8 @@ class OfflineCoreActivity : ComponentActivity() {
                                                 messages.addAll(refreshed)
                                                 modelStatus = error.message ?: "Permintaan gagal."
                                             } finally {
+                                                activeSubmission = false
+                                                submissionPrepared = false
                                                 generating = false
                                                 busy = false
                                             }
@@ -333,10 +343,16 @@ class OfflineCoreActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        if (activeSubmission) {
+            boundCore?.cancelGeneration()
+        } else if (submissionPrepared) {
+            boundCore?.abortPreparedSubmission()
+        }
         if (serviceBound) {
             unbindService(serviceConnection)
             serviceBound = false
         }
+        boundCore = null
         super.onDestroy()
     }
 }
