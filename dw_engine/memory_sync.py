@@ -144,11 +144,7 @@ class MemorySync:
             accepted, rejected_items = self._validate_upload_acknowledgement(
                 acknowledgement, pending
             )
-            for item in accepted:
-                self.outbox.mark_uploaded(
-                    item["event_id"],
-                    server_sequence=item["server_sequence"],
-                )
+            self.outbox.mark_uploaded_batch(accepted)
             uploaded = len(accepted)
             rejected = len(rejected_items)
 
