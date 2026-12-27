@@ -246,6 +246,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             require(output.isNotBlank()) { "Local inference returned an empty response." }
             val evidence = evidenceVerifier.create(id, "goal_graph", plan.intent.name, output)
             check(evidenceVerifier.verify(evidence, id)) { "Evidence verification failed." }
+            ensureNotCancelled()
             store.complete(id, output, "sha256:" + evidence.sha256)
             return CoreReply(id, normalized, output, "COMPLETED")
         } catch (cancelled: CancellationException) {
