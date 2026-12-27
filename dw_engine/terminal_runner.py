@@ -180,10 +180,14 @@ def main() -> int:
             raise SystemExit("Invalid claimed message.")
         message_id = claimed.get("id")
         message_text = claimed.get("text")
+        client_message_id = claimed.get("client_message_id")
         if (isinstance(message_id, bool) or not isinstance(message_id, int)
                 or message_id <= 0 or not isinstance(message_text, str)
-                or not message_text or len(message_text) > 4000):
+                or not message_text or len(message_text) > 4000
+                or not isinstance(client_message_id, str) or not client_message_id
+                or len(client_message_id) > 80):
             raise SystemExit("Invalid claimed message.")
+        _bridge_conversation_id(client_message_id)
     if not messages:
         print("DW Terminal runner completed; processed=0")
         _log_timing("runner_total", run_started)
