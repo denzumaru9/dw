@@ -309,5 +309,34 @@ class BrainGovernanceTests(unittest.TestCase):
         self.assertTrue(configured_db.is_file())
 
 
+
+    def test_native_engineering_pipeline_uses_configured_knowledge_database(self):
+        import os
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        configured_db = Path(self.temp.name) / "custom-state" / "knowledge.sqlite3"
+        configured_db.parent.mkdir(mode=0o700)
+        captured = {}
+
+        def pipeline(*args, **kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace(
+                draft=SimpleNamespace(status="blocked", plan_order=()),
+                to_dict=lambda: {"status": "blocked", "stages": {}},
+            )
+
+        with patch.dict(os.environ, {"DW_KNOWLEDGE_DB": str(configured_db)}), \
+             patch("dw_engine.native_pipeline.prepare_native_engineering_pipeline", side_effect=pipeline), \
+             patch.object(self.brain.orchestrator, "invoke", return_value=SimpleNamespace(success=True, output="")):
+            self.runtime.prepare_native_engineering(
+                "inspect configured knowledge path",
+                "original source snapshot",
+                expected_source_commit_sha="a" * 40,
+                expected_base_sha256="b" * 64,
+            )
+
+        self.assertEqual(configured_db, captured["db_path"])
+
 if __name__ == "__main__":
     unittest.main()
