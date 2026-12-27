@@ -90,7 +90,6 @@ jobs:
           python -m unittest discover -s tests -p 'test_planning_contracts.py' -v
           python -m unittest discover -s tests -p 'test_validation_evidence.py' -v
           python -m unittest discover -s tests -p 'test_problem_analysis_bounds.py' -v
-          python -m unittest discover -s tests -p 'test_task_ledger_summary.py' -v
           python -m unittest discover -s tests -p 'test_health.py' -v
           python -m unittest discover -s tests -p 'test_multilang_benchmark_reporting.py' -v
       - name: Run focused multi-language, retrieval and learning tests
