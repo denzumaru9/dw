@@ -29,14 +29,15 @@ import androidx.compose.ui.unit.dp
 class ShareReceiverActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val previewState = mutableStateOf("" to "Memeriksa metadata berbagi…")
+        val previewState = mutableStateOf(SharePreviewState("", "Memeriksa metadata berbagi…", true))
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val parsed = previewState.value
                     SharePreview(
-                        text = parsed.first,
-                        attachments = parsed.second,
+                        text = parsed.text,
+                        attachments = parsed.attachments,
+                        isLoading = parsed.isLoading,
                         onOpenCore = {
                             val draft = buildString {
                                 if (parsed.first.isNotBlank()) append(parsed.first.take(MAX_SHARED_TEXT))
@@ -58,7 +59,8 @@ class ShareReceiverActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch {
-            previewState.value = withContext(Dispatchers.IO) { parseShareIntent(intent) }
+            val parsed = withContext(Dispatchers.IO) { parseShareIntent(intent) }
+            previewState.value = SharePreviewState(parsed.first, parsed.second, false)
         }
     }
 
@@ -118,9 +120,13 @@ class ShareReceiverActivity : ComponentActivity() {
 }
 
 @Composable
+private data class SharePreviewState(val text: String, val attachments: String, val isLoading: Boolean)
+
+@Composable
 private fun SharePreview(
     text: String,
     attachments: String,
+    isLoading: Boolean,
     onOpenCore: () -> Unit,
     onCancel: () -> Unit
 ) {
@@ -139,7 +145,7 @@ private fun SharePreview(
             Text(attachments)
             Text("File biner belum diimpor atau dianalisis oleh model lokal.")
         }
-        Button(onClick = onOpenCore, modifier = Modifier.fillMaxWidth()) { Text("Buka DW Core") }
+        Button(onClick = onOpenCore, enabled = !isLoading, modifier = Modifier.fillMaxWidth()) { Text(if (isLoading) "Memeriksa lampiran…" else "Buka DW Core") }
         Button(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Batal") }
     }
 }
