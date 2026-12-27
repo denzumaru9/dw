@@ -163,6 +163,38 @@ class KnowledgeStoreTests(unittest.TestCase):
         self.assertTrue(self.store.delete(item_id))
         self.assertEqual([], self.store.export())
 
+    def test_explicit_consent_revocation_disables_reads_and_is_audited(self):
+        marker = "DW-EXPLICIT-CONSENT-REVOCATION-TEST-6381"
+        item_id = self.remember(marker, category="consent", provenance="synthetic revocation fixture")
+
+        self.assertTrue(self.store.revoke_consent(item_id))
+        self.assertFalse(self.store.revoke_consent(item_id))
+        self.assertEqual([], self.store.search(marker))
+        self.assertEqual([], self.store.search_relevant(marker))
+        self.assertEqual([], self.store.export())
+        # Revocation removes eligibility, not the retained encrypted record.
+        self.assertEqual(1, self.store.verify_integrity())
+
+        kinds = [kind for kind, _ in self.journal.events]
+        self.assertIn("knowledge_consent_revocation_requested", kinds)
+        self.assertIn("knowledge_consent_revoked", kinds)
+        self.assertNotIn(marker, repr(self.journal.events))
+
+    def test_consent_revocation_journal_completion_failure_is_explicit(self):
+        marker = "DW-CONSENT-REVOCATION-JOURNAL-FAILURE-9142"
+        item_id = self.remember(marker)
+        self.journal.fail_kind = "knowledge_consent_revoked"
+
+        with self.assertRaisesRegex(KnowledgeError, "was revoked"):
+            self.store.revoke_consent(item_id)
+
+        self.assertEqual([], self.store.search(marker))
+        self.assertEqual([], self.store.export())
+        kinds = [kind for kind, _ in self.journal.events]
+        self.assertIn("knowledge_consent_revocation_requested", kinds)
+        self.assertNotIn("knowledge_consent_revoked", kinds)
+        self.assertNotIn(marker, repr(self.journal.events))
+
     def test_search_relevance_and_export_reject_tampered_content(self):
         item_id = self.remember("original owner-approved note")
         with sqlite3.connect(self.store.path) as db:
