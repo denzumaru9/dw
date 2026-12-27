@@ -59,6 +59,22 @@ class NativeTrainingService:
         self.current = self.registry.load_active()
         return {"active_version": version, "training_steps": self.current.training_steps}
 
+    def train_transformer_lora(self, *, base_model_path, train_texts, eval_texts,
+                               output_name="transformer-candidate", existing_adapter_path=None,
+                               resume_from_checkpoint=None, **options) -> dict:
+        if not isinstance(output_name, str) or not output_name or len(output_name) > 64 or any(
+            char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-" for char in output_name
+        ):
+            raise ValueError("output_name must be a safe identifier")
+        from .transformer_lora import train_lora_adapter
+        output = self.root / "transformer-adapters" / output_name
+        report = train_lora_adapter(
+            base_model_path=base_model_path, train_texts=train_texts, eval_texts=eval_texts,
+            output_adapter_path=output, existing_adapter_path=existing_adapter_path,
+            resume_from_checkpoint=resume_from_checkpoint, **options,
+        )
+        return report.to_dict()
+
     def status(self) -> dict:
         return {"backend": "native_character_ngram", "transformer_finetuning": False,
                 "current_training_steps": self.current.training_steps,
