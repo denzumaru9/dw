@@ -190,6 +190,27 @@ class MemorySyncOrchestrationTests(unittest.TestCase):
         self.assertEqual({"pending": 1, "uploaded": 1}, self.outbox.status())
         self.assertEqual(4, self.memory.verify())
 
+    def test_malformed_upload_acknowledgement_cannot_partially_mark_outbox(self):
+        class MalformedAcknowledgementClient(FakeSyncClient):
+            def upload_batch(self, events):
+                self.uploaded_batches.append(events)
+                return {
+                    "accepted": [
+                        {"event_id": events[0]["event_id"], "server_sequence": 101},
+                        {"event_id": "00000000-0000-4000-8000-000000000099", "server_sequence": 102},
+                    ],
+                    "rejected": [],
+                }
+
+        client = MalformedAcknowledgementClient()
+        sync = MemorySync(self.outbox, client, installation_id="install-01")
+
+        with self.assertRaises(SyncClientError):
+            sync.run_once()
+
+        self.assertEqual({ "pending": 2, "uploaded": 0 }, self.outbox.status())
+        self.assertEqual(0, client.fetch_calls)
+
     def test_network_failure_leaves_outbox_pending_and_local_memory_available(self):
         client = FakeSyncClient(upload_error=TimeoutError("temporary"))
         sync = MemorySync(self.outbox, client, installation_id="install-01")
