@@ -2,7 +2,7 @@
 
 Audit date: 2026-12-27  
 Repository: `denzumaru9/dw`  
-Reference main commit: `642674119027e6bd6350419895d45c93f3c15925`  
+Reference main commit: `05bc26735ce031b246d5b3e6160050c9269648b4`  
 Scope: repository source, Android Terminal client, Cloudflare memory gateway, D1 schema, TerminalHub dispatch path, GitHub Actions metadata, and local/Codespaces operating model.
 
 **This is a source/configuration threat model, not a penetration test, production security certification, or acceptance record.** No production write, deployment, secret read/rotation, workflow dispatch, branch-protection change, or destructive operation was performed for this audit.
@@ -69,7 +69,7 @@ Scope: repository source, Android Terminal client, Cloudflare memory gateway, D1
 - PR #217 pins all 65 action references across 18 workflow files to verified commit SHAs. No workflow triggers, permissions, job steps, environment, concurrency, or runner dispatch behavior were changed.
 - Python requirements use version ranges rather than a complete hash-locked environment; the gateway workflow installs npm dependencies without a committed package lock. Dependency-lock changes remain separately approval-gated.
 - `.github/workflows/dw-terminal-runner.yml` declares `workflow_dispatch` and no schedule. It has no `if: false` hold. Separately, TerminalHub can call the GitHub workflow-dispatch API on an authenticated mailbox event. The source applies a 10-second dispatch cooldown; each runner invocation claims at most three messages; no scheduled recovery path was found.
-- The temporary Terminal Runner unlock for the 2026-12-27 test campaign was owner-authorized. This audit does not authorize manual dispatch, workflow edits, re-holding/reactivation, or a schedule change. The post-campaign runner policy remains pending an explicit choice: re-hold or remain event-driven.
+- The owner confirmed on 2026-12-27 that Terminal Runner remains active and event-driven: TerminalHub may dispatch the existing workflow when an authenticated owner mailbox event arrives. This records the chosen operating policy; it does not add a schedule, polling, or a new dispatch path. Manual dispatch, workflow edits, re-holding/reactivation, schedule changes, claim-limit changes, and other behavior changes remain separately approval-gated.
 - GitHub Actions CI success proves only the workflow jobs that ran. It does not prove a persistent DW process, model quality, hosted D1 restore, or physical-device acceptance.
 
 ## 6. Operational and recovery unknowns
@@ -84,7 +84,7 @@ Scope: repository source, Android Terminal client, Cloudflare memory gateway, D1
 
 ## 7. Owner-gated changes
 
-The following remain outside this documentation audit and require separate explicit owner approval: branch protection/rulesets/required-check enforcement; changes to authentication, authorization, installation credentials, or cryptography; secret access, rotation, or provisioning; Terminal Runner dispatch/hold/schedule/behavior; CI privilege changes; workflow changes that alter execution permissions; D1/DO production writes or restore; production deployment; paid infrastructure; and destructive data operations.
+The following remain outside this documentation audit and require separate explicit owner approval: branch protection/rulesets/required-check enforcement; changes to authentication, authorization, installation credentials, or cryptography; secret access, rotation, or provisioning; manual Runner dispatch or changes to its approved event-driven policy, hold state, schedule, claim limits, or workflow behavior; CI privilege changes; workflow changes that alter execution permissions; D1/DO production writes or restore; production deployment; paid infrastructure; and destructive data operations.
 
 ## 8. Evidence and next safe steps
 
@@ -103,6 +103,6 @@ The component-level incident and rollback procedure is maintained in [INCIDENT_R
 
 - Reconcile this threat model against the exact main SHA before any acceptance claim.
 - Gateway readiness-response and TerminalHub dispatch-log redaction regression tests now use synthetic markers only; expand coverage to other logging components only where their log sinks and safe fixtures are identified.
-- Branch protection remains owner-gated. Terminal Runner post-campaign state awaits the owner's choice; no Runner behavior was changed in this batch.
+- Branch protection remains owner-gated. The owner has chosen to keep Terminal Runner active and event-driven on authenticated owner mailbox events; this documentation records that decision without changing Runner behavior.
 - Implement and validate the owner-selected Cloudflare R2 copy only after its free-tier quota, bucket binding, key separation, object lifecycle, and explicit upload boundary are verified; do not call it provider-independent.
 - Keep unknowns as unknowns; do not infer safety or availability from green CI alone.
