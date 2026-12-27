@@ -174,6 +174,38 @@ class DwCoreRuntimeRecoveryTest {
     }
 
     @Test
+    fun versionEightDatabaseUpgradeInstallsAppendOnlyJournalTriggers() = runBlocking {
+        val firstRuntime = DwCoreRuntime(context)
+        val reply = firstRuntime.submit("/status")
+        firstRuntime.close()
+
+        val database = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
+        try {
+            database.execSQL("DROP TRIGGER IF EXISTS core_task_events_no_update")
+            database.execSQL("DROP TRIGGER IF EXISTS core_task_events_no_delete")
+            database.version = 8
+        } finally {
+            database.close()
+        }
+
+        val upgradedRuntime = DwCoreRuntime(context)
+        try {
+            val db = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
+            try {
+                val blocked = runCatching {
+                    db.execSQL("UPDATE core_task_events SET reason_code='tampered' WHERE task_id=?", arrayOf(reply.taskId))
+                }.exceptionOrNull() is SQLiteException
+                assertTrue(blocked)
+            } finally {
+                db.close()
+            }
+            assertEquals(9, upgradedRuntime.diagnostics().let { context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null).version })
+        } finally {
+            upgradedRuntime.close()
+        }
+    }
+
+    @Test
     fun versionFourPlaintextRowsAreEncryptedDuringDatabaseUpgrade() = runBlocking {
         val now = System.currentTimeMillis()
         val legacy = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
