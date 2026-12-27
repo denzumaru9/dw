@@ -143,5 +143,7 @@ class PhoneFirstCoreContractsTest {
         assertTrue(verifier.verify(evidence, "task-3"))
         assertFalse(verifier.verify(evidence, "task-other"))
         assertFalse(verifier.verify(evidence.copy(output = "tampered"), "task-3"))
+        assertFalse(verifier.verify(evidence.copy(capability = "core.help"), "task-3"))
+        assertFalse(verifier.verify(evidence.copy(operation = "write"), "task-3"))
     }
 }
