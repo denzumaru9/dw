@@ -13,7 +13,7 @@
 #include <vector>
 
 namespace {
-constexpr int32_t MAX_PROMPT_BYTES = 16000;
+constexpr int32_t MAX_PROMPT_BYTES = 20000;
 constexpr int32_t MAX_OUTPUT_TOKENS = 128;
 constexpr int32_t TOKEN_PIECE_BYTES = 512;
 
