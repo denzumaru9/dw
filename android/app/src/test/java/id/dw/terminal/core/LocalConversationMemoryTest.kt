@@ -32,4 +32,13 @@ class LocalConversationMemoryTest {
         assertTrue(prompt.contains("turn-5"))
         assertTrue(prompt.contains("current request"))
     }
+    @Test
+    fun longCurrentRequestKeepsInstructionPrefixWithinBudget() {
+        val memory = LocalConversationMemory(maxTurns = 4, maxPromptChars = 256)
+        val current = "INSTRUCTION: " + "content ".repeat(80)
+        val prompt = memory.buildPrompt(current, emptyList())
+
+        assertTrue(prompt.startsWith("INSTRUCTION:"))
+        assertTrue(prompt.length <= 256)
+    }
 }
