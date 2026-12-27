@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -100,6 +101,7 @@ class OfflineCoreActivity : ComponentActivity() {
                     var busy by remember { mutableStateOf(false) }
                     var generating by remember { mutableStateOf(false) }
                     var modelInfo by remember { mutableStateOf<LocalModelInfo?>(null) }
+                    var diagnosticsReport by remember { mutableStateOf<String?>(null) }
                     var modelStatus by remember { mutableStateOf("Impor GGUF Qwen2.5 Instruct/Coder. Model lain belum didukung oleh formatter lokal ini.") }
 
                     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -151,8 +153,42 @@ class OfflineCoreActivity : ComponentActivity() {
                     ) {
                         Text("DW Core Lokal", style = MaterialTheme.typography.headlineSmall)
                         Button(onClick = { startActivity(Intent(this@OfflineCoreActivity, DeviceAccessActivity::class.java)) }) { Text("Izin perangkat & aplikasi") }
+                        Button(
+                            onClick = {
+                                if (!busy) {
+                                    busy = true
+                                    scope.launch {
+                                        try {
+                                            diagnosticsReport = withContext(Dispatchers.IO) {
+                                                val coreState = core.diagnostics()
+                                                val device = DeviceCapabilities.capture(this@OfflineCoreActivity)
+                                                buildString {
+                                                    appendLine("Owner offline session: ${if (coreState.ownerSessionActive) "active" else "locked"}")
+                                                    appendLine("Native llama.cpp library: ${if (coreState.nativeRuntimeAvailable) "available" else "unavailable"}")
+                                                    appendLine("Model loaded: ${coreState.modelLoaded}")
+                                                    appendLine("Model SHA-256: ${coreState.modelSha256 ?: "not loaded"}")
+                                                    appendLine("Task rows: ${coreState.taskCount}")
+                                                    appendLine("Checkpoint rows: ${coreState.checkpointCount}")
+                                                    appendLine("Knowledge rows: ${coreState.knowledgeCount}")
+                                                    appendLine("SQLite quick_check: ${coreState.databaseIntegrity}")
+                                                    appendLine("High/critical capabilities: disabled (fail-closed)")
+                                                    appendLine()
+                                                    append(device.toDisplayText())
+                                                }
+                                            }
+                                        } catch (error: Exception) {
+                                            diagnosticsReport = "Diagnostik gagal dengan aman: ${error::class.java.simpleName}."
+                                        } finally {
+                                            busy = false
+                                        }
+                                    }
+                                }
+                            },
+                            enabled = !busy
+                        ) { Text("Diagnostik lokal") }
                         Text("Mode offline · inferensi CPU lokal · tanpa fallback jaringan")
                         Text("Memori lokal terenkripsi: /remember <catatan> · /recall <kata kunci>")
+                        Text("Operasi HIGH/CRITICAL belum diaktifkan dan selalu ditolak; tidak ada persetujuan otomatis.", style = MaterialTheme.typography.bodySmall)
                         Text(
                             "Model hanya dijalankan setelah dipilih dan dimuat. Batas awal: satu sesi, " +
                                 "context 2048 token, output maksimum 128 token."
@@ -243,6 +279,16 @@ class OfflineCoreActivity : ComponentActivity() {
                             ) { Text("Hentikan") }
                             Button(onClick = { finish() }, enabled = !busy) { Text("Kembali") }
                         }
+                    }
+                    diagnosticsReport?.let { report ->
+                        AlertDialog(
+                            onDismissRequest = { diagnosticsReport = null },
+                            title = { Text("Diagnostik DW Core") },
+                            text = { Text(report) },
+                            confirmButton = {
+                                Button(onClick = { diagnosticsReport = null }) { Text("Tutup") }
+                            }
+                        )
                     }
                 }
             }
