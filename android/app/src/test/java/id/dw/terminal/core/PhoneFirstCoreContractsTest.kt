@@ -47,6 +47,18 @@ class PhoneFirstCoreContractsTest {
         assertEquals("generate", plan.goalGraph.steps.single().operation)
     }
 
+    @Test fun plannerBuildsExplicitTwoStepSummaryAndActionGraph() {
+        val plan = TaskPlanner().plan("/summarize-and-actions Tolong evaluasi proposal ini")
+        assertEquals(PlannedIntent.SUMMARIZE_AND_ACTIONS, plan.intent)
+        assertTrue(plan.requiresInference)
+        assertEquals(2, plan.goalGraph.steps.size)
+        assertEquals("summarize-source", plan.goalGraph.steps[0].stepId)
+        assertEquals("derive-actions", plan.goalGraph.steps[1].stepId)
+        assertEquals("summarize-source", plan.goalGraph.steps[1].dependsOnStepId)
+        assertTrue(plan.goalGraph.steps.all { it.capability == "inference.local" })
+        assertTrue(plan.goalGraph.steps.all { it.risk == TaskRisk.NORMAL })
+    }
+
     @Test fun goalGraphRejectsInvalidDependenciesAndExcessSteps() {
         runCatching {
             GoalGraph(
