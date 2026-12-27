@@ -130,6 +130,12 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         cancellationRequested.set(false)
     }
 
+    fun abortPreparedSubmission() {
+        if (submissionPrepared.compareAndSet(true, false)) {
+            submitMutex.unlock()
+        }
+    }
+
     fun cancelGeneration() {
         if (!closed) {
             cancellationRequested.set(true)
