@@ -1,10 +1,11 @@
 import hashlib
+import shutil
 import unittest
 from unittest import mock
 
 from dw_engine.media import (
     MediaInput, MediaKind, MediaProcessingStatus, MediaStatus,
-    _split_jpeg_frames, multimodal_runtime_status, process_local_media_bytes,
+    _loopback_endpoint, _split_jpeg_frames, multimodal_runtime_status, process_local_media_bytes,
     synthesize_local_speech, understand_local_image, validate_media_input,
 )
 
@@ -33,19 +34,46 @@ class MediaIntakeTests(unittest.TestCase):
         result = process_local_media_bytes(self.descriptor(content, mime="application/pdf"), content)
         self.assertEqual(MediaProcessingStatus.INVALID_CONTENT, result.status)
 
-    def test_pdf_parser_is_used_when_dependency_exists(self):
+    def test_pdf_extracts_real_text_when_dependencies_are_installed(self):
         try:
-            from pypdf import PdfWriter
+            from reportlab.pdfgen import canvas
         except ImportError:
-            self.skipTest("optional pypdf is not installed")
+            self.skipTest("optional reportlab test helper is not installed")
         import io
-        writer = PdfWriter()
-        writer.add_blank_page(width=72, height=72)
         buffer = io.BytesIO()
-        writer.write(buffer)
+        pdf = canvas.Canvas(buffer)
+        pdf.drawString(72, 720, "DW PDF Parser Works")
+        pdf.save()
         content = buffer.getvalue()
         result = process_local_media_bytes(self.descriptor(content, mime="application/pdf"), content)
-        self.assertEqual(MediaProcessingStatus.PROCESSOR_UNAVAILABLE, result.status)
+        self.assertEqual(MediaProcessingStatus.EXTRACTED_TEXT, result.status)
+        self.assertIn("DW PDF Parser Works", result.text)
+
+    def test_image_ocr_uses_installed_local_tesseract(self):
+        if not shutil.which("tesseract"):
+            self.skipTest("Tesseract is not installed")
+        try:
+            from PIL import Image, ImageDraw
+        except ImportError:
+            self.skipTest("Pillow is not installed")
+        import io
+        image = Image.new("RGB", (640, 180), "white")
+        ImageDraw.Draw(image).text((24, 60), "DW OCR TEST", fill="black")
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        content = buffer.getvalue()
+        result = process_local_media_bytes(self.descriptor(content, kind=MediaKind.IMAGE, mime="image/png"), content)
+        self.assertEqual(MediaProcessingStatus.EXTRACTED_TEXT, result.status)
+        self.assertIn("DW", result.text.upper())
+
+    def test_tts_generates_real_local_wav_when_espeak_exists(self):
+        if not (shutil.which("espeak-ng") or shutil.which("espeak")):
+            self.skipTest("eSpeak NG is not installed")
+        result = synthesize_local_speech("DW local speech test", language="en")
+        self.assertEqual(MediaProcessingStatus.GENERATED_AUDIO, result.status)
+        self.assertTrue(result.audio_bytes.startswith(b"RIFF"))
+        self.assertEqual("audio/wav", result.media_type)
+        self.assertEqual(hashlib.sha256(result.audio_bytes).hexdigest(), result.content_sha256)
 
     def test_video_mime_is_accepted_only_with_consent_and_bounds(self):
         content = b"\x1aE\xdf\xa3" + b"x" * 100
@@ -73,6 +101,10 @@ class MediaIntakeTests(unittest.TestCase):
         self.assertFalse(status["automatic_model_download"])
         self.assertEqual("BLOCKED", status["capabilities"]["speech_to_text"]["status"])
         self.assertEqual("BLOCKED", status["capabilities"]["local_vision_understanding"]["status"])
+
+    def test_remote_vision_endpoint_is_rejected(self):
+        with self.assertRaises(ValueError):
+            _loopback_endpoint({"DW_LOCAL_VISION_MODEL_URL": "http://example.com:1234/v1/chat/completions"})
 
     def test_video_rejects_bad_signature(self):
         content = b"this is not video"

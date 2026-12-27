@@ -62,6 +62,12 @@ jobs:
           python-version: "3.12"
       - name: Install Python dependencies
         run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Install free local multimodal runtimes for Phase 6
+        if: matrix.phase == 6
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-ind ffmpeg espeak-ng
+          python -m pip install --disable-pip-version-check -r requirements-multimodal.txt
       - name: Run every mapped suite; continue after individual failures
         shell: bash
         env:
