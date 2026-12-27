@@ -91,7 +91,7 @@ class MediaIntakeTests(unittest.TestCase):
             audio.setnchannels(1)
             audio.setsampwidth(2)
             audio.setframerate(16000)
-            audio.writeframes(b"\\x00\\x00" * 1600)
+            audio.writeframes(bytes(3200))
         content = buffer.getvalue()
         item = self.descriptor(content, kind=MediaKind.AUDIO, mime="audio/wav")
         with mock.patch.dict("os.environ", {"DW_WHISPER_MODEL_PATH": ""}):
