@@ -213,10 +213,10 @@ private fun TerminalScreen() {
             val manager = UpdateManager(context)
             if (!manager.canInstallPackages()) {
                 updateStatus = "Izinkan DW memasang pembaruan dari sumber ini, lalu tekan Pasang pembaruan lagi."
-                startActivity(manager.unknownSourcesSettingsIntent())
+                context.startActivity(manager.unknownSourcesSettingsIntent())
                 return
             }
-            startActivity(manager.installIntent(update))
+            context.startActivity(manager.installIntent(update))
         } catch (error: Exception) {
             updateStatus = error.message?.take(180) ?: "Pemasangan pembaruan tidak dapat dimulai."
         }
