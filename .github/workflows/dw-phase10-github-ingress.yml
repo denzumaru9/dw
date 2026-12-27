@@ -1,20 +1,21 @@
 name: DW Phase 10 GitHub Comment Ingress
 
-# Dedicated public transport mailbox. This workflow validates only; it does not
-# relay to TerminalHub until the separately approved server-side auth path exists.
+# Public owner-only mailbox. GitHub authenticates the webhook event; the
+# script independently validates the fixed repository, issue, actor, and body.
 on:
   issue_comment:
     types: [created]
 
 permissions:
   contents: read
+  issues: write
 
 concurrency:
   group: dw-phase10-comment-${{ github.event.comment.id }}
   cancel-in-progress: false
 
 jobs:
-  validate-owner-mailbox-comment:
+  relay-owner-mailbox-comment:
     if: >-
       github.event.action == 'created' &&
       github.event.issue.number == 227 &&
@@ -22,13 +23,17 @@ jobs:
       github.event.comment.user.id == 91170423 &&
       github.event.comment.user.type != 'Bot'
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 20
     steps:
       - name: Check out repository without persisted credentials
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - name: Validate the signed-by-GitHub event context and bounded envelope
+      - name: Relay owner request through signed TerminalHub API and publish correlated reply
         env:
           GITHUB_EVENT_PATH: ${{ github.event_path }}
-        run: python scripts/phase10_github_ingress.py --validate-only
+          GITHUB_TOKEN: ${{ github.token }}
+          DW_TERMINAL_GATEWAY_URL: ${{ secrets.DW_TERMINAL_GATEWAY_URL }}
+          DW_TERMINAL_INSTALLATION_ID: ${{ secrets.DW_TERMINAL_INSTALLATION_ID }}
+          DW_TERMINAL_INSTALLATION_TOKEN: ${{ secrets.DW_TERMINAL_INSTALLATION_TOKEN }}
+        run: python scripts/phase10_github_ingress.py --relay
