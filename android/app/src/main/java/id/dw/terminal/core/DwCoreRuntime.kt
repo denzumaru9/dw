@@ -100,8 +100,8 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             ownerSession.requireAuthenticated()
             store.markInterruptedTasks(recoveryCoordinator)
         } catch (error: Exception) {
-            inferenceProvider.close()
-            store.close()
+            runCatching { inferenceProvider.close() }
+            runCatching { store.close() }
             throw error
         }
     }
