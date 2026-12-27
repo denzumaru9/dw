@@ -772,11 +772,33 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                 db.endTransaction()
             }
         }
-        writableDatabase.execSQL(
-            "UPDATE core_checkpoints SET state='BLOCKED',updated_at=? " +
-                "WHERE state='RUNNING' AND task_id IN (SELECT task_id FROM core_tasks WHERE state='BLOCKED')",
-            arrayOf(System.currentTimeMillis())
-        )
+        val runningCheckpoints = mutableListOf<Pair<String, String>>()
+        readableDatabase.rawQuery(
+            "SELECT task_id,step_id FROM core_checkpoints WHERE state='RUNNING' " +
+                "AND task_id IN (SELECT task_id FROM core_tasks WHERE state='BLOCKED')",
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) runningCheckpoints += cursor.getString(0) to cursor.getString(1)
+        }
+        runningCheckpoints.forEach { (taskId, stepId) ->
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                val values = ContentValues().apply {
+                    put("state", "BLOCKED")
+                    put("updated_at", System.currentTimeMillis())
+                }
+                val updated = db.update(
+                    "core_checkpoints", values,
+                    "task_id=? AND step_id=? AND state=?",
+                    arrayOf(taskId, stepId, "RUNNING")
+                )
+                if (updated == 1) recordEvent(db, taskId, "checkpoint", "RUNNING", "BLOCKED", "recovery_blocked")
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        }
     }
 
     fun diagnostics(): CoreStoreDiagnostics {
