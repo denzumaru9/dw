@@ -80,10 +80,10 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         expected = set(self.fixture["task.transitions.shared"].split(","))
         observed = set()
 
-        def exercise(task_id, initial_state, target_state, prepare):
+        def exercise(task_id, initial_state, target_state, prepare, transition_from=None):
             with tempfile.TemporaryDirectory() as directory:
                 ledger = TaskLedger(Path(directory) / "transitions.db")
-                record = ledger.register(task_id, f"{task_id}-idem", max_attempts=3)
+                now = datetime.now(timezone.utc).isoformat()
                 if initial_state == "needs_input":
                     snapshot = {
                         "schema_version": 1,
@@ -92,14 +92,15 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
                             "risk": "normal", "approval_required": False,
                             "approval_ref_hash": None, "status": "needs_input",
                             "attempts": 0, "max_attempts": 3, "last_error_kind": None,
-                            "evidence_ref": None, "created_at": record["created_at"],
-                            "updated_at": record["updated_at"],
+                            "evidence_ref": None, "created_at": now, "updated_at": now,
                         }],
                     }
                     ledger.restore_snapshot(snapshot)
+                else:
+                    ledger.register(task_id, f"{task_id}-idem", max_attempts=3)
                 prepare(ledger, task_id)
                 self.assertEqual(target_state, ledger.get(task_id)["status"])
-                observed.add(f"{initial_state}>{target_state}")
+                observed.add(f"{transition_from or initial_state}>{target_state}")
 
         exercise("queued-running", "queued", "running", lambda ledger, key: ledger.start(key))
         with tempfile.TemporaryDirectory() as directory:
@@ -112,19 +113,19 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         exercise("needs-cancel", "needs_input", "cancelled", lambda ledger, key: ledger.cancel(key))
         exercise("running-complete", "queued", "completed", lambda ledger, key: (
             ledger.start(key), ledger.complete(key, "sha256:fixture")
-        ))
+        ), transition_from="running")
         exercise("running-fail", "queued", "failed", lambda ledger, key: (
             ledger.start(key), ledger.fail(key, "timeout")
-        ))
+        ), transition_from="running")
         exercise("running-block", "queued", "blocked", lambda ledger, key: (
             ledger.start(key), ledger.fail(key, "validation")
-        ))
+        ), transition_from="running")
         exercise("failed-queued", "queued", "queued", lambda ledger, key: (
             ledger.start(key), ledger.fail(key, "timeout"), ledger.retry(key)
-        ))
+        ), transition_from="failed")
         exercise("failed-cancel", "queued", "cancelled", lambda ledger, key: (
             ledger.start(key), ledger.fail(key, "timeout"), ledger.cancel(key)
-        ))
+        ), transition_from="failed")
         self.assertEqual(expected, observed)
 
     def test_python_task_ledger_enforces_shared_retry_budget(self):
