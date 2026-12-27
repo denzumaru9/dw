@@ -17,6 +17,7 @@ import id.dw.terminal.core.memory.ConversationTurn
 import id.dw.terminal.core.memory.LocalConversationMemory
 import id.dw.terminal.core.planning.GoalGraph
 import id.dw.terminal.core.planning.GoalStep
+import id.dw.terminal.core.planning.PlannedIntent
 import id.dw.terminal.core.planning.TaskPlanner
 import id.dw.terminal.core.recovery.RecoveryAction
 import id.dw.terminal.core.recovery.RecoveryCoordinator
@@ -111,7 +112,10 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         try {
             store.start(id)
             taskStarted = true
-            var stepInput = normalized
+            var stepInput = if (plan.intent == PlannedIntent.SUMMARIZE_AND_ACTIONS) {
+                normalized.substringAfter("/summarize-and-actions", "").trim()
+                    .ifEmpty { "Tidak ada teks yang diberikan; minta Owner menyediakan teks." }
+            } else normalized
             var finalOutput: String? = null
             plan.goalGraph.steps.forEachIndexed { index, step ->
                 val effectiveStepInput = step.instructionPrefix + stepInput
