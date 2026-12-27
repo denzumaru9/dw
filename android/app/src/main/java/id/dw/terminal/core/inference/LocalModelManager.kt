@@ -1,0 +1,122 @@
+package id.dw.terminal.core.inference
+
+import android.content.Context
+import android.net.Uri
+import id.dw.terminal.DeviceCapabilities
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.security.MessageDigest
+
+data class LocalModelInfo(
+    val file: File,
+    val sizeBytes: Long,
+    val sha256: String,
+    val preflight: ModelPreflightResult
+)
+
+data class ModelPreflightResult(
+    val accepted: Boolean,
+    val reason: String,
+    val recommendedThreads: Int,
+    val contextTokens: Int
+)
+
+/**
+ * Imports only a user-selected GGUF into app-private storage and performs conservative
+ * format/resource preflight. This does not load or execute the model.
+ */
+class LocalModelManager(private val context: Context) {
+    fun importAndPreflight(uri: Uri): LocalModelInfo {
+        val modelDir = File(context.filesDir, MODEL_DIRECTORY)
+        if (!modelDir.exists() && !modelDir.mkdirs()) throw IOException("Direktori model DW tidak dapat dibuat.")
+        if (!modelDir.isDirectory || java.nio.file.Files.isSymbolicLink(modelDir.toPath())) {
+            throw IOException("Direktori model DW tidak aman.")
+        }
+
+        val temporary = File.createTempFile("dw-model-", ".part", modelDir)
+        try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            var total = 0L
+            val header = ByteArray(4)
+            var headerCount = 0
+            val input = context.contentResolver.openInputStream(uri)
+                ?: throw IOException("File model tidak dapat dibaca.")
+            input.use { source ->
+                FileOutputStream(temporary).use { target ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > MAX_MODEL_BYTES) throw IOException("Model melebihi batas 700 MiB.")
+                        if (headerCount < 4) {
+                            val take = minOf(4 - headerCount, count)
+                            System.arraycopy(buffer, 0, header, headerCount, take)
+                            headerCount += take
+                        }
+                        digest.update(buffer, 0, count)
+                        target.write(buffer, 0, count)
+                    }
+                    target.fd.sync()
+                }
+            }
+            if (total < MIN_MODEL_BYTES || headerCount != 4 ||
+                !header.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))
+            ) {
+                throw IOException("File bukan GGUF valid atau ukurannya tidak memenuhi batas minimum.")
+            }
+
+            val target = File(modelDir, MODEL_FILE_NAME)
+            if (target.exists() && !target.delete()) throw IOException("Model lama tidak dapat diganti.")
+            if (!temporary.renameTo(target)) throw IOException("Model terverifikasi gagal disimpan.")
+            val hash = digest.digest().toHex()
+            return LocalModelInfo(
+                file = target,
+                sizeBytes = total,
+                sha256 = hash,
+                preflight = preflight(target, total)
+            )
+        } finally {
+            if (temporary.exists()) temporary.delete()
+        }
+    }
+
+    fun preflight(modelFile: File, modelBytes: Long = modelFile.length()): ModelPreflightResult {
+        val device = DeviceCapabilities.capture(context)
+        val requiredRam = modelBytes + MIN_RUNTIME_HEADROOM_BYTES
+        val requiredStorage = modelBytes + MIN_STORAGE_HEADROOM_BYTES
+        val reason = when {
+            device.androidApi < 26 -> "Android API terlalu lama."
+            device.supportedAbis.none { it == "arm64-v8a" } -> "Model runtime DW memerlukan ABI arm64-v8a."
+            device.lowMemory -> "Android sedang berada dalam kondisi low-memory."
+            device.appHeapClassMb < 192 -> "Batas heap aplikasi terlalu kecil untuk profil model ini."
+            modelBytes !in MIN_MODEL_BYTES..MAX_MODEL_BYTES -> "Ukuran model di luar profil yang didukung."
+            device.availableMemoryBytes < requiredRam -> "RAM tersedia belum cukup; model tidak akan dimuat."
+            device.availableAppStorageBytes < requiredStorage -> "Penyimpanan kosong belum cukup."
+            !modelFile.isFile || modelFile.length() != modelBytes -> "File model tidak lengkap."
+            else -> ""
+        }
+        return ModelPreflightResult(
+            accepted = reason.isEmpty(),
+            reason = reason.ifEmpty { "Preflight sumber daya lulus; runtime inference native belum terpasang." },
+            recommendedThreads = minOf(device.cpuCoreCount, MAX_CPU_THREADS).coerceAtLeast(1),
+            contextTokens = DEFAULT_CONTEXT_TOKENS
+        )
+    }
+
+    companion object {
+        const val MODEL_DIRECTORY = "models"
+        const val MODEL_FILE_NAME = "dw-local.gguf"
+        const val MIN_MODEL_BYTES = 16L * 1024L * 1024L
+        const val MAX_MODEL_BYTES = 700L * 1024L * 1024L
+        private const val MIN_RUNTIME_HEADROOM_BYTES = 256L * 1024L * 1024L
+        private const val MIN_STORAGE_HEADROOM_BYTES = 96L * 1024L * 1024L
+        private const val MIN_CPU_THREADS = 1
+        private const val MAX_CPU_THREADS = 4
+        private const val DEFAULT_CONTEXT_TOKENS = 1024
+    }
+}
+
+private fun ByteArray.toHex(): String =
+    joinToString("") { "%02x".format(it.toInt() and 0xff) }
