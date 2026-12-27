@@ -22,6 +22,7 @@ internal object LlamaCppNative {
 
     @JvmStatic external fun nativeLoadModel(path: String, contextTokens: Int, threads: Int): Long
     @JvmStatic external fun nativeGenerate(handle: Long, prompt: String, maxOutputTokens: Int): String
+    @JvmStatic external fun nativeResetCancellation(handle: Long)
     @JvmStatic external fun nativeCancel(handle: Long)
     @JvmStatic external fun nativeRelease(handle: Long)
 }
@@ -87,6 +88,7 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
         check(handle != 0L) { "Local GGUF model is not loaded." }
         if (cancellationRequested()) throw CancellationException("Local generation was cancelled.")
 
+        LlamaCppNative.nativeResetCancellation(handle)
         val generation = async(Dispatchers.IO) {
             LlamaCppNative.nativeGenerate(handle, prompt, maxOutputTokens)
         }
