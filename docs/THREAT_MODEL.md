@@ -60,7 +60,7 @@ Scope: repository source, Android Terminal client, Cloudflare memory gateway, D1
 | D1 corruption or provider loss | Append-only event chain, snapshots, tombstones, integrity checkpoints, seven-day recovery retention | Seven-day retention is not an independent off-provider backup; no independent backup or live D1 restore drill was performed |
 | Local state loss | Hash-chained journal, private filesystem permissions, encrypted owner-local backup path | Knowledge store is not encrypted at rest; prior local store was empty; real owner restore remains untested |
 | Android loss, process death, or background restriction | Keystore-backed token/outbox, stable idempotency IDs, WorkManager retries, generic background notifications | Instrumentation tests were compiled but not executed; emulator and physical-device acceptance remain pending |
-| Secret or message-body disclosure through logs | Sampled gateway/TerminalHub logs use bounded diagnostic codes/status and omit message bodies | No complete automated redaction test across every Python, TypeScript, Android, and GitHub Actions logging path |
+| Secret or message-body disclosure through logs | TerminalHub dispatch and Gateway readiness error paths have synthetic-marker redaction regression tests | Other Python, Android, and workflow log sinks are not comprehensively audited or regression-tested |
 | Cost exhaustion | Rp0 policy, local inference, no automatic hosted inference fallback, no paid monitoring | Provider free-tier quota/capacity and long-run usage are not proven by source or CI |
 
 ## 5. Repository governance and workflow state
