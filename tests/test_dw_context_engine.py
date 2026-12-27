@@ -42,6 +42,31 @@ ATURAN DEPENDENCY DAN ANTI-DEVIASI
         self.assertIn("phase-03-task-01", context["blocked_task_ids"])
         self.assertTrue(context["roadmap_available"])
 
+    def test_roadmap_context_accepts_markdown_tahap_sections(self):
+        sections = ["# Roadmap POS"]
+        for phase in range(13):
+            sections.extend([
+                f"## Tahap {phase} — Tahap {phase}",
+                f"- Item fase {phase}",
+            ])
+            if phase == 6:
+                sections.extend([
+                    "### Aturan durasi penitipan",
+                    "- Sisa durasi 6 jam atau lebih menambah satu hari tagihan.",
+                ])
+        roadmap = "\\n".join(sections)
+        context = build_roadmap_context(
+            "[DW_TASK_ID=pos-phase-06] [ROADMAP_PHASE=6] Perbaiki aturan durasi penitipan",
+            roadmap,
+            {"accepted_phases": [], "authorized_phases": [6]},
+        )
+        self.assertEqual("Tahap 6", context["official_phase_name"])
+        self.assertTrue(context["roadmap_available"])
+        self.assertEqual([6], context["authorized_phases"])
+        self.assertIn("Item fase 6", context["phase_work_items"])
+        self.assertTrue(any("6 jam" in item.lower() for item in context["phase_work_items"]))
+        self.assertNotIn("Item fase 7", context["phase_work_items"])
+
     def test_task_intent_reports_action_domain_and_missing_acceptance(self):
         brief = analyze_task_intent(
             "[DW_TASK_ID=phase-03-task-01] [ROADMAP_PHASE=3] Implement repository context indexing"
