@@ -128,6 +128,19 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         ), transition_from="failed")
         self.assertEqual(expected, observed)
 
+    def test_python_task_ledger_identifier_bounds_match_shared_fixture(self):
+        task_limit = int(self.fixture["task.task_id_max_chars"])
+        key_limit = int(self.fixture["task.idempotency_key_max_chars"])
+        with tempfile.TemporaryDirectory() as directory:
+            ledger = TaskLedger(Path(directory) / "identifier-bounds.db")
+            valid = ledger.register("t" * task_limit, "k" * key_limit)
+            self.assertEqual(task_limit, len(valid["task_id"]))
+            self.assertEqual(key_limit, len(valid["idempotency_key"]))
+            with self.assertRaises(ValueError):
+                ledger.register("t" * (task_limit + 1), "valid-key")
+            with self.assertRaises(ValueError):
+                ledger.register("valid-task", "k" * (key_limit + 1))
+
     def test_python_task_ledger_enforces_shared_retry_budget(self):
         maximum = int(self.fixture["task.max_attempts"])
         with tempfile.TemporaryDirectory() as directory:
