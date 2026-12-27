@@ -188,9 +188,9 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             if (!incrementAttempt) args += (evidenceOrError ?: "")
             args += System.currentTimeMillis()
             args += id
-            args += expected.toTypedArray()
+            args.addAll(expected)
             val placeholders = expected.joinToString(",") { "?" }
-            val changed = db.execSQL(
+            db.execSQL(
                 "UPDATE core_tasks SET $assignments WHERE task_id=? AND state IN ($placeholders)",
                 args.toTypedArray()
             )
