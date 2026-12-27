@@ -12,6 +12,8 @@ import id.dw.terminal.core.contracts.TaskTransitions
 import id.dw.terminal.core.execution.BoundedExecutor
 import id.dw.terminal.core.inference.LlamaCppInferenceProvider
 import id.dw.terminal.core.inference.LocalModelInfo
+import id.dw.terminal.core.memory.ConversationTurn
+import id.dw.terminal.core.memory.LocalConversationMemory
 import id.dw.terminal.core.planning.GoalGraph
 import id.dw.terminal.core.planning.GoalStep
 import id.dw.terminal.core.planning.TaskPlanner
@@ -81,9 +83,10 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         require(normalized.isNotEmpty()) { "Pesan tidak boleh kosong." }
         require(normalized.length <= MAX_INPUT_CHARS) { "Pesan terlalu panjang." }
         cancellationRequested.set(false)
-        val id = UUID.randomUUID().toString()
-        store.register(id, normalized)
         val plan = planner.plan(normalized)
+        val id = UUID.randomUUID().toString()
+        val approvalRequired = plan.risk == TaskRisk.HIGH || plan.risk == TaskRisk.CRITICAL
+        store.register(id, normalized, plan.risk, approvalRequired)
         val modelReady = plan.requiresInference && inferenceProvider.isAvailable
 
         if (plan.requiresInference && !modelReady) {
@@ -136,6 +139,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 finalOutput = stepOutput
             }
             val output = requireNotNull(finalOutput) { "Goal graph produced no output." }
+            require(output.isNotBlank()) { "Local inference returned an empty response." }
             val evidence = evidenceVerifier.create(id, "goal_graph", plan.intent.name, output)
             check(evidenceVerifier.verify(evidence, id)) { "Evidence verification failed." }
             store.complete(id, output, "sha256:" + evidence.sha256)
@@ -244,15 +248,15 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_core_checkpoints_task_state ON core_checkpoints(task_id,state)")
     }
 
-    fun register(id: String, input: String) {
+    fun register(id: String, input: String, risk: TaskRisk, approvalRequired: Boolean) {
         val now = System.currentTimeMillis()
         val values = ContentValues().apply {
             put("task_id", id)
             put("idempotency_key", id)
             put("user_text", input)
             put("assistant_text", "")
-            put("risk", TaskRisk.NORMAL.wireValue)
-            put("approval_required", 0)
+            put("risk", risk.wireValue)
+            put("approval_required", if (approvalRequired) 1 else 0)
             put("state", "QUEUED")
             put("attempts", 0)
             put("max_attempts", 2)
