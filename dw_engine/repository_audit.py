@@ -52,6 +52,8 @@ def _owner(path: str) -> tuple[str, str, str]:
         return "hosted_memory_gateway", "gateway_or_migration", "external_service"
     if path.startswith("services/dw-memory-service/"):
         return "hosted_memory_service", "service_or_migration", "external_service"
+    if path.startswith("dw_training/"):
+        return "native_training", "training_lifecycle", "explicit_local_training"
     if path.startswith("dw_engine/brain/"):
         return "unified_brain", "control_plane", "runtime"
     if path.startswith("dw_engine/"):
