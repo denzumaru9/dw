@@ -2,12 +2,14 @@
 """Generate and execute small real coding tasks with the configured local model."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,6 +61,27 @@ def strip_fence(raw: str, language: str) -> str:
     return extract_code(raw, language)
 
 
+def write_checkpoint(report_path: Path, report: dict) -> None:
+    """Atomically persist progress so interruption never erases completed evidence."""
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    payload = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=report_path.parent,
+            prefix=report_path.name + ".", suffix=".tmp", delete=False,
+        ) as handle:
+            temporary = Path(handle.name)
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, report_path)
+        temporary = None
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
 def run_checked(command: list[str], cwd: Path, timeout: int = 20) -> str:
     result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=timeout, check=False)
     if result.returncode:
@@ -68,8 +91,19 @@ def run_checked(command: list[str], cwd: Path, timeout: int = 20) -> str:
 def main() -> int:
     output_dir = Path(os.getenv("DW_MULTILANG_BENCHMARK_DIR", ".dw/multilang-benchmark")).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
-    report = {"schema": 1, "backend": "local", "external_fallback": False, "tasks": []}
+    report_path = output_dir / "report.json"
+    report = {
+        "schema": 2,
+        "backend": "local",
+        "external_fallback": False,
+        "status": "RUNNING",
+        "completed": False,
+        "started_at_unix": int(time.time()),
+        "tasks": [],
+    }
+    write_checkpoint(report_path, report)
     for task in TASKS:
+        started = time.monotonic()
         item = {"name": task["name"], "language": task["language"], "status": "FAIL"}
         try:
             knowledge = retrieve_technical_knowledge(
@@ -89,6 +123,7 @@ def main() -> int:
                 raise RuntimeError("generated source is empty or exceeds 20,000 characters")
             path = output_dir / (task["name"] + task["suffix"])
             path.write_text(source + "\n", encoding="utf-8")
+            item["source_sha256"] = hashlib.sha256(source.encode("utf-8")).hexdigest()
             validation = validate_source(path, root=output_dir)
             item.update({"provider": provider, "model": model, "validator": validation.validator,
                          "validation_status": validation.status, "validation_message": validation.message,
@@ -111,14 +146,20 @@ def main() -> int:
             item["status"] = "PASS"
         except (ProviderError, OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
             item["error"] = str(exc)[:2000]
+        item["duration_ms"] = max(0, int((time.monotonic() - started) * 1000))
         report["tasks"].append(item)
+        report["completed_tasks"] = len(report["tasks"])
+        report["passed"] = sum(1 for row in report["tasks"] if row["status"] == "PASS")
+        report["failed"] = sum(1 for row in report["tasks"] if row["status"] != "PASS")
+        write_checkpoint(report_path, report)
         print(json.dumps(item, ensure_ascii=False))
     passed = sum(1 for item in report["tasks"] if item["status"] == "PASS")
     report["passed"] = passed
     report["total"] = len(TASKS)
     report["status"] = "PASS" if passed == len(TASKS) else "FAIL"
-    report_path = output_dir / "report.json"
-    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    report["completed"] = True
+    report["finished_at_unix"] = int(time.time())
+    write_checkpoint(report_path, report)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if report["status"] == "PASS" else 1
 

@@ -140,6 +140,8 @@ class Runtime:
                 self._knowledge_database_path(),
                 self.config.memory_path.with_name("task-ledger.sqlite3"),
             ),
+            capability_health=self.brain.orchestrator.health_report(),
+            task_ledger_path=self.config.memory_path.with_name("task-ledger.sqlite3"),
         )
     def prepare_native_engineering(self, request: str, original_content: str, *, expected_source_commit_sha: str, expected_base_sha256: str, task_id: str | None = None, **options):
         """Prepare a proposal and link its immutable summary to local journal/ledger.

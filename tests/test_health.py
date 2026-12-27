@@ -1,3 +1,4 @@
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -72,3 +73,62 @@ class LocalHealthTests(unittest.TestCase):
             )
             self.assertEqual("degraded", report["overall_status"])
             self.assertEqual("failed_symlink", report["checks"]["state_files_permissions"]["memory-link.sqlite3"])
+
+
+    def test_capability_binding_health_is_reported_separately(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            root.chmod(0o700)
+            report = build_local_health_report(
+                root, MemoryStub(root / "memory.sqlite3"),
+                inference_status={"configured": False, "endpoint_disclosed": False, "external_fallback": False},
+                capability_health=(
+                    {"name": "runtime", "available": True, "healthy": True, "unbound_operations": []},
+                    {"name": "planning", "available": True, "healthy": False, "unbound_operations": ["plan"]},
+                ),
+            )
+        bindings = report["checks"]["brain_capability_bindings"]
+        self.assertEqual(bindings["status"], "partial")
+        self.assertEqual(bindings["registered"], 2)
+        self.assertEqual(bindings["fully_bound"], 1)
+        self.assertEqual(bindings["unbound_operations"], 1)
+        self.assertEqual(report["overall_status"], "not_ready")
+
+
+    def test_task_ledger_summary_is_read_only_and_aggregate_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            root.chmod(0o700)
+            ledger = root / "task-ledger.sqlite3"
+            with sqlite3.connect(ledger) as db:
+                db.execute("CREATE TABLE tasks (task_id TEXT, status TEXT)")
+                db.executemany(
+                    "INSERT INTO tasks(task_id,status) VALUES(?,?)",
+                    [("one", "queued"), ("two", "completed"), ("three", "blocked")],
+                )
+            report = build_local_health_report(
+                root, MemoryStub(root / "memory.sqlite3"),
+                inference_status={"configured": False, "endpoint_disclosed": False, "external_fallback": False},
+                task_ledger_path=ledger,
+            )
+        summary = report["checks"]["task_ledger"]
+        self.assertEqual(summary["status"], "pass")
+        self.assertEqual(summary["total"], 3)
+        self.assertEqual(summary["active"], 1)
+        self.assertEqual(summary["attention_required"], 1)
+        self.assertEqual(summary["terminal"], 1)
+        self.assertNotIn("tasks", summary)
+        self.assertNotIn("task_id", summary)
+
+    def test_missing_task_ledger_is_not_created_by_health_check(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            root.chmod(0o700)
+            ledger = root / "not-created.sqlite3"
+            report = build_local_health_report(
+                root, MemoryStub(root / "memory.sqlite3"),
+                inference_status={"configured": False, "endpoint_disclosed": False, "external_fallback": False},
+                task_ledger_path=ledger,
+            )
+            self.assertEqual(report["checks"]["task_ledger"]["status"], "not_created")
+            self.assertFalse(ledger.exists())
