@@ -128,13 +128,15 @@ Java_id_dw_terminal_core_inference_LlamaCppNative_nativeLoadModel(
         return 0;
     }
     const char * chat_template = llama_model_chat_template(session->model, nullptr);
-    if (chat_template != nullptr) {
-        const std::string template_text(chat_template);
-        if (template_text.find("<|im_start|>") == std::string::npos ||
-            template_text.find("<|im_end|>") == std::string::npos) {
-            throw_java(env, "The GGUF chat template is not compatible with the current ChatML runtime.");
-            return 0;
-        }
+    if (chat_template == nullptr) {
+        throw_java(env, "The GGUF does not declare a supported instruct chat template.");
+        return 0;
+    }
+    const std::string template_text(chat_template);
+    if (template_text.find("<|im_start|>") == std::string::npos ||
+        template_text.find("<|im_end|>") == std::string::npos) {
+        throw_java(env, "The GGUF chat template is not compatible with the current ChatML runtime.");
+        return 0;
     }
 
     llama_context_params context_params = llama_context_default_params();
