@@ -1,10 +1,11 @@
 package id.dw.terminal.core.execution
 
+import kotlinx.coroutines.CancellationException
 import id.dw.terminal.core.contracts.TaskRisk
 import id.dw.terminal.core.policy.PolicyGate
 
 fun interface CapabilityHandler {
-    fun execute(input: String): String
+    suspend fun execute(input: String, cancellationRequested: () -> Boolean): String
 }
 
 data class ExecutionResult(val completed: Boolean, val output: String?, val reason: String)
@@ -20,23 +21,40 @@ class BoundedExecutor(private val policy: PolicyGate) {
         }
     }
 
-    fun execute(
+    suspend fun execute(
         taskId: String,
         capability: String,
         operation: String,
         input: String,
         risk: TaskRisk = TaskRisk.LOW,
-        offline: Boolean = true
+        offline: Boolean = true,
+        approvalReference: String? = null,
+        cancellationRequested: () -> Boolean = { false }
     ): ExecutionResult {
-        if (input.length > MAX_INPUT_CHARS) return ExecutionResult(false, null, "Input exceeds the execution bound.")
-        val decision = policy.authorize(taskId, capability, operation, risk, offline)
+        if (input.length > MAX_INPUT_CHARS) {
+            return ExecutionResult(false, null, "Input exceeds the execution bound.")
+        }
+        val decision = policy.authorize(
+            taskId = taskId,
+            capability = capability,
+            operation = operation,
+            risk = risk,
+            offline = offline,
+            estimatedCostMicros = 0,
+            approvalReference = approvalReference
+        )
         if (!decision.allowed) return ExecutionResult(false, null, decision.reason)
         val handler = synchronized(this) { handlers[capability to operation] }
             ?: return ExecutionResult(false, null, "No trusted handler is bound.")
         return try {
-            val output = handler.execute(input)
-            if (output.length > MAX_OUTPUT_CHARS) ExecutionResult(false, null, "Handler output exceeds the execution bound.")
-            else ExecutionResult(true, output, "Completed.")
+            val output = handler.execute(input, cancellationRequested)
+            if (output.length > MAX_OUTPUT_CHARS) {
+                ExecutionResult(false, null, "Handler output exceeds the execution bound.")
+            } else {
+                ExecutionResult(true, output, "Completed.")
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             ExecutionResult(false, null, "Handler failed: ${error::class.java.simpleName}")
         }
