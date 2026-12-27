@@ -41,6 +41,11 @@ class DwCoreRuntimeRecoveryTest {
         assertEquals("COMPLETED", reply.state)
         assertEquals(reply.assistantText, firstRuntime.history().single().assistantText)
         assertEquals("COMPLETED", checkpointState(reply.taskId))
+        val diagnostics = firstRuntime.diagnostics()
+        assertEquals(true, diagnostics.ownerSessionActive)
+        assertEquals(1, diagnostics.taskCount)
+        assertEquals(1, diagnostics.checkpointCount)
+        assertEquals("ok", diagnostics.databaseIntegrity.lowercase())
         firstRuntime.close()
 
         val restartedRuntime = DwCoreRuntime(context)
