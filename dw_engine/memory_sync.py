@@ -66,9 +66,20 @@ class MemorySync:
         if not isinstance(accepted, list) or not isinstance(rejected, list):
             raise SyncClientError("Upload acknowledgement lists are invalid.")
 
-        submitted_ids = {item.get("event_id") for item in submitted_events}
-        if len(submitted_ids) != len(submitted_events) or None in submitted_ids:
-            raise SyncClientError("Submitted upload batch contains invalid event identities.")
+        if not isinstance(submitted_events, list) or not submitted_events:
+            raise SyncClientError("Submitted upload batch is invalid.")
+        submitted_ids: set[str] = set()
+        for item in submitted_events:
+            if not isinstance(item, dict):
+                raise SyncClientError("Submitted upload batch contains an invalid event.")
+            event_id = item.get("event_id")
+            if (
+                not isinstance(event_id, str)
+                or not event_id
+                or event_id in submitted_ids
+            ):
+                raise SyncClientError("Submitted upload batch contains invalid event identities.")
+            submitted_ids.add(event_id)
 
         accepted_ids: set[str] = set()
         accepted_sequences: set[int] = set()
