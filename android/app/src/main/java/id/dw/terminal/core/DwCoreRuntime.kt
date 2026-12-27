@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import id.dw.terminal.core.contracts.TaskRisk
 import id.dw.terminal.core.execution.BoundedExecutor
 import id.dw.terminal.core.planning.PlannedIntent
 import id.dw.terminal.core.planning.TaskPlanner
@@ -21,7 +22,7 @@ data class CoreReply(
 /**
  * Phone-first deterministic Core composition root.
  * Natural-language requests are never answered with fabricated deterministic text:
- * they remain NEEDS_MODEL until a real local inference adapter is available.
+ * they remain NEEDS_INPUT until a real local inference adapter is available.
  */
 class DwCoreRuntime(context: Context) {
     private val store = CoreStore(context.applicationContext)
@@ -30,7 +31,7 @@ class DwCoreRuntime(context: Context) {
         PolicyGate(CapabilityRegistry.phoneCoreDefaults())
     ).apply {
         bind("core.status", "read") {
-            "DW Core lokal aktif. Penyimpanan lokal tersedia. Model AI lokal belum terintegrasi atau belum lulus uji perangkat."
+            "DW Core lokal aktif. Task ledger tersedia. Model AI lokal belum terintegrasi atau belum lulus uji perangkat."
         }
         bind("core.help", "read") {
             "Perintah lokal: /status dan /help. Permintaan bahasa alami memerlukan model lokal yang belum tersedia."
@@ -42,7 +43,10 @@ class DwCoreRuntime(context: Context) {
         require(normalized.isNotEmpty()) { "Pesan tidak boleh kosong." }
         require(normalized.length <= MAX_INPUT_CHARS) { "Pesan terlalu panjang." }
         val id = UUID.randomUUID().toString()
+        store.register(id, normalized)
         val plan = planner.plan(normalized)
+        store.start(id)
+
         val result = when (plan.intent) {
             PlannedIntent.STATUS, PlannedIntent.HELP -> executor.execute(
                 taskId = id,
@@ -52,22 +56,24 @@ class DwCoreRuntime(context: Context) {
                 risk = plan.risk,
                 offline = true
             )
-            PlannedIntent.MODEL_REQUIRED -> null
-            PlannedIntent.UNSUPPORTED -> null
+            PlannedIntent.MODEL_REQUIRED, PlannedIntent.UNSUPPORTED -> null
         }
+
         val state: String
         val reply: String
         if (result != null && result.completed) {
             state = "COMPLETED"
             reply = result.output.orEmpty()
+            store.complete(id, reply)
         } else if (plan.requiresInference) {
-            state = "NEEDS_MODEL"
-            reply = "Pesan disimpan secara lokal. DW belum dapat menalar permintaan ini karena model AI lokal belum terintegrasi."
+            state = "NEEDS_INPUT"
+            reply = "Pesan tersimpan secara lokal. DW belum dapat menalar permintaan ini karena model AI lokal belum tersedia."
+            store.needsInput(id, "local_model_unavailable")
         } else {
             state = "BLOCKED"
             reply = result?.reason ?: "Permintaan tidak didukung oleh Core lokal."
+            store.block(id, "capability_unavailable")
         }
-        store.persist(id, normalized, reply, state)
         return CoreReply(id, normalized, reply, state)
     }
 
@@ -76,22 +82,27 @@ class DwCoreRuntime(context: Context) {
     companion object { private const val MAX_INPUT_CHARS = 4000 }
 }
 
+/**
+ * SQLite task ledger with idempotency and compare-and-set lifecycle transitions.
+ * User-content encryption remains a separate required integration before production release.
+ */
 private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.db", null, DATABASE_VERSION) {
-    override fun onCreate(db: SQLiteDatabase) {
-        createSchema(db)
-    }
+    override fun onCreate(db: SQLiteDatabase) = createSchema(db)
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         db.beginTransaction()
         try {
-            if (oldVersion < 2) {
-                db.execSQL("ALTER TABLE core_tasks RENAME TO core_tasks_v1")
+            if (oldVersion < 3) {
+                db.execSQL("ALTER TABLE core_tasks RENAME TO core_tasks_legacy")
                 createSchema(db)
                 db.execSQL(
-                    "INSERT INTO core_tasks(task_id,user_text,assistant_text,state,created_at) " +
-                        "SELECT task_id,user_text,assistant_text,'COMPLETED',created_at FROM core_tasks_v1"
+                    "INSERT INTO core_tasks(task_id,idempotency_key,user_text,assistant_text,risk," +
+                        "approval_required,state,attempts,max_attempts,last_error_kind,evidence_ref,created_at,updated_at) " +
+                        "SELECT task_id,task_id,user_text,assistant_text,'normal',0," +
+                        "CASE WHEN state='NEEDS_MODEL' THEN 'NEEDS_INPUT' ELSE state END," +
+                        "0,2,NULL,NULL,created_at,created_at FROM core_tasks_legacy"
                 )
-                db.execSQL("DROP TABLE core_tasks_v1")
+                db.execSQL("DROP TABLE core_tasks_legacy")
             }
             db.setTransactionSuccessful()
         } finally {
@@ -103,27 +114,92 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         db.execSQL(
             "CREATE TABLE core_tasks (" +
                 "task_id TEXT PRIMARY KEY NOT NULL," +
+                "idempotency_key TEXT NOT NULL UNIQUE," +
                 "user_text TEXT NOT NULL," +
-                "assistant_text TEXT NOT NULL," +
-                "state TEXT NOT NULL CHECK(state IN ('COMPLETED','NEEDS_MODEL','BLOCKED'))," +
-                "created_at INTEGER NOT NULL)"
+                "assistant_text TEXT NOT NULL DEFAULT ''," +
+                "risk TEXT NOT NULL CHECK(risk IN ('low','normal','high','critical'))," +
+                "approval_required INTEGER NOT NULL CHECK(approval_required IN (0,1))," +
+                "state TEXT NOT NULL CHECK(state IN ('QUEUED','NEEDS_INPUT','RUNNING','FAILED','BLOCKED','COMPLETED','CANCELLED'))," +
+                "attempts INTEGER NOT NULL CHECK(attempts BETWEEN 0 AND 3)," +
+                "max_attempts INTEGER NOT NULL CHECK(max_attempts BETWEEN 1 AND 3)," +
+                "last_error_kind TEXT," +
+                "evidence_ref TEXT," +
+                "created_at INTEGER NOT NULL," +
+                "updated_at INTEGER NOT NULL)"
         )
-        db.execSQL("CREATE INDEX idx_core_tasks_created ON core_tasks(created_at)")
+        db.execSQL("CREATE INDEX idx_core_tasks_state_updated ON core_tasks(state,updated_at)")
     }
 
-    fun persist(id: String, input: String, output: String, state: String) {
-        require(state in setOf("COMPLETED", "NEEDS_MODEL", "BLOCKED"))
+    fun register(id: String, input: String) {
+        val now = System.currentTimeMillis()
         val values = ContentValues().apply {
             put("task_id", id)
+            put("idempotency_key", id)
             put("user_text", input)
-            put("assistant_text", output)
-            put("state", state)
-            put("created_at", System.currentTimeMillis())
+            put("assistant_text", "")
+            put("risk", TaskRisk.NORMAL.wireValue)
+            put("approval_required", 0)
+            put("state", "QUEUED")
+            put("attempts", 0)
+            put("max_attempts", 2)
+            put("created_at", now)
+            put("updated_at", now)
         }
         val db = writableDatabase
         db.beginTransaction()
         try {
-            check(db.insertOrThrow("core_tasks", null, values) != -1L)
+            val existing = db.query(
+                "core_tasks", arrayOf("task_id"), "idempotency_key=?",
+                arrayOf(id), null, null, null, "1"
+            ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            if (existing == null) db.insertOrThrow("core_tasks", null, values)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun start(id: String) = transition(id, setOf("QUEUED"), "RUNNING", null, incrementAttempt = true)
+    fun complete(id: String, evidence: String) =
+        transition(id, setOf("RUNNING"), "COMPLETED", evidence, incrementAttempt = false)
+    fun needsInput(id: String, error: String) =
+        transition(id, setOf("RUNNING"), "NEEDS_INPUT", error, incrementAttempt = false)
+    fun block(id: String, error: String) =
+        transition(id, setOf("RUNNING"), "BLOCKED", error, incrementAttempt = false)
+
+    private fun transition(
+        id: String,
+        expected: Set<String>,
+        next: String,
+        evidenceOrError: String?,
+        incrementAttempt: Boolean
+    ) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val assignments = if (incrementAttempt) {
+                "state=?,attempts=attempts+1,updated_at=?"
+            } else if (next == "COMPLETED") {
+                "state=?,evidence_ref=?,updated_at=?"
+            } else {
+                "state=?,last_error_kind=?,updated_at=?"
+            }
+            val args = mutableListOf<Any>(next)
+            if (!incrementAttempt) args += (evidenceOrError ?: "")
+            args += System.currentTimeMillis()
+            args += id
+            args += expected.toTypedArray()
+            val placeholders = expected.joinToString(",") { "?" }
+            val changed = db.execSQL(
+                "UPDATE core_tasks SET $assignments WHERE task_id=? AND state IN ($placeholders)",
+                args.toTypedArray()
+            )
+            // SQLiteDatabase.execSQL has no affected-row count; read back and enforce the target state.
+            val state = db.query(
+                "core_tasks", arrayOf("state"), "task_id=?",
+                arrayOf(id), null, null, null, "1"
+            ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            check(state == next) { "Illegal or missing task lifecycle transition." }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -146,5 +222,5 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         return result
     }
 
-    companion object { private const val DATABASE_VERSION = 2 }
+    companion object { private const val DATABASE_VERSION = 3 }
 }
