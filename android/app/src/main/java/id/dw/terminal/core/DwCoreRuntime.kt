@@ -733,6 +733,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         return CoreStoreDiagnostics(
             taskCount = count("core_tasks"),
             checkpointCount = count("core_checkpoints"),
+            eventCount = count("core_task_events"),
             knowledgeCount = count("core_knowledge"),
             databaseIntegrity = integrity
         )
@@ -843,7 +844,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
     private fun assistantTextAad(taskId: String) = "core_tasks:$taskId:assistant_text:v1"
 
     companion object {
-        private const val DATABASE_VERSION = 7
+        private const val DATABASE_VERSION = 8
         private const val MAX_CHECKPOINT_PAYLOAD_CHARS = 12000
         private const val MAX_KNOWLEDGE_CHARS = 4000
         private const val MAX_KNOWLEDGE_QUERY_CHARS = 120
