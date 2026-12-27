@@ -59,7 +59,15 @@ def analyze_problem(requirements: list[ProblemRequirement] | tuple[ProblemRequir
     declared by the caller. It does not claim semantic contradiction detection
     over arbitrary natural-language descriptions.
     """
+    if not isinstance(requirements, (list, tuple)):
+        raise ValueError("Requirements must be a list or tuple.")
     items = tuple(requirements)
+    if any(not isinstance(item, ProblemRequirement) for item in items):
+        raise ValueError("Every requirement must be a ProblemRequirement.")
+    if any(not isinstance(item.id, str) or not item.id.strip()
+           or not isinstance(item.title, str) or not item.title.strip()
+           for item in items):
+        raise ValueError("Every requirement needs a non-empty string ID and title.")
     by_id = {item.id: item for item in items}
     if len(by_id) != len(items):
         raise ValueError("Requirement identifiers must be unique.")
@@ -135,14 +143,23 @@ def analyze_problem_text(
     Unknown task names, implicit semantics, and statements with zero or multiple
     recognized relations are preserved as unparsed instead of guessed.
     """
+    if not isinstance(requirements, (list, tuple)):
+        raise ValueError("Requirements must be a list or tuple.")
     items = tuple(requirements)
+    if any(not isinstance(item, ProblemRequirement) for item in items):
+        raise ValueError("Every requirement must be a ProblemRequirement.")
+    if any(not isinstance(item.id, str) or not item.id.strip()
+           or not isinstance(item.title, str) or not item.title.strip()
+           for item in items):
+        raise ValueError("Every requirement needs a non-empty string ID and title.")
     by_id = {item.id: item for item in items}
     if len(by_id) != len(items):
         raise ValueError("Requirement identifiers must be unique.")
-    if not isinstance(statements, (list, tuple)) or any(
-        not isinstance(value, str) or not value.strip() for value in statements
+    if not isinstance(statements, (list, tuple)) or len(statements) > 200 or any(
+        not isinstance(value, str) or not value.strip() or len(value) > 2000
+        for value in statements
     ):
-        raise ValueError("Statements must be a list or tuple of non-empty strings.")
+        raise ValueError("Statements must contain at most 200 non-empty strings of at most 2000 characters.")
 
     extracted: set[tuple[str, str, str]] = set()
     parsed: list[str] = []
