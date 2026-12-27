@@ -408,7 +408,7 @@ describe("Gateway security regression invariants", () => {
   it("keeps security-audit rows append-only and excludes credential/body columns", async () => {
     const db = workerEnv.DB;
     const columns = await db.prepare("PRAGMA table_info(dw_security_audit)").all<{ name: string }>();
-    const names = new Set((columns.results || []).map((column) => column.name));
+    const names = new Set((columns.results || []).map((column: { name: string }) => column.name));
     expect(names.has("token")).toBe(false);
     expect(names.has("bearer_token")).toBe(false);
     expect(names.has("message_body")).toBe(false);
