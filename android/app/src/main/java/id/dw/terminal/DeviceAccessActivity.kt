@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import java.io.File
 import java.io.FileOutputStream
 import androidx.activity.ComponentActivity
@@ -69,6 +70,11 @@ class DeviceAccessActivity : ComponentActivity() {
             ) { result ->
                 status = if (result.values.any { it }) "Izin lokasi terbatas diberikan." else "Izin lokasi tidak diberikan."
             }
+            val notificationPermission = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                status = if (granted) "Izin notifikasi diberikan." else "Izin notifikasi ditolak."
+            }
             val imagePicker = rememberLauncherForActivityResult(
                 ActivityResultContracts.GetContent()
             ) { uri: Uri? ->
@@ -99,6 +105,13 @@ class DeviceAccessActivity : ComponentActivity() {
                     Button(onClick = {
                         locationPermission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
                     }, modifier = Modifier.fillMaxWidth()) { Text("Izinkan lokasi saat diperlukan") }
+                    Button(onClick = {
+                        if (Build.VERSION.SDK_INT < 33) {
+                            status = "Android versi ini tidak memerlukan izin notifikasi runtime."
+                        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                            status = "Izin notifikasi sudah aktif."
+                        } else notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Izinkan notifikasi") }
                     Button(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Text("Pilih foto") }
                     Button(onClick = { imagePicker.launch("video/*") }, modifier = Modifier.fillMaxWidth()) { Text("Pilih video") }
                     Button(onClick = { documentPicker.launch(arrayOf("application/pdf", "text/plain", "application/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Pilih dokumen") }
