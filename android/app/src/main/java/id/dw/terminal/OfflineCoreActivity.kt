@@ -100,7 +100,7 @@ class OfflineCoreActivity : ComponentActivity() {
                         Text("Mode offline · inferensi CPU lokal · tanpa fallback jaringan")
                         Text(
                             "Model hanya dijalankan setelah dipilih dan dimuat. Batas awal: satu sesi, " +
-                                "context 1024 token, output maksimum 128 token."
+                                "context 2048 token, output maksimum 128 token."
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = { modelPicker.launch(arrayOf("*/*")) }, enabled = !busy && !core.isModelLoaded) {
