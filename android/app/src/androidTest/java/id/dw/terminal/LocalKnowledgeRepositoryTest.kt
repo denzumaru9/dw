@@ -37,6 +37,18 @@ class LocalKnowledgeRepositoryTest {
             assertEquals("COMPLETED", saved.state)
             assertTrue(saved.assistantText.contains("tersimpan"))
 
+            val database = context.openOrCreateDatabase("dw_core.db", Context.MODE_PRIVATE, null)
+            try {
+                database.rawQuery("SELECT content FROM core_knowledge", null).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    val stored = cursor.getString(0)
+                    assertTrue(stored.startsWith("dwcore:v1:"))
+                    assertTrue(!stored.contains("hari Jumat"))
+                }
+            } finally {
+                database.close()
+            }
+
             val recalled = runtime.submit("/recall tenggat rilis")
             assertEquals("COMPLETED", recalled.state)
             assertTrue(recalled.assistantText.contains("hari Jumat"))
