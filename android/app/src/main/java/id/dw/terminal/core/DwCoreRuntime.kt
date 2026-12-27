@@ -616,8 +616,8 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             TaskTransitions.requireAllowed(from, to)
 
             val assignments = when {
-                incrementAttempt -> "state=?,attempts=attempts+1,updated_at=?"
-                next == "COMPLETED" -> "state=?,assistant_text=?,evidence_ref=?,updated_at=?"
+                incrementAttempt -> "state=?,attempts=attempts+1,last_error_kind=NULL,updated_at=?"
+                next == "COMPLETED" -> "state=?,assistant_text=?,evidence_ref=?,last_error_kind=NULL,updated_at=?"
                 else -> "state=?,assistant_text=?,last_error_kind=?,updated_at=?"
             }
             val args = mutableListOf<Any>(next)
