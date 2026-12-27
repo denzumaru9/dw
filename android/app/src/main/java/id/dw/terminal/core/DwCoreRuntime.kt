@@ -243,17 +243,14 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             store.complete(id, output, "sha256:" + evidence.sha256)
             return CoreReply(id, normalized, output, "COMPLETED")
         } catch (cancelled: CancellationException) {
-            if (!closed && taskStarted) {
-                activeStep?.let { step ->
-                    runCatching {
-                        store.checkpoint(id, step.stepId, activeStepIndex, "CANCELLED", activeInputHash.orEmpty(), null, inputPayload = activeInputPayload)
-                    }
+            if (closed || !cancellationRequested.get()) throw cancelled
+            activeStep?.let { step ->
+                runCatching {
+                    store.checkpoint(id, step.stepId, activeStepIndex, "CANCELLED", activeInputHash.orEmpty(), null, inputPayload = activeInputPayload)
                 }
-                store.cancel(id, "Generasi dihentikan oleh Owner.")
-            } else if (!closed) {
-                runCatching { store.needsInput(id, "worker_interrupted", "Tugas belum mulai dijalankan; kirim ulang untuk memulai.") }
             }
-            throw cancelled
+            store.cancel(id, "Generasi dihentikan oleh Owner.")
+            return CoreReply(id, normalized, "Generasi dihentikan oleh Owner.", "CANCELLED")
         } catch (error: Exception) {
             if (!closed && taskStarted) {
                 activeStep?.let { step ->
@@ -587,7 +584,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
 
     fun cancel(id: String, assistantText: String) =
         transition(
-            id, setOf("RUNNING"), "CANCELLED",
+            id, setOf("QUEUED", "RUNNING"), "CANCELLED",
             assistantText = assistantText, errorKind = "cancelled"
         )
 
