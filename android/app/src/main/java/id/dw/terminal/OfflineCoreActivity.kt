@@ -106,16 +106,22 @@ class OfflineCoreActivity : ComponentActivity() {
                     }
 
                     LaunchedEffect(Unit) {
-                        val previous = withContext(Dispatchers.IO) { core.history() }
-                        messages.addAll(previous)
-                        val savedModel = withContext(Dispatchers.IO) { modelManager.existingModel() }
-                        if (savedModel != null) {
-                            modelInfo = savedModel
-                            modelStatus = if (savedModel.preflight.accepted) {
-                                "Model tersedia · SHA-256 ${savedModel.sha256.take(16)}… · siap dimuat."
-                            } else {
-                                "Model ditemukan tetapi preflight gagal: ${savedModel.preflight.reason}"
+                        runCatching {
+                            val previous = withContext(Dispatchers.IO) { core.history() }
+                            messages.addAll(previous)
+                            val savedModel = withContext(Dispatchers.IO) { modelManager.existingModel() }
+                            if (savedModel != null) {
+                                modelInfo = savedModel
+                                modelStatus = if (savedModel.preflight.accepted) {
+                                    "Model tersedia · SHA-256 ${savedModel.sha256.take(16)}… · siap dimuat."
+                                } else {
+                                    "Model ditemukan tetapi preflight gagal: ${savedModel.preflight.reason}"
+                                }
                             }
+                        }.onFailure { error ->
+                            // Keystore/database corruption must fail closed without crashing
+                            // the Core screen or exposing plaintext fallback behavior.
+                            modelStatus = "Core belum dapat memulihkan riwayat atau model: ${error::class.java.simpleName}. Data terenkripsi tetap terkunci."
                         }
                     }
 
