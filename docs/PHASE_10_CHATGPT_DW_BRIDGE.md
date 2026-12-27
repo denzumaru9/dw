@@ -167,7 +167,7 @@ Until then, report separate states: design, implementation, ChatGPT surface avai
 
 - Existing memory Worker code is not automatically a ChatGPT bridge. Its routes and auth contract must be audited independently from the TerminalHub mailbox API.
 - Existing TerminalHub WebSocket events are notifications/cursors; do not claim message-body streaming unless the authenticated reply retrieval path proves it.
-- The connected GitHub integration can post/read issue comments. The dedicated owner-filtered `issue_comment` ingress workflow and signed relay script now exist in PR #226; live end-to-end acceptance remains the current gate.
+- The connected GitHub integration can post/read issue comments. The dedicated owner-filtered `issue_comment` ingress workflow and signed relay script were merged through PR #226; live single-turn, same-conversation multi-turn, replay/idempotency, and cross-session isolation acceptance passed on 2026-12-27 (see the evidence section below).
 - The existing Worker/TerminalHub deployment, owner credentials, and Runner remain untouched by this document.
 
 ## 11. Approval boundary
