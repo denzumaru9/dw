@@ -1,6 +1,6 @@
 # DW Security Baseline
 
-Audit reference: 2026-12-27, main commit `1021a1f55ff0ba29b2e58d64c23ac13f9b3831b4`. This is a source/configuration baseline, not a penetration test or production security certification. See [Threat Model and Security Evidence Register](THREAT_MODEL.md) for detailed assets, controls, residual risks, and unknowns.
+Audit reference: 2026-12-27, main commit `642674119027e6bd6350419895d45c93f3c15925`; Phase 8 follow-up is under PR review. This is a source/configuration baseline, not a penetration test or production security certification. See [Threat Model and Security Evidence Register](THREAT_MODEL.md) for detailed assets, controls, residual risks, and unknowns.
 
 ## Trust boundaries
 
@@ -17,7 +17,7 @@ Audit reference: 2026-12-27, main commit `1021a1f55ff0ba29b2e58d64c23ac13f9b3831
 - **Owner approval:** high/critical risk work, protected paths, authentication/authorization, critical cryptography, secrets/credentials, CI privileges, production writes/deployments, and destructive operations require their own explicit authorization.
 - **Secrets:** never print, log, request, or paste secret values into chat, source, PRs, or artifacts. Keep credentials in trusted provider secret stores. Rotate only through provider interfaces and explicit owner authorization.
 - **Gateway authentication:** installation token hashes, HMAC-SHA-256 request signatures, body digests, bounded timestamps, unique nonces, owner/install scoping, and fail-closed rate limiting are implemented in the sampled gateway source. Regression tests cover missing/failing rate-limiter bindings, nonce replay rejection, append-only security-audit rows, and bounded request/query/history/batch limits.
-- **Audit and redaction:** D1 security-audit rows are append-only and store bounded metadata (installation ID, action, outcome, HTTP status, request ID, key ID), not bearer tokens or message bodies. Coverage is partial; do not claim every terminal/administrative action is audited. Sampled gateway/TerminalHub logs avoid message bodies and token values; repository-wide redaction verification remains outstanding.
+- **Audit and redaction:** D1 security-audit rows are append-only and store bounded metadata (installation ID, action, outcome, HTTP status, request ID, key ID), not bearer tokens or message bodies. Coverage is partial; do not claim every terminal/administrative action is audited. TerminalHub dispatch-log redaction is regression-tested for exception text and HTTP response bodies using synthetic secret/message markers. Gateway readiness responses are regression-tested not to expose synthetic rate-limiter exception details. This does not prove every Python, Android, or workflow log sink is redacted.
 - **Local persistence:** engineering journal is hash-chained; task ledger and knowledge store use private filesystem permissions. Knowledge storage is not encrypted at rest. SQLite file permissions and secure-delete do not guarantee erasure from backups, snapshots, or flash remanence.
 - **Android:** owner token and pending outbox use Android Keystore AES-GCM; app backup is disabled. Stable message IDs support deduplication. Unreadable ciphertext is preserved and surfaced, not silently overwritten.
 - **Media:** explicit owner consent, MIME/signature/size/digest bounds. Local PDF text extraction, image OCR, speech-to-text, offline text-to-speech, loopback VLM, and bounded video frame OCR exist; scanned-PDF OCR and semantic video understanding are not claimed.
@@ -28,7 +28,7 @@ Audit reference: 2026-12-27, main commit `1021a1f55ff0ba29b2e58d64c23ac13f9b3831
 - Local inference configuration does not prove that a model process is running, responsive, or producing acceptable output.
 - Android source, unit tests, debug build, and instrumentation APK compilation passed. Instrumentation execution, emulator acceptance, offline/background delivery, notifications, and Vivo Y16 device round-trip remain unaccepted until the consolidated final campaign.
 - Signed Android release remains blocked pending separately authorized signing integration and owner-controlled keystore material. No keystore or signing secret is stored in the repository.
-- D1 seven-day recovery retention is not an independent off-provider backup. No independent backup or live hosted restore drill is proven.
+- D1 seven-day recovery retention is not an independent backup. R2 is selected as a D1-separate copy, but no provider-independent backup or live hosted restore drill is proven.
 - Restore tests were run only in isolated `tesdw` with dummy data. No restore or overwrite was performed against the primary DW database or hosted D1 data.
 - The GitHub `main` branch is currently unprotected; no rulesets or required status checks are enforced. Branch protection and required-check policy changes require separate owner approval.
 - All 65 workflow action references across 18 workflow files are pinned to verified commit SHAs after PR #217. Triggers, permissions, job steps, environment, concurrency, and runner dispatch behavior were not changed by pinning. Python dependencies are not fully hash-locked and the gateway workflow does not commit an npm lockfile; dependency-lock changes remain separate.
@@ -37,13 +37,21 @@ Audit reference: 2026-12-27, main commit `1021a1f55ff0ba29b2e58d64c23ac13f9b3831
 
 ## Incident handling
 
-Use the detailed [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md) playbook. It distinguishes read-only diagnosis from owner-gated recovery and is not evidence that a production incident drill has been executed. Backup/restore boundaries are documented in [BACKUP_AND_RESTORE_STRATEGY.md](BACKUP_AND_RESTORE_STRATEGY.md); no independent backup target is currently proven.
+Use the detailed [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md) playbook. It distinguishes read-only diagnosis from owner-gated recovery and is not evidence that a production incident drill has been executed. Backup/restore boundaries are documented in [BACKUP_AND_RESTORE_STRATEGY.md](BACKUP_AND_RESTORE_STRATEGY.md); Cloudflare R2 has been selected as a D1-separate copy, but it shares Cloudflare's provider/account failure domain; no R2 bucket binding, upload, quota verification, read-back, or restore drill is proven.
 
 1. Stop the affected workflow; do not retry destructive or high-risk operations.
 2. Preserve non-secret request IDs, commit SHAs, timestamps, and bounded diagnostic types.
 3. Rotate credentials only through trusted provider interfaces and explicit owner authorization.
 4. Restore only from an owner-approved recovery point; verify integrity before resuming.
 5. Record impact, containment, recovery evidence, and remaining unknowns in `WORK_LOG.md`.
+
+## Capacity, quota, and backup evidence
+
+- Source-enforced bounds: request 1 MiB; serialized response 1 MiB; query 2 KiB; batch 100 events; memory download 50; Terminal history 50; terminal text 4,000 characters.
+- Runner work bounds: 10-second TerminalHub dispatch cooldown and at most three mailbox messages claimed per invocation. There is no scheduled recovery job.
+- These limits do not establish sustainable throughput, R2 storage headroom, D1 request quota, or free-tier compliance. Cloudflare account usage and R2 quota have not been inspected; no paid-tier assumption is made.
+- RPO <= 24 hours and RTO <= 4 hours are proposed objectives only, not measured or committed service levels. No automated backup cadence, R2 read-back, or restore drill has run.
+- R2 is a separate storage service from D1 but shares Cloudflare's provider/account failure domain. Treat it as protection against D1-specific loss/corruption, not provider/account-wide loss.
 
 ## GitHub workflow and runtime-state distinction (audited 2026-12-27)
 

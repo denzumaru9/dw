@@ -2,7 +2,7 @@ import { env as workerEnv } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { sha256Hex } from "../src/auth";
 import { signGatewayRequest } from "../src/signing";
-import { handleMemoryRequest, type Env } from "../src/worker";
+import { createBoundedResponse, handleMemoryRequest, type Env } from "../src/worker";
 
 const env = {} as Env;
 
@@ -47,6 +47,71 @@ describe("D1 memory Worker route boundary", () => {
     const response = await handleMemoryRequest(new Request("https://dw.example/v1/ready"), limitedEnv);
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ error: "not_ready" });
+  });
+
+
+
+  it("fails readiness closed when the required schema objects are incomplete", async () => {
+    const baseDb = workerEnv.DB;
+    const incompleteDb = {
+      prepare(sql: string) {
+        if (sql.includes("sqlite_master")) {
+          return { all: async () => ({ success: true, results: [], meta: { changes: 0 } }) };
+        }
+        return baseDb.prepare(sql);
+      },
+      batch: baseDb.batch.bind(baseDb),
+    };
+    const testEnv = {
+      ...workerEnv,
+      DB: incompleteDb,
+      RATE_LIMITER: { limit: async () => ({ success: true }) },
+    } as unknown as Env;
+
+    const response = await handleMemoryRequest(new Request("https://dw.example/v1/ready"), testEnv);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "not_ready" });
+  });
+
+  it("fails readiness closed when the schema fingerprint does not match", async () => {
+    const baseDb = workerEnv.DB;
+    const mismatchedDb = {
+      prepare(sql: string) {
+        if (sql.includes("SELECT schema_fingerprint")) {
+          return { first: async () => ({ schema_fingerprint: "synthetic-wrong-fingerprint" }) };
+        }
+        return baseDb.prepare(sql);
+      },
+      batch: baseDb.batch.bind(baseDb),
+    };
+    const testEnv = {
+      ...workerEnv,
+      DB: mismatchedDb,
+      RATE_LIMITER: { limit: async () => ({ success: true }) },
+    } as unknown as Env;
+
+    const response = await handleMemoryRequest(new Request("https://dw.example/v1/ready"), testEnv);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "schema_version_mismatch" });
+  });
+
+  it("does not expose rate-limiter exception details in readiness responses", async () => {
+    const privateToken = "synthetic-gateway-token-DO-NOT-LEAK";
+    const privateMessage = "synthetic-owner-message-DO-NOT-LEAK";
+    const testEnv = {
+      RATE_LIMITER: {
+        limit: async () => {
+          throw new Error(`private provider detail ${privateToken} ${privateMessage}`);
+        },
+      },
+    } as unknown as Env;
+
+    const response = await handleMemoryRequest(new Request("https://dw.example/v1/ready"), testEnv);
+    const rendered = await response.text();
+    expect(response.status).toBe(503);
+    expect(rendered).toBe(JSON.stringify({ error: "rate_limiter_unavailable" }));
+    expect(rendered).not.toContain(privateToken);
+    expect(rendered).not.toContain(privateMessage);
   });
 
   it("rate limits public readiness checks before touching D1", async () => {
@@ -439,6 +504,27 @@ describe("Gateway security regression invariants", () => {
 
 
 describe("Gateway request and capacity bounds", () => {
+
+
+  it("returns a response exactly at the configured 1 MiB boundary", async () => {
+    const limit = 1_048_576;
+    const overhead = new TextEncoder().encode(JSON.stringify({ data: "" })).byteLength;
+    const exact = createBoundedResponse({ data: "x".repeat(limit - overhead) }, 200, "response-boundary");
+    const body = await exact.text();
+    expect(exact.status).toBe(200);
+    expect(new TextEncoder().encode(body).byteLength).toBe(limit);
+    expect(exact.headers.get("x-request-id")).toBe("response-boundary");
+  });
+
+  it("replaces responses one byte over 1 MiB with a bounded error", async () => {
+    const limit = 1_048_576;
+    const overhead = new TextEncoder().encode(JSON.stringify({ data: "" })).byteLength;
+    const oversized = createBoundedResponse({ data: "x".repeat(limit - overhead + 1) }, 200, "response-overflow");
+    expect(oversized.status).toBe(502);
+    expect(await oversized.json()).toEqual({ error: "response_too_large" });
+    expect(oversized.headers.get("x-request-id")).toBe("response-overflow");
+  });
+
   it("rejects request bodies larger than the 1 MiB limit before authentication", async () => {
     const allowedEnv = {
       RATE_LIMITER: { limit: async () => ({ success: true }) },

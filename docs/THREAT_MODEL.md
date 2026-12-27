@@ -2,7 +2,7 @@
 
 Audit date: 2026-12-27  
 Repository: `denzumaru9/dw`  
-Reference main commit: `1021a1f55ff0ba29b2e58d64c23ac13f9b3831b4`  
+Reference main commit: `642674119027e6bd6350419895d45c93f3c15925`  
 Scope: repository source, Android Terminal client, Cloudflare memory gateway, D1 schema, TerminalHub dispatch path, GitHub Actions metadata, and local/Codespaces operating model.
 
 **This is a source/configuration threat model, not a penetration test, production security certification, or acceptance record.** No production write, deployment, secret read/rotation, workflow dispatch, branch-protection change, or destructive operation was performed for this audit.
@@ -41,7 +41,7 @@ Scope: repository source, Android Terminal client, Cloudflare memory gateway, D1
 - Terminal message records use ciphertext, a 12-byte nonce, encryption key ID, and SHA-256 digest. Owner/installation foreign keys and route-level owner scoping constrain access.
 - Memory events, snapshots, tombstones, integrity checkpoints, and security-audit rows have immutable update/delete triggers in the D1 schema.
 - The security-audit schema records bounded metadata such as installation ID, action, outcome, HTTP status, request ID, and gateway key ID; it does not define columns for bearer tokens or message bodies. D1 append-only update/delete triggers are now covered by regression tests. Audit coverage is partial and must not be described as a complete record of every terminal or administrative action.
-- TerminalHub WebSocket notifications contain only event type and cursor. Sampled logging emits dispatch outcome/status rather than message body or token values; comprehensive repository-wide log-redaction verification remains outstanding.
+- TerminalHub WebSocket notifications contain only event type and cursor. TerminalHub dispatch logs emit only bounded outcome/status; regression tests inject synthetic token/message markers into thrown errors and HTTP response bodies and assert neither reaches logs. Gateway readiness failure responses are also tested against synthetic provider/token/message diagnostics. This is component-level evidence, not a repository-wide audit of every Python, Android, and workflow logging path.
 - Android app backup is disabled. Owner token and offline outbox use Android Keystore AES-GCM. Unreadable outbox ciphertext is surfaced and preserved rather than silently overwritten.
 - The local-only inference path sets external fallback off. GitHub-hosted runner memory is ephemeral unless a specific durable snapshot path is enabled and separately verified.
 
@@ -60,7 +60,7 @@ Scope: repository source, Android Terminal client, Cloudflare memory gateway, D1
 | D1 corruption or provider loss | Append-only event chain, snapshots, tombstones, integrity checkpoints, seven-day recovery retention | Seven-day retention is not an independent off-provider backup; no independent backup or live D1 restore drill was performed |
 | Local state loss | Hash-chained journal, private filesystem permissions, encrypted owner-local backup path | Knowledge store is not encrypted at rest; prior local store was empty; real owner restore remains untested |
 | Android loss, process death, or background restriction | Keystore-backed token/outbox, stable idempotency IDs, WorkManager retries, generic background notifications | Instrumentation tests were compiled but not executed; emulator and physical-device acceptance remain pending |
-| Secret or message-body disclosure through logs | Sampled gateway/TerminalHub logs use bounded diagnostic codes/status and omit message bodies | No complete automated redaction test across all Python, TypeScript, Android, and GitHub Actions logs |
+| Secret or message-body disclosure through logs | TerminalHub dispatch and Gateway readiness error paths have synthetic-marker redaction regression tests | Other Python, Android, and workflow log sinks are not comprehensively audited or regression-tested |
 | Cost exhaustion | Rp0 policy, local inference, no automatic hosted inference fallback, no paid monitoring | Provider free-tier quota/capacity and long-run usage are not proven by source or CI |
 
 ## 5. Repository governance and workflow state
@@ -69,14 +69,14 @@ Scope: repository source, Android Terminal client, Cloudflare memory gateway, D1
 - PR #217 pins all 65 action references across 18 workflow files to verified commit SHAs. No workflow triggers, permissions, job steps, environment, concurrency, or runner dispatch behavior were changed.
 - Python requirements use version ranges rather than a complete hash-locked environment; the gateway workflow installs npm dependencies without a committed package lock. Dependency-lock changes remain separately approval-gated.
 - `.github/workflows/dw-terminal-runner.yml` declares `workflow_dispatch` and no schedule. It has no `if: false` hold. Separately, TerminalHub can call the GitHub workflow-dispatch API on an authenticated mailbox event. The source applies a 10-second dispatch cooldown; each runner invocation claims at most three messages; no scheduled recovery path was found.
-- The temporary Terminal Runner unlock for the 2026-12-27 test campaign was owner-authorized. This audit does not authorize manual dispatch, workflow edits, re-holding/reactivation, or a schedule change. The post-campaign runner decision remains with the owner.
+- The temporary Terminal Runner unlock for the 2026-12-27 test campaign was owner-authorized. This audit does not authorize manual dispatch, workflow edits, re-holding/reactivation, or a schedule change. The post-campaign runner policy remains pending an explicit choice: re-hold or remain event-driven.
 - GitHub Actions CI success proves only the workflow jobs that ran. It does not prove a persistent DW process, model quality, hosted D1 restore, or physical-device acceptance.
 
 ## 6. Operational and recovery unknowns
 
 - Cloudflare logs/traces are disabled under the current privacy/cost policy. Remote Worker, D1, Durable Object, and GitHub dispatch health remain unknown outside approved readiness checks.
 - The post-merge Worker readiness smoke passed, but it is a readiness/schema check, not a complete live owner-message, inference, persistence, or recovery round trip.
-- No independent Rp0 backup outside the provider is currently proven. D1's seven-day recovery retention is not independent backup.
+- Owner selected Cloudflare R2 as a D1-separate encrypted backup copy. R2 and D1 remain in the same Cloudflare provider/account failure domain, so this is not an independent off-provider backup. No R2 bucket binding, upload, read-back, quota verification, or restore drill is configured or performed. D1's seven-day recovery retention is not an independent backup.
 - Restore acceptance remains isolated to `tesdw` with dummy data. No destructive restore was performed against the primary DW repository database or hosted D1 data.
 - The Terminal Runner is event/manual-dispatch driven on an ephemeral hosted runner, not a persistent always-on runtime. Queue recovery has no schedule.
 - Android debug build and instrumentation APK compilation passed; instrumentation execution, emulator behavior, and Vivo Y16 acceptance remain NOT RUN until the final campaign.
@@ -88,10 +88,21 @@ The following remain outside this documentation audit and require separate expli
 
 ## 8. Evidence and next safe steps
 
+### Phase 8 evidence update (2026-12-27)
+
+- PR #222 added TerminalHub dispatch exception/HTTP rejection log-redaction tests. PR #223 added fail-closed readiness coverage for missing D1/keyring configuration and was merged as `642674119027e6bd6350419895d45c93f3c15925` after exact-head CI passed.
+- This hardening batch adds readiness schema-object and fingerprint mismatch tests, 1 MiB response-boundary tests, and synthetic gateway provider-error redaction coverage. These are regression checks, not a production penetration test.
+- Measured application limits in source: request body 1 MiB; serialized response 1 MiB; query string 2 KiB; memory event batch 100; download page 50; Terminal history page 50; terminal text 4,000 characters. These are code limits, not throughput or provider-quota measurements.
+- TerminalHub dispatch cooldown is 10 seconds and the Runner claims at most three messages per invocation. No schedule exists; backlog recovery waits for a subsequent trigger.
+- Cloudflare R2 is the owner-selected D1-separate backup copy. It remains within Cloudflare's provider/account failure domain; bucket availability, free-tier headroom, object lifecycle, and transfer/restore performance are not yet measured.
+- Recovery objectives are proposed targets only: RPO <= 24 hours and RTO <= 4 hours. Neither has been demonstrated by a scheduled backup, read-back, or restore drill. They are not an SLA or acceptance result.
+
+
+
 The component-level incident and rollback procedure is maintained in [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md). Backup destination selection and restore boundaries are documented in [BACKUP_AND_RESTORE_STRATEGY.md](BACKUP_AND_RESTORE_STRATEGY.md). These are procedures/designs only; no production rollback, independent backup transfer, restore, or incident drill has been performed.
 
 - Reconcile this threat model against the exact main SHA before any acceptance claim.
-- Add automated redaction tests only after a bounded, approved scope is defined; do not log secrets or message bodies to create test fixtures.
-- Obtain owner decision on branch protection and Terminal Runner post-campaign state before modifying either.
-- Design a zero-cost independent-backup purpose and restore procedure before proposing any provider/data changes.
+- Gateway readiness-response and TerminalHub dispatch-log redaction regression tests now use synthetic markers only; expand coverage to other logging components only where their log sinks and safe fixtures are identified.
+- Branch protection remains owner-gated. Terminal Runner post-campaign state awaits the owner's choice; no Runner behavior was changed in this batch.
+- Implement and validate the owner-selected Cloudflare R2 copy only after its free-tier quota, bucket binding, key separation, object lifecycle, and explicit upload boundary are verified; do not call it provider-independent.
 - Keep unknowns as unknowns; do not infer safety or availability from green CI alone.
