@@ -27,7 +27,7 @@ A parity claim is permitted only when:
 | 5 | Engineering execution | Task-scoped patch application, sandbox experiments, explicit path/risk gates | Real generated patch → isolated execution → regression evidence; protected paths and owner gates remain unchanged | Partially implemented; end-to-end generated patch execution is not yet proven |
 | 6 | Validation & quality | Language validators, argv-only runner, quality gates, benchmark harness | Reproducible command hashes, duration, explicit timeout/truncation status, executable acceptance and retained reports | Improved in this batch; full multi-language model benchmark still required |
 | 7 | Memory, learning & recovery | Append-only journal, consented knowledge, durable task ledger, verified learning, bounded recovery | Aggregate lifecycle observability, restart/restore tests, evidence-bound learning, interruption and recovery acceptance | Improved in this batch; hosted sync and full operational continuity remain separate |
-| 8 | Repository intelligence | Inventory, graph, search, architecture audit, integration catalog | Measured coverage, accurate ownership, changed-file impact, and repository-level task acceptance | Partially implemented; static inventory is not proof of semantic repository mastery |
+| 8 | Repository intelligence | Inventory, Python dependency/symbol graph, bounded source search | Reverse-dependency impact analysis for changed paths; unknown paths and truncated graphs must remain explicit | Improved: bounded static impact analysis added; semantic ownership and broad language coverage remain open |
 | 9 | Autonomous orchestration | Unified Brain, capability registry, objective engine, lifecycle gates | One end-to-end task from intake through planning, authorized execution, validation, evidence verification, and terminal state | Partially implemented; autonomy must not bypass owner authorization or protected operations |
 
 ## Changes in this batch
@@ -37,7 +37,8 @@ A parity claim is permitted only when:
 - The task planner validates task/dependency identifiers and completed-state inputs, and does not mutate caller-owned completion sets.
 - Native problem analysis validates requirement objects and bounds free-text relation input; ambiguous statements remain unparsed.
 - Validation results record command fingerprints, elapsed time, timeout state, output truncation, and aggregate counts while retaining argv-only execution.
-- The task ledger exposes aggregate state counts without returning task contents or evidence payloads.
+- Local health diagnostics expose aggregate task-ledger counts through a read-only SQLite connection; no task contents or evidence payloads are returned.
+- Repository impact analysis walks the static dependency graph in reverse to identify direct and transitive dependents of changed files. Unknown changed paths, malformed graph edges, and truncated graphs cannot be reported as complete.
 - Local health diagnostics report Brain capability binding coverage separately from inference process health; no remote or production service is probed.
 
 ## Protected boundaries
