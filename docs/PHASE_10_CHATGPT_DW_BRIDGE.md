@@ -197,3 +197,24 @@ The following is grounded in the current Worker source; it is an interface audit
 
 Implementation consequence: the Bridge's request store must durably map (owner, session, client_request_id, request_digest) to (DW client_message_id, numeric mailbox message id). The bridge returns completed only after history contains the exact reply:<mailbox-id> row. It must reject a conflicting retry and retain the original mapping after timeout. Existing mailbox rows and hosted owner data are not modified by this audit.
 
+## 13. Initial GitHub ingress implementation (2026-12-27)
+
+The dedicated public transport mailbox has been created at **issue #227**:
+https://github.com/denzumaru9/dw/issues/227
+
+The authenticated repository owner account ID used by the ingress guard is **91170423**. The issue body warns that comments are public and must not contain secrets, credentials, private data, sensitive memory, or confidential repository content.
+
+The PR adds `.github/workflows/dw-phase10-github-ingress.yml`, triggered only by `issue_comment: created`. Its job-level filter is fixed to repository `denzumaru9/dw`, issue `227`, non-PR issue comments, the exact numeric owner account ID, and a non-bot author. It requests only `contents: read`; checkout does not persist credentials. The workflow does not modify the existing Terminal Runner workflow or dispatch behavior.
+
+The validator in `scripts/phase10_github_ingress.py` independently rechecks the GitHub event payload and accepts only:
+- action `created`;
+- exact repository and issue;
+- issue comments (not pull-request comments);
+- exact owner numeric account ID and non-bot author;
+- a positive comment ID;
+- a `DW-BRIDGE/1\n` JSON envelope with exactly `request_id`, `conversation_id`, and `text`;
+- canonical UUID correlation IDs, non-empty trimmed UTF-8 text up to 3,500 bytes, and a comment body up to 8,192 bytes.
+
+The validator returns only status and correlation metadata. It never prints or returns request text. Tests cover owner acceptance, non-owner and bot rejection, wrong repository/issue, PR comments, edited/deleted events, malformed/oversized requests, and unknown fields.
+
+**Important current limit:** this is an authenticated event-context and envelope-validation stage only. It deliberately sends no request to Cloudflare/TerminalHub and prints `relay_disabled`. The relay remains fail-closed until its exact server-side credential and existing Worker HMAC signing integration are separately approved and implemented. The existing Runner's installation credentials are not reused or exposed to this new workflow. The GitHub comment transport remains public; do not send sensitive content there. A successful validation run is not a DW enqueue or a Brain/local-inference response.
