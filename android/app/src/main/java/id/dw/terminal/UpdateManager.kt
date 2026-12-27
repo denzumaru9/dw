@@ -11,6 +11,7 @@ import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.ByteArrayOutputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.URI
@@ -212,9 +213,19 @@ class UpdateManager(context: Context) {
             }
             val body = response.body ?: throw IOException("Respons metadata pembaruan kosong.")
             if (body.contentLength() > maximumBytes) throw IOException("Metadata pembaruan terlalu besar.")
-            val bytes = body.bytes()
-            if (bytes.size > maximumBytes) throw IOException("Metadata pembaruan terlalu besar.")
-            return bytes.toString(Charsets.UTF_8)
+            val output = ByteArrayOutputStream(minOf(maximumBytes, 8 * 1024))
+            body.byteStream().use { input ->
+                val buffer = ByteArray(4096)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    if (total > maximumBytes) throw IOException("Metadata pembaruan terlalu besar.")
+                    output.write(buffer, 0, count)
+                }
+            }
+            return output.toByteArray().toString(Charsets.UTF_8)
         }
     }
 
@@ -284,8 +295,4 @@ class UpdateManager(context: Context) {
 }
 
 private fun File.isSymbolicLink(): Boolean =
-    try {
-        java.nio.file.Files.isSymbolicLink(toPath())
-    } catch (_: Exception) {
-        false
-    }
+    java.nio.file.Files.isSymbolicLink(toPath())
