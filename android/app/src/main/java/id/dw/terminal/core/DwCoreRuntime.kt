@@ -4,6 +4,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import id.dw.terminal.core.contracts.FailureKind
+import id.dw.terminal.core.contracts.TaskEnvelope
 import id.dw.terminal.core.contracts.TaskRisk
 import id.dw.terminal.core.contracts.TaskState
 import id.dw.terminal.core.contracts.TaskTransitions
@@ -12,6 +14,7 @@ import id.dw.terminal.core.inference.LlamaCppInferenceProvider
 import id.dw.terminal.core.inference.LocalModelInfo
 import id.dw.terminal.core.planning.PlannedIntent
 import id.dw.terminal.core.planning.TaskPlanner
+import id.dw.terminal.core.recovery.RecoveryCoordinator
 import id.dw.terminal.core.policy.CapabilityRegistry
 import id.dw.terminal.core.policy.PolicyGate
 import id.dw.terminal.core.validation.EvidenceVerifier
@@ -31,6 +34,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     private val store = CoreStore(context.applicationContext)
     private val planner = TaskPlanner()
     private val evidenceVerifier = EvidenceVerifier()
+    private val recoveryCoordinator = RecoveryCoordinator()
     private val policyGate = PolicyGate(CapabilityRegistry.phoneCoreDefaults())
     private val cancellationRequested = AtomicBoolean(false)
     private val inferenceProvider = LlamaCppInferenceProvider(context.applicationContext.filesDir)
@@ -43,11 +47,11 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             "Perintah lokal: /status dan /help. Tugas bahasa alami memerlukan model GGUF lokal yang dimuat."
         }
         bind("inference.local", "generate") { input, isCancelled ->
-            inferenceProvider.generate(input, MAX_OUTPUT_TOKENS, isCancelled)
+            inferenceProvider.generate(buildConversationPrompt(input), MAX_OUTPUT_TOKENS, isCancelled)
         }
     }
 
-    init { store.markInterruptedTasks() }
+    init { store.markInterruptedTasks(recoveryCoordinator) }
 
     val isModelLoaded: Boolean get() = inferenceProvider.isAvailable
 
@@ -112,6 +116,29 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
 
     fun history(): List<CoreReply> = store.history()
 
+    private fun buildConversationPrompt(current: String): String {
+        val recent = store.history().filter { it.state == "COMPLETED" }.takeLast(MAX_MEMORY_TURNS)
+        val historyText = recent.joinToString("\n") { "User: ${it.userText}\nDW: ${it.assistantText}" }
+        val header = if (historyText.isBlank()) {
+            "Current user message:\n"
+        } else {
+            "Previous local conversation:\n"
+        }
+        val separator = if (historyText.isBlank()) "" else "\n\n"
+        val historyBudget = (MAX_PROMPT_CHARS - current.length - header.length - separator.length).coerceAtLeast(0)
+        val compactHistory = historyText.takeLast(historyBudget)
+        val prefix = if (compactHistory.isBlank()) {
+            "Current user message:\n"
+        } else {
+            "Previous local conversation:\n$compactHistory\n\nCurrent user message:\n"
+        }
+        return if (prefix.length + current.length <= MAX_PROMPT_CHARS) {
+            prefix + current
+        } else {
+            current.take(MAX_PROMPT_CHARS)
+        }
+    }
+
     override fun close() {
         cancellationRequested.set(true)
         inferenceProvider.close()
@@ -120,6 +147,8 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     companion object {
         private const val MAX_INPUT_CHARS = 4000
         private const val MAX_OUTPUT_TOKENS = 128
+        private const val MAX_PROMPT_CHARS = 4000
+        private const val MAX_MEMORY_TURNS = 4
     }
 }
 
@@ -284,14 +313,57 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         }
     }
 
-    fun markInterruptedTasks() {
-        val values = ContentValues().apply {
-            put("state", "FAILED")
-            put("last_error_kind", "worker_interrupted")
-            put("assistant_text", "Tugas sebelumnya dihentikan ketika aplikasi tidak aktif.")
-            put("updated_at", System.currentTimeMillis())
+    fun markInterruptedTasks(recovery: RecoveryCoordinator) {
+        val interrupted = mutableListOf<TaskEnvelope>()
+        readableDatabase.query(
+            "core_tasks",
+            arrayOf("task_id", "idempotency_key", "risk", "approval_required", "attempts", "max_attempts", "evidence_ref"),
+            "state=?", arrayOf("RUNNING"), null, null, "updated_at ASC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val attempts = cursor.getInt(4).coerceIn(0, 3)
+                val maxAttempts = cursor.getInt(5).coerceIn(1, 3).coerceAtLeast(attempts)
+                val risk = TaskRisk.entries.firstOrNull { it.wireValue == cursor.getString(2) } ?: TaskRisk.CRITICAL
+                runCatching {
+                    TaskEnvelope(
+                        taskId = cursor.getString(0),
+                        idempotencyKey = cursor.getString(1),
+                        risk = risk,
+                        approvalRequired = cursor.getInt(3) != 0,
+                        state = TaskState.RUNNING,
+                        attempts = attempts,
+                        maxAttempts = maxAttempts,
+                        evidenceRef = cursor.getString(6)
+                    )
+                }.getOrNull()?.let(interrupted::add)
+            }
         }
-        writableDatabase.update("core_tasks", values, "state=?", arrayOf("RUNNING"))
+
+        interrupted.forEach { task ->
+            // The current schema stores only an evidence hash, not the evidence payload.
+            // Therefore recovery cannot prove the last operation is safe to replay.
+            val decision = recovery.decide(
+                task = task,
+                failureKind = FailureKind.WORKER_INTERRUPTED,
+                sideEffectFree = false,
+                evidenceAvailable = false
+            )
+            val nextState = if (decision.action == id.dw.terminal.core.recovery.RecoveryAction.RETRY) {
+                "QUEUED"
+            } else {
+                "BLOCKED"
+            }
+            val values = ContentValues().apply {
+                put("state", nextState)
+                put("last_error_kind", FailureKind.WORKER_INTERRUPTED.wireValue)
+                put("assistant_text", "Tugas dihentikan ketika aplikasi tidak aktif. ${decision.reason}")
+                put("updated_at", System.currentTimeMillis())
+            }
+            writableDatabase.update(
+                "core_tasks", values, "task_id=? AND state=?",
+                arrayOf(task.taskId, "RUNNING")
+            )
+        }
     }
 
     fun history(): List<CoreReply> {
