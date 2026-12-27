@@ -85,6 +85,30 @@ class TrainingPipelineTests(unittest.TestCase):
             registry.rollback("v1")
             self.assertEqual(registry.load_active().to_dict(), first.to_dict())
 
+    def test_transformer_adapter_registry_promotes_and_rolls_back_verified_versions(self):
+        from dw_training.adapter_registry import AdapterRegistryError, TransformerAdapterRegistry
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            first = root / "adapter-one"
+            first.mkdir()
+            (first / "adapter_config.json").write_text('{"rank": 8}')
+            (first / "adapter_model.safetensors").write_bytes(b"adapter-weights-one")
+            registry = TransformerAdapterRegistry(root / "registry")
+            registered = registry.register("v1", first, evaluation_score=0.9)
+            self.assertEqual(registered["version"], "v1")
+            promoted = registry.promote("v1")
+            self.assertEqual(promoted["active_version"], "v1")
+            self.assertEqual(Path(registry.active_path()).name, "v1")
+            second = root / "adapter-two"
+            second.mkdir()
+            (second / "adapter_config.json").write_text('{"rank": 8}')
+            (second / "adapter_model.safetensors").write_bytes(b"adapter-weights-two")
+            registry.register("v2", second, evaluation_score=0.5)
+            with self.assertRaises(AdapterRegistryError):
+                registry.promote("v2")
+            rolled_back = registry.rollback("v1")
+            self.assertEqual(rolled_back["active_version"], "v1")
+
     def test_transformer_backend_rejects_remote_model_identifiers(self):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaises(TransformerTrainingError):
