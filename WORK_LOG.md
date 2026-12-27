@@ -1036,3 +1036,15 @@
 - Set `active_phase=7`, retained the authorized implementation queue `[1..9]`, and recorded implementation-completed phases `[1..6]`.
 - Preserved all Phase 0–9 `phase_status=IN_PROGRESS` entries, `accepted_phases=[]`, and empty `roadmap_evidence.json` phase acceptance. Phase 10 remains separately COMPLETE.
 - Updated roadmap/README and dispatcher state assertions. This is an implementation-cursor change only; it does not accept Phase 7 or claim device readiness.
+
+
+## 2026-12-28 — Phase 7 structured audit and source fixes
+
+- Audited the Phone-First Android Core lifecycle, Kotlin planner/policy/executor/evidence/recovery contracts, SQLite migrations and encrypted persistence, GGUF import/preflight, JNI llama.cpp adapter against the pinned upstream header, Android share/device-access surfaces, Owner token lease, and release updater.
+- Fixed submission admission so overlapping Core requests fail fast instead of queueing behind a shared cancellation flag. Added cancellation checkpoints before goal steps, after handlers, and before final evidence/completion.
+- Fixed cancellation requested between the UI click and IO coroutine dispatch by adding an explicit synchronous submission-preparation signal; added instrumentation coverage for cancellation before worker start.
+- Added a fail-closed initialization screen for exceptions raised while constructing the Core runtime or applying database migration/recovery.
+- Added shared Phone-First contract golden properties and Kotlin/Python tests for task-state/risk/failure/capability baseline parity.
+- Kept the Kotlin retryable failure-kind set aligned with Python `dw_engine.task_ledger`; runtime-exception recovery still requires both evidence and side-effect-free proof.
+- No APK build, NDK build, test execution, workflow dispatch, merge, release signing, secrets, deployment, Cloudflare changes, or paid infrastructure was used. All added tests remain pending execution in the one consolidated final validation campaign.
+- Remaining blockers include broader golden contract parity, native build and real GGUF inference, runtime diagnostics, signed updater E2E, and physical Vivo Y16 acceptance. Phase 7 and accepted_phases remain unchanged.
