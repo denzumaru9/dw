@@ -81,4 +81,4 @@ Content and descriptive metadata (category, tags, provenance, source identifiers
 - Restore CLI syntax is `python scripts/dw_knowledge_backup.py restore --input /absolute/path/knowledge.dwbackup --target /absolute/private/path/knowledge.sqlite3`; add `--overwrite` only for the explicit disposable restore acceptance in `tesdw`. Never use the overwrite option against the primary DW database in this project work.
 
 - Restore acceptance must be performed only in the isolated `denzumaru9/tesdw` repository with disposable synthetic databases. Do not run restore against the primary `dw` database, D1/hosted data, production, or owner data as part of this work.
-- The implementation does not rotate or read any existing owner/production secret. Existing real databases are not migrated by CI; migrations are covered only by synthetic temporary fixtures.
+- The owner-local runtime reads the already-provisioned MEK only when opening the encrypted store or creating its encrypted backup. This verification did not rotate, replace, print, or disclose the key. Existing real databases are not migrated by CI; migration behavior is covered with synthetic temporary fixtures.
