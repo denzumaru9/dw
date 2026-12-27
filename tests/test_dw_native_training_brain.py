@@ -47,6 +47,10 @@ class NativeTrainingBrainTests(unittest.TestCase):
             self.assertTrue(rolled_back.success, rolled_back.reason)
             self.assertEqual(rolled_back.output["active_version"], "v1")
 
+            denied = brain.invoke("native_training", "train_model", risk="critical", texts=["unsafe"])
+            self.assertFalse(denied.success)
+            self.assertIn("High/critical-risk", denied.reason)
+
             health = {item["name"]: item for item in brain.orchestrator.health_report()}
             self.assertEqual(health["native_training"]["unbound_operations"], [])
 
