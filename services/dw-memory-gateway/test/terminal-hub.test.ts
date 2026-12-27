@@ -80,6 +80,8 @@ describe("TerminalHub event dispatch", () => {
 });
 
   
+
+describe("TerminalHub dispatch log redaction", () => {
   it("keeps dispatch failure logs free of synthetic token and message details", async () => {
     const privateToken = "synthetic-private-token-DO-NOT-LOG";
     const privateMessage = "synthetic-owner-message-DO-NOT-LOG";
