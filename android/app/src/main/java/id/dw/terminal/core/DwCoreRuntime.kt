@@ -31,7 +31,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     private val planner = TaskPlanner()
     private val evidenceVerifier = EvidenceVerifier()
     private val policyGate = PolicyGate(CapabilityRegistry.phoneCoreDefaults())
-    private val inferenceProvider = LlamaCppInferenceProvider()
+    private val inferenceProvider = LlamaCppInferenceProvider(context.applicationContext.filesDir)
     private val executor = BoundedExecutor(policyGate).apply {
         bind("core.status", "read") {
             "DW Core lokal aktif. Task ledger tersedia. " +
@@ -41,6 +41,8 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             "Perintah lokal: /status dan /help. Tugas bahasa alami memerlukan model GGUF lokal yang dimuat."
         }
     }
+
+    init { store.markInterruptedTasks() }
 
     val isModelLoaded: Boolean get() = inferenceProvider.isAvailable
 
@@ -62,7 +64,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
 
         if (plan.requiresInference && !modelReady) {
             val message = "Pesan tersimpan secara lokal. Muat model GGUF yang lulus preflight untuk menjalankan AI offline."
-            store.needsInput(id, "local_model_unavailable")
+            store.needsInput(id, "local_model_unavailable", message)
             return CoreReply(id, normalized, message, "NEEDS_INPUT")
         }
 
@@ -100,13 +102,13 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             val operation = if (plan.requiresInference) "generate" else requireNotNull(plan.operation)
             val evidence = evidenceVerifier.create(id, capability, operation, output)
             check(evidenceVerifier.verify(evidence, id)) { "Evidence verification failed." }
-            store.complete(id, "sha256:" + evidence.sha256)
+            store.complete(id, output, "sha256:" + evidence.sha256)
             return CoreReply(id, normalized, output, "COMPLETED")
         } catch (cancelled: CancellationException) {
-            store.fail(id, "worker_interrupted")
+            store.fail(id, "worker_interrupted", "Generasi dihentikan atau aplikasi dihentikan.")
             throw cancelled
         } catch (error: Exception) {
-            store.fail(id, "runtime_exception")
+            store.fail(id, "runtime_exception", "Tugas gagal dengan aman: ${error::class.java.simpleName}.")
             return CoreReply(
                 id,
                 normalized,
@@ -203,22 +205,35 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         }
     }
 
-    fun start(id: String) = transition(id, setOf("QUEUED"), "RUNNING", null, incrementAttempt = true)
-    fun complete(id: String, evidence: String) =
-        transition(id, setOf("RUNNING"), "COMPLETED", evidence, incrementAttempt = false)
-    fun needsInput(id: String, error: String) =
-        transition(id, setOf("QUEUED"), "NEEDS_INPUT", error, incrementAttempt = false)
-    fun block(id: String, error: String) =
-        transition(id, setOf("RUNNING"), "BLOCKED", error, incrementAttempt = false)
-    fun fail(id: String, error: String) =
-        transition(id, setOf("RUNNING"), "FAILED", error, incrementAttempt = false)
+    fun start(id: String) =
+        transition(id, setOf("QUEUED"), "RUNNING", incrementAttempt = true)
+
+    fun complete(id: String, assistantText: String, evidence: String) =
+        transition(
+            id, setOf("RUNNING"), "COMPLETED",
+            assistantText = assistantText, evidenceRef = evidence
+        )
+
+    fun needsInput(id: String, error: String, assistantText: String) =
+        transition(
+            id, setOf("QUEUED"), "NEEDS_INPUT",
+            assistantText = assistantText, errorKind = error
+        )
+
+    fun fail(id: String, error: String, assistantText: String) =
+        transition(
+            id, setOf("RUNNING"), "FAILED",
+            assistantText = assistantText, errorKind = error
+        )
 
     private fun transition(
         id: String,
         expected: Set<String>,
         next: String,
-        evidenceOrError: String?,
-        incrementAttempt: Boolean
+        assistantText: String? = null,
+        evidenceRef: String? = null,
+        errorKind: String? = null,
+        incrementAttempt: Boolean = false
     ) {
         val db = writableDatabase
         db.beginTransaction()
@@ -231,15 +246,24 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             val from = TaskState.valueOf(requireNotNull(currentState))
             val to = TaskState.valueOf(next)
             TaskTransitions.requireAllowed(from, to)
-            val assignments = if (incrementAttempt) {
-                "state=?,attempts=attempts+1,updated_at=?"
-            } else if (next == "COMPLETED") {
-                "state=?,evidence_ref=?,updated_at=?"
-            } else {
-                "state=?,last_error_kind=?,updated_at=?"
+
+            val assignments = when {
+                incrementAttempt -> "state=?,attempts=attempts+1,updated_at=?"
+                next == "COMPLETED" -> "state=?,assistant_text=?,evidence_ref=?,updated_at=?"
+                else -> "state=?,assistant_text=?,last_error_kind=?,updated_at=?"
             }
             val args = mutableListOf<Any>(next)
-            if (!incrementAttempt) args += (evidenceOrError ?: "")
+            when {
+                incrementAttempt -> Unit
+                next == "COMPLETED" -> {
+                    args += assistantText.orEmpty()
+                    args += evidenceRef.orEmpty()
+                }
+                else -> {
+                    args += assistantText.orEmpty()
+                    args += errorKind.orEmpty()
+                }
+            }
             args += System.currentTimeMillis()
             args += id
             args.addAll(expected)
@@ -248,7 +272,6 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                 "UPDATE core_tasks SET $assignments WHERE task_id=? AND state IN ($placeholders)",
                 args.toTypedArray()
             )
-            // Read back the row so a failed compare-and-set cannot be mistaken for success.
             val state = db.query(
                 "core_tasks", arrayOf("state"), "task_id=?",
                 arrayOf(id), null, null, null, "1"
@@ -264,6 +287,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         val values = ContentValues().apply {
             put("state", "FAILED")
             put("last_error_kind", "worker_interrupted")
+            put("assistant_text", "Tugas sebelumnya dihentikan ketika aplikasi tidak aktif.")
             put("updated_at", System.currentTimeMillis())
         }
         writableDatabase.update("core_tasks", values, "state=?", arrayOf("RUNNING"))
