@@ -94,7 +94,8 @@ The original source inventory above is the audited `main` baseline. The current 
 - `core/execution/BoundedExecutor.kt`: suspendable registered handlers, cancellation propagation, input/output bounds, and policy gate; no arbitrary shell or process execution.
 - `core/validation/EvidenceVerifier.kt`: task-bound SHA-256 evidence verification.
 - `core/recovery/RecoveryCoordinator.kt`: bounded, side-effect-aware recovery decisions.
-- `core/DwCoreRuntime.kt`: Android composition root, SQLite task ledger, persisted replies, per-step hash checkpoints, recent-turn local conversation context, and fail-closed restart blocking (not yet Room or encrypted memory).
+- `core/DwCoreRuntime.kt`: Android composition root, SQLite task ledger, persisted replies, per-step hash checkpoints, and fail-closed restart blocking (not yet Room or encrypted memory).
+- `core/memory/LocalConversationMemory.kt`: bounded recent-turn prompt context that prioritizes the current request and never exceeds the configured character budget.
 - `core/inference/LocalModelManager.kt`: bounded GGUF import, SHA-256 verification, private-storage enforcement, and device preflight.
 - `core/inference/LocalInferenceProvider.kt`: provider-neutral inference contract and explicit unavailable fallback implementation.
 - `core/inference/LlamaCppInferenceProvider.kt`: JNI adapter with model path/digest verification, bounded CPU configuration, cancellation, and no network fallback.
