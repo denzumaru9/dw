@@ -971,6 +971,14 @@ class KnowledgeEncryptionTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             create_knowledge_backup(self.store.path, backup_path, self.key)
 
+    def test_runtime_mek_resolution_accepts_synthetic_base64_environment_value(self):
+        import base64
+        from unittest.mock import patch
+        from dw_engine.knowledge_key import load_configured_mek
+        encoded = base64.urlsafe_b64encode(self.key).decode("ascii")
+        with patch.dict("os.environ", {"DW_KNOWLEDGE_ENCRYPTION_KEY": encoded}):
+            self.assertEqual(self.key, load_configured_mek())
+
     def test_local_mek_file_is_owner_only_and_never_overwritten(self):
         from dw_engine.knowledge_key import create_runtime_mek, load_runtime_mek
         key_path = self.root / "private" / "knowledge.mek"
