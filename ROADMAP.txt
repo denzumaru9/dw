@@ -446,8 +446,17 @@ Perubahan auth/authz, secret, OAuth registration, Worker/hosted resources,
 deployment, produksi, CI privilege, atau paid infrastructure tetap menunggu
 persetujuan khusus.
 
-Phase 10 feasibility gate — 2026-12-27 (official OpenAI documentation audit):
-- Custom MCP connections are documented for ChatGPT Business and Enterprise/Edu on web; the same documentation explicitly says custom MCP connections are not supported on mobile. This does not provide a ChatGPT Free path or an Android-app path.
-- Public app/plugin submission exists, but publication is reviewed and not guaranteed. OpenAI states app availability depends on plan, region, workspace, role, model, and interface; current public documentation does not establish that a DW app would be callable by a Free account in the Android app.
-- Therefore the ChatGPT Free ↔ DW runtime acceptance gate is BLOCKED / NOT PROVEN, not PASS. Do not implement a paid API, require an upgrade, or treat an unapproved public listing as a viable integration. Re-open only after a published app is actually discoverable and callable from the owner's Free account and intended client, followed by a real authenticated DW round-trip.
-- Sources: https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt ; https://help.openai.com/en/articles/11487775-connectors-in-chatgpt ; https://developers.openai.com/plugins/deploy/submission ; https://openai.com/policies/developer-apps-terms/ .
+Phase 10 compatibility note — 2026-12-27:
+- The prior feasibility-only proposal is superseded by the direct Communication
+  Bridge design above. OpenAI's public documentation still does not prove that
+  a DW remote app/tool is callable by this owner's ChatGPT Free account in the
+  intended Android client.
+- This is a compatibility gate, not a reason to create another roadmap phase or
+  adopt a paid API/upgrade. Bridge contract and secret-free local tests may
+  proceed; ChatGPT-side invocation and runtime round-trip remain NOT PROVEN
+  until tested on the actual account/client.
+- Sources audited in the original feasibility review:
+  https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt
+  https://help.openai.com/en/articles/11487775-connectors-in-chatgpt
+  https://developers.openai.com/plugins/deploy/submission
+  https://openai.com/policies/developer-apps-terms/
