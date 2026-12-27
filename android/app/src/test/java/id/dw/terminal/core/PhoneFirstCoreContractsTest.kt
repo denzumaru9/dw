@@ -38,6 +38,24 @@ class PhoneFirstCoreContractsTest {
         assertEquals(PlannedIntent.MODEL_REQUIRED, planner.plan("tolong jelaskan ini").intent)
     }
 
+    @Test fun plannerRoutesRememberAndRecallToBoundedLocalMemory() {
+        val planner = TaskPlanner()
+        val save = planner.plan("/remember Simpan preferensi proyek")
+        assertEquals(PlannedIntent.MEMORY_SAVE, save.intent)
+        assertFalse(save.requiresInference)
+        assertEquals("memory.local", save.capability)
+        assertEquals("append", save.operation)
+
+        val search = planner.plan("/RECALL preferensi")
+        assertEquals(PlannedIntent.MEMORY_SEARCH, search.intent)
+        assertFalse(search.requiresInference)
+        assertEquals("memory.local", search.capability)
+        assertEquals("search", search.operation)
+
+        assertEquals(PlannedIntent.MEMORY_SAVE, planner.plan("/remember").intent)
+        assertEquals(PlannedIntent.MEMORY_SEARCH, planner.plan("/recall").intent)
+    }
+
     @Test fun plannerProducesBoundedGoalGraphForLocalInference() {
         val plan = TaskPlanner().plan("tolong jelaskan ini")
         assertEquals(PlannedIntent.MODEL_REQUIRED, plan.intent)
