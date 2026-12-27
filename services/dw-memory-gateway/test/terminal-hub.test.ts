@@ -120,7 +120,7 @@ describe("TerminalHub dispatch log redaction", () => {
       dispatchRunner: true,
     });
 
-    const renderedLogs = warn.mock.calls.map((call) => call.map(String).join(" ")).join("\n");
+    const renderedLogs = JSON.stringify(warn.mock.calls);
     expect(renderedLogs).toContain("GitHub Runner dispatch rejected.");
     expect(renderedLogs).toContain("503");
     expect(renderedLogs).not.toContain(privateToken);
