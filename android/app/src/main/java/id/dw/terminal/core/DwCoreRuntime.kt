@@ -96,8 +96,14 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     }
 
     init {
-        ownerSession.requireAuthenticated()
-        store.markInterruptedTasks(recoveryCoordinator)
+        try {
+            ownerSession.requireAuthenticated()
+            store.markInterruptedTasks(recoveryCoordinator)
+        } catch (error: Exception) {
+            inferenceProvider.close()
+            store.close()
+            throw error
+        }
     }
 
     val isModelLoaded: Boolean get() = inferenceProvider.isAvailable
