@@ -47,7 +47,7 @@ class TrainingPipelineTests(unittest.TestCase):
         from dw_training import evaluate
         model = NativeNgramLanguageModel(order=2)
         train(model, ["dw learns safely"])
-        report = evaluate(model, ["dw learns safely"])
+        report = evaluate(model, ["dw learns locally"])
         self.assertEqual(report.samples, 1)
         self.assertGreater(report.coverage, 0.0)
         self.assertGreaterEqual(report.next_character_accuracy, 0.0)
