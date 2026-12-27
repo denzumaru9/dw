@@ -190,6 +190,22 @@ class MemorySyncOrchestrationTests(unittest.TestCase):
         self.assertEqual({"pending": 1, "uploaded": 1}, self.outbox.status())
         self.assertEqual(4, self.memory.verify())
 
+    def test_upload_acknowledgement_rejects_malformed_submitted_batch(self):
+        malformed_batches = [
+            None,
+            [],
+            [{"event_id": []}],
+            [{"event_id": "event-1"}, {"event_id": "event-1"}],
+            [{"event_id": 1}],
+            [None],
+        ]
+        for submitted in malformed_batches:
+            with self.subTest(submitted=submitted):
+                with self.assertRaises(SyncClientError):
+                    MemorySync._validate_upload_acknowledgement(
+                        {"accepted": [], "rejected": []}, submitted
+                    )
+
     def test_malformed_upload_acknowledgement_cannot_partially_mark_outbox(self):
         class MalformedAcknowledgementClient(FakeSyncClient):
             def upload_batch(self, events):
