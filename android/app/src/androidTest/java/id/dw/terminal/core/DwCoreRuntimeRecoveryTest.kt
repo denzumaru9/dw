@@ -6,6 +6,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import id.dw.terminal.TokenVault
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
+import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -47,6 +49,21 @@ class DwCoreRuntimeRecoveryTest {
         assertEquals("COMPLETED", restored.state)
         assertEquals("COMPLETED", checkpointState(reply.taskId))
         restartedRuntime.close()
+    }
+
+
+    @Test
+    fun concurrentSubmissionsAreSerializedAndBothReachTerminalState() = runBlocking {
+        val runtime = DwCoreRuntime(context)
+        try {
+            val first = async(Dispatchers.IO) { runtime.submit("/status") }
+            val second = async(Dispatchers.IO) { runtime.submit("/help") }
+            val replies = listOf(first.await(), second.await())
+            assertEquals(setOf("COMPLETED"), replies.map { it.state }.toSet())
+            assertEquals(2, runtime.history().size)
+        } finally {
+            runtime.close()
+        }
     }
 
     @Test
