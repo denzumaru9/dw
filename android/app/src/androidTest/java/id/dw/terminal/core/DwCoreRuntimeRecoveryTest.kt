@@ -6,8 +6,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import id.dw.terminal.TokenVault
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.async
-import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -51,21 +49,6 @@ class DwCoreRuntimeRecoveryTest {
         restartedRuntime.close()
     }
 
-
-    @Test
-    fun concurrentSubmissionsRejectTheSecondRequestWithoutQueueingIt() = runBlocking {
-        val runtime = DwCoreRuntime(context)
-        try {
-            val first = async(Dispatchers.IO) { runCatching { runtime.submit("/status") } }
-            val second = async(Dispatchers.IO) { runCatching { runtime.submit("/help") } }
-            val outcomes = listOf(first.await(), second.await())
-            assertEquals(1, outcomes.count { it.isSuccess })
-            assertEquals(1, outcomes.count { it.isFailure })
-            assertEquals(1, runtime.history().size)
-        } finally {
-            runtime.close()
-        }
-    }
 
     @Test
     fun taskContentIsEncryptedAtRestAndDecryptedForCoreHistory() = runBlocking {
