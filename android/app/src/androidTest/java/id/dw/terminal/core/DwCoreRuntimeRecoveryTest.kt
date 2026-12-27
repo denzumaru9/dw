@@ -12,6 +12,7 @@ import kotlinx.coroutines.CancellationException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -70,6 +71,19 @@ class DwCoreRuntimeRecoveryTest {
                 assertEquals(true, outcome.exceptionOrNull() is CancellationException)
             }
             assertEquals("CANCELLED", runtime.history().single().state)
+        } finally {
+            runtime.close()
+        }
+    }
+
+    @Test
+    fun summaryCommandWithoutSourceRequestsInputInsteadOfGeneratingPlaceholder() = runBlocking {
+        val runtime = DwCoreRuntime(context)
+        try {
+            val reply = runtime.submit("/summarize-and-actions")
+            assertEquals("NEEDS_INPUT", reply.state)
+            assertTrue(reply.assistantText.contains("Sertakan teks sumber"))
+            assertEquals("NEEDS_INPUT", runtime.history().single().state)
         } finally {
             runtime.close()
         }
