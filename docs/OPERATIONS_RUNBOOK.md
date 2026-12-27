@@ -21,6 +21,16 @@
 - Permanent 4xx, invalid token, invalidated Keystore key, or unreadable ciphertext require owner intervention.
 - Do not clear app data or encrypted outbox before the owner understands pending-message loss risk.
 
+## Android Terminal lifecycle
+
+- Foreground inbox history loads the newest bounded window (up to 500 messages) through the gateway reverse cursor; subsequent foreground polling advances the durable local cursor.
+- When the Activity stops, WorkManager schedules a network-constrained inbox refresh at Android's minimum periodic interval (15 minutes). Returning to the foreground cancels that periodic work. This is best-effort background sync, not a real-time guarantee; force-stop and OEM battery policy may delay it.
+- Background notifications are generic and never include message bodies. Android 13+ notification permission may be denied; in that case the cursor still advances and messages appear in the app history on next open.
+- Logout cancels queued inbox/outbox work and clears the locally stored owner token. Encrypted pending outbox messages are retained for a later authenticated session; an HTTP request already in flight may still complete.
+- Do not clear app data to recover a stuck outbox without the owner's informed approval; this discards pending messages and may make Keystore-encrypted state unrecoverable.
+- The release-signing procedure is in [ANDROID_RELEASE.md](ANDROID_RELEASE.md). A signed release is BLOCKED until owner-controlled signing integration/material is authorized and supplied securely. Never put a keystore or password in the repository, PR, issue, or CI log.
+- Android instrumentation APK compilation is part of full diagnostics. Emulator instrumentation execution and physical-device acceptance remain reserved for the consolidated final campaign and explicit owner command `uji`; CI build success is not device acceptance.
+
 ## Memory and recovery
 - Report actual storage and encryption state; do not overstate protections.
 - /forget may remove active knowledge rows and truncate local WAL but cannot guarantee erasure from backups/snapshots or storage remanence.
