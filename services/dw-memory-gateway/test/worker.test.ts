@@ -429,3 +429,98 @@ describe("Gateway security regression invariants", () => {
     ).rejects.toThrow("DW audit records are append-only");
   });
 });
+
+
+describe("Gateway request and capacity bounds", () => {
+  it("rejects request bodies larger than the 1 MiB limit before authentication", async () => {
+    const allowedEnv = {
+      RATE_LIMITER: { limit: async () => ({ success: true }) },
+    } as unknown as Env;
+    const response = await handleMemoryRequest(
+      new Request("https://dw.example/v1/terminal/messages", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-dw-installation-id": "capacity-test",
+        },
+        body: "x".repeat(1_048_577),
+      }),
+      allowedEnv,
+    );
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ error: "request_too_large" });
+  });
+
+  it("rejects terminal history queries above 2 KiB and pages above 50 before authentication", async () => {
+    const oversizedQuery = `after=0&limit=50&pad=${"x".repeat(2_100)}`;
+    const oversized = await handleMemoryRequest(
+      new Request(`https://dw.example/v1/terminal/history?${oversizedQuery}`),
+      env,
+    );
+    expect(oversized.status).toBe(400);
+    expect(await oversized.json()).toEqual({ error: "query_too_large" });
+
+    const excessivePage = await handleMemoryRequest(
+      new Request("https://dw.example/v1/terminal/history?after=0&limit=51"),
+      env,
+    );
+    expect(excessivePage.status).toBe(400);
+    expect(await excessivePage.json()).toEqual({ error: "invalid_query" });
+  });
+
+  it("rejects event batches above 100 entries before envelope processing or persistence", async () => {
+    const db = workerEnv.DB;
+    const id = crypto.randomUUID().replace(/-/g, "");
+    const installationId = `batch-cap-${id}`;
+    const ownerId = `owner-${id}`;
+    const token = `gateway-batch-cap-${id}-credential`;
+    await db.prepare(
+      "INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status) VALUES (?, ?, ?, 'active')",
+    ).bind(installationId, ownerId, await sha256Hex(token)).run();
+
+    const events = Array.from({ length: 101 }, (_, index) => ({ event_id: `over-cap-${id}-${index}` }));
+    const payload = JSON.stringify({ events });
+    const timestamp = String(Math.floor(Date.now() / 1_000));
+    const nonce = crypto.randomUUID();
+    const bodyDigest = await sha256Hex(new TextEncoder().encode(payload));
+    const pathAndQuery = "/v1/memory/events:batch";
+    const signature = await signGatewayRequest({
+      method: "POST",
+      pathAndQuery,
+      timestamp,
+      nonce,
+      bodyDigest,
+      installationId,
+      keyId: "installation-v1",
+      secret: token,
+    });
+    const testEnv = {
+      ...workerEnv,
+      RATE_LIMITER: { limit: async () => ({ success: true }) },
+    } as unknown as Env;
+    const response = await handleMemoryRequest(
+      new Request(`https://dw.example${pathAndQuery}`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+          "x-dw-installation-id": installationId,
+          "x-dw-gateway-key-id": "installation-v1",
+          "x-dw-gateway-timestamp": timestamp,
+          "x-dw-gateway-nonce": nonce,
+          "x-dw-body-sha256": bodyDigest,
+          "x-dw-gateway-signature": signature,
+        },
+        body: payload,
+      }),
+      testEnv,
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid_event_batch" });
+
+    const stored = await db.prepare(
+      "SELECT COUNT(*) AS count FROM dw_memory_events WHERE event_id LIKE ?",
+    ).bind(`over-cap-${id}-%`).first<{ count: number }>();
+    expect(Number(stored?.count || 0)).toBe(0);
+  });
+});
