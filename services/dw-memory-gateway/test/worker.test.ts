@@ -329,3 +329,103 @@ it("uses the existing signed terminal APIs without browser credential persistenc
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 });
+
+
+describe("Gateway security regression invariants", () => {
+  it("fails closed when the rate-limiter binding is missing or unavailable", async () => {
+    const request = () => new Request(
+      "https://dw.example/v1/terminal/history?after=0&limit=50",
+      {
+        method: "GET",
+        headers: { "x-dw-installation-id": "test-owner" },
+      },
+    );
+
+    const missing = await handleMemoryRequest(request(), env);
+    expect(missing.status).toBe(503);
+    expect(await missing.json()).toEqual({ error: "rate_limiter_unavailable" });
+
+    const unavailableEnv = {
+      RATE_LIMITER: {
+        limit: async () => {
+          throw new Error("private limiter implementation detail");
+        },
+      },
+    } as unknown as Env;
+    const unavailable = await handleMemoryRequest(request(), unavailableEnv);
+    expect(unavailable.status).toBe(503);
+    expect(await unavailable.json()).toEqual({ error: "rate_limiter_unavailable" });
+  });
+
+  it("rejects a replayed HMAC-signed terminal history nonce", async () => {
+    const db = workerEnv.DB;
+    const id = crypto.randomUUID().replace(/-/g, "");
+    const installationId = `replay-${id}`;
+    const ownerId = `owner-${id}`;
+    const token = `gateway-replay-${id}-credential`;
+    await db.prepare(
+      "INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status) VALUES (?, ?, ?, 'active')",
+    ).bind(installationId, ownerId, await sha256Hex(token)).run();
+
+    const pathAndQuery = "/v1/terminal/history?after=0&limit=50";
+    const timestamp = String(Math.floor(Date.now() / 1_000));
+    const nonce = crypto.randomUUID();
+    const bodyDigest = await sha256Hex(new Uint8Array());
+    const signature = await signGatewayRequest({
+      method: "GET",
+      pathAndQuery,
+      timestamp,
+      nonce,
+      bodyDigest,
+      installationId,
+      keyId: "installation-v1",
+      secret: token,
+    });
+    const request = () => new Request(`https://dw.example${pathAndQuery}`, {
+      method: "GET",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "x-dw-installation-id": installationId,
+        "x-dw-gateway-key-id": "installation-v1",
+        "x-dw-gateway-timestamp": timestamp,
+        "x-dw-gateway-nonce": nonce,
+        "x-dw-body-sha256": bodyDigest,
+        "x-dw-gateway-signature": signature,
+      },
+    });
+    const testEnv = {
+      ...workerEnv,
+      RATE_LIMITER: { limit: async () => ({ success: true }) },
+    } as unknown as Env;
+
+    const first = await handleMemoryRequest(request(), testEnv);
+    expect(first.status).toBe(200);
+    const replay = await handleMemoryRequest(request(), testEnv);
+    expect(replay.status).toBe(409);
+    expect(await replay.json()).toEqual({ error: "gateway_nonce_replayed" });
+  });
+
+  it("keeps security-audit rows append-only and excludes credential/body columns", async () => {
+    const db = workerEnv.DB;
+    const columns = await db.prepare("PRAGMA table_info(dw_security_audit)").all<{ name: string }>();
+    const names = new Set((columns.results || []).map((column) => column.name));
+    expect(names.has("token")).toBe(false);
+    expect(names.has("bearer_token")).toBe(false);
+    expect(names.has("message_body")).toBe(false);
+    expect(names.has("body_ciphertext")).toBe(false);
+
+    const requestId = `audit-test-${crypto.randomUUID()}`;
+    await db.prepare(
+      "INSERT INTO dw_security_audit (installation_id, action, outcome, http_status, request_id, gateway_key_id) VALUES (?, ?, ?, ?, ?, ?)",
+    ).bind(null, "test_probe", "accepted", 200, requestId, "installation-v1").run();
+
+    await expect(
+      db.prepare("UPDATE dw_security_audit SET outcome = 'tampered' WHERE request_id = ?")
+        .bind(requestId).run(),
+    ).rejects.toThrow("DW audit records are append-only");
+    await expect(
+      db.prepare("DELETE FROM dw_security_audit WHERE request_id = ?")
+        .bind(requestId).run(),
+    ).rejects.toThrow("DW audit records are append-only");
+  });
+});
