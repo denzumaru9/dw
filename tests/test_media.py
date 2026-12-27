@@ -73,7 +73,7 @@ class MediaIntakeTests(unittest.TestCase):
     def test_tts_generates_real_local_wav_when_espeak_exists(self):
         if not (shutil.which("espeak-ng") or shutil.which("espeak")):
             self.skipTest("eSpeak NG is not installed")
-        result = synthesize_local_speech("DW local speech test", language="en")
+        result = synthesize_local_speech("Tes suara lokal DW", language="id")
         self.assertEqual(MediaProcessingStatus.GENERATED_AUDIO, result.status)
         self.assertTrue(result.audio_bytes.startswith(b"RIFF"))
         self.assertEqual("audio/wav", result.media_type)
