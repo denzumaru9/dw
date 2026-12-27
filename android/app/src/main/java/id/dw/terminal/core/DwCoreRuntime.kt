@@ -45,6 +45,7 @@ data class CoreDiagnostics(
     val modelSha256: String?,
     val taskCount: Int,
     val checkpointCount: Int,
+    val eventCount: Int,
     val knowledgeCount: Int,
     val databaseIntegrity: String
 )
@@ -275,6 +276,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             modelSha256 = inferenceProvider.loadedModelSha256,
             taskCount = storeState.taskCount,
             checkpointCount = storeState.checkpointCount,
+            eventCount = storeState.eventCount,
             knowledgeCount = storeState.knowledgeCount,
             databaseIntegrity = storeState.databaseIntegrity
         )
@@ -304,6 +306,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
 private data class CoreStoreDiagnostics(
     val taskCount: Int,
     val checkpointCount: Int,
+    val eventCount: Int,
     val knowledgeCount: Int,
     val databaseIntegrity: String
 )
@@ -351,6 +354,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             if (oldVersion < 5) encryptExistingRows(db)
             if (oldVersion < 6) createKnowledgeSchema(db)
             if (oldVersion < 7) ensureCheckpointPayloadColumns(db)
+            if (oldVersion < 8) createEventSchema(db)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -377,6 +381,46 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         db.execSQL("CREATE INDEX idx_core_tasks_state_updated ON core_tasks(state,updated_at)")
         createCheckpointSchema(db)
         createKnowledgeSchema(db)
+        createEventSchema(db)
+    }
+
+    private fun createEventSchema(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS core_task_events (" +
+                "event_id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                "task_id TEXT NOT NULL," +
+                "event_type TEXT NOT NULL CHECK(event_type IN ('lifecycle','checkpoint'))," +
+                "from_state TEXT," +
+                "to_state TEXT," +
+                "reason_code TEXT NOT NULL CHECK(length(reason_code) BETWEEN 1 AND 80)," +
+                "evidence_sha256 TEXT CHECK(evidence_sha256 IS NULL OR length(evidence_sha256)=64)," +
+                "created_at INTEGER NOT NULL)"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_core_task_events_task_id ON core_task_events(task_id,event_id)")
+    }
+
+    private fun recordEvent(
+        db: SQLiteDatabase,
+        taskId: String,
+        eventType: String,
+        fromState: String?,
+        toState: String?,
+        reasonCode: String,
+        evidenceSha256: String? = null
+    ) {
+        require(eventType in setOf("lifecycle", "checkpoint"))
+        require(reasonCode.length in 1..80)
+        require(evidenceSha256 == null || evidenceSha256.matches(Regex("[0-9a-f]{64}")))
+        val values = ContentValues().apply {
+            put("task_id", taskId)
+            put("event_type", eventType)
+            if (fromState == null) putNull("from_state") else put("from_state", fromState)
+            if (toState == null) putNull("to_state") else put("to_state", toState)
+            put("reason_code", reasonCode)
+            if (evidenceSha256 == null) putNull("evidence_sha256") else put("evidence_sha256", evidenceSha256)
+            put("created_at", System.currentTimeMillis())
+        }
+        db.insertOrThrow("core_task_events", null, values)
     }
 
     private fun createKnowledgeSchema(db: SQLiteDatabase) {
