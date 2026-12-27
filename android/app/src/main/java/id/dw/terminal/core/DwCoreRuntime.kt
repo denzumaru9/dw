@@ -42,6 +42,8 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         }
     }
 
+    val isModelLoaded: Boolean get() = inferenceProvider.isAvailable
+
     suspend fun loadModel(info: LocalModelInfo) {
         inferenceProvider.loadModel(info)
     }
