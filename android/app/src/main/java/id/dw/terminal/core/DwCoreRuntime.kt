@@ -50,6 +50,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     private val policyGate = PolicyGate(CapabilityRegistry.phoneCoreDefaults())
     private val cancellationRequested = AtomicBoolean(false)
     private val submitMutex = Mutex()
+    private val submissionPrepared = AtomicBoolean(false)
     @Volatile private var closed = false
     private val inferenceProvider = LlamaCppInferenceProvider(appContext.filesDir)
     private val executor = BoundedExecutor(policyGate).apply {
@@ -101,6 +102,12 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         if (!closed) inferenceProvider.unload()
     }
 
+    fun prepareSubmission() {
+        check(!closed) { "DW Core runtime is closed." }
+        cancellationRequested.set(false)
+        submissionPrepared.set(true)
+    }
+
     fun cancelGeneration() {
         if (!closed) {
             cancellationRequested.set(true)
@@ -110,9 +117,11 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
 
     suspend fun submit(text: String): CoreReply {
         check(submitMutex.tryLock()) { "DW Core sedang memproses tugas lain; tunggu hingga selesai." }
+        if (!submissionPrepared.compareAndSet(true, false)) cancellationRequested.set(false)
         return try {
             submitExclusive(text)
         } finally {
+            submissionPrepared.set(false)
             submitMutex.unlock()
         }
     }
@@ -123,7 +132,6 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         val normalized = text.trim()
         require(normalized.isNotEmpty()) { "Pesan tidak boleh kosong." }
         require(normalized.length <= MAX_INPUT_CHARS) { "Pesan terlalu panjang." }
-        cancellationRequested.set(false)
         val plan = planner.plan(normalized)
         val id = UUID.randomUUID().toString()
         val approvalRequired = plan.risk == TaskRisk.HIGH || plan.risk == TaskRisk.CRITICAL
