@@ -292,29 +292,34 @@ class OfflineCoreActivity : ComponentActivity() {
                                 onClick = {
                                     val value = draft
                                     if (value.isNotBlank() && !busy) {
-                                        core.prepareSubmission()
-                                        submissionPrepared = true
-                                        busy = true
-                                        generating = true
-                                        draft = ""
-                                        scope.launch {
-                                            submissionPrepared = false
-                                            activeSubmission = true
-                                            try {
-                                                val reply = withContext(Dispatchers.IO) { core.submit(value) }
-                                                messages += reply
-                                            } catch (cancelled: CancellationException) {
-                                                throw cancelled
-                                            } catch (error: Exception) {
-                                                val refreshed = withContext(Dispatchers.IO) { core.history() }
-                                                messages.clear()
-                                                messages.addAll(refreshed)
-                                                modelStatus = error.message ?: "Permintaan gagal."
-                                            } finally {
-                                                activeSubmission = false
+                                        val admission = runCatching { core.prepareSubmission() }
+                                        if (admission.isFailure) {
+                                            modelStatus = admission.exceptionOrNull()?.message
+                                                ?: "DW Core masih menyelesaikan tugas sebelumnya."
+                                        } else {
+                                            submissionPrepared = true
+                                            busy = true
+                                            generating = true
+                                            draft = ""
+                                            scope.launch {
                                                 submissionPrepared = false
-                                                generating = false
-                                                busy = false
+                                                activeSubmission = true
+                                                try {
+                                                    val reply = withContext(Dispatchers.IO) { core.submit(value) }
+                                                    messages += reply
+                                                } catch (cancelled: CancellationException) {
+                                                    throw cancelled
+                                                } catch (error: Exception) {
+                                                    val refreshed = withContext(Dispatchers.IO) { core.history() }
+                                                    messages.clear()
+                                                    messages.addAll(refreshed)
+                                                    modelStatus = error.message ?: "Permintaan gagal."
+                                                } finally {
+                                                    activeSubmission = false
+                                                    submissionPrepared = false
+                                                    generating = false
+                                                    busy = false
+                                                }
                                             }
                                         }
                                     }
