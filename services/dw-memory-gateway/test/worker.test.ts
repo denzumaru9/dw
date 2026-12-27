@@ -42,7 +42,7 @@ describe("D1 memory Worker route boundary", () => {
     expect(await response.json()).toEqual({ error: "method_not_allowed" });
   });
 
-  it("rate limits public readiness checks before touching D1", async () => {
+  it("reports unavailable readiness when required D1/keyring bindings are missing", async () => {\n    const limitedEnv = { RATE_LIMITER: { limit: async () => ({ success: true }) } } as unknown as Env;\n    const response = await handleMemoryRequest(new Request("https://dw.example/v1/ready"), limitedEnv);\n    expect(response.status).toBe(503);\n    expect(await response.json()).toEqual({ error: "not_ready" });\n  });\n\n  it("rate limits public readiness checks before touching D1", async () => {
     const limitedEnv = {
       RATE_LIMITER: { limit: async () => ({ success: false }) },
     } as unknown as Env;
