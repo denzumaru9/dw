@@ -7,9 +7,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import id.dw.terminal.TokenVault
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.async
-import kotlinx.coroutines.supervisorScope
-import kotlinx.coroutines.CancellationException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -68,11 +65,8 @@ class DwCoreRuntimeRecoveryTest {
             runtime.prepareSubmission()
             assertTrue(runCatching { runtime.prepareSubmission() }.isFailure)
             runtime.cancelGeneration()
-            supervisorScope {
-                val pending = async { runtime.submit("/status") }
-                val outcome = runCatching { pending.await() }
-                assertEquals(true, outcome.exceptionOrNull() is CancellationException)
-            }
+            val reply = runtime.submit("/status")
+            assertEquals("CANCELLED", reply.state)
             assertEquals("CANCELLED", runtime.history().single().state)
         } finally {
             runtime.close()
