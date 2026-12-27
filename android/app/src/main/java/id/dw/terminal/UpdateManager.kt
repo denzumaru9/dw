@@ -2,6 +2,8 @@ package id.dw.terminal
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -70,6 +72,12 @@ class UpdateManager(context: Context) {
         }
 
         val apk = downloadAndVerify(release)
+        try {
+            verifyInstalledSignerAndVersion(apk, release.versionCode)
+        } catch (error: Exception) {
+            apk.delete()
+            throw error
+        }
         return UpdateCheckResult.Downloaded(
             DownloadedUpdate(
                 versionCode = release.versionCode,
@@ -89,6 +97,7 @@ class UpdateManager(context: Context) {
         if (apk.parentFile != directory || !apk.isFile || apk.length() <= 0L || apk.isSymbolicLink()) {
             throw IOException("File pembaruan tidak valid atau tidak berada di cache DW.")
         }
+        verifyInstalledSignerAndVersion(apk, update.versionCode)
         val uri = FileProvider.getUriForFile(
             appContext,
             "${appContext.packageName}.fileprovider",
@@ -105,6 +114,44 @@ class UpdateManager(context: Context) {
 
     fun canInstallPackages(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.O || appContext.packageManager.canRequestPackageInstalls()
+
+    /**
+     * Hash verification alone is not publisher authentication. Require the APK package,
+     * version, and signing certificate set to match the installed DW application.
+     */
+    private fun verifyInstalledSignerAndVersion(apk: File, expectedVersionCode: Int) {
+        val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else {
+            @Suppress("DEPRECATION")
+            PackageManager.GET_SIGNATURES
+        }
+        val archive = appContext.packageManager.getPackageArchiveInfo(apk.absolutePath, flags)
+            ?: throw IOException("APK tidak dapat dibaca untuk verifikasi identitas.")
+        if (archive.packageName != APPLICATION_ID) throw IOException("Identitas paket APK pembaruan tidak cocok.")
+        val archiveVersion = if (Build.VERSION.SDK_INT >= 28) archive.longVersionCode else {
+            @Suppress("DEPRECATION")
+            archive.versionCode.toLong()
+        }
+        if (archiveVersion != expectedVersionCode.toLong()) throw IOException("VersionCode APK tidak cocok dengan manifest rilis.")
+        val installed = appContext.packageManager.getPackageInfo(appContext.packageName, flags)
+        val archiveSigners = signerDigests(archive)
+        val installedSigners = signerDigests(installed)
+        if (archiveSigners.isEmpty() || installedSigners.isEmpty() || archiveSigners != installedSigners) {
+            throw IOException("Sertifikat penanda tangan APK berbeda dari aplikasi DW terpasang.")
+        }
+    }
+
+    private fun signerDigests(info: PackageInfo): Set<String> {
+        val signatures = if (Build.VERSION.SDK_INT >= 28) {
+            info.signingInfo?.apkContentsSigners?.toList().orEmpty()
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures?.toList().orEmpty()
+        }
+        return signatures.map { signature ->
+            MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())
+                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        }.toSet()
+    }
 
     private fun findLatestRelease(): ReleaseManifest? {
         val releaseJson = getText(LATEST_RELEASE_URL, MAX_RELEASE_JSON_BYTES)
