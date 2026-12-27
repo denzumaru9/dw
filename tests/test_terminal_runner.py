@@ -315,5 +315,97 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
 
 
 
+    def test_runner_keeps_phase10_conversation_history_isolated(self):
+        from tempfile import TemporaryDirectory
+        from dw_engine import terminal_runner
+        from dw_engine.terminal import TerminalMailbox as RealTerminalMailbox
+
+        conversation_a = "a5d2d5b3-8c87-4a3b-8b5d-0c1d8f73d4a1"
+        conversation_b = "b5d2d5b3-8c87-4a3b-8b5d-0c1d8f73d4a2"
+        current_client_id = f"gh-comment-2001-{conversation_b}"
+        history_rows = [
+            {"id": 50, "direction": "owner_to_dw",
+             "client_message_id": f"gh-comment-1000-{conversation_a}", "text": "private session A prompt"},
+            {"id": 51, "direction": "dw_to_owner", "client_message_id": "reply:50",
+             "text": "private session A reply"},
+            {"id": 52, "direction": "owner_to_dw",
+             "client_message_id": f"gh-comment-2000-{conversation_b}", "text": "session B prior prompt"},
+            {"id": 53, "direction": "dw_to_owner", "client_message_id": "reply:52",
+             "text": "session B prior reply"},
+            {"id": 54, "direction": "owner_to_dw",
+             "client_message_id": f"gh-comment-1001-{conversation_a}", "text": "another session A prompt"},
+            {"id": 55, "direction": "owner_to_dw",
+             "client_message_id": current_client_id, "text": "current session B prompt"},
+            {"id": 56, "direction": "owner_to_dw",
+             "client_message_id": f"gh-comment-1002-{conversation_a}", "text": "latest session A prompt"},
+        ]
+        calls = []
+
+        def fake_request(base, installation, token, method, path, payload=None):
+            calls.append((method, path, payload))
+            if path == "/v1/terminal/runner/claim":
+                return {"messages": [{
+                    "id": 55, "client_message_id": current_client_id,
+                    "text": "current session B prompt",
+                }]}
+            if path == "/v1/terminal/history?before=9007199254740991&limit=50":
+                return {"messages": history_rows, "next_cursor": 50}
+            if path == "/v1/terminal/history?before=50&limit=50":
+                return {"messages": [], "next_cursor": 50}
+            if path == "/v1/terminal/runner/reply":
+                return {"message": {"id": 57}}
+            self.fail(f"Unexpected gateway path: {path}")
+
+        mailboxes = []
+        class FakeResponder:
+            def __init__(self, mailbox, runtime, conversation=None):
+                self.mailbox = mailbox
+            def handle(self, message):
+                return "reply for session B"
+
+        def make_mailbox(path):
+            mailbox = RealTerminalMailbox(path)
+            mailboxes.append(mailbox)
+            return mailbox
+
+        with TemporaryDirectory() as temp:
+            environment = {
+                "DW_TERMINAL_GATEWAY_URL": "https://dw.example",
+                "DW_TERMINAL_INSTALLATION_ID": "dw-owner",
+                "DW_TERMINAL_INSTALLATION_TOKEN": "t" * 48,
+                "RUNNER_TEMP": temp,
+            }
+            with (
+                patch.dict("os.environ", environment),
+                patch("dw_engine.terminal_runner._request", side_effect=fake_request),
+                patch("dw_engine.terminal_runner.Runtime"),
+                patch("dw_engine.terminal_runner.TerminalMailbox", side_effect=make_mailbox),
+                patch("dw_engine.terminal_runner.TerminalResponder", side_effect=FakeResponder),
+            ):
+                self.assertEqual(0, terminal_runner.main())
+
+        self.assertEqual(1, len(mailboxes))
+        local_history = mailboxes[0].list_history()
+        local_client_ids = [row["client_message_id"] for row in local_history]
+        self.assertIn(f"gh-comment-2000-{conversation_b}", local_client_ids)
+        self.assertIn(current_client_id, local_client_ids)
+        self.assertIn("reply:52", local_client_ids)
+        self.assertIn("reply:55", local_client_ids)
+        self.assertFalse(any(conversation_a in value for value in local_client_ids))
+        reply_call = next(call for call in calls if call[1] == "/v1/terminal/runner/reply")
+        self.assertEqual({"message_id": 55, "text": "reply for session B"}, reply_call[2])
+
+    def test_bridge_message_id_rejects_malformed_conversation_uuid(self):
+        from dw_engine.terminal_runner import _bridge_conversation_id
+        self.assertIsNone(_bridge_conversation_id("android-message-123"))
+        self.assertEqual(
+            "b5d2d5b3-8c87-4a3b-8b5d-0c1d8f73d4a2",
+            _bridge_conversation_id("gh-comment-2001-b5d2d5b3-8c87-4a3b-8b5d-0c1d8f73d4a2"),
+        )
+        with self.assertRaisesRegex(SystemExit, "Invalid Phase 10 conversation identifier"):
+            _bridge_conversation_id("gh-comment-2001-not-a-uuid")
+
+
+
 if __name__ == "__main__":
     unittest.main()
