@@ -1,18 +1,18 @@
 #include <jni.h>
-#include <android/log.h>
 #include "llama.h"
 
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <codecvt>
+#include <locale>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
 
 namespace {
-constexpr const char * LOG_TAG = "DWLocalInference";
-constexpr int32_t MAX_PROMPT_BYTES = 12000;
+constexpr int32_t MAX_PROMPT_BYTES = 16000;
 constexpr int32_t MAX_OUTPUT_TOKENS = 128;
 constexpr int32_t TOKEN_PIECE_BYTES = 512;
 
@@ -37,11 +37,34 @@ void throw_java(JNIEnv * env, const char * message) {
 
 std::string to_utf8(JNIEnv * env, jstring value) {
     if (value == nullptr) return {};
-    const char * chars = env->GetStringUTFChars(value, nullptr);
+    const jsize length = env->GetStringLength(value);
+    const jchar * chars = env->GetStringChars(value, nullptr);
     if (chars == nullptr) return {};
-    std::string result(chars);
-    env->ReleaseStringUTFChars(value, chars);
-    return result;
+    std::u16string utf16;
+    utf16.reserve(static_cast<size_t>(length));
+    for (jsize i = 0; i < length; ++i) {
+        utf16.push_back(static_cast<char16_t>(chars[i]));
+    }
+    env->ReleaseStringChars(value, chars);
+    try {
+        std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t> converter;
+        return converter.to_bytes(utf16);
+    } catch (...) {
+        return {};
+    }
+}
+
+jstring to_java_string(JNIEnv * env, const std::string & value) {
+    try {
+        std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t> converter;
+        const std::u16string utf16 = converter.from_bytes(value);
+        return env->NewString(
+            reinterpret_cast<const jchar *>(utf16.data()),
+            static_cast<jsize>(utf16.size()));
+    } catch (...) {
+        throw_java(env, "Generated output contains invalid UTF-8.");
+        return nullptr;
+    }
 }
 
 bool fill_batch(llama_batch_ext * batch, const llama_token * tokens, int32_t count, llama_pos start_pos) {
@@ -123,6 +146,8 @@ Java_id_dw_terminal_core_inference_LlamaCppNative_nativeGenerate(
 
     std::lock_guard<std::mutex> lock(session->generation_mutex);
     session->cancel_requested.store(false, std::memory_order_relaxed);
+    // A request is an independent turn; do not leak KV state from the previous prompt.
+    llama_memory_clear(llama_get_memory(session->context), true);
 
     // The initial Android model profile is Qwen2.5 Instruct/Coder and uses its ChatML format.
     const std::string prompt =
@@ -142,8 +167,8 @@ Java_id_dw_terminal_core_inference_LlamaCppNative_nativeGenerate(
     const int32_t tokenized = llama_tokenize(
         vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
         prompt_tokens.data(), required, true, true);
-    if (tokenized < 0) {
-        throw_java(env, "Prompt tokenization failed.");
+    if (tokenized < 0 || tokenized != required) {
+        throw_java(env, "Prompt tokenization failed or returned an inconsistent token count.");
         return nullptr;
     }
 
@@ -183,6 +208,7 @@ Java_id_dw_terminal_core_inference_LlamaCppNative_nativeGenerate(
         processed += batch_tokens;
         const llama_token next = llama_sampler_sample(sampler.get(), session->context, -1);
         if (llama_vocab_is_eog(vocab, next)) break;
+        llama_sampler_accept(sampler.get(), next);
 
         char piece[TOKEN_PIECE_BYTES];
         const int32_t piece_size = llama_token_to_piece(vocab, next, piece, sizeof(piece), 0, true);
@@ -198,7 +224,7 @@ Java_id_dw_terminal_core_inference_LlamaCppNative_nativeGenerate(
         batch_tokens = 1;
     }
 
-    return env->NewStringUTF(output.c_str());
+    return to_java_string(env, output);
 }
 
 extern "C" JNIEXPORT void JNICALL
