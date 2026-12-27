@@ -122,8 +122,12 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
 
     fun prepareSubmission() {
         check(!closed) { "DW Core runtime is closed." }
+        check(submitMutex.tryLock()) { "DW Core sedang memproses tugas lain; tunggu hingga selesai." }
+        if (!submissionPrepared.compareAndSet(false, true)) {
+            submitMutex.unlock()
+            throw IllegalStateException("DW Core sudah memiliki permintaan yang disiapkan.")
+        }
         cancellationRequested.set(false)
-        submissionPrepared.set(true)
     }
 
     fun cancelGeneration() {
@@ -134,8 +138,11 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     }
 
     suspend fun submit(text: String): CoreReply {
-        check(submitMutex.tryLock()) { "DW Core sedang memproses tugas lain; tunggu hingga selesai." }
-        if (!submissionPrepared.compareAndSet(true, false)) cancellationRequested.set(false)
+        val prepared = submissionPrepared.compareAndSet(true, false)
+        if (!prepared) {
+            check(submitMutex.tryLock()) { "DW Core sedang memproses tugas lain; tunggu hingga selesai." }
+            cancellationRequested.set(false)
+        }
         return try {
             submitExclusive(text)
         } finally {
