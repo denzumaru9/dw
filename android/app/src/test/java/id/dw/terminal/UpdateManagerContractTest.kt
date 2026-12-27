@@ -25,6 +25,14 @@ class UpdateManagerContractTest {
     }
 
     @Test
+    fun updaterRejectsApksOutsideDeviceMinSdkRange() {
+        assertTrue(UpdateManager.isCompatibleMinSdk(26, 31))
+        assertTrue(UpdateManager.isCompatibleMinSdk(31, 31))
+        assertFalse(UpdateManager.isCompatibleMinSdk(32, 31))
+        assertFalse(UpdateManager.isCompatibleMinSdk(25, 31))
+    }
+
+    @Test
     fun updaterRequiresNonEmptyExactSignerSetMatch() {
         assertTrue(UpdateManager.sameSigningCertificateSet(setOf("a", "b"), setOf("b", "a")))
         assertFalse(UpdateManager.sameSigningCertificateSet(emptySet(), emptySet()))
