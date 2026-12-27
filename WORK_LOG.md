@@ -958,3 +958,11 @@
 - Exact-head validation at `b6da34f2746e5858312817f3fc125b660752961d`: DW Memory Worker run `52122323792` PASS (typecheck, build, Workers runtime tests, read-only readiness); DW Engine Validation `52122323798` PASS; DW Memory Service `52122323809` PASS; Full Phase and Capability Diagnostics `52122323830` PASS. PR #218 merged as `87c8a88c96741cfef95509c99d1f92ceeaff4649`.
 - Added further isolated capacity tests on the next Phase 8 branch for the 1 MiB request cap, 2 KiB query cap, 50-row terminal history page, and 100-event batch cap. These tests use synthetic data and test D1 only; exact-head validation is pending.
 - No production auth/crypto/rate-limit/audit behavior or schema changed. `accepted_phases` and `roadmap_evidence.json` remain unchanged; Phase 8 remains `IN_PROGRESS`.
+
+
+## 2026-12-27 — Phase 8 incident response and rollback procedure
+
+- Added `docs/INCIDENT_RESPONSE.md` with severity classification, safe containment/evidence preservation, component-specific playbooks for Gateway/rate limits, Terminal Runner backlog, local inference, D1/memory recovery, Android outbox, and CI supply-chain incidents.
+- The runbook separates read-only diagnosis from owner-gated actions and explicitly prohibits destructive primary-DW/D1 restore, secret disclosure, security-control bypass, unauthorized dispatch, and paid fallback.
+- It defines safe rollback boundaries and a minimal non-secret incident evidence record. This is a procedure draft; no incident drill, production rollback, restore, deployment, or secret rotation was performed.
+- Phase 8 remains `IN_PROGRESS`; no phase acceptance metadata or `roadmap_evidence.json` was changed.

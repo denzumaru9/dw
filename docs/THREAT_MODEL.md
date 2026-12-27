@@ -88,6 +88,8 @@ The following remain outside this documentation audit and require separate expli
 
 ## 8. Evidence and next safe steps
 
+The component-level incident and rollback procedure is maintained in [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md). It is a procedure draft; no production rollback, restore, or incident drill has been performed.
+
 - Reconcile this threat model against the exact main SHA before any acceptance claim.
 - Add automated redaction tests only after a bounded, approved scope is defined; do not log secrets or message bodies to create test fixtures.
 - Obtain owner decision on branch protection and Terminal Runner post-campaign state before modifying either.
