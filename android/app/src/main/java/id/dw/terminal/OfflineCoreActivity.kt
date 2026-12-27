@@ -53,7 +53,7 @@ class OfflineCoreActivity : ComponentActivity() {
                     var busy by remember { mutableStateOf(false) }
                     var generating by remember { mutableStateOf(false) }
                     var modelInfo by remember { mutableStateOf<LocalModelInfo?>(null) }
-                    var modelStatus by remember { mutableStateOf("Model GGUF belum diimpor.") }
+                    var modelStatus by remember { mutableStateOf("Impor GGUF Qwen2.5 Instruct/Coder. Model lain belum didukung oleh formatter lokal ini.") }
 
                     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                         if (uri != null && !busy) {
