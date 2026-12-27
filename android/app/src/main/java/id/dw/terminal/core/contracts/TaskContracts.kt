@@ -52,8 +52,8 @@ data class TaskEnvelope(
     val evidenceRef: String? = null
 ) {
     init {
-        require(IDENTIFIER.matches(taskId)) { "Invalid task id." }
-        require(IDENTIFIER.matches(idempotencyKey)) { "Invalid idempotency key." }
+        require(TASK_ID.matches(taskId)) { "Invalid task id." }
+        require(IDEMPOTENCY_KEY.matches(idempotencyKey)) { "Invalid idempotency key." }
         require(attempts in 0..3 && maxAttempts in 1..3 && attempts <= maxAttempts) {
             "Task retry budget is outside the supported bound."
         }
@@ -63,7 +63,8 @@ data class TaskEnvelope(
     }
 
     companion object {
-        private val IDENTIFIER = Regex("[A-Za-z0-9_.:-]{1,128}")
+        private val TASK_ID = Regex("[A-Za-z0-9_.:-]{1,96}")
+        private val IDEMPOTENCY_KEY = Regex("[A-Za-z0-9_.:-]{1,128}")
     }
 }
 
