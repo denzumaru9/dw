@@ -1,0 +1,181 @@
+name: DW Full Phase and Capability Diagnostics
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dw-full-diagnostics-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  phase-tests:
+    name: Phase ${{ matrix.phase }} — ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - phase: 0
+            name: Runtime and communication
+            patterns: "test_runtime_graph_integration.py test_workflow_runtime.py test_terminal_runner_roundtrip.py test_cross_language_contracts.py test_github_cli_adapter.py"
+          - phase: 1
+            name: Intelligence and conversation
+            patterns: "test_conversation.py test_brain_conversation_acceptance.py test_brain_generative.py test_inference_engine.py test_inference_probe.py test_llm_provider.py test_local_streaming.py test_multilanguage_support.py test_offline_engine.py"
+          - phase: 2
+            name: Brain and goal orchestration
+            patterns: "test_unified_brain.py test_goals.py test_roadmap_dispatcher.py test_brain_hardening.py test_dw_native_orchestration_acceptance.py test_runtime_worker.py"
+          - phase: 3
+            name: Coding intelligence
+            patterns: "test_dw_basic_coding.py test_dw_code_extraction.py test_dw_native_patch.py test_dw_native_patch_impact.py test_dw_native_patch_review.py test_dw_native_patch_validation.py test_dw_native_sandbox.py test_repository_graph_and_diff_chunks.py test_repository_search.py test_repository_audit_callers.py"
+          - phase: 4
+            name: Controlled task execution
+            patterns: "test_task_ledger.py test_terminal.py test_terminal_runner.py test_recovery_agent.py test_repository_lifecycle_acceptance.py test_external_runner.py test_validator_output.py"
+          - phase: 5
+            name: Knowledge and long-term memory
+            patterns: "test_knowledge.py test_knowledge_encryption.py test_knowledge_paths.py test_knowledge_provenance.py test_knowledge_retrieval.py test_memory_merge.py test_memory_outbox.py test_memory_sync.py test_memory_sync_client.py test_memory_sync_contracts.py test_durable_memory.py"
+          - phase: 6
+            name: Multimodal intake
+            patterns: "test_media.py test_dw_context_engine.py test_cross_language_contracts.py"
+          - phase: 7
+            name: Android integration contracts
+            patterns: "test_terminal.py test_terminal_runner_roundtrip.py test_runtime_graph_integration.py"
+          - phase: 8
+            name: Security reliability and operations
+            patterns: "test_safe_bootstrap.py test_runtime_health.py test_health.py test_knowledge_paths.py test_owner_enrollment.py test_recovery_agent.py test_github_actions_evidence.py test_sql_migration_review.py"
+          - phase: 9
+            name: Evolution and quality assurance
+            patterns: "test_evolution.py test_verified_learning.py test_verified_learning_sync.py test_algorithm_verification.py test_dw_algorithm_levels.py test_dw_native_heldout_acceptance.py test_dw_native_heldout_v4_acceptance.py test_dw_paired_benchmark_acceptance.py test_dw_self_model_and_coding_acceptance.py test_architecture_analysis.py"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Install Python dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Run every mapped suite; continue after individual failures
+        shell: bash
+        env:
+          TEST_PATTERNS: ${{ matrix.patterns }}
+        run: |
+          set +e
+          failed=0
+          for pattern in ${TEST_PATTERNS}; do
+            echo "::group::Phase ${{ matrix.phase }} — ${pattern}"
+            python -m unittest discover -s tests -p "${pattern}" -v
+            result=$?
+            echo "SUITE_RESULT phase=${{ matrix.phase }} pattern=${pattern} exit=${result}"
+            if [ "${result}" -ne 0 ]; then failed=1; fi
+            echo "::endgroup::"
+          done
+          exit "${failed}"
+
+  capability-tests:
+    name: DW-native capability acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Install Python dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Run capability and held-out suites without model/network fallback
+        env:
+          DW_EXTERNAL_AI_ENABLED: "false"
+          DW_WORKERS_AI_FALLBACK_ENABLED: "false"
+          DW_CODING_PROVIDER: "local"
+          DW_LOCAL_MODEL_URL: ""
+          DW_LOCAL_MODEL: ""
+        run: |
+          set +e
+          failed=0
+          for pattern in test_dw_capability_acceptance.py test_dw_native_intake_acceptance.py test_dw_paired_benchmark_acceptance.py test_dw_self_model_and_coding_acceptance.py test_dw_native_heldout_acceptance.py test_dw_native_heldout_v4_acceptance.py; do
+            echo "::group::Capability — ${pattern}"
+            python -m unittest discover -s tests -p "${pattern}" -v
+            result=$?
+            echo "CAPABILITY_RESULT pattern=${pattern} exit=${result}"
+            if [ "${result}" -ne 0 ]; then failed=1; fi
+            echo "::endgroup::"
+          done
+          exit "${failed}"
+
+  android-build:
+    name: Phase 7 — Android unit tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v5.0.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          accept-android-sdk-licenses: true
+      - name: Install Android SDK components
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Run Android unit tests and assemble debug artifacts
+        run: gradle -p android :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --max-workers=2
+
+  full-regression:
+    name: Full Python regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Install Python dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Run complete regression suite
+        run: python -m unittest discover -s tests -v
+
+  summary:
+    name: Diagnostic result summary
+    if: always()
+    needs: [phase-tests, capability-tests, android-build, full-regression]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish aggregate result and evidence boundaries
+        env:
+          PHASE_RESULT: ${{ needs.phase-tests.result }}
+          CAPABILITY_RESULT: ${{ needs.capability-tests.result }}
+          ANDROID_RESULT: ${{ needs.android-build.result }}
+          REGRESSION_RESULT: ${{ needs.full-regression.result }}
+        run: |
+          {
+            echo "## DW phase and capability diagnostic"
+            echo "| Campaign | Result |"
+            echo "|---|---|"
+            echo "| Phase 0–9 mapped suites | ${PHASE_RESULT} |"
+            echo "| DW-native capability suites | ${CAPABILITY_RESULT} |"
+            echo "| Android unit/build | ${ANDROID_RESULT} |"
+            echo "| Full Python regression | ${REGRESSION_RESULT} |"
+            echo
+            echo "This campaign deliberately uses matrix fail-fast=false. A failing phase does not cancel other phase jobs; every mapped test suite in a phase is attempted before that phase reports failure."
+            echo
+            echo "CI suite results are not phase acceptance. Live Codespaces request/response, real local-model quality, hosted service integration beyond isolated contracts, and owner-device acceptance require their own evidence. No phase is auto-marked COMPLETE or accepted."
+          } >> "$GITHUB_STEP_SUMMARY"
