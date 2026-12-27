@@ -43,10 +43,12 @@ bukti saat ini. Fase 1 dan Fase 7 tetap IN_PROGRESS sampai implementasi dan
 acceptance baru dibuktikan. Tidak ada phase status atau accepted_phases yang
 diubah oleh amendemen ini.
 
-Status roadmap tetap mengikuti `roadmap_execution.json`: active_phase=8,
-implementation_queue 1–9, implementation_completed_phases 1–7,
-accepted_phases=[]. Phase 10 tetap workstream bridge yang COMPLETE dan bukan
-host Core atau fase tambahan.
+Status roadmap mengikuti `roadmap_execution.json`: active_phase=7,
+implementation_queue 1–9, implementation_completed_phases 1–6,
+authorized_phases 1–9, accepted_phases=[]. Phase 7 dibuka kembali pada sisi
+implementasi untuk target Phone-First Android Core Host dan updater; ini tidak
+mengubah phase_status dan tidak menerima fase. Phase 10 tetap workstream bridge
+yang COMPLETE dan bukan host Core atau fase tambahan.
 
 Repository: https://github.com/denzumaru9/dw
 Owner: denzumaru9
@@ -123,7 +125,7 @@ runtime non-device yang sah. Setelah antrean implementasi 1–9 selesai, status
 seluruh fase tetap menunggu acceptance campaign sesuai dependency dan bukti.
 Implementasi Fase 7 tetap menjadi tanggung jawab DW; acceptance perangkat tetap ditunda ke final campaign.
 
-Status fase harus evidence-based. Label historis "Status awal" pada uraian fase bukan bukti status saat ini. `roadmap_execution.json` schema 2 adalah metadata eksekusi saat ini: `roadmap_status=active`, `dispatch_mode=implementation_queue`, `active_phase=8`, `implementation_queue=[1,2,3,4,5,6,7,8,9]`, `implementation_completed_phases=[1,2,3,4,5,6,7]`, `authorized_phases=[1,2,3,4,5,6,7,8,9]`, dan `accepted_phases=[]`. Fase 5, 6, dan 7 tercatat selesai pada sisi implementasi; seluruhnya tetap `IN_PROGRESS` sampai acceptance terpisah terpenuhi. Otorisasi ini hanya untuk implementasi terbatas Fase 1–9; tidak mengubah status penerimaan fase. Fase 0 tetap `IN_PROGRESS` dan tidak masuk antrean implementasi ini. `roadmap_evidence.json` saat ini tidak mencatat task lama atau phase acceptance. README dan PROJECT_RULES harus mengikuti fakta ini; jangan mengubah JSON otorisasi, menambah fase, menerima fase, atau memperluas scope tanpa persetujuan pemilik yang sesuai.
+Status fase harus evidence-based. Label historis "Status awal" pada uraian fase bukan bukti status saat ini. `roadmap_execution.json` schema 2 adalah metadata eksekusi saat ini: `roadmap_status=active`, `dispatch_mode=implementation_queue`, `active_phase=7`, `implementation_queue=[1,2,3,4,5,6,7,8,9]`, `implementation_completed_phases=[1,2,3,4,5,6]`, `authorized_phases=[1,2,3,4,5,6,7,8,9]`, dan `accepted_phases=[]`. Phase 7 dibuka kembali pada sisi implementasi berdasarkan arahan pemilik 2026-12-28 karena audit membuktikan target Android Core Host/Phone-First belum ada di source; implementasi Terminal gateway client terdahulu tetap merupakan bukti pekerjaan sebelumnya, bukan bukti Phone-First host. Semua phase_status 0–9 tetap `IN_PROGRESS`; tidak ada fase yang diterima. Fase 0 tetap `IN_PROGRESS` dan tidak masuk antrean implementasi ini. `roadmap_evidence.json` tetap tidak mencatat phase acceptance. Jangan menambah fase, menerima fase, atau memperluas scope tanpa persetujuan pemilik yang sesuai.
 
 Status Terminal Runner (audit read-only 2026-12-27; kebijakan owner ditegaskan 2026-12-27): workflow `.github/workflows/dw-terminal-runner.yml` memiliki trigger `workflow_dispatch` dan tidak memiliki schedule. `TerminalHub` memanggil GitHub workflow-dispatch API saat pesan mailbox owner yang terautentikasi masuk; jalur operasional yang dipilih pemilik adalah tetap aktif secara event-driven. Cooldown dispatch 10 detik dan batas claim tiga pesan per invocation telah diverifikasi pada source. Tidak ada schedule/polling pemulihan; backlog dapat menunggu trigger berikutnya. Keputusan ini mempertahankan perilaku event-driven yang sudah ada dan tidak menambahkan trigger, schedule, atau jalur dispatch baru. Manual dispatch, perubahan hold/reaktivasi, schedule, batas claim, atau perubahan perilaku workflow lainnya tetap memerlukan persetujuan khusus. Tidak ada perubahan secrets, auth/authz, privilege CI, deployment, produksi, biaya, atau operasi destruktif.
 
