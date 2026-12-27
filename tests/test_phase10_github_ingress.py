@@ -134,7 +134,7 @@ class Phase10GitHubIngressTests(unittest.TestCase):
         body = calls[1][2]["body"]
         self.assertIn("&lt;img", body)
         self.assertNotIn("<img", body)
-        self.assertIn("@\\u200b" + "everyone", body)
+        self.assertIn("@\u200b" + "everyone", body)
 
     def test_reply_publisher_scans_later_pages_before_posting(self):
         calls = []
