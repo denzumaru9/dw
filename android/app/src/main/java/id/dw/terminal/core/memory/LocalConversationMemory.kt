@@ -13,7 +13,7 @@ class LocalConversationMemory(
 
     fun buildPrompt(current: String, recentTurns: List<ConversationTurn>): String {
         require(current.isNotBlank())
-        val boundedCurrent = current.takeLast(maxPromptChars)
+        val boundedCurrent = current.take(maxPromptChars)
         val context = recentTurns.takeLast(maxTurns).joinToString("\n") {
             "User: ${it.userText}\nDW: ${it.assistantText}"
         }
