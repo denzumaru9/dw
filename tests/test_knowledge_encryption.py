@@ -903,9 +903,14 @@ class KnowledgeEncryptionTests(unittest.TestCase):
         cipher = self.store._cipher
         self.assertNotEqual(cipher._content_key, cipher._metadata_key)
         self.assertTrue(cipher.encrypt("domain-1", "content").startswith("dwenc:v2:"))
-        self.assertEqual("metadata", cipher.decrypt_metadata(
-            "domain-1", cipher.encrypt_metadata("domain-1", "metadata")
-        ))
+        content_ciphertext = cipher.encrypt("domain-1", "content")
+        metadata_ciphertext = cipher.encrypt_metadata("domain-1", "metadata")
+        self.assertEqual("content", cipher.decrypt("domain-1", content_ciphertext))
+        self.assertEqual("metadata", cipher.decrypt_metadata("domain-1", metadata_ciphertext))
+        with self.assertRaises(Exception):
+            cipher.decrypt("domain-1", metadata_ciphertext)
+        with self.assertRaises(Exception):
+            cipher.decrypt_metadata("domain-1", content_ciphertext)
 
     def test_legacy_v1_content_and_metadata_migrate_to_v2(self):
         import json
