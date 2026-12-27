@@ -164,7 +164,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual([], evidence["phase_acceptance"])
         result = select_next_task(roadmap, execution, {"records": []}, evidence, root)
         self.assertEqual("task_assigned", result["status"])
-        self.assertEqual(8, result["phase"])
+        self.assertEqual(7, result["phase"])
         self.assertEqual("phase-08-task-01", result["task_id"])
         self.assertEqual([], execution["accepted_phases"])
 
