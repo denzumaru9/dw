@@ -1,6 +1,9 @@
 package id.dw.terminal
 
 import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
@@ -26,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 
 class DeviceAccessActivity : ComponentActivity() {
     private var temporaryPhoto: File? = null
@@ -35,6 +39,11 @@ class DeviceAccessActivity : ComponentActivity() {
         setContent {
             val context = LocalContext.current
             var status by remember { mutableStateOf("Akses hanya diminta setelah Anda memilih fitur.") }
+            val notificationPermission = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                status = if (granted) "Izin notifikasi diberikan." else "Izin notifikasi ditolak."
+            }
             val cameraCapture = rememberLauncherForActivityResult(
                 ActivityResultContracts.TakePicturePreview()
             ) { bitmap: Bitmap? ->
@@ -72,7 +81,13 @@ class DeviceAccessActivity : ComponentActivity() {
                     Button(onClick = { cameraCapture.launch(null) }, modifier = Modifier.fillMaxWidth()) { Text("Ambil foto via kamera Android") }
                     Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text("Perekaman mikrofon belum diimplementasikan") }
                     Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text("Pembacaan lokasi belum diimplementasikan") }
-                    Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text("Notifikasi belum diimplementasikan") }
+                    Button(onClick = {
+                        if (Build.VERSION.SDK_INT < 33) {
+                            status = "Android versi ini tidak memerlukan izin notifikasi runtime."
+                        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                            status = "Izin notifikasi sudah aktif."
+                        } else notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Izinkan notifikasi") }
                     Button(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Text("Pilih foto") }
                     Button(onClick = { imagePicker.launch("video/*") }, modifier = Modifier.fillMaxWidth()) { Text("Pilih video") }
                     Button(onClick = { documentPicker.launch(arrayOf("application/pdf", "text/plain", "application/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Pilih dokumen") }
