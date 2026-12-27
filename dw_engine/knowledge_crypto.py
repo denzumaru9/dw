@@ -51,7 +51,13 @@ class KnowledgeCipher:
         if key is None:
             configured = os.environ.get(cls.KEY_ENV)
             if configured is None or configured == "":
-                return cls(load_runtime_mek())
+                try:
+                    return cls(load_runtime_mek())
+                except FileNotFoundError as exc:
+                    raise ValueError(
+                        "Local knowledge encryption is required. Provision the owner-local MEK "
+                        "with python scripts/dw_knowledge_key.py init."
+                    ) from exc
         else:
             configured = key
             if configured == "":
