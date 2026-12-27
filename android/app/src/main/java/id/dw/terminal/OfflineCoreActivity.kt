@@ -2,6 +2,8 @@ package id.dw.terminal
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import id.dw.terminal.core.CoreReply
 import id.dw.terminal.core.DwCoreRuntime
+import id.dw.terminal.core.inference.LocalModelManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -42,6 +45,28 @@ class OfflineCoreActivity : ComponentActivity() {
                     val scope = rememberCoroutineScope()
                     var draft by remember { mutableStateOf("") }
                     var busy by remember { mutableStateOf(false) }
+                    var modelStatus by remember { mutableStateOf("Model GGUF belum diimpor.") }
+                    val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                        if (uri != null && !busy) {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    val info = withContext(Dispatchers.IO) {
+                                        LocalModelManager(this@OfflineCoreActivity).importAndPreflight(uri)
+                                    }
+                                    modelStatus = if (info.preflight.accepted) {
+                                        "GGUF tersimpan · SHA-256 ${info.sha256.take(16)}… · ${info.preflight.reason}"
+                                    } else {
+                                        "GGUF tersimpan tetapi ditolak preflight: ${info.preflight.reason}"
+                                    }
+                                } catch (error: Exception) {
+                                    modelStatus = error.message ?: "Impor model gagal."
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
+                    }
 
                     LaunchedEffect(Unit) {
                         val previous = withContext(Dispatchers.IO) { core.history() }
@@ -56,8 +81,12 @@ class OfflineCoreActivity : ComponentActivity() {
                         Text("Mode offline · penyimpanan lokal")
                         Text(
                             "Core menjalankan perintah deterministik yang diizinkan. " +
-                                "Model AI lokal belum terintegrasi; pesan bahasa alami disimpan sebagai NEEDS_MODEL."
+                                "Native inference belum tersedia; pesan bahasa alami menunggu model/runtime."
                         )
+                        Button(onClick = { modelPicker.launch(arrayOf("*/*")) }, enabled = !busy) {
+                            Text("Impor model GGUF")
+                        }
+                        Text(modelStatus, style = MaterialTheme.typography.bodySmall)
                         LazyColumn(
                             Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
