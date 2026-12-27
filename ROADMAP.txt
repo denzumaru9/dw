@@ -1,5 +1,53 @@
 DW — ROADMAP TERPADU MENUJU ASISTEN UMUM YANG ANDAL
 ========================================================
+
+AMENDEMEN TARGET OPERASIONAL — PHONE-FIRST (2026-12-28)
+-----------------------------------------------------
+Amendemen ini menggantikan urutan lama yang menempatkan GitHub/Codespaces
+sebagai host utama dan menunda Android sebagai produk akhir. Pemilik saat ini
+hanya memiliki Vivo Y16 dan tidak memiliki komputer. Karena itu Android adalah
+host DW pertama dan satu-satunya yang tersedia; komputer kelak hanya menjadi
+upgrade kapasitas, bukan prasyarat agar DW dapat berjalan.
+
+Target arsitektur: `docs/PHONE_FIRST_ARCHITECTURE.md`. Pemetaan porting:
+`docs/PYTHON_ANDROID_MODULE_MAP.md`. Audit source:
+`docs/PHONE_FIRST_AUDIT_2026-12-28.md`.
+
+Prinsip implementasi:
+1. Core, Brain, planner, policy, task lifecycle, validator, evidence, memory,
+   ledger, dan recovery harus menjadi host lokal native Android/Kotlin.
+2. Python tetap menjadi referensi perilaku, kontrak, engineering environment,
+   dan test oracle; paket Python tidak diasumsikan dapat dijalankan langsung
+   sebagai production Core Android.
+3. Offline-first adalah persyaratan: deterministic Core dan persistence tetap
+   berfungsi tanpa internet. Model lokal hanya diklaim tersedia setelah runtime
+   dan inferensi nyata dibuktikan pada Vivo Y16.
+4. GitHub adalah source/CI/release; Cloudflare dan Phase 10 adalah adapter
+   opsional. Tidak ada ketergantungan wajib pada komputer atau layanan AI/cloud
+   berbayar. Target biaya tetap Rp0/USD0.
+5. Batas perangkat wajib memperhitungkan Android 12/API 31, heap class 256 MiB,
+   RAM perangkat sekitar 3.72 GiB, dan headroom aktual saat runtime. Tidak ada
+   model besar, unduhan model otomatis, atau bypass preflight resource.
+6. Android update button boleh mengunduh APK dari GitHub Release di dalam app,
+   memverifikasi SHA-256, lalu membuka package installer. Android tetap meminta
+   persetujuan pemasangan; tidak ada silent install. Rilis produksi wajib
+   memakai application ID dan sertifikat penandatanganan yang sama.
+7. Device acceptance dilakukan satu kampanye final di Vivo Y16 setelah
+   integrasi relevan siap; CI/emulator/build tidak menggantikannya.
+
+KOREKSI KEBENARAN SOURCE 2026-12-28: audit `main` menemukan Android saat ini
+masih gateway client; tidak ada Kotlin Unified Brain/Core host, Room task ledger,
+JNI/C++ llama.cpp, CMake/NDK, GGUF loader, atau local inference UI di tree.
+Dokumentasi historis yang menyatakan sebaliknya tidak boleh dipakai sebagai
+bukti saat ini. Fase 1 dan Fase 7 tetap IN_PROGRESS sampai implementasi dan
+acceptance baru dibuktikan. Tidak ada phase status atau accepted_phases yang
+diubah oleh amendemen ini.
+
+Status roadmap tetap mengikuti `roadmap_execution.json`: active_phase=8,
+implementation_queue 1–9, implementation_completed_phases 1–7,
+accepted_phases=[]. Phase 10 tetap workstream bridge yang COMPLETE dan bukan
+host Core atau fase tambahan.
+
 Repository: https://github.com/denzumaru9/dw
 Owner: denzumaru9
 Status: DISETUJUI PEMILIK — IMPLEMENTASI BERTAHAP DALAM SATU PROGRAM
@@ -47,16 +95,24 @@ ATURAN GLOBAL
    IN PROGRESS. CI hijau bukan bukti operasi end-to-end.
 10. Roadmap ini menggantikan reset sebelumnya. Tidak ada fase lama diwariskan.
 
-URUTAN EKSEKUSI DAN STATUS TERKINI (ATURAN OPERASIONAL 2026-12-23)
--------------------------------------------------------------------
-Urutan wajib sebelum acceptance Android:
-1. Audit PROJECT_RULES.md, ROADMAP.txt, README, worklog, branch/PR, workflow, dan dependensi; selesaikan konflik dokumentasi/status sebelum menganggap suatu fase aktif.
-2. Buktikan runtime DW benar-benar hidup dan dapat menerima serta menyelesaikan tugas di GitHub/Codespaces. CI hijau atau workflow enabled tidak cukup.
-3. Buktikan pembacaan roadmap, pemilihan objective/fase, dependency resolution, task lifecycle, dan pelaporan evidence.
-4. Buktikan inference model nyata di GitHub/Codespaces dan evaluasi kualitas output (instruction-following, reasoning, coding, konsistensi, error handling, resource/latency). Pisahkan hasil model nyata dari mock, canned output, stub, dan fixture. Tidak boleh ada paid service/fallback; jika model gratis yang layak tidak tersedia, statusnya BLOCKED, bukan dipalsukan dengan mock.
-5. Verifikasi Memory Service dan pipeline engineering dengan tes kontrak/integrasi yang relevan.
-6. Kerjakan fase sesuai dependensi dan gerbang acceptance individual; target 100/100 berlaku per fase, bukan skor gabungan yang menutupi kekurangan fase.
-7. Pengujian Android/perangkat fisik ditunda sampai rangkaian final integration/acceptance setelah fase-fase terkait siap. Jangan meminta instal APK interim atau impor model selama tahap GitHub-first.
+URUTAN EKSEKUSI DAN STATUS TERKINI — PHONE-FIRST (2026-12-28)
+----------------------------------------------------------------
+Urutan prioritas target saat ini:
+1. Rekonsiliasi source dan dokumentasi; semua klaim harus cocok dengan main.
+2. Tetapkan kontrak lintas bahasa dan pemetaan Python → Kotlin sebelum porting.
+3. Bangun Android DW Core Host: lifecycle, Brain, policy, planner, executor,
+   validator, evidence, task ledger, memory, dan recovery lokal.
+4. Buktikan deterministic request → policy → plan → execution → validation →
+   persisted result secara offline tanpa model dan tanpa network.
+5. Integrasikan local inference bounded hanya setelah runtime Android benar-benar
+   ada; buktikan pada Vivo Y16, bukan hanya pada emulator atau CI.
+6. Port memory/crypto/recovery memakai Android Keystore dan SQLite/Room; jangan
+   menyalin asumsi POSIX/environment Python ke Android.
+7. Tambahkan device acceptance final dan signed release/updater acceptance.
+8. Cloudflare/Phase 10 tetap optional adapters; desktop adalah host masa depan.
+9. Target 100/100 berlaku per fase dan acceptance gate tetap terpisah. CI hijau,
+   dokumentasi, mock, atau build APK bukan bukti operasi end-to-end.
+10. Capability/algorithm benchmark tetap menunggu perintah eksplisit "uji".
 
 Mode implementasi bertahap (otorisasi pemilik 2026-12-24): dispatcher boleh
 menjalankan antrean IMPLEMENTASI Fase 1–9 tanpa menandai Fase 0 accepted.
@@ -221,7 +277,7 @@ Dependensi: Fase 0, 1, 2, 5; voice bergantung Fase 6.
 Validasi implementasi: Android CI/build dan regression otomatis. Semua owner-device acceptance/device tests ditunda ke satu final campaign setelah fondasi GitHub/Codespaces dan fase terkait selesai.
 Acceptance implementasi fase: kontrak, UI, penyimpanan, permission, dan recovery memiliki tes otomatis yang relevan; keberhasilan pada perangkat target hanya dapat dinyatakan setelah final device campaign.
 Risiko: Android background restrictions, token loss, permission abuse.
-Status implementasi: IMPLEMENTATION_COMPLETED pada PR #215 head `99d0a2a2f2db8822c26c74c54a3d3fbd5bb6af2d`; status fase tetap `IN_PROGRESS` dan belum accepted. Implementasi mencakup encrypted offline outbox AES-GCM/Android Keystore, stable message IDs, bounded queue, WorkManager retry, reverse-cursor latest-history window (maksimum 500 pesan), background inbox sync berkala saat Activity berhenti, monotonic cursor/baseline, generic reply notifications tanpa body pesan, pembatalan background/outbox work pada foreground/logout, accessibility label login, queue count, dan scroll-to-latest. `TerminalStorageInstrumentedTest` mencakup persistence/ciphertext outbox, preservation ciphertext rusak, token vault encrypt/load/clear, cursor monotonic, serta timestamp/baseline. Exact-head CI: Engine Validation run `52119216917` PASS; Full Phase and Capability Diagnostics run `52119216961` PASS (14/14 jobs); Android unit tests, debug APK, dan instrumentation APK compilation PASS. Instrumentation test execution, emulator acceptance, Vivo Y16/device round-trip, serta model/local inference di perangkat belum dijalankan dan tetap menunggu final campaign/perintah `uji`. Prosedur signed release tersedia di `docs/ANDROID_RELEASE.md`, tetapi signing tetap BLOCKED sampai integrasi signing disetujui dan keystore milik owner tersedia melalui jalur aman; tidak ada keystore/secret disimpan. Device report tetap read-only; tidak ada arbitrary shell/device-control action. Implementasi selesai bukan phase acceptance: semua `phase_status` tetap `IN_PROGRESS`, `accepted_phases=[]`, dan `roadmap_evidence.json` tidak diubah.
+Status implementasi: IMPLEMENTATION_COMPLETED hanya untuk ruang lingkup Terminal gateway client pada PR #215 head `99d0a2a2f2db8822c26c74c54a3d3fbd5bb6af2d` (encrypted offline outbox, stable message IDs, bounded queue, WorkManager retry, inbox sync, notifications, token vault, dan device report). Audit source main 2026-12-28 menunjukkan aplikasi belum menjadi Android DW Core Host: tidak ada Kotlin Brain/planner/policy/executor/validator/task ledger/recovery atau Room Core storage, dan tidak ada local inference. Target Phone-First membutuhkan implementasi baru sesuai `docs/PHONE_FIRST_ARCHITECTURE.md` dan `docs/PYTHON_ANDROID_MODULE_MAP.md`. In-app updater ditambahkan pada branch Phone-First dan belum memiliki signed-release E2E acceptance. Instrumentation execution, emulator acceptance, Vivo Y16 offline Core/inference/recovery, dan update install acceptance belum dilakukan. Fase 7 tetap IN_PROGRESS, belum accepted; tidak ada status fase atau accepted_phases yang dinaikkan.
 
 FASE 8 — SECURITY, RELIABILITY, DAN OPERATIONS
 ----------------------------------------------
