@@ -143,18 +143,11 @@ private fun TerminalScreen() {
         if (messages.isNotEmpty()) messageListState.animateScrollToItem(messages.lastIndex)
     }
 
-    fun mergeMessages(fresh: List<TerminalMessage>, notifyReplies: Boolean = false) {
+    fun mergeMessages(fresh: List<TerminalMessage>) {
         fresh.forEach { item ->
             if (messages.none { it.id == item.id }) {
                 messages.add(item)
                 if (messages.size > 500) messages.removeAt(0)
-                if (notifyReplies && item.direction == "dw_to_owner") {
-                    val granted = Build.VERSION.SDK_INT < 33 ||
-                        ContextCompat.checkSelfPermission(
-                            context, Manifest.permission.POST_NOTIFICATIONS
-                        ) == PackageManager.PERMISSION_GRANTED
-                    if (granted) showDwReplyNotification(context, item.id)
-                }
             }
             if (item.id > cursor) cursor = item.id
         }
@@ -251,7 +244,7 @@ private fun TerminalScreen() {
         scope.launch {
             try {
                 val fresh = fetchInbox(cursor)
-                mergeMessages(fresh, notifyReplies = true)
+                mergeMessages(fresh)
             } catch (_: Exception) {
                 // HTTP polling remains the recovery path.
             }
