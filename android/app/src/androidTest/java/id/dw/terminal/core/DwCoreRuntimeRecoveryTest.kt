@@ -2,6 +2,7 @@ package id.dw.terminal.core
 
 import android.content.ContentValues
 import android.content.Context
+import android.database.sqlite.SQLiteException
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import id.dw.terminal.TokenVault
@@ -148,6 +149,14 @@ class DwCoreRuntimeRecoveryTest {
                     assertEquals(listOf("task_registered", "task_started", "step_running", "step_completed", "task_completed"), reasons)
                     assertEquals(1, evidenceCount)
                 }
+                val updateBlocked = runCatching {
+                    database.execSQL("UPDATE core_task_events SET reason_code='tampered' WHERE task_id=?", arrayOf(reply.taskId))
+                }.exceptionOrNull() is SQLiteException
+                val deleteBlocked = runCatching {
+                    database.execSQL("DELETE FROM core_task_events WHERE task_id=?", arrayOf(reply.taskId))
+                }.exceptionOrNull() is SQLiteException
+                assertTrue(updateBlocked)
+                assertTrue(deleteBlocked)
             } finally {
                 database.close()
             }
