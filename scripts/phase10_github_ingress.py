@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Owner-only GitHub issue-comment bridge to the authenticated DW Terminal API."""
 from __future__ import annotations
-import argparse, hashlib, hmac, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request, uuid
+import argparse, hashlib, hmac, html, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 from pathlib import Path
 from typing import Any
 
@@ -164,18 +164,29 @@ def github_api(method: str, url: str, token: str, payload: dict[str, Any] | None
 
 def publish_reply(comment_id: str, request_id: str, reply_text: str, github_token: str) -> None:
     marker = f"<!-- DW-BRIDGE-REPLY:{comment_id}:{request_id} -->"
-    url = f"https://api.github.com/repos/{REPOSITORY}/issues/{MAILBOX_ISSUE}/comments?per_page=100&sort=created&direction=desc"
-    existing = github_api("GET", url, github_token)
-    if not isinstance(existing, list):
-        raise BridgeFailure("github_comments_response_invalid")
-    if any(isinstance(item, dict) and marker in str(item.get("body", "")) for item in existing):
-        return
-    safe_reply = reply_text[:12000].replace("@", "@\u200b")
-    body = (f"**DW reply**\n\n{safe_reply}\n\n{marker}\n\n"
-            f"_Request correlation: {request_id} · source comment {comment_id}._")
-    github_api("POST", f"https://api.github.com/repos/{REPOSITORY}/issues/{MAILBOX_ISSUE}/comments",
-               github_token, {"body": body})
+    base_url = f"https://api.github.com/repos/{REPOSITORY}/issues/{MAILBOX_ISSUE}/comments"
+    # Search every page before publishing. If the bounded scan cannot prove that
+    # the marker is absent, fail closed rather than risk a duplicate public reply.
+    for page in range(1, 101):
+        existing = github_api(
+            "GET", base_url + "?" + urllib.parse.urlencode({
+                "per_page": 100, "sort": "created", "direction": "desc", "page": page,
+            }), github_token)
+        if not isinstance(existing, list):
+            raise BridgeFailure("github_comments_response_invalid")
+        if any(isinstance(item, dict) and marker in str(item.get("body", "")) for item in existing):
+            return
+        if len(existing) < 100:
+            break
+    else:
+        raise BridgeFailure("github_comment_history_too_large")
 
+    # DW output is untrusted text. Render it as escaped literal text, not Markdown
+    # or HTML, so a model reply cannot inject links, images, mentions, or markup.
+    safe_reply = html.escape(reply_text[:12000].replace("@", "@\\u200b"))
+    body = (f"**DW reply**\\n\\n<pre>{safe_reply}</pre>\\n\\n{marker}\\n\\n"
+            f"_Request correlation: {request_id} · source comment {comment_id}._")
+    github_api("POST", base_url, github_token, {"body": body})
 
 def run_bridge(event: dict[str, Any]) -> int:
     details = validate_event(event)
