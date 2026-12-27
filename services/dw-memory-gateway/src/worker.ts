@@ -81,6 +81,8 @@ function response(payload: Record<string, unknown>, status: number, requestId: s
   }
   return new Response(body, { status, headers: headers(requestId) });
 }
+// Exported as a narrow test seam so the 1 MiB response boundary is exercised directly.
+export { response as createBoundedResponse };
 function headers(requestId: string): Headers {
   return new Headers({
     "content-type": "application/json; charset=utf-8",
