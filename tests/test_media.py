@@ -1,6 +1,10 @@
 import hashlib
 import shutil
+import subprocess
+import tempfile
+import wave
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from dw_engine.media import (
@@ -79,6 +83,47 @@ class MediaIntakeTests(unittest.TestCase):
         content = b"\x1aE\xdf\xa3" + b"x" * 100
         item = self.descriptor(content, kind=MediaKind.VIDEO, mime="video/webm")
         self.assertEqual(MediaStatus.ACCEPTED_FOR_LOCAL_PROCESSING, validate_media_input(item).status)
+
+    def test_stt_requires_an_explicit_local_model(self):
+        import io
+        buffer = io.BytesIO()
+        with wave.open(buffer, "wb") as audio:
+            audio.setnchannels(1)
+            audio.setsampwidth(2)
+            audio.setframerate(16000)
+            audio.writeframes(b"\\x00\\x00" * 1600)
+        content = buffer.getvalue()
+        item = self.descriptor(content, kind=MediaKind.AUDIO, mime="audio/wav")
+        with mock.patch.dict("os.environ", {"DW_WHISPER_MODEL_PATH": ""}):
+            result = process_local_media_bytes(item, content)
+        self.assertEqual(MediaProcessingStatus.MODEL_UNAVAILABLE, result.status)
+
+    def test_video_frame_ocr_runs_against_a_real_local_video(self):
+        if not shutil.which("ffmpeg") or not shutil.which("tesseract"):
+            self.skipTest("FFmpeg and Tesseract are required")
+        try:
+            from PIL import Image, ImageDraw
+        except ImportError:
+            self.skipTest("Pillow is not installed")
+        with tempfile.TemporaryDirectory(prefix="dw-video-test-") as temp:
+            image_path = Path(temp) / "frame.png"
+            video_path = Path(temp) / "clip.mp4"
+            image = Image.new("RGB", (640, 180), "white")
+            ImageDraw.Draw(image).text((24, 60), "DW VIDEO TEST", fill="black")
+            image.save(image_path)
+            encoded = subprocess.run(
+                ["ffmpeg", "-nostdin", "-v", "error", "-y", "-loop", "1", "-framerate", "1",
+                 "-i", str(image_path), "-t", "1", "-an", "-c:v", "mpeg4", "-pix_fmt", "yuv420p",
+                 str(video_path)],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=False,
+            )
+            if encoded.returncode != 0:
+                self.skipTest("FFmpeg MPEG-4 encoder is unavailable")
+            content = video_path.read_bytes()
+        item = self.descriptor(content, kind=MediaKind.VIDEO, mime="video/mp4")
+        result = process_local_media_bytes(item, content)
+        self.assertEqual(MediaProcessingStatus.EXTRACTED_TEXT, result.status)
+        self.assertIn("DW", result.text.upper())
 
     def test_video_frame_split_is_bounded_and_valid(self):
         jpeg = b"\xff\xd8" + b"frame" + b"\xff\xd9"
