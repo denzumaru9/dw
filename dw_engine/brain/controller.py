@@ -27,6 +27,7 @@ from ..knowledge_retrieval import retrieve_technical_knowledge
 from ..intent import classify_task_intent
 from ..clarification import normalize_request
 from ..code_extraction import extract_code
+from ..impact import analyze_change_impact
 import hashlib
 from llm_provider import local_runtime_status
 from .state import GlobalStateReconciler, create_checkpoint, restore_checkpoint
@@ -65,6 +66,9 @@ class UnifiedBrain:
         """Bind trusted deterministic Runtime adapters; never bind model or patch writers."""
         bindings = {
             ("repository_intelligence", "discover_repository"): lambda: self.runtime.discover(),
+            ("repository_intelligence", "analyze_change_impact"): lambda changed_paths, max_results=500: analyze_change_impact(
+                self.runtime.discover()["graph"], changed_paths, max_results=max_results,
+            ),
             ("operations_readiness", "get_local_health"): lambda: self.runtime.health_report(),
             ("continuous_evolution", "evaluate_release_gate"): lambda expected_commit_sha: self.runtime.evaluate_release_gate(expected_commit_sha=expected_commit_sha),
             ("media_processing", "validate_media_input"): lambda item: self.runtime.validate_media(item),
@@ -363,7 +367,7 @@ class UnifiedBrain:
     def _default_registry() -> CapabilityRegistry:
         registry = CapabilityRegistry()
         capabilities = (
-            CapabilityDescriptor("repository_intelligence", "awareness", ("discover_repository", "search_code")),
+            CapabilityDescriptor("repository_intelligence", "awareness", ("discover_repository", "search_code", "analyze_change_impact")),
             CapabilityDescriptor("task_lifecycle", "execution_governance", ("register_task", "start_task", "complete_task", "fail_task", "retry_task", "cancel_task", "get_task")),
             CapabilityDescriptor("media_processing", "multimodal", ("validate_media_input", "process_local_media_bytes")),
             CapabilityDescriptor("operations_readiness", "operations", ("get_local_health",)),
