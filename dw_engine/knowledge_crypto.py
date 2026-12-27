@@ -55,7 +55,7 @@ class KnowledgeCipher:
         else:
             configured = key
             if configured == "":
-                raise ValueError("An explicitly supplied DW knowledge MEK cannot be empty.")
+                raise ValueError("Local knowledge encryption is required; an explicitly supplied MEK cannot be empty.")
         if isinstance(configured, str):
             try:
                 raw = base64.b64decode(configured.encode("ascii"), altchars=b"-_", validate=True)
