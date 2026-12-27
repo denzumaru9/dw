@@ -51,7 +51,7 @@ Scope: GitHub/Codespaces runtime, local inference, Cloudflare Gateway/D1/Termina
 ### D1 integrity, memory, and restore
 
 - Preserve the integrity error, request ID, checkpoint/event cursor, and non-secret schema metadata. Do not run repair or restore against the primary DW database or hosted D1 during diagnosis.
-- D1 seven-day recovery retention is not an independent backup. Do not describe it as such.
+- D1 seven-day recovery retention is not an independent backup. Cloudflare R2 is a D1-separate copy but shares the Cloudflare provider/account failure domain; do not describe it as provider-independent.
 - Restore acceptance remains limited to isolated `tesdw` with dummy data unless the owner separately approves another exact target and recovery point.
 - Verify ciphertext/authentication, hash-chain/checkpoint integrity, owner/install scope, and record counts on the isolated copy before any later owner decision.
 - Never overwrite the primary DW database, D1, or Durable Object state as a diagnostic step.
@@ -83,7 +83,15 @@ Scope: GitHub/Codespaces runtime, local inference, Cloudflare Gateway/D1/Termina
 | D1/DO data | Read-only integrity inspection | Any mutation, restore, overwrite, purge, or migration against hosted owner data |
 | Android app state | Re-authenticate; preserve encrypted outbox | Clearing app data, deleting queue, key invalidation, or signed release |
 
-## 5. Required incident record
+## 5. Cloudflare R2 backup incident notes
+
+- R2 object existence is not proof of a valid backup. Verify manifest schema, ciphertext digest, authenticated-encryption tag, key ID, object version/identifier, and read-back result.
+- Never place the MEK, passphrase, gateway token, or recovery secret in R2 alongside ciphertext or in object metadata.
+- A missing bucket binding, unknown free-tier headroom, quota error, or failed read-back must fail closed: retain the local encrypted snapshot and do not delete the previous known-good copy.
+- R2 and D1 share a Cloudflare provider/account failure domain. If Cloudflare account/provider availability is the incident, R2 is not an independent recovery path.
+- Proposed RPO <= 24 hours and RTO <= 4 hours are unverified targets only. Record actual last verified snapshot age and measured restore duration before making an availability claim.
+
+## 6. Required incident record
 
 Record only:
 
@@ -98,11 +106,11 @@ Record only:
 
 Do not include bearer tokens, HMAC secrets, private keys, keystore passwords, message bodies, model prompts, personal data, or full environment dumps.
 
-## 6. Current unresolved owner decisions
+## 7. Current unresolved owner decisions
 
 - Whether to enable branch protection and required checks on `main`.
-- Whether and how to re-hold Terminal Runner after the authorized 2026-12-27 test campaign.
-- Whether to authorize a zero-cost independent backup target and a restore plan beyond isolated dummy-data testing.
+- Post-campaign Terminal Runner policy: owner must choose re-hold or remain event-driven before workflow behavior is changed.
+- Cloudflare R2 has been selected as the D1-separate copy; bucket binding, quota check, upload, read-back, and restore still require separate execution approval and verification.
 - Whether to authorize signing integration and supply owner-controlled Android release keystore material.
 - Whether to authorize any live hosted D1 restore, production deployment, or paid/provider change.
 
