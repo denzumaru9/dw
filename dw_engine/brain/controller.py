@@ -134,6 +134,8 @@ class UnifiedBrain:
                     BenchmarkSuite.from_dict(suite_payload), bundle
                 )
             ],
+            ("native_training", "train_transformer_lora_adapter"): lambda base_model_path, train_texts, eval_texts, output_name="transformer-candidate", **options: self.runtime.training.train_transformer_lora(base_model_path=base_model_path, train_texts=train_texts, eval_texts=eval_texts, output_name=output_name, **options),
+            ("native_training", "fine_tune_transformer_lora_adapter"): lambda base_model_path, existing_adapter_path, train_texts, eval_texts, output_name="transformer-continued", **options: self.runtime.training.train_transformer_lora(base_model_path=base_model_path, existing_adapter_path=existing_adapter_path, train_texts=train_texts, eval_texts=eval_texts, output_name=output_name, **options),
             ("native_training", "train_model"): lambda texts, epochs=1: self.runtime.training.train(texts, epochs=epochs),
             ("native_training", "fine_tune_model"): lambda texts, epochs=1: self.runtime.training.fine_tune(texts, epochs=epochs),
             ("native_training", "evaluate_model"): lambda held_out_texts: self.runtime.training.evaluate(held_out_texts),
@@ -385,7 +387,7 @@ class UnifiedBrain:
             CapabilityDescriptor("native_engineering", "engineering", (
                 "inspect", "assess_self_development", "prepare_engineering", "run_debug_experiment", "evaluate_capability_runs", "propose_learning_candidates",
             )),
-            CapabilityDescriptor("native_training", "model_training", ("train_model", "fine_tune_model", "evaluate_model", "save_checkpoint", "resume_checkpoint", "register_model_version", "promote_model_version", "rollback_model_version", "get_training_status"), metadata={"backend": "native_character_ngram", "transformer_finetuning": False, "automatic_promotion": False, "network_access": False}),
+            CapabilityDescriptor("native_training", "model_training", ("train_model", "fine_tune_model", "evaluate_model", "save_checkpoint", "resume_checkpoint", "register_model_version", "promote_model_version", "rollback_model_version", "get_training_status", "train_transformer_lora_adapter", "fine_tune_transformer_lora_adapter"), metadata={"backend": "native_character_ngram_and_optional_local_peft_lora", "transformer_finetuning": "optional_local_backend", "automatic_promotion": False, "network_access": False}),
             CapabilityDescriptor("coding_engine", "engineering", ("inspect_codebase", "run_coding_validators", "extract_code")),
             CapabilityDescriptor("reasoning_engine", "reasoning", ("diagnose_validation_failure", "structure_validation_feedback", "engineering_reasoning_protocol")),
             CapabilityDescriptor("algorithm_verification", "assurance", ("verify_algorithm",), metadata={"execution_sandboxed": False, "requires_trusted_callable_inputs": True}),
