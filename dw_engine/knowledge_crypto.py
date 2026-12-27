@@ -48,9 +48,14 @@ class KnowledgeCipher:
 
     @classmethod
     def from_config(cls, key: bytes | str | None = None) -> "KnowledgeCipher":
-        configured = os.environ.get(cls.KEY_ENV) if key is None else key
-        if configured is None or configured == "":
-            return cls(load_runtime_mek())
+        if key is None:
+            configured = os.environ.get(cls.KEY_ENV)
+            if configured is None or configured == "":
+                return cls(load_runtime_mek())
+        else:
+            configured = key
+            if configured == "":
+                raise ValueError("An explicitly supplied DW knowledge MEK cannot be empty.")
         if isinstance(configured, str):
             try:
                 raw = base64.b64decode(configured.encode("ascii"), altchars=b"-_", validate=True)
