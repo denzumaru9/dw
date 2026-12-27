@@ -1,12 +1,7 @@
 #!/usr/bin/env python3
-"""Fail-closed validator for the Phase 10 public GitHub comment mailbox."""
+"""Owner-only GitHub issue-comment bridge to the authenticated DW Terminal API."""
 from __future__ import annotations
-import argparse
-import json
-import os
-import re
-import sys
-import uuid
+import argparse, hashlib, hmac, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 from pathlib import Path
 from typing import Any
 
@@ -16,11 +11,18 @@ OWNER_ACCOUNT_ID = 91170423
 MAX_COMMENT_BYTES = 8192
 MAX_REQUEST_BYTES = 3500
 ENVELOPE_PREFIX = "DW-BRIDGE/1\n"
-_ALLOWED_KEYS = {"request_id", "conversation_id", "text"}
+KEY_ID = "installation-v1"
+WORKER_HOST = "dw-memory-worker.denzumaru.workers.dev"
+ALLOWED_KEYS = {"request_id", "conversation_id", "text"}
+USER_AGENT = "DW-Phase10-GitHub-Bridge/1.0"
 
 
 class IngressRejected(ValueError):
-    """An event is outside the fixed owner mailbox contract."""
+    pass
+
+
+class BridgeFailure(RuntimeError):
+    pass
 
 
 def _uuid(value: Any, field: str) -> str:
@@ -36,10 +38,7 @@ def _uuid(value: Any, field: str) -> str:
 
 
 def validate_event(event: dict[str, Any]) -> dict[str, str]:
-    """Return safe correlation metadata; never return the request text."""
-    if not isinstance(event, dict):
-        raise IngressRejected("invalid_event")
-    if event.get("action") != "created":
+    if not isinstance(event, dict) or event.get("action") != "created":
         raise IngressRejected("unsupported_action")
     repository = event.get("repository")
     if not isinstance(repository, dict) or repository.get("full_name") != REPOSITORY:
@@ -69,7 +68,7 @@ def validate_event(event: dict[str, Any]) -> dict[str, str]:
         envelope = json.loads(body[len(ENVELOPE_PREFIX):])
     except (json.JSONDecodeError, TypeError):
         raise IngressRejected("invalid_envelope_json") from None
-    if not isinstance(envelope, dict) or set(envelope) != _ALLOWED_KEYS:
+    if not isinstance(envelope, dict) or set(envelope) != ALLOWED_KEYS:
         raise IngressRejected("invalid_envelope_fields")
     request_id = _uuid(envelope.get("request_id"), "request_id")
     conversation_id = _uuid(envelope.get("conversation_id"), "conversation_id")
@@ -82,37 +81,176 @@ def validate_event(event: dict[str, Any]) -> dict[str, str]:
         raise IngressRejected("request_not_trimmed")
     if re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", text):
         raise IngressRejected("request_has_control_characters")
-    return {
-        "status": "validated_only",
-        "comment_id": str(comment_id),
-        "request_id": request_id,
-        "conversation_id": conversation_id,
+    return {"comment_id": str(comment_id), "request_id": request_id,
+            "conversation_id": conversation_id, "text": text}
+
+
+def gateway_base_url(raw: str) -> str:
+    if not isinstance(raw, str) or len(raw) > 512:
+        raise BridgeFailure("gateway_url_invalid")
+    parsed = urllib.parse.urlsplit(raw)
+    if (parsed.scheme != "https" or parsed.hostname != WORKER_HOST
+        or parsed.username is not None or parsed.password is not None
+        or parsed.port not in (None, 443) or parsed.query or parsed.fragment
+        or parsed.path not in ("", "/")):
+        raise BridgeFailure("gateway_url_not_allowlisted")
+    return "https://" + WORKER_HOST
+
+
+def signed_worker_request(base: str, installation_id: str, token: str,
+                          method: str, path_and_query: str,
+                          payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", installation_id):
+        raise BridgeFailure("installation_id_invalid")
+    if not re.fullmatch(r"[A-Za-z0-9._~+/=-]{32,4096}", token):
+        raise BridgeFailure("installation_token_invalid")
+    body = b"" if payload is None else json.dumps(
+        payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True
+    ).encode("utf-8")
+    timestamp, nonce = str(int(time.time())), str(uuid.uuid4())
+    digest = hashlib.sha256(body).hexdigest()
+    canonical = "\n".join((method.upper(), path_and_query, timestamp, nonce,
+                             digest, installation_id, KEY_ID)).encode("utf-8")
+    signature = hmac.new(token.encode("utf-8"), canonical, hashlib.sha256).hexdigest()
+    headers = {
+        "Authorization": "Bearer " + token,
+        "X-DW-Installation-ID": installation_id,
+        "X-DW-Gateway-Timestamp": timestamp,
+        "X-DW-Gateway-Nonce": nonce,
+        "X-DW-Body-SHA256": digest,
+        "X-DW-Gateway-Key-ID": KEY_ID,
+        "X-DW-Gateway-Signature": signature,
+        "Accept": "application/json",
+        "User-Agent": USER_AGENT,
     }
+    if payload is not None:
+        headers["Content-Type"] = "application/json"
+    request = urllib.request.Request(base + path_and_query,
+        data=body if payload is not None else None, headers=headers, method=method.upper())
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            raw = response.read(1_100_000)
+            if len(raw) > 1_048_576:
+                raise BridgeFailure("worker_response_too_large")
+            result = json.loads(raw.decode("utf-8"))
+            if not isinstance(result, dict):
+                raise BridgeFailure("worker_response_invalid")
+            return result
+    except urllib.error.HTTPError as exc:
+        raise BridgeFailure("worker_http_" + str(exc.code)) from None
+    except (urllib.error.URLError, TimeoutError, OSError, UnicodeDecodeError, json.JSONDecodeError):
+        raise BridgeFailure("worker_request_failed") from None
+
+
+def github_api(method: str, url: str, token: str, payload: dict[str, Any] | None = None) -> Any:
+    body = None if payload is None else json.dumps(payload).encode("utf-8")
+    headers = {"Authorization": "Bearer " + token,
+        "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": USER_AGENT}
+    if payload is not None:
+        headers["Content-Type"] = "application/json"
+    request = urllib.request.Request(url, data=body, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            raw = response.read(1_100_000)
+            if len(raw) > 1_048_576:
+                raise BridgeFailure("github_response_too_large")
+            return json.loads(raw.decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raise BridgeFailure("github_api_http_" + str(exc.code)) from None
+    except (urllib.error.URLError, TimeoutError, OSError, UnicodeDecodeError, json.JSONDecodeError):
+        raise BridgeFailure("github_api_request_failed") from None
+
+
+def publish_reply(comment_id: str, request_id: str, reply_text: str, github_token: str) -> None:
+    marker = f"<!-- DW-BRIDGE-REPLY:{comment_id}:{request_id} -->"
+    url = f"https://api.github.com/repos/{REPOSITORY}/issues/{MAILBOX_ISSUE}/comments?per_page=100"
+    existing = github_api("GET", url, github_token)
+    if not isinstance(existing, list):
+        raise BridgeFailure("github_comments_response_invalid")
+    if any(isinstance(item, dict) and marker in str(item.get("body", "")) for item in existing):
+        return
+    body = (f"**DW reply**\n\n{reply_text[:12000]}\n\n{marker}\n\n"
+            f"_Request correlation: {request_id} · source comment {comment_id}._")
+    github_api("POST", f"https://api.github.com/repos/{REPOSITORY}/issues/{MAILBOX_ISSUE}/comments",
+               github_token, {"body": body})
+
+
+def run_bridge(event: dict[str, Any]) -> int:
+    details = validate_event(event)
+    base = gateway_base_url(os.environ.get("DW_TERMINAL_GATEWAY_URL", ""))
+    installation_id = os.environ.get("DW_TERMINAL_INSTALLATION_ID", "")
+    installation_token = os.environ.get("DW_TERMINAL_INSTALLATION_TOKEN", "")
+    github_token = os.environ.get("GITHUB_TOKEN", "")
+    if not github_token or len(github_token) < 20:
+        raise BridgeFailure("github_token_missing")
+    comment_id, request_id = details["comment_id"], details["request_id"]
+    message_id = "gh-comment-" + comment_id
+    accepted = signed_worker_request(base, installation_id, installation_token, "POST",
+        "/v1/terminal/messages", {"message_id": message_id, "text": details["text"]})
+    message = accepted.get("message")
+    if not isinstance(message, dict) or message.get("client_message_id") != message_id:
+        raise BridgeFailure("worker_acceptance_invalid")
+    owner_id = message.get("id")
+    if isinstance(owner_id, bool) or not isinstance(owner_id, int) or owner_id < 1:
+        raise BridgeFailure("worker_message_id_invalid")
+
+    deadline = time.monotonic() + 900
+    reply, owner_status = None, None
+    while time.monotonic() < deadline:
+        query = urllib.parse.urlencode({"after": max(0, owner_id - 1), "limit": 50})
+        history = signed_worker_request(base, installation_id, installation_token, "GET",
+                                        "/v1/terminal/history?" + query)
+        rows = history.get("messages")
+        if not isinstance(rows, list):
+            raise BridgeFailure("worker_history_invalid")
+        owner = next((row for row in rows if isinstance(row, dict)
+            and row.get("id") == owner_id and row.get("direction") == "owner_to_dw"
+            and row.get("client_message_id") == message_id), None)
+        if owner is not None:
+            owner_status = owner.get("status")
+        reply = next((row for row in rows if isinstance(row, dict)
+            and row.get("direction") == "dw_to_owner"
+            and row.get("client_message_id") == "reply:" + str(owner_id)), None)
+        if owner_status == "processed" and reply is not None and reply.get("status") == "delivered":
+            break
+        time.sleep(10)
+    if reply is None or owner_status != "processed" or reply.get("status") != "delivered":
+        raise BridgeFailure("dw_reply_timeout_or_not_processed")
+    reply_text = reply.get("text")
+    if not isinstance(reply_text, str) or not reply_text.strip():
+        raise BridgeFailure("dw_reply_empty")
+    publish_reply(comment_id, request_id, reply_text, github_token)
+    print(json.dumps({"status": "reply_published", "comment_id": comment_id,
+        "request_id": request_id, "owner_message_id": owner_id,
+        "reply_message_id": reply.get("id")}, sort_keys=True))
+    return 0
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--validate-only", action="store_true")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--validate-only", action="store_true")
+    mode.add_argument("--relay", action="store_true")
     args = parser.parse_args()
-    if not args.validate_only:
-        print("refusing_without_validate_only", file=sys.stderr)
-        return 2
     event_path = os.environ.get("GITHUB_EVENT_PATH")
     if not event_path:
         print("missing_event_path", file=sys.stderr)
         return 2
     try:
         event = json.loads(Path(event_path).read_text(encoding="utf-8"))
-        result = validate_event(event)
+        if args.validate_only:
+            result = validate_event(event)
+            result.pop("text", None)
+            print(json.dumps({"status": "validated_only", **result}, sort_keys=True))
+            return 0
+        return run_bridge(event)
     except (OSError, json.JSONDecodeError):
         print("invalid_event_payload", file=sys.stderr)
         return 1
-    except IngressRejected as exc:
+    except (IngressRejected, BridgeFailure) as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    print(json.dumps(result, sort_keys=True))
-    print("relay_disabled: no TerminalHub request was sent")
-    return 0
 
 
 if __name__ == "__main__":
