@@ -397,6 +397,7 @@ private fun TerminalScreen() {
                     Button(
                         onClick = {
                             TerminalInboxSyncWorker.cancel(context)
+                            OutboxFlushWorker.cancel(context)
                             TokenVault.clear(context)
                             ownerToken = ""
                             authenticated = false
