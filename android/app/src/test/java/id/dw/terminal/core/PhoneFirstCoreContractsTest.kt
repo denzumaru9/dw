@@ -66,6 +66,16 @@ class PhoneFirstCoreContractsTest {
         }.onSuccess { error("Attempts above the task retry budget were accepted.") }
     }
 
+    @Test fun lifecycleTransitionsMatchSharedPythonContractAndAndroidExtension() {
+        val fixture = Properties().apply {
+            val stream = PhoneFirstCoreContractsTest::class.java.classLoader!!.getResourceAsStream("phone_first_contracts.properties")!!
+            stream.use { load(it) }
+        }
+        val shared = fixture.getProperty("task.transitions.shared").split(',').toSet()
+        val androidExtensions = fixture.getProperty("task.transitions.android_extensions").split(',').toSet()
+        assertEquals(shared + androidExtensions, TaskTransitions.allAllowed())
+    }
+
     @Test fun unknownLifecycleStateFailsClosed() {
         runCatching { TaskState.fromWire("unexpected") }.onSuccess { error("Unknown state accepted.") }
     }
