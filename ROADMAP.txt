@@ -310,7 +310,7 @@ Vivo Y16 acceptance tetap belum terbukti. Phase 7 tetap IN_PROGRESS dan
 accepted_phases tidak berubah.
 
 Audit lanjutan PR #232 menambahkan bound-only Android lifecycle service, SQLite
-schema v8 append-only task event journal (registration/lifecycle/checkpoint/
+schema v9 append-only task event journal (registration/lifecycle/checkpoint/
 recovery), diagnostics lokal (SQLite quick_check, row counts, native runtime,
 model digest, Owner lease, dan resource perangkat), batas output recall, serta
 input gate untuk summary kosong. Updater juga mencocokkan versionName APK dengan
