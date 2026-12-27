@@ -54,7 +54,7 @@ ATURAN DEPENDENCY DAN ANTI-DEVIASI
                     "### Aturan durasi penitipan",
                     "- Sisa durasi 6 jam atau lebih menambah satu hari tagihan.",
                 ])
-        roadmap = "\\n".join(sections)
+        roadmap = "\n".join(sections)
         context = build_roadmap_context(
             "[DW_TASK_ID=pos-phase-06] [ROADMAP_PHASE=6] Perbaiki aturan durasi penitipan",
             roadmap,
