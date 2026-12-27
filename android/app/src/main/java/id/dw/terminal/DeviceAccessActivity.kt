@@ -4,6 +4,9 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.graphics.Bitmap
+import java.io.File
+import java.io.FileOutputStream
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -35,13 +38,26 @@ class DeviceAccessActivity : ComponentActivity() {
             var status by remember { mutableStateOf("Izin diminta hanya ketika fitur dipakai. Anda tetap dapat menolak.") }
             val cameraPermission = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestPermission()
-            ) { granted -> status = if (granted) "Izin kamera diberikan." else "Izin kamera ditolak." }
+            ) { granted -> { status = if (granted) "Izin kamera diberikan. Tekan tombol kamera sekali lagi untuk mengambil foto." else "Izin kamera ditolak." } }
             val microphonePermission = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestPermission()
             ) { granted -> status = if (granted) "Izin mikrofon diberikan." else "Izin mikrofon ditolak." }
             val locationPermission = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestMultiplePermissions()
             ) { result -> status = if (result.values.any { it }) "Izin lokasi terbatas diberikan." else "Izin lokasi tidak diberikan." }
+            val cameraCapture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap: Bitmap? ->
+                if (bitmap == null) {
+                    status = "Pengambilan foto dibatalkan."
+                } else {
+                    runCatching {
+                        val photo = File(context.cacheDir, "dw-camera-${System.currentTimeMillis()}.jpg")
+                        FileOutputStream(photo).use { output ->
+                            check(bitmap.compress(Bitmap.CompressFormat.JPEG, 88, output)) { "Foto gagal disimpan." }
+                        }
+                        status = "Foto tersimpan sementara di penyimpanan privat DW (${photo.length()} byte). Belum dianalisis atau dikirim."
+                    }.onFailure { status = it.message ?: "Foto gagal disimpan." }
+                }
+            }
             val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
                 status = uri?.let { "Media dipilih melalui pemilih Android. DW belum mengunggah atau membagikannya." } ?: "Pemilihan media dibatalkan."
             }
