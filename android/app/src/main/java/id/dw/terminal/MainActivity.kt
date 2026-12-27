@@ -227,10 +227,10 @@ private fun TerminalScreen() {
             try {
                 val baselineMillis = System.currentTimeMillis()
                 val inbox = fetchLatestInbox(saved)
-                TerminalInboxCursor(context).initializeBaseline(
+                check(TerminalInboxCursor(context).initializeBaseline(
                     inbox.maxOfOrNull { it.id } ?: 0L,
                     baselineMillis
-                )
+                )) { "Baseline notifikasi gagal disimpan." }
                 mergeMessages(inbox)
                 authenticated = true
                 OutboxFlushWorker.enqueue(context)
