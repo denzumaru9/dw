@@ -153,10 +153,33 @@ jobs:
       - name: Run complete regression suite
         run: python -m unittest discover -s tests -v
 
+  cloudflare-smoke:
+    name: Cloudflare Worker readiness smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check deployed DW Worker readiness endpoint
+        env:
+          DW_WORKER_READY_URL: https://dw-memory-worker.denzumaru.workers.dev/v1/ready
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location \
+            --retry 4 --retry-all-errors --retry-delay 2 --max-time 20 \
+            "${DW_WORKER_READY_URL}" -o /tmp/dw-worker-ready.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          payload = json.loads(Path("/tmp/dw-worker-ready.json").read_text())
+          assert payload.get("status") == "ready", payload
+          assert payload.get("service") == "dw-memory-worker", payload
+          print("CLOUDFLARE_WORKER_READY=PASS")
+          print("SERVICE=" + payload["service"])
+          PY
+
   summary:
     name: Diagnostic result summary
     if: always()
-    needs: [phase-tests, capability-tests, android-build, full-regression]
+    needs: [phase-tests, capability-tests, android-build, full-regression, cloudflare-smoke]
     runs-on: ubuntu-latest
     steps:
       - name: Publish aggregate result and evidence boundaries
@@ -165,6 +188,7 @@ jobs:
           CAPABILITY_RESULT: ${{ needs.capability-tests.result }}
           ANDROID_RESULT: ${{ needs.android-build.result }}
           REGRESSION_RESULT: ${{ needs.full-regression.result }}
+          CLOUDFLARE_RESULT: ${{ needs.cloudflare-smoke.result }}
         run: |
           {
             echo "## DW phase and capability diagnostic"
@@ -174,6 +198,7 @@ jobs:
             echo "| DW-native capability suites | ${CAPABILITY_RESULT} |"
             echo "| Android unit/build | ${ANDROID_RESULT} |"
             echo "| Full Python regression | ${REGRESSION_RESULT} |"
+            echo "| Cloudflare Worker readiness | ${CLOUDFLARE_RESULT} |"
             echo
             echo "This campaign deliberately uses matrix fail-fast=false. A failing phase does not cancel other phase jobs; every mapped test suite in a phase is attempted before that phase reports failure."
             echo
