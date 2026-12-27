@@ -8,7 +8,7 @@ Scope: GitHub/Codespaces runtime, local inference, Cloudflare Gateway/D1/Termina
 ## 1. Incident handling sequence
 
 1. **Classify.** Record the affected component, first observed time, user impact, and whether confidentiality, integrity, or availability may be affected.
-2. **Contain safely.** Stop the affected non-production job or local process if safe. Do not dispatch Terminal Runner, alter workflow triggers, revoke credentials, change branch protection, deploy, or write/restore hosted data unless the owner explicitly authorizes that action.
+2. **Contain safely.** Stop the affected non-production job or local process if safe. Do not manually dispatch Terminal Runner or alter workflow triggers, revoke credentials, change branch protection, deploy, or write/restore hosted data unless the owner explicitly authorizes that action. The existing authenticated owner-mailbox event path remains enabled under the owner's event-driven policy.
 3. **Preserve evidence.** Record repository commit SHA, workflow/run/job IDs, request ID, status/error code, timestamp, and relevant non-secret configuration names. Never record token values, HMAC keys, message bodies, model prompts, or private owner data.
 4. **Diagnose read-only first.** Use CI logs, local health/readiness, source/configuration, and request IDs. Distinguish CI/build success from a live runtime or hosted-data acceptance.
 5. **Recover within the approved boundary.** Prefer a code revert through a normal PR or a local process restart. Use dummy data and isolated test databases for restore drills.
@@ -109,7 +109,7 @@ Do not include bearer tokens, HMAC secrets, private keys, keystore passwords, me
 ## 7. Current unresolved owner decisions
 
 - Whether to enable branch protection and required checks on `main`.
-- Post-campaign Terminal Runner policy: owner must choose re-hold or remain event-driven before workflow behavior is changed.
+- Terminal Runner policy: remains active and event-driven on authenticated owner mailbox events, as confirmed by the owner on 2026-12-27. No scheduled recovery exists. Any change to hold state, dispatch behavior, schedule, claim limits, or workflow configuration requires separate owner approval.
 - Cloudflare R2 has been selected as the D1-separate copy; bucket binding, quota check, upload, read-back, and restore still require separate execution approval and verification.
 - Whether to authorize signing integration and supply owner-controlled Android release keystore material.
 - Whether to authorize any live hosted D1 restore, production deployment, or paid/provider change.
