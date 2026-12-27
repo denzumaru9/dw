@@ -5,6 +5,7 @@ import id.dw.terminal.core.contracts.TaskEnvelope
 import id.dw.terminal.core.contracts.TaskRisk
 import id.dw.terminal.core.contracts.TaskState
 import id.dw.terminal.core.contracts.TaskTransitions
+import id.dw.terminal.core.execution.BoundedExecutor
 import id.dw.terminal.core.planning.PlannedIntent
 import id.dw.terminal.core.planning.TaskPlanner
 import id.dw.terminal.core.policy.CapabilityRegistry
@@ -16,6 +17,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 
 class PhoneFirstCoreContractsTest {
     @Test fun unknownLifecycleStateFailsClosed() {
@@ -58,6 +60,23 @@ class PhoneFirstCoreContractsTest {
             TaskState.FAILED, attempts = 0, maxAttempts = 2)
         assertEquals(RecoveryAction.REQUEST_OWNER,
             RecoveryCoordinator().decide(task, FailureKind.TIMEOUT, true, true).action)
+    }
+
+    @Test fun runningTaskCanBeCancelledExplicitly() {
+        TaskTransitions.requireAllowed(TaskState.RUNNING, TaskState.CANCELLED)
+    }
+
+    @Test fun executorRunsOnlyRegisteredAndPolicyAllowedHandlers() = runBlocking {
+        val gate = PolicyGate(CapabilityRegistry.phoneCoreDefaults())
+        val executor = BoundedExecutor(gate)
+        executor.bind("core.status", "read") { _, _ -> "ready" }
+
+        val allowed = executor.execute("task-4", "core.status", "read", "", TaskRisk.LOW, true)
+        assertTrue(allowed.completed)
+        assertEquals("ready", allowed.output)
+
+        val denied = executor.execute("task-4", "shell", "run", "", TaskRisk.LOW, true)
+        assertFalse(denied.completed)
     }
 
     @Test fun evidenceIsBoundToTaskAndContent() {
