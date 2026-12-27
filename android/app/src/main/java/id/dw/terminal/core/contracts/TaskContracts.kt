@@ -72,8 +72,12 @@ object TaskTransitions {
         TaskState.QUEUED to setOf(TaskState.RUNNING, TaskState.NEEDS_INPUT, TaskState.CANCELLED),
         TaskState.NEEDS_INPUT to setOf(TaskState.RUNNING, TaskState.CANCELLED),
         TaskState.RUNNING to setOf(TaskState.COMPLETED, TaskState.FAILED, TaskState.BLOCKED, TaskState.CANCELLED),
-        TaskState.FAILED to setOf(TaskState.QUEUED, TaskState.BLOCKED, TaskState.CANCELLED)
+        TaskState.FAILED to setOf(TaskState.QUEUED, TaskState.CANCELLED)
     )
+
+    fun allAllowed(): Set<String> = allowed.flatMap { (from, destinations) ->
+        destinations.map { to -> "${from.wireValue}>${to.wireValue}" }
+    }.toSet()
 
     fun requireAllowed(from: TaskState, to: TaskState) {
         require(to in allowed[from].orEmpty()) {
