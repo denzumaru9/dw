@@ -1,0 +1,83 @@
+import tempfile
+import unittest
+from pathlib import Path
+from dw_training import (
+    CheckpointError, ModelRegistry, NativeNgramLanguageModel, PromotionRejected,
+    fine_tune, load_checkpoint, save_checkpoint, train,
+)
+
+class TrainingPipelineTests(unittest.TestCase):
+    def test_training_learns_and_generates(self):
+        model = NativeNgramLanguageModel(order=2)
+        report = train(model, ["dw learns safely", "dw learns locally"], epochs=2)
+        self.assertEqual(report.operation, "train")
+        self.assertGreater(report.steps_after, report.steps_before)
+        self.assertTrue(model.next_token_probabilities("dw"))
+        self.assertTrue(model.generate("dw", max_new_tokens=5).startswith("dw"))
+        self.assertEqual(len(report.dataset_sha256), 64)
+
+    def test_fine_tuning_preserves_and_updates_existing_parameters(self):
+        model = NativeNgramLanguageModel(order=2)
+        train(model, ["dw learns safely"])
+        previous = model.transitions["dw"][" "]
+        previous_samples = model.samples_seen
+        report = fine_tune(model, ["dw learns reliably"])
+        self.assertEqual(report.operation, "fine_tune")
+        self.assertGreater(model.transitions["dw"][" "], previous)
+        self.assertEqual(model.samples_seen, previous_samples + 1)
+
+    def test_fine_tune_requires_pretrained_model(self):
+        with self.assertRaises(ValueError):
+            fine_tune(NativeNgramLanguageModel(), ["new data"])
+
+    def test_checkpoint_round_trip_and_resume(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "model.dwckpt"
+            model = NativeNgramLanguageModel()
+            train(model, ["checkpoint resume works"])
+            digest = save_checkpoint(model, path, metadata={"run": "unit"})
+            restored, metadata = load_checkpoint(path)
+            self.assertEqual(metadata, {"run": "unit"})
+            self.assertEqual(restored.to_dict(), model.to_dict())
+            self.assertEqual(save_checkpoint(restored, path), digest)
+            fine_tune(restored, ["and continues"])
+            self.assertGreater(restored.training_steps, model.training_steps)
+
+    def test_corrupt_checkpoint_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "bad.dwckpt"
+            path.write_text('{"sha256":"bad","payload":{}}')
+            with self.assertRaises(CheckpointError):
+                load_checkpoint(path)
+
+    def test_symlink_checkpoint_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            real, link = root / "real.dwckpt", root / "link.dwckpt"
+            save_checkpoint(NativeNgramLanguageModel(), real)
+            link.symlink_to(real)
+            with self.assertRaises(CheckpointError):
+                load_checkpoint(link)
+
+    def test_registry_requires_evaluation_and_supports_rollback(self):
+        with tempfile.TemporaryDirectory() as directory:
+            registry = ModelRegistry(directory)
+            first = NativeNgramLanguageModel()
+            train(first, ["first version"])
+            registry.register("v1", first, evaluation_score=0.9)
+            registry.promote("v1")
+            second = NativeNgramLanguageModel()
+            train(second, ["second version"])
+            registry.register("v2", second, evaluation_score=0.5)
+            with self.assertRaises(PromotionRejected):
+                registry.promote("v2")
+            registry.rollback("v1")
+            self.assertEqual(registry.load_active().to_dict(), first.to_dict())
+
+    def test_registry_rejects_non_finite_score(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(ValueError):
+                ModelRegistry(directory).register("nan", NativeNgramLanguageModel(), evaluation_score=float("nan"))
+
+if __name__ == "__main__":
+    unittest.main()
