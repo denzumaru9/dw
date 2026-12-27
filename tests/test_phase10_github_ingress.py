@@ -153,5 +153,14 @@ class Phase10GitHubIngressTests(unittest.TestCase):
         self.assertIn("page=2", calls[1][1])
 
 
+    def test_reply_publisher_blocks_credential_like_output(self):
+        with patch("scripts.phase10_github_ingress.github_api") as api:
+            with self.assertRaisesRegex(BridgeFailure, "dw_reply_sensitive_output_blocked"):
+                publish_reply("987654321", "4f2b2a1a-8e6c-4f70-9b23-2a89d4bb7b5d",
+                              "Authorization: Bearer " + "x" * 32, "x" * 40)
+            api.assert_not_called()
+
+
+
 if __name__ == "__main__":
     unittest.main()
