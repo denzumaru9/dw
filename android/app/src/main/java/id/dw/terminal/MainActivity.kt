@@ -173,9 +173,14 @@ private fun TerminalScreen() {
         val saved = savedOwnerToken?.takeIf { it.toByteArray(Charsets.UTF_8).size >= 32 }
         if (saved != null) {
             try {
+                val baselineMillis = System.currentTimeMillis()
                 val inbox = withContext(Dispatchers.IO) {
                     TerminalApi(serverUrl, saved).inbox(0)
                 }
+                TerminalInboxCursor(context).initializeBaseline(
+                    inbox.maxOfOrNull { it.id } ?: 0L,
+                    baselineMillis
+                )
                 mergeMessages(inbox)
                 authenticated = true
                 OutboxFlushWorker.enqueue(context)
@@ -296,9 +301,14 @@ private fun TerminalScreen() {
                     onClick = {
                         scope.launch {
                             try {
+                                val baselineMillis = System.currentTimeMillis()
                                 val inbox = withContext(Dispatchers.IO) {
                                     TerminalApi(serverUrl, ownerToken).inbox(0)
                                 }
+                                TerminalInboxCursor(context).initializeBaseline(
+                                    inbox.maxOfOrNull { it.id } ?: 0L,
+                                    baselineMillis
+                                )
                                 TokenVault.save(context, ownerToken)
                                 mergeMessages(inbox)
                                 authenticated = true
