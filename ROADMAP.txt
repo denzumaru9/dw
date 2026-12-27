@@ -343,7 +343,7 @@ STATUS IMPLEMENTASI SAAT INI
 ----------------------------
 Fase 0 IN PROGRESS; Fase 1 IN PROGRESS; Fase 2 IN PROGRESS; Fase 3 IN PROGRESS;
 Fase 4 IN PROGRESS; Fase 5 IN PROGRESS; Fase 6 IN PROGRESS; Fase 7 IN PROGRESS;
-Fase 8 IN PROGRESS; Fase 9 IN PROGRESS.
+Fase 8 IN PROGRESS; Fase 9 IN PROGRESS; Fase 10 IN PROGRESS (PR #226 implements the bounded GitHub-to-TerminalHub bridge; live round-trip acceptance pending).
 Belum ada fase yang dinyatakan COMPLETE karena acceptance final belum dijalankan.
 Perubahan status wajib didukung evidence dan dicatat di WORK_LOG.md.
 
@@ -355,3 +355,123 @@ Phase 5 cryptography and backup follow-up (2026-12-27): PR #187 adds HKDF-SHA-25
 
 
 Phase 5 expanded encrypted-backup boundary acceptance (2026-12-27): tesdw PR #6 merged as `2eb7316c363bb57e7ac277200fdf5566c5fa62c0`. Exact-head isolated workflow runs #52041949712 and #52041945940 both passed 12/12 synthetic restore/backup boundary tests against DW main `a2b42bc47f5bffb45a9136a9d588dde02c428490`. Added coverage includes malformed/truncated envelopes, symlinked source/target path components, malformed synthetic MEK, invalid backup key length, private-permission enforcement, and preservation of dummy targets on failure. No DW implementation code, owner data, real MEK, D1/hosted data, production, secrets, deployment, paid infrastructure, or Terminal Runner was touched. Phase 5 remains IN_PROGRESS and accepted_phases remains empty.
+
+
+FASE 10 — KOMUNIKASI LANGSUNG CHATGPT ↔ DW MELALUI GITHUB / CLOUDFLARE
+----------------------------------------------------------------------------
+Tujuan: pemilik dapat mengirim pesan dari percakapan ChatGPT ke DW dan membaca
+balasan asli DW pada percakapan yang sama. Tidak membangun server MCP, custom
+ChatGPT app, GPT Action, OpenAI API berbayar, relay berbayar, atau upgrade paket.
+Target biaya Rp0/USD0.
+
+Transport yang dipilih:
+- GitHub issue comments menjadi kanal pesan yang dapat ditulis dan dibaca
+  langsung melalui integrasi GitHub yang sudah tersedia pada ChatGPT.
+- Satu issue khusus di repository DW menjadi mailbox transport terbatas.
+  ChatGPT menulis request comment dengan correlation UUID; setelah DW selesai,
+  balasan asli dipublikasikan sebagai comment dengan correlation UUID yang sama.
+- Cloudflare Worker / TerminalHub tetap menjadi runtime gateway dan mailbox
+  otoritatif terenkripsi DW. Komentar GitHub hanya envelope/status/correlation,
+  bukan penyimpanan percakapan atau secret.
+- Integrasi Cloudflare yang tersedia dapat mengelola Cloudflare API, tetapi
+  tidak mengirim HTTP request arbitrer ke URL Worker publik. Jangan mengklaim
+  ChatGPT sudah dapat POST langsung ke Worker.
+- PR #226 menambahkan dedicated issue_comment ingress workflow dan relay
+  owner-authenticated ke endpoint mailbox TerminalHub yang sudah ada. Workflow
+  ini bukan trigger Runner langsung; Worker tetap menerbitkan event
+  message_available dan menjalankan dispatchRunner melalui TerminalHub.
+
+Alur target:
+ChatGPT → GitHub dedicated issue comment → secure owner-only ingress relay
+→ Cloudflare Worker / TerminalHub mailbox → DW Brain → local inference
+→ reply tersimpan → GitHub reply comment → ChatGPT membaca balasan asli.
+
+Batas kontrak:
+- Hanya repository dan issue mailbox tetap yang diterima; tidak menerima nomor
+  issue bebas dari isi pesan.
+- Hanya komentar dari owner numeric GitHub account ID yang tepat, pada issue
+  tetap, dengan event action created yang valid yang boleh diproses.
+- Tolak komentar bot, PR comment, edit/delete, replay delivery, stale event,
+  komentar dari user lain, dan event dari repository/issue lain.
+- Request envelope membawa UUID idempotency, correlation, dan teks terbatas.
+  Tidak boleh mengandung credential, token, HMAC, data sensitif, atau instruksi
+  untuk menjalankan perintah privileged.
+- Retry dengan UUID dan body sama mengembalikan pesan DW yang sama; UUID sama
+  dengan body berbeda ditolak.
+- Balasan hanya dipublikasikan setelah history TerminalHub memiliki reply
+  persis `reply:<mailbox-row-id>`. Accepted/processing bukan completed.
+- GitHub comment tidak boleh dianggap sebagai kanal streaming; reply diambil
+  setelah persistensi. Tidak ada fake/canned reply.
+
+Batas keamanan dan operasional:
+- Verifikasi signature webhook atau event context GitHub Actions yang autentik,
+  exact owner numeric ID, repository, issue, event action, dan delivery ID.
+- Relay ke Worker harus memakai autentikasi server-side dan kontrak signed
+  request yang sudah ada. Jangan memasukkan secret ke komentar, prompt, log,
+  artifact, tool output, atau repository.
+- Owner telah menyetujui workflow ingress khusus ini, permission minimum
+  contents:read + issues:write, dan penggunaan hanya tiga secret repository
+  yang sudah ada. Secret baru/rotasi, permission lebih luas, webhook eksternal,
+  auth/authz baru, Worker route/binding, atau deployment tetap memerlukan
+  persetujuan terpisah. Jangan melemahkan keamanan untuk membuat jalur bekerja.
+- Terminal Runner tetap aktif event-driven pada authenticated owner mailbox.
+  Cooldown 10 detik, claim maksimum tiga pesan, workflow trigger, schedule,
+  dan dispatch behavior tetap dipertahankan kecuali perubahan spesifik disetujui.
+- ChatGPT hanya dapat mengirim pesan percakapan ke DW dan membaca balasannya.
+  Tidak ada shell, terminal, repo write, atau privileged operation.
+
+Dependensi: Fase 0, 1, 2, 5, dan 8 serta kontrak TerminalHub, Brain, dan local
+inference. Fase 10 tidak mengubah accepted_phases atau roadmap_execution.json.
+
+Deliverable:
+- GitHub dedicated issue mailbox contract dan request/reply envelope.
+- Secure ingress relay GitHub → Cloudflare TerminalHub.
+- Correlation/idempotency, owner verification, replay protection, redaction,
+  bounded status, dan safe failure handling.
+- Reply publisher yang hanya mengirim balasan DW asli.
+- Regression/security tests dan exact-head CI.
+- Bukti end-to-end dari ChatGPT GitHub integration ke Brain/local inference
+  lalu kembali sebagai reply comment yang dapat dibaca ChatGPT.
+- Biaya, latency, quota, dan audit evidence aktual.
+
+Acceptance:
+- ChatGPT dapat menulis request comment pada issue mailbox tetap dan membaca
+  reply comment yang cocok.
+- Hanya owner-authenticated comment yang masuk ke TerminalHub.
+- Brain dan local inference benar-benar memproses request.
+- Reply persisten yang benar dipublikasikan dengan correlation yang tepat.
+- Idempotency, duplicate delivery, multi-turn, timeout, unavailable, malformed,
+  unauthorized, cross-owner, redaction, dan replay tests lulus.
+- Tidak ada mock reply, paid API/relay, secret leakage, atau perubahan Runner
+  di luar yang secara eksplisit disetujui.
+- Biaya inkremental terverifikasi Rp0/USD0.
+
+Status: IN PROGRESS — PR #226 mengimplementasikan workflow ingress owner-only,
+signed relay ke TerminalHub, korelasi reply, idempotency berbasis comment ID,
+dan regression/security tests. Exact-head CI telah lulus pada head awal PR;
+perbaikan hardening dan konsistensi dokumentasi sedang divalidasi pada head
+terbaru. Live round-trip ChatGPT → GitHub → Worker → event-driven Runner →
+Brain/local inference → persisted reply → GitHub reply belum dibuktikan.
+Tidak ada Worker deployment, konfigurasi Cloudflare, secret baru/rotasi,
+perubahan Runner, atau paid infrastructure. Rincian ada di
+docs/PHASE_10_CHATGPT_DW_BRIDGE.md.
+
+Phase 10 transport note — 2026-12-27:
+- The earlier remote-app/custom-tool feasibility proposal is superseded. Phase 10
+  now uses ChatGPT's connected GitHub integration to post/read comments on a
+  fixed DW issue mailbox; Cloudflare remains the authoritative DW runtime
+  gateway/mailbox. No custom MCP server, GPT Action, paid API, or plan upgrade.
+- ChatGPT's GitHub integration can post/read comments, but the DW repository
+  now has a dedicated issue_comment ingress workflow and signed
+  GitHub-to-TerminalHub relay in PR #226; live DW round-trip remains NOT PROVEN
+  until a synthetic owner request traverses the actual Brain/local inference.
+- The Cloudflare account connector is scoped to Cloudflare API endpoints and
+  cannot send arbitrary HTTP requests to the public Worker URL. Do not claim
+  direct Worker POST/GET from ChatGPT until a supported path exists.
+- The owner explicitly approved the narrow issue_comment event path, minimum
+  workflow permissions, and reuse of the three existing repository secrets.
+  No new secrets, broader permissions, external webhook, auth changes, Worker
+  deployment, or Runner behavior changes are included. Existing Runner behavior
+  remains intact.
+- Earlier OpenAI remote-app/MCP feasibility references are historical context,
+  not requirements or the selected architecture.
