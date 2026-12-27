@@ -42,14 +42,14 @@ class RepositoryImpactTests(unittest.TestCase):
         with self.assertRaises(ImpactAnalysisError):
             analyze_change_impact({**graph, "edges": [{"source": "file:a.py", "target": "missing", "kind": "imports"}]}, ["a.py"])
 
-    def test_unified_brain_invokes_repository_impact_as_a_bound_native_capability(self):
+    def test_unified_brain_discovery_includes_repository_change_impact(self):
         from dw_engine.runtime import Runtime, RuntimeConfig
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / "base.py").write_text("def value():\\n    return 1\\n", encoding="utf-8")
+            (root / "base.py").write_text("def value():\n    return 1\n", encoding="utf-8")
             (root / "consumer.py").write_text(
-                "from base import value\\ndef consume():\\n    return value()\\n",
+                "from base import value\ndef consume():\n    return value()\n",
                 encoding="utf-8",
             )
             state = root / "state"
