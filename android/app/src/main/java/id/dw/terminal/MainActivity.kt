@@ -52,6 +52,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -199,6 +200,8 @@ private fun TerminalScreen() {
                         updateStatus = "Versi ${result.update.versionName} sudah diunduh dan SHA-256 terverifikasi."
                     }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 downloadedUpdate = null
                 updateStatus = error.message?.take(180) ?: "Pemeriksaan pembaruan gagal."
