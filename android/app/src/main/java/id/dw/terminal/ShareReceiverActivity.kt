@@ -59,7 +59,13 @@ class ShareReceiverActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch {
-            val parsed = withContext(Dispatchers.IO) { parseShareIntent(intent) }
+            val parsed = runCatching {
+                withContext(Dispatchers.IO) { parseShareIntent(intent) }
+            }.getOrElse {
+                // A hostile, revoked, or broken content-provider URI must not leave
+                // the Share UI permanently loading or crash the receiving Activity.
+                "" to "Metadata lampiran tidak dapat dibaca. Anda tetap dapat membatalkan berbagi."
+            }
             previewState.value = SharePreviewState(parsed.first, parsed.second, false)
         }
     }
