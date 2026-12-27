@@ -35,6 +35,7 @@ class Runtime:
         self._brain=None
         self._task_ledger=None
         self._knowledge=None
+        self._training=None
     @property
     def brain(self):
         """Lazily expose the Unified Brain as Runtime's control-plane facade."""
@@ -72,6 +73,14 @@ class Runtime:
         return self.knowledge.export(limit=limit)
     def prune_knowledge(self):
         return self.knowledge.prune_expired()
+    @property
+    def training(self):
+        """Lazily expose the local-only native training lifecycle."""
+        if self._training is None:
+            from dw_training import NativeTrainingService
+            self._training = NativeTrainingService(self.config.memory_path.with_name("dw-training"))
+        return self._training
+
     @property
     def task_ledger(self):
         """Lazily expose the private durable task lifecycle ledger."""

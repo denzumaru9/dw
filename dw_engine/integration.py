@@ -30,6 +30,7 @@ COMPONENTS = (
     ComponentSpec("repository_intelligence", "understanding", ("dw_engine/repository.py", "dw_engine/graph.py", "dw_engine/search.py", "dw_context_engine.py"), "runtime", "repository_intelligence", "Inventory, graph, search and context."),
     ComponentSpec("instruction_and_planning", "planning", ("dw_engine/goals.py", "dw_engine/planning.py", "dw_engine/problem_analysis.py", "dw_engine/contracts.py", "roadmap_dispatcher.py"), "runtime", "task_planning", "Task contracts, structured planning and conservative natural-language relation extraction."),
     ComponentSpec("native_engineering", "engineering", ("dw_engine/native_engine.py", "dw_engine/native_pipeline.py", "dw_engine/native_sandbox.py", "dw_engine/native_experiments.py", "scripts/dw_native_benchmark.py", "dw_engine/native_patch.py", "dw_engine/native_patch_impact.py", "dw_engine/native_patch_review.py", "dw_engine/native_patch_validation.py", "dw_engine/native_learning.py"), "runtime", "native_engineering", "Brain-routed typed-IR proposals, sandboxed debugging experiments, patch review and evidence-bound benchmark execution."),
+    ComponentSpec("native_training", "model_training", ("dw_training/__init__.py", "dw_training/model.py", "dw_training/trainer.py", "dw_training/checkpoint.py", "dw_training/registry.py", "dw_training/service.py", "dw_training/transformer_lora.py", "dw_training/adapter_registry.py"), "runtime", "native_training", "Local statistical-model training plus optional offline PEFT LoRA adapter training, held-out evaluation, integrity-checked checkpoints, and explicit version promotion/rollback."),
     ComponentSpec("provider_inference", "inference", ("llm_provider.py", "gemini_runner.py", "dw_engine/inference.py"), "explicit_provider", "provider_inference", "DW inference boundary and local loopback adapter; provider selection remains separately gated."),
     ComponentSpec("coding_engine", "engineering", ("local_coding_engine.py", "dw_engine/code_extraction.py"), "runtime", "coding_engine", "Offline repository indexing, static source analysis, fixed validators, and safe code extraction."),
     ComponentSpec("reasoning_engine", "reasoning", ("dw_engine/reasoning.py",), "runtime", "reasoning_engine", "Evidence-first diagnosis and structured engineering reasoning."),
@@ -81,6 +82,8 @@ def _repository_source_paths(root: Path) -> tuple[list[str], str]:
 def _owner_for_path(path: str, module_owners: dict[str, str]) -> str | None:
     if path in module_owners:
         return module_owners[path]
+    if path.startswith("dw_training/"):
+        return "native_training"
     if path.startswith("dw_engine/brain/"):
         return "control_plane"
     if path.startswith("dw_engine/"):
