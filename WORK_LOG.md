@@ -856,3 +856,10 @@
 - Extended the DW Memory Service workflow to run the local outbox, sync-client, sync-orchestration, and merge regression suites on relevant changes. Exact-head `0025ebbe60d861f9c7cfa3553e8b7174737519b9`: DW Memory Service #52034991647, DW Engine Validation #52034991644 (including the complete standard-library regression suite), and DW Memory Worker #52034991640 all passed.
 - PR #179 merged as `c97e711f9f9d50bbccecb489c82f8bf32740625f`; `main` was verified at that exact SHA. No hosted memory data, credentials, cryptography, deployment, production, paid service, Android/device acceptance, or Terminal Runner execution was involved.
 - Phase 5 remains `IN_PROGRESS`; `accepted_phases` remains empty. Runtime MEK setup, live local-database migration, HKDF/domain separation, and encrypted backups remain unimplemented/deferred.
+
+## 2026-12-27 — Phase 5 atomic upload acknowledgement commit
+- **PR #181** closes the remaining partial-commit window after acknowledgement validation: accepted outbox acknowledgements are now preflighted and applied together in one SQLite transaction. The single-event acknowledgement API delegates to the batch method; conflicting server-sequence assignments roll back the complete batch.
+- Regression coverage proves that when the second acknowledgement collides with an already assigned server sequence, the first pending event remains pending too. The existing Memory Service workflow executes outbox, sync client, orchestration, and merge suites.
+- Exact-head `f2c968b80c267d8fc3066da5bc82ac9df96619fa`: DW Memory Service #52035442684, DW Engine Validation #52035442757 (including the complete standard-library regression suite), and DW Memory Worker #52035442765 all passed.
+- PR #181 merged as `dec7e8938f21dca86591846271679ba726ece773`; `main` was verified at that SHA. No hosted data, credentials, cryptography, deployment, production, paid services, Android/device acceptance, or Terminal Runner execution was involved.
+- Phase 5 remains `IN_PROGRESS`; `accepted_phases` remains empty. Runtime MEK setup, live local-database migration, HKDF/domain separation, and encrypted backups remain unimplemented/deferred.
