@@ -12,6 +12,8 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - "dw_engine/terminal.py"
+      - "scripts/dw_terminal_live_acceptance.py"
       - "scripts/prepare_local_inference.sh"
       - "scripts/dw_local_acceptance.py"
       - "scripts/dw_multiturn_acceptance.py"
@@ -36,6 +38,8 @@ on:
   push:
     branches: [feat/direct-runtime-messaging]
     paths:
+      - "dw_engine/terminal.py"
+      - "scripts/dw_terminal_live_acceptance.py"
       - "scripts/prepare_local_inference.sh"
       - "scripts/dw_local_acceptance.py"
       - "scripts/dw_multiturn_acceptance.py"
@@ -106,6 +110,63 @@ jobs:
           cat "$REPORT"
           echo "DW_MULTITURN_REPORT=$REPORT" >> "$GITHUB_ENV"
           exit "$STATUS"
+      - name: Run live DW Terminal API end-to-end acceptance
+        env:
+          DW_TERMINAL_OWNER_TOKEN_FILE: ${{ runner.temp }}/dw-terminal-e2e/owner-token
+          DW_TERMINAL_E2E_TIMEOUT_SECONDS: "180"
+        run: |
+          set -Eeuo pipefail
+          STATE_DIR="$RUNNER_TEMP/dw-terminal-e2e"
+          mkdir -p "$STATE_DIR"
+          chmod 700 "$STATE_DIR"
+          umask 077
+          TOKEN="$(python -m dw_engine.terminal token)"
+          printf '%s' "$TOKEN" > "$DW_TERMINAL_OWNER_TOKEN_FILE"
+          export DW_TERMINAL_OWNER_TOKEN="$TOKEN"
+          export DW_TERMINAL_BASE_URL="http://127.0.0.1:8765"
+          export DW_TERMINAL_DATABASE="$STATE_DIR/terminal.sqlite3"
+          python -m dw_engine.terminal serve --root "$GITHUB_WORKSPACE" --db "$DW_TERMINAL_DATABASE" --host 127.0.0.1 --port 8765 > "$STATE_DIR/server.log" 2>&1 &
+          SERVER_PID=$!
+          cleanup() {
+            kill "$SERVER_PID" 2>/dev/null || true
+            wait "$SERVER_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          READY=0
+          for _ in $(seq 1 60); do
+            if curl --noproxy '*' --fail --silent "$DW_TERMINAL_BASE_URL/health" >/dev/null; then
+              READY=1
+              break
+            fi
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              cat "$STATE_DIR/server.log"
+              exit 1
+            fi
+            sleep 1
+          done
+          if [[ "$READY" != "1" ]]; then
+            cat "$STATE_DIR/server.log"
+            echo "DW Terminal API did not become ready." >&2
+            exit 1
+          fi
+          REPORT="$STATE_DIR/live-terminal-acceptance.json"
+          if python scripts/dw_terminal_live_acceptance.py > "$REPORT"; then
+            cat "$REPORT"
+          else
+            STATUS=$?
+            cat "$REPORT"
+            cat "$STATE_DIR/server.log"
+            exit "$STATUS"
+          fi
+          echo "DW_LIVE_TERMINAL_REPORT=$REPORT" >> "$GITHUB_ENV"
+      - name: Upload live terminal acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dw-live-terminal-acceptance-${{ github.run_id }}
+          path: ${{ runner.temp }}/dw-terminal-e2e/live-terminal-acceptance.json
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Upload multi-turn acceptance evidence
         if: always()
         uses: actions/upload-artifact@v4
