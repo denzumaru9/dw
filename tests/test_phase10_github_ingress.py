@@ -110,13 +110,13 @@ class Phase10GitHubIngressTests(unittest.TestCase):
         request = captured["request"]
         self.assertEqual(result, {"ok": True})
         digest = hashlib.sha256(request.data).hexdigest()
-        self.assertEqual(request.get_header("X-dw-body-sha256"), digest)
+        self.assertEqual(request.get_header("X-DW-Body-SHA256"), digest)
         canonical = "\n".join(("POST", "/v1/terminal/messages",
-            request.get_header("X-dw-gateway-timestamp"),
-            request.get_header("X-dw-gateway-nonce"), digest,
+            request.get_header("X-DW-Gateway-Timestamp"),
+            request.get_header("X-DW-Gateway-Nonce"), digest,
             "installation_123", "installation-v1")).encode()
         expected = hmac.new(("x" * 40).encode(), canonical, hashlib.sha256).hexdigest()
-        self.assertEqual(request.get_header("X-dw-gateway-signature"), expected)
+        self.assertEqual(request.get_header("X-DW-Gateway-Signature"), expected)
 
 
 if __name__ == "__main__":
