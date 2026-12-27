@@ -46,3 +46,8 @@ Phase 7 remains `IN_PROGRESS`. `accepted_phases` remains unchanged. This impleme
 3. Only after validation passes, dispatch the Android workflow once to build and upload one APK artifact.
 4. Perform the physical Vivo Y16 acceptance campaign.
 5. Do not mark Phase 7 accepted until the evidence is complete.
+
+
+### JNI cancellation race hardening (latest working-branch change)
+
+The Kotlin provider now clears the native cancellation flag through a serialized JNI reset immediately before launching a generation call. Native generation no longer clears the flag after entering JNI, so a cancel/close event arriving between coroutine dispatch and native generation start is preserved instead of being overwritten. Native reset checks the closing state and uses the session generation mutex. This is source-level race hardening only; NDK compilation and device cancellation acceptance remain pending.
