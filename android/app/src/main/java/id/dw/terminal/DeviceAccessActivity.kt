@@ -31,6 +31,7 @@ class DeviceAccessActivity : ComponentActivity() {
     private var temporaryPhoto: File? = null
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        cacheDir.listFiles()?.filter { it.name.startsWith("dw-camera-") }?.forEach { it.delete() }
         setContent {
             val context = LocalContext.current
             var status by remember { mutableStateOf("Akses hanya diminta setelah Anda memilih fitur.") }
