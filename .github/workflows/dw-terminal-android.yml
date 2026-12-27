@@ -1,7 +1,11 @@
 name: DW Terminal Android
 
-# Android/APK work is deferred until PR #121 is complete and the owner explicitly authorizes it.
+# Build and publish a short-lived debug APK artifact for each Android PR.
 on:
+  pull_request:
+    paths:
+      - "android/**"
+      - ".github/workflows/dw-terminal-android.yml"
   workflow_dispatch:
 
 permissions:
