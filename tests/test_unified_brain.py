@@ -241,8 +241,6 @@ class BrainGovernanceTests(unittest.TestCase):
             self.assertGreater(invoked.output, 0)
 
 
-if __name__ == "__main__":
-    unittest.main()
 
     def test_brain_retrieval_reads_runtime_knowledge_store_database(self):
         import base64
@@ -277,3 +275,38 @@ if __name__ == "__main__":
             self.runtime._knowledge_database_path(),
         )
 
+    def test_brain_retrieval_honors_configured_knowledge_database_path(self):
+        import base64
+        import os
+        from unittest.mock import patch
+
+        marker = "DW-BRAIN-CONFIGURED-KNOWLEDGE-PATH-ACCEPTANCE-927"
+        key = bytes(range(32))
+        encoded_key = base64.urlsafe_b64encode(key).decode("ascii")
+        configured_db = Path(self.temp.name) / "configured-state" / "owner-knowledge.sqlite3"
+        configured_db.parent.mkdir(mode=0o700)
+        with patch.dict(os.environ, {
+            "DW_KNOWLEDGE_ENCRYPTION_KEY": encoded_key,
+            "DW_KNOWLEDGE_OWNER_SCOPE": "local-owner",
+            "DW_KNOWLEDGE_DB": str(configured_db),
+        }):
+            self.runtime.remember(
+                marker,
+                category="integration",
+                provenance="synthetic configured-path routing fixture",
+                owner_consented=True,
+                tags=("runtime", "brain", "configured-path"),
+            )
+            result = self.brain.orchestrator.invoke(
+                "knowledge_retrieval",
+                "retrieve_technical_knowledge",
+                task=marker,
+            )
+
+        self.assertTrue(result.success, result.reason)
+        self.assertIn(marker, result.output)
+        self.assertEqual(configured_db, self.runtime._knowledge_database_path())
+
+
+if __name__ == "__main__":
+    unittest.main()
