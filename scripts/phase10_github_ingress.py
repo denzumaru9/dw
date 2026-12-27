@@ -171,7 +171,7 @@ def publish_reply(comment_id: str, request_id: str, reply_text: str, github_toke
     if any(isinstance(item, dict) and marker in str(item.get("body", "")) for item in existing):
         return
     safe_reply = reply_text[:12000].replace("@", "@\u200b")
-    body = (f"**DW reply**\\n\\n{safe_reply}\\n\\n{marker}\\n\\n"
+    body = (f"**DW reply**\n\n{safe_reply}\n\n{marker}\n\n"
             f"_Request correlation: {request_id} · source comment {comment_id}._")
     github_api("POST", f"https://api.github.com/repos/{REPOSITORY}/issues/{MAILBOX_ISSUE}/comments",
                github_token, {"body": body})
