@@ -1,6 +1,6 @@
 # Phase 10 — ChatGPT ↔ DW Direct Communication Bridge
 
-**Status:** IMPLEMENTED IN PR #226 / LIVE ROUND-TRIP ACCEPTANCE PENDING  
+**Status:** ACCEPTED — live single-turn, multi-turn, and idempotency acceptance passed 2026-12-27  
 **Cost ceiling:** Rp0 / USD0  
 **Scope:** This document refines Phase 10. It does not create another roadmap phase.
 
@@ -49,7 +49,7 @@ The ChatGPT assistant can already use the connected GitHub integration to create
 
 Cloudflare remains the DW runtime/gateway and authoritative encrypted mailbox. The current Cloudflare connector can manage Cloudflare resources, but its API execution tool is restricted to the Cloudflare API host; it cannot issue arbitrary HTTP requests to the public Worker URL. Therefore direct Worker POST/GET from this ChatGPT session is not currently an available transport capability. Do not claim otherwise.
 
-The owner-only ingress adapter is implemented in PR #226 on branch `roadmap/phase-10-chatgpt-bridge`: `.github/workflows/dw-phase10-github-ingress.yml` handles only newly created comments on the fixed issue, and `scripts/phase10_github_ingress.py` validates the GitHub Actions event before forwarding through the existing signed TerminalHub API. This is a repository implementation claim, not yet proof of a live end-to-end round-trip. The relay does not dispatch Runner itself and does not alter Worker/Runner code.
+The owner-only ingress adapter is implemented in PR #226 on branch `roadmap/phase-10-chatgpt-bridge`: `.github/workflows/dw-phase10-github-ingress.yml` handles only newly created comments on the fixed issue, and `scripts/phase10_github_ingress.py` validates the GitHub Actions event before forwarding through the existing signed TerminalHub API. The live end-to-end round-trip is proven by the single-turn, same-session multi-turn, and idempotent-retry evidence in Section 14. The relay does not dispatch Runner itself and does not alter Worker/Runner code.
 
 Compatibility is split into three distinct states: (1) ChatGPT's connected GitHub integration can post/read issue comments; (2) the authenticated ingress adapter and reply publisher are implemented and covered by exact-head CI; (3) a live owner comment traversing the production Worker, event-driven Runner, configured Brain/local inference, persisted reply, and correlated GitHub response remains to be demonstrated. GitHub comments are public transport, not private memory; only non-sensitive test prompts may be used.
 
@@ -188,7 +188,7 @@ The following is grounded in the current Worker source; it is an interface audit
 
 - Submit: POST /v1/terminal/messages with JSON {message_id: string, text: string}. message_id is 1–80 characters from the Worker allowlist; text is trimmed and limited to 4,000 characters. The route requires the existing installation-token + timestamp + nonce + body-digest + HMAC authentication and the existing installation rate limiter.
 - Accepted response: HTTP 202 with message {id: integer, direction, client_message_id, text, created_at, status}. The numeric id is the canonical mailbox row ID; client_message_id is the caller-provided idempotency key.
-- Idempotency: the Worker uses INSERT OR IGNORE on owner + installation + direction + client_message_id, decrypts the existing row, and compares its text. Same key + same text returns the existing row; same key + different text returns 409 message_id_conflict. The Bridge should derive a stable client_message_id from its own persisted request mapping and must not invent a new key on retry.
+- Idempotency: the Worker uses INSERT OR IGNORE on owner + installation + direction + client_message_id, decrypts the existing row, and compares its text. Same key + same text returns the existing row; same key + different text returns 409 message_id_conflict. The fixed GitHub adapter derives a stable client_message_id from the immutable GitHub comment ID and conversation UUID; the Worker mailbox unique insert is the durable idempotency record, so a retry must reuse the same key and body.
 - Read: GET /v1/terminal/history?after=<cursor>&limit=<1..50> (or before= for reverse paging). Response contains messages and next_cursor. Rows are owner-scoped; the Bridge must additionally enforce its own session/request mapping and match the exact mailbox message IDs.
 - Reply correlation: the Runner persists a DW-to-owner row whose client_message_id is reply:<numeric owner-message row id>. The Bridge should treat only that exact row as the answer to the request. The owner-message status alone is not proof that a reply exists.
 - Notification: GET /v1/terminal/stream is an authenticated WebSocket cursor/notification channel. It does not carry message bodies. The Bridge must fetch the actual reply over authenticated history; bounded polling is the fallback when stream is unavailable.
@@ -222,4 +222,57 @@ The request and reply text are visible in the public GitHub issue transport. The
 
 The Terminal Runner now extracts the Phase 10 conversation UUID from the stable `gh-comment-<comment-id>-<conversation-uuid>` client message ID and rehydrates a separate local context mailbox for that conversation. It includes only owner messages from the same UUID and their exact `reply:<owner-row-id>` rows. Non-bridge terminal messages use a separate legacy local context that excludes all bridge rows. Multiple claimed messages in one batch share only their own scoped mailbox, with each generated reply appended locally before the next same-session turn. This prevents prompts and replies from different ChatGPT conversations from contaminating one another; it does not make the public GitHub transport private.
 
-Tests cover owner acceptance, non-owner/bot rejection, repository/issue/PR rejection, edited/deleted events, malformed and oversized envelopes, URL allowlisting, HMAC canonicalization against the Worker contract, escaped public reply rendering, cross-page duplicate detection, blocking credential-like reply output, and Runner conversation-session isolation. A successful CI run is still not sufficient to accept Phase 10: the end-to-end gate must prove a real ChatGPT → GitHub → signed Worker enqueue → event-driven Runner → local Brain inference → encrypted persisted reply → GitHub comment round-trip. No production deployment, Cloudflare configuration, secret values, paid infrastructure, or Runner workflow changes are included in this PR.
+Tests cover owner acceptance, non-owner/bot rejection, repository/issue/PR rejection, edited/deleted events, malformed and oversized envelopes, URL allowlisting, HMAC canonicalization against the Worker contract, escaped public reply rendering, cross-page duplicate detection, blocking credential-like reply output, and Runner conversation-session isolation. Exact-head CI and the live single-turn, same-session multi-turn, and duplicate-ingress acceptance results are recorded below. No production deployment, Cloudflare configuration, secret values, paid infrastructure, or Runner workflow/dispatch changes were made.
+
+## 14. Live acceptance evidence (2026-12-27)
+
+### Merged implementation
+- PR #226 (35ed8fedb96853f9098a037bb6f9b682762caca9) implements the dedicated
+  owner-only issue-comment ingress, signed Worker relay, idempotent enqueue,
+  exact reply correlation, bounded GitHub reply publishing, and security tests.
+- PR #228 (da02682bc2d54d814199d0d6480fd8595b690b9d) makes the shared local
+  inference bootstrap install and verify the declared cryptography dependency
+  before Brain initialization. It does not modify the Runner workflow.
+- PR #229 (9eff098a946596a520b5b9030b92b867c4500cda) isolates Terminal Runner
+  history by conversation UUID, preventing cross-session context leakage.
+
+### Automated validation
+Exact-head CI for PR #229 passed:
+- DW Engine Validation #52139916447
+- DW Full Phase and Capability Diagnostics #52139916426
+- DW Terminal Safe Acceptance #52139916400
+- DW Direct Message Roundtrip #52139916505
+- DW Native Engineering Validation #52139916454
+- DW Multi-language Coding Acceptance #52139911706
+
+### Live single-turn and multi-turn round-trip
+- Owner comment #8125424408 was accepted by the signed Worker relay as mailbox
+  owner row 54. Runner workflow #52140225866 used local
+  qwen2.5-coder:1.5b-instruct-q5_0 inference and persisted reply row 56.
+  Ingress workflow #52140204128 published the exact correlated GitHub reply.
+- Follow-up owner comment #8125476588 reused the same conversation UUID.
+  It became owner row 57 and produced delivered reply row 58. Runner workflow
+  #52140549464 and ingress workflow #52140525273 both succeeded. The DW reply
+  correctly recalled the unique token from the preceding turn in that same
+  conversation, proving the same-session context path.
+
+### Idempotency / replay check
+The ingress job for comment #8125476588 was rerun. It reused owner row 57 and
+reply row 58, completed successfully, left exactly one GitHub reply marker for
+that source comment, and did not dispatch another Terminal Runner. A retry with
+the same stable comment/conversation key therefore did not duplicate inference
+or public reply publication.
+
+### Boundaries and cost
+All acceptance inference used the local Qwen model on the GitHub Runner CPU.
+No external AI API, paid model, paid relay, new secret, Cloudflare deployment,
+Worker configuration change, or Runner workflow/dispatch policy change was
+used. The mailbox issue #227 is public: never send secrets, private data,
+sensitive memory, or confidential repository content. Credential-pattern
+checks are defense-in-depth, not comprehensive detection of arbitrary private
+information. No billing dashboard was queried; the evidence establishes that
+the acceptance path did not invoke a paid service, not an account invoice.
+
+Phase 10 is accepted as a functioning direct communication bridge. This does
+not accept Phases 0–9, grant shell/terminal/repository-write/privileged access,
+or change roadmap_execution.json / accepted_phases.

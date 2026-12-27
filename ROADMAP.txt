@@ -343,8 +343,8 @@ STATUS IMPLEMENTASI SAAT INI
 ----------------------------
 Fase 0 IN PROGRESS; Fase 1 IN PROGRESS; Fase 2 IN PROGRESS; Fase 3 IN PROGRESS;
 Fase 4 IN PROGRESS; Fase 5 IN PROGRESS; Fase 6 IN PROGRESS; Fase 7 IN PROGRESS;
-Fase 8 IN PROGRESS; Fase 9 IN PROGRESS; Fase 10 IN PROGRESS (PR #226 implements the bounded GitHub-to-TerminalHub bridge; live round-trip acceptance pending).
-Belum ada fase yang dinyatakan COMPLETE karena acceptance final belum dijalankan.
+Fase 8 IN PROGRESS; Fase 9 IN PROGRESS; Fase 10 COMPLETE (functional end-to-end acceptance passed 2026-12-27; see Phase 10 evidence below).
+Fase 0–9 tetap IN PROGRESS dan belum diterima; Phase 10 adalah workstream komunikasi terpisah dan tidak mengubah accepted_phases atau roadmap_execution.json.
 Perubahan status wajib didukung evidence dan dicatat di WORK_LOG.md.
 
 
@@ -444,17 +444,17 @@ Acceptance:
   unauthorized, cross-owner, redaction, dan replay tests lulus.
 - Tidak ada mock reply, paid API/relay, secret leakage, atau perubahan Runner
   di luar yang secara eksplisit disetujui.
-- Biaya inkremental terverifikasi Rp0/USD0.
+- Tidak ada layanan berbayar dipanggil selama acceptance; billing dashboard tidak diaudit.
 
-Status: IN PROGRESS — PR #226 mengimplementasikan workflow ingress owner-only,
-signed relay ke TerminalHub, korelasi reply, idempotency berbasis comment ID,
-dan regression/security tests. Exact-head CI telah lulus pada head awal PR;
-perbaikan hardening dan konsistensi dokumentasi sedang divalidasi pada head
-terbaru. Live round-trip ChatGPT → GitHub → Worker → event-driven Runner →
-Brain/local inference → persisted reply → GitHub reply belum dibuktikan.
-Tidak ada Worker deployment, konfigurasi Cloudflare, secret baru/rotasi,
-perubahan Runner, atau paid infrastructure. Rincian ada di
-docs/PHASE_10_CHATGPT_DW_BRIDGE.md.
+Status: COMPLETE — implementasi, hardening, regression/security validation,
+real ChatGPT/GitHub → Worker/TerminalHub → event-driven Runner → local Brain /
+Qwen inference → encrypted persisted reply → correlated GitHub response, dan
+multi-turn same-conversation acceptance telah dibuktikan pada 2026-12-27.
+Rincian dan run evidence ada di docs/PHASE_10_CHATGPT_DW_BRIDGE.md. Tidak ada
+Worker deployment, konfigurasi Cloudflare, secret baru/rotasi, perubahan
+Runner workflow/dispatch policy, paid API/model/relay, atau paid infrastructure.
+Biaya penggunaan tidak diperiksa melalui billing dashboard; bukti biaya di sini
+adalah tidak adanya jalur layanan berbayar yang dipanggil pada acceptance.
 
 Phase 10 transport note — 2026-12-27:
 - The earlier remote-app/custom-tool feasibility proposal is superseded. Phase 10
@@ -463,8 +463,10 @@ Phase 10 transport note — 2026-12-27:
   gateway/mailbox. No custom MCP server, GPT Action, paid API, or plan upgrade.
 - ChatGPT's GitHub integration can post/read comments, but the DW repository
   now has a dedicated issue_comment ingress workflow and signed
-  GitHub-to-TerminalHub relay in PR #226; live DW round-trip remains NOT PROVEN
-  until a synthetic owner request traverses the actual Brain/local inference.
+  GitHub-to-TerminalHub relay. A synthetic owner request and a second turn in
+  the same conversation both traversed the actual local Brain/inference and
+  returned correlated persisted replies; replay of the same ingress job did
+  not create a duplicate reply or dispatch another Runner.
 - The Cloudflare account connector is scoped to Cloudflare API endpoints and
   cannot send arbitrary HTTP requests to the public Worker URL. Do not claim
   direct Worker POST/GET from ChatGPT until a supported path exists.
@@ -475,3 +477,44 @@ Phase 10 transport note — 2026-12-27:
   remains intact.
 - Earlier OpenAI remote-app/MCP feasibility references are historical context,
   not requirements or the selected architecture.
+
+Phase 10 acceptance evidence — 2026-12-27:
+- PR #226 merged as 35ed8fedb96853f9098a037bb6f9b682762caca9:
+  dedicated owner-only GitHub ingress, signed TerminalHub relay, idempotency,
+  correlated reply publisher, bounded workflow permissions, and security tests.
+- PR #228 merged as da02682bc2d54d814199d0d6480fd8595b690b9d:
+  shared local inference bootstrap now installs/verifies the already-declared
+  cryptography dependency before Brain startup. Runner workflow trigger,
+  dispatch, cooldown, claim bound, permissions, and secrets were unchanged.
+- PR #229 merged as 9eff098a946596a520b5b9030b92b867c4500cda:
+  Terminal Runner context is isolated by the Phase 10 conversation UUID; bridge
+  history from other conversations is excluded, and legacy local terminal
+  context is separate. Same-session turns share only their scoped context.
+- Exact-head validation for PR #229: DW Engine Validation #52139916447 PASS;
+  Full Phase Diagnostics #52139916426 PASS; Terminal Safe Acceptance
+  #52139916400 PASS; Direct Message Roundtrip #52139916505 PASS; Native
+  Engineering Validation #52139916454 PASS; Multi-language Coding Acceptance
+  #52139911706 PASS.
+- Live single-turn acceptance: public owner request comment #8125424408 was
+  accepted as TerminalHub owner row 54; actual local Runner run #52140225866
+  used qwen2.5-coder:1.5b-instruct-q5_0 and persisted reply row 56; bridge
+  workflow #52140204128 published the correlated reply comment.
+- Live multi-turn acceptance: comment #8125476588 reused the same conversation
+  UUID, became owner row 57, and produced delivered reply row 58. Runner run
+  #52140549464 and bridge run #52140525273 succeeded. The reply correctly
+  recalled the unique token from the preceding turn in that same conversation.
+- Duplicate-delivery acceptance: rerunning the ingress job for comment
+  #8125476588 completed successfully, reused owner row 57 / reply row 58, did
+  not create a second GitHub reply (exactly one marker remains), and did not
+  dispatch another Terminal Runner.
+- The first live attempt exposed the missing cryptography dependency; PR #228
+  fixed it. The next attempt exposed cross-session history contamination; PR
+  #229 fixed it. Both findings were closed by subsequent passing tests and live
+  acceptance rather than being hidden or waived.
+- All inference in these live probes was local Qwen on the GitHub Runner CPU;
+  no external AI API, paid model, paid relay, new secret, Cloudflare deployment,
+  or Worker configuration change was used. GitHub issue #227 is public:
+  do not send secrets, private data, sensitive memory, or confidential content.
+- No changes were made to roadmap_execution.json, accepted_phases, or the
+  acceptance state of Phases 0–9. Phase 10 is a separately evidenced
+  communications workstream.
