@@ -38,6 +38,17 @@ data class CoreReply(
     val state: String
 )
 
+data class CoreDiagnostics(
+    val ownerSessionActive: Boolean,
+    val nativeRuntimeAvailable: Boolean,
+    val modelLoaded: Boolean,
+    val modelSha256: String?,
+    val taskCount: Int,
+    val checkpointCount: Int,
+    val knowledgeCount: Int,
+    val databaseIntegrity: String
+)
+
 /** Phone-first Core host. Cloud inference is never used as an automatic fallback. */
 class DwCoreRuntime(context: Context) : AutoCloseable {
     private val appContext = context.applicationContext
@@ -247,6 +258,22 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         if (cancellationRequested.get()) throw CancellationException("Task cancellation was requested by Owner.")
     }
 
+    fun diagnostics(): CoreDiagnostics {
+        check(!closed) { "DW Core runtime is closed." }
+        ownerSession.requireAuthenticated()
+        val storeState = store.diagnostics()
+        return CoreDiagnostics(
+            ownerSessionActive = true,
+            nativeRuntimeAvailable = inferenceProvider.isNativeRuntimeAvailable,
+            modelLoaded = inferenceProvider.isAvailable,
+            modelSha256 = inferenceProvider.loadedModelSha256,
+            taskCount = storeState.taskCount,
+            checkpointCount = storeState.checkpointCount,
+            knowledgeCount = storeState.knowledgeCount,
+            databaseIntegrity = storeState.databaseIntegrity
+        )
+    }
+
     fun history(): List<CoreReply> {
         check(!closed) { "DW Core runtime is closed." }
         ownerSession.requireAuthenticated()
@@ -267,6 +294,13 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         private const val MAX_OUTPUT_TOKENS = 128
     }
 }
+
+private data class CoreStoreDiagnostics(
+    val taskCount: Int,
+    val checkpointCount: Int,
+    val knowledgeCount: Int,
+    val databaseIntegrity: String
+)
 
 /**
  * SQLite task ledger with idempotency, compare-and-set lifecycle transitions,
@@ -625,6 +659,22 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             "UPDATE core_checkpoints SET state='BLOCKED',updated_at=? " +
                 "WHERE state='RUNNING' AND task_id IN (SELECT task_id FROM core_tasks WHERE state='BLOCKED')",
             arrayOf(System.currentTimeMillis())
+        )
+    }
+
+    fun diagnostics(): CoreStoreDiagnostics {
+        val db = readableDatabase
+        val integrity = db.rawQuery("PRAGMA quick_check", null).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else "no_result"
+        }
+        fun count(table: String): Int = db.rawQuery("SELECT COUNT(*) FROM $table", null).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getInt(0) else 0
+        }
+        return CoreStoreDiagnostics(
+            taskCount = count("core_tasks"),
+            checkpointCount = count("core_checkpoints"),
+            knowledgeCount = count("core_knowledge"),
+            databaseIntegrity = integrity
         )
     }
 
