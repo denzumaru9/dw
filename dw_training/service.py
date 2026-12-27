@@ -1,0 +1,64 @@
+"""Local training lifecycle service owned by one DW Runtime instance."""
+from __future__ import annotations
+from pathlib import Path
+from .checkpoint import load_checkpoint, save_checkpoint
+from .model import NativeNgramLanguageModel
+from .registry import ModelRegistry
+from .trainer import evaluate, fine_tune, train
+
+class NativeTrainingService:
+    """Explicit local-only training facade; no network, auto-promotion, or provider mutation."""
+    def __init__(self, root: str | Path):
+        self.root = Path(root).absolute()
+        if self.root.is_symlink():
+            raise ValueError("training root must not be a symlink")
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.registry = ModelRegistry(self.root / "registry")
+        self.current = NativeNgramLanguageModel()
+        self.current_checkpoint: str | None = None
+
+    def train(self, texts: list[str], *, epochs: int = 1) -> dict:
+        report = train(self.current, texts, epochs=epochs)
+        return report.to_dict()
+
+    def fine_tune(self, texts: list[str], *, epochs: int = 1) -> dict:
+        report = fine_tune(self.current, texts, epochs=epochs)
+        return report.to_dict()
+
+    def evaluate(self, held_out_texts: list[str]) -> dict:
+        return evaluate(self.current, held_out_texts).to_dict()
+
+    def save(self, name: str = "latest") -> dict:
+        path = self.root / (name + ".dwckpt")
+        digest = save_checkpoint(self.current, path, metadata={"checkpoint": name})
+        self.current_checkpoint = str(path)
+        return {"path": str(path), "sha256": digest}
+
+    def resume(self, path: str | Path) -> dict:
+        model, metadata = load_checkpoint(path)
+        self.current = model
+        self.current_checkpoint = str(Path(path).absolute())
+        return {"metadata": metadata, "training_steps": model.training_steps,
+                "samples_seen": model.samples_seen}
+
+    def register(self, version: str, *, evaluation_score: float) -> dict:
+        path = self.registry.register(version, self.current, evaluation_score=evaluation_score)
+        return {"version": version, "checkpoint": str(path)}
+
+    def promote(self, version: str, *, minimum_score: float = 0.8, max_regression: float = 0.02) -> dict:
+        self.registry.promote(version, minimum_score=minimum_score, max_regression=max_regression)
+        self.current = self.registry.load_active()
+        return {"active_version": version, "training_steps": self.current.training_steps}
+
+    def rollback(self, version: str) -> dict:
+        self.registry.rollback(version)
+        self.current = self.registry.load_active()
+        return {"active_version": version, "training_steps": self.current.training_steps}
+
+    def status(self) -> dict:
+        return {"backend": "native_character_ngram", "transformer_finetuning": False,
+                "current_training_steps": self.current.training_steps,
+                "current_samples_seen": self.current.samples_seen,
+                "checkpoint": self.current_checkpoint,
+                "registry_root": str(self.registry.root),
+                "automatic_promotion": False, "network_access": False}
