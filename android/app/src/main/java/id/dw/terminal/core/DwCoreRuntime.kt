@@ -8,12 +8,15 @@ import id.dw.terminal.core.contracts.TaskRisk
 import id.dw.terminal.core.contracts.TaskState
 import id.dw.terminal.core.contracts.TaskTransitions
 import id.dw.terminal.core.execution.BoundedExecutor
+import id.dw.terminal.core.inference.LlamaCppInferenceProvider
+import id.dw.terminal.core.inference.LocalModelInfo
 import id.dw.terminal.core.planning.PlannedIntent
 import id.dw.terminal.core.planning.TaskPlanner
 import id.dw.terminal.core.policy.CapabilityRegistry
 import id.dw.terminal.core.policy.PolicyGate
 import id.dw.terminal.core.validation.EvidenceVerifier
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 
 data class CoreReply(
     val taskId: String,
@@ -22,76 +25,103 @@ data class CoreReply(
     val state: String
 )
 
-/**
- * Phone-first deterministic Core composition root.
- * Natural-language requests are never answered with fabricated deterministic text:
- * they remain NEEDS_INPUT until a real local inference adapter is available.
- */
-class DwCoreRuntime(context: Context) {
+/** Phone-first Core host. Cloud inference is never used as an automatic fallback. */
+class DwCoreRuntime(context: Context) : AutoCloseable {
     private val store = CoreStore(context.applicationContext)
     private val planner = TaskPlanner()
     private val evidenceVerifier = EvidenceVerifier()
-    init { store.markInterruptedTasks() }
-    private val executor = BoundedExecutor(
-        PolicyGate(CapabilityRegistry.phoneCoreDefaults())
-    ).apply {
+    private val policyGate = PolicyGate(CapabilityRegistry.phoneCoreDefaults())
+    private val inferenceProvider = LlamaCppInferenceProvider()
+    private val executor = BoundedExecutor(policyGate).apply {
         bind("core.status", "read") {
-            "DW Core lokal aktif. Task ledger tersedia. Model AI lokal belum terintegrasi atau belum lulus uji perangkat."
+            "DW Core lokal aktif. Task ledger tersedia. " +
+                "Local model: ${if (inferenceProvider.isAvailable) "loaded" else "not loaded"}."
         }
         bind("core.help", "read") {
-            "Perintah lokal: /status dan /help. Permintaan bahasa alami memerlukan model lokal yang belum tersedia."
+            "Perintah lokal: /status dan /help. Tugas bahasa alami memerlukan model GGUF lokal yang dimuat."
         }
     }
 
-    fun submit(text: String): CoreReply {
+    suspend fun loadModel(info: LocalModelInfo) {
+        inferenceProvider.loadModel(info)
+    }
+
+    fun unloadModel() = inferenceProvider.unload()
+    fun cancelGeneration() = inferenceProvider.cancel()
+
+    suspend fun submit(text: String): CoreReply {
         val normalized = text.trim()
         require(normalized.isNotEmpty()) { "Pesan tidak boleh kosong." }
         require(normalized.length <= MAX_INPUT_CHARS) { "Pesan terlalu panjang." }
         val id = UUID.randomUUID().toString()
         store.register(id, normalized)
         val plan = planner.plan(normalized)
-        if (!plan.requiresInference) store.start(id)
+        val modelReady = plan.requiresInference && inferenceProvider.isAvailable
 
-        val result = when (plan.intent) {
-            PlannedIntent.STATUS, PlannedIntent.HELP -> executor.execute(
-                taskId = id,
-                capability = requireNotNull(plan.capability),
-                operation = requireNotNull(plan.operation),
-                input = normalized,
-                risk = plan.risk,
-                offline = true
-            )
-            PlannedIntent.MODEL_REQUIRED, PlannedIntent.UNSUPPORTED -> null
+        if (plan.requiresInference && !modelReady) {
+            val message = "Pesan tersimpan secara lokal. Muat model GGUF yang lulus preflight untuk menjalankan AI offline."
+            store.needsInput(id, "local_model_unavailable")
+            return CoreReply(id, normalized, message, "NEEDS_INPUT")
         }
 
-        val state: String
-        val reply: String
-        if (result != null && result.completed) {
-            state = "COMPLETED"
-            reply = result.output.orEmpty()
-            val evidence = evidenceVerifier.create(
-                id,
-                requireNotNull(plan.capability),
-                requireNotNull(plan.operation),
-                reply
-            )
+        store.start(id)
+        try {
+            val output = when (plan.intent) {
+                PlannedIntent.STATUS, PlannedIntent.HELP -> {
+                    val result = executor.execute(
+                        taskId = id,
+                        capability = requireNotNull(plan.capability),
+                        operation = requireNotNull(plan.operation),
+                        input = normalized,
+                        risk = plan.risk,
+                        offline = true
+                    )
+                    if (!result.completed) throw IllegalStateException(result.reason)
+                    result.output.orEmpty()
+                }
+                PlannedIntent.MODEL_REQUIRED -> {
+                    val decision = policyGate.authorize(
+                        taskId = id,
+                        capability = "inference.local",
+                        operation = "generate",
+                        risk = plan.risk,
+                        offline = true,
+                        estimatedCostMicros = 0
+                    )
+                    check(decision.allowed) { decision.reason }
+                    inferenceProvider.generate(normalized, MAX_OUTPUT_TOKENS) { false }
+                }
+                PlannedIntent.UNSUPPORTED -> throw IllegalArgumentException("Intent is not supported.")
+            }
+
+            val capability = if (plan.requiresInference) "inference.local" else requireNotNull(plan.capability)
+            val operation = if (plan.requiresInference) "generate" else requireNotNull(plan.operation)
+            val evidence = evidenceVerifier.create(id, capability, operation, output)
             check(evidenceVerifier.verify(evidence, id)) { "Evidence verification failed." }
             store.complete(id, "sha256:" + evidence.sha256)
-        } else if (plan.requiresInference) {
-            state = "NEEDS_INPUT"
-            reply = "Pesan tersimpan secara lokal. DW belum dapat menalar permintaan ini karena model AI lokal belum tersedia."
-            store.needsInput(id, "local_model_unavailable")
-        } else {
-            state = "BLOCKED"
-            reply = result?.reason ?: "Permintaan tidak didukung oleh Core lokal."
-            store.block(id, "capability_unavailable")
+            return CoreReply(id, normalized, output, "COMPLETED")
+        } catch (cancelled: CancellationException) {
+            store.fail(id, "worker_interrupted")
+            throw cancelled
+        } catch (error: Exception) {
+            store.fail(id, "runtime_exception")
+            return CoreReply(
+                id,
+                normalized,
+                "Tugas gagal dengan aman: ${error::class.java.simpleName}. Tidak ada fallback jaringan yang dijalankan.",
+                "FAILED"
+            )
         }
-        return CoreReply(id, normalized, reply, state)
     }
 
     fun history(): List<CoreReply> = store.history()
 
-    companion object { private const val MAX_INPUT_CHARS = 4000 }
+    override fun close() = inferenceProvider.close()
+
+    companion object {
+        private const val MAX_INPUT_CHARS = 4000
+        private const val MAX_OUTPUT_TOKENS = 128
+    }
 }
 
 /**
