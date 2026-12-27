@@ -10,6 +10,7 @@ import id.dw.terminal.core.planning.PlannedIntent
 import id.dw.terminal.core.planning.TaskPlanner
 import id.dw.terminal.core.policy.CapabilityRegistry
 import id.dw.terminal.core.policy.PolicyGate
+import id.dw.terminal.core.validation.EvidenceVerifier
 import java.util.UUID
 
 data class CoreReply(
@@ -27,6 +28,7 @@ data class CoreReply(
 class DwCoreRuntime(context: Context) {
     private val store = CoreStore(context.applicationContext)
     private val planner = TaskPlanner()
+    private val evidenceVerifier = EvidenceVerifier()
     private val executor = BoundedExecutor(
         PolicyGate(CapabilityRegistry.phoneCoreDefaults())
     ).apply {
@@ -64,7 +66,14 @@ class DwCoreRuntime(context: Context) {
         if (result != null && result.completed) {
             state = "COMPLETED"
             reply = result.output.orEmpty()
-            store.complete(id, reply)
+            val evidence = evidenceVerifier.create(
+                id,
+                requireNotNull(plan.capability),
+                requireNotNull(plan.operation),
+                reply
+            )
+            check(evidenceVerifier.verify(evidence, id)) { "Evidence verification failed." }
+            store.complete(id, "sha256:" + evidence.sha256)
         } else if (plan.requiresInference) {
             state = "NEEDS_INPUT"
             reply = "Pesan tersimpan secara lokal. DW belum dapat menalar permintaan ini karena model AI lokal belum tersedia."
