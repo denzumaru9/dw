@@ -453,5 +453,25 @@ class KnowledgeRetrievalTests(unittest.TestCase):
             with self.assertRaises(KnowledgeError):
                 store.search("keyword")
 
+    def test_explicit_consent_revocation_blocks_technical_retrieval(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.make_store(Path(directory))
+            store = KnowledgeStore(path, Journal(), encryption_key=_TEST_KEY)
+            marker = "DW-REVOKED-TECHNICAL-RETRIEVAL-KEYWORD-7251"
+            item_id = store.remember(
+                marker,
+                category="engineering",
+                tags=["revocation", "retrieval"],
+                provenance="synthetic consent-revocation fixture",
+                owner_consented=True,
+            )
+
+            self.assertIn(marker, retrieve_technical_knowledge(marker, db_path=path))
+            self.assertTrue(store.revoke_consent(item_id))
+
+            result = retrieve_technical_knowledge(marker, db_path=path)
+            self.assertNotIn(marker, result)
+            self.assertNotIn("synthetic consent-revocation fixture", result)
+
 if __name__ == "__main__":
     unittest.main()
