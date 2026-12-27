@@ -18,13 +18,13 @@ jobs:
       DW_LOCAL_MODEL: qwen2.5-coder:1.5b-instruct-q5_0
       DW_QWEN_CHAT_COMPLETIONS_URL: http://127.0.0.1:11434/v1/chat/completions
       DW_QWEN_MODEL_ID: qwen2.5-coder:1.5b-instruct-q5_0
-      DW_BENCHMARK_COMMIT_SHA: \${{ github.sha }}
+      DW_BENCHMARK_COMMIT_SHA: ${{ github.sha }}
       DW_LOCAL_MODEL_URL: http://127.0.0.1:11434/v1/chat/completions
       DW_LOCAL_TIMEOUT_SECONDS: "150"
       DW_MAX_OUTPUT_TOKENS: "700"
       DW_LOCAL_SKIP_ACCEPTANCE: "true"
       OLLAMA_HOST: 127.0.0.1:11434
-      OLLAMA_MODELS: \${{ github.workspace }}/.dw-ollama-models
+      OLLAMA_MODELS: ${{ github.workspace }}/.dw-ollama-models
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -37,8 +37,8 @@ jobs:
       - name: Restore cached local model weights
         uses: actions/cache@v4
         with:
-          path: \${{ github.workspace }}/.dw-ollama-models
-          key: dw-ollama-\${{ runner.os }}-qwen2.5-coder-1.5b-instruct-q5_0-v1
+          path: ${{ github.workspace }}/.dw-ollama-models
+          key: dw-ollama-${{ runner.os }}-qwen2.5-coder-1.5b-instruct-q5_0-v1
       - name: Prepare loopback-only local Qwen runtime
         run: bash scripts/prepare_local_inference.sh
       - name: Record exact local Qwen model digest
@@ -71,7 +71,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: dw-native-vs-qwen-1.5b-one-shot-\${{ github.sha }}
+          name: dw-native-vs-qwen-1.5b-one-shot-${{ github.sha }}
           path: |
             dw-native-coding-native.json
             dw-native-coding-native_evidence/**
