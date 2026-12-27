@@ -113,7 +113,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             store.start(id)
             taskStarted = true
             var stepInput = if (plan.intent == PlannedIntent.SUMMARIZE_AND_ACTIONS) {
-                normalized.substringAfter("/summarize-and-actions", "").trim()
+                normalized.drop("/summarize-and-actions".length).trim()
                     .ifEmpty { "Tidak ada teks yang diberikan; minta Owner menyediakan teks." }
             } else normalized
             var finalOutput: String? = null
