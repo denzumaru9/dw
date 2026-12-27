@@ -65,9 +65,8 @@ class UnifiedBrain:
     def _bind_runtime_capabilities(self) -> None:
         """Bind trusted deterministic Runtime adapters; never bind model or patch writers."""
         bindings = {
-            ("repository_intelligence", "discover_repository"): lambda: self.runtime.discover(),
-            ("repository_intelligence", "analyze_change_impact"): lambda changed_paths, max_results=500: analyze_change_impact(
-                self.runtime.discover()["graph"], changed_paths, max_results=max_results,
+            ("repository_intelligence", "discover_repository"): lambda changed_paths=None, max_results=500: self._discover_repository(
+                changed_paths=changed_paths, max_results=max_results,
             ),
             ("operations_readiness", "get_local_health"): lambda: self.runtime.health_report(),
             ("continuous_evolution", "evaluate_release_gate"): lambda expected_commit_sha: self.runtime.evaluate_release_gate(expected_commit_sha=expected_commit_sha),
@@ -192,6 +191,15 @@ class UnifiedBrain:
                 continue
             if operation in descriptor.operations:
                 self.orchestrator.bind(capability, operation, handler)
+
+    def _discover_repository(self, *, changed_paths=None, max_results=500):
+        """Return inventory/graph and optionally compute bounded changed-file impact."""
+        discovered = self.runtime.discover()
+        if changed_paths is not None:
+            discovered["change_impact"] = analyze_change_impact(
+                discovered["graph"], changed_paths, max_results=max_results,
+            )
+        return discovered
 
     def _analyze_structured_problem(self, requirements, completed=None):
         """Validate structured requirements through the deterministic problem analyzer."""
@@ -367,7 +375,7 @@ class UnifiedBrain:
     def _default_registry() -> CapabilityRegistry:
         registry = CapabilityRegistry()
         capabilities = (
-            CapabilityDescriptor("repository_intelligence", "awareness", ("discover_repository", "search_code", "analyze_change_impact")),
+            CapabilityDescriptor("repository_intelligence", "awareness", ("discover_repository", "search_code")),
             CapabilityDescriptor("task_lifecycle", "execution_governance", ("register_task", "start_task", "complete_task", "fail_task", "retry_task", "cancel_task", "get_task")),
             CapabilityDescriptor("media_processing", "multimodal", ("validate_media_input", "process_local_media_bytes")),
             CapabilityDescriptor("operations_readiness", "operations", ("get_local_health",)),
