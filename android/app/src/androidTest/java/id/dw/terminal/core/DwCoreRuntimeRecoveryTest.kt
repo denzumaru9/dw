@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import id.dw.terminal.TokenVault
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -19,11 +20,14 @@ class DwCoreRuntimeRecoveryTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        TokenVault.clear(context)
         context.deleteDatabase(DATABASE_NAME)
+        TokenVault.save(context, "owner-token-for-core-recovery-test-0123456789")
     }
 
     @After
     fun tearDown() {
+        TokenVault.clear(context)
         context.deleteDatabase(DATABASE_NAME)
     }
 
@@ -68,6 +72,8 @@ class DwCoreRuntimeRecoveryTest {
         } finally {
             database.close()
         }
+
+        databaseCheckpointPayloadsAreEncrypted(reply.taskId)
 
         val restored = runtime.history().single()
         assertEquals("/status", restored.userText)
@@ -174,6 +180,28 @@ class DwCoreRuntimeRecoveryTest {
         assertEquals("Tugas dihentikan ketika aplikasi tidak aktif. Recovery evidence is incomplete.", restored.assistantText)
         assertEquals("BLOCKED", checkpointState(reply.taskId))
         restartedRuntime.close()
+    }
+
+    private fun databaseCheckpointPayloadsAreEncrypted(taskId: String) {
+        val database = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
+        try {
+            database.rawQuery(
+                "SELECT step_id,input_payload,output_payload FROM core_checkpoints WHERE task_id=?",
+                arrayOf(taskId)
+            ).use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                val stepId = cursor.getString(0)
+                val input = cursor.getString(1)
+                val output = cursor.getString(2)
+                assertEquals(true, input.startsWith("dwcore:v1:"))
+                assertEquals(true, output.startsWith("dwcore:v1:"))
+                assertEquals(false, input.contains("/status"))
+                assertEquals(false, output.contains("DW Core lokal aktif"))
+                assertEquals("status", stepId)
+            }
+        } finally {
+            database.close()
+        }
     }
 
     private fun checkpointState(taskId: String): String? {
