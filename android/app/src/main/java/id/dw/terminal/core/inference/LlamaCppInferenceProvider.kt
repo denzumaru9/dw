@@ -31,6 +31,7 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
     @Volatile private var nativeHandle: Long = 0L
     @Volatile private var modelHash: String? = null
     @Volatile private var cancellationFlag: Boolean = false
+    @Volatile private var closed: Boolean = false
     private val generationMutex = Mutex()
 
     override val isAvailable: Boolean
@@ -40,6 +41,8 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
         get() = modelHash
 
     suspend fun loadModel(info: LocalModelInfo) = withContext(Dispatchers.IO) {
+        generationMutex.withLock {
+        check(!closed) { "Local inference provider is closed." }
         require(info.preflight.accepted) { info.preflight.reason }
         check(LlamaCppNative.isLibraryLoaded) {
             "Native llama.cpp library is unavailable for this device ABI."
@@ -61,8 +64,13 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
             info.preflight.recommendedThreads
         )
         check(loaded != 0L) { "llama.cpp did not return a valid model session." }
+        if (closed) {
+            LlamaCppNative.nativeRelease(loaded)
+            throw CancellationException("Local inference provider closed while loading the model.")
+        }
         nativeHandle = loaded
         modelHash = info.sha256
+        }
     }
 
     override suspend fun generate(
@@ -70,6 +78,7 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
         maxOutputTokens: Int,
         cancellationRequested: () -> Boolean
     ): String = generationMutex.withLock {
+        check(!closed) { "Local inference provider is closed." }
         coroutineScope {
         require(prompt.isNotBlank() && prompt.length <= MAX_PROMPT_CHARS)
         require(maxOutputTokens in 1..MAX_OUTPUT_TOKENS)
@@ -113,7 +122,10 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
         }
     }
 
-    override fun close() = unload()
+    override fun close() {
+        closed = true
+        unload()
+    }
 
     private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
