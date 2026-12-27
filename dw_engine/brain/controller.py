@@ -134,6 +134,15 @@ class UnifiedBrain:
                     BenchmarkSuite.from_dict(suite_payload), bundle
                 )
             ],
+            ("native_training", "train_model"): lambda texts, epochs=1: self.runtime.training.train(texts, epochs=epochs),
+            ("native_training", "fine_tune_model"): lambda texts, epochs=1: self.runtime.training.fine_tune(texts, epochs=epochs),
+            ("native_training", "evaluate_model"): lambda held_out_texts: self.runtime.training.evaluate(held_out_texts),
+            ("native_training", "save_checkpoint"): lambda name="latest": self.runtime.training.save(name),
+            ("native_training", "resume_checkpoint"): lambda path: self.runtime.training.resume(path),
+            ("native_training", "register_model_version"): lambda version, evaluation_score: self.runtime.training.register(version, evaluation_score=evaluation_score),
+            ("native_training", "promote_model_version"): lambda version, minimum_score=0.8, max_regression=0.02: self.runtime.training.promote(version, minimum_score=minimum_score, max_regression=max_regression),
+            ("native_training", "rollback_model_version"): lambda version: self.runtime.training.rollback(version),
+            ("native_training", "get_training_status"): self.runtime.training.status,
             ("coding_engine", "inspect_codebase"): self.runtime.inspect_codebase,
             ("coding_engine", "run_coding_validators"): self.runtime.run_coding_validators,
             ("coding_engine", "extract_code"): lambda raw, language: extract_code(raw, language),
@@ -376,6 +385,7 @@ class UnifiedBrain:
             CapabilityDescriptor("native_engineering", "engineering", (
                 "inspect", "assess_self_development", "prepare_engineering", "run_debug_experiment", "evaluate_capability_runs", "propose_learning_candidates",
             )),
+            CapabilityDescriptor("native_training", "model_training", ("train_model", "fine_tune_model", "evaluate_model", "save_checkpoint", "resume_checkpoint", "register_model_version", "promote_model_version", "rollback_model_version", "get_training_status"), metadata={"backend": "native_character_ngram", "transformer_finetuning": False, "automatic_promotion": False, "network_access": False}),
             CapabilityDescriptor("coding_engine", "engineering", ("inspect_codebase", "run_coding_validators", "extract_code")),
             CapabilityDescriptor("reasoning_engine", "reasoning", ("diagnose_validation_failure", "structure_validation_feedback", "engineering_reasoning_protocol")),
             CapabilityDescriptor("algorithm_verification", "assurance", ("verify_algorithm",), metadata={"execution_sandboxed": False, "requires_trusted_callable_inputs": True}),
