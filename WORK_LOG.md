@@ -966,3 +966,11 @@
 - The runbook separates read-only diagnosis from owner-gated actions and explicitly prohibits destructive primary-DW/D1 restore, secret disclosure, security-control bypass, unauthorized dispatch, and paid fallback.
 - It defines safe rollback boundaries and a minimal non-secret incident evidence record. This is a procedure draft; no incident drill, production rollback, restore, deployment, or secret rotation was performed.
 - Phase 8 remains `IN_PROGRESS`; no phase acceptance metadata or `roadmap_evidence.json` was changed.
+
+
+## 2026-12-27 — Phase 8 zero-cost backup and restore design
+
+- Added `docs/BACKUP_AND_RESTORE_STRATEGY.md` to distinguish encrypted local backups, D1 seven-day provider retention, same-provider R2, and a genuinely independent owner-controlled backup medium.
+- The document defines a zero-incremental-cost candidate using already-owned offline storage, separate key custody, non-secret manifests, read-back verification, isolated restore acceptance, and owner-gated live recovery.
+- No backup payload was copied or uploaded, no external provider was connected, no schedule was enabled, no key/secret was accessed, and no primary DW or hosted D1 restore/write was performed.
+- Independent destination, RPO/RTO, scheduled backup, and restore drill remain `BLOCKED` pending owner decisions. Phase 8 remains `IN_PROGRESS`; `accepted_phases` and `roadmap_evidence.json` remain unchanged.
