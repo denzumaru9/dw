@@ -1,0 +1,131 @@
+package id.dw.terminal
+
+import android.content.Intent
+import android.database.Cursor
+import android.net.Uri
+import android.os.Bundle
+import android.provider.OpenableColumns
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+/** Explicit Sharesheet entry point. Binary data is described, never uploaded or analyzed. */
+class ShareReceiverActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val parsed = parseShareIntent(intent)
+        setContent {
+            MaterialTheme {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    SharePreview(
+                        text = parsed.first,
+                        attachments = parsed.second,
+                        onOpenCore = {
+                            val draft = buildString {
+                                if (parsed.first.isNotBlank()) append(parsed.first.take(MAX_SHARED_TEXT))
+                                if (parsed.second.isNotBlank()) {
+                                    if (isNotEmpty()) append("\n\n")
+                                    append("Lampiran yang dibagikan (metadata saja; file belum dibaca atau dianalisis):\n")
+                                    append(parsed.second)
+                                }
+                            }.take(MAX_SHARED_TEXT)
+                            startActivity(
+                                Intent(this, OfflineCoreActivity::class.java)
+                                    .putExtra(Intent.EXTRA_TEXT, draft)
+                            )
+                            finish()
+                        },
+                        onCancel = { finish() }
+                    )
+                }
+            }
+        }
+    }
+
+    private fun parseShareIntent(source: Intent): Pair<String, String> {
+        if (source.action != Intent.ACTION_SEND && source.action != Intent.ACTION_SEND_MULTIPLE) {
+            return "" to "Jenis berbagi tidak didukung."
+        }
+        val text = source.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+            ?.take(MAX_SHARED_TEXT).orEmpty()
+        val uris = linkedSetOf<Uri>()
+        source.clipData?.let { clip ->
+            for (position in 0 until minOf(clip.itemCount, MAX_ATTACHMENTS)) {
+                clip.getItemAt(position).uri?.let(uris::add)
+            }
+        }
+        runCatching { source.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let(uris::add) }
+        runCatching {
+            source.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.take(MAX_ATTACHMENTS)
+                ?.forEach(uris::add)
+        }
+        val descriptions = uris.take(MAX_ATTACHMENTS).mapIndexed { position, uri ->
+            val name = displayName(uri) ?: "Lampiran ${position + 1}"
+            val mime = contentResolver.getType(uri) ?: source.type ?: "tipe tidak diketahui"
+            "${position + 1}. ${name.take(100)} · ${mime.take(100)}"
+        }
+        val summary = if (descriptions.isEmpty()) {
+            if (text.isBlank()) "Tidak ada teks atau lampiran yang dapat dibaca." else ""
+        } else descriptions.joinToString("\n")
+        return text to summary
+    }
+
+    private fun displayName(uri: Uri): String? {
+        if (uri.scheme != "content") return null
+        var cursor: Cursor? = null
+        return try {
+            cursor = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            if (cursor != null && cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (index >= 0) cursor.getString(index) else null
+            } else null
+        } catch (_: Exception) {
+            null
+        } finally {
+            cursor?.close()
+        }
+    }
+
+    companion object {
+        private const val MAX_ATTACHMENTS = 10
+        private const val MAX_SHARED_TEXT = 4000
+    }
+}
+
+@Composable
+private fun SharePreview(
+    text: String,
+    attachments: String,
+    onOpenCore: () -> Unit,
+    onCancel: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Dibagikan ke DW", style = MaterialTheme.typography.headlineSmall)
+        Text("Konten hanya diteruskan setelah Anda memilih Buka DW Core. Tidak ada unggahan otomatis.")
+        if (text.isNotBlank()) {
+            Text("Teks:", style = MaterialTheme.typography.titleMedium)
+            Text(text.take(1200))
+        }
+        if (attachments.isNotBlank()) {
+            Text("Lampiran:", style = MaterialTheme.typography.titleMedium)
+            Text(attachments)
+            Text("File biner belum diimpor atau dianalisis oleh model lokal.")
+        }
+        Button(onClick = onOpenCore, modifier = Modifier.fillMaxWidth()) { Text("Buka DW Core") }
+        Button(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Batal") }
+    }
+}
