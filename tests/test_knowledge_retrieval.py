@@ -492,5 +492,39 @@ class KnowledgeRetrievalTests(unittest.TestCase):
             self.assertNotIn(marker, result)
             self.assertNotIn("synthetic expired-record fixture", result)
 
+
+    def test_six_module_learning_curriculum_is_retrieved_without_private_database(self):
+        result = retrieve_technical_knowledge(
+            "Implement machine learning training pipeline, model evaluation, information retrieval, continual learning, knowledge representation, and computer science research",
+            db_path=Path("/missing/knowledge.sqlite3"),
+            max_chars=8000,
+        )
+        self.assertIn("DW learning engineering reference", result)
+        self.assertIn("Training pipeline", result)
+        self.assertIn("held-out data", result)
+        self.assertIn("BM25", result)
+        self.assertIn("catastrophic forgetting", result)
+        self.assertIn("provenance", result)
+        self.assertIn("falsifiable question", result)
+
+    def test_indonesian_learning_terms_retrieve_learning_curriculum(self):
+        result = retrieve_technical_knowledge(
+            "Tanamkan pembelajaran mesin, pelatihan model, evaluasi model, dan pembelajaran berkelanjutan",
+            db_path=Path("/missing/knowledge.sqlite3"),
+            max_chars=8000,
+        )
+        self.assertIn("DW learning engineering reference", result)
+        self.assertIn("DATA + CONSENT", result)
+        self.assertIn("reject/rollback", result)
+
+    def test_learning_reference_does_not_claim_training_is_already_implemented(self):
+        result = retrieve_technical_knowledge(
+            "Build a reproducible training loop and checkpoint manager for fine-tuning",
+            db_path=Path("/missing/knowledge.sqlite3"),
+            max_chars=8000,
+        )
+        self.assertIn("Never claim a module is implemented merely because it appears in a curriculum", result)
+        self.assertIn("immutable checkpoints", result)
+
 if __name__ == "__main__":
     unittest.main()
