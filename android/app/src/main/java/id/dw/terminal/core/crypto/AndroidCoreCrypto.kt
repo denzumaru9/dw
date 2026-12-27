@@ -41,9 +41,9 @@ internal class AndroidCoreCrypto(context: Context) {
         return String(cipher.doFinal(encrypted), Charsets.UTF_8)
     }
 
-    private fun getOrCreateKey(): SecretKey {
+    private fun getOrCreateKey(): SecretKey = synchronized(KEY_LOCK) {
         val store = loadKeyStore()
-        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return@synchronized it }
 
         check(!preferences().getBoolean(KEY_CREATED_MARKER, false)) {
             "DW Core encryption key is missing. Existing encrypted memory is locked; refusing to replace its key."
