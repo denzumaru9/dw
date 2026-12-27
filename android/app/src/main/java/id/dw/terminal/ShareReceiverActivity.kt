@@ -72,7 +72,7 @@ class ShareReceiverActivity : ComponentActivity() {
         }
         val descriptions = uris.take(MAX_ATTACHMENTS).mapIndexed { position, uri ->
             val name = displayName(uri) ?: "Lampiran ${position + 1}"
-            val mime = contentResolver.getType(uri) ?: source.type ?: "tipe tidak diketahui"
+            val mime = runCatching { contentResolver.getType(uri) }.getOrNull() ?: source.type ?: "tipe tidak diketahui"
             "${position + 1}. ${name.take(100)} · ${mime.take(100)}"
         }
         val summary = if (descriptions.isEmpty()) {
