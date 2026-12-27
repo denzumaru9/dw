@@ -974,3 +974,44 @@
 - The document defines a zero-incremental-cost candidate using already-owned offline storage, separate key custody, non-secret manifests, read-back verification, isolated restore acceptance, and owner-gated live recovery.
 - No backup payload was copied or uploaded, no external provider was connected, no schedule was enabled, no key/secret was accessed, and no primary DW or hosted D1 restore/write was performed.
 - Independent destination, RPO/RTO, scheduled backup, and restore drill remain `BLOCKED` pending owner decisions. Phase 8 remains `IN_PROGRESS`; `accepted_phases` and `roadmap_evidence.json` remain unchanged.
+
+## 2026-12-27 — Phase 10 direct ChatGPT ↔ DW bridge accepted
+
+- PR #226 merged as 35ed8fedb96853f9098a037bb6f9b682762caca9: fixed owner-only
+  issue #227 ingress, signed TerminalHub relay, deterministic comment/conversation
+  idempotency key, exact persisted reply correlation, bounded GitHub reply
+  publishing, output escaping/credential-pattern guard, and regression tests.
+- The first real probe reached Terminal Runner but exposed a missing
+  cryptography Python dependency before Brain startup. PR #228 merged as
+  da02682bc2d54d814199d0d6480fd8595b690b9d and updated only the shared local
+  inference bootstrap to install/verify the existing declared dependency.
+  No Runner workflow file, trigger, dispatch policy, cooldown, claim limit,
+  permissions, secrets, Worker, or Cloudflare configuration changed.
+- The next real probe exposed cross-session history contamination. PR #229
+  merged as 9eff098a946596a520b5b9030b92b867c4500cda: Runner now scopes bridge
+  history by conversation UUID, includes only that session's owner messages
+  and exact replies, and keeps legacy local terminal history separate.
+- Exact-head PR #229 checks passed: Engine Validation #52139916447; Full Phase
+  Diagnostics #52139916426; Terminal Safe Acceptance #52139916400; Direct
+  Message Roundtrip #52139916505; Native Engineering Validation #52139916454;
+  Multi-language Coding Acceptance #52139911706.
+- Live single-turn acceptance: owner comment #8125424408 → mailbox owner row 54
+  → local Qwen Runner #52140225866 → persisted reply row 56 → correlated GitHub
+  reply via ingress workflow #52140204128.
+- Live multi-turn acceptance: follow-up comment #8125476588 reused the same
+  conversation UUID → owner row 57 → delivered reply row 58. Runner #52140549464
+  and ingress #52140525273 passed. DW correctly recalled the unique token from
+  the preceding turn in the same conversation.
+- Duplicate ingress was tested by rerunning the workflow for comment
+  #8125476588. It reused row 57/reply 58, left exactly one reply comment, and
+  did not dispatch another Runner.
+- Actual inference logs identify local qwen2.5-coder:1.5b-instruct-q5_0 on
+  CPU-only GitHub Runner; no external AI API, paid model, paid relay, new
+  secret, Cloudflare deployment, Worker configuration change, or Runner
+  workflow/dispatch policy change was used. The public issue #227 contains
+  synthetic acceptance text only; never send secrets/private/confidential data.
+- No billing dashboard was queried. This records that no paid service path was
+  invoked during acceptance, not an account invoice. Phase 10 functional
+  acceptance is complete; Phases 0–9 remain IN_PROGRESS and
+  roadmap_execution.json, accepted_phases, and roadmap_evidence.json were
+  not changed.
