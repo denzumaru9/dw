@@ -39,4 +39,12 @@ class AndroidCoreCryptoTest {
             error("Ciphertext was accepted with different authenticated data.")
         }
     }
+    @Test
+    fun existingKeystoreKeyRepairsAnInterruptedCreationMarker() {
+        val preferences = context.getSharedPreferences("dw_core_crypto_state", Context.MODE_PRIVATE)
+        assertTrue(preferences.edit().putBoolean("content_key_created", false).commit())
+        val crypto = AndroidCoreCrypto(context)
+        crypto.encrypt("marker recovery", "test:marker:v1")
+        assertTrue(preferences.getBoolean("content_key_created", false))
+    }
 }
