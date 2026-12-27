@@ -90,7 +90,7 @@ The original source inventory above is the audited `main` baseline. The current 
 
 - `core/contracts/TaskContracts.kt`: stable task states, risk/failure classes, bounded task envelope, transition rules.
 - `core/policy/CapabilityPolicy.kt`: explicit registry and fail-closed policy gate.
-- `core/planning/TaskPlanner.kt`: deterministic bounded sequential `GoalGraph` (up to eight ordered steps); current planner emits one allowlisted step for `/status`, `/help`, or local inference.
+- `core/planning/TaskPlanner.kt`: deterministic bounded sequential `GoalGraph` (up to eight ordered steps); current planner supports one-step `/status`, `/help`, and local inference, the explicit two-step `/summarize-and-actions` flow, and local `/remember` / `/recall` commands.
 - `core/execution/BoundedExecutor.kt`: suspendable registered handlers, cancellation propagation, input/output bounds, and policy gate; no arbitrary shell or process execution.
 - `core/validation/EvidenceVerifier.kt`: task-bound SHA-256 evidence verification.
 - `core/recovery/RecoveryCoordinator.kt`: bounded, side-effect-aware recovery decisions.
