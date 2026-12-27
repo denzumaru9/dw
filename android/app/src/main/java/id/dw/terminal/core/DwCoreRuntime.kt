@@ -63,7 +63,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         bind("memory.local", "search") { input, _ ->
             val matches = store.searchKnowledge(input)
             if (matches.isEmpty()) "Tidak ada catatan lokal yang cocok."
-            else matches.joinToString("\\n\\n")
+            else matches.joinToString("\n\n")
         }
         bind("inference.local", "generate") { input, isCancelled ->
             val recentTurns = store.history()
