@@ -192,12 +192,12 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         onOutputDelta: (String) -> Unit = {},
         onLifecycleEvent: (String) -> Unit = {}
     ): CoreReply {
-        lifecycleEventSink = onLifecycleEvent
         val prepared = submissionPrepared.compareAndSet(true, false)
         if (!prepared) {
             check(submitMutex.tryLock()) { "DW Core sedang memproses tugas lain; tunggu hingga selesai." }
             cancellationRequested.set(false)
         }
+        lifecycleEventSink = onLifecycleEvent
         return try {
             submitExclusive(text, onOutputDelta)
         } finally {
