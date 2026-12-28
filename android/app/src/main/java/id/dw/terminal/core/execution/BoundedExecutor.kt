@@ -75,7 +75,7 @@ class BoundedExecutor(private val policy: PolicyGate) {
     companion object {
         private const val MAX_INPUT_CHARS = 4000
         private const val MAX_ENGINEERING_INPUT_CHARS = 25_000
-        private const val MAX_SOURCE_INPUT_CHARS = 96_000
+        private const val MAX_SOURCE_INPUT_CHARS = 100_000
         private const val MAX_OUTPUT_CHARS = 12_000
         private const val MAX_ENGINEERING_OUTPUT_CHARS = 30_000
     }
