@@ -50,6 +50,14 @@ class BrainStateReconcilerTest {
         assertTrue(result.checkpointAvailable)
     }
 
+    @Test fun queuedAndNeedsInputTasksRemainUnresolvedUntilTerminalState() {
+        val result = BrainStateReconciler().reconcile(listOf(
+            BrainJournalEvent(1, "task_queued", "task-q"),
+            BrainJournalEvent(2, "task_needs_input", "task-q")
+        ))
+        assertEquals(listOf("task-q"), result.unresolvedTasks)
+    }
+
     @Test fun emptyJournalProducesEmptyState() {
         val result = BrainStateReconciler().reconcile(emptyList())
         assertEquals(0, result.memoryEvents)
