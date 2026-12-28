@@ -156,7 +156,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             if (isCancelled()) throw CancellationException("Source review was cancelled.")
             val firstLine = input.lineSequence().firstOrNull().orEmpty().trim().removePrefix("/review").trim()
             val language = firstLine.takeIf { it.matches(Regex("[A-Za-z]{2,16}")) }?.lowercase() ?: "text"
-            val source = if (language == "text") input.removePrefix("/review").trim() else input.substringAfter('\\n', "")
+            val source = if (language == "text") input.removePrefix("/review").trim() else input.substringAfter('\n', "")
             require(source.isNotBlank()) { "Gunakan /review [python|kotlin|java|javascript|typescript|sql] lalu tempel source." }
             val findings = brainEngineering.reviewSource(source, language)
             val answer = if (findings.isEmpty()) "Tidak ditemukan pola risiko statis pada source yang diberikan. Ini bukan bukti source bebas bug." else
