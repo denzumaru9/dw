@@ -7,7 +7,6 @@ plugins {
 android {
     namespace = "id.dw.terminal"
     compileSdk = 35
-    ndkVersion = "27.2.12479018"
     defaultConfig {
         applicationId = "id.dw.terminal"
         minSdk = 26
@@ -15,19 +14,6 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
-        externalNativeBuild {
-            cmake {
-                cppFlags += listOf("-std=c++17")
-                arguments += listOf(
-                    "-DANDROID_PLATFORM=android-26",
-                    "-DGGML_NATIVE=OFF",
-                    "-DGGML_OPENMP=OFF",
-                    "-DGGML_LLAMAFILE=OFF",
-                    "-DLLAMA_OPENSSL=OFF"
-                )
-            }
-        }
     }
 
     buildTypes {
@@ -42,12 +28,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
-        }
-    }
 }
 
 dependencies {
