@@ -287,11 +287,12 @@ class OfflineCoreActivity : ComponentActivity() {
                         }
                         OutlinedTextField(
                             value = draft,
-                            onValueChange = { draft = it.take(4000) },
+                            onValueChange = { draft = it.take(3400) },
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text("Pesan untuk DW lokal") },
                             enabled = !busy
                         )
+                        Text("Batas pesan lokal: 3.400 karakter. Perencanaan dan inferensi berjalan di model lokal.")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = {
