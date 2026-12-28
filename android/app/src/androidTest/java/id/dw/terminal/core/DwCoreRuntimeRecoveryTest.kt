@@ -333,7 +333,7 @@ class DwCoreRuntimeRecoveryTest {
 
         val upgradedRuntime = DwCoreRuntime(context)
         try {
-            val recall = upgradedRuntime.submit("/recall v10 migration preserve")
+            val recall = upgradedRuntime.submit("/recall v10 migration")
             assertEquals("COMPLETED", recall.state)
             assertTrue(recall.assistantText.contains("v10 migration must preserve this note"))
             val db = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
