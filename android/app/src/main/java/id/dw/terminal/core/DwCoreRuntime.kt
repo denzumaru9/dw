@@ -447,6 +447,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         require(normalized.isNotEmpty()) { "Pesan tidak boleh kosong." }
         val inputLimit = when {
             normalized.startsWith("/repo-audit") || normalized.startsWith("/architecture") -> MAX_SOURCE_AUDIT_INPUT_CHARS
+            normalized.startsWith("/algorithm-verify") -> MAX_SANDBOX_INPUT_CHARS
             normalized.startsWith("/extract-code") || normalized.startsWith("/knowledge-import") || normalized.startsWith("/validate-patch-proposal") -> MAX_SOURCE_AUDIT_INPUT_CHARS
             normalized.startsWith("/review") || normalized.startsWith("/sql-review") -> MAX_ENGINEERING_INPUT_CHARS
             else -> MAX_INPUT_CHARS
@@ -780,6 +781,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         private const val MAX_INPUT_CHARS = 3400
         private const val MAX_SOURCE_AUDIT_INPUT_CHARS = 100_000
         private const val MAX_ENGINEERING_INPUT_CHARS = 25_000
+        private const val MAX_SANDBOX_INPUT_CHARS = 32_000
     }
 }
 
