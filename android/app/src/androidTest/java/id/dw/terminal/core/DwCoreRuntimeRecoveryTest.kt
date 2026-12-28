@@ -44,8 +44,12 @@ class DwCoreRuntimeRecoveryTest {
         assertEquals(true, diagnostics.ownerSessionActive)
         assertEquals(1, diagnostics.taskCount)
         assertEquals(1, diagnostics.checkpointCount)
-        assertEquals(5, diagnostics.eventCount)
+        assertEquals(8, diagnostics.eventCount)
         assertEquals("ok", diagnostics.databaseIntegrity.lowercase())
+        assertEquals(1, diagnostics.brainSnapshotCount)
+        assertEquals(0, diagnostics.brainSnapshotInvalidCount)
+        assertEquals(1, diagnostics.brainObjectiveCount)
+        assertEquals(1, diagnostics.brainAcceptedObjectiveCount)
         firstRuntime.close()
 
         val restartedRuntime = DwCoreRuntime(context)
@@ -171,7 +175,14 @@ class DwCoreRuntimeRecoveryTest {
                             assertTrue(cursor.getString(1).matches(Regex("[0-9a-f]{64}")))
                         }
                     }
-                    assertEquals(listOf("task_registered", "task_started", "step_running", "step_completed", "task_completed"), reasons)
+                    assertEquals(
+                        listOf(
+                            "task_registered", "task_started", "brain_snapshot_saved",
+                            "step_running", "brain_snapshot_saved", "step_completed",
+                            "brain_snapshot_saved", "task_completed"
+                        ),
+                        reasons
+                    )
                     assertEquals(1, evidenceCount)
                 }
                 val updateBlocked = runCatching {
@@ -191,7 +202,7 @@ class DwCoreRuntimeRecoveryTest {
     }
 
     @Test
-    fun versionEightDatabaseUpgradeInstallsAppendOnlyJournalTriggers() = runBlocking {
+    fun versionEightDatabaseUpgradeInstallsJournalAndBrainSnapshotSchema() = runBlocking {
         val firstRuntime = DwCoreRuntime(context)
         val reply = firstRuntime.submit("/status")
         firstRuntime.close()
@@ -209,7 +220,7 @@ class DwCoreRuntimeRecoveryTest {
         try {
             val db = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
             try {
-                assertEquals(9, db.version)
+                assertEquals(10, db.version)
                 val blocked = runCatching {
                     db.execSQL("UPDATE core_task_events SET reason_code='tampered' WHERE task_id=?", arrayOf(reply.taskId))
                 }.exceptionOrNull() is SQLiteException
@@ -217,7 +228,7 @@ class DwCoreRuntimeRecoveryTest {
             } finally {
                 db.close()
             }
-            assertEquals(5, upgradedRuntime.diagnostics().eventCount)
+            assertEquals(8, upgradedRuntime.diagnostics().eventCount)
         } finally {
             upgradedRuntime.close()
         }
@@ -293,7 +304,7 @@ class DwCoreRuntimeRecoveryTest {
         val restartedRuntime = DwCoreRuntime(context)
         val restored = restartedRuntime.history().single()
         assertEquals("NEEDS_INPUT", restored.state)
-        assertEquals(6, restartedRuntime.diagnostics().eventCount)
+        assertEquals(9, restartedRuntime.diagnostics().eventCount)
         assertEquals(
             "Tugas tertunda sebelum eksekusi. Kirim ulang untuk memulai dengan sesi baru.",
             restored.assistantText
@@ -322,7 +333,7 @@ class DwCoreRuntimeRecoveryTest {
         assertNotNull(restored.assistantText)
         assertEquals("Tugas dihentikan ketika aplikasi tidak aktif. Recovery evidence is incomplete.", restored.assistantText)
         assertEquals("BLOCKED", checkpointState(reply.taskId))
-        assertEquals(7, restartedRuntime.diagnostics().eventCount)
+        assertEquals(10, restartedRuntime.diagnostics().eventCount)
         restartedRuntime.close()
     }
 
