@@ -1,0 +1,46 @@
+package id.dw.terminal.core
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import id.dw.terminal.OfflineOwnerSession
+import id.dw.terminal.TokenVault
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class DwCoreLifecycleInstrumentedTest {
+    @Test
+    fun ownerAuthenticatedOfflineRequestRunsCoreBrainLifecycleAndPersistsControlCycle() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val secure = context.getSharedPreferences("dw_terminal_secure", Context.MODE_PRIVATE)
+        TokenVault.save(context, "owner-token-for-core-cycle-instrumentation-0123456789")
+        secure.edit().putLong("owner_authenticated_at", System.currentTimeMillis()).commit()
+
+        var runtime: DwCoreRuntime? = null
+        try {
+            runtime = DwCoreRuntime(context)
+            val lifecycle = mutableListOf<String>()
+            val reply = runBlocking {
+                runtime!!.submit("/brain-cycle", {}, lifecycle::add)
+            }
+            assertEquals("COMPLETED", reply.state)
+            assertTrue(reply.assistantText.contains("DW Brain global control cycle"))
+            assertTrue(reply.assistantText.contains("execution_started=false"))
+            assertTrue(lifecycle.any { it.startsWith("TASK_CREATED") })
+            assertTrue(lifecycle.any { it.startsWith("TASK_STARTED") })
+            assertTrue(lifecycle.any { it.startsWith("TASK_COMPLETED") })
+
+            val diagnostics = runtime!!.diagnostics()
+            assertEquals("ok", diagnostics.databaseIntegrity.lowercase())
+            assertTrue(diagnostics.eventCount >= 7)
+        } finally {
+            runtime?.close()
+            TokenVault.clear(context)
+            secure.edit().remove("owner_authenticated_at").commit()
+        }
+    }
+}
