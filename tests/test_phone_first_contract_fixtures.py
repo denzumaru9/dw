@@ -359,7 +359,7 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         manifest = ET.parse(ROOT / "android/app/src/main/AndroidManifest.xml").getroot()
         android_ns = "{http://schemas.android.com/apk/res/android}"
         services = [item for item in manifest.iter("service")
-                    if item.get(android_ns + "name") == "id.dw.terminal.core.sandbox.AlgorithmSandboxService"]
+                    if item.get(android_ns + "name") == ".core.sandbox.AlgorithmSandboxService"]
         self.assertEqual(1, len(services))
         self.assertEqual(".core.sandbox.AlgorithmSandboxService", services[0].get(android_ns + "name"))
         self.assertEqual("true", services[0].get(android_ns + "isolatedProcess"))
