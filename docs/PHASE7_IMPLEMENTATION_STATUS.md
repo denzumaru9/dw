@@ -377,3 +377,15 @@ The Phone-First Android runtime is now Core/Brain-only. This section supersedes 
 - Removed model-backed planning helpers and the `inference.local` capability from the Android capability registry. Core status and UI identify Qwen as disabled.
 - No Python DW local inference configuration, Codespaces provider, Terminal Runner, or external service was changed by this Android-only routing update.
 - This is source implementation only. No tests, Gradle/NDK build, APK packaging, emulator run, or Vivo Y16 acceptance has been performed. The single consolidated validation/build and physical-device acceptance gates remain deferred.
+
+## 2026-12-29 — Core/Brain integration audit continuation
+
+- Added a registry-to-handler health report that compares every declared offline capability operation with the actual BoundedExecutor bindings. It is exposed as /capability-health through the existing brain.coordinator path; it does not create a second orchestrator or grant permissions.
+- Added read-only /validate-patch-proposal routing through the existing BrainEngineeringEngine.validatePatchProposal. The request contains a selected source bundle followed by === PROPOSAL === and a structured JSON proposal. The validator checks bounded edits, supplied paths, unique old-text anchors, and source/candidate SHA-256 digests. It never writes files or executes code.
+- Added Kotlin tests for capability health reporting, command routing, unique proposal anchors, duplicate-anchor rejection, and digest output. The shared Python/Kotlin capability fixture now includes the added operations.
+- Corrected the task lifecycle UI to map actual runtime events (TASK_STARTED, TASK_COMPLETED, TASK_FAILED, TASK_CANCELLED) rather than expecting presentation-only TASK_DISPATCHED / TASK_TERMINAL events from the runtime. Corrected the corresponding source-contract test after identifying its multiline callback assertion.
+- Corrected inline /extract-code payload handling. /sql-review already accepted inline SQL and was left unchanged.
+- Static source parity inspection currently finds 19 declared capability operations, 19 bound handlers, no missing or extra bindings, and no mismatch with the shared golden fixture. This is source inspection, not an executed test result.
+- Android Qwen is not reachable from the Core runtime, capability policy, UI model controls, or Gradle native build configuration. Legacy llama.cpp/JNI source remains disconnected reference code. Python/Codespaces inference remains a separate scope.
+- Not yet implemented: an isolated arbitrary-source execution sandbox; complete global Unified Brain orchestration parity; the full Python technical-knowledge database metadata/provenance/consent/retention and retrieval pipeline; and writable repository patch application. Patch proposal validation is read-only.
+- No current-head CI, Kotlin/Gradle build, instrumentation, APK packaging, emulator, or Vivo Y16 acceptance is claimed. Phase 7 remains IN_PROGRESS and accepted_phases remains unchanged.
