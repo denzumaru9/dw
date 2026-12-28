@@ -14,7 +14,7 @@ Execution priority:
 5. Integrate bounded local inference only when present in source and accepted on the physical Vivo Y16.
 6. Complete final device, security, recovery, and signed-release acceptance.
 
-See [Phone-First Architecture](docs/PHONE_FIRST_ARCHITECTURE.md), [Python-to-Kotlin Module Map](docs/PYTHON_ANDROID_MODULE_MAP.md), and [2026-12-28 Source Audit](docs/PHONE_FIRST_AUDIT_2026-12-28.md). The current Android source is still a gateway client; no local Brain or JNI inference is claimed until implemented and proven. All Phase 0–9 states remain IN_PROGRESS and `accepted_phases=[]`; Phase 10 remains a separate optional bridge.
+See [Phone-First Architecture](docs/PHONE_FIRST_ARCHITECTURE.md), [Python-to-Kotlin Module Map](docs/PYTHON_ANDROID_MODULE_MAP.md), and [2026-12-28 Source Audit](docs/PHONE_FIRST_AUDIT_2026-12-28.md). The audited `main` baseline is a gateway client. The active Phone-First working branch in PR #232 now adds the native Core runtime, deterministic Brain conversation and reasoning, curated Android domain knowledge, encrypted local memory, and optional local inference adapter. This branch remains in implementation: its new Kotlin/NDK source, APK, and Vivo Y16 behavior are not yet accepted or validated. All Phase 0–9 states remain IN_PROGRESS and `accepted_phases=[]`; Phase 10 remains a separate optional bridge.
 
 
 ### Runner status caution
