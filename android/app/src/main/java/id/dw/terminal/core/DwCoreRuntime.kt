@@ -495,7 +495,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     }
 
     companion object {
-        private const val MAX_INPUT_CHARS = 4000
+        private const val MAX_INPUT_CHARS = 3400
         private const val MAX_OUTPUT_TOKENS = 128
     }
 }
