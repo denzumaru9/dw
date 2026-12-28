@@ -3,12 +3,6 @@ name: DW Terminal Android
 # One consolidated final Android campaign after Phase 7 implementation is complete.
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - feature/phase7-phone-first-core
-    paths:
-      - .github/workflows/dw-terminal-android.yml
-      - android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt
 
 permissions:
   contents: read
