@@ -370,7 +370,9 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "objective=${cycle.decision.objectiveId ?: "none"}; execution_started=${cycle.executionStarted}.\n" +
                 "reason=${cycle.decision.reason}\n" +
                 "unresolved=${cycle.observation.unresolvedTasks.size}; blocked=${cycle.observation.blockedTasks.size}; " +
-                "accepted=${cycle.observation.acceptedTasks.size}; capability_lines=${cycle.observation.capabilityHealth.size}.\n" +
+                "accepted=${cycle.observation.acceptedTasks.size}; objectives=${cycle.observation.objectiveCount}; " +
+                "ready_objectives=${cycle.observation.readyObjectiveCount}; accepted_objectives=${cycle.observation.acceptedObjectiveCount}; " +
+                "blocked_objectives=${cycle.observation.blockedObjectiveCount}; capability_lines=${cycle.observation.capabilityHealth.size}.\n" +
                 "This control tick observes, reconciles, decides and journals; it never launches task execution."
             onOutputDelta(answer)
             answer
