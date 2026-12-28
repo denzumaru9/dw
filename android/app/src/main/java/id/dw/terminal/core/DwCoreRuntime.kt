@@ -434,15 +434,24 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             store.complete(id, output, "sha256:" + evidence.sha256)
             return CoreReply(id, normalized, output, "COMPLETED")
         } catch (cancelled: CancellationException) {
-            if (closed || !cancellationRequested.get()) throw cancelled
-            brainEngine?.let { engine -> runCatching { store.saveBrainSnapshot(id, engine.snapshot()) } }
-            activeStep?.let { step ->
-                runCatching {
-                    store.checkpoint(id, step.stepId, activeStepIndex, "CANCELLED", activeInputHash.orEmpty(), null, inputPayload = activeInputPayload)
+            // Coroutine cancellation must not strand a started ledger task in RUNNING.
+            // If the runtime itself is closing, its store may already be closing too.
+            if (closed) throw cancelled
+            val message = if (cancellationRequested.get()) {
+                "Generasi dihentikan oleh Owner."
+            } else {
+                "Eksekusi coroutine terhenti; task ditutup sebagai CANCELLED agar tidak tertinggal RUNNING."
+            }
+            if (taskStarted) {
+                brainEngine?.let { engine -> runCatching { store.saveBrainSnapshot(id, engine.snapshot()) } }
+                activeStep?.let { step ->
+                    runCatching {
+                        store.checkpoint(id, step.stepId, activeStepIndex, "CANCELLED", activeInputHash.orEmpty(), null, inputPayload = activeInputPayload)
+                    }
                 }
             }
-            store.cancel(id, "Generasi dihentikan oleh Owner.")
-            return CoreReply(id, normalized, "Generasi dihentikan oleh Owner.", "CANCELLED")
+            runCatching { store.cancel(id, message) }
+            return CoreReply(id, normalized, message, "CANCELLED")
         } catch (error: Exception) {
             if (!closed && taskStarted) {
                 brainEngine?.let { engine -> runCatching { store.saveBrainSnapshot(id, engine.snapshot()) } }
