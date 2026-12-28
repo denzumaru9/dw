@@ -145,6 +145,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         check(submitMutex.tryLock()) { "DW Core sedang memproses tugas lain; tunggu hingga selesai." }
         if (!submissionPrepared.compareAndSet(false, true)) {
             submitMutex.unlock()
+            closeStoreIfPending()
             throw IllegalStateException("DW Core sudah memiliki permintaan yang disiapkan.")
         }
         cancellationRequested.set(false)
