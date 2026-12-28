@@ -455,7 +455,7 @@ class OfflineCoreActivity : ComponentActivity() {
                             text = {
                                 Text(
                                     if (logEntries.isEmpty()) "Belum ada aktivitas pada sesi ini."
-                                    else logEntries.joinToString("\\n"),
+                                    else logEntries.joinToString("\n"),
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             },
