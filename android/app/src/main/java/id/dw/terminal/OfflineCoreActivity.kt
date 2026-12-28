@@ -156,7 +156,7 @@ class OfflineCoreActivity : ComponentActivity() {
                     val messageListState = rememberLazyListState()
                     val scope = rememberCoroutineScope()
                     val clipboard = remember { getSystemService(CLIPBOARD_SERVICE) as ClipboardManager }
-                    var draft by remember { mutableStateOf(intent.getStringExtra(Intent.EXTRA_TEXT)?.take(3400).orEmpty()) }
+                    var draft by remember { mutableStateOf(intent.getStringExtra(Intent.EXTRA_TEXT)?.take(96_000).orEmpty()) }
                     var busy by remember { mutableStateOf(false) }
                     var nativeTaskActive by remember { mutableStateOf(false) }
                     var generating by remember { mutableStateOf(false) }
@@ -465,12 +465,12 @@ class OfflineCoreActivity : ComponentActivity() {
                         }
                         OutlinedTextField(
                             value = draft,
-                            onValueChange = { draft = it.take(3400) },
+                            onValueChange = { draft = it.take(96_000) },
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text("Pesan untuk DW lokal") },
                             enabled = !busy
                         )
-                        Text("Batas pesan lokal: 3.400 karakter. Pemahaman, knowledge, dan perencanaan berjalan di DW Core; model lokal bersifat opsional.")
+                        Text("Pesan percakapan dibatasi 3.400 karakter. Bundle audit source dibatasi 96.000 karakter; gunakan format === FILE: relative/path === sebelum setiap source file.")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = {
