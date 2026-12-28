@@ -26,7 +26,7 @@ class BoundedExecutorStreamingTest {
             operation = "generate",
             input = "prompt",
             risk = TaskRisk.NORMAL,
-            onOutputDelta = fragments::add
+            onOutputDelta = { fragment -> fragments += fragment }
         )
 
         assertTrue(result.completed)
