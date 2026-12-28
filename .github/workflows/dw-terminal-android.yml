@@ -30,9 +30,9 @@ jobs:
       - name: Accept Android SDK licenses
         run: yes | sdkmanager --licenses
 
-      - name: Install Android platform, NDK, CMake, and API 31 emulator image
+      - name: Install Android platform and API 31 emulator image
         run: |
-          sdkmanager "platforms;android-31" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1" "emulator" "system-images;android-31;default;x86_64"
+          sdkmanager "platforms;android-31" "platforms;android-35" "build-tools;35.0.0" "emulator" "system-images;android-31;default;x86_64"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
@@ -45,7 +45,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Run Kotlin tests, API 31 instrumentation, NDK builds, and one APK package
+      - name: Run Kotlin tests, API 31 instrumentation, and one APK package
         shell: bash
         run: |
           set -euo pipefail
