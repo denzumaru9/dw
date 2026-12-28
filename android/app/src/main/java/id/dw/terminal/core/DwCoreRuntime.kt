@@ -272,26 +272,6 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             )
             brainEngine = brain
             store.saveBrainSnapshot(id, brain.snapshot())
-            if (checkpointOffset == 1) {
-                brain.activate("goal-plan")
-                brain.accept(
-                    "goal-plan",
-                    listOf(
-                        BrainEvidence(
-                            criterion = "plan_verified",
-                            source = "${planningStep.capability}:${planningStep.operation}",
-                            sha256 = requireNotNull(verifiedEvidence.values.firstOrNull()?.sha256),
-                            verifier = "dw.task-evidence.v1"
-                        )
-                    )
-                )
-                store.saveBrainSnapshot(id, brain.snapshot())
-                activeStep = null
-                activeStepIndex = -1
-                activeInputHash = null
-                activeInputPayload = null
-            }
-
             var stepInput = commandPayload
             var finalOutput: String? = null
             executionPlan.goalGraph.steps.forEachIndexed { index, step ->
