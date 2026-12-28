@@ -823,6 +823,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             if (oldVersion < 7) ensureCheckpointPayloadColumns(db)
             if (oldVersion < 9) createEventSchema(db)
             if (oldVersion < 10) createBrainSnapshotSchema(db)
+            if (oldVersion < 11) ensureKnowledgeMetadataSchema(db)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -917,10 +918,69 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             "CREATE TABLE IF NOT EXISTS core_knowledge (" +
                 "entry_id TEXT PRIMARY KEY NOT NULL," +
                 "content TEXT NOT NULL," +
-                "created_at INTEGER NOT NULL)"
+                "created_at INTEGER NOT NULL," +
+                "category TEXT NOT NULL DEFAULT 'owner-note'," +
+                "tags_json TEXT NOT NULL DEFAULT '[]'," +
+                "provenance TEXT NOT NULL DEFAULT 'owner-created'," +
+                "content_sha256 TEXT NOT NULL DEFAULT ''," +
+                "expires_at INTEGER," +
+                "source_id TEXT NOT NULL DEFAULT 'local-owner'," +
+                "source_version TEXT NOT NULL DEFAULT '1'," +
+                "confidence REAL NOT NULL DEFAULT 0.5 CHECK(confidence BETWEEN 0 AND 1)," +
+                "owner_scope TEXT NOT NULL DEFAULT 'local-owner'," +
+                "owner_consented INTEGER NOT NULL DEFAULT 1 CHECK(owner_consented IN (0,1))," +
+                "metadata_enc TEXT NOT NULL DEFAULT '')"
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_core_knowledge_created ON core_knowledge(created_at DESC)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_core_knowledge_scope_expiry ON core_knowledge(owner_scope,owner_consented,expires_at)")
     }
+
+    /** Adds Python KnowledgeStore metadata and encrypts provenance without exposing content in SQLite. */
+    private fun ensureKnowledgeMetadataSchema(db: SQLiteDatabase) {
+        val columns = db.rawQuery("PRAGMA table_info(core_knowledge)", null).use { cursor ->
+            buildSet { while (cursor.moveToNext()) add(cursor.getString(1)) }
+        }
+        val declarations = listOf(
+            "category" to "TEXT NOT NULL DEFAULT 'owner-note'",
+            "tags_json" to "TEXT NOT NULL DEFAULT '[]'",
+            "provenance" to "TEXT NOT NULL DEFAULT 'owner-created'",
+            "content_sha256" to "TEXT NOT NULL DEFAULT ''",
+            "expires_at" to "INTEGER",
+            "source_id" to "TEXT NOT NULL DEFAULT 'local-owner'",
+            "source_version" to "TEXT NOT NULL DEFAULT '1'",
+            "confidence" to "REAL NOT NULL DEFAULT 0.5",
+            "owner_scope" to "TEXT NOT NULL DEFAULT 'local-owner'",
+            "owner_consented" to "INTEGER NOT NULL DEFAULT 1",
+            "metadata_enc" to "TEXT NOT NULL DEFAULT ''"
+        )
+        declarations.filter { it.first !in columns }.forEach { (name, declaration) ->
+            db.execSQL("ALTER TABLE core_knowledge ADD COLUMN $name $declaration")
+        }
+        val rows = mutableListOf<Pair<String, String>>()
+        db.query("core_knowledge", arrayOf("entry_id", "content"), null, null, null, null, null).use { cursor ->
+            while (cursor.moveToNext()) rows += cursor.getString(0) to cursor.getString(1)
+        }
+        rows.forEach { (id, encryptedContent) ->
+            val plaintext = crypto.decrypt(encryptedContent, knowledgeAad(id))
+            val digest = sha256(plaintext)
+            val metadata = JSONObject().put("category", "owner-note").put("tags", JSONArray())
+                .put("provenance", "legacy owner-created note").put("source_id", "local-owner")
+                .put("source_version", "1").put("confidence", 1.0)
+            val values = ContentValues().apply {
+                put("content_sha256", digest)
+                put("metadata_enc", crypto.encrypt(metadata.toString(), knowledgeMetadataAad(id)))
+            }
+            check(db.update("core_knowledge", values, "entry_id=?", arrayOf(id)) == 1) {
+                "Knowledge metadata migration lost a row."
+            }
+        }
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_core_knowledge_scope_expiry ON core_knowledge(owner_scope,owner_consented,expires_at)")
+    }
+
+    private fun sha256(value: String): String =
+        java.security.MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
 
     private fun createCheckpointSchema(db: SQLiteDatabase) {
         db.execSQL(
@@ -1596,7 +1656,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
     private fun assistantTextAad(taskId: String) = "core_tasks:$taskId:assistant_text:v1"
 
     companion object {
-        private const val DATABASE_VERSION = 10
+        private const val DATABASE_VERSION = 11
         private const val MAX_CHECKPOINT_PAYLOAD_CHARS = 100_000
         private const val MAX_KNOWLEDGE_CHARS = 4000
         private const val MAX_RELEVANT_QUERY_CHARS = 3400
