@@ -1121,3 +1121,13 @@
 - Corrected Android clipboard serialization so copied chat exchanges and copied execution logs contain actual newline separators rather than the two-character escape sequence.
 - Added a Python source-contract regression test covering the chat exchange, log separator, and rejection of the previous double-escaped log separator.
 - Source changes only; no test suite, Android build, NDK build, APK packaging, or device acceptance was run. The one consolidated validation campaign remains deferred until Phase 7 implementation is complete.
+
+## 2026-12-28 — inference lifecycle audit and observability correction
+
+- Traced the ordinary chat path from Compose submission through task admission, planner, task ledger, bounded executor, local inference provider, JNI, native llama.cpp decode, token callback, and final persistence.
+- Fixed a UI event-parser defect: completion events include duration metadata, so exact equality against `JNI_GENERATION_COMPLETE` never matched. The UI now accepts the event prefix and advances to result persistence.
+- Corrected the meaning of lifecycle markers. Prompt-history retrieval and prompt construction are now reported separately; `JNI_GENERATION_START` is emitted only after the prompt is ready and immediately before provider invocation.
+- Added provider lifecycle events for inference-mutex admission, native cancellation reset, JNI call entry, first native token, native return duration, cancellation, and native-call failure. This makes a stall distinguishable between prompt preparation, provider admission, JNI dispatch, first-token latency, and return.
+- Extended the provider-neutral interface for lifecycle callbacks and aligned both implementations.
+- Corrected a stale Python source-contract assertion that still expected the earlier positional UI callback signature; added source-contract coverage for the new lifecycle boundaries and event-prefix parsing.
+- Source edits only. No Gradle/Kotlin tests, NDK/CMake build, APK packaging, workflow dispatch, or Vivo Y16 runtime test was run. Phase 7 remains IN_PROGRESS and unaccepted.
