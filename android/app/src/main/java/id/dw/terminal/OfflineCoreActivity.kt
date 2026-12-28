@@ -336,7 +336,12 @@ class OfflineCoreActivity : ComponentActivity() {
                                                     val reply = withContext(Dispatchers.IO) { core.submit(value) }
                                                     messages += reply
                                                 } catch (cancelled: CancellationException) {
-                                                    throw cancelled
+                                                    val refreshed = runCatching { withContext(Dispatchers.IO) { core.history() } }.getOrNull()
+                                                    if (refreshed != null) {
+                                                        messages.clear()
+                                                        messages.addAll(refreshed)
+                                                    }
+                                                    modelStatus = "Eksekusi dibatalkan oleh lifecycle coroutine; periksa riwayat task untuk status terminal."
                                                 } catch (error: Exception) {
                                                     val refreshed = runCatching { withContext(Dispatchers.IO) { core.history() } }.getOrNull()
                                                     if (refreshed != null) {
