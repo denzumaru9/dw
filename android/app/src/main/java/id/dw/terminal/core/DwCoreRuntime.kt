@@ -295,6 +295,10 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             }
             if (isCancelled()) throw CancellationException("Algorithm verification was cancelled.")
             onOutputDelta(answer)
+            val sandboxStatus = JSONObject(answer).optString("status")
+            if (sandboxStatus == "BLOCKED") {
+                throw IllegalStateException("Algorithm sandbox blocked: ${JSONObject(answer).optString("reason", "resource_guard")}")
+            }
             answer
         }
         bind("brain.engineering", "verify_algorithm_readiness") { input, isCancelled, onOutputDelta ->
