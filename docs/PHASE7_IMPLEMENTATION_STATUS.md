@@ -173,3 +173,12 @@ These changes remain source-only. Do not declare device-test readiness until the
 - Local diagnostics now decrypt and validate retained snapshots. Accepted objective evidence is re-derived from encrypted checkpoint outputs and re-verified with the existing task-bound EvidenceVerifier; invalid snapshots are counted rather than trusted. This does not authorize automatic replay: interrupted tasks remain BLOCKED until a separately verified recovery policy exists.
 - Added codec round-trip, Unicode, failed-evidence, malformed-data, and size-bound tests. Android tests and v9-to-v10 instrumentation migration remain pending execution.
 - Phase 7 remains IN_PROGRESS. No acceptance metadata, signing identity, secret, deployment, or privileged capability was changed.
+
+
+### Recovery and regression audit follow-up — 2026-12-28
+
+- Fixed a lifecycle race where the bound service could close SQLite while an active Core submission was still unwinding. Runtime close now cancels inference immediately but defers database close until the submission/admission mutex is released; diagnostics/history are synchronized with close.
+- Updated Android instrumentation expectations for schema v10, encrypted Brain snapshot writes, append-only journal event order, and recovery event counts. Added coverage for snapshot-at-rest encryption, post-restart evidence re-verification, v8-to-v10 schema upgrade, and deferred close after a prepared submission.
+- Corrected stale knowledge tests to use the 3,400-character Core request limit and expect NEEDS_INPUT for empty /remember and /recall commands.
+- Extended the shared Python/Kotlin golden fixture and both test suites with Brain status/action/objective enums, failed-evidence rejection parity, trusted-verifier acceptance, planner prompt/sub-task bounds, snapshot objective bounds, and journal reconciliation bounds.
+- These are source/test updates only. Android unit/instrumentation tests, NDK/CMake build, final APK, and Vivo Y16 acceptance have not run. Current CI cancellation is not a pass; only the earlier Python/service run at b6d133 was successful.
