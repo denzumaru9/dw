@@ -62,6 +62,19 @@ class BrainObjectiveEngineTest {
         assertEquals(ObjectiveState.ACCEPTED, engine.get("a").state)
     }
 
+    @Test fun failedEvidenceCanBeStoredButCannotAcceptAnObjective() {
+        val engine = BrainObjectiveEngine(
+            listOf(BrainObjective("failed", "Failed evidence", acceptance = listOf("done"))),
+            evidenceVerifier = { true }
+        )
+        engine.activate("failed")
+        val failed = evidence("done").copy(passed = false)
+        assertThrows(IllegalArgumentException::class.java) {
+            engine.accept("failed", listOf(failed))
+        }
+        assertEquals(ObjectiveState.ACTIVE, engine.get("failed").state)
+    }
+
     @Test fun decisionAndEvidenceContractsAreBounded() {
         assertThrows(IllegalArgumentException::class.java) {
             BrainDecision(DecisionAction.BLOCK, " ")
