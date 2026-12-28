@@ -291,6 +291,7 @@ class OfflineCoreActivity : ComponentActivity() {
                         Text("Mode offline · Brain deterministik lokal · tanpa fallback jaringan")
                         Text("Core Brain: ACTIVE · Adapter model generatif opsional: ${if (core.isModelLoaded) "LOADED" else "NOT_LOADED"}")
                         Text("Memori lokal terenkripsi: /remember <catatan> · /recall <kata kunci>")
+                        Text("Brain: percakapan alami, knowledge domain bawaan, diagnosis log /diagnose, dan redaksi /structure-feedback.")
                         Text("Operasi HIGH/CRITICAL belum diaktifkan dan selalu ditolak; tidak ada persetujuan otomatis.", style = MaterialTheme.typography.bodySmall)
                         Text(
                             "Adapter generatif hanya dijalankan setelah dipilih dan dimuat. Batas awal: satu sesi, " +
