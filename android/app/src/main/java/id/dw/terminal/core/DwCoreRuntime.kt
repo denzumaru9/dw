@@ -245,9 +245,28 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             val bundle = input.substringAfter('\n', "")
             val chunks = brainEngineering.extractKnowledgeChunks(bundle)
             require(chunks.isNotEmpty()) { "Tidak ada konten teknis yang dapat diimpor." }
+            val sourceDigest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(bundle.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+            val retentionDeadline = System.currentTimeMillis() + KNOWLEDGE_RETENTION_DAYS * 24L * 60L * 60L * 1000L
             chunks.forEachIndexed { index, chunk ->
                 if (isCancelled()) throw CancellationException("Knowledge import was cancelled.")
-                store.saveKnowledge(chunk)
+                val tags = Regex("[\\p{L}\\p{N}_-]{3,}").findAll(chunk.lowercase())
+                    .map { it.value }.distinct().take(16).toList()
+                store.saveTechnicalKnowledge(
+                    chunk,
+                    OwnerKnowledgeMetadata(
+                        category = "technical",
+                        tags = tags,
+                        provenance = "Owner-selected Android source bundle; imported text snapshot only",
+                        sourceId = "bundle-sha256:$sourceDigest",
+                        sourceVersion = "phone-core-1",
+                        confidence = 0.85,
+                        ownerScope = "local-owner",
+                        ownerConsented = true,
+                        expiresAt = retentionDeadline
+                    )
+                )
                 lifecycleEventSink?.invoke("BRAIN_KNOWLEDGE_IMPORTED chunk=${index + 1} total=${chunks.size}")
             }
             val answer = "Knowledge lokal terenkripsi berhasil ditambahkan: ${chunks.size} potongan dari bundle source. Brain akan memakai catatan ini melalui retrieval CoreStore."
@@ -1714,6 +1733,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         private const val MAX_RELEVANT_QUERY_CHARS = 3400
         private const val MAX_KNOWLEDGE_QUERY_CHARS = 120
         private const val MAX_KNOWLEDGE_ENTRIES = 100
+        private const val KNOWLEDGE_RETENTION_DAYS = 365
         private const val MAX_KNOWLEDGE_RESULTS = 5
         private const val MAX_KNOWLEDGE_OUTPUT_CHARS = 11000
         private const val MAX_BRAIN_SNAPSHOTS = 200
