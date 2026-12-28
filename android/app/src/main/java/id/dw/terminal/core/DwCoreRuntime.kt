@@ -109,13 +109,27 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 .filter { it.state == "COMPLETED" }
                 .takeLast(LocalConversationMemory.DEFAULT_MAX_TURNS)
                 .map { ConversationTurn(it.userText, it.assistantText) }
+            val prompt = localMemory.buildPrompt(input, recentTurns)
+            val inferenceStartedAt = System.nanoTime()
+            var firstNativeTokenAt = 0L
             try {
                 inferenceProvider.generate(
-                    localMemory.buildPrompt(input, recentTurns),
+                    prompt,
                     MAX_OUTPUT_TOKENS,
-                    isCancelled,
-                    onOutputDelta
-                ).also { lifecycleEventSink?.invoke("JNI_GENERATION_COMPLETE") }
+                    isCancelled
+                ) { delta ->
+                    if (firstNativeTokenAt == 0L) {
+                        firstNativeTokenAt = System.nanoTime()
+                        lifecycleEventSink?.invoke(
+                            "JNI_FIRST_TOKEN after_ms=${(firstNativeTokenAt - inferenceStartedAt) / 1_000_000L}"
+                        )
+                    }
+                    onOutputDelta(delta)
+                }.also {
+                    lifecycleEventSink?.invoke(
+                        "JNI_GENERATION_COMPLETE duration_ms=${(System.nanoTime() - inferenceStartedAt) / 1_000_000L}"
+                    )
+                }
             } catch (error: Exception) {
                 lifecycleEventSink?.invoke("JNI_GENERATION_ERROR type=${error::class.java.simpleName}")
                 throw error
