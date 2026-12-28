@@ -16,6 +16,7 @@ import id.dw.terminal.core.brain.BrainJournalEvent
 import id.dw.terminal.core.brain.BrainObjective
 import id.dw.terminal.core.brain.BrainObjectiveEngine
 import id.dw.terminal.core.brain.BrainConversationEngine
+import id.dw.terminal.core.brain.BrainEngineeringEngine
 import id.dw.terminal.core.brain.BrainReasoningEngine
 import id.dw.terminal.core.brain.BrainStateReconciler
 import id.dw.terminal.core.brain.BrainSnapshotCodec
@@ -80,6 +81,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     private val recoveryCoordinator = RecoveryCoordinator()
     private val localMemory = LocalConversationMemory()
     private val brainConversation = BrainConversationEngine()
+    private val brainEngineering = BrainEngineeringEngine()
     private val brainReasoning = BrainReasoningEngine()
     private val policyGate = PolicyGate(CapabilityRegistry.phoneCoreDefaults())
     private val cancellationRequested = AtomicBoolean(false)
@@ -146,6 +148,62 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             val answer = brainReasoning.structureFeedback(input)
             if (isCancelled()) throw CancellationException("Feedback structuring was cancelled.")
             if (answer.isBlank()) throw IllegalArgumentException("Feedback kosong.")
+            onOutputDelta(answer)
+            answer
+        }
+
+        bind("brain.engineering", "review_source") { input, isCancelled, onOutputDelta ->
+            if (isCancelled()) throw CancellationException("Source review was cancelled.")
+            val firstLine = input.lineSequence().firstOrNull().orEmpty().trim().removePrefix("/review").trim()
+            val language = firstLine.takeIf { it.matches(Regex("[A-Za-z]{2,16}")) }?.lowercase() ?: "text"
+            val source = if (language == "text") input.removePrefix("/review").trim() else input.substringAfter('\\n', "")
+            require(source.isNotBlank()) { "Gunakan /review [python|kotlin|java|javascript|typescript|sql] lalu tempel source." }
+            val findings = brainEngineering.reviewSource(source, language)
+            val answer = if (findings.isEmpty()) "Tidak ditemukan pola risiko statis pada source yang diberikan. Ini bukan bukti source bebas bug." else
+                findings.joinToString("\\n") { "${it.severity} ${it.rule} · baris ${it.line}: ${it.message}" }
+            if (isCancelled()) throw CancellationException("Source review was cancelled.")
+            onOutputDelta(answer)
+            answer
+        }
+        bind("brain.engineering", "audit_source_bundle") { input, isCancelled, onOutputDelta ->
+            if (isCancelled()) throw CancellationException("Repository audit was cancelled.")
+            val bundle = input.substringAfter('\\n', "").ifBlank { input.removePrefix("/repo-audit").removePrefix("/architecture").trim() }
+            val report = brainEngineering.auditSourceBundle(bundle)
+            val answer = buildString {
+                append("Audit source lokal · ").append(report.fileCount).append(" file · ").append(report.totalCharacters).append(" karakter\\n")
+                append("Dependency edges: ").append(report.dependencyEdges.size).append("; siklus: ").append(report.dependencyCycles.size).append("\\n")
+                report.dependencyCycles.forEach { append("CYCLE: ").append(it.joinToString(" -> ")).append("\\n") }
+                if (report.findings.isEmpty()) append("Tidak ada pola risiko statis terdeteksi.\\n")
+                report.findings.forEach { append(it.severity).append(' ').append(it.rule).append(" · ").append(it.path).append(':').append(it.line).append(" — ").append(it.message).append("\\n") }
+                append("SHA-256 per file: ").append(report.sha256ByPath.entries.joinToString { "${it.key}=${it.value}" }).append("\\n")
+                report.limitations.forEach { append("Batasan: ").append(it).append("\\n") }
+            }
+            if (isCancelled()) throw CancellationException("Repository audit was cancelled.")
+            onOutputDelta(answer)
+            answer
+        }
+        bind("brain.engineering", "review_sql_migration") { input, isCancelled, onOutputDelta ->
+            if (isCancelled()) throw CancellationException("SQL review was cancelled.")
+            val sql = input.substringAfter('\\n', "").ifBlank { input.removePrefix("/sql-review").trim() }
+            require(sql.isNotBlank()) { "Sertakan SQL setelah /sql-review." }
+            val report = brainEngineering.reviewPostgresMigration(sql)
+            val answer = buildString {
+                append("PostgreSQL migration review: ").append(report.verdict).append(" · ").append(report.findingCount).append(" temuan\\n")
+                report.findings.forEach { append(it.severity).append(' ').append(it.rule).append(" · baris ").append(it.line).append(": ").append(it.message).append("\\n") }
+                report.limitations.forEach { append("Batasan: ").append(it).append("\\n") }
+            }
+            if (isCancelled()) throw CancellationException("SQL review was cancelled.")
+            onOutputDelta(answer)
+            answer
+        }
+        bind("brain.engineering", "extract_code") { input, isCancelled, onOutputDelta ->
+            if (isCancelled()) throw CancellationException("Code extraction was cancelled.")
+            val language = input.lineSequence().firstOrNull().orEmpty().trim().removePrefix("/extract-code").trim().ifBlank { "any" }.lowercase()
+            val raw = input.substringAfter('\\n', "")
+            val blocks = brainEngineering.extractCodeBlocks(raw, language)
+            val answer = if (blocks.isEmpty()) "Tidak ada code block yang cocok dengan bahasa yang diminta." else
+                blocks.mapIndexed { index, code -> "Code block ${index + 1}:\\n$code" }.joinToString("\\n\\n")
+            if (isCancelled()) throw CancellationException("Code extraction was cancelled.")
             onOutputDelta(answer)
             answer
         }
