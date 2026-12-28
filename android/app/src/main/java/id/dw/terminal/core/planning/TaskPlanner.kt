@@ -167,7 +167,7 @@ class TaskPlanner(
         }
         if (command.startsWith("/plan")) {
             return TaskPlan(PlannedIntent.MODEL_REQUIRED,
-                GoalGraph(listOf(GoalStep("brain-plan-proposal", "brain.coordinator", "propose_plan", TaskRisk.NORMAL, true))))
+                GoalGraph(listOf(GoalStep("brain-plan-proposal", "brain.coordinator", "propose_plan", TaskRisk.LOW, true))))
         }
         if (command.startsWith("/knowledge-import")) {
             return TaskPlan(PlannedIntent.KNOWLEDGE_IMPORT,
