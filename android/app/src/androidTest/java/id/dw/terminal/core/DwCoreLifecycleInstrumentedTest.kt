@@ -49,6 +49,8 @@ class DwCoreLifecycleInstrumentedTest {
             val diagnostics = runtime!!.diagnostics()
             assertEquals("ok", diagnostics.databaseIntegrity.lowercase())
             assertTrue(diagnostics.eventCount >= 7)
+            assertTrue(diagnostics.brainObjectiveCount >= 1)
+            assertTrue(diagnostics.brainAcceptedObjectiveCount >= 1)
         } finally {
             runtime?.close()
             TokenVault.clear(context)
