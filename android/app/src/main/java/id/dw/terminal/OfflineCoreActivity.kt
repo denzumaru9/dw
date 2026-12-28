@@ -47,8 +47,6 @@ import androidx.compose.ui.unit.dp
 import id.dw.terminal.core.CoreReply
 import id.dw.terminal.core.DwCoreRuntime
 import id.dw.terminal.core.brain.BrainMediaProcessor
-import id.dw.terminal.core.inference.LocalModelInfo
-import id.dw.terminal.core.inference.LocalModelManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -151,7 +149,6 @@ class OfflineCoreActivity : ComponentActivity() {
 
     @androidx.compose.runtime.Composable
     private fun CoreContent(core: DwCoreRuntime) {
-        val modelManager = LocalModelManager(this)
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val messages = remember { mutableStateListOf<CoreReply>() }
@@ -163,7 +160,6 @@ class OfflineCoreActivity : ComponentActivity() {
                     var nativeTaskActive by remember { mutableStateOf(false) }
                     var generating by remember { mutableStateOf(false) }
                     var streamingText by remember { mutableStateOf("") }
-                    var modelInfo by remember { mutableStateOf<LocalModelInfo?>(null) }
                     var diagnosticsReport by remember { mutableStateOf<String?>(null) }
                     var logDialogOpen by remember { mutableStateOf(false) }
                     val logEntries = remember { mutableStateListOf<String>() }
@@ -267,29 +263,6 @@ class OfflineCoreActivity : ComponentActivity() {
                         }
                     }
 
-                    val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                        if (uri != null && !busy && !nativeTaskActive) {
-                            busy = true
-                            scope.launch {
-                                try {
-                                    val info = withContext(Dispatchers.IO) {
-                                        modelManager.importAndPreflight(uri)
-                                    }
-                                    modelInfo = info
-                                    modelStatus = if (info.preflight.accepted) {
-                                        "GGUF staging siap · SHA-256 ${info.sha256.take(16)}… · model lama tetap aman sampai validasi native berhasil."
-                                    } else {
-                                        "GGUF ditolak preflight: ${info.preflight.reason}"
-                                    }
-                                } catch (error: Exception) {
-                                    modelStatus = error.message ?: "Impor model gagal."
-                                } finally {
-                                    busy = false
-                                }
-                            }
-                        }
-                    }
-
                     LaunchedEffect(messages.size) {
                         if (messages.isNotEmpty()) messageListState.animateScrollToItem(messages.lastIndex)
                     }
@@ -298,9 +271,9 @@ class OfflineCoreActivity : ComponentActivity() {
                         if (generating) {
                             delay(185_000L)
                             if (generating) {
-                                appendLog("UI_WATCHDOG timeout_ms=185000 action=cancel_native")
-                                processingStage = "Batas waktu terlampaui · native diminta berhenti; UI tetap dapat digunakan"
-                                modelStatus = "Inferensi melewati batas waktu. DW sedang menghentikan pemanggilan native; pengiriman baru dan operasi model ditahan sampai aman."
+                                appendLog("UI_WATCHDOG timeout_ms=185000 action=cancel_core_task")
+                                processingStage = "Batas waktu terlampaui · DW Core diminta membatalkan tugas; UI tetap dapat digunakan"
+                                modelStatus = "Tugas melewati batas waktu. DW Core sedang membatalkan operasi; pengiriman baru ditahan sampai aman."
                                 busy = false
                                 core.cancelGeneration()
                             }
@@ -311,19 +284,10 @@ class OfflineCoreActivity : ComponentActivity() {
                         runCatching {
                             val previous = withContext(Dispatchers.IO) { core.history() }
                             messages.addAll(previous)
-                            val savedModel = withContext(Dispatchers.IO) { modelManager.existingModel() }
-                            if (savedModel != null) {
-                                modelInfo = savedModel
-                                modelStatus = if (savedModel.preflight.accepted) {
-                                    "Model tersedia · SHA-256 ${savedModel.sha256.take(16)}… · siap dimuat."
-                                } else {
-                                    "Model ditemukan tetapi preflight gagal: ${savedModel.preflight.reason}"
-                                }
-                            }
                         }.onFailure { error ->
                             // Keystore/database corruption must fail closed without crashing
                             // the Core screen or exposing plaintext fallback behavior.
-                            modelStatus = "Core belum dapat memulihkan riwayat atau model: ${error::class.java.simpleName}. Data terenkripsi tetap terkunci."
+                            modelStatus = "Core belum dapat memulihkan riwayat: ${error::class.java.simpleName}. Data terenkripsi tetap terkunci."
                         }
                     }
 
