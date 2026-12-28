@@ -63,7 +63,9 @@ data class CoreDiagnostics(
     val brainAcceptedTaskCount: Int = 0,
     val brainCancelledTaskCount: Int = 0,
     val brainSnapshotCount: Int = 0,
-    val brainSnapshotInvalidCount: Int = 0
+    val brainSnapshotInvalidCount: Int = 0,
+    val brainObjectiveCount: Int = 0,
+    val brainAcceptedObjectiveCount: Int = 0
 )
 
 /** Phone-first Core host. Cloud inference is never used as an automatic fallback. */
@@ -475,7 +477,9 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             brainAcceptedTaskCount = storeState.brainState.acceptedTasks.size,
             brainCancelledTaskCount = storeState.brainState.cancelledTasks.size,
             brainSnapshotCount = storeState.brainSnapshotCount,
-            brainSnapshotInvalidCount = storeState.brainSnapshotInvalidCount
+            brainSnapshotInvalidCount = storeState.brainSnapshotInvalidCount,
+            brainObjectiveCount = storeState.brainObjectiveCount,
+            brainAcceptedObjectiveCount = storeState.brainAcceptedObjectiveCount
         )
     }
 
@@ -500,6 +504,13 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     }
 }
 
+private data class BrainSnapshotValidation(
+    val snapshotCount: Int,
+    val invalidCount: Int,
+    val objectiveCount: Int,
+    val acceptedObjectiveCount: Int
+)
+
 private data class CoreStoreDiagnostics(
     val taskCount: Int,
     val checkpointCount: Int,
@@ -508,7 +519,9 @@ private data class CoreStoreDiagnostics(
     val databaseIntegrity: String,
     val brainState: ReconciledBrainState,
     val brainSnapshotCount: Int,
-    val brainSnapshotInvalidCount: Int
+    val brainSnapshotInvalidCount: Int,
+    val brainObjectiveCount: Int,
+    val brainAcceptedObjectiveCount: Int
 )
 
 /**
@@ -1062,13 +1075,15 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
     private fun validateBrainSnapshots(
         db: SQLiteDatabase,
         verifier: EvidenceVerifier
-    ): Pair<Int, Int> {
+    ): BrainSnapshotValidation {
         val taskIds = mutableListOf<String>()
         db.query(
             "core_brain_snapshots", arrayOf("task_id"),
             null, null, null, null, "updated_at DESC,task_id DESC", MAX_BRAIN_SNAPSHOTS.toString()
         ).use { cursor -> while (cursor.moveToNext()) taskIds += cursor.getString(0) }
         var invalid = 0
+        var objectiveCount = 0
+        var acceptedObjectiveCount = 0
         taskIds.forEach { taskId ->
             try {
                 val snapshot = loadBrainSnapshot(db, taskId)
@@ -1082,11 +1097,18 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                         verifier.verify(evidence, taskId)
                 })
                 engine.restore(snapshot)
+                objectiveCount += snapshot.records.size
+                acceptedObjectiveCount += snapshot.records.count { it.state == ObjectiveState.ACCEPTED }
             } catch (_: Exception) {
                 invalid += 1
             }
         }
-        return taskIds.size to invalid
+        return BrainSnapshotValidation(
+            snapshotCount = taskIds.size,
+            invalidCount = invalid,
+            objectiveCount = objectiveCount,
+            acceptedObjectiveCount = acceptedObjectiveCount
+        )
     }
 
     private fun brainSnapshotAad(taskId: String) = "core_brain_snapshots:$taskId:snapshot:v1"
@@ -1108,8 +1130,10 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             knowledgeCount = count("core_knowledge"),
             databaseIntegrity = integrity,
             brainState = brainState,
-            brainSnapshotCount = snapshotValidation.first,
-            brainSnapshotInvalidCount = snapshotValidation.second
+            brainSnapshotCount = snapshotValidation.snapshotCount,
+            brainSnapshotInvalidCount = snapshotValidation.invalidCount,
+            brainObjectiveCount = snapshotValidation.objectiveCount,
+            brainAcceptedObjectiveCount = snapshotValidation.acceptedObjectiveCount
         )
     }
 
