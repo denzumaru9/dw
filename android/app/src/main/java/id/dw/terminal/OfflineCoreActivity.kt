@@ -25,6 +25,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -161,6 +165,7 @@ class OfflineCoreActivity : ComponentActivity() {
                     val logEntries = remember { mutableStateListOf<String>() }
                     val logSessionStartedAt = remember { SystemClock.elapsedRealtime() }
                     var processingStage by remember { mutableStateOf("") }
+                    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
                     fun appendLog(event: String) {
                         val elapsed = SystemClock.elapsedRealtime()
                         logEntries += "+${elapsed - logSessionStartedAt}ms  $event"
@@ -232,14 +237,16 @@ class OfflineCoreActivity : ComponentActivity() {
                         }
                     }
 
-                    Column(
-                        Modifier.fillMaxSize().padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("DW Core Lokal", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                            Button(onClick = { logDialogOpen = true }) { Text("Log (${logEntries.size})") }
-                        }
+                    ModalNavigationDrawer(
+                        drawerState = drawerState,
+                        drawerContent = {
+                            ModalDrawerSheet {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Text("Menu DW Core", style = MaterialTheme.typography.titleLarge)
+                                    Text("Kontrol perangkat, model, dan diagnostik", style = MaterialTheme.typography.bodySmall)
                         Button(onClick = { startActivity(Intent(this@OfflineCoreActivity, DeviceAccessActivity::class.java)) }) { Text("Izin perangkat & aplikasi") }
                         Button(
                             onClick = {
@@ -342,6 +349,32 @@ class OfflineCoreActivity : ComponentActivity() {
                             ) { Text("Lepas") }
                         }
                         Text(modelStatus, style = MaterialTheme.typography.bodySmall)
+
+                                    Button(onClick = { logDialogOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                                        Text("Log aktivitas (${logEntries.size})")
+                                    }
+                                }
+                            }
+                        }
+                    ) {
+                    Column(
+                        Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            Button(onClick = { scope.launch { drawerState.open() } }) { Text("☰") }
+                            Column(Modifier.weight(1f)) {
+                                Text("DW Core", style = MaterialTheme.typography.titleLarge)
+                                Text(
+                                    if (core.isModelLoaded) "Offline · Qwen siap" else "Offline · model belum dimuat",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
                         LazyColumn(
                             state = messageListState,
                             modifier = Modifier.weight(1f),
@@ -505,6 +538,7 @@ class OfflineCoreActivity : ComponentActivity() {
                                 finish()
                             }) { Text("Kembali") }
                         }
+                    }
                     }
                     if (logDialogOpen) {
                         AlertDialog(
