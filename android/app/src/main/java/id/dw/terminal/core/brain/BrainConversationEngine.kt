@@ -61,13 +61,18 @@ class BrainConversationEngine {
     )
 
     /** Classify a message without inference and expose confidence/knowledge matches to the runtime. */
-    fun understand(input: String): Understanding {
+    fun understand(
+        input: String,
+        recentTurns: List<Turn> = emptyList(),
+        savedKnowledge: List<String> = emptyList()
+    ): Understanding {
         require(input.isNotBlank() && input.length <= MAX_INPUT_CHARS)
         val query = normalize(input)
         val domainIds = (retrieveKnowledge(query).map { it.id } +
             BuiltinDomainKnowledge.retrieve(query).mapNotNull {
                 Regex("BUILT-IN DOMAIN REFERENCE: ([^;]+)").find(it)?.groupValues?.get(1)
-            }).distinct().take(6)
+            } + if (savedKnowledge.any { it.isNotBlank() }) listOf("owner_knowledge") else emptyList())
+            .distinct().take(6)
         val explicitCodeAction = CODE_ACTION.containsMatchIn(query) && (CODE_TARGET.containsMatchIn(query) || TARGET_PATH.containsMatchIn(query))
         val codeReview = REVIEW_ONLY.containsMatchIn(query) && (CODE_TARGET.containsMatchIn(query) || TARGET_PATH.containsMatchIn(query))
         val explanationOrReview = EXPLAIN.containsMatchIn(query) || REVIEW_ONLY.containsMatchIn(query)
@@ -76,14 +81,15 @@ class BrainConversationEngine {
             isGreeting(query) -> Intent.GREETING
             containsAny(query, listOf("siapa kamu", "kamu siapa", "who are you", "apa itu dw")) -> Intent.IDENTITY
             containsAny(query, listOf("apa yang bisa kamu lakukan", "kemampuan kamu", "fitur dw", "what can you do")) -> Intent.CAPABILITY_QUERY
-            containsAny(query, listOf("tadi", "sebelumnya", "lanjutkan", "teruskan", "previous", "continue")) -> Intent.CONTEXT_REFERENCE
+            containsAny(query, listOf("tadi", "sebelumnya", "lanjutkan", "teruskan", "previous", "continue")) && recentTurns.isNotEmpty() -> Intent.CONTEXT_REFERENCE
             explicitCodeAction -> Intent.CODE_REQUEST
             codeReview -> Intent.CODE_REVIEW
             requiresInternet(input) -> Intent.GENERAL_QUESTION
             explanationOrReview || domainIds.isNotEmpty() -> Intent.DOMAIN_QUERY
             hasPathTarget -> Intent.AMBIGUOUS
             query.startsWith("apa ") || query.startsWith("bagaimana ") || query.startsWith("kenapa ") ||
-                query.startsWith("mengapa ") || query.startsWith("how ") || query.startsWith("what ") -> Intent.GENERAL_QUESTION
+                query.startsWith("mengapa ") || query.startsWith("how ") || query.startsWith("what ") ||
+                query.endsWith("?") -> Intent.GENERAL_QUESTION
             query.startsWith("tolong ") || query.startsWith("buat ") || query.startsWith("bantu ") ||
                 query.startsWith("please ") || query.startsWith("create ") -> Intent.ACTION_REQUEST
             else -> Intent.UNKNOWN
@@ -202,7 +208,14 @@ class BrainConversationEngine {
         }
     }
 
-    fun reply(input: String, recentTurns: List<Turn> = emptyList(), savedKnowledge: List<String> = emptyList(), availableCapabilities: List<String> = emptyList(), remoteSources: List<String> = emptyList()): String {
+    fun reply(
+        input: String,
+        recentTurns: List<Turn> = emptyList(),
+        savedKnowledge: List<String> = emptyList(),
+        availableCapabilities: List<String> = emptyList(),
+        remoteSources: List<String> = emptyList(),
+        precomputedUnderstanding: Understanding? = null
+    ): String {
         val text = input.trim()
         require(text.isNotEmpty() && text.length <= MAX_INPUT_CHARS)
         val query = normalize(text)
@@ -228,7 +241,7 @@ class BrainConversationEngine {
             return previous?.let { "Jawaban DW sebelumnya: \""+it.assistantText.take(MAX_QUOTE_CHARS)+"\"" }
                 ?: "Belum ada jawaban sebelumnya yang tersimpan dalam riwayat lokal."
         }
-        val understanding = understand(text)
+        val understanding = precomputedUnderstanding ?: understand(text, recentTurns, savedKnowledge)
         if (understanding.intent == Intent.CODE_REQUEST) {
             return "Saya memahami ini sebagai permintaan implementasi kode. Namun, coding engine Android belum terintegrasi sebagai capability yang dapat saya jalankan. Saya tidak akan mengklaim membuat atau mengubah file. Saya dapat menjelaskan referensi teknis bawaan yang relevan."
         }
