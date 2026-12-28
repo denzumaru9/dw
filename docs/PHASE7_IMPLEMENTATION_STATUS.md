@@ -317,6 +317,7 @@ The Phase 7 branch now includes the following additional source integration:
 
 - `BrainConversationEngine.kt` classifies common conversational intents locally, records a bounded confidence value, resolves simple references to previous completed turns, and answers supported requests without model inference.
 - `BuiltinDomainKnowledge.kt` ports all ten curated domain groups from Python `dw_engine/domain_knowledge.py`. Retrieval uses deterministic trigger matching, a bounded bilingual alias expansion, ranked results, and a 6,000-character default budget.
+- `BrainReasoningEngine.kt` ports deterministic failure classification and evidence-led repair guidance from Python `dw_engine/reasoning.py`, including credential redaction and bounded diagnostic feedback. The `/diagnose` and `/structure-feedback` commands route through the Brain reasoning capability.
 - `DwCoreRuntime` binds `brain.conversation/reply` and `brain.conversation/summarize_actions` through the capability registry, policy gate, bounded executor, task ledger, Brain objective engine, and evidence verifier.
 - The optional local inference adapter is retained, but normal conversation and summary requests no longer dispatch to it. No hosted or network fallback is added.
 
