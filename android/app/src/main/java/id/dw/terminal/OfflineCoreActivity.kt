@@ -41,6 +41,7 @@ import id.dw.terminal.core.inference.LocalModelManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 class OfflineCoreActivity : ComponentActivity() {
@@ -186,6 +187,17 @@ class OfflineCoreActivity : ComponentActivity() {
 
                     LaunchedEffect(messages.size) {
                         if (messages.isNotEmpty()) messageListState.animateScrollToItem(messages.lastIndex)
+                    }
+
+                    LaunchedEffect(generating) {
+                        if (generating) {
+                            delay(185_000L)
+                            if (generating) {
+                                appendLog("UI_WATCHDOG timeout_ms=185000 action=cancel_native")
+                                processingStage = "Batas waktu terlampaui · meminta native berhenti"
+                                core.cancelGeneration()
+                            }
+                        }
                     }
 
                     LaunchedEffect(Unit) {
@@ -445,7 +457,13 @@ class OfflineCoreActivity : ComponentActivity() {
                                 },
                                 enabled = generating
                             ) { Text("Hentikan") }
-                            Button(onClick = { finish() }, enabled = !busy) { Text("Kembali") }
+                            Button(onClick = {
+                                if (generating) {
+                                    appendLog("LEAVE_SCREEN_CANCEL_REQUESTED")
+                                    core.cancelGeneration()
+                                }
+                                finish()
+                            }) { Text("Kembali") }
                         }
                     }
                     if (logDialogOpen) {
