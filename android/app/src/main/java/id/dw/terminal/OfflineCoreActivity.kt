@@ -368,16 +368,22 @@ class OfflineCoreActivity : ComponentActivity() {
                                                     processingStage = "Berpikir"
                                                     appendLog("TASK_DISPATCHED")
                                                     val reply = withContext(Dispatchers.IO) {
-                                                        core.submit(value) { token ->
-                                                            scope.launch(Dispatchers.Main.immediate) {
-                                                                if (firstTokenAt == null) {
-                                                                    firstTokenAt = SystemClock.elapsedRealtime()
-                                                                    processingStage = "Menghasilkan jawaban"
-                                                                    appendLog("FIRST_TOKEN after_ms=${firstTokenAt!! - submittedAt}")
+                                                        core.submit(
+                                                            text = value,
+                                                            onOutputDelta = { token ->
+                                                                scope.launch(Dispatchers.Main.immediate) {
+                                                                    if (firstTokenAt == null) {
+                                                                        firstTokenAt = SystemClock.elapsedRealtime()
+                                                                        processingStage = "Menghasilkan jawaban"
+                                                                        appendLog("FIRST_TOKEN after_ms=${firstTokenAt!! - submittedAt}")
+                                                                    }
+                                                                    streamingText += token
                                                                 }
-                                                                streamingText += token
+                                                            },
+                                                            onLifecycleEvent = { event ->
+                                                                scope.launch(Dispatchers.Main.immediate) { appendLog(event) }
                                                             }
-                                                        }
+                                                        )
                                                     }
                                                     messages.removeAll { it.taskId == pendingId }
                                                     messages += reply
