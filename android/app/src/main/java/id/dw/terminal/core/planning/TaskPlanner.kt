@@ -165,6 +165,10 @@ class TaskPlanner(
                 GoalGraph(listOf(GoalStep("code-extraction", "brain.engineering", "extract_code", TaskRisk.LOW, false)))
             )
         }
+        if (command.startsWith("/plan")) {
+            return TaskPlan(PlannedIntent.MODEL_REQUIRED,
+                GoalGraph(listOf(GoalStep("brain-plan-proposal", "brain.coordinator", "propose_plan", TaskRisk.NORMAL, true))))
+        }
         if (command.startsWith("/knowledge-import")) {
             return TaskPlan(PlannedIntent.KNOWLEDGE_IMPORT,
                 GoalGraph(listOf(GoalStep("knowledge-import", "brain.knowledge", "import_source_bundle", TaskRisk.NORMAL, false))))
