@@ -1,6 +1,7 @@
 package id.dw.terminal.core.brain
 
 import java.util.Locale
+import java.security.MessageDigest
 import id.dw.terminal.core.knowledge.BuiltinDomainKnowledge
 
 /**
@@ -14,7 +15,18 @@ class BrainConversationEngine {
         val intent: Intent,
         val confidencePermille: Int,
         val matchedDomains: List<String>,
-        val needsClarification: Boolean
+        val needsClarification: Boolean,
+        val requestIntent: String = "ambiguous",
+        val requestReason: String = "no_explicit_task_intent"
+    )
+    data class ClarificationRequest(
+        val schema: Int,
+        val status: String,
+        val question: String,
+        val reason: String,
+        val missingInformation: List<String>,
+        val task: String,
+        val requestId: String
     )
     private data class Knowledge(val id: String, val triggers: Set<String>, val content: String)
 
@@ -83,13 +95,100 @@ class BrainConversationEngine {
             Intent.AMBIGUOUS -> 450
             Intent.UNKNOWN -> 300
         }
+        val requestClassification = classifyTaskIntent(query)
+        val clarificationNeeded = intent in setOf(Intent.UNKNOWN, Intent.AMBIGUOUS) ||
+            (intent in setOf(Intent.GENERAL_QUESTION, Intent.ACTION_REQUEST) && domainIds.isEmpty())
         return Understanding(
             intent = intent,
             confidencePermille = confidence,
             matchedDomains = domainIds,
-            needsClarification = intent in setOf(Intent.UNKNOWN, Intent.AMBIGUOUS) ||
-                (intent in setOf(Intent.GENERAL_QUESTION, Intent.ACTION_REQUEST) && domainIds.isEmpty())
+            needsClarification = clarificationNeeded,
+            requestIntent = requestClassification.first,
+            requestReason = requestClassification.second
         )
+    }
+
+    /**
+     * Port of dw_engine.intent.classify_task_intent.
+     * Classification is descriptive only; it never grants permission to edit or execute.
+     */
+    fun classifyTaskIntent(input: String): Pair<String, String> {
+        val text = input.replace(Regex("""\[[A-Z_]+=[^\]]+]"""), "")
+            .replace(Regex("\\s+"), " ").trim()
+        if (text.isEmpty()) return "ambiguous" to "empty_task"
+        val codeAction = CODE_ACTION.containsMatchIn(text)
+        val explanation = EXPLAIN.containsMatchIn(text)
+        val review = REVIEW_ONLY.containsMatchIn(text)
+        val hasTarget = TARGET_PATH.containsMatchIn(text) || CODE_TARGET.containsMatchIn(text)
+        return when {
+            codeAction -> "code" to "explicit_implementation_action"
+            explanation || review -> "conversation" to "explanation_or_review_without_write_request"
+            hasTarget -> "ambiguous" to "target_without_explicit_write_action"
+            else -> "ambiguous" to "no_explicit_task_intent"
+        }
+    }
+
+    /**
+     * Port of dw_engine.clarification.normalize_request.
+     * The request is deterministic, bounded and content-addressed so a later answer
+     * can be associated with the exact question instead of a stale clarification.
+     */
+    fun normalizeClarificationRequest(
+        question: String,
+        reason: String,
+        missingInformation: List<String>,
+        task: String
+    ): ClarificationRequest {
+        val normalizedQuestion = question.trim()
+        val normalizedReason = reason.trim()
+        require(normalizedQuestion.length in 12..1200) { "Clarification question must contain 12-1200 characters." }
+        require(normalizedReason.length in 8..1200) { "Clarification reason must contain 8-1200 characters." }
+        require(missingInformation.size <= 8 && missingInformation.all {
+            it.isNotBlank() && it.length <= 240
+        }) { "Clarification missing-information list is invalid." }
+        val boundedTask = task.trim().replace(Regex("\\s+"), " ").take(500)
+        val canonical = buildString {
+            append("schema=1\nstatus=NEEDS_INPUT\n")
+            append("question=").append(normalizedQuestion).append('\n')
+            append("reason=").append(normalizedReason).append('\n')
+            missingInformation.map { it.trim() }.forEach { append("missing=").append(it).append('\n') }
+            append("task=").append(boundedTask)
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(canonical.toByteArray(Charsets.UTF_8))
+            .take(10).joinToString("") { "%02x".format(it) }
+        return ClarificationRequest(
+            schema = 1,
+            status = "NEEDS_INPUT",
+            question = normalizedQuestion,
+            reason = normalizedReason,
+            missingInformation = missingInformation.map { it.trim() },
+            task = boundedTask,
+            requestId = digest
+        )
+    }
+
+    private fun clarificationFor(input: String, understanding: Understanding): String {
+        val target = TARGET_PATH.find(input)?.value?.trim().orEmpty()
+        val question: String
+        val reason: String
+        val missing: List<String>
+        if (understanding.intent == Intent.AMBIGUOUS || understanding.requestReason == "target_without_explicit_write_action") {
+            question = "Apa yang ingin Anda lakukan terhadap target yang disebutkan: menjelaskan, mengaudit, atau mengubahnya?"
+            reason = "Target terdeteksi, tetapi tindakan yang diminta belum cukup jelas untuk memilih capability secara aman."
+            missing = listOf("Tindakan yang diinginkan", "Ruang lingkup perubahan bila ingin mengubah")
+        } else {
+            question = "Apa hasil yang Anda harapkan, dan konteks atau informasi apa yang perlu saya gunakan?"
+            reason = "Permintaan belum cocok dengan intent dan knowledge lokal yang tersedia; Core memerlukan konteks tambahan agar tidak menebak."
+            missing = listOf("Hasil yang diharapkan", "Konteks atau sumber informasi")
+        }
+        val request = normalizeClarificationRequest(question, reason, missing, input)
+        return buildString {
+            append(request.question).append("\\n")
+            append("Alasan: ").append(request.reason).append("\\n")
+            append("Informasi yang diperlukan: ").append(request.missingInformation.joinToString("; ")).append("\\n")
+            append("ID klarifikasi: ").append(request.requestId)
+        }
     }
 
     fun reply(input: String, recentTurns: List<Turn> = emptyList(), savedKnowledge: List<String> = emptyList()): String {
@@ -122,7 +221,8 @@ class BrainConversationEngine {
             return "Saya memahami ini sebagai permintaan review kode. Review engine Android belum terintegrasi sebagai capability yang dapat memeriksa source secara langsung. Saya tidak akan mengklaim telah mengaudit kode yang belum saya terima."
         }
         if (understanding.intent == Intent.AMBIGUOUS) {
-            return "Saya menemukan target atau nama file, tetapi belum ada tindakan yang dinyatakan dengan jelas. Apakah Anda ingin penjelasan, audit, atau perubahan kode? Saya tidak akan menganggap penyebutan file sebagai izin untuk mengubahnya."
+            return clarificationFor(text, understanding) +
+                "\\nPenyebutan target bukan izin untuk mengubah file; tindakan tetap memerlukan capability dan policy gate."
         }
         val matches = retrieveKnowledge(query)
         val domainReferences = BuiltinDomainKnowledge.retrieve(query)
@@ -147,7 +247,8 @@ class BrainConversationEngine {
             query.startsWith("tolong ") || query.startsWith("buat ") || query.startsWith("bantu ") -> "tugas"
             else -> "permintaan"
         }
-        return "Saya memahami ini sebagai $kind: \""+text.take(500)+"\". Namun, knowledge bawaan yang tersedia belum cukup untuk menjawabnya secara terverifikasi. Saya tidak akan mengarang jawaban atau memanggil Qwen diam-diam. Tambahkan konteks atau catatan pengetahuan yang relevan, atau minta saya menjalankan capability yang sudah tersedia."
+        return clarificationFor(text, understanding) +
+            "\\nSaya tidak akan mengarang jawaban atau memanggil Qwen diam-diam."
     }
 
     fun summarizeAndActions(source: String): String {
