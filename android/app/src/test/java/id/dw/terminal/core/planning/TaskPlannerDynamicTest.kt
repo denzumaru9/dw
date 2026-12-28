@@ -28,8 +28,10 @@ class TaskPlannerDynamicTest {
         val malformed = planner.expandWithModel("Jelaskan topik.", "Ini rencana bebas tanpa nomor.")
         val external = planner.expandWithModel(
             "Jelaskan topik.",
-            "1. Cari informasi di internet dan unduh dokumen.
-2. Susun jawaban dari hasilnya."
+            """
+                1. Cari informasi di internet dan unduh dokumen.
+                2. Susun jawaban dari hasilnya.
+            """.trimIndent()
         )
         assertEquals(3, malformed.goalGraph.steps.size)
         assertEquals(3, external.goalGraph.steps.size)
