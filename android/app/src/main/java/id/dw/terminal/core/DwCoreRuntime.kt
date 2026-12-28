@@ -361,7 +361,9 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         ownerSession.requireAuthenticated()
         val normalized = text.trim()
         require(normalized.isNotEmpty()) { "Pesan tidak boleh kosong." }
-        require(normalized.length <= MAX_INPUT_CHARS) { "Pesan terlalu panjang." }
+        val isSourceAudit = normalized.startsWith("/repo-audit") || normalized.startsWith("/architecture")
+        val inputLimit = if (isSourceAudit) MAX_SOURCE_AUDIT_INPUT_CHARS else MAX_INPUT_CHARS
+        require(normalized.length <= inputLimit) { "Pesan terlalu panjang untuk jenis permintaan ini." }
         lifecycleEventSink?.invoke("PLANNER_START")
         val plannerStartedAt = System.nanoTime()
         val plan = planner.plan(normalized)
@@ -675,6 +677,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
 
     companion object {
         private const val MAX_INPUT_CHARS = 3400
+        private const val MAX_SOURCE_AUDIT_INPUT_CHARS = 96_000
         private const val MAX_OUTPUT_TOKENS = 128
     }
 }
@@ -1504,7 +1507,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
 
     companion object {
         private const val DATABASE_VERSION = 10
-        private const val MAX_CHECKPOINT_PAYLOAD_CHARS = 12000
+        private const val MAX_CHECKPOINT_PAYLOAD_CHARS = 100_000
         private const val MAX_KNOWLEDGE_CHARS = 4000
         private const val MAX_RELEVANT_QUERY_CHARS = 3400
         private const val MAX_KNOWLEDGE_QUERY_CHARS = 120
