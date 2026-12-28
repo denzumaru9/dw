@@ -35,6 +35,9 @@ import id.dw.terminal.core.policy.CapabilityRegistry
 import id.dw.terminal.core.policy.PolicyGate
 import id.dw.terminal.core.validation.EvidenceVerifier
 import id.dw.terminal.core.validation.TaskEvidence
+import id.dw.terminal.core.sandbox.AlgorithmSandboxClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
@@ -235,6 +238,24 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 lifecycleEventSink?.invoke("BRAIN_KNOWLEDGE_IMPORTED chunk=${index + 1} total=${chunks.size}")
             }
             val answer = "Knowledge lokal terenkripsi berhasil ditambahkan: ${chunks.size} potongan dari bundle source. Brain akan memakai catatan ini melalui retrieval CoreStore."
+            onOutputDelta(answer)
+            answer
+        }
+        bind("brain.engineering", "verify_algorithm_sandbox") { input, isCancelled, onOutputDelta ->
+            if (isCancelled()) throw CancellationException("Algorithm verification was cancelled.")
+            val payload = input.substringAfter('\n', "")
+            val candidateMarker = "=== CANDIDATE ==="
+            val casesMarker = "=== CASES ==="
+            require(candidateMarker in payload && casesMarker in payload && payload.indexOf(casesMarker) > payload.indexOf(candidateMarker)) {
+                "Format: function:<name> then === CANDIDATE === source and === CASES === JSON test cases."
+            }
+            val functionName = payload.substringBefore('\n').removePrefix("function:").trim()
+            val source = payload.substringAfter(candidateMarker).substringBefore(casesMarker).trim()
+            val casesJson = payload.substringAfter(casesMarker).trim()
+            val answer = withContext(Dispatchers.IO) {
+                AlgorithmSandboxClient(appContext).verify(source, functionName, casesJson)
+            }
+            if (isCancelled()) throw CancellationException("Algorithm verification was cancelled.")
             onOutputDelta(answer)
             answer
         }
