@@ -4,33 +4,40 @@ Status: prepared; do not treat as executed evidence.
 
 ## Device profile and build boundary
 
-Target device is Vivo Y16, Android 12 / API 31, arm64-v8a, 8 CPU cores, Java heap class 256 MB, approximately 3.72 GB physical RAM. Historical available storage/RAM readings vary; rerun the in-app diagnostics immediately before testing. Use the final consolidated debug APK artifact from the Phase 7 workflow. The debug package has a debug application ID and is not a production updater target.
+Target device is Vivo Y16, Android 12 / API 31, arm64-v8a, 8 CPU cores, Java heap class 256 MB, approximately 3.72 GB physical RAM. Historical available storage/RAM readings vary; rerun in-app diagnostics immediately before testing. Use the final consolidated debug APK artifact from the Phase 7 workflow. The debug package is not a production updater target.
 
-The Android workflow must be dispatched only once after Phase 7 source implementation is complete. It runs Kotlin unit tests and connected instrumentation tests on an API 31 x86_64 emulator, compiles llama.cpp/NDK for arm64-v8a and x86_64, and packages one debug APK in the same Gradle invocation. The APK includes arm64-v8a for Vivo Y16. Do not run component-level APK builds.
+The Android workflow must be dispatched only once after Phase 7 source implementation is complete. It runs Kotlin unit tests and connected instrumentation tests on an API 31 x86_64 emulator, then packages one debug APK. Do not run component-level APK builds. Qwen/llama.cpp is disabled for Phone-First Android; no GGUF import or model-generation test is part of acceptance.
 
 ## Preconditions
 
 - Install the exact final APK artifact and record its SHA-256.
 - Complete one successful Owner gateway login while online. This establishes the Keystore-sealed offline lease; the lease is limited to 30 days.
-- Import only an owner-selected Qwen2.5 Instruct/Coder GGUF that passes the on-device size, digest, ABI, RAM, storage, architecture, and chat-template checks. The first target candidate is the user's Qwen2.5 0.5B Q4 model; its presence and acceptance must be verified on the device, not assumed.
-- Record the current app version, free storage, available RAM, and ABI through the local diagnostics screen.
+- Record app version, free storage, available RAM, and ABI through local diagnostics.
+- Enable airplane mode before offline acceptance; do not configure or expect a model/network fallback.
 
-## Offline Core acceptance
+## Offline Core/Brain acceptance
 
 1. Open DW Core while online and verify the Owner session is active.
 2. Enable airplane mode. Reopen the Core screen and verify it remains available without gateway access while the 30-day offline lease is valid.
-3. Open Diagnostik lokal. Require SQLite quick-check to report ok, Owner session active, expected arm64 ABI, native llama.cpp library available after the final APK build, and Brain snapshot invalid count equal to zero.
-4. Import the GGUF. Require SHA-256 to remain stable and preflight to accept the model. Load it and verify the model digest appears in diagnostics.
-5. Submit /status and /help. Require a completed task, persisted history, and matching journal/checkpoint counts.
-6. Submit /remember with a unique synthetic test note, then /recall its keyword. Require the note to be found while offline and no plaintext in the SQLite content columns.
-7. Submit a short natural-language request. Require a local response from the loaded model; record diagnostics before and after the request; verify the encrypted Brain snapshot count increases for the task, exactly one objective is accepted for ordinary chat, and the accepted-objective delta matches the completed task's objective delta. Require invalid snapshot count to remain zero and one completed generation checkpoint for that task. Then submit `/summarize-and-actions` with a short synthetic source; require two sequential objectives and two completed inference checkpoints, both accepted before task completion. If the model is absent or unsupported, require NEEDS_INPUT and no network fallback.
-8. Submit /summarize-and-actions without source text. Require NEEDS_INPUT; the model must not receive a placeholder request.
-9. Start a local generation and press Hentikan. Verify cancellation reaches a terminal CANCELLED state and is not overwritten by a later completion. Also exercise cancellation immediately after tapping Kirim, then immediately leave the Core screen during dispatch; verify Activity teardown does not clear the Owner cancellation request or leave a RUNNING task.
-10. While a task is running, force-stop the app from Android system settings, then reopen it. Require interrupted work to become BLOCKED (or queued work to become NEEDS_INPUT) with a journal event. No interrupted operation may replay automatically.
-11. Repeat the test after restarting the phone. Verify the offline Owner lease and encrypted data behavior; if Keystore data is invalidated, the Core must remain locked rather than replacing the content key or showing plaintext.
-12. Use the device-access and Android share screens. Confirm user-initiated camera preview and metadata-only attachment preview work. The current build does not import/analyze binary image, video, or PDF content; microphone recording and location reads are not implemented.
-13. Enable Android TalkBack and navigate the Core screen, model import controls, diagnostics, device-access screen, and share preview. Confirm buttons and input fields announce meaningful labels, focus order is usable, and no action is available only through color or visual position.
-14. During a multi-step local request, leave the Core screen while generation is active, then reopen it. Require no SQLite-close crash; the interrupted task must remain BLOCKED/NEEDS_INPUT for explicit resubmission, with no automatic replay and valid diagnostics.
+3. Open Diagnostik lokal. Require SQLite quick-check to report ok, Owner session active, expected arm64 ABI, and Brain snapshot invalid count equal to zero. Qwen/native inference must report disabled, not loaded.
+4. Submit /status and /help. Require a completed task, persisted history, and matching journal/checkpoint counts.
+5. Submit an ordinary natural-language request. Require it to route to deterministic Brain conversation with no model initialization, no JNI/native inference event, and no network request. Record task ID, terminal state, objective/evidence counts, and persisted history.
+6. Submit /plan with a bounded synthetic objective. Require a deterministic plan from brain.coordinator/deterministic_plan; verify that it does not create permissions, invoke Qwen, or execute the proposed steps.
+7. Submit /ask-local with a simple question. Require it to behave as an alias to deterministic brain.conversation/reply; no model load, generation, or JNI call is permitted.
+8. Submit an explicit coding request. Require a deterministic engineering plan and clear disclosure that generated patches are unavailable. Then submit /review with a short synthetic source and require static findings or a bounded “no pattern found” result, never a claim of compiler/test execution.
+9. Submit /summarize-and-actions with synthetic source text. Require deterministic extractive summary/action output and a single bounded Brain/Core lifecycle, with evidence accepted before task completion. Submit it without source and require NEEDS_INPUT.
+10. Submit /remember with a unique synthetic test note, then /recall its keyword. Require the note to be found while offline and no plaintext in SQLite content columns.
+11. Exercise /diagnose and /structure-feedback with synthetic logs. Require deterministic structured output and redaction of sensitive-looking values.
+12. Run /repo-audit and /architecture using an Owner-selected bounded source bundle. Require file-count/size limits, hashes, dependency/cycle reporting, and read-only behavior. No repository write or automatic patch application is allowed.
+13. Run /sql-review using synthetic SQL. Require heuristic findings to be clearly labeled as advisory, not a database execution result.
+14. Run /knowledge-import using owner-selected text files. Require bounded chunks to be stored through existing encrypted CoreStore and retrievable through Brain relevance search.
+15. Use local OCR on a synthetic image/PDF/video selection. Require extracted text to be handed into the existing Core summarization flow. Audio ASR and general visual-semantic understanding must report unavailable; no cloud fallback.
+16. Start a task and press Hentikan. Verify cancellation reaches a terminal state and is not overwritten by a later completion. Also exercise cancellation immediately after tapping Kirim, then immediately leave the Core screen during dispatch; verify Activity teardown does not clear the Owner cancellation request or leave a RUNNING task.
+17. While a task is running, force-stop the app from Android system settings, then reopen it. Require interrupted work to become BLOCKED (or queued work to become NEEDS_INPUT) with a journal event. No interrupted operation may replay automatically.
+18. Repeat the recovery test after restarting the phone. Verify the offline Owner lease and encrypted data behavior; if Keystore data is invalidated, Core must remain locked rather than replacing the content key or showing plaintext.
+19. Use device-access and Android share screens. Confirm user-initiated camera preview and metadata-only attachment preview work. Binary media semantic analysis, microphone recording, and location reads are not implemented.
+20. Enable Android TalkBack and navigate the Core screen, diagnostics, device-access screen, and share preview. Confirm buttons and input fields announce meaningful labels, focus order is usable, and no action is available only through color or visual position.
+21. During a multi-step local task, leave the Core screen while work is active, then reopen it. Require no SQLite-close crash; interrupted work must remain BLOCKED/NEEDS_INPUT for explicit resubmission, with no automatic replay and valid diagnostics.
 
 ## Updater boundary
 
@@ -42,13 +49,13 @@ The Android workflow must be dispatched only once after Phase 7 source implement
 
 - Device model/API/ABI and current free storage/RAM.
 - Exact APK artifact SHA-256 and app version.
-- Diagnostics before model import, after model load, and after recovery.
-- Synthetic task IDs/states and journal event counts; do not capture real private Owner notes.
-- Confirmation that airplane mode remained enabled for all local inference and memory tests.
-- Any crash/ANR/OOM, model-load failure, cancellation latency, or unexpected task state. Stop the campaign if the device becomes unstable; do not repeatedly retry a failing native load.
+- Diagnostics before and after ordinary chat, planning, memory, cancellation, and recovery.
+- Synthetic task IDs/states, journal event counts, objective/evidence counts; do not capture private Owner notes.
+- Confirmation that airplane mode remained enabled for all Core/Brain, memory, OCR, and recovery tests.
+- Any crash/ANR/OOM, cancellation latency, or unexpected task state. Stop the campaign if the device becomes unstable; do not repeatedly retry a failing operation.
 
 ## Pass criteria and current blockers
 
-The Core path passes only if all offline task, direct single-step local chat, explicit two-step `/summarize-and-actions`, Brain snapshot/evidence validation, memory, encrypted persistence, cancellation, and process-death/recovery checks above pass on the Vivo Y16 without network fallback. Generalized model-generated 2–5-step planning is not currently wired into the runtime and must not be counted as implemented or accepted. A source-only build or a GitHub Runner test is not device acceptance.
+The Core path passes only if offline conversation, deterministic planning, static engineering, knowledge retrieval, OCR text handoff, encrypted persistence, cancellation, and process-death/recovery checks pass on Vivo Y16 without a generative model or network fallback. A source-only build or GitHub Runner test is not device acceptance.
 
-The updater signed E2E is a separate blocked gate pending the Owner's release signing identity. Binary multimodal analysis, microphone capture, and location reads are outside the current Android implementation and must not be represented as available.
+The updater signed E2E is a separate blocked gate pending the Owner's release signing identity. Audio ASR, general visual-semantic understanding, microphone capture, and location reads remain outside the current Android implementation and must not be represented as available.
