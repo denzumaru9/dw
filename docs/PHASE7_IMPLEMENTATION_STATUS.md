@@ -203,3 +203,16 @@ This section supersedes earlier entries in this file that described the followin
 - The updater's same-signature release E2E remains blocked until the Owner separately supplies/authorizes a production release signing identity and signed release. No key or secret was created.
 - Binary image/video/PDF semantic analysis, microphone capture, and location reads remain outside this Phase 7 Phone Core capability set and depend on their separately scoped implementation. They are not represented as available.
 - Phase 7 remains IN_PROGRESS and accepted_phases remains unchanged.
+
+
+## Final source audit fixes and current CI — 2026-12-28
+
+- Fixed AES-GCM decryption's lower-bound check to accept the valid 28-byte IV+tag representation of empty plaintext. New task rows store an empty assistant response before local generation; without this fix, reading history during inference could fail. Added an instrumentation round-trip assertion.
+- Escaped ChatML control-token strings in both current user input and historical conversation before prompt assembly. Added JVM unit coverage and a Python source-contract regression check.
+- Removed the unbound `memory.local/read` operation from the Phone Core allowlist; Python tests now compare the allowlist fixture to the actual executor bindings.
+- Tightened updater URL validation to exact allowlisted HTTPS hosts on port 443 (including redirect checks), with explicit non-default-port and host-case tests.
+- Removed a duplicate Brain snapshot diagnostics line.
+- Current source head `fdacf67effbd9fd6f11f86c30d7c8255d08e0757`: DW Engine Validation run 52227281479 **SUCCESS** (936 tests passed, 8 skipped; focused/governance, acceptance durability, and opt-in assessment checks passed); DW Memory Service run 52227281343 **SUCCESS** (cross-language parity, sync/recovery, PostgreSQL schema, container, and non-root checks passed).
+- The final Android workflow is a single manual campaign on an API 31 x86_64 emulator: Kotlin unit tests, connected instrumentation tests, NDK/CMake builds for arm64-v8a and x86_64, one app APK package, and artifact upload. It has not yet been dispatched.
+- No APK build, Android workflow dispatch, device acceptance, release signing, deployment, or paid infrastructure was performed in this source audit.
+- Phase 7 remains IN_PROGRESS and accepted_phases remains unchanged.

@@ -6,7 +6,7 @@ Status: prepared; do not treat as executed evidence.
 
 Target device is Vivo Y16, Android 12 / API 31, arm64-v8a, 8 CPU cores, Java heap class 256 MB, approximately 3.72 GB physical RAM. Historical available storage/RAM readings vary; rerun the in-app diagnostics immediately before testing. Use the final consolidated debug APK artifact from the Phase 7 workflow. The debug package has a debug application ID and is not a production updater target.
 
-The Android workflow must be dispatched only once after Phase 7 source implementation is complete. It runs Android unit tests, compiles instrumentation tests, and packages one APK in the same Gradle invocation. Do not run component-level APK builds.
+The Android workflow must be dispatched only once after Phase 7 source implementation is complete. It runs Kotlin unit tests and connected instrumentation tests on an API 31 x86_64 emulator, compiles llama.cpp/NDK for arm64-v8a and x86_64, and packages one debug APK in the same Gradle invocation. The APK includes arm64-v8a for Vivo Y16. Do not run component-level APK builds.
 
 ## Preconditions
 

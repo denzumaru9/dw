@@ -1102,3 +1102,15 @@
 - Tightened the one-shot Android workflow so it packages both the instrumentation-test APK and the app debug APK, while running Kotlin unit tests and the NDK/CMake build in one Gradle invocation. The workflow remains manual-dispatch only to honor the no-repeated-build policy.
 - No APK build, Android workflow dispatch, signing identity/secret, release, deployment, Cloudflare change, paid infrastructure, or device acceptance was performed in this audit batch.
 - Phase 7 remains IN_PROGRESS; accepted_phases remains unchanged. Physical Vivo Y16 acceptance and the single consolidated Android workflow remain required.
+
+
+## 2026-12-28 — Final source audit and current CI
+
+- Fixed valid empty AES-GCM plaintext handling; this protects the history read performed while a newly registered task still has an empty assistant response.
+- Escaped ChatML special-token strings from both current input and recent history before passing the prompt to llama.cpp; added JVM and source-contract regression coverage.
+- Removed the registered-but-unbound `memory.local/read` operation and added a cross-language allowlist-to-handler parity test.
+- Tightened updater host/port checks to exact allowlisted HTTPS hosts on port 443, including redirects, and covered uppercase host/non-default port behavior.
+- Removed duplicate Brain snapshot diagnostics output.
+- Current head `fdacf67effbd9fd6f11f86c30d7c8255d08e0757`: DW Engine Validation **SUCCESS** (936 tests passed, 8 skipped) and DW Memory Service **SUCCESS** (parity, sync/recovery, PostgreSQL schema, container and non-root checks).
+- The one final Android workflow is configured to run API 31 emulator instrumentation plus Kotlin unit tests, build native libraries for arm64-v8a/x86_64, and package one APK in one Gradle invocation. It remains manual-dispatch only and has not yet run.
+- No APK build, workflow dispatch, device acceptance, release signing, deployment, or paid infrastructure was performed. Phase 7 remains IN_PROGRESS; accepted_phases is unchanged.
