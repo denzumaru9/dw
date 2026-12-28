@@ -97,7 +97,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "Generative inference: DISABLED; DW Core/Brain deterministic mode."
         }
         bind("core.help", "read") { _, _, _ ->
-            "DW Core/Brain satu engine. Perintah: /status, /brain-status, /capabilities, /plan, /ask-local, /remember, /recall, /summarize-and-actions, /diagnose, /structure-feedback, /review, /repo-audit, /architecture, /sql-review, /extract-code, /knowledge-import, /algorithm-verify. UI menyediakan OCR lokal untuk gambar, PDF dan video. Coding memakai rencana dan analisis deterministik; tidak ada generasi patch atau perubahan file otomatis. Audio ASR dan eksekusi algoritma arbitrary source masih diblokir sampai adapter lokal terisolasi tersedia."
+            "DW Core/Brain satu engine. Perintah: /status, /brain-status, /capabilities, /plan, /ask-local, /remember, /recall, /summarize-and-actions, /diagnose, /structure-feedback, /review, /repo-audit, /architecture, /sql-review, /extract-code, /knowledge-import, /algorithm-verify. UI menyediakan OCR lokal untuk gambar, PDF dan video. Coding memakai rencana dan analisis deterministik; tidak ada generasi patch atau perubahan file otomatis. Audio ASR dan eksekusi algoritma arbitrary source masih diblokir sampai tersedia adapter pemrosesan audio dan sandbox eksekusi terisolasi."
         }
         bind("brain.conversation", "reply") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Conversation was cancelled.")
@@ -448,9 +448,8 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             store.start(id)
             taskStarted = true
             lifecycleEventSink?.invoke("TASK_STARTED id=$id")
-            // Ordinary user messages go straight to one streamed local inference call.
-            // Model-generated multi-step planning is deliberately not a mandatory preflight:
-            // it made small phone models spend several slow generations before answering.
+            // Every request now uses deterministic Core/Brain handlers.
+            // No model planning, GGUF loading, JNI call, or generative fallback exists here.
             val executionPlan = plan
             val verifiedEvidence = mutableMapOf<String, TaskEvidence>()
 
