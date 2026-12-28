@@ -361,9 +361,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         ownerSession.requireAuthenticated()
         val normalized = text.trim()
         require(normalized.isNotEmpty()) { "Pesan tidak boleh kosong." }
-        val isSourceAudit = normalized.startsWith("/repo-audit") || normalized.startsWith("/architecture") ||
-            normalized.startsWith("/review") || normalized.startsWith("/sql-review") || normalized.startsWith("/extract-code")
-        val inputLimit = when {
+                val inputLimit = when {
             normalized.startsWith("/repo-audit") || normalized.startsWith("/architecture") -> MAX_SOURCE_AUDIT_INPUT_CHARS
             normalized.startsWith("/extract-code") -> MAX_SOURCE_AUDIT_INPUT_CHARS
             normalized.startsWith("/review") || normalized.startsWith("/sql-review") -> MAX_ENGINEERING_INPUT_CHARS
@@ -683,8 +681,8 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
 
     companion object {
         private const val MAX_INPUT_CHARS = 3400
-        private const val MAX_SOURCE_AUDIT_INPUT_CHARS = 96_000
-        private const val MAX_ENGINEERING_INPUT_CHARS = 24_000
+        private const val MAX_SOURCE_AUDIT_INPUT_CHARS = 100_000
+        private const val MAX_ENGINEERING_INPUT_CHARS = 25_000
         private const val MAX_OUTPUT_TOKENS = 128
     }
 }
