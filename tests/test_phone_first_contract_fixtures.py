@@ -321,6 +321,16 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertIn("confidence", runtime)
         self.assertIn("KNOWLEDGE_RETENTION_DAYS = 365", runtime)
 
+    def test_android_global_brain_cycle_uses_verified_persisted_objective_snapshots(self):
+        runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
+        self.assertIn("fun globalBrainObjectiveSnapshot(verifier: EvidenceVerifier): ObjectiveSnapshot", runtime)
+        self.assertIn("taskEngine.restore(snapshot)", runtime)
+        self.assertIn("checkpointEvidence(db, taskId, fact)", runtime)
+        self.assertIn("MAX_GLOBAL_OBJECTIVE_SNAPSHOTS = 28", runtime)
+        self.assertIn("MAX_GLOBAL_OBJECTIVES = 252", runtime)
+        self.assertIn("store.globalBrainObjectiveSnapshot(evidenceVerifier)", runtime)
+        self.assertIn("restore(globalObjectives)", runtime)
+
     def test_android_global_brain_cycle_and_problem_analysis_are_wired_to_core(self):
         runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
         planner = (ROOT / "android/app/src/main/java/id/dw/terminal/core/planning/TaskPlanner.kt").read_text(encoding="utf-8")
