@@ -15,6 +15,7 @@ import id.dw.terminal.core.brain.BrainEvidence
 import id.dw.terminal.core.brain.BrainJournalEvent
 import id.dw.terminal.core.brain.BrainObjective
 import id.dw.terminal.core.brain.BrainObjectiveEngine
+import id.dw.terminal.core.brain.ObjectiveSnapshot
 import id.dw.terminal.core.brain.BrainConversationEngine
 import id.dw.terminal.core.brain.BrainControlCycle
 import id.dw.terminal.core.brain.BrainRequirement
@@ -345,8 +346,12 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         bind("brain.coordinator", "run_control_cycle") { _, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Brain control cycle was cancelled.")
             val observed = store.diagnostics(evidenceVerifier)
+            val globalObjectives = store.globalBrainObjectiveSnapshot(evidenceVerifier)
+            val globalBrain = BrainObjectiveEngine(evidenceVerifier = { true }).apply {
+                restore(globalObjectives)
+            }
             val cycle = BrainControlCycle(
-                objectives = BrainObjectiveEngine(),
+                objectives = globalBrain,
                 authorizeObjective = { objective ->
                     val risk = runCatching { TaskRisk.valueOf(objective.risk.uppercase()) }.getOrNull()
                     risk != null && risk.ordinal <= TaskRisk.NORMAL.ordinal
@@ -1438,6 +1443,47 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         }
     }
 
+    /** Aggregate recent per-task Brain DAG snapshots into a verified global control-plane view. */
+    fun globalBrainObjectiveSnapshot(verifier: EvidenceVerifier): ObjectiveSnapshot {
+        val db = readableDatabase
+        val taskIds = mutableListOf<String>()
+        db.query(
+            "core_brain_snapshots", arrayOf("task_id"),
+            null, null, null, null, "updated_at DESC,task_id DESC",
+            MAX_GLOBAL_OBJECTIVE_SNAPSHOTS.toString()
+        ).use { cursor -> while (cursor.moveToNext()) taskIds += cursor.getString(0) }
+        val globalRecords = mutableListOf<id.dw.terminal.core.brain.ObjectiveRecord>()
+        taskIds.forEach { taskId ->
+            try {
+                val snapshot = loadBrainSnapshot(db, taskId) ?: return@forEach
+                val taskEngine = BrainObjectiveEngine(evidenceVerifier = { fact ->
+                    val evidence = checkpointEvidence(db, taskId, fact)
+                    evidence != null && fact.passed &&
+                        fact.verifier == "dw.task-evidence.v1" &&
+                        fact.source == "${evidence.capability}:${evidence.operation}" &&
+                        verifier.verify(evidence, taskId)
+                })
+                taskEngine.restore(snapshot)
+                fun globalId(localId: String) = sha256("$taskId:$localId").take(32)
+                snapshot.records.forEach { record ->
+                    val objective = record.objective.copy(
+                        id = globalId(record.objective.id),
+                        dependsOn = record.objective.dependsOn.map(::globalId)
+                    )
+                    globalRecords += record.copy(objective = objective)
+                }
+            } catch (_: Exception) {
+                // Invalid or unauthenticated snapshots are excluded from global planning.
+            }
+        }
+        require(globalRecords.size <= MAX_GLOBAL_OBJECTIVES) {
+            "Verified global Brain objective set exceeds its bound."
+        }
+        val globalEngine = BrainObjectiveEngine(evidenceVerifier = { true })
+        globalEngine.restore(ObjectiveSnapshot(globalRecords))
+        return globalEngine.snapshot()
+    }
+
     fun recordBrainControlEvent(kind: String, status: String) {
         require(kind.matches(Regex("[a-z][a-z0-9_.-]{0,79}")))
         require(status.length <= 80)
@@ -1872,5 +1918,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         private const val MAX_KNOWLEDGE_RESULTS = 5
         private const val MAX_KNOWLEDGE_OUTPUT_CHARS = 11000
         private const val MAX_BRAIN_SNAPSHOTS = 200
+        private const val MAX_GLOBAL_OBJECTIVE_SNAPSHOTS = 28
+        private const val MAX_GLOBAL_OBJECTIVES = 252
     }
 }
