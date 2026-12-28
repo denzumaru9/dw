@@ -68,6 +68,15 @@ class BrainObjectiveEngineTest {
         }
     }
 
+    @Test fun objectiveGraphHasAnAggregateBoundAcrossIncrementalAdds() {
+        val engine = BrainObjectiveEngine(
+            (1..256).map { BrainObjective("objective-$it", "Objective $it") }
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            engine.add(BrainObjective("objective-extra", "Extra"))
+        }
+    }
+
     @Test fun decisionAndEvidenceContractsAreBounded() {
         assertThrows(IllegalArgumentException::class.java) {
             BrainDecision(DecisionAction.BLOCK, " ")
