@@ -115,7 +115,9 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
 
     def test_android_updater_checks_release_integrity_and_installed_signer_before_install(self):
         updater = (ROOT / "android/app/src/main/java/id/dw/terminal/UpdateManager.kt").read_text(encoding="utf-8")
-        self.assertIn("isTrustedDownloadUrl(release.apkUrl)", updater)
+        self.assertIn("isTrustedDownloadUrl(apkAsset.url)", updater)
+        self.assertIn("if (!url.isHttps || url.host !in TRUSTED_DOWNLOAD_HOSTS)", updater)
+        self.assertIn("addNetworkInterceptor", updater)
         self.assertIn("total != release.apkSize || sha256Hex(digest.digest()) != release.sha256", updater)
         self.assertIn("verifyInstalledSignerAndVersion(apk, release.versionCode, release.versionName)", updater)
         self.assertIn("sameSigningCertificateSet(archiveSigners, installedSigners)", updater)
