@@ -62,6 +62,13 @@ class BrainControlCycleTest {
         assertEquals(listOf("missing"), blocked.missingDependencies.getValue("a"))
         assertEquals(listOf("a" to "b"), blocked.conflicts)
         assertEquals(listOf("a", "b"), blocked.blockedByDependencies)
+        assertEquals(listOf(listOf("a", "b")), blocked.dependencyCycles)
+        val asymmetricConflict = BrainControlCycle(BrainObjectiveEngine(), { true }) { _, _ -> }
+            .analyzeRequirements(listOf(
+                BrainRequirement("alpha", "Alpha"),
+                BrainRequirement("beta", "Beta", conflictsWith = setOf("alpha"))
+            ))
+        assertEquals(listOf("alpha" to "beta"), asymmetricConflict.conflicts)
     }
 
     @Test
