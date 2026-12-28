@@ -264,7 +264,6 @@ class OfflineCoreActivity : ComponentActivity() {
                                             } catch (error: Exception) {
                                                 if (info.staged) {
                                                     runCatching { withContext(Dispatchers.IO) { core.unloadModel() } }
-                                                    runCatching { withContext(Dispatchers.IO) { core.unloadModel() } }
                                                     val restoredModel = runCatching {
                                                         withContext(Dispatchers.IO) {
                                                             modelManager.discardStagedModel(info)
