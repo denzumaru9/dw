@@ -1052,13 +1052,28 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         db.query("core_knowledge", arrayOf("entry_id", "content"), null, null, null, null, null).use { cursor ->
             while (cursor.moveToNext()) rows += cursor.getString(0) to cursor.getString(1)
         }
-        rows.forEach { (id, encryptedContent) ->
-            val plaintext = crypto.decrypt(encryptedContent, knowledgeAad(id))
+        rows.forEach { (id, storedContent) ->
+            // Accept only known authenticated ciphertext or a legacy plaintext row
+            // from the pre-v11 schema; re-seal legacy text before committing metadata.
+            val plaintext = if (storedContent.startsWith("dwcore:v1:")) {
+                crypto.decrypt(storedContent, knowledgeAad(id))
+            } else {
+                storedContent
+            }
+            require(plaintext.isNotEmpty() && plaintext.length <= MAX_KNOWLEDGE_CHARS) {
+                "Legacy knowledge content is invalid; migration stopped."
+            }
+            val encryptedContent = if (storedContent.startsWith("dwcore:v1:")) {
+                storedContent
+            } else {
+                crypto.encrypt(plaintext, knowledgeAad(id))
+            }
             val digest = sha256(plaintext)
             val metadata = JSONObject().put("category", "owner-note").put("tags", JSONArray())
                 .put("provenance", "legacy owner-created note").put("source_id", "local-owner")
                 .put("source_version", "1").put("confidence", 1.0)
             val values = ContentValues().apply {
+                put("content", encryptedContent)
                 put("content_sha256", digest)
                 put("metadata_enc", crypto.encrypt(metadata.toString(), knowledgeMetadataAad(id)))
             }
