@@ -50,7 +50,7 @@ class TaskPlannerDynamicTest {
     @Test fun planningPromptIsBoundedAndDeclaresNoExternalAuthority() {
         val prompt = planner.buildPlanningPrompt("x".repeat(3400))
         assertTrue(prompt.length <= 3900)
-        assertTrue(prompt.contains("Jangan membuat kemampuan atau alat baru"))
+        assertTrue(prompt.contains("jangan membuat capability"))
         assertTrue(prompt.contains("PERMINTAAN:"))
     }
 }
