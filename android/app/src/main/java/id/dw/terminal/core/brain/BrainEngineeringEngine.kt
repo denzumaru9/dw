@@ -41,7 +41,6 @@ class BrainEngineeringEngine {
         require(source.isNotBlank() && source.length <= MAX_SOURCE_CHARS) { "Source must contain 1..$MAX_SOURCE_CHARS characters." }
         require(language.lowercase() in SUPPORTED_LANGUAGES) { "Unsupported source language." }
         val findings = mutableListOf<Finding>()
-        val lines = source.lines()
         fun add(rule: String, severity: String, regex: Regex, message: String) {
             regex.findAll(source).forEach { match ->
                 val line = source.substring(0, match.range.first).count { it == '\n' } + 1
@@ -82,7 +81,7 @@ class BrainEngineeringEngine {
             val language = languageFor(path)
             findings += reviewSource(source, language, path)
             sha[path] = digest(source)
-            val imports = IMPORT_PATTERN.findAll(source).mapNotNull { it.groupValues.getOrNull(1)?.trim() }
+            val imports = IMPORT_PATTERN.findAll(source).mapNotNull { match -> match.groupValues.drop(1).firstOrNull { it.isNotBlank() }?.trim() }
             imports.forEach { imported ->
                 val target = sources.keys.firstOrNull { candidate ->
                     candidate == imported || candidate.removeSuffix(extension(candidate)) == imported ||
@@ -240,26 +239,26 @@ class BrainEngineeringEngine {
         private val FILE_MARKER = Regex("(?m)^=== FILE: ([^\\r\\n]{1,180}) ===\\s*\\n")
         private val FENCED_BLOCK = Regex("(?s)```([A-Za-z0-9_+-]{0,24})\\s*\\n(.*?)\\n```")
         private val IMPORT_PATTERN = Regex("(?m)^\\s*(?:import\\s+([A-Za-z0-9_.$/]+)|from\\s+([A-Za-z0-9_.$/]+)\\s+import)")
-        private val SECRET_PATTERN = Regex("""(?i)\\b(api[_-]?key|access[_-]?token|secret|password|private[_-]?key)\\b\\s*[:=]\\s*["'][^"']{8,}["']""")
-        private val DYNAMIC_EXEC_PATTERN = Regex("""(?i)\\b(eval|exec)\\s*\\(""")
-        private val PROCESS_PATTERN = Regex("""(?i)(Runtime\\.getRuntime\\(\\)\\.exec|ProcessBuilder\\s*\\(|subprocess\\.(run|Popen|call)\\s*\\()""")
-        private val BROAD_EXCEPTION_PATTERN = Regex("""(?i)(catch\\s*\\([^)]*(Exception|Throwable)|except\\s+(Exception|BaseException))""")
-        private val EMPTY_CATCH_PATTERN = Regex("""(?s)catch\\s*\\([^)]*\\)\\s*\\{\\s*\\}""")
-        private val TODO_PATTERN = Regex("""(?i)\\b(TODO|FIXME|XXX)\\b""")
-        private val SQL_CONCAT_PATTERN = Regex("""(?is)\\b(SELECT|UPDATE|DELETE|INSERT)\\b.{0,160}(\\+|%s|format\\s*\\()""")
-        private val TLS_DISABLED_PATTERN = Regex("""(?i)(trustAllCerts|ALLOW_ALL_HOSTNAME_VERIFIER|HostnameVerifier\\s*\\{\\s*_,\\s*_\\s*->\\s*true|checkServerTrusted\\s*\\([^)]*\\)\\s*\\{\\s*\\})""")
-        private val UNBOUNDED_LOOP_PATTERN = Regex("""(?m)while\\s*\\(\\s*true\\s*\\)|while\\s+True\\s*:""")
-        private val BLOCK_COMMENT = Regex("""(?s)/\\*.*?\\*/""")
-        private val LINE_COMMENT = Regex("""(?m)--[^\\n]*""")
-        private val DEFAULT_PATTERN = Regex("""(?i)\\bDEFAULT\\b""")
-        private val WHERE_PATTERN = Regex("""(?i)\\bWHERE\\b""")
-        private val UNBOUNDED_SQL_WRITE = Regex("""(?i)\\b(UPDATE\\s+[\\w.]+\\s+SET|DELETE\\s+FROM\\s+[\\w.]+)\\b""")
+        private val SECRET_PATTERN = Regex("""(?i)\b(api[_-]?key|access[_-]?token|secret|password|private[_-]?key)\b\s*[:=]\s*["'][^"']{8,}["']""")
+        private val DYNAMIC_EXEC_PATTERN = Regex("""(?i)\b(eval|exec)\s*\(""")
+        private val PROCESS_PATTERN = Regex("""(?i)(Runtime\.getRuntime\(\)\.exec|ProcessBuilder\s*\(|subprocess\.(run|Popen|call)\s*\()""")
+        private val BROAD_EXCEPTION_PATTERN = Regex("""(?i)(catch\s*\([^)]*(Exception|Throwable)|except\s+(Exception|BaseException))""")
+        private val EMPTY_CATCH_PATTERN = Regex("""(?s)catch\s*\([^)]*\)\s*\{\s*\}""")
+        private val TODO_PATTERN = Regex("""(?i)\b(TODO|FIXME|XXX)\b""")
+        private val SQL_CONCAT_PATTERN = Regex("""(?is)\b(SELECT|UPDATE|DELETE|INSERT)\b.{0,160}(\+|%s|format\s*\()""")
+        private val TLS_DISABLED_PATTERN = Regex("""(?i)(trustAllCerts|ALLOW_ALL_HOSTNAME_VERIFIER|HostnameVerifier\s*\{\s*_,\s*_\s*->\s*true|checkServerTrusted\s*\([^)]*\)\s*\{\s*\})""")
+        private val UNBOUNDED_LOOP_PATTERN = Regex("""(?m)while\s*\(\s*true\s*\)|while\s+True\s*:""")
+        private val BLOCK_COMMENT = Regex("""(?s)/\*.*?\*/""")
+        private val LINE_COMMENT = Regex("""(?m)--[^\n]*""")
+        private val DEFAULT_PATTERN = Regex("""(?i)\bDEFAULT\b""")
+        private val WHERE_PATTERN = Regex("""(?i)\bWHERE\b""")
+        private val UNBOUNDED_SQL_WRITE = Regex("""(?i)\b(UPDATE\s+[\w.]+\s+SET|DELETE\s+FROM\s+[\w.]+)\b""")
         private data class Rule(val id: String, val severity: String, val pattern: Regex, val message: String)
         private val SQL_RULES = listOf(
-            Rule("DESTRUCTIVE_DDL", "HIGH", Regex("""(?i)\\b(DROP\\s+(TABLE|COLUMN|SCHEMA)|TRUNCATE(?:\\s+TABLE)?)\\b"""), "Destructive DDL requires explicit data-loss and recovery review."),
-            Rule("NONCONCURRENT_INDEX", "MEDIUM", Regex("""(?i)\\bCREATE\\s+(UNIQUE\\s+)?INDEX\\s+(?!CONCURRENTLY\\b)"""), "Index creation may block writes; assess CONCURRENTLY and transaction constraints."),
-            Rule("NOT_NULL_WITHOUT_DEFAULT", "HIGH", Regex("""(?i)\\bADD\\s+COLUMN\\b[^;]*\\bNOT\\s+NULL\\b"""), "Adding a required column may need a staged backfill or safe default."),
-            Rule("TABLE_TYPE_REWRITE_REVIEW", "MEDIUM", Regex("""(?i)\\bALTER\\s+TABLE\\b[^;]*\\bALTER\\s+COLUMN\\b[^;]*\\bTYPE\\b"""), "Column type changes can rewrite or lock large tables; inspect version-specific behavior.")
+            Rule("DESTRUCTIVE_DDL", "HIGH", Regex("""(?i)\b(DROP\s+(TABLE|COLUMN|SCHEMA)|TRUNCATE(?:\s+TABLE)?)\b"""), "Destructive DDL requires explicit data-loss and recovery review."),
+            Rule("NONCONCURRENT_INDEX", "MEDIUM", Regex("""(?i)\bCREATE\s+(UNIQUE\s+)?INDEX\s+(?!CONCURRENTLY\b)"""), "Index creation may block writes; assess CONCURRENTLY and transaction constraints."),
+            Rule("NOT_NULL_WITHOUT_DEFAULT", "HIGH", Regex("""(?i)\bADD\s+COLUMN\b[^;]*\bNOT\s+NULL\b"""), "Adding a required column may need a staged backfill or safe default."),
+            Rule("TABLE_TYPE_REWRITE_REVIEW", "MEDIUM", Regex("""(?i)\bALTER\s+TABLE\b[^;]*\bALTER\s+COLUMN\b[^;]*\bTYPE\b"""), "Column type changes can rewrite or lock large tables; inspect version-specific behavior.")
         )
     }
 }
