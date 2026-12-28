@@ -177,7 +177,7 @@ class OfflineCoreActivity : ComponentActivity() {
                         clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
                         appendLog("CLIPBOARD_COPY source=$label chars=${value.length}")
                     }
-                    var modelStatus by remember { mutableStateOf("Belum ada model lokal aktif. Impor Qwen2.5 0.5B Instruct GGUF dari penyimpanan perangkat, lalu tekan Muat model. APK tidak menyertakan file model.") }
+                    var modelStatus by remember { mutableStateOf("DW Core Brain aktif tanpa model. Adapter generatif lokal opsional: impor Qwen2.5 0.5B Instruct GGUF jika ingin mengaktifkannya. APK tidak menyertakan file model.") }
 
                     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                         if (uri != null && !busy && !nativeTaskActive) {
@@ -288,12 +288,12 @@ class OfflineCoreActivity : ComponentActivity() {
                             },
                             enabled = !busy && !nativeTaskActive
                         ) { Text("Diagnostik lokal") }
-                        Text("Mode offline · inferensi CPU lokal · tanpa fallback jaringan")
-                        Text("Engine: ${if (core.isModelLoaded) "MODEL_LOADED" else "MODEL_NOT_LOADED"} · File model harus diimpor lalu dimuat secara eksplisit.")
+                        Text("Mode offline · Brain deterministik lokal · tanpa fallback jaringan")
+                        Text("Core Brain: ACTIVE · Adapter model generatif opsional: ${if (core.isModelLoaded) "LOADED" else "NOT_LOADED"}")
                         Text("Memori lokal terenkripsi: /remember <catatan> · /recall <kata kunci>")
                         Text("Operasi HIGH/CRITICAL belum diaktifkan dan selalu ditolak; tidak ada persetujuan otomatis.", style = MaterialTheme.typography.bodySmall)
                         Text(
-                            "Model hanya dijalankan setelah dipilih dan dimuat. Batas awal: satu sesi, " +
+                            "Adapter generatif hanya dijalankan setelah dipilih dan dimuat. Batas awal: satu sesi, " +
                                 "context 2048 token, output maksimum 128 token."
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -372,7 +372,7 @@ class OfflineCoreActivity : ComponentActivity() {
                             Column(Modifier.weight(1f)) {
                                 Text("DW Core", style = MaterialTheme.typography.titleLarge)
                                 Text(
-                                    if (core.isModelLoaded) "Offline · Qwen siap" else "Offline · model belum dimuat",
+                                    if (core.isModelLoaded) "Offline · Core Brain aktif" else "Offline · Core Brain aktif · model opsional",
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
@@ -469,7 +469,7 @@ class OfflineCoreActivity : ComponentActivity() {
                             label = { Text("Pesan untuk DW lokal") },
                             enabled = !busy
                         )
-                        Text("Batas pesan lokal: 3.400 karakter. Perencanaan dan inferensi berjalan di model lokal.")
+                        Text("Batas pesan lokal: 3.400 karakter. Pemahaman, knowledge, dan perencanaan berjalan di DW Core; model lokal bersifat opsional.")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = {
@@ -516,6 +516,7 @@ class OfflineCoreActivity : ComponentActivity() {
                                                             onLifecycleEvent = { event ->
                                                                 scope.launch(Dispatchers.Main.immediate) {
                                                                     appendLog(event)
+                                                                    if (event.startsWith("BRAIN_UNDERSTANDING")) processingStage = "DW Core memahami maksud dan konteks"
                                                                     if (event == "INFERENCE_PROMPT_BUILD_START") processingStage = "Menyiapkan konteks percakapan"
                                                                     if (event.startsWith("INFERENCE_PROMPT_READY")) processingStage = "Mengirim prompt ke Qwen lokal"
                                                                     if (event == "JNI_GENERATION_START" || event == "JNI_CALL_ENTERING") processingStage = "Qwen sedang memproses prompt"
