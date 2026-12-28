@@ -142,7 +142,7 @@ class OfflineCoreActivity : ComponentActivity() {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val messages = remember { mutableStateListOf<CoreReply>() }
                     val scope = rememberCoroutineScope()
-                    var draft by remember { mutableStateOf(intent.getStringExtra(Intent.EXTRA_TEXT)?.take(4000).orEmpty()) }
+                    var draft by remember { mutableStateOf(intent.getStringExtra(Intent.EXTRA_TEXT)?.take(3400).orEmpty()) }
                     var busy by remember { mutableStateOf(false) }
                     var generating by remember { mutableStateOf(false) }
                     var modelInfo by remember { mutableStateOf<LocalModelInfo?>(null) }
