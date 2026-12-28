@@ -39,6 +39,17 @@ class BrainStateReconcilerTest {
         }
     }
 
+    @Test fun reconcilesCancelledTasksAndPersistedCheckpoints() {
+        val result = BrainStateReconciler().reconcile(listOf(
+            BrainJournalEvent(1, "task_started", "task-c"),
+            BrainJournalEvent(2, "task_cancelled", "task-c"),
+            BrainJournalEvent(3, "checkpoint_written", "task-c")
+        ))
+        assertEquals(listOf("task-c"), result.cancelledTasks)
+        assertTrue(result.unresolvedTasks.isEmpty())
+        assertTrue(result.checkpointAvailable)
+    }
+
     @Test fun emptyJournalProducesEmptyState() {
         val result = BrainStateReconciler().reconcile(emptyList())
         assertEquals(0, result.memoryEvents)
