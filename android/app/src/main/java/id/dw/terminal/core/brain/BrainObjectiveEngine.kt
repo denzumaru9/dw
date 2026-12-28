@@ -73,6 +73,7 @@ data class BrainEvidence(
         require(source.isNotBlank() && source.length <= 1000) { "Evidence source is required." }
         require(sha256.matches(Regex("[0-9a-f]{64}"))) { "Evidence requires lowercase SHA-256." }
         require(verifier.isNotBlank() && verifier.length <= 200) { "Evidence verifier identity is required." }
+        require(passed) { "Failed evidence cannot satisfy objective acceptance." }
     }
 }
 
