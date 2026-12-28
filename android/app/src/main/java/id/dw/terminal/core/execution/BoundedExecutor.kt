@@ -21,6 +21,19 @@ class BoundedExecutor(private val policy: PolicyGate) {
         }
     }
 
+    /** Mirrors UnifiedBrain's orchestrator health report using actual local handler bindings. */
+    fun healthReport(): String {
+        val bound = synchronized(this) { handlers.keys.toSet() }
+        return policy.capabilityDescriptors().joinToString("\n") { descriptor ->
+            val boundOperations = descriptor.operations.filter { (descriptor.name to it) in bound }.sorted()
+            val unboundOperations = (descriptor.operations - boundOperations.toSet()).sorted()
+            "capability=${descriptor.name} offline=${descriptor.availableOffline} " +
+                "bound=${boundOperations.joinToString(",")} " +
+                "unbound=${unboundOperations.joinToString(",")} " +
+                "healthy=${descriptor.availableOffline && unboundOperations.isEmpty()}"
+        }
+    }
+
     suspend fun execute(
         taskId: String,
         capability: String,
