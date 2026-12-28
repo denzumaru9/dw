@@ -179,7 +179,7 @@ class OfflineCoreActivity : ComponentActivity() {
                         clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
                         appendLog("CLIPBOARD_COPY source=$label chars=${value.length}")
                     }
-                    var modelStatus by remember { mutableStateOf("DW Core Brain aktif tanpa model. Adapter generatif lokal opsional: impor Qwen2.5 0.5B Instruct GGUF jika ingin mengaktifkannya. APK tidak menyertakan file model.") }
+                    var modelStatus by remember { mutableStateOf("Qwen dinonaktifkan; seluruh permintaan diproses oleh DW Core/Brain deterministik.") }
 
                     val mediaProcessor = remember { BrainMediaProcessor(this@OfflineCoreActivity) }
                     DisposableEffect(mediaProcessor) {
@@ -376,70 +376,15 @@ class OfflineCoreActivity : ComponentActivity() {
                             },
                             enabled = !busy && !nativeTaskActive
                         ) { Text("Diagnostik lokal") }
-                        Text("Mode offline · Brain deterministik lokal · tanpa fallback jaringan")
-                        Text("Core Brain: ACTIVE · Adapter model generatif opsional: ${if (core.isModelLoaded) "LOADED" else "NOT_LOADED"}")
+                        Text("Mode offline · DW Core-first · Brain deterministik · tanpa model generatif atau fallback jaringan")
+                        Text("DW Core: ACTIVE · DW Brain: ACTIVE · Qwen: DISABLED")
                         Text("Memori lokal terenkripsi: /remember <catatan> · /recall <kata kunci>")
-                        Text("Brain: percakapan, domain knowledge, diagnosis, coding proposal dengan Qwen opsional, source review, repository/architecture audit, SQL migration review, code extraction, serta OCR lokal gambar/PDF/video. Transkripsi audio offline belum tersedia.")
-                        Text("Operasi HIGH/CRITICAL belum diaktifkan dan selalu ditolak; tidak ada persetujuan otomatis.", style = MaterialTheme.typography.bodySmall)
-                        Text(
-                            "Adapter generatif hanya dijalankan setelah dipilih dan dimuat. Batas awal: satu sesi, " +
-                                "context 2048 token, output maksimum 128 token."
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { modelPicker.launch(arrayOf("*/*")) }, enabled = !busy && !nativeTaskActive && !core.isModelLoaded) {
-                                Text("Impor GGUF")
-                            }
-                            Button(
-                                onClick = {
-                                    val info = modelInfo
-                                    if (info != null && info.preflight.accepted && !busy) {
-                                        busy = true
-                                        scope.launch {
-                                            try {
-                                                withContext(Dispatchers.IO) { core.loadModel(info) }
-                                                val committedInfo = if (info.staged) {
-                                                    withContext(Dispatchers.IO) { modelManager.commitStagedModel(info) }
-                                                } else info
-                                                modelInfo = committedInfo
-                                                modelStatus = "Model aktif di memori · ${committedInfo.sha256.take(16)}…"
-                                            } catch (error: Exception) {
-                                                if (info.staged) {
-                                                    runCatching { withContext(Dispatchers.IO) { core.unloadModel() } }
-                                                    val restoredModel = runCatching {
-                                                        withContext(Dispatchers.IO) {
-                                                            modelManager.discardStagedModel(info)
-                                                            modelManager.existingModel()
-                                                        }
-                                                    }.getOrNull()
-                                                    modelInfo = restoredModel
-                                                }
-                                                modelStatus = error.message ?: "Model gagal dimuat; model tersimpan sebelumnya dipertahankan."
-                                            } finally {
-                                                busy = false
-                                            }
-                                        }
-                                    }
-                                },
-                                enabled = !busy && !nativeTaskActive && modelInfo?.preflight?.accepted == true && !core.isModelLoaded
-                            ) { Text("Muat model") }
-                            Button(
-                                onClick = {
-                                    busy = true
-                                    scope.launch {
-                                        try {
-                                            withContext(Dispatchers.IO) { core.unloadModel() }
-                                            modelStatus = "Model dilepas dari memori."
-                                        } catch (error: Exception) {
-                                            modelStatus = error.message ?: "Model gagal dilepas dengan aman."
-                                        } finally {
-                                            busy = false
-                                        }
-                                    }
-                                },
-                                enabled = !busy && !nativeTaskActive && core.isModelLoaded
-                            ) { Text("Lepas") }
-                        }
-                        Text(modelStatus, style = MaterialTheme.typography.bodySmall)
+                        Text("Brain: percakapan, domain knowledge, diagnosis, perencanaan deterministik, source review, repository/architecture audit, SQL migration review, code extraction, serta OCR lokal gambar/PDF/video. Pembuatan kode generatif dan transkripsi audio belum tersedia.")
+                        Text("Semua tugas melewati Core task ledger, policy gate, bounded executor, evidence verifier, dan persistence. Operasi HIGH/CRITICAL tetap ditolak.")
+                        Text("Adapter Qwen dan impor GGUF dinonaktifkan. Permintaan yang membutuhkan generasi kode akan menghasilkan rencana/rekomendasi deterministik, bukan patch otomatis.")
+                        Text("DW Core Brain aktif. Tidak ada model yang perlu diimpor atau dimuat.", style = MaterialTheme.typography.bodySmall)
+
+                        
 
                                     Button(onClick = { logDialogOpen = true }, modifier = Modifier.fillMaxWidth()) {
                                         Text("Log aktivitas (${logEntries.size})")
@@ -626,10 +571,10 @@ class OfflineCoreActivity : ComponentActivity() {
                                                                     appendLog(event)
                                                                     if (event.startsWith("BRAIN_UNDERSTANDING")) processingStage = "DW Core memahami maksud dan konteks"
                                                                     if (event == "INFERENCE_PROMPT_BUILD_START") processingStage = "Menyiapkan konteks percakapan"
-                                                                    if (event.startsWith("INFERENCE_PROMPT_READY")) processingStage = "Mengirim prompt ke Qwen lokal"
-                                                                    if (event == "JNI_GENERATION_START" || event == "JNI_CALL_ENTERING") processingStage = "Qwen sedang memproses prompt"
+                                                                    if (event.startsWith("TASK_DISPATCHED")) processingStage = "DW Core menjalankan capability terpilih"
+                                                                    if (event.startsWith("BRAIN_UNDERSTANDING")) processingStage = "DW Brain memahami maksud dan konteks"
                                                                     if (event == "NATIVE_FIRST_TOKEN") processingStage = "Menghasilkan jawaban"
-                                                                    if (event.startsWith("JNI_GENERATION_COMPLETE") || event.startsWith("JNI_CALL_RETURNED")) processingStage = "Menyimpan hasil"
+                                                                    if (event.startsWith("TASK_TERMINAL")) processingStage = "Menyimpan hasil dan evidence"
                                                                 }
                                                             }
                                                         )
