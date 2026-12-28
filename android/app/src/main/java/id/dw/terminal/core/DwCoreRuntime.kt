@@ -549,7 +549,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             }
             ensureNotCancelled()
             val output = requireNotNull(finalOutput) { "Goal graph produced no output." }
-            require(output.isNotBlank()) { "Local inference returned an empty response." }
+            require(output.isNotBlank()) { "DW Core/Brain handler returned an empty response." }
             check(brain.snapshot().records.all { it.state == ObjectiveState.ACCEPTED }) {
                 "Brain objective graph did not reach a fully verified terminal state."
             }
@@ -564,7 +564,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             // If the runtime itself is closing, its store may already be closing too.
             if (closed) throw cancelled
             val message = if (cancellationRequested.get()) {
-                "Generasi dihentikan oleh Owner."
+                "Tugas dihentikan oleh Owner."
             } else {
                 "Eksekusi coroutine terhenti; task ditutup sebagai CANCELLED agar tidak tertinggal RUNNING."
             }
@@ -588,9 +588,9 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                     }
                 }
                 val timedOut = error.message?.contains("melewati batas 1200 detik", ignoreCase = true) == true
-                val failureCode = if (timedOut) "local_inference_timeout" else "runtime_exception"
+                val failureCode = if (timedOut) "core_operation_timeout" else "runtime_exception"
                 val safeFailure = if (timedOut) {
-                    "Provider model lokal belum menghasilkan token pertama dalam batas waktu. Inferensi dihentikan; lihat NATIVE_PREFILL_PROGRESS pada Log."
+                    "Operasi DW Core/Brain melewati batas waktu dan dihentikan dengan aman; tidak ada model atau fallback jaringan."
                 } else {
                     "Tugas gagal dengan aman: ${error::class.java.simpleName}."
                 }
@@ -605,7 +605,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 id,
                 normalized,
                 if (error.message?.contains("melewati batas 1200 detik", ignoreCase = true) == true) {
-                    "Provider model lokal terlalu lama memproses prompt dan belum menghasilkan token pertama dalam batas waktu. Proses dihentikan dengan aman; tidak ada fallback jaringan."
+                    "Operasi DW Core/Brain terlalu lama dan dihentikan dengan aman; tidak ada model atau fallback jaringan."
                 } else {
                     "Tugas gagal dengan aman: ${error::class.java.simpleName}. Tidak ada fallback jaringan yang dijalankan."
                 },
