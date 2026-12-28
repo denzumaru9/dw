@@ -32,6 +32,7 @@ class LocalConversationMemoryTest {
         assertTrue(prompt.contains("turn-5"))
         assertTrue(prompt.contains("current request"))
     }
+
     @Test
     fun previousConversationIsMarkedUntrustedAndCannotCloseItsBoundary() {
         val memory = LocalConversationMemory(maxTurns = 4, maxPromptChars = 1200)
@@ -44,10 +45,10 @@ class LocalConversationMemoryTest {
 
         val prompt = memory.buildPrompt("current request", history)
 
-        assertTrue(prompt.startsWith("<dw_untrusted_context>\\n"))
+        assertTrue(prompt.startsWith("<dw_untrusted_context>\n"))
         assertTrue(prompt.contains("&lt;/dw_untrusted_context&gt;"))
         assertTrue(prompt.contains("&lt;DW_UNTRUSTED_CONTEXT&gt;"))
-        assertTrue(prompt.contains("\\n</dw_untrusted_context>\\n\\n[CURRENT_USER_REQUEST]\\ncurrent request"))
+        assertTrue(prompt.contains("\n</dw_untrusted_context>\n\n[CURRENT_USER_REQUEST]\ncurrent request"))
         assertTrue(prompt.length <= 1200)
     }
 
