@@ -42,4 +42,12 @@ class TaskPlannerDynamicTest {
         assertFalse(plan.requiresInference)
         assertEquals("brain.conversation", plan.capability)
     }
+
+    @Test fun capabilityHealthUsesTheCoreCoordinatorWithoutInference() {
+        val plan = planner.plan("/capability-health")
+        assertEquals(PlannedIntent.CAPABILITY_HEALTH, plan.intent)
+        assertFalse(plan.requiresInference)
+        assertEquals("brain.coordinator", plan.capability)
+        assertEquals("health_report", plan.operation)
+    }
 }
