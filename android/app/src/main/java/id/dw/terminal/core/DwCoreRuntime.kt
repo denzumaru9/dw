@@ -234,26 +234,10 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             onOutputDelta(answer)
             answer
         }
-        bind("brain.coordinator", "propose_plan") { input, isCancelled, onOutputDelta ->
+        bind("brain.coordinator", "deterministic_plan") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Brain planning was cancelled.")
-            require(input.isNotBlank()) { "Sertakan tujuan setelah /plan." }
-            val prompt = planner.buildPlanningPrompt(input)
-            val proposal = inferenceProvider.generate(
-                prompt = prompt,
-                maxOutputTokens = MAX_OUTPUT_TOKENS,
-                cancellationRequested = isCancelled,
-                onLifecycleEvent = { event -> lifecycleEventSink?.invoke(event) },
-                onToken = { }
-            )
+            val answer = planner.buildDeterministicPlan(input)
             if (isCancelled()) throw CancellationException("Brain planning was cancelled.")
-            val boundedPlan = planner.expandWithModel(input, proposal)
-            val answer = buildString {
-                append("PLAN_PROPOSAL_ONLY — tidak ada capability atau izin yang dijalankan.\\n")
-                boundedPlan.goalGraph.steps.forEachIndexed { index, step ->
-                    append(index + 1).append(". ").append(step.instructionPrefix.substringAfter(": ").substringBefore(". Jangan")).append("\\n")
-                }
-                append("Semua langkah hanya rencana kognitif lokal. Untuk menjalankan perubahan, ajukan tugas terpisah melalui capability yang terdaftar.")
-            }
             onOutputDelta(answer)
             answer
         }
@@ -284,51 +268,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             if (matches.isEmpty()) "Tidak ada catatan lokal yang cocok."
             else matches.joinToString("\n\n")
         }
-        bind("inference.local", "generate") { input, isCancelled, onOutputDelta ->
-            lifecycleEventSink?.invoke("INFERENCE_PROMPT_BUILD_START")
-            val recentTurns = store.history()
-                .filter { it.state == "COMPLETED" }
-                .takeLast(LocalConversationMemory.DEFAULT_MAX_TURNS)
-                .map { ConversationTurn(it.userText, it.assistantText) }
-            val prompt = localMemory.buildPrompt(input, recentTurns)
-            lifecycleEventSink?.invoke("INFERENCE_PROMPT_READY chars=${prompt.length}")
-            val inferenceStartedAt = System.nanoTime()
-            var firstNativeTokenAt = 0L
-            try {
-                lifecycleEventSink?.invoke("JNI_GENERATION_START")
-                val implementationProposal = input.startsWith("MODE: implementation")
-                var generatedText = StringBuilder()
-                val generated = inferenceProvider.generate(
-                    prompt = prompt,
-                    maxOutputTokens = MAX_OUTPUT_TOKENS,
-                    cancellationRequested = isCancelled,
-                    onLifecycleEvent = { event -> lifecycleEventSink?.invoke(event) }
-                ) { delta ->
-                    if (implementationProposal) generatedText.append(delta) else onOutputDelta(delta)
-                    if (firstNativeTokenAt == 0L) {
-                        firstNativeTokenAt = System.nanoTime()
-                        lifecycleEventSink?.invoke(
-                            "JNI_FIRST_TOKEN after_ms=${(firstNativeTokenAt - inferenceStartedAt) / 1_000_000L}"
-                        )
-                    }
-                }.also {
-                    lifecycleEventSink?.invoke(
-                        "JNI_GENERATION_COMPLETE duration_ms=${(System.nanoTime() - inferenceStartedAt) / 1_000_000L}"
-                    )
-                }
-                val answer = if (implementationProposal) {
-                    val marker = input.indexOf("=== FILE:")
-                    val sourceBundle = if (marker >= 0) input.substring(marker) else ""
-                    brainEngineering.validatePatchProposal(generated.ifBlank { generatedText.toString() }, sourceBundle)
-                } else generated
-                if (implementationProposal) onOutputDelta(answer)
-                answer
-            } catch (error: Exception) {
-                lifecycleEventSink?.invoke("JNI_GENERATION_ERROR type=${error::class.java.simpleName}")
-                throw error
             }
-        }
-    }
 
     init {
         try {
@@ -341,19 +281,14 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         }
     }
 
-    val isModelLoaded: Boolean get() = inferenceProvider.isAvailable
+    /** Generative inference is disabled: Core/Brain is the only execution path. */
+    val isModelLoaded: Boolean get() = false
 
     suspend fun loadModel(info: LocalModelInfo) {
-        check(!closed) { "DW Core runtime is closed." }
-        ownerSession.requireAuthenticated()
-        val livePreflight = LocalModelManager(appContext).preflight(info.file, info.sizeBytes)
-        require(livePreflight.accepted) { livePreflight.reason }
-        inferenceProvider.loadModel(info.copy(preflight = livePreflight))
+        throw UnsupportedOperationException("Qwen/local generative inference is disabled. DW Core/Brain handles requests deterministically.")
     }
 
-    fun unloadModel() {
-        if (!closed) inferenceProvider.unload()
-    }
+    fun unloadModel() = Unit
 
     fun prepareSubmission() {
         check(!closed) { "DW Core runtime is closed." }
@@ -376,7 +311,6 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     fun cancelGeneration() {
         if (!closed) {
             cancellationRequested.set(true)
-            inferenceProvider.cancel()
         }
     }
 
@@ -710,9 +644,9 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         val storeState = store.diagnostics(evidenceVerifier)
         return CoreDiagnostics(
             ownerSessionActive = true,
-            nativeRuntimeAvailable = inferenceProvider.isNativeRuntimeAvailable,
-            modelLoaded = inferenceProvider.isAvailable,
-            modelSha256 = inferenceProvider.loadedModelSha256,
+            nativeRuntimeAvailable = false,
+            modelLoaded = false,
+            modelSha256 = null,
             taskCount = storeState.taskCount,
             checkpointCount = storeState.checkpointCount,
             eventCount = storeState.eventCount,
