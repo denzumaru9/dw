@@ -46,7 +46,7 @@ data class TaskPlan(val intent: PlannedIntent, val goalGraph: GoalGraph) {
     val risk: TaskRisk get() = goalGraph.steps.maxByOrNull { it.risk.ordinal }?.risk ?: TaskRisk.LOW
 }
 
-/** Deterministic bounded goal planning; model reasoning cannot add capabilities or steps. */
+/** Bounded planning; model-proposed steps are accepted only as local-inference tasks. */
 class TaskPlanner {
     /**
      * Produce a bounded, local-only planning prompt. The model may suggest cognitive
@@ -71,6 +71,7 @@ class TaskPlanner {
 
     /** Parse model suggestions into a sequential graph with one fixed allowlisted capability. */
     fun expandWithModel(input: String, proposal: String): TaskPlan {
+        require(input.isNotBlank() && input.length <= 4000) { "The original task is outside the planning bound." }
         val numbered = proposal.lineSequence()
             .map { it.trim() }
             .mapNotNull { line ->
