@@ -363,3 +363,17 @@ The Phase 7 branch now includes the following additional source integration:
 - The optional local inference adapter is retained, but normal conversation and summary requests no longer dispatch to it. No hosted or network fallback is added.
 
 This section records source implementation only. No new Kotlin/Android tests, NDK build, APK packaging, emulator campaign, or Vivo Y16 acceptance is claimed here; those are deferred until the implementation/integration work is complete. Current deterministic language coverage is intentionally bounded and must not be described as unrestricted human-level reasoning. Unsupported questions receive an explicit limitation/clarification response.
+
+
+## 2026-12-28 — Qwen/local generative path disabled
+
+The Phone-First Android runtime is now Core/Brain-only. This section supersedes earlier current-state statements that described a live optional Qwen adapter, `/ask-local` model generation, or model-backed planning; those entries remain as historical implementation checkpoints only.
+
+- Removed the `inference.local/generate` capability binding and removed the local inference provider from `DwCoreRuntime`.
+- Removed GGUF import, model restoration, and model load/unload controls from the Android Core UI. The Android runtime no longer instantiates the llama.cpp provider.
+- `/plan` now uses `TaskPlanner.buildDeterministicPlan` through `brain.coordinator/deterministic_plan`.
+- `/ask-local` is a compatibility alias for deterministic `brain.conversation/reply`; it does not invoke a model.
+- Explicit coding/review requests route to a deterministic Brain engineering plan. Static review, source audit, SQL review, extraction, and knowledge import remain available through existing read-only/local capabilities. Generated patches are no longer produced.
+- Removed model-backed planning helpers and the `inference.local` capability from the Android capability registry. Core status and UI identify Qwen as disabled.
+- No Python DW local inference configuration, Codespaces provider, Terminal Runner, or external service was changed by this Android-only routing update.
+- This is source implementation only. No tests, Gradle/NDK build, APK packaging, emulator run, or Vivo Y16 acceptance has been performed. The single consolidated validation/build and physical-device acceptance gates remain deferred.
