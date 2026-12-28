@@ -1,0 +1,89 @@
+import { env as workerEnv } from "cloudflare:test";
+import { describe, expect, it, vi } from "vitest";
+import { sha256Hex } from "../src/auth";
+import { signGatewayRequest } from "../src/signing";
+import { handleMemoryRequest, type Env } from "../src/worker";
+
+async function signedResearchRequest(query: string, token: string, installationId: string) {
+  const path = "/v1/research/search?q=" + encodeURIComponent(query) + "&limit=3";
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const nonce = crypto.randomUUID();
+  const digest = await sha256Hex(new Uint8Array());
+  const signature = await signGatewayRequest({
+    method: "GET", pathAndQuery: path, timestamp, nonce, bodyDigest: digest,
+    installationId, keyId: "installation-v1", secret: token,
+  });
+  return new Request("https://dw.example" + path, {
+    headers: {
+      authorization: "Bearer " + token,
+      "x-dw-installation-id": installationId,
+      "x-dw-gateway-key-id": "installation-v1",
+      "x-dw-gateway-timestamp": timestamp,
+      "x-dw-gateway-nonce": nonce,
+      "x-dw-body-sha256": digest,
+      "x-dw-gateway-signature": signature,
+    },
+  });
+}
+
+describe("authenticated D1-backed web research", () => {
+  it("rejects malformed search queries before authentication", async () => {
+    const response = await handleMemoryRequest(
+      new Request("https://dw.example/v1/research/search?q=x&limit=3"),
+      {} as Env,
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid_query" });
+  });
+
+  it("requires a valid installation signature", async () => {
+    const response = await handleMemoryRequest(
+      new Request("https://dw.example/v1/research/search?q=Android&limit=3"),
+      { ...workerEnv, RATE_LIMITER: { limit: async () => ({ success: true }) } } as unknown as Env,
+    );
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "gateway_auth_invalid" });
+  });
+
+  it("retrieves public source extracts and serves the second request from D1 cache", async () => {
+    const db = workerEnv.DB;
+    const suffix = crypto.randomUUID().replace(/-/g, "");
+    const installationId = "research-" + suffix;
+    const ownerId = "owner-" + suffix;
+    const token = "research-integration-" + suffix + "-credential";
+    await db.prepare(
+      "INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status) VALUES (?, ?, ?, 'active')",
+    ).bind(installationId, ownerId, await sha256Hex(token)).run();
+
+    const upstream = vi.fn(async () => new Response(JSON.stringify({
+      query: { pages: {
+        "123": { pageid: 123, title: "Android (operating system)", extract: "Android is a mobile operating system." },
+      } },
+    }), { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", upstream);
+    try {
+      const env = {
+        ...workerEnv,
+        RATE_LIMITER: { limit: async () => ({ success: true }) },
+      } as unknown as Env;
+      const first = await handleMemoryRequest(
+        await signedResearchRequest("Android operating system", token, installationId), env,
+      );
+      expect(first.status).toBe(200);
+      const firstBody = await first.json() as { source: string; results: Array<{ title: string; url: string }> };
+      expect(firstBody.source).toBe("internet");
+      expect(firstBody.results[0].title).toContain("Android");
+      expect(firstBody.results[0].url).toBe("https://en.wikipedia.org/?curid=123");
+
+      const second = await handleMemoryRequest(
+        await signedResearchRequest("Android operating system", token, installationId), env,
+      );
+      expect(second.status).toBe(200);
+      const secondBody = await second.json() as { source: string };
+      expect(secondBody.source).toBe("d1-cache");
+      expect(upstream).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
