@@ -57,7 +57,7 @@ class BoundedExecutor(private val policy: PolicyGate) {
             val output = handler.execute(input, cancellationRequested, onOutputDelta)
             val outputLimit = when {
                 capability == "brain.engineering" && operation == "extract_code" -> MAX_SOURCE_INPUT_CHARS
-                capability == "brain.engineering" && operation == "audit_source_bundle" -> MAX_ENGINEERING_OUTPUT_CHARS
+                capability == "brain.engineering" -> MAX_ENGINEERING_OUTPUT_CHARS
                 else -> MAX_OUTPUT_CHARS
             }
             if (output.length > outputLimit) {
