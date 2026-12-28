@@ -1275,6 +1275,53 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         return results
     }
 
+    /** Relevance-ranked retrieval over encrypted Owner notes; plaintext exists only in this bounded call. */
+    fun searchKnowledgeRelevant(query: String): List<String> {
+        val normalized = query.trim()
+        require(normalized.isNotEmpty() && normalized.length <= MAX_INPUT_CHARS) {
+            "Kueri knowledge lokal tidak valid."
+        }
+        val stopWords = setOf("yang", "dan", "atau", "dari", "untuk", "dengan", "pada", "dalam", "adalah", "ini", "itu", "saya", "kamu", "apa", "bagaimana", "the", "and", "for", "with", "from", "what", "how")
+        val terms = Regex("[\\\\p{L}\\\\p{N}_-]{3,}")
+            .findAll(normalized.lowercase())
+            .map { it.value }
+            .filter { it !in stopWords }
+            .distinct()
+            .take(16)
+            .toList()
+        if (terms.isEmpty()) return emptyList()
+        val entries = mutableListOf<Pair<Long, String>>()
+        readableDatabase.query(
+            "core_knowledge", arrayOf("entry_id", "content", "created_at"),
+            null, null, null, null, "created_at DESC", MAX_KNOWLEDGE_ENTRIES.toString()
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val id = cursor.getString(0)
+                val content = crypto.decrypt(cursor.getString(1), knowledgeAad(id))
+                entries += cursor.getLong(2) to content
+            }
+        }
+        val ranked = entries.mapNotNull { (createdAt, content) ->
+            val lowered = content.lowercase()
+            val score = terms.count { term -> lowered.contains(term) }
+            if (score == 0) null else Triple(score, createdAt, content)
+        }.sortedWith(compareByDescending<Triple<Int, Long, String>> { it.first }.thenByDescending { it.second })
+        val results = mutableListOf<String>()
+        var remaining = MAX_KNOWLEDGE_OUTPUT_CHARS
+        for ((_, _, content) in ranked.take(MAX_KNOWLEDGE_RESULTS)) {
+            if (remaining <= 0) break
+            if (content.length > remaining) {
+                val suffix = "\\n[Catatan dipotong agar respons tetap dalam batas Core.]"
+                val budget = (remaining - suffix.length).coerceAtLeast(0)
+                if (budget > 0) results += content.take(budget) + suffix
+                break
+            }
+            results += content
+            remaining -= content.length + 2
+        }
+        return results
+    }
+
     private fun knowledgeAad(entryId: String) = "core_knowledge:$entryId:content:v1"
 
     fun history(): List<CoreReply> {
