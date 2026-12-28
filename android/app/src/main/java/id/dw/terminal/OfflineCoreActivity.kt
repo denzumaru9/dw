@@ -179,6 +179,53 @@ class OfflineCoreActivity : ComponentActivity() {
                     }
                     var modelStatus by remember { mutableStateOf("DW Core Brain aktif tanpa model. Adapter generatif lokal opsional: impor Qwen2.5 0.5B Instruct GGUF jika ingin mengaktifkannya. APK tidak menyertakan file model.") }
 
+                    val sourcePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+                        if (uris.isNotEmpty() && !busy && !nativeTaskActive) {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    val bundle = withContext(Dispatchers.IO) {
+                                        require(uris.size <= 8) { "Pilih maksimal 8 file source." }
+                                        uris.mapIndexed { index, uri ->
+                                            val name = contentResolver.query(
+                                                uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                                                null, null, null
+                                            )?.use { cursor ->
+                                                if (cursor.moveToFirst()) cursor.getString(0) else null
+                                            } ?: "source-${index + 1}.txt"
+                                            val extension = name.substringAfterLast('.', "").lowercase()
+                                            require(extension in setOf("py", "pyi", "kt", "kts", "java", "js", "jsx", "ts", "tsx", "sql", "json", "xml", "md", "txt", "yaml", "yml", "toml", "gradle", "properties", "sh", "c", "h", "cpp", "hpp")) {
+                                                "File $name bukan source teks yang didukung."
+                                            }
+                                            val source = contentResolver.openInputStream(uri)?.use { stream ->
+                                                val reader = stream.bufferedReader(Charsets.UTF_8)
+                                                val output = StringBuilder()
+                                                val buffer = CharArray(4096)
+                                                while (true) {
+                                                    val count = reader.read(buffer)
+                                                    if (count < 0) break
+                                                    require(output.length + count <= 24_000) { "File $name melebihi 24.000 karakter." }
+                                                    output.append(buffer, 0, count)
+                                                }
+                                                output.toString()
+                                            } ?: throw IllegalArgumentException("Tidak dapat membaca $name.")
+                                            require(source.isNotBlank() && !source.contains('\u0000')) { "File $name kosong atau bukan source teks." }
+                                            val safeName = name.replace(Regex("[^A-Za-z0-9_.-]"), "_").take(100)
+                                            "=== FILE: ${index + 1}-$safeName ===\n$source"
+                                        }.joinToString("\n")
+                                    }
+                                    require(bundle.length <= 96_000) { "Bundle melebihi 96.000 karakter." }
+                                    draft = "/repo-audit\n" + bundle
+                                    modelStatus = "Source siap diaudit · ${uris.size} file · lokal · tidak dieksekusi."
+                                } catch (error: Exception) {
+                                    modelStatus = error.message ?: "Impor source gagal dengan aman."
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
+                    }
+
                     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                         if (uri != null && !busy && !nativeTaskActive) {
                             busy = true
@@ -463,6 +510,10 @@ class OfflineCoreActivity : ComponentActivity() {
                                 }
                             }
                         }
+                        Button(
+                            onClick = { sourcePicker.launch(arrayOf("text/*", "application/octet-stream")) },
+                            enabled = !busy && !nativeTaskActive
+                        ) { Text("Pilih source untuk audit") }
                         OutlinedTextField(
                             value = draft,
                             onValueChange = { draft = it.take(96_000) },
