@@ -313,6 +313,8 @@ This section records the runtime state at that earlier implementation checkpoint
 
 ## Brain engineering capability integration — implementation pass (2026-12-28)
 
+- Added explicit /plan routing through the existing bounded local planning prompt and parser. It returns a proposal-only 2–5 step cognitive plan, filters external/action proposals, and never executes the proposed steps or grants capabilities.
+
 ### Media and knowledge bridge follow-up
 
 - Added bundled on-device ML Kit OCR for Owner-selected images, PDF pages (up to 100), and sampled video frames (up to eight). Extracted text is passed into the existing deterministic Core summarization/task lifecycle; no media is uploaded. This is OCR/text extraction, not general visual understanding.
