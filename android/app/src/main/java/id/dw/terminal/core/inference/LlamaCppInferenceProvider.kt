@@ -117,6 +117,7 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
         }
         val startedAt = System.nanoTime()
         var firstNativeTokenSeen = false
+        val publishToken = onToken
         val generation = async(Dispatchers.IO) {
             onLifecycleEvent("JNI_CALL_ENTERING")
             LlamaCppNative.nativeGenerate(
@@ -129,7 +130,7 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
                             firstNativeTokenSeen = true
                             onLifecycleEvent("NATIVE_FIRST_TOKEN")
                         }
-                        onToken(token)
+                        publishToken(token)
                     }
 
                     override fun onNativeEvent(event: String) {
