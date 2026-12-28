@@ -101,7 +101,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "Model lokal opsional: ${if (inferenceProvider.isAvailable) "loaded" else "not loaded"}."
         }
         bind("core.help", "read") { _, _, _ ->
-            "DW Core/Brain satu engine. Perintah: /status, /brain-status, /capabilities, /remember, /recall, /summarize-and-actions, /diagnose, /structure-feedback, /review, /repo-audit, /architecture, /sql-review, /extract-code, /knowledge-import, /algorithm-verify. UI menyediakan OCR lokal untuk gambar, PDF dan video. Coding memakai model lokal opsional untuk proposal yang anchor-nya diverifikasi bila source diberikan; tidak ada file yang diubah otomatis. Audio ASR dan eksekusi algoritma arbitrary source masih diblokir sampai adapter lokal terisolasi tersedia."
+            "DW Core/Brain satu engine. Perintah: /status, /brain-status, /capabilities, /plan, /remember, /recall, /summarize-and-actions, /diagnose, /structure-feedback, /review, /repo-audit, /architecture, /sql-review, /extract-code, /knowledge-import, /algorithm-verify. UI menyediakan OCR lokal untuk gambar, PDF dan video. Coding memakai model lokal opsional untuk proposal yang anchor-nya diverifikasi bila source diberikan; tidak ada file yang diubah otomatis. Audio ASR dan eksekusi algoritma arbitrary source masih diblokir sampai adapter lokal terisolasi tersedia."
         }
         bind("brain.conversation", "reply") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Conversation was cancelled.")
@@ -462,7 +462,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "Pilih file source untuk audit atau sertakan bundle dengan format === FILE: relative/path ===."
             plan.intent == PlannedIntent.ARCHITECTURE_ANALYSIS && !commandPayload.contains("=== FILE:") ->
                 "Pilih file source untuk analisis arsitektur atau sertakan bundle dengan format === FILE: relative/path ===."
-            plan.intent == PlannedIntent.SQL_MIGRATION_REVIEW && commandPayload.substringAfter("\n", "").isBlank() ->
+            plan.intent == PlannedIntent.SQL_MIGRATION_REVIEW && commandPayload.removePrefix("/sql-review").trim().isBlank() ->
                 "Gunakan /sql-review lalu tempel SQL migration."
             plan.intent == PlannedIntent.CODE_EXTRACTION && !commandPayload.contains("```") ->
                 "Gunakan /extract-code [bahasa] lalu tempel teks yang berisi code fence."
@@ -470,8 +470,8 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "Pilih source lalu gunakan Jadikan knowledge lokal, atau sertakan bundle file dengan format === FILE: relative/path ===."
             plan.intent == PlannedIntent.ALGORITHM_VERIFICATION && commandPayload.substringAfter("\n", "").isBlank() ->
                 "Sertakan kandidat, oracle independen, dan kasus uji setelah /algorithm-verify."
-            plan.intent == PlannedIntent.SQL_MIGRATION_REVIEW && commandPayload.removePrefix("/sql-review").trim().isBlank() ->
-                "Sertakan SQL migration setelah /sql-review."
+            plan.intent == PlannedIntent.MODEL_REQUIRED && normalized.startsWith("/plan") && commandPayload.isBlank() ->
+                "Sertakan tujuan setelah /plan."
             else -> null
         }
         if (missingCommandInput != null) {
