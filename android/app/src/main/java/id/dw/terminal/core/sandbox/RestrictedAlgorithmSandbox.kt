@@ -79,9 +79,54 @@ object RestrictedAlgorithmSandbox {
                 }).slice(0, 5)});
         """.trimIndent()
 
+        val resourceGuard = """
+            (function() {
+                var nativeArray = Array;
+                var guardedArray = function(length) {
+                    if (typeof length === "number" && (!Number.isFinite(length) || length < 0 || length > 10000))
+                        throw new RangeError("Array length exceeds sandbox memory guard.");
+                    return nativeArray.apply(this, arguments);
+                };
+                guardedArray.prototype = nativeArray.prototype;
+                guardedArray.isArray = nativeArray.isArray;
+                nativeArray.prototype.constructor = guardedArray;
+                Array = guardedArray;
+                var nativeRepeat = String.prototype.repeat;
+                String.prototype.repeat = function(count) {
+                    if (!Number.isFinite(count) || count < 0 || count > 100000)
+                        throw new RangeError("String repeat exceeds sandbox memory guard.");
+                    return nativeRepeat.call(this, count);
+                };
+                var nativePadStart = String.prototype.padStart;
+                String.prototype.padStart = function(length, fill) {
+                    if (!Number.isFinite(length) || length > 100000)
+                        throw new RangeError("String padding exceeds sandbox memory guard.");
+                    return nativePadStart.call(this, length, fill);
+                };
+                var nativePadEnd = String.prototype.padEnd;
+                String.prototype.padEnd = function(length, fill) {
+                    if (!Number.isFinite(length) || length > 100000)
+                        throw new RangeError("String padding exceeds sandbox memory guard.");
+                    return nativePadEnd.call(this, length, fill);
+                };
+                var nativeStringify = JSON.stringify;
+                JSON.stringify = function(value, replacer, space) {
+                    var encoded = nativeStringify(value, replacer, space);
+                    if (encoded && encoded.length > 100000)
+                        throw new RangeError("JSON output exceeds sandbox memory guard.");
+                    return encoded;
+                };
+            })();
+        """.trimIndent()
+
         return try {
             val output = BoundedContextFactory().call { context ->
                 val scope: Scriptable = context.initSafeStandardObjects(null, false)
+                listOf("ArrayBuffer", "SharedArrayBuffer", "DataView", "Int8Array", "Uint8Array",
+                    "Uint8ClampedArray", "Int16Array", "Uint16Array", "Int32Array", "Uint32Array",
+                    "Float32Array", "Float64Array", "BigInt64Array", "BigUint64Array")
+                    .forEach { scope.delete(it) }
+                context.evaluateString(scope, resourceGuard, "dw-sandbox-resource-guard.js", 1, null)
                 context.evaluateString(scope, source, "owner-candidate.js", 1, null)
                 context.evaluateString(scope, harness, "dw-sandbox-harness.js", 1, null)
             }
