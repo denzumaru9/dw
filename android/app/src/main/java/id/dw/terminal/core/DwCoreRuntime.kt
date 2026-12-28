@@ -101,7 +101,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "Model lokal opsional: ${if (inferenceProvider.isAvailable) "loaded" else "not loaded"}."
         }
         bind("core.help", "read") { _, _, _ ->
-            "DW Core/Brain berjalan sebagai satu engine. Perintah: /status, /brain-status, /capabilities, /help, /remember <catatan>, /recall <kata kunci>, /summarize-and-actions <teks>, /diagnose <log>, /structure-feedback <log>, /review [bahasa lalu source], /repo-audit [bundle source], /architecture [bundle source], /sql-review [SQL], /extract-code [bahasa lalu teks]. Permintaan coding natural-language memakai model lokal opsional untuk proposal; tidak ada file yang diubah otomatis. Audit source hanya mencakup file yang diberikan secara eksplisit."
+            "DW Core/Brain satu engine. Perintah: /status, /brain-status, /capabilities, /remember, /recall, /summarize-and-actions, /diagnose, /structure-feedback, /review, /repo-audit, /architecture, /sql-review, /extract-code, /knowledge-import, /algorithm-verify. UI menyediakan OCR lokal untuk gambar, PDF dan video. Coding memakai model lokal opsional untuk proposal yang anchor-nya diverifikasi bila source diberikan; tidak ada file yang diubah otomatis. Audio ASR dan eksekusi algoritma arbitrary source masih diblokir sampai adapter lokal terisolasi tersedia."
         }
         bind("brain.conversation", "reply") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Conversation was cancelled.")
