@@ -347,7 +347,8 @@ class UpdateManager(context: Context) {
         internal fun isTrustedDownloadUrl(value: String): Boolean {
             return try {
                 val uri = URI(value)
-                uri.scheme == "https" && uri.host in TRUSTED_DOWNLOAD_HOSTS &&
+                uri.scheme == "https" && uri.port in setOf(-1, 443) &&
+                    uri.host?.lowercase()?.let(TRUSTED_DOWNLOAD_HOSTS::contains) == true &&
                     uri.userInfo == null && uri.fragment == null
             } catch (_: Exception) {
                 false
