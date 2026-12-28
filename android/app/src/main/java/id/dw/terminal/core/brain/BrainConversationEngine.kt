@@ -79,6 +79,7 @@ class BrainConversationEngine {
             containsAny(query, listOf("tadi", "sebelumnya", "lanjutkan", "teruskan", "previous", "continue")) -> Intent.CONTEXT_REFERENCE
             explicitCodeAction -> Intent.CODE_REQUEST
             codeReview -> Intent.CODE_REVIEW
+            requiresInternet(input) -> Intent.GENERAL_QUESTION
             explanationOrReview || domainIds.isNotEmpty() -> Intent.DOMAIN_QUERY
             hasPathTarget -> Intent.AMBIGUOUS
             query.startsWith("apa ") || query.startsWith("bagaimana ") || query.startsWith("kenapa ") ||
@@ -98,7 +99,7 @@ class BrainConversationEngine {
         }
         val requestClassification = classifyTaskIntent(query)
         val clarificationNeeded = intent in setOf(Intent.UNKNOWN, Intent.AMBIGUOUS) ||
-            (intent in setOf(Intent.GENERAL_QUESTION, Intent.ACTION_REQUEST) && domainIds.isEmpty())
+            (intent in setOf(Intent.GENERAL_QUESTION, Intent.ACTION_REQUEST) && domainIds.isEmpty() && !requiresInternet(input))
         return Understanding(
             intent = intent,
             confidencePermille = confidence,
@@ -113,6 +114,16 @@ class BrainConversationEngine {
      * Port of dw_engine.intent.classify_task_intent.
      * Classification is descriptive only; it never grants permission to edit or execute.
      */
+    /** Internet is queried only when the user explicitly asks for online/current sources. */
+    fun requiresInternet(input: String): Boolean {
+        val query = normalize(input)
+        return containsAny(query, listOf(
+            "di internet", "cari di web", "cari di internet", "telusuri web", "search the web",
+            "web search", "online", "sumber terbaru", "informasi terbaru", "berita terbaru",
+            "hari ini", "saat ini", "terkini", "latest", "current", "research online"
+        ))
+    }
+
     fun classifyTaskIntent(input: String): Pair<String, String> {
         val text = input.replace(Regex("""\[[A-Z_]+=[^\]]+]"""), "")
             .replace(Regex("\\s+"), " ").trim()
@@ -191,7 +202,7 @@ class BrainConversationEngine {
         }
     }
 
-    fun reply(input: String, recentTurns: List<Turn> = emptyList(), savedKnowledge: List<String> = emptyList(), availableCapabilities: List<String> = emptyList()): String {
+    fun reply(input: String, recentTurns: List<Turn> = emptyList(), savedKnowledge: List<String> = emptyList(), availableCapabilities: List<String> = emptyList(), remoteSources: List<String> = emptyList()): String {
         val text = input.trim()
         require(text.isNotEmpty() && text.length <= MAX_INPUT_CHARS)
         val query = normalize(text)
@@ -230,7 +241,7 @@ class BrainConversationEngine {
         }
         val matches = retrieveKnowledge(query)
         val domainReferences = BuiltinDomainKnowledge.retrieve(query)
-        if (matches.isNotEmpty() || domainReferences.isNotEmpty() || savedKnowledge.any { it.isNotBlank() }) {
+        if (matches.isNotEmpty() || domainReferences.isNotEmpty() || savedKnowledge.any { it.isNotBlank() } || remoteSources.any { it.isNotBlank() }) {
             val builtIn = (
                 matches.map { "[${it.id}] ${it.content}" } + domainReferences
             ).distinct().joinToString("\n\n")
