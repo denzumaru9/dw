@@ -318,6 +318,16 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertIn("confidence", runtime)
         self.assertIn("KNOWLEDGE_RETENTION_DAYS = 365", runtime)
 
+    def test_android_brain_reconciler_matches_python_global_state_events(self):
+        source = (ROOT / "android/app/src/main/java/id/dw/terminal/core/brain/BrainStateReconciler.kt").read_text(encoding="utf-8")
+        self.assertIn('"pipeline_started", "task_started" -> tasks[taskId] = "unresolved"', source)
+        self.assertIn('"pipeline_accepted", "task_accepted" -> tasks[taskId] = "accepted"', source)
+        self.assertIn('"pipeline_blocked", "task_blocked", "pipeline_failed" -> tasks[taskId] = "blocked"', source)
+        self.assertIn('if (event.kind == "unified_brain_checkpoint") checkpoint = true', source)
+        self.assertNotIn('"task_queued", "task_needs_input"', source)
+        self.assertNotIn('"task_cancelled" -> tasks[taskId]', source)
+        self.assertNotIn('"checkpoint_written")) checkpoint', source)
+
     def test_android_algorithm_sandbox_is_isolated_and_bounded(self):
         manifest = ET.parse(ROOT / "android/app/src/main/AndroidManifest.xml").getroot()
         android_ns = "{http://schemas.android.com/apk/res/android}"
