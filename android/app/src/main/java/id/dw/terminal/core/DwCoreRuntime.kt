@@ -103,15 +103,9 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 .takeLast(LocalConversationMemory.DEFAULT_MAX_TURNS)
                 .map { ConversationTurn(it.userText, it.assistantText) }
                 .map { BrainConversationEngine.Turn(it.userText, it.assistantText) }
-            val queryTerms = Regex("[\\p{L}\\p{N}_-]{3,}")
-                .findAll(input.lowercase())
-                .map { it.value }
-                .distinct()
-                .take(4)
-                .toList()
-            val savedKnowledge = queryTerms.flatMap { term ->
-                runCatching { store.searchKnowledge(term) }.getOrDefault(emptyList())
-            }.distinct().take(2)
+            val savedKnowledge = runCatching {
+                store.searchKnowledgeRelevant(input)
+            }.getOrDefault(emptyList())
             val understanding = brainConversation.understand(input)
             lifecycleEventSink?.invoke(
                 "BRAIN_UNDERSTANDING intent=${understanding.intent.name} " +
