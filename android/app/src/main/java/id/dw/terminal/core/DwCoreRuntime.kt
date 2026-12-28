@@ -101,7 +101,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "Model lokal opsional: ${if (inferenceProvider.isAvailable) "loaded" else "not loaded"}."
         }
         bind("core.help", "read") { _, _, _ ->
-            "DW Core/Brain satu engine. Perintah: /status, /brain-status, /capabilities, /plan, /remember, /recall, /summarize-and-actions, /diagnose, /structure-feedback, /review, /repo-audit, /architecture, /sql-review, /extract-code, /knowledge-import, /algorithm-verify. UI menyediakan OCR lokal untuk gambar, PDF dan video. Coding memakai model lokal opsional untuk proposal yang anchor-nya diverifikasi bila source diberikan; tidak ada file yang diubah otomatis. Audio ASR dan eksekusi algoritma arbitrary source masih diblokir sampai adapter lokal terisolasi tersedia."
+            "DW Core/Brain satu engine. Perintah: /status, /brain-status, /capabilities, /plan, /ask-local, /remember, /recall, /summarize-and-actions, /diagnose, /structure-feedback, /review, /repo-audit, /architecture, /sql-review, /extract-code, /knowledge-import, /algorithm-verify. UI menyediakan OCR lokal untuk gambar, PDF dan video. Coding memakai model lokal opsional untuk proposal yang anchor-nya diverifikasi bila source diberikan; tidak ada file yang diubah otomatis. Audio ASR dan eksekusi algoritma arbitrary source masih diblokir sampai adapter lokal terisolasi tersedia."
         }
         bind("brain.conversation", "reply") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Conversation was cancelled.")
@@ -444,7 +444,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             PlannedIntent.DIAGNOSE_FAILURE -> normalized.drop("/diagnose".length).trim()
             PlannedIntent.STRUCTURE_FEEDBACK -> normalized.drop("/structure-feedback".length).trim()
             PlannedIntent.MEMORY_SAVE, PlannedIntent.MEMORY_SEARCH -> normalized.substringAfter(" ", "").trim()
-            PlannedIntent.MODEL_REQUIRED -> if (normalized.startsWith("/plan")) normalized.removePrefix("/plan").trim() else normalized
+            PlannedIntent.MODEL_REQUIRED -> when { normalized.startsWith("/plan") -> normalized.removePrefix("/plan").trim(); normalized.startsWith("/ask-local") -> normalized.removePrefix("/ask-local").trim(); else -> normalized }
             else -> normalized
         }
         val missingCommandInput = when {
@@ -472,6 +472,8 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "Sertakan kandidat, oracle independen, dan kasus uji setelah /algorithm-verify."
             plan.intent == PlannedIntent.MODEL_REQUIRED && normalized.startsWith("/plan") && commandPayload.isBlank() ->
                 "Sertakan tujuan setelah /plan."
+            plan.intent == PlannedIntent.MODEL_REQUIRED && normalized.startsWith("/ask-local") && commandPayload.isBlank() ->
+                "Sertakan pertanyaan setelah /ask-local."
             else -> null
         }
         if (missingCommandInput != null) {
