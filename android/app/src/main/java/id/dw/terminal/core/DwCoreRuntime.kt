@@ -224,6 +224,16 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             onOutputDelta(answer)
             answer
         }
+        bind("brain.engineering", "verify_algorithm_readiness") { input, isCancelled, onOutputDelta ->
+            if (isCancelled()) throw CancellationException("Algorithm verification request was cancelled.")
+            val payload = input.substringAfter('\n', "")
+            val candidate = payload.substringAfter("candidate:", "").substringBefore("oracle:").trim()
+            val oracle = payload.substringAfter("oracle:", "").substringBefore("cases:").trim()
+            val cases = payload.substringAfter("cases:", "").trim().toIntOrNull() ?: 0
+            val answer = brainEngineering.algorithmVerificationReadiness(candidate, oracle, cases)
+            onOutputDelta(answer)
+            answer
+        }
         bind("brain.coordinator", "observe") { _, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Brain observation was cancelled.")
             val state = diagnostics()
@@ -413,6 +423,20 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "Sertakan log atau pesan kegagalan setelah /diagnose."
             plan.intent == PlannedIntent.STRUCTURE_FEEDBACK && commandPayload.isBlank() ->
                 "Sertakan log setelah /structure-feedback."
+            plan.intent == PlannedIntent.SOURCE_REVIEW && commandPayload.substringAfter("\n", "").isBlank() ->
+                "Gunakan /review [bahasa] lalu tempel source yang ingin diperiksa."
+            plan.intent == PlannedIntent.REPOSITORY_AUDIT && !commandPayload.contains("=== FILE:") ->
+                "Pilih file source untuk audit atau sertakan bundle dengan format === FILE: relative/path ===."
+            plan.intent == PlannedIntent.ARCHITECTURE_ANALYSIS && !commandPayload.contains("=== FILE:") ->
+                "Pilih file source untuk analisis arsitektur atau sertakan bundle dengan format === FILE: relative/path ===."
+            plan.intent == PlannedIntent.SQL_MIGRATION_REVIEW && commandPayload.substringAfter("\n", "").isBlank() ->
+                "Gunakan /sql-review lalu tempel SQL migration."
+            plan.intent == PlannedIntent.CODE_EXTRACTION && !commandPayload.contains("```") ->
+                "Gunakan /extract-code [bahasa] lalu tempel teks yang berisi code fence."
+            plan.intent == PlannedIntent.KNOWLEDGE_IMPORT && !commandPayload.contains("=== FILE:") ->
+                "Pilih source lalu gunakan Jadikan knowledge lokal, atau sertakan bundle file dengan format === FILE: relative/path ===."
+            plan.intent == PlannedIntent.ALGORITHM_VERIFICATION && commandPayload.substringAfter("\n", "").isBlank() ->
+                "Sertakan kandidat, oracle independen, dan kasus uji setelah /algorithm-verify."
             else -> null
         }
         if (missingCommandInput != null) {
