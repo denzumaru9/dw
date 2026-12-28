@@ -3,7 +3,7 @@ package id.dw.terminal.core.planning
 import id.dw.terminal.core.contracts.TaskRisk
 import id.dw.terminal.core.brain.BrainConversationEngine
 
-enum class PlannedIntent { STATUS, HELP, SUMMARIZE_AND_ACTIONS, MEMORY_SAVE, MEMORY_SEARCH, DIAGNOSE_FAILURE, STRUCTURE_FEEDBACK, BRAIN_CONVERSATION, SOURCE_REVIEW, REPOSITORY_AUDIT, ARCHITECTURE_ANALYSIS, SQL_MIGRATION_REVIEW, CODE_EXTRACTION, KNOWLEDGE_IMPORT, ALGORITHM_VERIFICATION, BRAIN_STATUS, CAPABILITY_INVENTORY, BRAIN_PLAN, UNSUPPORTED }
+enum class PlannedIntent { STATUS, HELP, SUMMARIZE_AND_ACTIONS, MEMORY_SAVE, MEMORY_SEARCH, DIAGNOSE_FAILURE, STRUCTURE_FEEDBACK, BRAIN_CONVERSATION, SOURCE_REVIEW, REPOSITORY_AUDIT, ARCHITECTURE_ANALYSIS, SQL_MIGRATION_REVIEW, CODE_EXTRACTION, KNOWLEDGE_IMPORT, ALGORITHM_VERIFICATION, BRAIN_STATUS, CAPABILITY_INVENTORY, CAPABILITY_HEALTH, BRAIN_PLAN, UNSUPPORTED }
 
 data class GoalStep(
     val stepId: String,
@@ -175,6 +175,10 @@ class TaskPlanner(
         if (command == "/capabilities") {
             return TaskPlan(PlannedIntent.CAPABILITY_INVENTORY,
                 GoalGraph(listOf(GoalStep("capability-inventory", "brain.coordinator", "capability_inventory", TaskRisk.LOW, false))))
+        }
+        if (command == "/capability-health") {
+            return TaskPlan(PlannedIntent.CAPABILITY_HEALTH,
+                GoalGraph(listOf(GoalStep("capability-health", "brain.coordinator", "health_report", TaskRisk.LOW, false))))
         }
         if (command == "/summarize-and-actions" || command.startsWith("/summarize-and-actions ")) {
             return TaskPlan(
