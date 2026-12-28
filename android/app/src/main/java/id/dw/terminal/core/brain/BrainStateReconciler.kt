@@ -41,14 +41,15 @@ class BrainStateReconciler {
             latest = event.kind
             val taskId = event.taskId
             if (taskId != null) {
+                // Exact Python GlobalStateReconciler event mapping. Android-only
+                // lifecycle extensions are intentionally not promoted to Python parity.
                 when (event.kind) {
-                    "pipeline_started", "task_started", "task_queued", "task_needs_input" -> tasks[taskId] = "unresolved"
+                    "pipeline_started", "task_started" -> tasks[taskId] = "unresolved"
                     "pipeline_accepted", "task_accepted" -> tasks[taskId] = "accepted"
-                    "pipeline_blocked", "task_blocked", "pipeline_failed", "task_failed" -> tasks[taskId] = "blocked"
-                    "task_cancelled" -> tasks[taskId] = "cancelled"
+                    "pipeline_blocked", "task_blocked", "pipeline_failed" -> tasks[taskId] = "blocked"
                 }
             }
-            if (event.kind in setOf("unified_brain_checkpoint", "checkpoint_written")) checkpoint = true
+            if (event.kind == "unified_brain_checkpoint") checkpoint = true
         }
         return ReconciledBrainState(
             memoryEvents = count,
