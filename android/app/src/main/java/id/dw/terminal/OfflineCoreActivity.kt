@@ -362,7 +362,7 @@ class OfflineCoreActivity : ComponentActivity() {
                                         Button(onClick = {
                                             copyText(
                                                 "DW Core - percakapan",
-                                                "Kamu: ${item.userText}\\nDW [${item.state}]: ${item.assistantText}"
+                                                "Kamu: ${item.userText}\nDW [${item.state}]: ${item.assistantText}"
                                             )
                                         }) { Text("Salin percakapan") }
                                     }
@@ -511,7 +511,7 @@ class OfflineCoreActivity : ComponentActivity() {
                             confirmButton = {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(onClick = {
-                                        copyText("DW Core - execution log", logEntries.joinToString("\\n"))
+                                        copyText("DW Core - execution log", logEntries.joinToString("\n"))
                                     }, enabled = logEntries.isNotEmpty()) { Text("Salin semua") }
                                     Button(onClick = {
                                         logEntries.clear()
