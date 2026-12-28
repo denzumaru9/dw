@@ -288,7 +288,6 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                             "JNI_FIRST_TOKEN after_ms=${(firstNativeTokenAt - inferenceStartedAt) / 1_000_000L}"
                         )
                     }
-                    onOutputDelta(delta)
                 }.also {
                     lifecycleEventSink?.invoke(
                         "JNI_GENERATION_COMPLETE duration_ms=${(System.nanoTime() - inferenceStartedAt) / 1_000_000L}"
