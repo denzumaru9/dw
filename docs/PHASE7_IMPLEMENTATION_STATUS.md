@@ -313,6 +313,16 @@ This section records the runtime state at that earlier implementation checkpoint
 
 ## Brain engineering capability integration — implementation pass (2026-12-28)
 
+### Media and knowledge bridge follow-up
+
+- Added bundled on-device ML Kit OCR for Owner-selected images, PDF pages (up to 100), and sampled video frames (up to eight). Extracted text is passed into the existing deterministic Core summarization/task lifecycle; no media is uploaded. This is OCR/text extraction, not general visual understanding.
+- Audio files are recognized as media input but transcription returns an explicit processor-unavailable result. No cloud transcription fallback is used.
+- Selected source files can be imported into the existing encrypted CoreStore as bounded knowledge chunks. Brain retrieval then reuses the existing relevance-ranked Owner-note search instead of creating a parallel knowledge database.
+- Local code generation now follows a proposal-only structured patch contract. When source snapshots are supplied, Android validates each path and unique old-text anchor and records source/candidate SHA-256 values. Proposals are never applied automatically.
+- Added /algorithm-verify readiness routing. It refuses arbitrary source execution because the Python callable verifier is not sandboxed; it does not fabricate a passing result.
+
+
+
 The Phone-First Core now wires additional existing Python specialist contracts into the existing Kotlin Brain/Core host:
 
 - Added `BrainEngineeringEngine.kt` with bounded static source review, multi-file source-bundle audit, lexical dependency edges/cycle reporting, per-file SHA-256, PostgreSQL migration heuristics, fenced-code extraction, and explicit refusal to claim algorithm verification when arbitrary source cannot be safely sandboxed.
