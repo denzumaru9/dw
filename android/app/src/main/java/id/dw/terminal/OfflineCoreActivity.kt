@@ -35,6 +35,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import id.dw.terminal.core.CoreReply
 import id.dw.terminal.core.DwCoreRuntime
+import id.dw.terminal.core.brain.BrainMediaProcessor
 import id.dw.terminal.core.inference.LocalModelInfo
 import id.dw.terminal.core.inference.LocalModelManager
 import kotlinx.coroutines.CancellationException
@@ -178,6 +180,45 @@ class OfflineCoreActivity : ComponentActivity() {
                         appendLog("CLIPBOARD_COPY source=$label chars=${value.length}")
                     }
                     var modelStatus by remember { mutableStateOf("DW Core Brain aktif tanpa model. Adapter generatif lokal opsional: impor Qwen2.5 0.5B Instruct GGUF jika ingin mengaktifkannya. APK tidak menyertakan file model.") }
+
+                    val mediaProcessor = remember { BrainMediaProcessor(this@OfflineCoreActivity) }
+                    DisposableEffect(mediaProcessor) {
+                        onDispose { mediaProcessor.close() }
+                    }
+                    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+                        if (uris.isNotEmpty() && !busy && !nativeTaskActive) {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    val extracted = withContext(Dispatchers.IO) {
+                                        uris.take(8).mapIndexed { index, uri ->
+                                            val name = contentResolver.query(
+                                                uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                                                null, null, null
+                                            )?.use { cursor ->
+                                                if (cursor.moveToFirst()) cursor.getString(0) else null
+                                            } ?: "media-${index + 1}"
+                                            mediaProcessor.extract(uri, name)
+                                        }
+                                    }
+                                    val readable = extracted.filter { it.text.isNotBlank() }
+                                    val text = readable.joinToString("\n\n") {
+                                        "[${it.name} · ${it.status}]\n${it.text}"
+                                    }.take(3_300)
+                                    if (text.isNotBlank()) {
+                                        draft = "/summarize-and-actions\n$text"
+                                        modelStatus = "Ekstraksi media lokal selesai. Teks OCR dibatasi 3.300 karakter untuk pemrosesan Core."
+                                    } else {
+                                        modelStatus = extracted.joinToString("\n") { "${it.name}: ${it.status} — ${it.detail}" }
+                                    }
+                                } catch (error: Exception) {
+                                    modelStatus = error.message ?: "Ekstraksi media lokal gagal dengan aman."
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
+                    }
 
                     val sourcePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
                         if (uris.isNotEmpty() && !busy && !nativeTaskActive) {
@@ -338,7 +379,7 @@ class OfflineCoreActivity : ComponentActivity() {
                         Text("Mode offline · Brain deterministik lokal · tanpa fallback jaringan")
                         Text("Core Brain: ACTIVE · Adapter model generatif opsional: ${if (core.isModelLoaded) "LOADED" else "NOT_LOADED"}")
                         Text("Memori lokal terenkripsi: /remember <catatan> · /recall <kata kunci>")
-                        Text("Brain: percakapan, domain knowledge, diagnosis, coding proposal dengan Qwen opsional, source review, repository/architecture audit, SQL migration review, dan code extraction.")
+                        Text("Brain: percakapan, domain knowledge, diagnosis, coding proposal dengan Qwen opsional, source review, repository/architecture audit, SQL migration review, code extraction, serta OCR lokal gambar/PDF/video. Transkripsi audio offline belum tersedia.")
                         Text("Operasi HIGH/CRITICAL belum diaktifkan dan selalu ditolak; tidak ada persetujuan otomatis.", style = MaterialTheme.typography.bodySmall)
                         Text(
                             "Adapter generatif hanya dijalankan setelah dipilih dan dimuat. Batas awal: satu sesi, " +
@@ -510,6 +551,10 @@ class OfflineCoreActivity : ComponentActivity() {
                                 }
                             }
                         }
+                        Button(
+                            onClick = { mediaPicker.launch(arrayOf("image/*", "application/pdf", "video/*", "audio/*")) },
+                            enabled = !busy && !nativeTaskActive
+                        ) { Text("Analisis media lokal (OCR)") }
                         Button(
                             onClick = { sourcePicker.launch(arrayOf("text/*", "application/octet-stream")) },
                             enabled = !busy && !nativeTaskActive
