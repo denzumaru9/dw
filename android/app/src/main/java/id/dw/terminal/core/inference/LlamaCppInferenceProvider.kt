@@ -154,7 +154,7 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
             val output = generation.await()
             onLifecycleEvent("JNI_CALL_RETURNED duration_ms=${(System.nanoTime() - startedAt) / 1_000_000L}")
             if (cancellationRequested() || cancellationFlag) {
-                if (timedOut) throw IllegalStateException("Inferensi lokal melewati batas 180 detik; native selesai setelah sinyal stop. Task ditandai gagal, bukan dibiarkan RUNNING.")
+                if (timedOut) throw IllegalStateException("Inferensi lokal melewati batas 1200 detik; native selesai setelah sinyal stop. Task ditandai gagal, bukan dibiarkan RUNNING.")
                 throw CancellationException("Local generation was cancelled.")
             }
             check(output.isNotBlank()) { "llama.cpp selesai tetapi tidak menghasilkan teks; respons kosong ditolak." }
@@ -217,6 +217,6 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
         private const val MAX_PROMPT_CHARS = 4000
         private const val MAX_OUTPUT_TOKENS = 128
         private const val CANCEL_POLL_MS = 50L
-        private const val GENERATION_TIMEOUT_NANOS = 180L * 1_000_000_000L
+        private const val GENERATION_TIMEOUT_NANOS = 1200L * 1_000_000_000L
     }
 }
