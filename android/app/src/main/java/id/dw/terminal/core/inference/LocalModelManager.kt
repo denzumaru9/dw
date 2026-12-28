@@ -16,7 +16,8 @@ data class LocalModelInfo(
     val file: File,
     val sizeBytes: Long,
     val sha256: String,
-    val preflight: ModelPreflightResult
+    val preflight: ModelPreflightResult,
+    val staged: Boolean = false
 )
 
 data class ModelPreflightResult(
@@ -38,7 +39,9 @@ class LocalModelManager(private val context: Context) {
             throw IOException("Direktori model DW tidak aman.")
         }
 
+        cleanupStagedImports(modelDir)
         val temporary = File.createTempFile("dw-model-", ".part", modelDir)
+        var preserveTemporary = false
         try {
             val digest = MessageDigest.getInstance("SHA-256")
             var total = 0L
@@ -80,33 +83,79 @@ class LocalModelManager(private val context: Context) {
             if (Files.isSymbolicLink(target.toPath())) {
                 throw IOException("Target model tidak boleh berupa symbolic link.")
             }
-            try {
-                Files.move(
-                    temporary.toPath(),
-                    target.toPath(),
-                    StandardCopyOption.ATOMIC_MOVE,
-                    StandardCopyOption.REPLACE_EXISTING
-                )
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
             val hash = digest.digest().toHex()
+            preserveTemporary = true
             return LocalModelInfo(
-                file = target,
+                file = temporary,
                 sizeBytes = total,
                 sha256 = hash,
-                preflight = stagedPreflight
+                preflight = stagedPreflight,
+                staged = true
             )
         } finally {
-            if (temporary.exists()) temporary.delete()
+            if (!preserveTemporary && temporary.exists()) temporary.delete()
+        }
+    }
+
+    fun commitStagedModel(info: LocalModelInfo): LocalModelInfo {
+        require(info.staged) { "Model import is not staged." }
+        val modelDir = File(context.filesDir, MODEL_DIRECTORY).canonicalFile
+        val staged = info.file.canonicalFile
+        if (Files.isSymbolicLink(info.file.toPath()) || staged.parentFile != modelDir || !staged.isFile) {
+            throw IOException("Staged model path is not a private DW model file.")
+        }
+        if (staged.length() != info.sizeBytes || sha256(staged) != info.sha256) {
+            throw IOException("Staged model integrity changed before commit.")
+        }
+        val target = File(modelDir, MODEL_FILE_NAME)
+        if (Files.isSymbolicLink(target.toPath())) {
+            throw IOException("Target model tidak boleh berupa symbolic link.")
+        }
+        try {
+            Files.move(
+                staged.toPath(),
+                target.toPath(),
+                StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING
+            )
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(staged.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+        return info.copy(file = target, staged = false)
+    }
+
+    fun discardStagedModel(info: LocalModelInfo) {
+        if (!info.staged) return
+        val modelDir = File(context.filesDir, MODEL_DIRECTORY).canonicalFile
+        val staged = info.file.canonicalFile
+        if (!Files.isSymbolicLink(info.file.toPath()) &&
+            staged.parentFile == modelDir &&
+            staged.name.startsWith("dw-model-") &&
+            staged.name.endsWith(".part")
+        ) {
+            staged.delete()
         }
     }
 
     fun existingModel(): LocalModelInfo? {
-        val model = File(File(context.filesDir, MODEL_DIRECTORY), MODEL_FILE_NAME)
-        if (!model.isFile || java.nio.file.Files.isSymbolicLink(model.toPath())) return null
+        val modelDir = File(context.filesDir, MODEL_DIRECTORY)
+        cleanupStagedImports(modelDir)
+        val model = File(modelDir, MODEL_FILE_NAME)
+        if (!model.isFile || Files.isSymbolicLink(model.toPath())) return null
+        val hash = sha256(model)
+        return LocalModelInfo(model, model.length(), hash, preflight(model))
+    }
+
+    private fun cleanupStagedImports(modelDir: File) {
+        val cutoff = System.currentTimeMillis() - STAGED_IMPORT_RETENTION_MS
+        modelDir.listFiles()
+            ?.filter { it.name.startsWith("dw-model-") && it.name.endsWith(".part") && it.lastModified() < cutoff }
+            ?.forEach { it.delete() }
+    }
+
+    private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
-        FileInputStream(model).use { input ->
+        FileInputStream(file).use { input ->
             val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
             while (true) {
                 val count = input.read(buffer)
@@ -114,8 +163,7 @@ class LocalModelManager(private val context: Context) {
                 digest.update(buffer, 0, count)
             }
         }
-        val hash = digest.digest().toHex()
-        return LocalModelInfo(model, model.length(), hash, preflight(model))
+        return digest.digest().toHex()
     }
 
     fun preflight(modelFile: File, modelBytes: Long = modelFile.length()): ModelPreflightResult {
@@ -165,6 +213,7 @@ class LocalModelManager(private val context: Context) {
         private const val MIN_STORAGE_HEADROOM_BYTES = 96L * 1024L * 1024L
         private const val MAX_CPU_THREADS = 4
         private const val DEFAULT_CONTEXT_TOKENS = 2048
+        private const val STAGED_IMPORT_RETENTION_MS = 24L * 60L * 60L * 1000L
     }
 }
 
