@@ -28,6 +28,15 @@ class TaskPlannerDynamicTest {
         assertTrue(content.contains("jangan menulis atau menjalankan patch otomatis"))
     }
 
+    @Test fun plannerUsesTheSharedBrainUnderstandingInsteadOfReclassifyingTheRequest() {
+        val sharedBrain = id.dw.terminal.core.brain.BrainConversationEngine()
+        val understanding = sharedBrain.understand("Buatkan kode parser Kotlin")
+        val plannerWithDifferentFallback = TaskPlanner { "conversation" to "fallback_only" }
+        val plan = plannerWithDifferentFallback.plan("Buatkan kode parser Kotlin", understanding)
+        assertEquals(PlannedIntent.BRAIN_PLAN, plan.intent)
+        assertEquals("code", understanding.requestIntent)
+    }
+
     @Test fun askLocalIsOnlyACompatibilityAliasForBrainConversation() {
         val plan = planner.plan("/ask-local Jelaskan tujuan")
         assertEquals(PlannedIntent.BRAIN_CONVERSATION, plan.intent)
