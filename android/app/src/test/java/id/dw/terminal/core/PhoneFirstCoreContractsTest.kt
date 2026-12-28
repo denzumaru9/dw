@@ -258,7 +258,7 @@ class PhoneFirstCoreContractsTest {
     @Test fun executorRunsOnlyRegisteredAndPolicyAllowedHandlers() = runBlocking {
         val gate = PolicyGate(CapabilityRegistry.phoneCoreDefaults())
         val executor = BoundedExecutor(gate)
-        executor.bind("core.status", "read") { _, _ -> "ready" }
+        executor.bind("core.status", "read") { _, _, _ -> "ready" }
 
         val allowed = executor.execute("task-4", "core.status", "read", "", TaskRisk.LOW, true)
         assertTrue(allowed.completed)
