@@ -533,9 +533,9 @@ class OfflineCoreActivity : ComponentActivity() {
                                                             onLifecycleEvent = { event ->
                                                                 scope.launch(Dispatchers.Main.immediate) {
                                                                     appendLog(event)
-                                                                    if (event.startsWith("TASK_DISPATCHED")) processingStage = "DW Core menjalankan capability terpilih"
+                                                                    if (event.startsWith("TASK_STARTED")) processingStage = "DW Core menjalankan capability terpilih"
                                                                     if (event.startsWith("BRAIN_UNDERSTANDING")) processingStage = "DW Brain memahami maksud dan konteks"
-                                                                    if (event.startsWith("TASK_TERMINAL")) processingStage = "Menyimpan hasil dan evidence"
+                                                                    if (event.startsWith("TASK_COMPLETED") || event.startsWith("TASK_FAILED") || event.startsWith("TASK_CANCELLED")) processingStage = "Menyimpan hasil dan evidence"
                                                                 }
                                                             }
                                                         )
