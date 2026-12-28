@@ -310,7 +310,13 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             else -> null
         }
         if (missingCommandInput != null) {
-            val reason = if (plan.intent == PlannedIntent.MEMORY_SAVE) "memory_note_required" else "memory_query_required"
+            val reason = when (plan.intent) {
+                PlannedIntent.MEMORY_SAVE -> "memory_note_required"
+                PlannedIntent.MEMORY_SEARCH -> "memory_query_required"
+                PlannedIntent.DIAGNOSE_FAILURE -> "diagnosis_evidence_required"
+                PlannedIntent.STRUCTURE_FEEDBACK -> "feedback_required"
+                else -> "command_input_required"
+            }
             store.needsInput(id, reason, missingCommandInput)
             return CoreReply(id, normalized, missingCommandInput, "NEEDS_INPUT")
         }
