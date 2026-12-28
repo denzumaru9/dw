@@ -1,6 +1,7 @@
 package id.dw.terminal.core.brain
 
 import java.util.Locale
+import id.dw.terminal.core.knowledge.BuiltinDomainKnowledge
 
 /**
  * Deterministic offline conversation, intent and curated-knowledge layer.
@@ -62,8 +63,11 @@ class BrainConversationEngine {
                 ?: "Belum ada jawaban sebelumnya yang tersimpan dalam riwayat lokal."
         }
         val matches = retrieveKnowledge(query)
-        if (matches.isNotEmpty()) {
-            val builtIn = matches.joinToString("\n\n") { "[${it.id}] ${it.content}" }
+        val domainReferences = BuiltinDomainKnowledge.retrieve(query)
+        if (matches.isNotEmpty() || domainReferences.isNotEmpty()) {
+            val builtIn = (
+                matches.map { "[${it.id}] ${it.content}" } + domainReferences
+            ).distinct().joinToString("\n\n")
             val personal = savedKnowledge.filter { it.isNotBlank() }.take(2)
             val personalText = if (personal.isEmpty()) "" else "\n\nCatatan lokal yang cocok:\n" + personal.joinToString("\n") { "- " + it.take(900) }
             return (builtIn + personalText + "\n\nJika pertanyaan Anda lebih spesifik, sebutkan bagian atau konteksnya agar saya dapat mempersempit jawaban.").take(MAX_OUTPUT_CHARS)
