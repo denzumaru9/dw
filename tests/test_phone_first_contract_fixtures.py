@@ -330,7 +330,7 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertIn('lifecycleEventSink?.invoke("TASK_CREATED', runtime)
         self.assertIn('lifecycleEventSink?.invoke("TASK_STARTED', runtime)
         self.assertIn('lifecycleEventSink?.invoke("TASK_COMPLETED', runtime)
-        self.assertIn('lifecycleEventSink?.invoke("TASK_FAILED', runtime)
+        self.assertIn('"TASK_FAILED id=$id type=', runtime)
         self.assertIn('lifecycleEventSink?.invoke("TASK_CANCELLED', runtime)
         self.assertNotIn("JNI_GENERATION_START", runtime)
         self.assertNotIn("INFERENCE_PROMPT_BUILD_START", runtime)
