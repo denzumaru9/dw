@@ -14,9 +14,10 @@ import java.io.FileInputStream
 import java.nio.file.Files
 import java.security.MessageDigest
 
-/** Called synchronously on the native generation thread for each complete UTF-8 token fragment. */
-internal fun interface NativeTokenListener {
+/** Called synchronously on the native generation thread for tokens and native stage events. */
+internal interface NativeTokenListener {
     fun onToken(token: String)
+    fun onNativeEvent(event: String)
 }
 
 /** JNI bindings to the pinned llama.cpp CPU runtime. */
@@ -122,12 +123,18 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
                 handle,
                 prompt,
                 maxOutputTokens,
-                NativeTokenListener { token ->
-                    if (!firstNativeTokenSeen) {
-                        firstNativeTokenSeen = true
-                        onLifecycleEvent("NATIVE_FIRST_TOKEN")
+                object : NativeTokenListener {
+                    override fun onToken(token: String) {
+                        if (!firstNativeTokenSeen) {
+                            firstNativeTokenSeen = true
+                            onLifecycleEvent("NATIVE_FIRST_TOKEN")
+                        }
+                        onToken(token)
                     }
-                    onToken(token)
+
+                    override fun onNativeEvent(event: String) {
+                        onLifecycleEvent(event)
+                    }
                 }
             )
         }
