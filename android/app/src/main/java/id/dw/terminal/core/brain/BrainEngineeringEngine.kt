@@ -154,6 +154,17 @@ class BrainEngineeringEngine {
         return blocks
     }
 
+    /** Convert selected technical documents into bounded chunks for the existing encrypted CoreStore. */
+    fun extractKnowledgeChunks(bundle: String): List<String> {
+        val sources = parseSourceBundle(bundle)
+        return sources.toSortedMap().flatMap { (path, source) ->
+            val normalized = source.replace(Regex("\\s+"), " ").trim()
+            normalized.chunked(KNOWLEDGE_CHUNK_CHARS).mapIndexed { index, chunk ->
+                "Sumber teknis: $path · bagian ${index + 1}\\n$chunk"
+            }
+        }.take(MAX_KNOWLEDGE_CHUNKS)
+    }
+
     fun algorithmVerificationReadiness(candidate: String, oracle: String, caseCount: Int): String {
         if (candidate.isBlank() || oracle.isBlank() || caseCount !in 1..500) {
             return "NEEDS_INPUT: provide candidate code, an independent oracle, and 1..500 explicit cases."
@@ -234,6 +245,8 @@ class BrainEngineeringEngine {
         const val MAX_SOURCE_CHARS = 24_000
         const val MAX_BUNDLE_CHARS = 96_000
         const val MAX_FINDINGS = 100
+        private const val KNOWLEDGE_CHUNK_CHARS = 3000
+        const val MAX_KNOWLEDGE_CHUNKS = 100
         private val SUPPORTED_LANGUAGES = setOf("python", "kotlin", "java", "javascript", "typescript", "sql", "text")
         private val PATH_PATTERN = Regex("[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
         private val FILE_MARKER = Regex("(?m)^=== FILE: ([^\\r\\n]{1,180}) ===\\s*\\n")
