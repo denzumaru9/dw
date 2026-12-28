@@ -316,12 +316,27 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertIn("onOutputDelta: (String) -> Unit", executor)
         self.assertIn("handler.execute(input, cancellationRequested, onOutputDelta)", executor)
         self.assertIn("onOutputDelta = if (index == executionPlan.goalGraph.steps.lastIndex)", runtime)
-        self.assertIn("core.submit(value) { token ->", ui)
+        self.assertIn("text = value", ui)
+        self.assertIn("onOutputDelta = { token ->", ui)
         self.assertIn("DW (menjawab): $streamingText", ui)
         self.assertIn("complete_utf8_prefix_size(output)", native)
         self.assertIn('GetMethodID(listener_class, "onToken", "(Ljava/lang/String;)V")', native)
         self.assertIn("env->CallVoidMethod(listener, on_token, token)", native)
         self.assertIn("env->ExceptionCheck()", native)
+
+
+    def test_android_inference_lifecycle_marks_prompt_jni_and_first_token_boundaries(self):
+        runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
+        provider = (ROOT / "android/app/src/main/java/id/dw/terminal/core/inference/LlamaCppInferenceProvider.kt").read_text(encoding="utf-8")
+        ui = (ROOT / "android/app/src/main/java/id/dw/terminal/OfflineCoreActivity.kt").read_text(encoding="utf-8")
+        self.assertIn("INFERENCE_PROMPT_BUILD_START", runtime)
+        self.assertIn("INFERENCE_PROMPT_READY chars=", runtime)
+        self.assertIn("JNI_GENERATION_START", runtime)
+        self.assertIn("JNI_CALL_ENTERING", provider)
+        self.assertIn("NATIVE_FIRST_TOKEN", provider)
+        self.assertIn("JNI_CALL_RETURNED duration_ms=", provider)
+        self.assertIn('event.startsWith("JNI_GENERATION_COMPLETE")', ui)
+        self.assertIn('event.startsWith("JNI_CALL_RETURNED")', ui)
 
 
     def test_android_clipboard_exports_real_newlines_for_chat_and_logs(self):
