@@ -16,6 +16,7 @@ import id.dw.terminal.core.brain.BrainJournalEvent
 import id.dw.terminal.core.brain.BrainObjective
 import id.dw.terminal.core.brain.BrainObjectiveEngine
 import id.dw.terminal.core.brain.BrainStateReconciler
+import id.dw.terminal.core.brain.BrainSnapshotCodec
 import id.dw.terminal.core.brain.ObjectiveState
 import id.dw.terminal.core.brain.ReconciledBrainState
 import id.dw.terminal.core.execution.BoundedExecutor
@@ -60,7 +61,9 @@ data class CoreDiagnostics(
     val brainUnresolvedTaskCount: Int = 0,
     val brainBlockedTaskCount: Int = 0,
     val brainAcceptedTaskCount: Int = 0,
-    val brainCancelledTaskCount: Int = 0
+    val brainCancelledTaskCount: Int = 0,
+    val brainSnapshotCount: Int = 0,
+    val brainSnapshotInvalidCount: Int = 0
 )
 
 /** Phone-first Core host. Cloud inference is never used as an automatic fallback. */
@@ -439,7 +442,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     fun diagnostics(): CoreDiagnostics {
         check(!closed) { "DW Core runtime is closed." }
         ownerSession.requireAuthenticated()
-        val storeState = store.diagnostics()
+        val storeState = store.diagnostics(evidenceVerifier)
         return CoreDiagnostics(
             ownerSessionActive = true,
             nativeRuntimeAvailable = inferenceProvider.isNativeRuntimeAvailable,
@@ -454,7 +457,9 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             brainUnresolvedTaskCount = storeState.brainState.unresolvedTasks.size,
             brainBlockedTaskCount = storeState.brainState.blockedTasks.size,
             brainAcceptedTaskCount = storeState.brainState.acceptedTasks.size,
-            brainCancelledTaskCount = storeState.brainState.cancelledTasks.size
+            brainCancelledTaskCount = storeState.brainState.cancelledTasks.size,
+            brainSnapshotCount = storeState.brainSnapshotCount,
+            brainSnapshotInvalidCount = storeState.brainSnapshotInvalidCount
         )
     }
 
@@ -485,7 +490,9 @@ private data class CoreStoreDiagnostics(
     val eventCount: Int,
     val knowledgeCount: Int,
     val databaseIntegrity: String,
-    val brainState: ReconciledBrainState
+    val brainState: ReconciledBrainState,
+    val brainSnapshotCount: Int,
+    val brainSnapshotInvalidCount: Int
 )
 
 /**
@@ -532,6 +539,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             if (oldVersion < 6) createKnowledgeSchema(db)
             if (oldVersion < 7) ensureCheckpointPayloadColumns(db)
             if (oldVersion < 9) createEventSchema(db)
+            if (oldVersion < 10) createBrainSnapshotSchema(db)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -559,6 +567,17 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         createCheckpointSchema(db)
         createKnowledgeSchema(db)
         createEventSchema(db)
+        createBrainSnapshotSchema(db)
+    }
+
+    private fun createBrainSnapshotSchema(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS core_brain_snapshots (" +
+                "task_id TEXT PRIMARY KEY NOT NULL," +
+                "snapshot TEXT NOT NULL," +
+                "updated_at INTEGER NOT NULL)"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_core_brain_snapshots_updated ON core_brain_snapshots(updated_at DESC)")
     }
 
     private fun createEventSchema(db: SQLiteDatabase) {
@@ -962,7 +981,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         }
     }
 
-    fun diagnostics(): CoreStoreDiagnostics {
+    fun diagnostics(evidenceVerifier: EvidenceVerifier): CoreStoreDiagnostics {
         val db = readableDatabase
         val integrity = db.rawQuery("PRAGMA quick_check", null).use { cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else "no_result"
@@ -971,13 +990,16 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             if (cursor.moveToFirst()) cursor.getInt(0) else 0
         }
         val brainState = reconcileBrainJournal(db)
+        val snapshotValidation = validateBrainSnapshots(db, evidenceVerifier)
         return CoreStoreDiagnostics(
             taskCount = count("core_tasks"),
             checkpointCount = count("core_checkpoints"),
             eventCount = count("core_task_events"),
             knowledgeCount = count("core_knowledge"),
             databaseIntegrity = integrity,
-            brainState = brainState
+            brainState = brainState,
+            brainSnapshotCount = snapshotValidation.first,
+            brainSnapshotInvalidCount = snapshotValidation.second
         )
     }
 
@@ -1118,7 +1140,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
     private fun assistantTextAad(taskId: String) = "core_tasks:$taskId:assistant_text:v1"
 
     companion object {
-        private const val DATABASE_VERSION = 9
+        private const val DATABASE_VERSION = 10
         private const val MAX_CHECKPOINT_PAYLOAD_CHARS = 12000
         private const val MAX_KNOWLEDGE_CHARS = 4000
         private const val MAX_KNOWLEDGE_QUERY_CHARS = 120
