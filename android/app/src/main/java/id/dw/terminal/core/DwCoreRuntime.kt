@@ -555,9 +555,30 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             else -> MAX_INPUT_CHARS
         }
         require(normalized.length <= inputLimit) { "Pesan terlalu panjang untuk jenis permintaan ini." }
+        val conversationContext = store.history()
+            .filter { it.state == "COMPLETED" }
+            .takeLast(LocalConversationMemory.DEFAULT_MAX_TURNS)
+            .map { BrainConversationEngine.Turn(it.userText, it.assistantText) }
+        val localKnowledge = runCatching {
+            store.searchKnowledgeRelevant(normalized)
+        }.getOrDefault(emptyList())
+        val understandingInput = normalized.removePrefix("/ask-local").trim().ifBlank { normalized }
+        val sharedUnderstanding = brainConversation.understand(
+            understandingInput,
+            conversationContext,
+            localKnowledge
+        )
+        lifecycleEventSink?.invoke(
+            "BRAIN_UNDERSTANDING intent=${sharedUnderstanding.intent.name} " +
+                "confidence_permille=${sharedUnderstanding.confidencePermille} " +
+                "matched_domains=${sharedUnderstanding.matchedDomains.size} " +
+                "request_intent=${sharedUnderstanding.requestIntent} " +
+                "request_reason=${sharedUnderstanding.requestReason} " +
+                "needs_clarification=${sharedUnderstanding.needsClarification}"
+        )
         lifecycleEventSink?.invoke("PLANNER_START")
         val plannerStartedAt = System.nanoTime()
-        val plan = planner.plan(normalized)
+        val plan = planner.plan(normalized, sharedUnderstanding)
         lifecycleEventSink?.invoke("PLANNER_COMPLETE duration_ms=${(System.nanoTime() - plannerStartedAt) / 1_000_000L}")
         val id = UUID.randomUUID().toString()
         val approvalRequired = plan.risk == TaskRisk.HIGH || plan.risk == TaskRisk.CRITICAL
@@ -626,23 +647,18 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         // Clarification is a task-lifecycle outcome, not a normal completed answer.
         // Reuse the existing Brain understanding, encrypted history and task ledger.
         if (plan.intent == PlannedIntent.BRAIN_CONVERSATION) {
-            val understanding = brainConversation.understand(commandPayload)
+            val understanding = if (commandPayload == understandingInput) sharedUnderstanding
+                else brainConversation.understand(commandPayload, conversationContext, localKnowledge)
             if (understanding.needsClarification) {
                 lifecycleEventSink?.invoke(
                     "BRAIN_NEEDS_INPUT intent=${understanding.intent.name} reason=${understanding.requestReason}"
                 )
-                val recentTurns = store.history()
-                    .filter { it.state == "COMPLETED" }
-                    .takeLast(LocalConversationMemory.DEFAULT_MAX_TURNS)
-                    .map { BrainConversationEngine.Turn(it.userText, it.assistantText) }
-                val savedKnowledge = runCatching {
-                    store.searchKnowledgeRelevant(commandPayload)
-                }.getOrDefault(emptyList())
                 val message = brainConversation.reply(
                     commandPayload,
-                    recentTurns,
-                    savedKnowledge,
-                    policyGate.availableOfflineOperations()
+                    conversationContext,
+                    localKnowledge,
+                    policyGate.availableOfflineOperations(),
+                    precomputedUnderstanding = understanding
                 )
                 store.needsInput(id, "brain_clarification_required", message)
                 return CoreReply(id, normalized, message, "NEEDS_INPUT")
