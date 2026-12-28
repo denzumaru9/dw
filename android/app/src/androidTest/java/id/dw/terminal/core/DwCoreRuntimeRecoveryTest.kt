@@ -58,6 +58,10 @@ class DwCoreRuntimeRecoveryTest {
         assertEquals(reply.assistantText, restored.assistantText)
         assertEquals("COMPLETED", restored.state)
         assertEquals("COMPLETED", checkpointState(reply.taskId))
+        val restartedDiagnostics = restartedRuntime.diagnostics()
+        assertEquals(1, restartedDiagnostics.brainSnapshotCount)
+        assertEquals(0, restartedDiagnostics.brainSnapshotInvalidCount)
+        assertEquals(1, restartedDiagnostics.brainAcceptedObjectiveCount)
         restartedRuntime.close()
     }
 
@@ -145,6 +149,21 @@ class DwCoreRuntimeRecoveryTest {
         }
 
         databaseCheckpointPayloadsAreEncrypted(reply.taskId)
+        val database = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
+        try {
+            database.rawQuery(
+                "SELECT snapshot FROM core_brain_snapshots WHERE task_id=?",
+                arrayOf(reply.taskId)
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                val snapshot = cursor.getString(0)
+                assertTrue(snapshot.startsWith("dwcore:v1:"))
+                assertTrue(!snapshot.contains("status"))
+                assertTrue(!snapshot.contains("output_verified"))
+            }
+        } finally {
+            database.close()
+        }
 
         val restored = runtime.history().single()
         assertEquals("/status", restored.userText)
