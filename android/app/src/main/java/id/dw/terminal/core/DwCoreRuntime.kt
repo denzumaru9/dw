@@ -221,6 +221,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         var activeStepIndex = -1
         var activeInputHash: String? = null
         var activeInputPayload: String? = null
+        var brainEngine: BrainObjectiveEngine? = null
         try {
             store.start(id)
             taskStarted = true
@@ -320,6 +321,8 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                         evidenceVerifier.verify(trusted, id)
                 }
             )
+            brainEngine = brain
+            store.saveBrainSnapshot(id, brain.snapshot())
             if (checkpointOffset == 1) {
                 brain.activate("goal-plan")
                 brain.accept(
@@ -333,6 +336,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                         )
                     )
                 )
+                store.saveBrainSnapshot(id, brain.snapshot())
             }
 
             var stepInput = commandPayload
@@ -356,6 +360,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                     outputSha256 = null,
                     inputPayload = effectiveStepInput
                 )
+                store.saveBrainSnapshot(id, brain.snapshot())
                 val result = executor.execute(
                     taskId = id,
                     capability = step.capability,
@@ -371,6 +376,16 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 val outputEvidence = evidenceVerifier.create(id, step.capability, step.operation, stepOutput)
                 check(evidenceVerifier.verify(outputEvidence, id)) { "Step evidence verification failed." }
                 verifiedEvidence[outputEvidence.sha256] = outputEvidence
+                store.checkpoint(
+                    taskId = id,
+                    stepId = step.stepId,
+                    stepIndex = persistedStepIndex,
+                    state = "COMPLETED",
+                    inputSha256 = inputEvidence.sha256,
+                    outputSha256 = outputEvidence.sha256,
+                    inputPayload = effectiveStepInput,
+                    outputPayload = stepOutput
+                )
                 brain.accept(
                     step.stepId,
                     listOf(
@@ -382,16 +397,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                         )
                     )
                 )
-                store.checkpoint(
-                    taskId = id,
-                    stepId = step.stepId,
-                    stepIndex = persistedStepIndex,
-                    state = "COMPLETED",
-                    inputSha256 = inputEvidence.sha256,
-                    outputSha256 = outputEvidence.sha256,
-                    inputPayload = effectiveStepInput,
-                    outputPayload = stepOutput
-                )
+                store.saveBrainSnapshot(id, brain.snapshot())
                 stepInput = stepOutput
                 finalOutput = stepOutput
             }
@@ -408,6 +414,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             return CoreReply(id, normalized, output, "COMPLETED")
         } catch (cancelled: CancellationException) {
             if (closed || !cancellationRequested.get()) throw cancelled
+            brainEngine?.let { engine -> runCatching { store.saveBrainSnapshot(id, engine.snapshot()) } }
             activeStep?.let { step ->
                 runCatching {
                     store.checkpoint(id, step.stepId, activeStepIndex, "CANCELLED", activeInputHash.orEmpty(), null, inputPayload = activeInputPayload)
@@ -417,6 +424,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             return CoreReply(id, normalized, "Generasi dihentikan oleh Owner.", "CANCELLED")
         } catch (error: Exception) {
             if (!closed && taskStarted) {
+                brainEngine?.let { engine -> runCatching { store.saveBrainSnapshot(id, engine.snapshot()) } }
                 activeStep?.let { step ->
                     runCatching {
                         store.checkpoint(id, step.stepId, activeStepIndex, "FAILED", activeInputHash.orEmpty(), null, inputPayload = activeInputPayload)
@@ -993,9 +1001,10 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                 put("snapshot", encrypted)
                 put("updated_at", System.currentTimeMillis())
             }
-            db.insertWithOnConflict(
+            val inserted = db.insertWithOnConflict(
                 "core_brain_snapshots", null, values, SQLiteDatabase.CONFLICT_REPLACE
             )
+            check(inserted != -1L) { "Brain snapshot persistence failed." }
             db.execSQL(
                 "DELETE FROM core_brain_snapshots WHERE task_id NOT IN " +
                     "(SELECT task_id FROM core_brain_snapshots ORDER BY updated_at DESC,task_id DESC LIMIT ?)",
