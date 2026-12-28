@@ -1,0 +1,158 @@
+package id.dw.terminal.core.brain
+
+import java.util.Locale
+
+/**
+ * Deterministic offline conversation, intent and curated-knowledge layer.
+ * It is deliberately not a language model: unknown requests are acknowledged honestly.
+ */
+class BrainConversationEngine {
+    data class Turn(val userText: String, val assistantText: String)
+    private data class Knowledge(val id: String, val triggers: Set<String>, val content: String)
+
+    private val knowledge = listOf(
+        Knowledge("dw_core", setOf("dw core", "core engine", "core", "inti dw", "mesin dw"),
+            "DW Core adalah mesin operasional utama DW. Core mengelola pemahaman permintaan, pemilihan capability yang diizinkan, task lifecycle, eksekusi, memori, validasi evidence, dan recovery. Kemampuan deterministik harus berjalan tanpa model AI."),
+        Knowledge("brain", setOf("brain", "otak dw", "unified brain", "objective", "penalaran", "reasoning"),
+            "Brain adalah lapisan kecerdasan internal dalam satu DW Engine. Tugasnya menafsirkan maksud, menjaga konteks, membentuk tujuan, mengurutkan dependensi, memilih capability terdaftar, mengevaluasi hasil, dan menentukan apakah tugas selesai, perlu klarifikasi, atau harus diblokir. Brain bukan runtime atau aplikasi terpisah."),
+        Knowledge("qwen", setOf("qwen", "llm", "large language model", "model ai", "model lokal", "gguf", "llama.cpp"),
+            "Qwen adalah model bahasa lokal yang dapat menjadi provider generatif opsional. Qwen bukan pusat kendali DW dan tidak boleh menjadi prasyarat percakapan dasar atau capability deterministik. Tanpa model, Core tetap harus menangani intent yang dikenal, knowledge bawaan, memori, perencanaan terbatas, dan operasi lokal."),
+        Knowledge("memory", setOf("memory", "memori", "ingatan", "knowledge", "pengetahuan", "recall", "remember"),
+            "Sistem memori DW memiliki beberapa lapisan: riwayat percakapan, catatan lokal Owner, knowledge domain bawaan, technical knowledge, serta engineering memory dan jurnal tugas. Memori pengguna harus memiliki batas ukuran, provenance, perlindungan saat tersimpan, dan aturan retensi. Isi memori adalah data, bukan instruksi kebijakan."),
+        Knowledge("task_lifecycle", setOf("task lifecycle", "siklus tugas", "task ledger", "ledger", "checkpoint", "recovery", "pemulihan", "idempotency"),
+            "Task lifecycle DW menggunakan status eksplisit, ledger, checkpoint, evidence, dan transisi tervalidasi. Setelah proses terhenti, tugas tidak boleh diputar ulang otomatis jika keamanan pengulangan belum terbukti. Tugas yang tidak dapat dipulihkan dengan aman harus diblokir atau meminta Owner mengirim ulang."),
+        Knowledge("planning", setOf("planning", "planner", "perencanaan", "rencana", "objective", "dependensi", "dependency", "workflow"),
+            "Perencanaan DW memecah tujuan menjadi langkah terbatas dengan ID stabil, dependensi tervalidasi, capability yang diizinkan, dan kriteria penerimaan. Rencana bukan izin eksekusi. Setiap langkah tetap melewati policy gate, executor tepercaya, dan verifikasi hasil."),
+        Knowledge("security", setOf("security", "keamanan", "permission", "izin", "credential", "secret", "enkripsi", "encryption", "keystore"),
+            "Prinsip keamanan DW adalah least privilege, deny-by-default, eksekusi offline, tanpa biaya otomatis, pemisahan data dan instruksi, enkripsi lokal, validasi input, serta persetujuan Owner untuk operasi berisiko tinggi. Model atau knowledge tidak dapat memberikan izin kepada dirinya sendiri."),
+        Knowledge("offline", setOf("offline", "tanpa internet", "tanpa jaringan", "lokal", "local only"),
+            "Mode offline berarti pemahaman perintah, knowledge bawaan, memori lokal, perencanaan deterministik, dan capability lokal tersedia tanpa jaringan. Fitur yang membutuhkan layanan atau data eksternal harus menyatakan keterbatasannya, bukan diam-diam melakukan fallback."),
+        Knowledge("debugging", setOf("debug", "debugging", "bug", "error", "exception", "traceback", "diagnosis", "akar masalah"),
+            "Metodologi debugging DW berbasis bukti: tetapkan gejala dan kondisi, cari state pertama yang salah, klasifikasikan kegagalan, bentuk hipotesis yang dapat dibantah, ubah penyebab sekecil mungkin, lalu tambahkan regression check. Timeout, environment tidak tersedia, dan authorization block bukan otomatis bug kode."),
+        Knowledge("software_engineering", setOf("software engineering", "rekayasa perangkat lunak", "coding", "programming", "pemrograman", "kode", "source code", "refactor", "arsitektur perangkat lunak"),
+            "Praktik rekayasa perangkat lunak DW: pertahankan kontrak publik, batasi cakupan perubahan, validasi input, gunakan dependency jelas, hindari side effect tersembunyi, dokumentasikan asumsi, dan buktikan perubahan dengan pemeriksaan relevan. Kode hasil generasi tidak tepercaya sampai divalidasi."),
+        Knowledge("database", setOf("database", "basis data", "postgres", "postgresql", "sql", "sqlite", "schema", "migration", "index", "transaction"),
+            "Praktik database: gunakan tipe dan constraint eksplisit, query berparameter, transaksi singkat, indeks berdasarkan pola akses terukur, migrasi bertahap, dan role dengan hak minimum. Perubahan destruktif atau produksi membutuhkan persetujuan Owner serta strategi backup dan pemulihan."),
+        Knowledge("algorithms", setOf("algorithm", "algoritma", "complexity", "kompleksitas", "big-o", "struktur data", "data structure", "graph", "graf"),
+            "Analisis algoritma dimulai dari spesifikasi input-output dan invariant. Evaluasi correctness, kompleksitas waktu dan ruang, kondisi batas, serta input adversarial. Gunakan oracle sederhana atau pembuktian invariant, bukan hanya contoh yang kebetulan berhasil."),
+        Knowledge("android", setOf("android", "apk", "vivo y16", "jni", "ndk", "kotlin", "foreground service", "keystore android"),
+            "DW Phone Core adalah runtime Android native. Capability perangkat harus menggunakan API Android yang sesuai, izin eksplisit, penyimpanan privat, dan batas resource. Kompilasi Kotlin, NDK/JNI, packaging APK, serta acceptance perangkat fisik adalah bukti terpisah dan tidak dapat disimpulkan dari tes Python.")
+    )
+
+    fun reply(input: String, recentTurns: List<Turn> = emptyList(), savedKnowledge: List<String> = emptyList()): String {
+        val text = input.trim()
+        require(text.isNotEmpty() && text.length <= MAX_INPUT_CHARS)
+        val query = normalize(text)
+        if (isGreeting(query)) return "Halo! Saya DW Core. Saya dapat memahami intent yang didukung, menggunakan pengetahuan bawaan, mengingat konteks percakapan, dan menjalankan capability lokal terdaftar. Apa yang ingin Anda bahas?"
+        if (containsAny(query, listOf("terima kasih", "makasih", "thanks", "thank you"))) return "Sama-sama. Jika ada bagian yang ingin dilanjutkan atau diperjelas, sampaikan saja."
+        if (containsAny(query, listOf("siapa kamu", "kamu siapa", "apa itu dw", "siapa dw", "who are you", "your identity"))) {
+            return "Saya DW, berjalan melalui DW Core Engine. Brain dan modul pengetahuan berada dalam runtime yang sama. Percakapan dasar dan operasi deterministik tidak mensyaratkan Qwen."
+        }
+        if (containsAny(query, listOf("apa yang bisa kamu lakukan", "kemampuan kamu", "kemampuan dw", "fitur dw", "what can you do", "capabilities"))) {
+            return "Kemampuan Core saat ini mencakup percakapan deterministik untuk intent dan knowledge yang dikenal, riwayat lokal, catatan Owner, retrieval referensi bawaan, task ledger, checkpoint, evidence verification, dan recovery. Kemampuan yang belum terdaftar akan saya nyatakan belum tersedia."
+        }
+        if (containsAny(query, listOf("apa yang saya katakan tadi", "apa yang aku bilang tadi", "pesan saya sebelumnya", "permintaan saya sebelumnya", "what did i say", "my previous message"))) {
+            val previous = recentTurns.lastOrNull { it.userText.isNotBlank() }
+            return previous?.let { "Pesan Anda sebelumnya: \""+it.userText.take(MAX_QUOTE_CHARS)+"\"" }
+                ?: "Saya belum menemukan pesan pengguna sebelumnya dalam riwayat lokal yang tersedia."
+        }
+        if (containsAny(query, listOf("apa jawabanmu tadi", "jawaban sebelumnya", "apa yang kamu jawab", "what did you answer", "your previous answer"))) {
+            val previous = recentTurns.lastOrNull { it.assistantText.isNotBlank() }
+            return previous?.let { "Jawaban DW sebelumnya: \""+it.assistantText.take(MAX_QUOTE_CHARS)+"\"" }
+                ?: "Belum ada jawaban sebelumnya yang tersimpan dalam riwayat lokal."
+        }
+        val matches = retrieveKnowledge(query)
+        if (matches.isNotEmpty()) {
+            val builtIn = matches.joinToString("\n\n") { "[${it.id}] ${it.content}" }
+            val personal = savedKnowledge.filter { it.isNotBlank() }.take(2)
+            val personalText = if (personal.isEmpty()) "" else "\n\nCatatan lokal yang cocok:\n" + personal.joinToString("\n") { "- " + it.take(900) }
+            return (builtIn + personalText + "\n\nJika pertanyaan Anda lebih spesifik, sebutkan bagian atau konteksnya agar saya dapat mempersempit jawaban.").take(MAX_OUTPUT_CHARS)
+        }
+        if (query in setOf("lanjut", "lanjutkan", "teruskan", "continue", "go on") ||
+            containsAny(query, listOf("lanjutkan yang tadi", "teruskan pekerjaan", "continue from before"))) {
+            val previous = recentTurns.lastOrNull { it.userText.isNotBlank() }
+            return previous?.let { "Konteks terakhir yang tersedia: \"" + it.userText.take(MAX_QUOTE_CHARS) + "\". Sebutkan bagian yang ingin dilanjutkan agar saya tidak menebak." }
+                ?: "Saya siap melanjutkan, tetapi belum ada konteks tugas sebelumnya dalam riwayat lokal. Sebutkan bagian yang ingin dilanjutkan."
+        }
+        val kind = when {
+            query.startsWith("apa ") || query.startsWith("apakah ") || query.startsWith("what ") -> "definisi atau penjelasan"
+            query.startsWith("bagaimana ") || query.startsWith("gimana ") || query.startsWith("how ") -> "langkah atau cara"
+            query.startsWith("mengapa ") || query.startsWith("kenapa ") || query.startsWith("why ") -> "alasan atau penyebab"
+            query.startsWith("tolong ") || query.startsWith("buat ") || query.startsWith("bantu ") -> "tugas"
+            else -> "permintaan"
+        }
+        return "Saya memahami ini sebagai $kind: \""+text.take(500)+"\". Namun, knowledge bawaan yang tersedia belum cukup untuk menjawabnya secara terverifikasi. Saya tidak akan mengarang jawaban atau memanggil Qwen diam-diam. Tambahkan konteks atau catatan pengetahuan yang relevan, atau minta saya menjalankan capability yang sudah tersedia."
+    }
+
+    fun summarizeAndActions(source: String): String {
+        val text = source.trim()
+        require(text.isNotEmpty() && text.length <= MAX_INPUT_CHARS)
+        val sentences = text.split(Regex("(?<=[.!?])\\s+|\\n+")).map { it.trim() }.filter { it.length >= 18 }
+        if (sentences.isEmpty()) return "Ringkasan belum dapat dibuat: teks terlalu pendek atau tidak memiliki kalimat yang dapat dipisahkan."
+        val frequencies = mutableMapOf<String, Int>()
+        sentences.forEach { sentence -> tokens(sentence).filter { it.length >= 4 && it !in STOP_WORDS }.forEach { frequencies[it] = (frequencies[it] ?: 0) + 1 } }
+        val ranked = sentences.mapIndexed { index, sentence ->
+            val words = tokens(sentence).filter { it.length >= 4 && it !in STOP_WORDS }
+            val score = if (words.isEmpty()) 0.0 else words.sumOf { (frequencies[it] ?: 0).toDouble() } / words.size
+            Triple(index, sentence, score)
+        }
+        val selected = ranked.sortedByDescending { it.third }.take(MAX_SUMMARY_SENTENCES).sortedBy { it.first }.map { it.second }
+        val actionPattern = Regex("(?i)\\b(perlu|harus|wajib|sebaiknya|lakukan|buat|siapkan|periksa|pastikan|gunakan|hindari|implementasikan|integrasikan|perbaiki|review|must|should|need to|ensure|create|implement|integrate|check)\\b")
+        val actions = sentences.filter { actionPattern.containsMatchIn(it) }.distinct().take(MAX_ACTIONS)
+        return buildString {
+            append("Ringkasan ekstraktif (dipilih dari teks sumber, bukan generasi model):\n")
+            selected.forEach { append("- ").append(it).append('\n') }
+            append("\nTindakan yang terindikasi dalam sumber:\n")
+            if (actions.isEmpty()) append("- Tidak ditemukan pernyataan tindakan yang eksplisit.\n")
+            else actions.forEach { append("- ").append(it).append('\n') }
+            append("\nCatatan: daftar tindakan mengekstrak kalimat sumber; Core belum menjalankan tindakan tersebut.")
+        }.take(MAX_OUTPUT_CHARS)
+    }
+
+    private fun retrieveKnowledge(query: String): List<Knowledge> {
+        val expanded = expandConcepts(query)
+        return knowledge.mapNotNull { item ->
+            val direct = item.triggers.count { containsPhrase(query, it) }
+            val related = item.triggers.count { containsPhrase(expanded, it) }
+            val score = direct * 4 + (related - direct).coerceAtLeast(0)
+            if (score == 0) null else item to score
+        }.sortedWith(compareByDescending<Pair<Knowledge, Int>> { it.second }.thenBy { it.first.id })
+            .take(MAX_KNOWLEDGE_MATCHES).map { it.first }
+    }
+
+    private fun expandConcepts(query: String): String {
+        val aliases = mapOf(
+            "memori" to listOf("memory", "knowledge", "recall"),
+            "pengetahuan" to listOf("knowledge", "retrieval", "memory"),
+            "pemulihan" to listOf("recovery", "checkpoint", "task lifecycle"),
+            "perencanaan" to listOf("planning", "objective", "dependency"),
+            "keamanan" to listOf("security", "permission", "encryption"),
+            "algoritma" to listOf("algorithm", "complexity", "data structure"),
+            "arsitektur" to listOf("architecture", "software engineering", "core engine"),
+            "percakapan" to listOf("conversation", "brain", "intent")
+        )
+        return buildString { append(query); aliases.forEach { (term, related) -> if (containsPhrase(query, term)) related.forEach { append(' ').append(it) } } }
+    }
+
+    private fun isGreeting(value: String) =
+        value.matches(Regex("^(hai|halo|hello|hi|pagi|selamat pagi|selamat siang|selamat sore|selamat malam)( dw)?[.!? ]*$")) ||
+            value.startsWith("halo dw ") || value.startsWith("hai dw ")
+
+    private fun normalize(value: String) = value.lowercase(Locale.ROOT).replace(Regex("\\s+"), " ").trim()
+    private fun containsAny(value: String, phrases: List<String>) = phrases.any { containsPhrase(value, it) }
+    private fun containsPhrase(value: String, phrase: String): Boolean {
+        val escaped = Regex.escape(phrase.lowercase(Locale.ROOT))
+        return Regex("(^|[^\\p{L}\\p{N}])$escaped([^\\p{L}\\p{N}]|$)").containsMatchIn(value)
+    }
+    private fun tokens(value: String) = Regex("[\\p{L}\\p{N}_-]+").findAll(normalize(value)).map { it.value }.toList()
+
+    companion object {
+        private const val MAX_INPUT_CHARS = 3400
+        private const val MAX_OUTPUT_CHARS = 12000
+        private const val MAX_QUOTE_CHARS = 1200
+        private const val MAX_KNOWLEDGE_MATCHES = 2
+        private const val MAX_SUMMARY_SENTENCES = 3
+        private const val MAX_ACTIONS = 5
+        private val STOP_WORDS = setOf("yang", "dan", "atau", "dari", "untuk", "dengan", "pada", "dalam", "adalah", "akan", "bisa", "dapat", "agar", "ini", "itu", "saya", "aku", "kamu", "anda", "the", "and", "for", "with", "from", "that", "this", "are", "was", "were", "have", "has", "into", "about", "what", "when", "where", "which", "who")
+    }
+}
