@@ -50,4 +50,12 @@ class TaskPlannerDynamicTest {
         assertEquals("brain.coordinator", plan.capability)
         assertEquals("health_report", plan.operation)
     }
+
+    @Test fun patchProposalValidationUsesReadOnlyEngineeringCapability() {
+        val plan = planner.plan("/validate-patch-proposal")
+        assertEquals(PlannedIntent.PATCH_PROPOSAL_VALIDATION, plan.intent)
+        assertFalse(plan.requiresInference)
+        assertEquals("brain.engineering", plan.capability)
+        assertEquals("validate_patch_proposal", plan.operation)
+    }
 }
