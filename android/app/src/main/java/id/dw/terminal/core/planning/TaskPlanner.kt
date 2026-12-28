@@ -94,7 +94,7 @@ class TaskPlanner(
         }.take(MAX_DETERMINISTIC_PLAN_CHARS)
     }
 
-    fun plan(input: String): TaskPlan {
+    fun plan(input: String, understanding: BrainConversationEngine.Understanding? = null): TaskPlan {
         val normalized = input.trim()
         val command = normalized.lowercase()
         if (command == "/remember" || command.startsWith("/remember ")) {
@@ -209,7 +209,7 @@ class TaskPlanner(
             )
         }
 
-        val requestIntent = classifyTaskIntent(normalized).first
+        val requestIntent = understanding?.requestIntent ?: classifyTaskIntent(normalized).first
         val explicitCodeTask = requestIntent == "code" || requestIntent == "review"
         if (explicitCodeTask) {
             return TaskPlan(PlannedIntent.BRAIN_PLAN,
