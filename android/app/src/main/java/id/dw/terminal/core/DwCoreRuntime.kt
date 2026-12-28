@@ -273,12 +273,15 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             var firstNativeTokenAt = 0L
             try {
                 lifecycleEventSink?.invoke("JNI_GENERATION_START")
-                inferenceProvider.generate(
+                val implementationProposal = input.startsWith("MODE: implementation")
+                var generatedText = StringBuilder()
+                val generated = inferenceProvider.generate(
                     prompt = prompt,
                     maxOutputTokens = MAX_OUTPUT_TOKENS,
                     cancellationRequested = isCancelled,
                     onLifecycleEvent = { event -> lifecycleEventSink?.invoke(event) }
                 ) { delta ->
+                    if (implementationProposal) generatedText.append(delta) else onOutputDelta(delta)
                     if (firstNativeTokenAt == 0L) {
                         firstNativeTokenAt = System.nanoTime()
                         lifecycleEventSink?.invoke(
@@ -291,6 +294,13 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                         "JNI_GENERATION_COMPLETE duration_ms=${(System.nanoTime() - inferenceStartedAt) / 1_000_000L}"
                     )
                 }
+                val answer = if (implementationProposal) {
+                    val marker = input.indexOf("=== FILE:")
+                    val sourceBundle = if (marker >= 0) input.substring(marker) else ""
+                    brainEngineering.validatePatchProposal(generated.ifBlank { generatedText.toString() }, sourceBundle)
+                } else generated
+                if (implementationProposal) onOutputDelta(answer)
+                answer
             } catch (error: Exception) {
                 lifecycleEventSink?.invoke("JNI_GENERATION_ERROR type=${error::class.java.simpleName}")
                 throw error
