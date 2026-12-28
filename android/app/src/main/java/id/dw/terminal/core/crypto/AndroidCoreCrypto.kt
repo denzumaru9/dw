@@ -32,7 +32,7 @@ internal class AndroidCoreCrypto(context: Context) {
     fun decrypt(encoded: String, aad: String): String {
         require(encoded.startsWith(VERSION_PREFIX)) { "Core content is not in a supported encrypted format." }
         val packed = Base64.decode(encoded.removePrefix(VERSION_PREFIX), Base64.NO_WRAP)
-        require(packed.size > GCM_IV_BYTES + GCM_TAG_BYTES) { "Encrypted Core content is truncated." }
+        require(packed.size >= GCM_IV_BYTES + GCM_TAG_BYTES) { "Encrypted Core content is truncated." }
         val iv = packed.copyOfRange(0, GCM_IV_BYTES)
         val encrypted = packed.copyOfRange(GCM_IV_BYTES, packed.size)
         val cipher = Cipher.getInstance(TRANSFORMATION)
