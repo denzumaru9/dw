@@ -54,7 +54,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name dw-api31 --package "system-images;android-31;default;x86_64" --device pixel_2
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name dw-api31 --package "system-images;android-31;default;x86_64" --device pixel_2 --path "$ANDROID_AVD_HOME/dw-api31.avd"
+          if [ ! -s "$ANDROID_AVD_HOME/dw-api31.ini" ]; then
+            echo "AVD manager did not create the expected AVD registration file."
+            "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" list avd || true
+            find "$HOME/.android" -maxdepth 4 -type f -print || true
+            exit 1
+          fi
+          "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" list avd
           adb start-server
           "$ANDROID_HOME/emulator/emulator" -avd dw-api31 -no-window -gpu swiftshader_indirect -no-snapshot -wipe-data -noaudio -no-boot-anim -camera-back none -accel on -memory 2048 -cores 2 -verbose > "$RUNNER_TEMP/dw-api31-emulator.log" 2>&1 &
           emulator_pid=$!
