@@ -214,8 +214,8 @@ class TaskPlanner {
     }
 
     companion object {
-        private val CODE_ACTION = Regex("""(?is).*\\b(buat|tulis|implementasikan|perbaiki|ubah|refactor|create|write|implement|fix|refactor)\\b.*\\b(kode|code|fungsi|function|class|file|program|script|aplikasi|bug)\\b.*""")
-        private val CODE_REVIEW = Regex("""(?is).*\\b(review|audit|periksa|tinjau)\\b.*\\b(kode|code|fungsi|function|class|file|program|script)\\b.*""")
+        private val CODE_ACTION = Regex("""(?is).*\b(buat|tulis|implementasikan|perbaiki|ubah|refactor|create|write|implement|fix|refactor)\b.*\b(kode|code|fungsi|function|class|file|program|script|aplikasi|bug)\b.*""")
+        private val CODE_REVIEW = Regex("""(?is).*\b(review|audit|periksa|tinjau)\b.*\b(kode|code|fungsi|function|class|file|program|script)\b.*""")
         private const val MAX_PLANNING_REQUEST_CHARS = 3400
         private const val MAX_PLANNING_PROMPT_CHARS = 3900
         private const val MAX_MODEL_SUBTASKS = 5
