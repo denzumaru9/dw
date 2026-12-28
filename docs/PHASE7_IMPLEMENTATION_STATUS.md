@@ -300,3 +300,12 @@ This section supersedes any earlier statement in this file that generalized mode
 - A final lifecycle audit found a narrow race in `OfflineCoreActivity.onDestroy()`: it called `abortPreparedSubmission()` whenever `activeSubmission` was true. If the UI coroutine had started but `DwCoreRuntime.submit()` had not yet consumed the reserved mutex slot, teardown could release that slot; the worker could then reacquire it and reset the cancellation flag, losing the Owner's stop request.
 - Teardown now calls `cancelGeneration()` for an active submission and only calls `abortPreparedSubmission()` when no submission worker owns the reservation. Runtime close still releases an abandoned reservation if the coroutine is cancelled before consuming it.
 - Added a Python source-contract regression test for the active-vs-abandoned teardown branches. This test has been added but has not yet been executed. No Android build or device test was run.
+
+
+### Python and cross-language CI after teardown-race fix — 2026-12-28
+
+- Current validated source commit before this documentation-only record: `ff7001bb7a341f0adce5c0605b83fa3f73255667`.
+- DW Engine Validation run `52269886801` succeeded. Full Python regression: **940 tests passed, 8 skipped**. The new `test_android_activity_teardown_preserves_active_submission_cancellation` passed, along with the other Phone-First source-contract tests.
+- DW Memory Service run `52269886850` succeeded.
+- The local acceptance harness reported `BLOCKED: local_model_not_configured`; its durable memory/task-ledger/recovery assertions passed. This is not evidence of live inference and does not substitute for Android local-model acceptance.
+- These CI runs do not compile Kotlin, build JNI/NDK, execute Android instrumentation, package an APK, or test the Vivo Y16. The current source still needs the one final manual Android campaign after implementation is complete.
