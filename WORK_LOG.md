@@ -1089,3 +1089,6 @@
 
 
 - Added Python source-contract checks for GGUF staging/preflight ordering, safe atomic replacement, symlink rejection, file sync, model size bound, private model path, SHA-256 at load, and no remote fallback in the Android inference provider. New tests are pending CI; Android NDK/APK/device validation remains deferred to the final campaign.
+
+
+- Added updater source-contract checks for HTTPS host allowlisting, streamed size/hash verification, exact package/version metadata, installed signer-certificate match, and Android user-confirmed installer handoff. CI pending; signed release E2E still needs Owner signing identity. No APK or device test run.
