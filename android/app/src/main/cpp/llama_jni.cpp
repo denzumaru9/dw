@@ -108,7 +108,7 @@ size_t complete_utf8_prefix_size(const std::string & value) {
     return offset;
 }
 
-bool fill_batch(llama_batch_ext * batch, const llama_token * tokens, int32_t count, llama_pos start_pos) {
+bool fill_batch(llama_batch_ext * batch, const llama_token * tokens, int32_t count, llama_pos start_pos, bool output_logits = true) {
     if (batch == nullptr || tokens == nullptr || count <= 0) return false;
     llama_batch_ext_clear(batch);
     for (int32_t i = 0; i < count; ++i) {
@@ -117,7 +117,7 @@ bool fill_batch(llama_batch_ext * batch, const llama_token * tokens, int32_t cou
         const llama_pos position = start_pos + i;
         if (!llama_batch_ext_set_pos(batch, index, &position)) return false;
     }
-    return llama_batch_ext_set_output_logits(batch, count - 1, true);
+    return llama_batch_ext_set_output_logits(batch, count - 1, output_logits);
 }
 
 } // namespace
@@ -281,24 +281,40 @@ Java_id_dw_terminal_core_inference_LlamaCppNative_nativeGenerate(
         return nullptr;
     }
 
-    if (!fill_batch(batch.get(), prompt_tokens.data(), tokenized, 0)) {
-        throw_java(env, "Could not prepare the local prompt batch.");
-        return nullptr;
+    // Prefill in bounded chunks. Besides bounding each native call, this gives
+    // cancellation a checkpoint between chunks instead of one opaque full-prompt call.
+    constexpr int32_t PREFILL_CHUNK_TOKENS = 128;
+    int32_t processed = 0;
+    for (int32_t offset = 0; offset < tokenized; offset += PREFILL_CHUNK_TOKENS) {
+        if (session->cancel_requested.load(std::memory_order_relaxed)) break;
+        const int32_t count = std::min(PREFILL_CHUNK_TOKENS, tokenized - offset);
+        const bool final_chunk = offset + count == tokenized;
+        if (!fill_batch(batch.get(), prompt_tokens.data() + offset, count, offset, final_chunk)) {
+            throw_java(env, "Could not prepare a bounded local prompt batch.");
+            return nullptr;
+        }
+        const int32_t result = llama_process(session->context, LLAMA_PROCESS_TYPE_DECODE, batch.get());
+        if (result != 0) {
+            if (session->cancel_requested.load(std::memory_order_relaxed)) break;
+            throw_java(env, "llama.cpp failed while evaluating a local prompt chunk.");
+            return nullptr;
+        }
+        processed += count;
     }
 
     std::string output;
     size_t published_bytes = 0;
-    int32_t processed = 0;
-    int32_t batch_tokens = tokenized;
     for (int32_t generated = 0; generated < max_output_tokens; ++generated) {
         if (session->cancel_requested.load(std::memory_order_relaxed)) break;
-        const int32_t result = llama_process(session->context, LLAMA_PROCESS_TYPE_DECODE, batch.get());
-        if (result != 0) {
-            if (session->cancel_requested.load(std::memory_order_relaxed)) break;
-            throw_java(env, "llama.cpp failed while evaluating the local prompt.");
-            return nullptr;
+        if (generated > 0) {
+            const int32_t result = llama_process(session->context, LLAMA_PROCESS_TYPE_DECODE, batch.get());
+            if (result != 0) {
+                if (session->cancel_requested.load(std::memory_order_relaxed)) break;
+                throw_java(env, "llama.cpp failed while decoding a local output token.");
+                return nullptr;
+            }
+            ++processed;
         }
-        processed += batch_tokens;
         const llama_token next = llama_sampler_sample(sampler.get(), session->context, -1);
         if (llama_vocab_is_eog(vocab, next)) break;
         llama_sampler_accept(sampler.get(), next);
@@ -324,7 +340,7 @@ Java_id_dw_terminal_core_inference_LlamaCppNative_nativeGenerate(
             throw_java(env, "Could not prepare the next inference token.");
             return nullptr;
         }
-        batch_tokens = 1;
+        // The next iteration decodes this single token before sampling again.
     }
 
     return to_java_string(env, output);
