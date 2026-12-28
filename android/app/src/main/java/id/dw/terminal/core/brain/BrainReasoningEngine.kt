@@ -1,7 +1,5 @@
 package id.dw.terminal.core.brain
 
-import java.util.Locale
-
 /** Deterministic port of the evidence-led failure diagnosis rules in dw_engine/reasoning.py. */
 class BrainReasoningEngine {
     data class Diagnosis(val code: String, val evidence: String, val repair: String) {
@@ -64,7 +62,7 @@ class BrainReasoningEngine {
         if (text.isBlank()) return ""
         text = text.replace(
             Regex("(?i)(api[_-]?key|access[_-]?token|password|secret|authorization)(\\s*[:=]\\s*)\\S+"),
-            "$1$2[REDACTED]"
+            "\\$1\\$2[REDACTED]"
         )
         text = text.replace(
             Regex("(?i)\\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{30,})\\b"),
@@ -72,7 +70,7 @@ class BrainReasoningEngine {
         )
         text = text.replace(Regex("(?i)Bearer\\s+[A-Za-z0-9._~+/-]+=*"), "Bearer [REDACTED]")
         val lines = text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
-        val evidencePattern = Regex("traceback|assertion|exception|error|failed|failure|expected|actual|line \\d+|file \\"|\\.py:|\\.ts:|\\.js:|summary length|old snippet|does not apply|timed out", RegexOption.IGNORE_CASE)
+        val evidencePattern = Regex("traceback|assertion|exception|error|failed|failure|expected|actual|line [0-9]+|file|[.]py:|[.]ts:|[.]js:|summary length|old snippet|does not apply|timed out", RegexOption.IGNORE_CASE)
         val evidence = lines.filter { evidencePattern.containsMatchIn(it) }
         return (if (evidence.isEmpty()) lines.takeLast(16) else evidence.takeLast(24))
             .joinToString("\n").takeLast(limit)
