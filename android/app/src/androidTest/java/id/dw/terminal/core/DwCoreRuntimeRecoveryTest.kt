@@ -167,9 +167,9 @@ class DwCoreRuntimeRecoveryTest {
         }
 
         databaseCheckpointPayloadsAreEncrypted(reply.taskId)
-        val database = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
+        val snapshotDatabase = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
         try {
-            database.rawQuery(
+            snapshotDatabase.rawQuery(
                 "SELECT snapshot FROM core_brain_snapshots WHERE task_id=?",
                 arrayOf(reply.taskId)
             ).use { cursor ->
@@ -180,7 +180,7 @@ class DwCoreRuntimeRecoveryTest {
                 assertTrue(!snapshot.contains("output_verified"))
             }
         } finally {
-            database.close()
+            snapshotDatabase.close()
         }
 
         val restored = runtime.history().single()
