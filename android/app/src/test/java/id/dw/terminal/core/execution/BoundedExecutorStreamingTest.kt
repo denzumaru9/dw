@@ -13,7 +13,7 @@ class BoundedExecutorStreamingTest {
     fun forwardsOutputFragmentsWithoutChangingVerifiedFinalOutput() = runBlocking {
         val executor = BoundedExecutor(PolicyGate(CapabilityRegistry.phoneCoreDefaults()))
         val fragments = mutableListOf<String>()
-        executor.bind("inference.local", "generate") { _, _, emit ->
+        executor.bind("brain.conversation", "reply") { _, _, emit ->
             emit("DW ")
             emit("sedang")
             emit(" menjawab")
@@ -22,8 +22,8 @@ class BoundedExecutorStreamingTest {
 
         val result = executor.execute(
             taskId = "streaming-fixture",
-            capability = "inference.local",
-            operation = "generate",
+            capability = "brain.conversation",
+            operation = "reply",
             input = "prompt",
             risk = TaskRisk.NORMAL,
             onOutputDelta = { fragment -> fragments += fragment }
