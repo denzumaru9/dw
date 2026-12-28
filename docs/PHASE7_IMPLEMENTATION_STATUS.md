@@ -194,7 +194,7 @@ This section supersedes earlier entries in this file that described the followin
 - The append-only SQLite journal is reconciled into unresolved, blocked, accepted, and cancelled task totals. Interrupted tasks remain fail-closed; automatic replay is intentionally disabled until separate side-effect proof exists.
 - Shared Python/Kotlin golden contracts now cover task states, risks, lifecycle transitions, retry budgets, identifier limits, Brain wire enums/objective states, failed-evidence rejection, trusted-verifier acceptance, planner bounds, snapshot bounds, and journal bounds.
 - JNI integration is pinned to llama.cpp commit `7b923e60af99239b876f33c192b736623ab573cf`; the Kotlin/C++ symbols used by the adapter were checked against that exact upstream `llama.h`. This is a source/API audit, not an NDK compile result.
-- The manual Android workflow now runs Kotlin unit tests, packages the instrumentation-test APK, compiles the pinned NDK/CMake native target for the configured arm64 ABI, packages one debug APK, and uploads that APK in a single Gradle invocation. Instrumentation tests are packaged but are not executed by this workflow; physical-device acceptance remains required.
+- The manual Android workflow runs Kotlin unit tests, executes `connectedDebugAndroidTest` on an API 31 x86_64 emulator, compiles the pinned NDK/CMake native targets for both arm64-v8a and x86_64, packages one debug APK, and uploads that APK in a single Gradle invocation. These are emulator instrumentation results, not physical Vivo Y16 acceptance.
 
 ### Still unproven / intentionally gated
 
