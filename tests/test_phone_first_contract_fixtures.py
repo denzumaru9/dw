@@ -63,7 +63,7 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         codec = (ROOT / "android/app/src/main/java/id/dw/terminal/core/brain/BrainSnapshotCodec.kt").read_text(encoding="utf-8")
         self.assertIn(f"MAX_OBJECTIVES = {self.fixture['brain.objective.max_phone_snapshot_records']}", codec)
         reconciler = (ROOT / "android/app/src/main/java/id/dw/terminal/core/brain/BrainStateReconciler.kt").read_text(encoding="utf-8")
-        self.assertIn(f"MAX_EVENTS = {self.fixture['brain.journal.max_reconcile_events']}", reconciler)
+        self.assertIn(f"MAX_EVENTS = {int(self.fixture['brain.journal.max_reconcile_events']):_}", reconciler)
 
     def test_retryable_failure_kinds_match_python_task_ledger(self):
         self.assertEqual(
