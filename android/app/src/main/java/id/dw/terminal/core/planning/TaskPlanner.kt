@@ -77,7 +77,7 @@ class TaskPlanner {
             }
             .filter { candidate ->
                 candidate.length in 8..MAX_SUBTASK_CHARS &&
-                    candidate.none { it.isISOControl() } &&
+                    candidate.none { it.code in 0..31 || it.code in 127..159 } &&
                     !FORBIDDEN_EXTERNAL_ACTION.containsMatchIn(candidate)
             }
             .distinctBy { it.lowercase() }
