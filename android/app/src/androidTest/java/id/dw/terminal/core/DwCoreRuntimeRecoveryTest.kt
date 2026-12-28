@@ -280,11 +280,18 @@ class DwCoreRuntimeRecoveryTest {
         try {
             val db = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
             try {
-                assertEquals(10, db.version)
+                assertEquals(11, db.version)
                 db.rawQuery(
                     "SELECT name FROM sqlite_master WHERE type='table' AND name='core_brain_snapshots'",
                     null
                 ).use { cursor -> assertTrue(cursor.moveToFirst()) }
+                val knowledgeColumns = db.rawQuery("PRAGMA table_info(core_knowledge)", null).use { cursor ->
+                    buildSet { while (cursor.moveToNext()) add(cursor.getString(1)) }
+                }
+                assertTrue(knowledgeColumns.containsAll(setOf(
+                    "category", "tags_json", "provenance", "content_sha256", "expires_at",
+                    "source_id", "source_version", "confidence", "owner_scope", "owner_consented", "metadata_enc"
+                )))
                 val blocked = runCatching {
                     db.execSQL("UPDATE core_task_events SET reason_code='tampered' WHERE task_id=?", arrayOf(reply.taskId))
                 }.exceptionOrNull() is SQLiteException
@@ -296,6 +303,54 @@ class DwCoreRuntimeRecoveryTest {
             assertEquals(8, diagnostics.eventCount)
             assertEquals(1, diagnostics.brainSnapshotCount)
             assertEquals(0, diagnostics.brainSnapshotInvalidCount)
+        } finally {
+            upgradedRuntime.close()
+        }
+    }
+
+    @Test
+    fun versionTenKnowledgeRowsMigrateToConsentMetadataAndRemainReadable() = runBlocking {
+        val firstRuntime = DwCoreRuntime(context)
+        val saved = firstRuntime.submit("/remember legacy technical memory v10 migration must preserve this note.")
+        assertEquals("COMPLETED", saved.state)
+        firstRuntime.close()
+
+        val database = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
+        try {
+            database.execSQL("ALTER TABLE core_knowledge RENAME TO core_knowledge_v11")
+            database.execSQL(
+                "CREATE TABLE core_knowledge (entry_id TEXT PRIMARY KEY NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL)"
+            )
+            database.execSQL(
+                "INSERT INTO core_knowledge(entry_id,content,created_at) " +
+                    "SELECT entry_id,content,created_at FROM core_knowledge_v11"
+            )
+            database.execSQL("DROP TABLE core_knowledge_v11")
+            database.version = 10
+        } finally {
+            database.close()
+        }
+
+        val upgradedRuntime = DwCoreRuntime(context)
+        try {
+            val recall = upgradedRuntime.submit("/recall v10 migration preserve")
+            assertEquals("COMPLETED", recall.state)
+            assertTrue(recall.assistantText.contains("v10 migration must preserve this note"))
+            val db = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
+            try {
+                db.rawQuery(
+                    "SELECT content,metadata_enc,content_sha256,owner_consented FROM core_knowledge",
+                    null
+                ).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertTrue(cursor.getString(0).startsWith("dwcore:v1:"))
+                    assertTrue(cursor.getString(1).startsWith("dwcore:v1:"))
+                    assertTrue(cursor.getString(2).matches(Regex("[0-9a-f]{64}")))
+                    assertEquals(1, cursor.getInt(3))
+                }
+            } finally {
+                db.close()
+            }
         } finally {
             upgradedRuntime.close()
         }
