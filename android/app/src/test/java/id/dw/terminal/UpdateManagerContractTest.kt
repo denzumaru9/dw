@@ -14,6 +14,8 @@ class UpdateManagerContractTest {
         assertFalse(UpdateManager.isTrustedDownloadUrl("https://api.github.com.evil.example/file"))
         assertFalse(UpdateManager.isTrustedDownloadUrl("https://attacker@api.github.com/file"))
         assertFalse(UpdateManager.isTrustedDownloadUrl("https://api.github.com/file#fragment"))
+        assertFalse(UpdateManager.isTrustedDownloadUrl("https://api.github.com:8443/file"))
+        assertTrue(UpdateManager.isTrustedDownloadUrl("https://API.GITHUB.COM/repos/denzumaru9/dw"))
     }
 
     @Test
