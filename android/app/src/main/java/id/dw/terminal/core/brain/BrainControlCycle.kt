@@ -35,6 +35,10 @@ data class BrainCycleObservation(
     val unresolvedTasks: List<String>,
     val blockedTasks: List<String>,
     val acceptedTasks: List<String>,
+    val objectiveCount: Int,
+    val readyObjectiveCount: Int,
+    val acceptedObjectiveCount: Int,
+    val blockedObjectiveCount: Int,
     val capabilityHealth: List<String>
 )
 
@@ -158,6 +162,10 @@ class BrainControlCycle(
             unresolvedTasks = reconciled.unresolvedTasks,
             blockedTasks = reconciled.blockedTasks,
             acceptedTasks = reconciled.acceptedTasks,
+            objectiveCount = records.size,
+            readyObjectiveCount = ready.size,
+            acceptedObjectiveCount = records.count { it.state == ObjectiveState.ACCEPTED },
+            blockedObjectiveCount = records.count { it.state == ObjectiveState.BLOCKED },
             capabilityHealth = capabilityHealth.toList()
         )
         appendJournal("unified_brain_observation", mapOf("task_count" to taskCount.toString()))
