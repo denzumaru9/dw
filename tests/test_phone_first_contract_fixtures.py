@@ -318,6 +318,20 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertIn("confidence", runtime)
         self.assertIn("KNOWLEDGE_RETENTION_DAYS = 365", runtime)
 
+    def test_android_global_brain_cycle_and_problem_analysis_are_wired_to_core(self):
+        runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
+        planner = (ROOT / "android/app/src/main/java/id/dw/terminal/core/planning/TaskPlanner.kt").read_text(encoding="utf-8")
+        cycle = (ROOT / "android/app/src/main/java/id/dw/terminal/core/brain/BrainControlCycle.kt").read_text(encoding="utf-8")
+        self.assertIn('bind("brain.coordinator", "run_control_cycle")', runtime)
+        self.assertIn('bind("brain.coordinator", "analyze_problem")', runtime)
+        self.assertIn('command == "/brain-cycle"', planner)
+        self.assertIn('command.startsWith("/brain-analyze")', planner)
+        self.assertIn("store.recordBrainControlEvent(kind", runtime)
+        self.assertIn("executionStarted = false", cycle)
+        self.assertIn("dependencyCycles", cycle)
+        self.assertIn("missingDependencies", cycle)
+        self.assertIn("conflicts", cycle)
+
     def test_android_brain_reconciler_matches_python_global_state_events(self):
         source = (ROOT / "android/app/src/main/java/id/dw/terminal/core/brain/BrainStateReconciler.kt").read_text(encoding="utf-8")
         self.assertIn('"pipeline_started", "task_started" -> tasks[taskId] = "unresolved"', source)
