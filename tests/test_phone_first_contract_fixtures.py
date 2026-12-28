@@ -337,6 +337,8 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertIn("restore(globalObjectives)", runtime)
         self.assertIn("policyGate.authorize(", runtime)
         self.assertIn('taskId = "brain-global-objective"', runtime)
+        self.assertIn('capability = "brain.coordinator"', runtime)
+        self.assertIn('operation = "run_control_cycle"', runtime)
 
     def test_android_global_brain_cycle_and_problem_analysis_are_wired_to_core(self):
         runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
