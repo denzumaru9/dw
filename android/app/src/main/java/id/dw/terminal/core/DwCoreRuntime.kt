@@ -86,23 +86,23 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     @Volatile private var closed = false
     private val inferenceProvider = LlamaCppInferenceProvider(appContext.filesDir)
     private val executor = BoundedExecutor(policyGate).apply {
-        bind("core.status", "read") { _, _ ->
+        bind("core.status", "read") { _, _, _ ->
             "DW Core lokal aktif. Task ledger tersedia. " +
                 "Local model: ${if (inferenceProvider.isAvailable) "loaded" else "not loaded"}."
         }
-        bind("core.help", "read") { _, _ ->
+        bind("core.help", "read") { _, _, _ ->
             "Perintah lokal: /status, /help, /remember <catatan>, dan /recall <kata kunci>. Tugas bahasa alami memerlukan model GGUF lokal yang dimuat."
         }
-        bind("memory.local", "append") { input, _ ->
+        bind("memory.local", "append") { input, _, _ ->
             store.saveKnowledge(input)
             "Catatan tersimpan terenkripsi di memori lokal DW."
         }
-        bind("memory.local", "search") { input, _ ->
+        bind("memory.local", "search") { input, _, _ ->
             val matches = store.searchKnowledge(input)
             if (matches.isEmpty()) "Tidak ada catatan lokal yang cocok."
             else matches.joinToString("\n\n")
         }
-        bind("inference.local", "generate") { input, isCancelled ->
+        bind("inference.local", "generate") { input, isCancelled, onOutputDelta ->
             val recentTurns = store.history()
                 .filter { it.state == "COMPLETED" }
                 .takeLast(LocalConversationMemory.DEFAULT_MAX_TURNS)
@@ -110,7 +110,8 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             inferenceProvider.generate(
                 localMemory.buildPrompt(input, recentTurns),
                 MAX_OUTPUT_TOKENS,
-                isCancelled
+                isCancelled,
+                onOutputDelta
             )
         }
     }
@@ -165,14 +166,14 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         }
     }
 
-    suspend fun submit(text: String): CoreReply {
+    suspend fun submit(text: String, onOutputDelta: (String) -> Unit = {}): CoreReply {
         val prepared = submissionPrepared.compareAndSet(true, false)
         if (!prepared) {
             check(submitMutex.tryLock()) { "DW Core sedang memproses tugas lain; tunggu hingga selesai." }
             cancellationRequested.set(false)
         }
         return try {
-            submitExclusive(text)
+            submitExclusive(text, onOutputDelta)
         } finally {
             submissionPrepared.set(false)
             submitMutex.unlock()
@@ -186,7 +187,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         }
     }
 
-    private suspend fun submitExclusive(text: String): CoreReply {
+    private suspend fun submitExclusive(text: String, onOutputDelta: (String) -> Unit): CoreReply {
         check(!closed) { "DW Core runtime is closed." }
         ownerSession.requireAuthenticated()
         val normalized = text.trim()
@@ -272,7 +273,8 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                     input = planningPrompt,
                     risk = planningStep.risk,
                     offline = true,
-                    cancellationRequested = { cancellationRequested.get() }
+                    cancellationRequested = { cancellationRequested.get() },
+                    onOutputDelta = if (index == executionPlan.goalGraph.steps.lastIndex) onOutputDelta else {}
                 )
                 if (!planningResult.completed) throw IllegalStateException(planningResult.reason)
                 ensureNotCancelled()
