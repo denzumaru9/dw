@@ -278,13 +278,16 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         }
         bind("brain.engineering", "verify_algorithm_sandbox") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Algorithm verification was cancelled.")
+            val header = input.lineSequence().firstOrNull().orEmpty()
+                .removePrefix("/algorithm-verify").trim()
+            val functionName = header.removePrefix("function:").trim()
             val payload = input.substringAfter('\n', "")
             val candidateMarker = "=== CANDIDATE ==="
             val casesMarker = "=== CASES ==="
-            require(candidateMarker in payload && casesMarker in payload && payload.indexOf(casesMarker) > payload.indexOf(candidateMarker)) {
-                "Format: function:<name> then === CANDIDATE === source and === CASES === JSON test cases."
+            require(functionName.isNotBlank() && candidateMarker in payload && casesMarker in payload &&
+                payload.indexOf(casesMarker) > payload.indexOf(candidateMarker)) {
+                "Format: /algorithm-verify function:<name> then === CANDIDATE === source and === CASES === JSON test cases."
             }
-            val functionName = payload.substringBefore('\n').removePrefix("function:").trim()
             val source = payload.substringAfter(candidateMarker).substringBefore(casesMarker).trim()
             val casesJson = payload.substringAfter(casesMarker).trim()
             val answer = withContext(Dispatchers.IO) {
