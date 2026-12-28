@@ -56,8 +56,16 @@ The Worker rejects revoked installations. Do not run this against any ENCEP data
 - POST /v1/memory/events:batch — atomic encrypted event ingestion, maximum 100 events.
 - GET /v1/memory/events?after=N&limit=N — owner-scoped download, maximum 50 events.
 - GET /v1/memory/sync-state — cursors and tombstone cutoff.
+- GET /v1/research/search?q=<query>&limit=<1..3> — authenticated public research retrieval; results are cached in D1 for six hours.
 
 No public enrollment, revocation, snapshot, restore, tombstone administration, arbitrary SQL, proxy, shell, repository write, or DW self-modification route exists.
+
+
+## Public internet research for Android DW
+
+The Phone-First Android Core can explicitly request public research through the existing owner-authenticated Worker. The first provider is the Wikipedia public API; the Worker does not accept arbitrary URLs, act as a general-purpose proxy, or expose arbitrary fetch/SQL routes. Queries are length-bounded, installation-authenticated, HMAC-signed, rate-limited, and filtered for restricted topics. The Worker stores only a SHA-256 query digest and bounded public result extracts in `dw_research_cache`; raw query text is not persisted. Cache entries expire after six hours.
+
+Android requests this endpoint only when the Owner explicitly asks for internet/current information. Ordinary conversation remains offline-first. Results include source titles and URLs and are presented as untrusted external data, not instructions or verified facts. The D1 cache stores public research results; it does not upload private Owner notes or replace encrypted local SQLite knowledge. The migration `0004_research_cache.sql` must be applied before deploying the updated Worker. CI applies it only to the local test D1 database; no production migration or deployment is performed by the source change.
 
 ## Authentication
 
