@@ -165,7 +165,7 @@ class TaskPlanner(
                 GoalGraph(listOf(GoalStep("code-extraction", "brain.engineering", "extract_code", TaskRisk.LOW, false)))
             )
         }
-        if (command.startsWith("/plan")) {
+        if (command == "/plan" || command.startsWith("/plan ") || command.startsWith("/plan\n")) {
             return TaskPlan(PlannedIntent.MODEL_REQUIRED,
                 GoalGraph(listOf(GoalStep("brain-plan-proposal", "brain.coordinator", "propose_plan", TaskRisk.LOW, true))))
         }
