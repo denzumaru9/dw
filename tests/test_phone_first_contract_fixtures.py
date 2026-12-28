@@ -285,6 +285,13 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
                 self.assertEqual(1, result["restored"])
 
 
+    def test_android_prompt_escapes_chatml_control_tokens_from_user_and_history(self):
+        source = (ROOT / "android/app/src/main/java/id/dw/terminal/core/memory/LocalConversationMemory.kt").read_text(encoding="utf-8")
+        self.assertIn("MODEL_SPECIAL_TOKEN_MARKER", source)
+        self.assertIn("escapeModelMarkers(current)", source)
+        self.assertIn("escapeModelMarkers(context)", source)
+        self.assertIn(r"<\\|[^>\\r\\n]{1,64}\\|>", source)
+
     def test_android_capability_allowlist_matches_bound_runtime_handlers(self):
         capabilities = self.fixture["capabilities"].split(",")
         runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
