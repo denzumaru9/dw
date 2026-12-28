@@ -8,6 +8,7 @@ on:
       - feature/phase7-phone-first-core
     paths:
       - .github/workflows/dw-terminal-android.yml
+      - android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt
 
 permissions:
   contents: read
