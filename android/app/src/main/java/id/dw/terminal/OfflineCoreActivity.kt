@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.ServiceConnection
 import android.os.Bundle
 import android.os.IBinder
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -148,6 +149,14 @@ class OfflineCoreActivity : ComponentActivity() {
                     var streamingText by remember { mutableStateOf("") }
                     var modelInfo by remember { mutableStateOf<LocalModelInfo?>(null) }
                     var diagnosticsReport by remember { mutableStateOf<String?>(null) }
+                    var logDialogOpen by remember { mutableStateOf(false) }
+                    val logEntries = remember { mutableStateListOf<String>() }
+                    var processingStage by remember { mutableStateOf("") }
+                    fun appendLog(event: String) {
+                        val elapsed = SystemClock.elapsedRealtime()
+                        logEntries += "${elapsed}ms  $event"
+                        while (logEntries.size > 250) logEntries.removeAt(0)
+                    }
                     var modelStatus by remember { mutableStateOf("Belum ada model lokal aktif. Impor Qwen2.5 0.5B Instruct GGUF dari penyimpanan perangkat, lalu tekan Muat model. APK tidak menyertakan file model.") }
 
                     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -197,7 +206,10 @@ class OfflineCoreActivity : ComponentActivity() {
                         Modifier.fillMaxSize().padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text("DW Core Lokal", style = MaterialTheme.typography.headlineSmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("DW Core Lokal", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+                            Button(onClick = { logDialogOpen = true }) { Text("Log (${logEntries.size})") }
+                        }
                         Button(onClick = { startActivity(Intent(this@OfflineCoreActivity, DeviceAccessActivity::class.java)) }) { Text("Izin perangkat & aplikasi") }
                         Button(
                             onClick = {
@@ -310,6 +322,7 @@ class OfflineCoreActivity : ComponentActivity() {
                             }
                         }
                         if (generating) {
+                            Text("Status: $processingStage", style = MaterialTheme.typography.labelLarge)
                             Text(
                                 if (streamingText.isEmpty()) "DW sedang menyiapkan jawaban lokal…"
                                 else "DW (menjawab): $streamingText",
@@ -338,40 +351,68 @@ class OfflineCoreActivity : ComponentActivity() {
                                             submissionPrepared = true
                                             busy = true
                                             generating = true
+                                            processingStage = "Menyiapkan"
                                             streamingText = ""
                                             draft = ""
+                                            val pendingId = "pending-${SystemClock.elapsedRealtimeNanos()}"
+                                            messages += CoreReply(pendingId, value, "Pesan diterima. Menyiapkan inferensi lokal…", "MENYIAPKAN")
+                                            val submittedAt = SystemClock.elapsedRealtime()
+                                            var firstTokenAt: Long? = null
+                                            appendLog("MESSAGE_SENT chars=${value.length}")
+                                            appendLog("UI_PENDING_MESSAGE_SHOWN")
+                                            appendLog("SUBMISSION_PREPARED")
                                             scope.launch {
                                                 submissionPrepared = false
                                                 activeSubmission = true
                                                 try {
+                                                    processingStage = "Berpikir"
+                                                    appendLog("TASK_DISPATCHED")
                                                     val reply = withContext(Dispatchers.IO) {
                                                         core.submit(value) { token ->
                                                             scope.launch(Dispatchers.Main.immediate) {
+                                                                if (firstTokenAt == null) {
+                                                                    firstTokenAt = SystemClock.elapsedRealtime()
+                                                                    processingStage = "Menghasilkan jawaban"
+                                                                    appendLog("FIRST_TOKEN after_ms=${firstTokenAt!! - submittedAt}")
+                                                                }
                                                                 streamingText += token
                                                             }
                                                         }
                                                     }
+                                                    messages.removeAll { it.taskId == pendingId }
                                                     messages += reply
+                                                    appendLog("TASK_TERMINAL state=${reply.state} total_ms=${SystemClock.elapsedRealtime() - submittedAt}")
+                                                    firstTokenAt?.let { appendLog("TOKEN_STREAM_MS=${SystemClock.elapsedRealtime() - it}") }
                                                 } catch (cancelled: CancellationException) {
+                                                    appendLog("COROUTINE_CANCELLED after_ms=${SystemClock.elapsedRealtime() - submittedAt}")
                                                     val refreshed = runCatching { withContext(Dispatchers.IO) { core.history() } }.getOrNull()
+                                                    messages.removeAll { it.taskId == pendingId }
                                                     if (refreshed != null) {
                                                         messages.clear()
                                                         messages.addAll(refreshed)
+                                                    } else {
+                                                        messages += CoreReply(pendingId, value, "Eksekusi dibatalkan.", "CANCELLED")
                                                     }
                                                     modelStatus = "Eksekusi dibatalkan oleh lifecycle coroutine; periksa riwayat task untuk status terminal."
                                                 } catch (error: Exception) {
+                                                    appendLog("TASK_EXCEPTION type=${error::class.java.simpleName} after_ms=${SystemClock.elapsedRealtime() - submittedAt}")
                                                     val refreshed = runCatching { withContext(Dispatchers.IO) { core.history() } }.getOrNull()
+                                                    messages.removeAll { it.taskId == pendingId }
                                                     if (refreshed != null) {
                                                         messages.clear()
                                                         messages.addAll(refreshed)
+                                                    } else {
+                                                        messages += CoreReply(pendingId, value, "Tugas gagal: ${error::class.java.simpleName}.", "FAILED")
                                                     }
                                                     modelStatus = error.message ?: "Permintaan gagal."
                                                 } finally {
                                                     activeSubmission = false
                                                     submissionPrepared = false
                                                     generating = false
+                                                    processingStage = ""
                                                     streamingText = ""
                                                     busy = false
+                                                    appendLog("UI_UNLOCKED")
                                                 }
                                             }
                                         }
@@ -380,11 +421,37 @@ class OfflineCoreActivity : ComponentActivity() {
                                 enabled = draft.isNotBlank() && !busy
                             ) { Text(if (busy) "Memproses…" else "Kirim") }
                             Button(
-                                onClick = { core.cancelGeneration() },
+                                onClick = {
+                                    appendLog("CANCEL_REQUESTED_BY_OWNER")
+                                    core.cancelGeneration()
+                                    processingStage = "Menghentikan inferensi…"
+                                },
                                 enabled = generating
                             ) { Text("Hentikan") }
                             Button(onClick = { finish() }, enabled = !busy) { Text("Kembali") }
                         }
+                    }
+                    if (logDialogOpen) {
+                        AlertDialog(
+                            onDismissRequest = { logDialogOpen = false },
+                            title = { Text("Log DW Core (lokal)") },
+                            text = {
+                                Text(
+                                    if (logEntries.isEmpty()) "Belum ada aktivitas pada sesi ini."
+                                    else logEntries.joinToString("\\n"),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            },
+                            confirmButton = {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = {
+                                        logEntries.clear()
+                                        appendLog("LOG_CLEARED")
+                                    }) { Text("Bersihkan") }
+                                    Button(onClick = { logDialogOpen = false }) { Text("Tutup") }
+                                }
+                            }
+                        )
                     }
                     diagnosticsReport?.let { report ->
                         AlertDialog(
