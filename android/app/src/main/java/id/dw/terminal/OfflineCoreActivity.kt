@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -242,7 +244,7 @@ class OfflineCoreActivity : ComponentActivity() {
                         drawerContent = {
                             ModalDrawerSheet {
                                 Column(
-                                    Modifier.fillMaxWidth().padding(16.dp),
+                                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     Text("Menu DW Core", style = MaterialTheme.typography.titleLarge)
@@ -437,7 +439,6 @@ class OfflineCoreActivity : ComponentActivity() {
                                         if (streamingText.isEmpty()) "DW sedang menyiapkan jawaban lokal…"
                                         else "DW (menjawab): $streamingText",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        maxLines = 5
                                     )
                                 }
                             }
