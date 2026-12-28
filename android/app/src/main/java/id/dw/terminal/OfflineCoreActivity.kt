@@ -145,6 +145,7 @@ class OfflineCoreActivity : ComponentActivity() {
                     var draft by remember { mutableStateOf(intent.getStringExtra(Intent.EXTRA_TEXT)?.take(3400).orEmpty()) }
                     var busy by remember { mutableStateOf(false) }
                     var generating by remember { mutableStateOf(false) }
+                    var streamingText by remember { mutableStateOf("") }
                     var modelInfo by remember { mutableStateOf<LocalModelInfo?>(null) }
                     var diagnosticsReport by remember { mutableStateOf<String?>(null) }
                     var modelStatus by remember { mutableStateOf("Impor GGUF Qwen2.5 Instruct/Coder. Model lain belum didukung oleh formatter lokal ini.") }
@@ -307,6 +308,9 @@ class OfflineCoreActivity : ComponentActivity() {
                                 Text("DW [${item.state}]: ${item.assistantText}")
                             }
                         }
+                        if (streamingText.isNotEmpty()) {
+                            Text("DW (menjawab): $streamingText", style = MaterialTheme.typography.bodyMedium)
+                        }
                         OutlinedTextField(
                             value = draft,
                             onValueChange = { draft = it.take(3400) },
@@ -328,12 +332,19 @@ class OfflineCoreActivity : ComponentActivity() {
                                             submissionPrepared = true
                                             busy = true
                                             generating = true
+                                            streamingText = ""
                                             draft = ""
                                             scope.launch {
                                                 submissionPrepared = false
                                                 activeSubmission = true
                                                 try {
-                                                    val reply = withContext(Dispatchers.IO) { core.submit(value) }
+                                                    val reply = withContext(Dispatchers.IO) {
+                                                        core.submit(value) { token ->
+                                                            scope.launch(Dispatchers.Main.immediate) {
+                                                                streamingText += token
+                                                            }
+                                                        }
+                                                    }
                                                     messages += reply
                                                 } catch (cancelled: CancellationException) {
                                                     val refreshed = runCatching { withContext(Dispatchers.IO) { core.history() } }.getOrNull()
@@ -353,6 +364,7 @@ class OfflineCoreActivity : ComponentActivity() {
                                                     activeSubmission = false
                                                     submissionPrepared = false
                                                     generating = false
+                                                    streamingText = ""
                                                     busy = false
                                                 }
                                             }
