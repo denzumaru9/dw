@@ -1,5 +1,14 @@
 package id.dw.terminal.core
 
+import id.dw.terminal.core.brain.BrainEvidence
+import id.dw.terminal.core.brain.BrainStatus
+import id.dw.terminal.core.brain.DecisionAction
+import id.dw.terminal.core.brain.ObjectiveState
+import id.dw.terminal.core.brain.BrainStateReconciler
+import id.dw.terminal.core.brain.BrainObjective
+import id.dw.terminal.core.brain.ObjectiveRecord
+import id.dw.terminal.core.brain.ObjectiveSnapshot
+import id.dw.terminal.core.brain.BrainSnapshotCodec
 import id.dw.terminal.core.contracts.FailureKind
 import id.dw.terminal.core.contracts.TaskEnvelope
 import id.dw.terminal.core.contracts.TaskRisk
@@ -47,6 +56,43 @@ class PhoneFirstCoreContractsTest {
         assertEquals(fixture.getProperty("evidence.algorithm"), "sha256")
         assertTrue(evidence.sha256.matches(Regex("[0-9a-f]{64}")))
     }
+    @Test fun sharedBrainGoldenFixtureMatchesPythonAndPhoneCoreBounds() {
+        val fixture = Properties().apply {
+            val stream = PhoneFirstCoreContractsTest::class.java.classLoader!!.getResourceAsStream("phone_first_contracts.properties")!!
+            stream.use { load(it) }
+        }
+        fun values(key: String) = fixture.getProperty(key).split(',').toSet()
+        assertEquals(values("brain.statuses"), BrainStatus.entries.map { it.wireValue }.toSet())
+        assertEquals(values("brain.decision_actions"), DecisionAction.entries.map { it.wireValue }.toSet())
+        assertEquals(values("brain.objective_states"), ObjectiveState.entries.map { it.wireValue }.toSet())
+        assertFalse(fixture.getProperty("brain.evidence.failed_records_allowed").toBoolean())
+        runCatching {
+            BrainEvidence("verified", "local:test", "a".repeat(64), "fixture", passed = false)
+        }.onSuccess { error("Failed evidence was accepted by the Kotlin contract.") }
+        assertEquals(
+            fixture.getProperty("brain.journal.max_reconcile_events").toInt(),
+            BrainStateReconciler.MAX_EVENTS
+        )
+        val planner = TaskPlanner()
+        assertTrue(
+            planner.buildPlanningPrompt("x".repeat(fixture.getProperty("task.max_input_chars").toInt())).length <=
+                fixture.getProperty("planner.max_prompt_chars").toInt()
+        )
+        val proposal = (1..fixture.getProperty("planner.max_model_subtasks").toInt()).joinToString("\n") {
+            "$it. Susun dan periksa bagian hasil tahap $it."
+        }
+        val plan = planner.expandWithModel("Permintaan uji bertahap.", proposal)
+        assertEquals(fixture.getProperty("planner.max_model_subtasks").toInt(), plan.goalGraph.steps.size)
+        assertTrue(plan.goalGraph.steps.all { it.capability == "inference.local" })
+        val oversized = ObjectiveSnapshot(
+            (1..(fixture.getProperty("brain.objective.max_phone_snapshot_records").toInt() + 1)).map {
+                ObjectiveRecord(BrainObjective("objective-$it", "Objective $it"))
+            }
+        )
+        runCatching { BrainSnapshotCodec.encode(oversized) }
+            .onSuccess { error("Phone Core snapshot exceeded its shared objective bound.") }
+    }
+
     @Test fun taskAndIdempotencyIdentifierBoundsMatchPythonLedger() {
         val fixture = Properties().apply {
             val stream = PhoneFirstCoreContractsTest::class.java.classLoader!!.getResourceAsStream("phone_first_contracts.properties")!!
