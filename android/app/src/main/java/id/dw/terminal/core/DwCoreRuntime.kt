@@ -1129,7 +1129,8 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                         "COMPLETED" -> "task_accepted"
                         "BLOCKED", "FAILED" -> "task_blocked"
                         "CANCELLED" -> "task_cancelled"
-                        "QUEUED" -> "task_registered"
+                        "QUEUED" -> "task_queued"
+                        "NEEDS_INPUT" -> "task_needs_input"
                         else -> "task_state_observed"
                     }
                     else -> "unknown_event"
