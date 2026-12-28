@@ -164,7 +164,14 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
             withContext(NonCancellable) { runCatching { generation.await() } }
             throw cancelled
         } catch (error: Exception) {
-            onLifecycleEvent("JNI_CALL_FAILED type=${error::class.java.simpleName}")
+            val safeReason = error.message
+                ?.replace(Regex("[\\r\\n\\t]+"), " ")
+                ?.take(160)
+                ?.takeIf { it.isNotBlank() }
+            onLifecycleEvent(
+                "JNI_CALL_FAILED type=${error::class.java.simpleName}" +
+                    (safeReason?.let { " reason=$it" } ?: "")
+            )
             throw error
         }
         }
