@@ -16,6 +16,7 @@ import id.dw.terminal.core.brain.BrainJournalEvent
 import id.dw.terminal.core.brain.BrainObjective
 import id.dw.terminal.core.brain.BrainObjectiveEngine
 import id.dw.terminal.core.brain.BrainConversationEngine
+import id.dw.terminal.core.brain.BrainReasoningEngine
 import id.dw.terminal.core.brain.BrainStateReconciler
 import id.dw.terminal.core.brain.BrainSnapshotCodec
 import id.dw.terminal.core.brain.ObjectiveState
@@ -79,6 +80,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     private val recoveryCoordinator = RecoveryCoordinator()
     private val localMemory = LocalConversationMemory()
     private val brainConversation = BrainConversationEngine()
+    private val brainReasoning = BrainReasoningEngine()
     private val policyGate = PolicyGate(CapabilityRegistry.phoneCoreDefaults())
     private val cancellationRequested = AtomicBoolean(false)
     @Volatile private var lifecycleEventSink: ((String) -> Unit)? = null
@@ -94,7 +96,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "Model lokal opsional: ${if (inferenceProvider.isAvailable) "loaded" else "not loaded"}."
         }
         bind("core.help", "read") { _, _, _ ->
-            "DW Core dapat bercakap untuk intent dan knowledge yang didukung tanpa Qwen. Perintah lokal: /status, /help, /remember <catatan>, /recall <kata kunci>, dan /summarize-and-actions <teks>. Capability yang belum tersedia akan dinyatakan secara terbuka."
+            "DW Core dapat bercakap untuk intent dan knowledge yang didukung tanpa Qwen. Perintah lokal: /status, /help, /remember <catatan>, /recall <kata kunci>, dan /summarize-and-actions <teks>, /diagnose <log>, dan /structure-feedback <log>. Capability yang belum tersedia akan dinyatakan secara terbuka."
         }
         bind("brain.conversation", "reply") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Conversation was cancelled.")
@@ -122,6 +124,21 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             if (isCancelled()) throw CancellationException("Summarization was cancelled.")
             val answer = brainConversation.summarizeAndActions(input)
             if (isCancelled()) throw CancellationException("Summarization was cancelled.")
+            onOutputDelta(answer)
+            answer
+        }
+        bind("brain.reasoning", "diagnose_failure") { input, isCancelled, onOutputDelta ->
+            if (isCancelled()) throw CancellationException("Diagnosis was cancelled.")
+            val answer = brainReasoning.diagnose(input).render()
+            if (isCancelled()) throw CancellationException("Diagnosis was cancelled.")
+            onOutputDelta(answer)
+            answer
+        }
+        bind("brain.reasoning", "structure_feedback") { input, isCancelled, onOutputDelta ->
+            if (isCancelled()) throw CancellationException("Feedback structuring was cancelled.")
+            val answer = brainReasoning.structureFeedback(input)
+            if (isCancelled()) throw CancellationException("Feedback structuring was cancelled.")
+            if (answer.isBlank()) throw IllegalArgumentException("Feedback kosong.")
             onOutputDelta(answer)
             answer
         }
@@ -276,6 +293,8 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         }
         val commandPayload = when (plan.intent) {
             PlannedIntent.SUMMARIZE_AND_ACTIONS -> normalized.drop("/summarize-and-actions".length).trim()
+            PlannedIntent.DIAGNOSE_FAILURE -> normalized.drop("/diagnose".length).trim()
+            PlannedIntent.STRUCTURE_FEEDBACK -> normalized.drop("/structure-feedback".length).trim()
             PlannedIntent.MEMORY_SAVE, PlannedIntent.MEMORY_SEARCH -> normalized.substringAfter(" ", "").trim()
             else -> normalized
         }
@@ -284,6 +303,10 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "Sertakan catatan setelah /remember agar DW tahu apa yang harus disimpan."
             plan.intent == PlannedIntent.MEMORY_SEARCH && commandPayload.isBlank() ->
                 "Sertakan kata kunci setelah /recall agar pencarian catatan tetap terarah."
+            plan.intent == PlannedIntent.DIAGNOSE_FAILURE && commandPayload.isBlank() ->
+                "Sertakan log atau pesan kegagalan setelah /diagnose."
+            plan.intent == PlannedIntent.STRUCTURE_FEEDBACK && commandPayload.isBlank() ->
+                "Sertakan log setelah /structure-feedback."
             else -> null
         }
         if (missingCommandInput != null) {
