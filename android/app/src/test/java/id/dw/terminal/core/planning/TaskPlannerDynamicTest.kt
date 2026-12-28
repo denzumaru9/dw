@@ -58,4 +58,12 @@ class TaskPlannerDynamicTest {
         assertEquals("brain.engineering", plan.capability)
         assertEquals("validate_patch_proposal", plan.operation)
     }
+
+    @Test fun algorithmVerificationUsesBoundedIsolatedSandboxCapability() {
+        val plan = planner.plan("/algorithm-verify")
+        assertEquals(PlannedIntent.ALGORITHM_VERIFICATION, plan.intent)
+        assertFalse(plan.requiresInference)
+        assertEquals("brain.engineering", plan.capability)
+        assertEquals("verify_algorithm_sandbox", plan.operation)
+    }
 }
