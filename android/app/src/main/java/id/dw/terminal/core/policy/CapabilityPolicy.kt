@@ -44,6 +44,7 @@ class CapabilityRegistry(descriptors: List<CapabilityDescriptor>) {
                 CapabilityDescriptor("brain.reasoning", setOf("diagnose_failure", "structure_feedback"), true, TaskRisk.NORMAL),
                 CapabilityDescriptor("brain.engineering", setOf("review_source", "audit_source_bundle", "review_sql_migration", "extract_code"), true, TaskRisk.NORMAL),
                 CapabilityDescriptor("brain.coordinator", setOf("observe", "capability_inventory"), true, TaskRisk.LOW),
+                CapabilityDescriptor("brain.knowledge", setOf("import_source_bundle"), true, TaskRisk.NORMAL),
                 CapabilityDescriptor("memory.local", setOf("append", "search"), true, TaskRisk.NORMAL),
                 CapabilityDescriptor("inference.local", setOf("generate"), true, TaskRisk.NORMAL)
             )
