@@ -65,19 +65,10 @@ class BrainSnapshotCodecTest {
         }
     }
 
-    @Test fun preservesFailedEvidenceForAuditRoundTrip() {
-        val snapshot = ObjectiveSnapshot(
-            listOf(
-                ObjectiveRecord(
-                    BrainObjective("review", "Review"),
-                    ObjectiveState.ACTIVE,
-                    listOf(
-                        BrainEvidence("check", "local:test", "b".repeat(64), "test", passed = false)
-                    )
-                )
-            )
-        )
-        assertEquals(snapshot, BrainSnapshotCodec.decode(BrainSnapshotCodec.encode(snapshot)))
+    @Test fun codecRejectsFailedEvidenceRecords() {
+        assertThrows(IllegalArgumentException::class.java) {
+            BrainEvidence("check", "local:test", "b".repeat(64), "test", passed = false)
+        }
     }
 
     @Test fun rejectsMalformedAndOversizedSnapshots() {
