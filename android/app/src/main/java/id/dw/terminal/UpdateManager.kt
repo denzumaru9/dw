@@ -235,7 +235,7 @@ class UpdateManager(context: Context) {
                         output.fd.sync()
                     }
                 }
-                if (total != release.apkSize || sha256Hex(digest.digest()) != release.sha256) {
+                if (total != release.apkSize || hexDigest(digest.digest()) != release.sha256) {
                     throw IOException("Verifikasi SHA-256 APK gagal; file ditolak.")
                 }
 
