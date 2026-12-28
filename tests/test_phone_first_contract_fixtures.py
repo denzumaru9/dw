@@ -160,7 +160,8 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
     def test_android_updater_checks_release_integrity_and_installed_signer_before_install(self):
         updater = (ROOT / "android/app/src/main/java/id/dw/terminal/UpdateManager.kt").read_text(encoding="utf-8")
         self.assertIn("isTrustedDownloadUrl(apkAsset.url)", updater)
-        self.assertIn("if (!url.isHttps || url.host !in TRUSTED_DOWNLOAD_HOSTS)", updater)
+        self.assertIn("if (!url.isHttps || url.port != 443 || url.host !in TRUSTED_DOWNLOAD_HOSTS)", updater)
+        self.assertIn("uri.port in setOf(-1, 443)", updater)
         self.assertIn("addNetworkInterceptor", updater)
         self.assertIn("total != release.apkSize || hexDigest(digest.digest()) != release.sha256", updater)
         self.assertIn('MessageDigest.getInstance("SHA-256").digest(bytes)', updater)
