@@ -93,8 +93,10 @@ class BrainControlCycle(
         }
         byId.keys.sorted().forEach(::visit)
 
+        // Missing prerequisites stay as unresolved incoming edges; do not
+        // accidentally mark a task ready merely because its dependency is absent.
         val indegree = requirements.associate { item ->
-            item.id to item.dependsOn.count { it in byId && it !in completedIds }
+            item.id to item.dependsOn.count { it !in completedIds }
         }.toMutableMap()
         val dependents = mutableMapOf<String, MutableSet<String>>()
         requirements.forEach { item ->
