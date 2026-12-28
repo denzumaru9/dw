@@ -55,8 +55,8 @@ class BrainConversationEngine {
             BuiltinDomainKnowledge.retrieve(query).mapNotNull {
                 Regex("BUILT-IN DOMAIN REFERENCE: ([^;]+)").find(it)?.groupValues?.get(1)
             }).distinct().take(6)
-        val explicitCodeAction = CODE_ACTION.containsMatchIn(query) && CODE_TARGET.containsMatchIn(query)
-        val codeReview = REVIEW_ONLY.containsMatchIn(query) && CODE_TARGET.containsMatchIn(query)
+        val explicitCodeAction = CODE_ACTION.containsMatchIn(query) && (CODE_TARGET.containsMatchIn(query) || TARGET_PATH.containsMatchIn(query))
+        val codeReview = REVIEW_ONLY.containsMatchIn(query) && (CODE_TARGET.containsMatchIn(query) || TARGET_PATH.containsMatchIn(query))
         val explanationOrReview = EXPLAIN.containsMatchIn(query) || REVIEW_ONLY.containsMatchIn(query)
         val hasPathTarget = TARGET_PATH.containsMatchIn(query)
         val intent = when {
