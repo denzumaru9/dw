@@ -11,7 +11,8 @@ interface LocalInferenceProvider {
     suspend fun generate(
         prompt: String,
         maxOutputTokens: Int,
-        cancellationRequested: () -> Boolean
+        cancellationRequested: () -> Boolean,
+        onToken: (String) -> Unit = {}
     ): String
 }
 
@@ -23,7 +24,8 @@ class UnavailableLocalInferenceProvider : LocalInferenceProvider {
     override suspend fun generate(
         prompt: String,
         maxOutputTokens: Int,
-        cancellationRequested: () -> Boolean
+        cancellationRequested: () -> Boolean,
+        onToken: (String) -> Unit
     ): String {
         throw IllegalStateException("Native Android local inference engine is not installed.")
     }
