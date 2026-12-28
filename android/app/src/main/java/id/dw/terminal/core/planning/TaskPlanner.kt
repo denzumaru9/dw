@@ -2,7 +2,7 @@ package id.dw.terminal.core.planning
 
 import id.dw.terminal.core.contracts.TaskRisk
 
-enum class PlannedIntent { STATUS, HELP, SUMMARIZE_AND_ACTIONS, MEMORY_SAVE, MEMORY_SEARCH, MODEL_REQUIRED, UNSUPPORTED }
+enum class PlannedIntent { STATUS, HELP, SUMMARIZE_AND_ACTIONS, MEMORY_SAVE, MEMORY_SEARCH, BRAIN_CONVERSATION, MODEL_REQUIRED, UNSUPPORTED }
 
 data class GoalStep(
     val stepId: String,
@@ -122,17 +122,33 @@ class TaskPlanner {
                     dependsOnStepId = "summarize-source",
                     instructionPrefix = "Dari ringkasan berikut, susun daftar tindakan yang relevan. Pisahkan fakta dan saran.\n\nRINGKASAN:\n")
             )
-            return TaskPlan(PlannedIntent.SUMMARIZE_AND_ACTIONS, GoalGraph(steps))
+            return TaskPlan(
+                PlannedIntent.SUMMARIZE_AND_ACTIONS,
+                GoalGraph(listOf(
+                    GoalStep(
+                        "summarize-actions",
+                        "brain.conversation",
+                        "summarize_actions",
+                        TaskRisk.NORMAL,
+                        false
+                    )
+                ))
+            )
         }
-        val step = when (command) {
-            "/status" -> GoalStep("status", "core.status", "read", TaskRisk.LOW, false)
-            "/help" -> GoalStep("help", "core.help", "read", TaskRisk.LOW, false)
-            else -> GoalStep("local-generation", "inference.local", "generate", TaskRisk.NORMAL, true)
+        val naturalStatus = command in setOf("status dw", "status core", "bagaimana status dw", "cek status dw")
+        val naturalHelp = command in setOf("bantuan", "help", "tolong jelaskan kemampuan dw", "apa yang bisa dilakukan dw")
+        val step = when {
+            command == "/status" || naturalStatus ->
+                GoalStep("status", "core.status", "read", TaskRisk.LOW, false)
+            command == "/help" || naturalHelp ->
+                GoalStep("help", "core.help", "read", TaskRisk.LOW, false)
+            else ->
+                GoalStep("brain-conversation", "brain.conversation", "reply", TaskRisk.NORMAL, false)
         }
-        val intent = when (command) {
-            "/status" -> PlannedIntent.STATUS
-            "/help" -> PlannedIntent.HELP
-            else -> PlannedIntent.MODEL_REQUIRED
+        val intent = when {
+            command == "/status" || naturalStatus -> PlannedIntent.STATUS
+            command == "/help" || naturalHelp -> PlannedIntent.HELP
+            else -> PlannedIntent.BRAIN_CONVERSATION
         }
         return TaskPlan(intent, GoalGraph(listOf(step)))
     }
