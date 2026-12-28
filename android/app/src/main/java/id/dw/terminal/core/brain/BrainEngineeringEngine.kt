@@ -2,6 +2,7 @@ package id.dw.terminal.core.brain
 
 import java.security.MessageDigest
 import java.util.ArrayDeque
+import org.json.JSONObject
 
 /**
  * Deterministic engineering analyzers ported from DW's Python specialist modules.
@@ -165,6 +166,67 @@ class BrainEngineeringEngine {
         }.take(MAX_KNOWLEDGE_CHUNKS)
     }
 
+    /**
+     * Validate proposal-only patch JSON against explicitly supplied source anchors.
+     * This never writes files, executes code, or treats a model response as authority.
+     */
+    fun validatePatchProposal(raw: String, sourceBundle: String): String {
+        if (raw.isBlank() || raw.length > MAX_PROPOSAL_CHARS) {
+            return "PROPOSAL_REJECTED: model output is empty or exceeds the proposal bound."
+        }
+        if (!sourceBundle.contains("=== FILE:")) {
+            return "PROPOSAL_ONLY_NOT_ANCHORED\\n" + raw.take(MAX_PROPOSAL_CHARS) +
+                "\\nSource snapshots were not supplied; no file path or edit anchor can be verified. Nothing was changed."
+        }
+        return runCatching {
+            val sources = parseSourceBundle(sourceBundle)
+            val jsonText = raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+            val payload = JSONObject(jsonText)
+            val summary = payload.optString("summary").trim()
+            require(payload.optString("status") == "proposal_ready" && summary.isNotEmpty()) {
+                "Expected status=proposal_ready and a non-empty summary."
+            }
+            val edits = payload.optJSONArray("edits") ?: error("Missing edits array.")
+            require(edits.length() in 1..8) { "Proposal must contain 1..8 edits." }
+            val updated = sources.toMutableMap()
+            val touched = linkedSetOf<String>()
+            val editSummary = mutableListOf<String>()
+            for (index in 0 until edits.length()) {
+                val edit = edits.getJSONObject(index)
+                require(edit.length() == 3 && edit.has("path") && edit.has("old") && edit.has("new")) {
+                    "Edit ${index + 1} must contain only path, old, and new."
+                }
+                val path = edit.getString("path")
+                val old = edit.getString("old")
+                val replacement = edit.getString("new")
+                require(path in sources && old.isNotEmpty() && replacement.isNotEmpty() && old != replacement) {
+                    "Edit ${index + 1} is not anchored to a supplied source file."
+                }
+                val current = updated.getValue(path)
+                val first = current.indexOf(old)
+                require(first >= 0 && current.indexOf(old, first + old.length) < 0) {
+                    "Edit ${index + 1} anchor must occur exactly once in $path."
+                }
+                updated[path] = current.replaceRange(first, first + old.length, replacement)
+                touched += path
+                editSummary += "$path · anchor verified"
+            }
+            require(updated.values.sumOf { it.length } <= MAX_BUNDLE_CHARS) { "Updated source exceeds the bundle budget." }
+            buildString {
+                append("PROPOSAL_READY · ").append(summary).append("\\n")
+                append("Edits verified: ").append(edits.length()).append("\\n")
+                editSummary.forEach { append("- ").append(it).append("\\n") }
+                touched.sorted().forEach { path ->
+                    append("SHA-256 source ").append(path).append(": ").append(digest(sources.getValue(path))).append("\\n")
+                    append("SHA-256 candidate ").append(path).append(": ").append(digest(updated.getValue(path))).append("\\n")
+                }
+                append("Status: proposal only. No repository file was modified, no code was executed, and no tests were run.")
+            }
+        }.getOrElse { error ->
+            "PROPOSAL_REJECTED: ${error.message?.take(240) ?: error::class.java.simpleName}. No file was modified."
+        }
+    }
+
     fun algorithmVerificationReadiness(candidate: String, oracle: String, caseCount: Int): String {
         if (candidate.isBlank() || oracle.isBlank() || caseCount !in 1..500) {
             return "NEEDS_INPUT: provide candidate code, an independent oracle, and 1..500 explicit cases."
@@ -245,6 +307,7 @@ class BrainEngineeringEngine {
         const val MAX_SOURCE_CHARS = 24_000
         const val MAX_BUNDLE_CHARS = 96_000
         const val MAX_FINDINGS = 100
+        private const val MAX_PROPOSAL_CHARS = 30_000
         private const val KNOWLEDGE_CHUNK_CHARS = 3000
         const val MAX_KNOWLEDGE_CHUNKS = 100
         private val SUPPORTED_LANGUAGES = setOf("python", "kotlin", "java", "javascript", "typescript", "sql", "text")
