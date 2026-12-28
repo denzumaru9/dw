@@ -172,7 +172,7 @@ class TaskPlanner(
         }
         if (command.startsWith("/algorithm-verify")) {
             return TaskPlan(PlannedIntent.ALGORITHM_VERIFICATION,
-                GoalGraph(listOf(GoalStep("algorithm-verification", "brain.engineering", "verify_algorithm_readiness", TaskRisk.NORMAL, false))))
+                GoalGraph(listOf(GoalStep("algorithm-verification", "brain.engineering", "verify_algorithm_sandbox", TaskRisk.NORMAL, false))))
         }
         if (command == "/brain-status") {
             return TaskPlan(PlannedIntent.BRAIN_STATUS,
