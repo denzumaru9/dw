@@ -99,7 +99,11 @@ class LocalModelManager(private val context: Context) {
 
     fun commitStagedModel(info: LocalModelInfo): LocalModelInfo {
         require(info.staged) { "Model import is not staged." }
-        val modelDir = File(context.filesDir, MODEL_DIRECTORY).canonicalFile
+        val modelDirPath = File(context.filesDir, MODEL_DIRECTORY)
+        if (!modelDirPath.isDirectory || Files.isSymbolicLink(modelDirPath.toPath())) {
+            throw IOException("Direktori model DW tidak aman.")
+        }
+        val modelDir = modelDirPath.canonicalFile
         val staged = info.file.canonicalFile
         if (Files.isSymbolicLink(info.file.toPath()) || staged.parentFile != modelDir || !staged.isFile) {
             throw IOException("Staged model path is not a private DW model file.")
@@ -126,7 +130,9 @@ class LocalModelManager(private val context: Context) {
 
     fun discardStagedModel(info: LocalModelInfo) {
         if (!info.staged) return
-        val modelDir = File(context.filesDir, MODEL_DIRECTORY).canonicalFile
+        val modelDirPath = File(context.filesDir, MODEL_DIRECTORY)
+        if (!modelDirPath.isDirectory || Files.isSymbolicLink(modelDirPath.toPath())) return
+        val modelDir = modelDirPath.canonicalFile
         val staged = info.file.canonicalFile
         if (!Files.isSymbolicLink(info.file.toPath()) &&
             staged.parentFile == modelDir &&
@@ -139,9 +145,12 @@ class LocalModelManager(private val context: Context) {
 
     fun existingModel(): LocalModelInfo? {
         val modelDir = File(context.filesDir, MODEL_DIRECTORY)
+        if (!modelDir.isDirectory || Files.isSymbolicLink(modelDir.toPath())) return null
         cleanupStagedImports(modelDir)
         val model = File(modelDir, MODEL_FILE_NAME)
-        if (!model.isFile || Files.isSymbolicLink(model.toPath())) return null
+        if (!model.isFile || Files.isSymbolicLink(model.toPath()) ||
+            model.canonicalFile.parentFile != modelDir.canonicalFile
+        ) return null
         val hash = sha256(model)
         return LocalModelInfo(model, model.length(), hash, preflight(model))
     }
