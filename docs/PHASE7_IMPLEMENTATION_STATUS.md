@@ -283,11 +283,11 @@ works on the physical device. Phase 7 remains IN_PROGRESS and unaccepted.
 - Added a persistent circular progress indicator while a chat request is active, alongside the current lifecycle stage and partial streamed text. This is still source-only pending the consolidated Android validation and Vivo Y16 acceptance.
 
 
-## Authoritative runtime and validation reconciliation — 2026-12-28
+## Historical runtime and validation reconciliation — superseded by deterministic Brain integration below
 
-This section supersedes any earlier statement in this file that generalized model-generated planning is integrated into the live natural-language request path, or that the current Android workflow is push-triggered.
+This section records the runtime state at that earlier implementation checkpoint. Its description of ordinary natural-language chat using local inference is now superseded by the later deterministic Brain integration section below. Its workflow/validation history remains relevant.
 
-- Current ordinary natural-language chat executes one deterministic goal step through one streamed local inference call. The explicit `/summarize-and-actions` command executes two sequential local inference steps. `TaskPlanner.buildPlanningPrompt()` and `TaskPlanner.expandWithModel()` exist and have bounded parser tests, but the current `DwCoreRuntime.submitExclusive()` path does not call them. Generalized model-generated 2–5-step planning is therefore NOT integrated and is not accepted as implemented. This preserves the responsiveness correction; no hidden planning generation runs before ordinary chat.
+- At that checkpoint, ordinary natural-language chat executed one streamed local inference call and `/summarize-and-actions` used two local inference steps. This is historical source-state documentation only; the later deterministic Brain integration section supersedes this routing. The optional `TaskPlanner.buildPlanningPrompt()` and `TaskPlanner.expandWithModel()` helpers remain disconnected from normal conversation.
 - Vivo acceptance expectations now match the real runtime: ordinary chat must accept one Brain objective and persist one completed generation checkpoint; `/summarize-and-actions` with source must accept two sequential objectives and persist two completed inference checkpoints. The runbook no longer expects three objectives from a one-step ordinary request.
 - The consolidated Android workflow is manual-dispatch only. Automatic push triggers have been removed so source edits during implementation cannot accidentally start repeated Android builds. The one final run remains deferred until source implementation and lightweight checks are complete.
 - The earlier successful Android campaign at `a0402ebbd7ac869cdad293de09c30b8ad89821e5` is historical evidence only. The current PR head includes later source changes and still requires the one final consolidated Android campaign; do not reuse the older APK as the final Phase 7 artifact.
@@ -312,6 +312,8 @@ This section supersedes any earlier statement in this file that generalized mode
 
 
 ## Deterministic Brain and built-in knowledge integration — implementation only
+
+This section supersedes earlier historical entries above that ordinary natural-language chat uses `inference.local/generate`, that a GGUF must be loaded for conversation, or that `/summarize-and-actions` requires two model generations. Those entries accurately describe earlier source checkpoints, not the current branch state.
 
 The Phase 7 branch now includes the following additional source integration:
 
