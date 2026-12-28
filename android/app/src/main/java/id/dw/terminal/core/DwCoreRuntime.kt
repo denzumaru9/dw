@@ -981,6 +981,98 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         }
     }
 
+    fun saveBrainSnapshot(taskId: String, snapshot: id.dw.terminal.core.brain.ObjectiveSnapshot) {
+        require(taskId.isNotBlank() && taskId.length <= 96)
+        val encoded = BrainSnapshotCodec.encode(snapshot)
+        val encrypted = crypto.encrypt(encoded, brainSnapshotAad(taskId))
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val values = ContentValues().apply {
+                put("task_id", taskId)
+                put("snapshot", encrypted)
+                put("updated_at", System.currentTimeMillis())
+            }
+            db.insertWithOnConflict(
+                "core_brain_snapshots", null, values, SQLiteDatabase.CONFLICT_REPLACE
+            )
+            db.execSQL(
+                "DELETE FROM core_brain_snapshots WHERE task_id NOT IN " +
+                    "(SELECT task_id FROM core_brain_snapshots ORDER BY updated_at DESC,task_id DESC LIMIT ?)",
+                arrayOf(MAX_BRAIN_SNAPSHOTS)
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun loadBrainSnapshot(db: SQLiteDatabase, taskId: String): id.dw.terminal.core.brain.ObjectiveSnapshot? =
+        db.query(
+            "core_brain_snapshots", arrayOf("snapshot"), "task_id=?",
+            arrayOf(taskId), null, null, null, "1"
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) null
+            else BrainSnapshotCodec.decode(crypto.decrypt(cursor.getString(0), brainSnapshotAad(taskId)))
+        }
+
+    private fun checkpointEvidence(
+        db: SQLiteDatabase,
+        taskId: String,
+        fact: BrainEvidence
+    ): TaskEvidence? {
+        val separator = fact.source.indexOf(':')
+        if (separator <= 0 || separator == fact.source.lastIndex) return null
+        val capability = fact.source.substring(0, separator)
+        val operation = fact.source.substring(separator + 1)
+        return db.query(
+            "core_checkpoints",
+            arrayOf("step_id", "output_sha256", "output_payload"),
+            "task_id=? AND output_sha256=?",
+            arrayOf(taskId, fact.sha256),
+            null, null, "updated_at DESC", "1"
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) return@use null
+            val stepId = cursor.getString(0)
+            val outputHash = cursor.getString(1) ?: return@use null
+            val encryptedOutput = cursor.getString(2) ?: return@use null
+            val output = crypto.decrypt(encryptedOutput, checkpointAad(taskId, stepId, "output"))
+            TaskEvidence(taskId, capability, operation, output, outputHash)
+        }
+    }
+
+    private fun validateBrainSnapshots(
+        db: SQLiteDatabase,
+        verifier: EvidenceVerifier
+    ): Pair<Int, Int> {
+        val taskIds = mutableListOf<String>()
+        db.query(
+            "core_brain_snapshots", arrayOf("task_id"),
+            null, null, null, null, "updated_at DESC,task_id DESC", MAX_BRAIN_SNAPSHOTS.toString()
+        ).use { cursor -> while (cursor.moveToNext()) taskIds += cursor.getString(0) }
+        var invalid = 0
+        taskIds.forEach { taskId ->
+            try {
+                val snapshot = loadBrainSnapshot(db, taskId)
+                    ?: throw IllegalStateException("Brain snapshot disappeared during validation.")
+                val engine = BrainObjectiveEngine(evidenceVerifier = { fact ->
+                    val evidence = checkpointEvidence(db, taskId, fact)
+                    evidence != null &&
+                        fact.passed &&
+                        fact.verifier == "dw.task-evidence.v1" &&
+                        fact.source == "${evidence.capability}:${evidence.operation}" &&
+                        verifier.verify(evidence, taskId)
+                })
+                engine.restore(snapshot)
+            } catch (_: Exception) {
+                invalid += 1
+            }
+        }
+        return taskIds.size to invalid
+    }
+
+    private fun brainSnapshotAad(taskId: String) = "core_brain_snapshots:$taskId:snapshot:v1"
+
     fun diagnostics(evidenceVerifier: EvidenceVerifier): CoreStoreDiagnostics {
         val db = readableDatabase
         val integrity = db.rawQuery("PRAGMA quick_check", null).use { cursor ->
@@ -1147,5 +1239,6 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         private const val MAX_KNOWLEDGE_ENTRIES = 100
         private const val MAX_KNOWLEDGE_RESULTS = 5
         private const val MAX_KNOWLEDGE_OUTPUT_CHARS = 11000
+        private const val MAX_BRAIN_SNAPSHOTS = 200
     }
 }
