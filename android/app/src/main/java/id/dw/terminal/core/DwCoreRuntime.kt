@@ -79,6 +79,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     private val localMemory = LocalConversationMemory()
     private val policyGate = PolicyGate(CapabilityRegistry.phoneCoreDefaults())
     private val cancellationRequested = AtomicBoolean(false)
+    @Volatile private var lifecycleEventSink: ((String) -> Unit)? = null
     private val submitMutex = Mutex()
     private val submissionPrepared = AtomicBoolean(false)
     private val pendingStoreClose = AtomicBoolean(false)
@@ -103,16 +104,36 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             else matches.joinToString("\n\n")
         }
         bind("inference.local", "generate") { input, isCancelled, onOutputDelta ->
+            lifecycleEventSink?.invoke("JNI_GENERATION_START")
             val recentTurns = store.history()
                 .filter { it.state == "COMPLETED" }
                 .takeLast(LocalConversationMemory.DEFAULT_MAX_TURNS)
                 .map { ConversationTurn(it.userText, it.assistantText) }
-            inferenceProvider.generate(
-                localMemory.buildPrompt(input, recentTurns),
-                MAX_OUTPUT_TOKENS,
-                isCancelled,
-                onOutputDelta
-            )
+            val prompt = localMemory.buildPrompt(input, recentTurns)
+            val inferenceStartedAt = System.nanoTime()
+            var firstNativeTokenAt = 0L
+            try {
+                inferenceProvider.generate(
+                    prompt,
+                    MAX_OUTPUT_TOKENS,
+                    isCancelled
+                ) { delta ->
+                    if (firstNativeTokenAt == 0L) {
+                        firstNativeTokenAt = System.nanoTime()
+                        lifecycleEventSink?.invoke(
+                            "JNI_FIRST_TOKEN after_ms=${(firstNativeTokenAt - inferenceStartedAt) / 1_000_000L}"
+                        )
+                    }
+                    onOutputDelta(delta)
+                }.also {
+                    lifecycleEventSink?.invoke(
+                        "JNI_GENERATION_COMPLETE duration_ms=${(System.nanoTime() - inferenceStartedAt) / 1_000_000L}"
+                    )
+                }
+            } catch (error: Exception) {
+                lifecycleEventSink?.invoke("JNI_GENERATION_ERROR type=${error::class.java.simpleName}")
+                throw error
+            }
         }
     }
 
@@ -166,17 +187,23 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         }
     }
 
-    suspend fun submit(text: String, onOutputDelta: (String) -> Unit = {}): CoreReply {
+    suspend fun submit(
+        text: String,
+        onOutputDelta: (String) -> Unit = {},
+        onLifecycleEvent: (String) -> Unit = {}
+    ): CoreReply {
         val prepared = submissionPrepared.compareAndSet(true, false)
         if (!prepared) {
             check(submitMutex.tryLock()) { "DW Core sedang memproses tugas lain; tunggu hingga selesai." }
             cancellationRequested.set(false)
         }
+        lifecycleEventSink = onLifecycleEvent
         return try {
             submitExclusive(text, onOutputDelta)
         } finally {
             submissionPrepared.set(false)
             submitMutex.unlock()
+            lifecycleEventSink = null
             closeStoreIfPending()
         }
     }
@@ -197,6 +224,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         val id = UUID.randomUUID().toString()
         val approvalRequired = plan.risk == TaskRisk.HIGH || plan.risk == TaskRisk.CRITICAL
         store.register(id, normalized, plan.risk, approvalRequired)
+        lifecycleEventSink?.invoke("TASK_CREATED id=$id")
         if (plan.intent == PlannedIntent.SUMMARIZE_AND_ACTIONS &&
             normalized.drop("/summarize-and-actions".length).trim().isEmpty()
         ) {
@@ -239,6 +267,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         try {
             store.start(id)
             taskStarted = true
+            lifecycleEventSink?.invoke("TASK_STARTED id=$id")
             // Ordinary user messages go straight to one streamed local inference call.
             // Model-generated multi-step planning is deliberately not a mandatory preflight:
             // it made small phone models spend several slow generations before answering.
@@ -349,6 +378,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             check(evidenceVerifier.verify(evidence, id)) { "Evidence verification failed." }
             ensureNotCancelled()
             store.complete(id, output, "sha256:" + evidence.sha256)
+            lifecycleEventSink?.invoke("TASK_COMPLETED id=$id")
             return CoreReply(id, normalized, output, "COMPLETED")
         } catch (cancelled: CancellationException) {
             // Coroutine cancellation must not strand a started ledger task in RUNNING.
@@ -368,6 +398,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 }
             }
             runCatching { store.cancel(id, message) }
+            lifecycleEventSink?.invoke("TASK_CANCELLED id=$id")
             return CoreReply(id, normalized, message, "CANCELLED")
         } catch (error: Exception) {
             if (!closed && taskStarted) {
@@ -378,6 +409,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                     }
                 }
                 store.fail(id, "runtime_exception", "Tugas gagal dengan aman: ${error::class.java.simpleName}.")
+                lifecycleEventSink?.invoke("TASK_FAILED id=$id type=${error::class.java.simpleName}")
             } else if (!closed) {
                 runCatching { store.needsInput(id, "runtime_exception", "Tugas belum dapat dimulai; periksa status Core lalu kirim ulang.") }
             }
