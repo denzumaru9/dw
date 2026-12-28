@@ -56,6 +56,7 @@ class PolicyGate(
     private val approvalVerifier: OwnerApprovalVerifier? = null
 ) {
     fun capabilityDescriptors(): List<CapabilityDescriptor> = registry.all()
+    fun availableOfflineOperations(): List<String> = registry.availableOfflineOperations()
 
     fun authorize(
         taskId: String,
