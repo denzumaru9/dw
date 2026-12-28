@@ -29,6 +29,8 @@ class DwCoreLifecycleInstrumentedTest {
             }
             assertEquals("COMPLETED", reply.state)
             assertTrue(reply.assistantText.contains("DW Brain global control cycle"))
+            assertTrue(reply.assistantText.contains("status=needs_owner"))
+            assertTrue(reply.assistantText.contains("objectives="))
             assertTrue(reply.assistantText.contains("execution_started=false"))
             assertTrue(lifecycle.any { it.startsWith("TASK_CREATED") })
             assertTrue(lifecycle.any { it.startsWith("TASK_STARTED") })
