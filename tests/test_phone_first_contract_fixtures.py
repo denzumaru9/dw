@@ -335,6 +335,7 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertIn("JNI_CALL_ENTERING", provider)
         self.assertIn("NATIVE_FIRST_TOKEN", provider)
         self.assertIn("JNI_CALL_RETURNED duration_ms=", provider)
+        self.assertIn('event.startsWith("INFERENCE_PROMPT_READY")', ui)
         self.assertIn('event.startsWith("JNI_GENERATION_COMPLETE")', ui)
         self.assertIn('event.startsWith("JNI_CALL_RETURNED")', ui)
 
