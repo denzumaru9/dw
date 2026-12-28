@@ -30,8 +30,9 @@ jobs:
       - name: Accept Android SDK licenses
         run: yes | sdkmanager --licenses
 
-      - name: Install Android platform, NDK, and CMake
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Install Android platform, NDK, CMake, and API 31 emulator image
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1" "emulator" "system-images;android-31;default;x86_64"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
@@ -44,25 +45,37 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Run unit tests, Android instrumentation, NDK builds, and one APK package
-        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
-        with:
-          api-level: 31
-          target: default
-          arch: x86_64
-          profile: pixel_2
-          cores: 2
-          ram-size: 2048M
-          heap-size: 512M
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          disable-animations: true
-          emulator-boot-timeout: 600
-          script: >-
-            gradle -p android
-            :app:testDebugUnitTest
-            :app:connectedDebugAndroidTest
-            :app:assembleDebug
-            --no-daemon
+      - name: Run Kotlin tests, API 31 instrumentation, NDK builds, and one APK package
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name dw-api31 --package "system-images;android-31;default;x86_64" --device pixel_2
+          "$ANDROID_HOME/emulator/emulator" -avd dw-api31 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none > "$RUNNER_TEMP/dw-api31-emulator.log" 2>&1 &
+          emulator_pid=$!
+          cleanup() {
+            adb emu kill >/dev/null 2>&1 || true
+            wait "$emulator_pid" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          timeout 600 adb wait-for-device
+          boot_completed=""
+          for attempt in $(seq 1 90); do
+            boot_completed="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            if [ "$boot_completed" = "1" ]; then break; fi
+            sleep 5
+          done
+          if [ "$boot_completed" != "1" ]; then
+            cat "$RUNNER_TEMP/dw-api31-emulator.log"
+            exit 1
+          fi
+          adb shell settings put global animator_duration_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global window_animation_scale 0
+          gradle -p android \
+            :app:testDebugUnitTest \
+            :app:connectedDebugAndroidTest \
+            :app:assembleDebug \
+            --no-daemon \
             --max-workers=2
 
       - name: Upload debug APK
