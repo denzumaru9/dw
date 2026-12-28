@@ -281,3 +281,15 @@ works on the physical device. Phase 7 remains IN_PROGRESS and unaccepted.
 - Source edits only. No Gradle/Kotlin tests, NDK/CMake build, APK packaging, workflow dispatch, or Vivo Y16 runtime test was run. Phase 7 remains IN_PROGRESS and unaccepted.
 
 - Added a persistent circular progress indicator while a chat request is active, alongside the current lifecycle stage and partial streamed text. This is still source-only pending the consolidated Android validation and Vivo Y16 acceptance.
+
+
+## Authoritative runtime and validation reconciliation — 2026-12-28
+
+This section supersedes any earlier statement in this file that generalized model-generated planning is integrated into the live natural-language request path, or that the current Android workflow is push-triggered.
+
+- Current ordinary natural-language chat executes one deterministic goal step through one streamed local inference call. The explicit `/summarize-and-actions` command executes two sequential local inference steps. `TaskPlanner.buildPlanningPrompt()` and `TaskPlanner.expandWithModel()` exist and have bounded parser tests, but the current `DwCoreRuntime.submitExclusive()` path does not call them. Generalized model-generated 2–5-step planning is therefore NOT integrated and is not accepted as implemented. This preserves the responsiveness correction; no hidden planning generation runs before ordinary chat.
+- Vivo acceptance expectations now match the real runtime: ordinary chat must accept one Brain objective and persist one completed generation checkpoint; `/summarize-and-actions` with source must accept two sequential objectives and persist two completed inference checkpoints. The runbook no longer expects three objectives from a one-step ordinary request.
+- The consolidated Android workflow is manual-dispatch only. Automatic push triggers have been removed so source edits during implementation cannot accidentally start repeated Android builds. The one final run remains deferred until source implementation and lightweight checks are complete.
+- The earlier successful Android campaign at `a0402ebbd7ac869cdad293de09c30b8ad89821e5` is historical evidence only. The current PR head includes later source changes and still requires the one final consolidated Android campaign; do not reuse the older APK as the final Phase 7 artifact.
+- The PR's two current successful Engine/Memory workflow runs do not prove Android compilation, instrumentation, JNI/NDK integration, or APK packaging. The exact current PR head must have its own successful validation evidence.
+- Remaining acceptance gates are current-head Python/Kotlin/unit/Android instrumentation and NDK validation, one final APK artifact, physical Vivo Y16 tests, and separately authorized signed updater E2E. Phase 7 remains `IN_PROGRESS`; `accepted_phases` is unchanged.
