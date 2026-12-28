@@ -325,13 +325,20 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
     def test_android_lifecycle_observes_core_dispatch_and_terminal_state_without_jni(self):
         runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
         ui = (ROOT / "android/app/src/main/java/id/dw/terminal/OfflineCoreActivity.kt").read_text(encoding="utf-8")
-        self.assertIn('lifecycleEventSink?.invoke("TASK_DISPATCHED', runtime)
-        self.assertIn('lifecycleEventSink?.invoke("TASK_TERMINAL', runtime)
+        # The runtime emits durable task lifecycle events; dispatch/terminal UI labels
+        # are presentation events and must not be mistaken for Core journal events.
+        self.assertIn('lifecycleEventSink?.invoke("TASK_CREATED', runtime)
+        self.assertIn('lifecycleEventSink?.invoke("TASK_STARTED', runtime)
+        self.assertIn('lifecycleEventSink?.invoke("TASK_COMPLETED', runtime)
+        self.assertIn('lifecycleEventSink?.invoke("TASK_FAILED', runtime)
+        self.assertIn('lifecycleEventSink?.invoke("TASK_CANCELLED', runtime)
         self.assertNotIn("JNI_GENERATION_START", runtime)
         self.assertNotIn("INFERENCE_PROMPT_BUILD_START", runtime)
         self.assertNotIn("JNI_GENERATION_START", ui)
-        self.assertIn('event.startsWith("TASK_DISPATCHED")', ui)
-        self.assertIn('event.startsWith("TASK_TERMINAL")', ui)
+        self.assertIn('event.startsWith("TASK_STARTED")', ui)
+        self.assertIn('event.startsWith("TASK_COMPLETED")', ui)
+        self.assertIn('event.startsWith("TASK_FAILED")', ui)
+        self.assertIn('event.startsWith("TASK_CANCELLED")', ui)
         self.assertIn("CircularProgressIndicator()", ui)
 
 
