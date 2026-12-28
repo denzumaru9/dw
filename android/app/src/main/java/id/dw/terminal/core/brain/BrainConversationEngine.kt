@@ -2,6 +2,7 @@ package id.dw.terminal.core.brain
 
 import java.util.Locale
 import java.security.MessageDigest
+import org.json.JSONObject
 import id.dw.terminal.core.knowledge.BuiltinDomainKnowledge
 
 /**
@@ -129,9 +130,8 @@ class BrainConversationEngine {
     }
 
     /**
-     * Port of dw_engine.clarification.normalize_request.
-     * The request is deterministic, bounded and content-addressed so a later answer
-     * can be associated with the exact question instead of a stale clarification.
+     * Port of dw_engine.clarification.normalize_request with the same canonical JSON digest.
+     * The request ID is stable across the Python and Kotlin contracts.
      */
     fun normalizeClarificationRequest(
         question: String,
@@ -147,13 +147,13 @@ class BrainConversationEngine {
             it.isNotBlank() && it.length <= 240
         }) { "Clarification missing-information list is invalid." }
         val boundedTask = task.trim().replace(Regex("\\s+"), " ").take(500)
-        val canonical = buildString {
-            append("schema=1\nstatus=NEEDS_INPUT\n")
-            append("question=").append(normalizedQuestion).append('\n')
-            append("reason=").append(normalizedReason).append('\n')
-            missingInformation.map { it.trim() }.forEach { append("missing=").append(it).append('\n') }
-            append("task=").append(boundedTask)
-        }
+        // Match Python json.dumps(payload, sort_keys=True, ensure_ascii=False) byte-for-byte.
+        val canonicalMissing = missingInformation.map { JSONObject.quote(it.trim()) }.joinToString(", ")
+        val canonical = "{\"missing_information\": [$canonicalMissing], " +
+            "\"question\": ${JSONObject.quote(normalizedQuestion)}, " +
+            "\"reason\": ${JSONObject.quote(normalizedReason)}, " +
+            "\"schema\": 1, \"status\": \"NEEDS_INPUT\", " +
+            "\"task\": ${JSONObject.quote(boundedTask)}}"
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(canonical.toByteArray(Charsets.UTF_8))
             .take(10).joinToString("") { "%02x".format(it.toInt() and 0xff) }
