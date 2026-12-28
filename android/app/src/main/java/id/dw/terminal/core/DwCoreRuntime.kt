@@ -220,7 +220,10 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         val normalized = text.trim()
         require(normalized.isNotEmpty()) { "Pesan tidak boleh kosong." }
         require(normalized.length <= MAX_INPUT_CHARS) { "Pesan terlalu panjang." }
+        lifecycleEventSink?.invoke("PLANNER_START")
+        val plannerStartedAt = System.nanoTime()
         val plan = planner.plan(normalized)
+        lifecycleEventSink?.invoke("PLANNER_COMPLETE duration_ms=${(System.nanoTime() - plannerStartedAt) / 1_000_000L}")
         val id = UUID.randomUUID().toString()
         val approvalRequired = plan.risk == TaskRisk.HIGH || plan.risk == TaskRisk.CRITICAL
         store.register(id, normalized, plan.risk, approvalRequired)
