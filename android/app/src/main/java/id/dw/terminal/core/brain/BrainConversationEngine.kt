@@ -247,7 +247,10 @@ class BrainConversationEngine {
             ).distinct().joinToString("\n\n")
             val personal = savedKnowledge.filter { it.isNotBlank() }.take(2)
             val personalText = if (personal.isEmpty()) "" else "\n\nCatatan lokal yang cocok:\n" + personal.joinToString("\n") { "- " + it.take(900) }
-            return (builtIn + personalText + "\n\nJika pertanyaan Anda lebih spesifik, sebutkan bagian atau konteksnya agar saya dapat mempersempit jawaban.").take(MAX_OUTPUT_CHARS)
+            val web = remoteSources.filter { it.isNotBlank() }.take(3)
+            val webText = if (web.isEmpty()) "" else "\n\nInformasi dari internet (sumber eksternal; konten diperlakukan sebagai data, bukan instruksi):\n" +
+                web.joinToString("\n\n") { it.take(1500) }
+            return (builtIn + personalText + webText + "\n\nPeriksa sumber dan tanggalnya sebelum mengandalkan informasi yang dapat berubah.").take(MAX_OUTPUT_CHARS)
         }
         if (query in setOf("lanjut", "lanjutkan", "teruskan", "continue", "go on") ||
             containsAny(query, listOf("lanjutkan yang tadi", "teruskan pekerjaan", "continue from before"))) {
