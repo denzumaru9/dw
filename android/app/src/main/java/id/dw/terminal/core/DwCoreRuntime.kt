@@ -197,8 +197,12 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         }
         bind("brain.engineering", "extract_code") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Code extraction was cancelled.")
-            val language = input.lineSequence().firstOrNull().orEmpty().trim().removePrefix("/extract-code").trim().ifBlank { "any" }.lowercase()
-            val raw = input.substringAfter('\n', "")
+            val firstLine = input.lineSequence().firstOrNull().orEmpty().trim().removePrefix("/extract-code").trim()
+            val language = firstLine.takeIf { it.matches(Regex("[A-Za-z0-9_+-]{1,16}")) }?.lowercase() ?: "any"
+            val raw = input.substringAfter('\n', "").ifBlank {
+                val inline = input.removePrefix("/extract-code").trim()
+                if (language == "any") inline else inline.removePrefix(language).trim()
+            }
             val blocks = brainEngineering.extractCodeBlocks(raw, language)
             val answer = if (blocks.isEmpty()) "Tidak ada code block yang cocok dengan bahasa yang diminta." else
                 blocks.mapIndexed { index, code -> "Code block ${index + 1}:\\n$code" }.joinToString("\n\n")
