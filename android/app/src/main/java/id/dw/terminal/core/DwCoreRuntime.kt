@@ -76,11 +76,11 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     private val appContext = context.applicationContext
     private val ownerSession = OfflineOwnerSession(appContext)
     private val store = CoreStore(appContext)
-    private val planner = TaskPlanner()
+    private val brainConversation = BrainConversationEngine()
+    private val planner = TaskPlanner(brainConversation::classifyTaskIntent)
     private val evidenceVerifier = EvidenceVerifier()
     private val recoveryCoordinator = RecoveryCoordinator()
     private val localMemory = LocalConversationMemory()
-    private val brainConversation = BrainConversationEngine()
     private val brainEngineering = BrainEngineeringEngine()
     private val brainReasoning = BrainReasoningEngine()
     private val policyGate = PolicyGate(CapabilityRegistry.phoneCoreDefaults())
