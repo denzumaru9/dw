@@ -65,6 +65,27 @@ internal class TerminalApi(baseUrl: String, private val token: String) {
         return parseMessage(response.getJSONObject("message"))
     }
 
+    /** Fetch bounded, source-attributed public research through the authenticated DW Worker. */
+    fun research(query: String): List<String> {
+        val normalized = query.trim()
+        require(normalized.length in 3..160) { "Kueri internet harus berisi 3..160 karakter." }
+        val encoded = java.net.URLEncoder.encode(normalized, "UTF-8")
+        val response = request("GET", "/v1/research/search?q=$encoded&limit=3")
+        val items = response.getJSONArray("results")
+        val sourceMode = response.optString("source", "internet")
+        return (0 until minOf(items.length(), 3)).mapNotNull { index ->
+            val item = items.optJSONObject(index) ?: return@mapNotNull null
+            val title = item.optString("title").take(200)
+            val extract = item.optString("extract").take(1200)
+            val source = item.optString("source", "Wikipedia").take(40)
+            val url = item.optString("url")
+            if (title.isBlank() || extract.isBlank() || !url.startsWith("https://en.wikipedia.org/")) {
+                return@mapNotNull null
+            }
+            "[INTERNET SOURCE: $source; cache=$sourceMode; title=$title; url=$url]\\n$extract"
+        }
+    }
+
     fun connect(listener: WebSocketListener): WebSocket {
         val path = "/v1/terminal/stream"
         val timestamp = (System.currentTimeMillis() / 1000L).toString()
