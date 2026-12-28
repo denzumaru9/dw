@@ -5,7 +5,7 @@ import id.dw.terminal.core.contracts.TaskRisk
 import id.dw.terminal.core.policy.PolicyGate
 
 fun interface CapabilityHandler {
-    suspend fun execute(input: String, cancellationRequested: () -> Boolean): String
+    suspend fun execute(input: String, cancellationRequested: () -> Boolean, onOutputDelta: (String) -> Unit): String
 }
 
 data class ExecutionResult(val completed: Boolean, val output: String?, val reason: String)
@@ -29,7 +29,8 @@ class BoundedExecutor(private val policy: PolicyGate) {
         risk: TaskRisk = TaskRisk.LOW,
         offline: Boolean = true,
         approvalReference: String? = null,
-        cancellationRequested: () -> Boolean = { false }
+        cancellationRequested: () -> Boolean = { false },
+        onOutputDelta: (String) -> Unit = {}
     ): ExecutionResult {
         if (input.length > MAX_INPUT_CHARS) {
             return ExecutionResult(false, null, "Input exceeds the execution bound.")
@@ -47,7 +48,7 @@ class BoundedExecutor(private val policy: PolicyGate) {
         val handler = synchronized(this) { handlers[capability to operation] }
             ?: return ExecutionResult(false, null, "No trusted handler is bound.")
         return try {
-            val output = handler.execute(input, cancellationRequested)
+            val output = handler.execute(input, cancellationRequested, onOutputDelta)
             if (output.length > MAX_OUTPUT_CHARS) {
                 ExecutionResult(false, null, "Handler output exceeds the execution bound.")
             } else {
