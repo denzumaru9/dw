@@ -113,9 +113,16 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "BRAIN_UNDERSTANDING intent=${understanding.intent.name} " +
                     "confidence_permille=${understanding.confidencePermille} " +
                     "matched_domains=${understanding.matchedDomains.size} " +
+                    "request_intent=${understanding.requestIntent} " +
+                    "request_reason=${understanding.requestReason} " +
                     "needs_clarification=${understanding.needsClarification}"
             )
-            val answer = brainConversation.reply(input, recentTurns, savedKnowledge)
+            val answer = brainConversation.reply(
+                input,
+                recentTurns,
+                savedKnowledge,
+                policyGate.availableOfflineOperations()
+            )
             if (isCancelled()) throw CancellationException("Conversation was cancelled.")
             onOutputDelta(answer)
             answer
