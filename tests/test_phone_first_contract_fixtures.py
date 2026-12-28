@@ -113,6 +113,21 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertNotIn("HttpURLConnection", provider)
         self.assertNotIn("fallbackProvider", provider)
 
+    def test_android_updater_checks_release_integrity_and_installed_signer_before_install(self):
+        updater = (ROOT / "android/app/src/main/java/id/dw/terminal/UpdateManager.kt").read_text(encoding="utf-8")
+        self.assertIn("isTrustedDownloadUrl(release.apkUrl)", updater)
+        self.assertIn("total != release.apkSize || sha256Hex(digest.digest()) != release.sha256", updater)
+        self.assertIn("verifyInstalledSignerAndVersion(apk, release.versionCode, release.versionName)", updater)
+        self.assertIn("sameSigningCertificateSet(archiveSigners, installedSigners)", updater)
+        self.assertIn("archive.packageName != APPLICATION_ID", updater)
+        self.assertIn("archiveVersion != expectedVersionCode.toLong()", updater)
+        self.assertIn("archive.versionName != expectedVersionName", updater)
+        install_intent = updater[updater.index("fun installIntent"):updater.index("fun unknownSourcesSettingsIntent")]
+        self.assertIn("verifyInstalledSignerAndVersion", install_intent)
+        self.assertIn("Intent(Intent.ACTION_VIEW)", install_intent)
+        self.assertNotIn("PackageInstaller.Session", updater)
+        self.assertNotIn("installPackage(", updater)
+
     def test_python_task_ledger_matches_shared_lifecycle_transitions(self):
         expected = set(self.fixture["task.transitions.shared"].split(","))
         observed = set()
