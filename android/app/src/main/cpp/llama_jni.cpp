@@ -2,6 +2,7 @@
 #include "llama.h"
 
 #include <algorithm>
+#include <chrono>
 #include <exception>
 #include <atomic>
 #include <cstdint>
@@ -216,8 +217,16 @@ Java_id_dw_terminal_core_inference_LlamaCppNative_nativeGenerate(
     jclass listener_class = env->GetObjectClass(listener);
     if (listener_class == nullptr) return nullptr;
     const jmethodID on_token = env->GetMethodID(listener_class, "onToken", "(Ljava/lang/String;)V");
+    const jmethodID on_native_event = env->GetMethodID(listener_class, "onNativeEvent", "(Ljava/lang/String;)V");
     env->DeleteLocalRef(listener_class);
-    if (on_token == nullptr) return nullptr;
+    if (on_token == nullptr || on_native_event == nullptr) return nullptr;
+    const auto emit_native_event = [&](const std::string & event) {
+        jstring value = to_java_string(env, event);
+        if (value == nullptr) return false;
+        env->CallVoidMethod(listener, on_native_event, value);
+        env->DeleteLocalRef(value);
+        return !env->ExceptionCheck();
+    };
 
     const std::string user_prompt = to_utf8(env, prompt_value);
     if (user_prompt.empty() || user_prompt.size() > MAX_PROMPT_BYTES) {
@@ -264,6 +273,8 @@ Java_id_dw_terminal_core_inference_LlamaCppNative_nativeGenerate(
         return nullptr;
     }
 
+    if (!emit_native_event("NATIVE_PROMPT_TOKENIZED tokens=" + std::to_string(tokenized))) return nullptr;
+    const auto prefill_started = std::chrono::steady_clock::now();
     auto sampler_params = llama_sampler_chain_default_params();
     sampler_params.no_perf = true;
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
@@ -300,7 +311,23 @@ Java_id_dw_terminal_core_inference_LlamaCppNative_nativeGenerate(
             return nullptr;
         }
         processed += count;
+        const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - prefill_started).count();
+        if (!emit_native_event(
+            "NATIVE_PREFILL_PROGRESS tokens=" + std::to_string(processed) +
+            "/" + std::to_string(tokenized) + " elapsed_ms=" + std::to_string(elapsed_ms))) {
+            return nullptr;
+        }
     }
+    if (session->cancel_requested.load(std::memory_order_relaxed)) {
+        throw_java(env, "Local generation was cancelled during prompt prefill.");
+        return nullptr;
+    }
+    const auto prefill_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - prefill_started).count();
+    if (!emit_native_event(
+        "NATIVE_PREFILL_COMPLETE tokens=" + std::to_string(tokenized) +
+        " duration_ms=" + std::to_string(prefill_ms))) return nullptr;
 
     std::string output;
     size_t published_bytes = 0;
