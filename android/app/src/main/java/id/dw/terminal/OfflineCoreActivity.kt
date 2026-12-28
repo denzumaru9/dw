@@ -238,6 +238,7 @@ class OfflineCoreActivity : ComponentActivity() {
                             enabled = !busy
                         ) { Text("Diagnostik lokal") }
                         Text("Mode offline · inferensi CPU lokal · tanpa fallback jaringan")
+                        Text("Engine: ${if (core.isModelLoaded) "MODEL_LOADED" else "MODEL_NOT_LOADED"} · File model harus diimpor lalu dimuat secara eksplisit.")
                         Text("Memori lokal terenkripsi: /remember <catatan> · /recall <kata kunci>")
                         Text("Operasi HIGH/CRITICAL belum diaktifkan dan selalu ditolak; tidak ada persetujuan otomatis.", style = MaterialTheme.typography.bodySmall)
                         Text(
