@@ -381,24 +381,49 @@ class OfflineCoreActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(messages, key = { it.taskId }) { item ->
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("Kamu: ${item.userText}")
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Button(onClick = { copyText("DW Core - pesan pengguna", item.userText) }) {
-                                            Text("Salin pesan")
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End
+                                    ) {
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.primaryContainer,
+                                            shape = MaterialTheme.shapes.large,
+                                            modifier = Modifier.fillMaxWidth(0.88f)
+                                        ) {
+                                            Text(
+                                                item.userText,
+                                                modifier = Modifier.padding(14.dp),
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                style = MaterialTheme.typography.bodyLarge
+                                            )
                                         }
                                     }
-                                    Text("DW [${item.state}]: ${item.assistantText}")
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Button(onClick = { copyText("DW Core - jawaban", item.assistantText) }) {
-                                            Text("Salin jawaban")
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.Start
+                                    ) {
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.surfaceVariant,
+                                            shape = MaterialTheme.shapes.large,
+                                            modifier = Modifier.fillMaxWidth(0.94f)
+                                        ) {
+                                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Text(
+                                                    "DW · ${item.state}",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.secondary
+                                                )
+                                                Text(
+                                                    item.assistantText,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    style = MaterialTheme.typography.bodyLarge
+                                                )
+                                            }
                                         }
-                                        Button(onClick = {
-                                            copyText(
-                                                "DW Core - percakapan",
-                                                "Kamu: ${item.userText}\nDW [${item.state}]: ${item.assistantText}"
-                                            )
-                                        }) { Text("Salin percakapan") }
                                     }
                                 }
                             }
