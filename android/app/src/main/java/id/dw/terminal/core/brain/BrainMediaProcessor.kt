@@ -122,7 +122,7 @@ class BrainMediaProcessor(context: Context) : AutoCloseable {
             val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
                 ?: throw IllegalArgumentException("Video duration metadata is unavailable.")
             require(durationMs > 0) { "Video duration is invalid." }
-            val frameCount = min(MAX_VIDEO_FRAMES, max(1, (durationMs / 1000L).toInt()))
+            val frameCount = (durationMs / 1000L).coerceIn(1L, MAX_VIDEO_FRAMES.toLong()).toInt()
             for (index in 0 until frameCount) {
                 val positionMs = if (frameCount == 1) 0L else durationMs * index / frameCount
                 val frame = retriever.getFrameAtTime(positionMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
