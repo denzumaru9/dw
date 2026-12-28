@@ -439,7 +439,7 @@ class OfflineCoreActivity : ComponentActivity() {
                                                     Button(onClick = {
                                                         copyText(
                                                             "DW Core - percakapan",
-                                                            "Kamu: ${item.userText}\\nDW [${item.state}]: ${item.assistantText}"
+                                                            "Kamu: ${item.userText}\nDW [${item.state}]: ${item.assistantText}"
                                                         )
                                                     }) { Text("Salin percakapan") }
                                                 }
