@@ -1276,7 +1276,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             "Kueri knowledge lokal tidak valid."
         }
         val stopWords = setOf("yang", "dan", "atau", "dari", "untuk", "dengan", "pada", "dalam", "adalah", "ini", "itu", "saya", "kamu", "apa", "bagaimana", "the", "and", "for", "with", "from", "what", "how")
-        val terms = Regex("[\\\\p{L}\\\\p{N}_-]{3,}")
+        val terms = Regex("[A-Za-z0-9_-]{3,}")
             .findAll(normalized.lowercase())
             .map { it.value }
             .filter { it !in stopWords }
