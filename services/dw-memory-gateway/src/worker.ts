@@ -996,7 +996,7 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
         "'dw_memory_events_immutable_update','dw_memory_events_immutable_delete'," +
         "'dw_memory_snapshots_immutable_update','dw_memory_snapshots_immutable_delete'," +
         "'dw_memory_snapshots_version_guard','dw_memory_tombstones_immutable_update'," +
-        "'dw_memory_tombstones_immutable_delete','dw_integrity_checkpoints_immutable_update'," +
+        "'dw_memory_tombstones_immutable_delete','dw_research_cache','dw_integrity_checkpoints_immutable_update'," +
         "'dw_integrity_checkpoints_immutable_delete','dw_security_audit_immutable_update','dw_security_audit_immutable_delete')"
       ).all<{ name: string }>();
       const names = new Set((objects.results || []).map((item) => item.name));
@@ -1006,7 +1006,7 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
         "dw_security_audit", "dw_terminal_messages", "dw_memory_events_immutable_update", "dw_memory_events_immutable_delete",
         "dw_memory_snapshots_immutable_update", "dw_memory_snapshots_immutable_delete",
         "dw_memory_snapshots_version_guard", "dw_memory_tombstones_immutable_update",
-        "dw_memory_tombstones_immutable_delete", "dw_integrity_checkpoints_immutable_update",
+        "dw_memory_tombstones_immutable_delete", "dw_research_cache", "dw_integrity_checkpoints_immutable_update",
         "dw_integrity_checkpoints_immutable_delete", "dw_security_audit_immutable_update",
         "dw_security_audit_immutable_delete",
       ];
