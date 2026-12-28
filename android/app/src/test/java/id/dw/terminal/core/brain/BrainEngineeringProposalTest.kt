@@ -13,7 +13,7 @@ class BrainEngineeringProposalTest {
 
         val result = engine.validatePatchProposal(proposal, source)
 
-        assertTrue(result.contains("PROPOSAL_READY"))
+        assertTrue(result, result.contains("PROPOSAL_READY"))
         assertTrue(result.contains("Edits verified: 1"))
         assertTrue(result.contains("SHA-256 source Main.kt:"))
         assertTrue(result.contains("SHA-256 candidate Main.kt:"))
@@ -28,7 +28,7 @@ class BrainEngineeringProposalTest {
         val result = engine.validatePatchProposal(proposal, source)
 
         assertTrue(result.startsWith("PROPOSAL_REJECTED"))
-        assertTrue(result.contains("anchor must occur exactly once"))
+        assertTrue(result, result.contains("anchor must occur exactly once"))
         assertTrue(result.contains("No file was modified"))
     }
 }
