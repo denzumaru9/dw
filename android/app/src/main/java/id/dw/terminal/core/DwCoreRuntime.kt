@@ -378,7 +378,8 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             PlannedIntent.DIAGNOSE_FAILURE -> normalized.drop("/diagnose".length).trim()
             PlannedIntent.STRUCTURE_FEEDBACK -> normalized.drop("/structure-feedback".length).trim()
             PlannedIntent.MEMORY_SAVE, PlannedIntent.MEMORY_SEARCH -> normalized.substringAfter(" ", "").trim()
-            PlannedIntent.MODEL_REQUIRED -> when { normalized.startsWith("/plan") -> normalized.removePrefix("/plan").trim(); normalized.startsWith("/ask-local") -> normalized.removePrefix("/ask-local").trim(); else -> normalized }
+            PlannedIntent.BRAIN_PLAN -> if (normalized.startsWith("/plan")) normalized.removePrefix("/plan").trim() else normalized
+            PlannedIntent.BRAIN_CONVERSATION -> if (normalized.startsWith("/ask-local")) normalized.removePrefix("/ask-local").trim() else normalized
             else -> normalized
         }
         val missingCommandInput = when {
