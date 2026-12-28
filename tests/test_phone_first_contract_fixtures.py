@@ -330,6 +330,8 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertIn("MAX_GLOBAL_OBJECTIVES = 252", runtime)
         self.assertIn("store.globalBrainObjectiveSnapshot(evidenceVerifier)", runtime)
         self.assertIn("restore(globalObjectives)", runtime)
+        self.assertIn("policyGate.authorize(", runtime)
+        self.assertIn('taskId = "brain-global-objective"', runtime)
 
     def test_android_global_brain_cycle_and_problem_analysis_are_wired_to_core(self):
         runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
