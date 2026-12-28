@@ -160,7 +160,7 @@ class BrainEngineeringEngine {
         return sources.toSortedMap().flatMap { (path, source) ->
             val normalized = source.replace(Regex("\\s+"), " ").trim()
             normalized.chunked(KNOWLEDGE_CHUNK_CHARS).mapIndexed { index, chunk ->
-                "Sumber teknis: $path · bagian ${index + 1}\\n$chunk"
+                "Sumber teknis: $path · bagian ${index + 1}\n$chunk"
             }
         }.take(MAX_KNOWLEDGE_CHUNKS)
     }
