@@ -234,6 +234,29 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             onOutputDelta(answer)
             answer
         }
+        bind("brain.coordinator", "propose_plan") { input, isCancelled, onOutputDelta ->
+            if (isCancelled()) throw CancellationException("Brain planning was cancelled.")
+            require(input.isNotBlank()) { "Sertakan tujuan setelah /plan." }
+            val prompt = planner.buildPlanningPrompt(input)
+            val proposal = inferenceProvider.generate(
+                prompt = prompt,
+                maxOutputTokens = MAX_OUTPUT_TOKENS,
+                cancellationRequested = isCancelled,
+                onLifecycleEvent = { event -> lifecycleEventSink?.invoke(event) },
+                onToken = { }
+            )
+            if (isCancelled()) throw CancellationException("Brain planning was cancelled.")
+            val boundedPlan = planner.expandWithModel(input, proposal)
+            val answer = buildString {
+                append("PLAN_PROPOSAL_ONLY — tidak ada capability atau izin yang dijalankan.\\n")
+                boundedPlan.goalGraph.steps.forEachIndexed { index, step ->
+                    append(index + 1).append(". ").append(step.instructionPrefix.substringAfter(": ").substringBefore(". Jangan")).append("\\n")
+                }
+                append("Semua langkah hanya rencana kognitif lokal. Untuk menjalankan perubahan, ajukan tugas terpisah melalui capability yang terdaftar.")
+            }
+            onOutputDelta(answer)
+            answer
+        }
         bind("brain.coordinator", "observe") { _, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Brain observation was cancelled.")
             val state = diagnostics()
@@ -421,6 +444,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             PlannedIntent.DIAGNOSE_FAILURE -> normalized.drop("/diagnose".length).trim()
             PlannedIntent.STRUCTURE_FEEDBACK -> normalized.drop("/structure-feedback".length).trim()
             PlannedIntent.MEMORY_SAVE, PlannedIntent.MEMORY_SEARCH -> normalized.substringAfter(" ", "").trim()
+            PlannedIntent.MODEL_REQUIRED -> if (normalized.startsWith("/plan")) normalized.removePrefix("/plan").trim() else normalized
             else -> normalized
         }
         val missingCommandInput = when {
