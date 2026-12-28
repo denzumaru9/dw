@@ -308,8 +308,13 @@ class OfflineCoreActivity : ComponentActivity() {
                                 Text("DW [${item.state}]: ${item.assistantText}")
                             }
                         }
-                        if (streamingText.isNotEmpty()) {
-                            Text("DW (menjawab): $streamingText", style = MaterialTheme.typography.bodyMedium)
+                        if (generating) {
+                            Text(
+                                if (streamingText.isEmpty()) "DW sedang menyiapkan jawaban lokal…"
+                                else "DW (menjawab): $streamingText",
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 5
+                            )
                         }
                         OutlinedTextField(
                             value = draft,
