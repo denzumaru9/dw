@@ -169,7 +169,6 @@ class BrainConversationEngine {
     }
 
     private fun clarificationFor(input: String, understanding: Understanding): String {
-        val target = TARGET_PATH.find(input)?.value?.trim().orEmpty()
         val question: String
         val reason: String
         val missing: List<String>
@@ -203,9 +202,9 @@ class BrainConversationEngine {
         if (containsAny(query, listOf("apa yang bisa kamu lakukan", "kemampuan kamu", "kemampuan dw", "fitur dw", "what can you do", "capabilities"))) {
             val registered = availableCapabilities.distinct().sorted().take(24)
             val registryText = if (registered.isEmpty()) "" else
-                "\\nCapability terdaftar saat ini: " + registered.joinToString(", ")
+                "\nCapability terdaftar saat ini: " + registered.joinToString(", ")
             return "Kemampuan Core yang benar-benar terdaftar ditentukan oleh capability registry dan policy gate, bukan klaim model." + registryText +
-                "\\nKemampuan yang belum terdaftar atau belum memiliki handler tidak akan saya klaim tersedia."
+                "\nKemampuan yang belum terdaftar atau belum memiliki handler tidak akan saya klaim tersedia."
         }
         if (containsAny(query, listOf("apa yang saya katakan tadi", "apa yang aku bilang tadi", "pesan saya sebelumnya", "permintaan saya sebelumnya", "what did i say", "my previous message"))) {
             val previous = recentTurns.lastOrNull { it.userText.isNotBlank() }
@@ -226,7 +225,7 @@ class BrainConversationEngine {
         }
         if (understanding.intent == Intent.AMBIGUOUS) {
             return clarificationFor(text, understanding) +
-                "\\nPenyebutan target bukan izin untuk mengubah file; tindakan tetap memerlukan capability dan policy gate."
+                "\nPenyebutan target bukan izin untuk mengubah file; tindakan tetap memerlukan capability dan policy gate."
         }
         val matches = retrieveKnowledge(query)
         val domainReferences = BuiltinDomainKnowledge.retrieve(query)
@@ -244,15 +243,8 @@ class BrainConversationEngine {
             return previous?.let { "Konteks terakhir yang tersedia: \"" + it.userText.take(MAX_QUOTE_CHARS) + "\". Sebutkan bagian yang ingin dilanjutkan agar saya tidak menebak." }
                 ?: "Saya siap melanjutkan, tetapi belum ada konteks tugas sebelumnya dalam riwayat lokal. Sebutkan bagian yang ingin dilanjutkan."
         }
-        val kind = when {
-            query.startsWith("apa ") || query.startsWith("apakah ") || query.startsWith("what ") -> "definisi atau penjelasan"
-            query.startsWith("bagaimana ") || query.startsWith("gimana ") || query.startsWith("how ") -> "langkah atau cara"
-            query.startsWith("mengapa ") || query.startsWith("kenapa ") || query.startsWith("why ") -> "alasan atau penyebab"
-            query.startsWith("tolong ") || query.startsWith("buat ") || query.startsWith("bantu ") -> "tugas"
-            else -> "permintaan"
-        }
         return clarificationFor(text, understanding) +
-            "\\nSaya tidak akan mengarang jawaban atau memanggil Qwen diam-diam."
+            "\nSaya tidak akan mengarang jawaban atau memanggil Qwen diam-diam."
     }
 
     fun summarizeAndActions(source: String): String {
