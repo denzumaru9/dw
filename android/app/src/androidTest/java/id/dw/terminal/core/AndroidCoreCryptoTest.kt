@@ -26,6 +26,8 @@ class AndroidCoreCryptoTest {
         assertNotEquals(plainText, first)
         assertNotEquals(first, second)
         assertEquals(plainText, crypto.decrypt(first, "test:message:v1"))
+        val encryptedEmpty = crypto.encrypt("", "test:empty:v1")
+        assertEquals("", crypto.decrypt(encryptedEmpty, "test:empty:v1"))
     }
 
     @Test
