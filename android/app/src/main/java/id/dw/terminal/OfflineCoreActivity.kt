@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -142,6 +143,7 @@ class OfflineCoreActivity : ComponentActivity() {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val messages = remember { mutableStateListOf<CoreReply>() }
+                    val messageListState = rememberLazyListState()
                     val scope = rememberCoroutineScope()
                     var draft by remember { mutableStateOf(intent.getStringExtra(Intent.EXTRA_TEXT)?.take(3400).orEmpty()) }
                     var busy by remember { mutableStateOf(false) }
@@ -180,6 +182,10 @@ class OfflineCoreActivity : ComponentActivity() {
                                 }
                             }
                         }
+                    }
+
+                    LaunchedEffect(messages.size) {
+                        if (messages.isNotEmpty()) messageListState.animateScrollToItem(messages.lastIndex)
                     }
 
                     LaunchedEffect(Unit) {
@@ -313,7 +319,8 @@ class OfflineCoreActivity : ComponentActivity() {
                         }
                         Text(modelStatus, style = MaterialTheme.typography.bodySmall)
                         LazyColumn(
-                            Modifier.weight(1f),
+                            state = messageListState,
+                            modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(messages, key = { it.taskId }) { item ->
@@ -381,7 +388,11 @@ class OfflineCoreActivity : ComponentActivity() {
                                                                 }
                                                             },
                                                             onLifecycleEvent = { event ->
-                                                                scope.launch(Dispatchers.Main.immediate) { appendLog(event) }
+                                                                scope.launch(Dispatchers.Main.immediate) {
+                                                                    appendLog(event)
+                                                                    if (event == "JNI_GENERATION_START") processingStage = "Berpikir · inferensi lokal"
+                                                                    if (event == "JNI_GENERATION_COMPLETE") processingStage = "Menyimpan hasil"
+                                                                }
                                                             }
                                                         )
                                                     }
