@@ -283,8 +283,17 @@ class OfflineCoreActivity : ComponentActivity() {
                             ) { Text("Muat model") }
                             Button(
                                 onClick = {
-                                    core.unloadModel()
-                                    modelStatus = "Model dilepas dari memori."
+                                    busy = true
+                                    scope.launch {
+                                        try {
+                                            withContext(Dispatchers.IO) { core.unloadModel() }
+                                            modelStatus = "Model dilepas dari memori."
+                                        } catch (error: Exception) {
+                                            modelStatus = error.message ?: "Model gagal dilepas dengan aman."
+                                        } finally {
+                                            busy = false
+                                        }
+                                    }
                                 },
                                 enabled = !busy && core.isModelLoaded
                             ) { Text("Lepas") }
