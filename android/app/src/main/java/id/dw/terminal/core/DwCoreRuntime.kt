@@ -337,6 +337,10 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                     )
                 )
                 store.saveBrainSnapshot(id, brain.snapshot())
+                activeStep = null
+                activeStepIndex = -1
+                activeInputHash = null
+                activeInputPayload = null
             }
 
             var stepInput = commandPayload
@@ -398,6 +402,10 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                     )
                 )
                 store.saveBrainSnapshot(id, brain.snapshot())
+                activeStep = null
+                activeStepIndex = -1
+                activeInputHash = null
+                activeInputPayload = null
                 stepInput = stepOutput
                 finalOutput = stepOutput
             }
