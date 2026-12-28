@@ -1301,7 +1301,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
     /** Relevance-ranked retrieval over encrypted Owner notes; plaintext exists only in this bounded call. */
     fun searchKnowledgeRelevant(query: String): List<String> {
         val normalized = query.trim()
-        require(normalized.isNotEmpty() && normalized.length <= MAX_INPUT_CHARS) {
+        require(normalized.isNotEmpty() && normalized.length <= MAX_RELEVANT_QUERY_CHARS) {
             "Kueri knowledge lokal tidak valid."
         }
         val stopWords = setOf("yang", "dan", "atau", "dari", "untuk", "dengan", "pada", "dalam", "adalah", "ini", "itu", "saya", "kamu", "apa", "bagaimana", "the", "and", "for", "with", "from", "what", "how")
@@ -1394,6 +1394,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         private const val DATABASE_VERSION = 10
         private const val MAX_CHECKPOINT_PAYLOAD_CHARS = 12000
         private const val MAX_KNOWLEDGE_CHARS = 4000
+        private const val MAX_RELEVANT_QUERY_CHARS = 3400
         private const val MAX_KNOWLEDGE_QUERY_CHARS = 120
         private const val MAX_KNOWLEDGE_ENTRIES = 100
         private const val MAX_KNOWLEDGE_RESULTS = 5
