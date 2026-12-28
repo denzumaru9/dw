@@ -97,7 +97,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "Generative inference: DISABLED; DW Core/Brain deterministic mode."
         }
         bind("core.help", "read") { _, _, _ ->
-            "DW Core/Brain satu engine. Perintah: /status, /brain-status, /capabilities, /capability-health, /plan, /ask-local, /remember, /recall, /summarize-and-actions, /diagnose, /structure-feedback, /review, /repo-audit, /architecture, /sql-review, /extract-code, /knowledge-import, /algorithm-verify. UI menyediakan OCR lokal untuk gambar, PDF dan video. Coding memakai rencana dan analisis deterministik; tidak ada generasi patch atau perubahan file otomatis. Audio ASR dan eksekusi algoritma arbitrary source masih diblokir sampai tersedia adapter pemrosesan audio dan sandbox eksekusi terisolasi."
+            "DW Core/Brain satu engine. Perintah: /status, /brain-status, /capabilities, /capability-health, /plan, /ask-local, /remember, /recall, /summarize-and-actions, /diagnose, /structure-feedback, /review, /repo-audit, /architecture, /sql-review, /extract-code, /validate-patch-proposal, /knowledge-import, /algorithm-verify. UI menyediakan OCR lokal untuk gambar, PDF dan video. Coding memakai rencana dan analisis deterministik; tidak ada generasi patch atau perubahan file otomatis. Audio ASR dan eksekusi algoritma arbitrary source masih diblokir sampai tersedia adapter pemrosesan audio dan sandbox eksekusi terisolasi."
         }
         bind("brain.conversation", "reply") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Conversation was cancelled.")
@@ -207,6 +207,20 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             val answer = if (blocks.isEmpty()) "Tidak ada code block yang cocok dengan bahasa yang diminta." else
                 blocks.mapIndexed { index, code -> "Code block ${index + 1}:\\n$code" }.joinToString("\n\n")
             if (isCancelled()) throw CancellationException("Code extraction was cancelled.")
+            onOutputDelta(answer)
+            answer
+        }
+        bind("brain.engineering", "validate_patch_proposal") { input, isCancelled, onOutputDelta ->
+            if (isCancelled()) throw CancellationException("Patch proposal validation was cancelled.")
+            val payload = input.substringAfter('\n', "")
+            val separator = "=== PROPOSAL ==="
+            require(separator in payload) {
+                "Sertakan source bundle lalu marker === PROPOSAL === dan JSON proposal."
+            }
+            val sourceBundle = payload.substringBefore(separator).trim()
+            val proposal = payload.substringAfter(separator).trim()
+            val answer = brainEngineering.validatePatchProposal(proposal, sourceBundle)
+            if (isCancelled()) throw CancellationException("Patch proposal validation was cancelled.")
             onOutputDelta(answer)
             answer
         }
@@ -352,7 +366,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         require(normalized.isNotEmpty()) { "Pesan tidak boleh kosong." }
         val inputLimit = when {
             normalized.startsWith("/repo-audit") || normalized.startsWith("/architecture") -> MAX_SOURCE_AUDIT_INPUT_CHARS
-            normalized.startsWith("/extract-code") || normalized.startsWith("/knowledge-import") -> MAX_SOURCE_AUDIT_INPUT_CHARS
+            normalized.startsWith("/extract-code") || normalized.startsWith("/knowledge-import") || normalized.startsWith("/validate-patch-proposal") -> MAX_SOURCE_AUDIT_INPUT_CHARS
             normalized.startsWith("/review") || normalized.startsWith("/sql-review") -> MAX_ENGINEERING_INPUT_CHARS
             else -> MAX_INPUT_CHARS
         }
@@ -400,6 +414,9 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "Gunakan /sql-review lalu tempel SQL migration."
             plan.intent == PlannedIntent.CODE_EXTRACTION && !commandPayload.contains("```") ->
                 "Gunakan /extract-code [bahasa] lalu tempel teks yang berisi code fence."
+            plan.intent == PlannedIntent.PATCH_PROPOSAL_VALIDATION &&
+                (!commandPayload.contains("=== FILE:") || !commandPayload.contains("=== PROPOSAL ===")) ->
+                "Sertakan source bundle dan proposal JSON terpisah dengan marker === PROPOSAL ===."
             plan.intent == PlannedIntent.KNOWLEDGE_IMPORT && !commandPayload.contains("=== FILE:") ->
                 "Pilih source lalu gunakan Jadikan knowledge lokal, atau sertakan bundle file dengan format === FILE: relative/path ===."
             plan.intent == PlannedIntent.ALGORITHM_VERIFICATION && commandPayload.substringAfter("\n", "").isBlank() ->
