@@ -587,7 +587,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                         store.checkpoint(id, step.stepId, activeStepIndex, "FAILED", activeInputHash.orEmpty(), null, inputPayload = activeInputPayload)
                     }
                 }
-                val timedOut = error.message?.contains("melewati batas 1200 detik", ignoreCase = true) == true
+                val timedOut = error.message?.contains("melewati batas waktu", ignoreCase = true) == true
                 val failureCode = if (timedOut) "core_operation_timeout" else "runtime_exception"
                 val safeFailure = if (timedOut) {
                     "Operasi DW Core/Brain melewati batas waktu dan dihentikan dengan aman; tidak ada model atau fallback jaringan."
