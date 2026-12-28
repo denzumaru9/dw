@@ -17,6 +17,9 @@ import id.dw.terminal.core.brain.BrainObjective
 import id.dw.terminal.core.brain.BrainObjectiveEngine
 import id.dw.terminal.core.brain.BrainConversationEngine
 import id.dw.terminal.core.brain.BrainControlCycle
+import id.dw.terminal.core.brain.BrainRequirement
+import org.json.JSONArray
+import org.json.JSONObject
 import id.dw.terminal.core.brain.BrainEngineeringEngine
 import id.dw.terminal.core.brain.BrainReasoningEngine
 import id.dw.terminal.core.brain.BrainStateReconciler
@@ -113,7 +116,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "Generative inference: DISABLED; DW Core/Brain deterministic mode."
         }
         bind("core.help", "read") { _, _, _ ->
-            "DW Core/Brain satu engine. Perintah: /status, /brain-status, /capabilities, /capability-health, /brain-cycle, /plan, /ask-local, /remember, /recall, /summarize-and-actions, /diagnose, /structure-feedback, /review, /repo-audit, /architecture, /sql-review, /extract-code, /validate-patch-proposal, /knowledge-import, /algorithm-verify. UI menyediakan OCR lokal untuk gambar, PDF dan video. Coding memakai rencana dan analisis deterministik; tidak ada generasi patch atau perubahan file otomatis. Audio ASR dan eksekusi algoritma arbitrary source masih diblokir sampai tersedia adapter pemrosesan audio dan sandbox eksekusi terisolasi."
+            "DW Core/Brain satu engine. Perintah: /status, /brain-status, /capabilities, /capability-health, /brain-cycle, /brain-analyze, /plan, /ask-local, /remember, /recall, /summarize-and-actions, /diagnose, /structure-feedback, /review, /repo-audit, /architecture, /sql-review, /extract-code, /validate-patch-proposal, /knowledge-import, /algorithm-verify. UI menyediakan OCR lokal untuk gambar, PDF dan video. Coding memakai rencana dan analisis deterministik; tidak ada generasi patch atau perubahan file otomatis. Audio ASR dan eksekusi algoritma arbitrary source masih diblokir sampai tersedia adapter pemrosesan audio dan sandbox eksekusi terisolasi."
         }
         bind("brain.conversation", "reply") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Conversation was cancelled.")
@@ -360,6 +363,60 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             onOutputDelta(answer)
             answer
         }
+        bind("brain.coordinator", "analyze_problem") { input, isCancelled, onOutputDelta ->
+            if (isCancelled()) throw CancellationException("Structured Brain analysis was cancelled.")
+            val payload = input.substringAfter('\n', "")
+            require(payload.isNotBlank()) {
+                "Format: /brain-analyze lalu JSON object berisi requirements dan completed."
+            }
+            val root = JSONObject(payload)
+            val requirementArray = root.optJSONArray("requirements")
+                ?: throw IllegalArgumentException("requirements must be a JSON array.")
+            require(requirementArray.length() <= BrainControlCycle.MAX_REQUIREMENTS) {
+                "Problem requirement count exceeds the Brain bound."
+            }
+            fun strings(array: JSONArray?): List<String> {
+                if (array == null) return emptyList()
+                require(array.length() <= BrainControlCycle.MAX_REQUIREMENTS)
+                return (0 until array.length()).map { index ->
+                    array.optString(index).also { require(it.isNotBlank()) }
+                }
+            }
+            val requirements = (0 until requirementArray.length()).map { index ->
+                val item = requirementArray.optJSONObject(index)
+                    ?: throw IllegalArgumentException("Each requirement must be a JSON object.")
+                BrainRequirement(
+                    id = item.getString("id"),
+                    title = item.getString("title"),
+                    dependsOn = strings(item.optJSONArray("depends_on")).toSet(),
+                    conflictsWith = strings(item.optJSONArray("conflicts_with")).toSet(),
+                    acceptance = strings(item.optJSONArray("acceptance")),
+                    risk = item.optString("risk", "normal")
+                )
+            }
+            val completed = strings(root.optJSONArray("completed")).toSet()
+            val analysis = BrainControlCycle(BrainObjectiveEngine(), { true }) { _, _ -> }
+                .analyzeRequirements(requirements, completed)
+            val missing = JSONObject()
+            analysis.missingDependencies.forEach { (id, values) -> missing.put(id, JSONArray(values)) }
+            val conflicts = JSONArray()
+            analysis.conflicts.forEach { pair -> conflicts.put(JSONArray().put(pair.first).put(pair.second)) }
+            val cycles = JSONArray()
+            analysis.dependencyCycles.forEach { cycle -> cycles.put(JSONArray(cycle)) }
+            val answer = JSONObject()
+                .put("schema", 1)
+                .put("ready", analysis.ready)
+                .put("ordered_task_ids", JSONArray(analysis.orderedIds))
+                .put("missing_dependencies", missing)
+                .put("conflicts", conflicts)
+                .put("dependency_cycles", cycles)
+                .put("blocked_by_dependencies", JSONArray(analysis.blockedByDependencies))
+                .put("execution_started", false)
+                .toString()
+            if (isCancelled()) throw CancellationException("Structured Brain analysis was cancelled.")
+            onOutputDelta(answer)
+            answer
+        }
         bind("memory.local", "append") { input, _, _ ->
             store.saveKnowledge(input)
             "Catatan tersimpan terenkripsi di memori lokal DW."
@@ -448,6 +505,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         val inputLimit = when {
             normalized.startsWith("/repo-audit") || normalized.startsWith("/architecture") -> MAX_SOURCE_AUDIT_INPUT_CHARS
             normalized.startsWith("/algorithm-verify") -> MAX_SANDBOX_INPUT_CHARS
+            normalized.startsWith("/brain-analyze") -> MAX_PROBLEM_INPUT_CHARS
             normalized.startsWith("/extract-code") || normalized.startsWith("/knowledge-import") || normalized.startsWith("/validate-patch-proposal") -> MAX_SOURCE_AUDIT_INPUT_CHARS
             normalized.startsWith("/review") || normalized.startsWith("/sql-review") -> MAX_ENGINEERING_INPUT_CHARS
             else -> MAX_INPUT_CHARS
@@ -782,6 +840,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         private const val MAX_SOURCE_AUDIT_INPUT_CHARS = 100_000
         private const val MAX_ENGINEERING_INPUT_CHARS = 25_000
         private const val MAX_SANDBOX_INPUT_CHARS = 32_000
+        private const val MAX_PROBLEM_INPUT_CHARS = 25_000
     }
 }
 
