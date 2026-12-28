@@ -1744,13 +1744,22 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         }
         val entries = mutableListOf<Pair<Long, String>>()
         readableDatabase.query(
-            "core_knowledge", arrayOf("entry_id", "content", "created_at"),
-            null, null, null, null, "created_at DESC", MAX_KNOWLEDGE_ENTRIES.toString()
+            "core_knowledge", arrayOf("entry_id", "content", "metadata_enc", "content_sha256", "created_at"),
+            "owner_scope=? AND owner_consented=1 AND (expires_at IS NULL OR expires_at>?)",
+            arrayOf("local-owner", System.currentTimeMillis().toString()),
+            null, null, "created_at DESC", MAX_KNOWLEDGE_ENTRIES.toString()
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 val id = cursor.getString(0)
-                val content = crypto.decrypt(cursor.getString(1), knowledgeAad(id))
-                entries += cursor.getLong(2) to content
+                val content = runCatching { crypto.decrypt(cursor.getString(1), knowledgeAad(id)) }.getOrNull() ?: continue
+                if (cursor.getString(3) != sha256(content)) continue
+                val metadata = runCatching {
+                    JSONObject(crypto.decrypt(cursor.getString(2), knowledgeMetadataAad(id)))
+                }.getOrNull() ?: continue
+                if (!metadata.has("category") || !metadata.has("tags") ||
+                    !metadata.has("provenance") || !metadata.has("source_id") ||
+                    !metadata.has("source_version") || !metadata.has("confidence")) continue
+                entries += cursor.getLong(4) to content
             }
         }
         val results = mutableListOf<String>()
