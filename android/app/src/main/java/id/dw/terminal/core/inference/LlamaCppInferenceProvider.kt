@@ -94,6 +94,7 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
         prompt: String,
         maxOutputTokens: Int,
         cancellationRequested: () -> Boolean,
+        onLifecycleEvent: (String) -> Unit = {},
         onToken: (String) -> Unit
     ): String = generationMutex.withLock {
         check(!closed) { "Local inference provider is closed." }
@@ -103,17 +104,33 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
         cancellationFlag = false
         val handle = nativeHandle
         check(handle != 0L) { "Local GGUF model is not loaded." }
+        onLifecycleEvent("INFERENCE_GATE_ACQUIRED")
         if (cancellationRequested()) throw CancellationException("Local generation was cancelled.")
 
+        onLifecycleEvent("NATIVE_CANCEL_RESET_START")
         LlamaCppNative.nativeResetCancellation(handle)
+        onLifecycleEvent("NATIVE_CANCEL_RESET_COMPLETE")
         if (cancellationRequested() || cancellationFlag) {
             LlamaCppNative.nativeCancel(handle)
             throw CancellationException("Local generation was cancelled before native execution.")
         }
-        val generation = async(Dispatchers.IO) {
-            LlamaCppNative.nativeGenerate(handle, prompt, maxOutputTokens, NativeTokenListener { token -> onToken(token) })
-        }
         val startedAt = System.nanoTime()
+        var firstNativeTokenSeen = false
+        val generation = async(Dispatchers.IO) {
+            onLifecycleEvent("JNI_CALL_ENTERING")
+            LlamaCppNative.nativeGenerate(
+                handle,
+                prompt,
+                maxOutputTokens,
+                NativeTokenListener { token ->
+                    if (!firstNativeTokenSeen) {
+                        firstNativeTokenSeen = true
+                        onLifecycleEvent("NATIVE_FIRST_TOKEN")
+                    }
+                    onToken(token)
+                }
+            )
+        }
         var timedOut = false
         try {
             while (!generation.isCompleted) {
@@ -127,6 +144,7 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
                 delay(CANCEL_POLL_MS)
             }
             val output = generation.await()
+            onLifecycleEvent("JNI_CALL_RETURNED duration_ms=${(System.nanoTime() - startedAt) / 1_000_000L}")
             if (cancellationRequested() || cancellationFlag) {
                 if (timedOut) throw IllegalStateException("Inferensi lokal melewati batas 180 detik; native selesai setelah sinyal stop. Task ditandai gagal, bukan dibiarkan RUNNING.")
                 throw CancellationException("Local generation was cancelled.")
@@ -134,9 +152,13 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
             check(output.isNotBlank()) { "llama.cpp selesai tetapi tidak menghasilkan teks; respons kosong ditolak." }
             output
         } catch (cancelled: CancellationException) {
+            onLifecycleEvent("JNI_CALL_CANCELLED")
             LlamaCppNative.nativeCancel(handle)
             withContext(NonCancellable) { runCatching { generation.await() } }
             throw cancelled
+        } catch (error: Exception) {
+            onLifecycleEvent("JNI_CALL_FAILED type=${error::class.java.simpleName}")
+            throw error
         }
         }
     }
