@@ -94,11 +94,14 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     private val inferenceProvider = LlamaCppInferenceProvider(appContext.filesDir)
     private val executor = BoundedExecutor(policyGate).apply {
         bind("core.status", "read") { _, _, _ ->
-            "DW Core lokal aktif. Brain percakapan deterministik: aktif. Task ledger tersedia. " +
+            val state = diagnostics()
+            "DW Core lokal aktif. Brain deterministik aktif; task=${state.taskCount}, event=${state.eventCount}, " +
+                "knowledge=${state.knowledgeCount}, objective_accepted=${state.brainAcceptedObjectiveCount}. " +
+                "Brain snapshot invalid=${state.brainSnapshotInvalidCount}. " +
                 "Model lokal opsional: ${if (inferenceProvider.isAvailable) "loaded" else "not loaded"}."
         }
         bind("core.help", "read") { _, _, _ ->
-            "DW Core dapat bercakap untuk intent dan knowledge yang didukung tanpa Qwen. Perintah lokal: /status, /help, /remember <catatan>, /recall <kata kunci>, dan /summarize-and-actions <teks>, /diagnose <log>, /structure-feedback <log>. Capability yang belum tersedia akan dinyatakan secara terbuka."
+            "DW Core/Brain berjalan sebagai satu engine. Perintah: /status, /brain-status, /capabilities, /help, /remember <catatan>, /recall <kata kunci>, /summarize-and-actions <teks>, /diagnose <log>, /structure-feedback <log>, /review [bahasa lalu source], /repo-audit [bundle source], /architecture [bundle source], /sql-review [SQL], /extract-code [bahasa lalu teks]. Permintaan coding natural-language memakai model lokal opsional untuk proposal; tidak ada file yang diubah otomatis. Audit source hanya mencakup file yang diberikan secara eksplisit."
         }
         bind("brain.conversation", "reply") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Conversation was cancelled.")
@@ -160,23 +163,23 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             require(source.isNotBlank()) { "Gunakan /review [python|kotlin|java|javascript|typescript|sql] lalu tempel source." }
             val findings = brainEngineering.reviewSource(source, language)
             val answer = if (findings.isEmpty()) "Tidak ditemukan pola risiko statis pada source yang diberikan. Ini bukan bukti source bebas bug." else
-                findings.joinToString("\\n") { "${it.severity} ${it.rule} · baris ${it.line}: ${it.message}" }
+                findings.joinToString("\n") { "${it.severity} ${it.rule} · baris ${it.line}: ${it.message}" }
             if (isCancelled()) throw CancellationException("Source review was cancelled.")
             onOutputDelta(answer)
             answer
         }
         bind("brain.engineering", "audit_source_bundle") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Repository audit was cancelled.")
-            val bundle = input.substringAfter('\\n', "").ifBlank { input.removePrefix("/repo-audit").removePrefix("/architecture").trim() }
+            val bundle = input.substringAfter('\n', "").ifBlank { input.removePrefix("/repo-audit").removePrefix("/architecture").trim() }
             val report = brainEngineering.auditSourceBundle(bundle)
             val answer = buildString {
                 append("Audit source lokal · ").append(report.fileCount).append(" file · ").append(report.totalCharacters).append(" karakter\\n")
-                append("Dependency edges: ").append(report.dependencyEdges.size).append("; siklus: ").append(report.dependencyCycles.size).append("\\n")
-                report.dependencyCycles.forEach { append("CYCLE: ").append(it.joinToString(" -> ")).append("\\n") }
+                append("Dependency edges: ").append(report.dependencyEdges.size).append("; siklus: ").append(report.dependencyCycles.size).append("\n")
+                report.dependencyCycles.forEach { append("CYCLE: ").append(it.joinToString(" -> ")).append("\n") }
                 if (report.findings.isEmpty()) append("Tidak ada pola risiko statis terdeteksi.\\n")
-                report.findings.forEach { append(it.severity).append(' ').append(it.rule).append(" · ").append(it.path).append(':').append(it.line).append(" — ").append(it.message).append("\\n") }
-                append("SHA-256 per file: ").append(report.sha256ByPath.entries.joinToString { "${it.key}=${it.value}" }).append("\\n")
-                report.limitations.forEach { append("Batasan: ").append(it).append("\\n") }
+                report.findings.forEach { append(it.severity).append(' ').append(it.rule).append(" · ").append(it.path).append(':').append(it.line).append(" — ").append(it.message).append("\n") }
+                append("SHA-256 per file: ").append(report.sha256ByPath.entries.joinToString { "${it.key}=${it.value}" }).append("\n")
+                report.limitations.forEach { append("Batasan: ").append(it).append("\n") }
             }
             if (isCancelled()) throw CancellationException("Repository audit was cancelled.")
             onOutputDelta(answer)
@@ -184,13 +187,13 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         }
         bind("brain.engineering", "review_sql_migration") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("SQL review was cancelled.")
-            val sql = input.substringAfter('\\n', "").ifBlank { input.removePrefix("/sql-review").trim() }
+            val sql = input.substringAfter('\n', "").ifBlank { input.removePrefix("/sql-review").trim() }
             require(sql.isNotBlank()) { "Sertakan SQL setelah /sql-review." }
             val report = brainEngineering.reviewPostgresMigration(sql)
             val answer = buildString {
                 append("PostgreSQL migration review: ").append(report.verdict).append(" · ").append(report.findingCount).append(" temuan\\n")
-                report.findings.forEach { append(it.severity).append(' ').append(it.rule).append(" · baris ").append(it.line).append(": ").append(it.message).append("\\n") }
-                report.limitations.forEach { append("Batasan: ").append(it).append("\\n") }
+                report.findings.forEach { append(it.severity).append(' ').append(it.rule).append(" · baris ").append(it.line).append(": ").append(it.message).append("\n") }
+                report.limitations.forEach { append("Batasan: ").append(it).append("\n") }
             }
             if (isCancelled()) throw CancellationException("SQL review was cancelled.")
             onOutputDelta(answer)
@@ -199,11 +202,29 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         bind("brain.engineering", "extract_code") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Code extraction was cancelled.")
             val language = input.lineSequence().firstOrNull().orEmpty().trim().removePrefix("/extract-code").trim().ifBlank { "any" }.lowercase()
-            val raw = input.substringAfter('\\n', "")
+            val raw = input.substringAfter('\n', "")
             val blocks = brainEngineering.extractCodeBlocks(raw, language)
             val answer = if (blocks.isEmpty()) "Tidak ada code block yang cocok dengan bahasa yang diminta." else
-                blocks.mapIndexed { index, code -> "Code block ${index + 1}:\\n$code" }.joinToString("\\n\\n")
+                blocks.mapIndexed { index, code -> "Code block ${index + 1}:\\n$code" }.joinToString("\n\n")
             if (isCancelled()) throw CancellationException("Code extraction was cancelled.")
+            onOutputDelta(answer)
+            answer
+        }
+        bind("brain.coordinator", "observe") { _, isCancelled, onOutputDelta ->
+            if (isCancelled()) throw CancellationException("Brain observation was cancelled.")
+            val state = diagnostics()
+            val answer = "Brain/Core observation\n" +
+                "tasks=${state.taskCount}; events=${state.eventCount}; checkpoints=${state.checkpointCount}; " +
+                "knowledge=${state.knowledgeCount}; objectives=${state.brainObjectiveCount}; " +
+                "accepted_objectives=${state.brainAcceptedObjectiveCount}; invalid_snapshots=${state.brainSnapshotInvalidCount}; " +
+                "blocked_tasks=${state.brainBlockedTaskCount}; unresolved_tasks=${state.brainUnresolvedTaskCount}.\n" +
+                "Database integrity: ${state.databaseIntegrity}. Native runtime available: ${state.nativeRuntimeAvailable}."
+            onOutputDelta(answer)
+            answer
+        }
+        bind("brain.coordinator", "capability_inventory") { _, isCancelled, onOutputDelta ->
+            if (isCancelled()) throw CancellationException("Capability inventory was cancelled.")
+            val answer = policyGate.availableOfflineOperations().joinToString("\n")
             onOutputDelta(answer)
             answer
         }
