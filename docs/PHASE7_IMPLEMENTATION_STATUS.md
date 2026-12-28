@@ -230,3 +230,12 @@ This section supersedes earlier statements in this file that said the consolidat
 - PR #232 remains draft and unmerged. Phase 7 remains `IN_PROGRESS`; this CI evidence is not physical Vivo Y16 acceptance.
 - Still required on the physical Vivo Y16: record the APK file SHA-256 and app/device diagnostics; verify offline Owner lease, GGUF import/load, actual local generation, remember/recall, Brain snapshot/evidence counters, cancellation, process-death/restart behavior, device-access/share flows, and TalkBack. Do not infer these results from emulator tests.
 - Signed production updater E2E remains separately blocked on explicit Owner authorization of the existing release signing identity. No release key, secret, or production release was created.
+
+
+## Lifecycle hardening update (2026-12-28)
+
+- `LlamaCppInferenceProvider.generate` now applies a 180-second watchdog. On expiry it requests native llama.cpp cancellation and waits for native execution to return before reporting a timeout failure; this is a cooperative timeout, not a guarantee that a stuck native call can be forcibly terminated safely.
+- Empty native output is rejected as an inference failure instead of flowing toward task completion.
+- `DwCoreRuntime` now terminalizes coroutine cancellation as `CANCELLED` when the runtime remains open, rather than rethrowing cancellation and potentially leaving the task ledger at `RUNNING`. Runtime teardown still rethrows because persistence may be closing.
+- `OfflineCoreActivity` refreshes the task history and presents a lifecycle cancellation message instead of silently rethrowing cancellation into the Compose scope.
+- This code change does not prove real GGUF inference, network-on/off acceptance, or a physical Vivo Y16 run. Consolidated Android CI and device acceptance remain required.
