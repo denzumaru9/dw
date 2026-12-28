@@ -6,56 +6,40 @@ import org.junit.Test
 class TaskPlannerDynamicTest {
     private val planner = TaskPlanner()
 
-    @Test fun modelPlanBecomesBoundedSequentialAllowlistedGraph() {
-        val plan = planner.expandWithModel(
-            "Bandingkan dua pendekatan dan jelaskan trade-off.",
-            """
-                1. Identifikasi kriteria dan informasi yang tersedia.
-                2. Bandingkan kelebihan serta keterbatasan setiap pendekatan.
-                3. Susun kesimpulan yang menjawab kebutuhan.
-            """.trimIndent()
-        )
-        assertEquals(3, plan.goalGraph.steps.size)
-        assertEquals("goal-1", plan.goalGraph.steps[0].stepId)
-        assertEquals("goal-2", plan.goalGraph.steps[1].stepId)
-        assertEquals("goal-1", plan.goalGraph.steps[1].dependsOnStepId)
-        assertTrue(plan.goalGraph.steps.all {
-            it.capability == "inference.local" && it.operation == "generate" && it.requiresInference
-        })
+    @Test fun deterministicPlanIsBoundedAndDoesNotRequireModelInference() {
+        val plan = planner.buildDeterministicPlan("Bandingkan dua pendekatan dan jelaskan trade-off.")
+        assertTrue(plan.length <= 2000)
+        assertTrue(plan.contains("DW BRAIN — DETERMINISTIC PLAN"))
+        assertTrue(plan.contains("Mode: Core/Brain lokal; Qwen dan model generatif nonaktif."))
+        assertTrue(plan.contains("Verifikasi hasil menggunakan evidence"))
     }
 
-    @Test fun malformedOrExternalActionPlanFallsBackToSafeCognitiveSteps() {
-        val malformed = planner.expandWithModel("Jelaskan topik.", "Ini rencana bebas tanpa nomor.")
-        val external = planner.expandWithModel(
-            "Jelaskan topik.",
-            """
-                1. Cari informasi di internet dan unduh dokumen.
-                2. Susun jawaban dari hasilnya.
-            """.trimIndent()
-        )
-        val indonesianAction = planner.expandWithModel(
-            "Jelaskan topik.",
-            """
-                1. Hapus file yang tidak diperlukan.
-                2. Mengirim hasilnya melalui email.
-            """.trimIndent()
-        )
-        val oversized = planner.expandWithModel(
-            "Jelaskan topik.",
-            (1..6).joinToString("\n") { "$it. Susun dan periksa bagian hasil tahap $it." }
-        )
-        assertEquals(3, malformed.goalGraph.steps.size)
-        assertEquals(3, external.goalGraph.steps.size)
-        assertEquals(3, indonesianAction.goalGraph.steps.size)
-        assertEquals(3, oversized.goalGraph.steps.size)
-        assertTrue(external.goalGraph.steps.all { it.capability == "inference.local" })
-        assertTrue(indonesianAction.goalGraph.steps.all { it.capability == "inference.local" })
+    @Test fun codeAndReviewRequestsBecomeDeterministicEngineeringPlans() {
+        val code = planner.plan("Buatkan implementasi parser Kotlin")
+        val review = planner.plan("Review source ini dan temukan bug")
+        for (plan in listOf(code, review)) {
+            assertEquals(PlannedIntent.BRAIN_PLAN, plan.intent)
+            assertFalse(plan.requiresInference)
+            assertEquals("brain.coordinator", plan.capability)
+            assertEquals("deterministic_plan", plan.operation)
+        }
+        val content = planner.buildDeterministicPlan("Buatkan implementasi parser Kotlin")
+        assertTrue(content.contains("rekomendasi perubahan"))
+        assertTrue(content.contains("jangan menulis atau menjalankan patch otomatis"))
     }
 
-    @Test fun planningPromptIsBoundedAndDeclaresNoExternalAuthority() {
-        val prompt = planner.buildPlanningPrompt("x".repeat(3400))
-        assertTrue(prompt.length <= 3900)
-        assertTrue(prompt.contains("jangan membuat capability"))
-        assertTrue(prompt.contains("PERMINTAAN:"))
+    @Test fun askLocalIsOnlyACompatibilityAliasForBrainConversation() {
+        val plan = planner.plan("/ask-local Jelaskan tujuan")
+        assertEquals(PlannedIntent.BRAIN_CONVERSATION, plan.intent)
+        assertFalse(plan.requiresInference)
+        assertEquals("brain.conversation", plan.capability)
+        assertEquals("reply", plan.operation)
+    }
+
+    @Test fun ordinaryConversationDoesNotRequireInference() {
+        val plan = planner.plan("Apa perbedaan queue dan stack?")
+        assertEquals(PlannedIntent.BRAIN_CONVERSATION, plan.intent)
+        assertFalse(plan.requiresInference)
+        assertEquals("brain.conversation", plan.capability)
     }
 }
