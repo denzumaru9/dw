@@ -123,3 +123,10 @@ These changes remain source-only. Do not declare device-test readiness until the
 - Empty /remember and /recall requests now end as NEEDS_INPUT with an explicit prompt instead of FAILED or an unbounded blank-keyword recall.
 - Added an Android instrumentation test confirming both requests persist as NEEDS_INPUT and do not create or expose knowledge entries.
 - Instrumentation test source is not yet executed; it will be compiled/executed where supported in the single final Android campaign.
+
+
+### Local GGUF import and inference-bound audit — 2026-12-28
+
+- Added Python source-contract tests asserting the staged GGUF is preflighted before replacement of the installed model, symlink paths are rejected, the file is synced before validation, and the 700 MiB import ceiling remains enforced.
+- Added source-contract coverage for private app model-directory enforcement, SHA-256 revalidation at native load, local-only inference without network fallback, and bounded prompt/output/context/thread settings.
+- These new tests are pending CI execution. They do not establish that llama.cpp compiles or runs on Android. Phase 7 remains IN_PROGRESS; no APK build or device test was run.
