@@ -1,0 +1,45 @@
+package id.dw.terminal.core.planning
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class TaskPlannerDynamicTest {
+    private val planner = TaskPlanner()
+
+    @Test fun modelPlanBecomesBoundedSequentialAllowlistedGraph() {
+        val plan = planner.expandWithModel(
+            "Bandingkan dua pendekatan dan jelaskan trade-off.",
+            """
+                1. Identifikasi kriteria dan informasi yang tersedia.
+                2. Bandingkan kelebihan serta keterbatasan setiap pendekatan.
+                3. Susun kesimpulan yang menjawab kebutuhan.
+            """.trimIndent()
+        )
+        assertEquals(3, plan.goalGraph.steps.size)
+        assertEquals("goal-1", plan.goalGraph.steps[0].stepId)
+        assertEquals("goal-2", plan.goalGraph.steps[1].stepId)
+        assertEquals("goal-1", plan.goalGraph.steps[1].dependsOnStepId)
+        assertTrue(plan.goalGraph.steps.all {
+            it.capability == "inference.local" && it.operation == "generate" && it.requiresInference
+        })
+    }
+
+    @Test fun malformedOrExternalActionPlanFallsBackToSafeCognitiveSteps() {
+        val malformed = planner.expandWithModel("Jelaskan topik.", "Ini rencana bebas tanpa nomor.")
+        val external = planner.expandWithModel(
+            "Jelaskan topik.",
+            "1. Cari informasi di internet dan unduh dokumen.
+2. Susun jawaban dari hasilnya."
+        )
+        assertEquals(3, malformed.goalGraph.steps.size)
+        assertEquals(3, external.goalGraph.steps.size)
+        assertTrue(external.goalGraph.steps.all { it.capability == "inference.local" })
+    }
+
+    @Test fun planningPromptIsBoundedAndDeclaresNoExternalAuthority() {
+        val prompt = planner.buildPlanningPrompt("x".repeat(4000))
+        assertTrue(prompt.length <= 3600)
+        assertTrue(prompt.contains("Jangan membuat kemampuan atau alat baru"))
+        assertTrue(prompt.contains("PERMINTAAN:"))
+    }
+}
