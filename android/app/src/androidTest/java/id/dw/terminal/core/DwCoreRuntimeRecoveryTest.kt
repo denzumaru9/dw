@@ -190,6 +190,29 @@ class DwCoreRuntimeRecoveryTest {
     }
 
     @Test
+    fun tamperedBrainSnapshotIsCountedInvalidAndExcludedFromAcceptedTotals() = runBlocking {
+        val runtime = DwCoreRuntime(context)
+        try {
+            val reply = runtime.submit("/status")
+            assertEquals("COMPLETED", reply.state)
+            val database = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
+            try {
+                val values = ContentValues().apply { put("snapshot", "dwcore:v1:tampered") }
+                assertEquals(1, database.update("core_brain_snapshots", values, "task_id=?", arrayOf(reply.taskId)))
+            } finally {
+                database.close()
+            }
+            val diagnostics = runtime.diagnostics()
+            assertEquals(1, diagnostics.brainSnapshotCount)
+            assertEquals(1, diagnostics.brainSnapshotInvalidCount)
+            assertEquals(0, diagnostics.brainObjectiveCount)
+            assertEquals(0, diagnostics.brainAcceptedObjectiveCount)
+        } finally {
+            runtime.close()
+        }
+    }
+
+    @Test
     fun taskJournalStoresLifecycleMetadataAndEvidenceDigestOnly() = runBlocking {
         val runtime = DwCoreRuntime(context)
         try {
