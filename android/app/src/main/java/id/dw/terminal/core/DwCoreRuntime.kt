@@ -96,7 +96,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "Model lokal opsional: ${if (inferenceProvider.isAvailable) "loaded" else "not loaded"}."
         }
         bind("core.help", "read") { _, _, _ ->
-            "DW Core dapat bercakap untuk intent dan knowledge yang didukung tanpa Qwen. Perintah lokal: /status, /help, /remember <catatan>, /recall <kata kunci>, dan /summarize-and-actions <teks>, /diagnose <log>, dan /structure-feedback <log>. Capability yang belum tersedia akan dinyatakan secara terbuka."
+            "DW Core dapat bercakap untuk intent dan knowledge yang didukung tanpa Qwen. Perintah lokal: /status, /help, /remember <catatan>, /recall <kata kunci>, dan /summarize-and-actions <teks>, /diagnose <log>, /structure-feedback <log>. Capability yang belum tersedia akan dinyatakan secara terbuka."
         }
         bind("brain.conversation", "reply") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Conversation was cancelled.")
@@ -1334,7 +1334,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         for ((_, _, content) in ranked.take(MAX_KNOWLEDGE_RESULTS)) {
             if (remaining <= 0) break
             if (content.length > remaining) {
-                val suffix = "\\n[Catatan dipotong agar respons tetap dalam batas Core.]"
+                val suffix = "\n[Catatan dipotong agar respons tetap dalam batas Core.]"
                 val budget = (remaining - suffix.length).coerceAtLeast(0)
                 if (budget > 0) results += content.take(budget) + suffix
                 break
