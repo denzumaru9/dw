@@ -40,9 +40,14 @@ class TaskPlannerDynamicTest {
                 2. Mengirim hasilnya melalui email.
             """.trimIndent()
         )
+        val oversized = planner.expandWithModel(
+            "Jelaskan topik.",
+            (1..6).joinToString("\n") { "$it. Susun dan periksa bagian hasil tahap $it." }
+        )
         assertEquals(3, malformed.goalGraph.steps.size)
         assertEquals(3, external.goalGraph.steps.size)
         assertEquals(3, indonesianAction.goalGraph.steps.size)
+        assertEquals(3, oversized.goalGraph.steps.size)
         assertTrue(external.goalGraph.steps.all { it.capability == "inference.local" })
         assertTrue(indonesianAction.goalGraph.steps.all { it.capability == "inference.local" })
     }
