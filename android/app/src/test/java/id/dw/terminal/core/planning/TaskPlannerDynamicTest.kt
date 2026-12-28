@@ -59,6 +59,14 @@ class TaskPlannerDynamicTest {
         assertEquals("run_control_cycle", plan.operation)
     }
 
+    @Test fun structuredProblemAnalysisUsesCoreCoordinatorWithoutInference() {
+        val plan = planner.plan("/brain-analyze")
+        assertEquals(PlannedIntent.BRAIN_PROBLEM_ANALYSIS, plan.intent)
+        assertFalse(plan.requiresInference)
+        assertEquals("brain.coordinator", plan.capability)
+        assertEquals("analyze_problem", plan.operation)
+    }
+
     @Test fun patchProposalValidationUsesReadOnlyEngineeringCapability() {
         val plan = planner.plan("/validate-patch-proposal")
         assertEquals(PlannedIntent.PATCH_PROPOSAL_VALIDATION, plan.intent)
