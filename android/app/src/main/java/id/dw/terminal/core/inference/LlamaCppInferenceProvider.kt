@@ -100,6 +100,10 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
         if (cancellationRequested()) throw CancellationException("Local generation was cancelled.")
 
         LlamaCppNative.nativeResetCancellation(handle)
+        if (cancellationRequested() || cancellationFlag) {
+            LlamaCppNative.nativeCancel(handle)
+            throw CancellationException("Local generation was cancelled before native execution.")
+        }
         val generation = async(Dispatchers.IO) {
             LlamaCppNative.nativeGenerate(handle, prompt, maxOutputTokens)
         }
