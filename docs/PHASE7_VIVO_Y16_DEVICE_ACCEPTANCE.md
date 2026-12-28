@@ -19,11 +19,11 @@ The Android workflow must be dispatched only once after Phase 7 source implement
 
 1. Open DW Core while online and verify the Owner session is active.
 2. Enable airplane mode. Reopen the Core screen and verify it remains available without gateway access while the 30-day offline lease is valid.
-3. Open Diagnostik lokal. Require SQLite quick-check to report ok, Owner session active, expected arm64 ABI, and native llama.cpp library available after the final APK build.
+3. Open Diagnostik lokal. Require SQLite quick-check to report ok, Owner session active, expected arm64 ABI, native llama.cpp library available after the final APK build, and Brain snapshot invalid count equal to zero.
 4. Import the GGUF. Require SHA-256 to remain stable and preflight to accept the model. Load it and verify the model digest appears in diagnostics.
 5. Submit /status and /help. Require a completed task, persisted history, and matching journal/checkpoint counts.
 6. Submit /remember with a unique synthetic test note, then /recall its keyword. Require the note to be found while offline and no plaintext in the SQLite content columns.
-7. Submit a short natural-language request. Require a local response from the loaded model; if the model is absent or unsupported, require NEEDS_INPUT and no network fallback.
+7. Submit a short natural-language request. Require a local response from the loaded model; verify the encrypted Brain snapshot count increases, the objective total is at least two, accepted objectives equal total for the completed task, and invalid snapshot count remains zero. Confirm checkpoint count reflects the planning checkpoint plus bounded sub-tasks. If the model is absent or unsupported, require NEEDS_INPUT and no network fallback.
 8. Submit /summarize-and-actions without source text. Require NEEDS_INPUT; the model must not receive a placeholder request.
 9. Start a local generation and press Hentikan. Verify cancellation reaches a terminal CANCELLED state and is not overwritten by a later completion. Also exercise cancellation immediately after tapping Kirim.
 10. While a task is running, force-stop the app from Android system settings, then reopen it. Require interrupted work to become BLOCKED (or queued work to become NEEDS_INPUT) with a journal event. No interrupted operation may replay automatically.
@@ -47,6 +47,6 @@ The Android workflow must be dispatched only once after Phase 7 source implement
 
 ## Pass criteria and current blockers
 
-The Core path passes only if all offline task, memory, encrypted persistence, cancellation, and process-death/recovery checks above pass on the Vivo Y16 without network fallback. A source-only build or a GitHub Runner test is not device acceptance.
+The Core path passes only if all offline task, generalized local planning, Brain snapshot/evidence validation, memory, encrypted persistence, cancellation, and process-death/recovery checks above pass on the Vivo Y16 without network fallback. A source-only build or a GitHub Runner test is not device acceptance.
 
 The updater signed E2E is a separate blocked gate pending the Owner's release signing identity. Binary multimodal analysis, microphone capture, and location reads are outside the current Android implementation and must not be represented as available.
