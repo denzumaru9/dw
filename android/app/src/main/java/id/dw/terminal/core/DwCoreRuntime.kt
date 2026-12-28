@@ -11,6 +11,13 @@ import id.dw.terminal.core.contracts.TaskEnvelope
 import id.dw.terminal.core.contracts.TaskRisk
 import id.dw.terminal.core.contracts.TaskState
 import id.dw.terminal.core.contracts.TaskTransitions
+import id.dw.terminal.core.brain.BrainEvidence
+import id.dw.terminal.core.brain.BrainJournalEvent
+import id.dw.terminal.core.brain.BrainObjective
+import id.dw.terminal.core.brain.BrainObjectiveEngine
+import id.dw.terminal.core.brain.BrainStateReconciler
+import id.dw.terminal.core.brain.ObjectiveState
+import id.dw.terminal.core.brain.ReconciledBrainState
 import id.dw.terminal.core.execution.BoundedExecutor
 import id.dw.terminal.core.inference.LlamaCppInferenceProvider
 import id.dw.terminal.core.inference.LocalModelInfo
@@ -26,6 +33,7 @@ import id.dw.terminal.core.recovery.RecoveryCoordinator
 import id.dw.terminal.core.policy.CapabilityRegistry
 import id.dw.terminal.core.policy.PolicyGate
 import id.dw.terminal.core.validation.EvidenceVerifier
+import id.dw.terminal.core.validation.TaskEvidence
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
@@ -47,7 +55,12 @@ data class CoreDiagnostics(
     val checkpointCount: Int,
     val eventCount: Int,
     val knowledgeCount: Int,
-    val databaseIntegrity: String
+    val databaseIntegrity: String,
+    val brainJournalEvents: Int = 0,
+    val brainUnresolvedTaskCount: Int = 0,
+    val brainBlockedTaskCount: Int = 0,
+    val brainAcceptedTaskCount: Int = 0,
+    val brainCancelledTaskCount: Int = 0
 )
 
 /** Phone-first Core host. Cloud inference is never used as an automatic fallback. */
@@ -208,20 +221,133 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         try {
             store.start(id)
             taskStarted = true
+            var executionPlan = plan
+            var checkpointOffset = 0
+            val verifiedEvidence = mutableMapOf<String, TaskEvidence>()
+            val planningStep = GoalStep(
+                stepId = "goal-plan",
+                capability = "inference.local",
+                operation = "generate",
+                risk = TaskRisk.NORMAL,
+                requiresInference = true
+            )
+            if (plan.intent == PlannedIntent.MODEL_REQUIRED) {
+                ensureNotCancelled()
+                val planningPrompt = planner.buildPlanningPrompt(commandPayload)
+                val planningInputEvidence = evidenceVerifier.create(id, planningStep.stepId, "input", planningPrompt)
+                activeStep = planningStep
+                activeStepIndex = 0
+                activeInputHash = planningInputEvidence.sha256
+                activeInputPayload = planningPrompt
+                store.checkpoint(
+                    taskId = id,
+                    stepId = planningStep.stepId,
+                    stepIndex = 0,
+                    state = "RUNNING",
+                    inputSha256 = planningInputEvidence.sha256,
+                    outputSha256 = null,
+                    inputPayload = planningPrompt
+                )
+                val planningResult = executor.execute(
+                    taskId = id,
+                    capability = planningStep.capability,
+                    operation = planningStep.operation,
+                    input = planningPrompt,
+                    risk = planningStep.risk,
+                    offline = true,
+                    cancellationRequested = { cancellationRequested.get() }
+                )
+                if (!planningResult.completed) throw IllegalStateException(planningResult.reason)
+                ensureNotCancelled()
+                val proposal = requireNotNull(planningResult.output) { "Local planner returned no plan." }
+                val planningOutputEvidence = evidenceVerifier.create(
+                    id, planningStep.capability, planningStep.operation, proposal
+                )
+                store.checkpoint(
+                    taskId = id,
+                    stepId = planningStep.stepId,
+                    stepIndex = 0,
+                    state = "COMPLETED",
+                    inputSha256 = planningInputEvidence.sha256,
+                    outputSha256 = planningOutputEvidence.sha256,
+                    inputPayload = planningPrompt,
+                    outputPayload = proposal
+                )
+                verifiedEvidence[planningOutputEvidence.sha256] = planningOutputEvidence
+                executionPlan = planner.expandWithModel(commandPayload, proposal)
+                checkpointOffset = 1
+            }
+
+            val objectiveDefinitions = buildList {
+                if (checkpointOffset == 1) {
+                    add(
+                        BrainObjective(
+                            id = "goal-plan",
+                            title = "Rencana tujuan lokal",
+                            description = "Rencana kognitif yang dibatasi ke inferensi lokal.",
+                            acceptance = listOf("plan_verified"),
+                            risk = "normal",
+                            taskIds = listOf(id)
+                        )
+                    )
+                }
+                executionPlan.goalGraph.steps.forEachIndexed { index, step ->
+                    val dependency = step.dependsOnStepId
+                        ?: if (checkpointOffset == 1 && index == 0) "goal-plan" else null
+                    add(
+                        BrainObjective(
+                            id = step.stepId,
+                            title = "Sub-tugas ${index + 1}",
+                            description = step.instructionPrefix.take(300),
+                            acceptance = listOf("output_verified"),
+                            dependsOn = listOfNotNull(dependency),
+                            risk = step.risk.name.lowercase(),
+                            taskIds = listOf(id)
+                        )
+                    )
+                }
+            }
+            val brain = BrainObjectiveEngine(
+                objectives = objectiveDefinitions,
+                evidenceVerifier = { fact ->
+                    val trusted = verifiedEvidence[fact.sha256]
+                    trusted != null &&
+                        fact.verifier == "dw.task-evidence.v1" &&
+                        fact.source == "${trusted.capability}:${trusted.operation}" &&
+                        evidenceVerifier.verify(trusted, id)
+                }
+            )
+            if (checkpointOffset == 1) {
+                brain.activate("goal-plan")
+                brain.accept(
+                    "goal-plan",
+                    listOf(
+                        BrainEvidence(
+                            criterion = "plan_verified",
+                            source = "${planningStep.capability}:${planningStep.operation}",
+                            sha256 = requireNotNull(verifiedEvidence.values.firstOrNull()?.sha256),
+                            verifier = "dw.task-evidence.v1"
+                        )
+                    )
+                )
+            }
+
             var stepInput = commandPayload
             var finalOutput: String? = null
-            plan.goalGraph.steps.forEachIndexed { index, step ->
+            executionPlan.goalGraph.steps.forEachIndexed { index, step ->
                 ensureNotCancelled()
+                brain.activate(step.stepId)
+                val persistedStepIndex = index + checkpointOffset
                 val effectiveStepInput = step.instructionPrefix + stepInput
                 val inputEvidence = evidenceVerifier.create(id, step.stepId, "input", effectiveStepInput)
                 activeStep = step
-                activeStepIndex = index
+                activeStepIndex = persistedStepIndex
                 activeInputHash = inputEvidence.sha256
                 activeInputPayload = effectiveStepInput
                 store.checkpoint(
                     taskId = id,
                     stepId = step.stepId,
-                    stepIndex = index,
+                    stepIndex = persistedStepIndex,
                     state = "RUNNING",
                     inputSha256 = inputEvidence.sha256,
                     outputSha256 = null,
@@ -239,11 +365,24 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 if (!result.completed) throw IllegalStateException(result.reason)
                 ensureNotCancelled()
                 val stepOutput = requireNotNull(result.output) { "Executor returned no output." }
-                val outputEvidence = evidenceVerifier.create(id, step.stepId, "output", stepOutput)
+                val outputEvidence = evidenceVerifier.create(id, step.capability, step.operation, stepOutput)
+                check(evidenceVerifier.verify(outputEvidence, id)) { "Step evidence verification failed." }
+                verifiedEvidence[outputEvidence.sha256] = outputEvidence
+                brain.accept(
+                    step.stepId,
+                    listOf(
+                        BrainEvidence(
+                            criterion = "output_verified",
+                            source = "${step.capability}:${step.operation}",
+                            sha256 = outputEvidence.sha256,
+                            verifier = "dw.task-evidence.v1"
+                        )
+                    )
+                )
                 store.checkpoint(
                     taskId = id,
                     stepId = step.stepId,
-                    stepIndex = index,
+                    stepIndex = persistedStepIndex,
                     state = "COMPLETED",
                     inputSha256 = inputEvidence.sha256,
                     outputSha256 = outputEvidence.sha256,
@@ -256,7 +395,10 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             ensureNotCancelled()
             val output = requireNotNull(finalOutput) { "Goal graph produced no output." }
             require(output.isNotBlank()) { "Local inference returned an empty response." }
-            val evidence = evidenceVerifier.create(id, "goal_graph", plan.intent.name, output)
+            check(brain.snapshot().records.all { it.state == ObjectiveState.ACCEPTED }) {
+                "Brain objective graph did not reach a fully verified terminal state."
+            }
+            val evidence = evidenceVerifier.create(id, "goal_graph", executionPlan.intent.name, output)
             check(evidenceVerifier.verify(evidence, id)) { "Evidence verification failed." }
             ensureNotCancelled()
             store.complete(id, output, "sha256:" + evidence.sha256)
@@ -307,7 +449,12 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             checkpointCount = storeState.checkpointCount,
             eventCount = storeState.eventCount,
             knowledgeCount = storeState.knowledgeCount,
-            databaseIntegrity = storeState.databaseIntegrity
+            databaseIntegrity = storeState.databaseIntegrity,
+            brainJournalEvents = storeState.brainState.memoryEvents,
+            brainUnresolvedTaskCount = storeState.brainState.unresolvedTasks.size,
+            brainBlockedTaskCount = storeState.brainState.blockedTasks.size,
+            brainAcceptedTaskCount = storeState.brainState.acceptedTasks.size,
+            brainCancelledTaskCount = storeState.brainState.cancelledTasks.size
         )
     }
 
@@ -337,7 +484,8 @@ private data class CoreStoreDiagnostics(
     val checkpointCount: Int,
     val eventCount: Int,
     val knowledgeCount: Int,
-    val databaseIntegrity: String
+    val databaseIntegrity: String,
+    val brainState: ReconciledBrainState
 )
 
 /**
@@ -822,13 +970,47 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         fun count(table: String): Int = db.rawQuery("SELECT COUNT(*) FROM $table", null).use { cursor ->
             if (cursor.moveToFirst()) cursor.getInt(0) else 0
         }
+        val brainState = reconcileBrainJournal(db)
         return CoreStoreDiagnostics(
             taskCount = count("core_tasks"),
             checkpointCount = count("core_checkpoints"),
             eventCount = count("core_task_events"),
             knowledgeCount = count("core_knowledge"),
-            databaseIntegrity = integrity
+            databaseIntegrity = integrity,
+            brainState = brainState
         )
+    }
+
+    private fun reconcileBrainJournal(db: SQLiteDatabase): ReconciledBrainState {
+        val events = mutableListOf<BrainJournalEvent>()
+        db.query(
+            "core_task_events",
+            arrayOf("event_id", "task_id", "event_type", "to_state"),
+            null, null, null, null, "event_id ASC",
+            (BrainStateReconciler.MAX_EVENTS + 1).toString()
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val state = cursor.getString(3)
+                val kind = when (cursor.getString(2)) {
+                    "checkpoint" -> "checkpoint_written"
+                    "lifecycle" -> when (state) {
+                        "RUNNING" -> "task_started"
+                        "COMPLETED" -> "task_accepted"
+                        "BLOCKED", "FAILED" -> "task_blocked"
+                        "CANCELLED" -> "task_cancelled"
+                        "QUEUED" -> "task_registered"
+                        else -> "task_state_observed"
+                    }
+                    else -> "unknown_event"
+                }
+                events += BrainJournalEvent(
+                    sequence = cursor.getLong(0),
+                    kind = kind,
+                    taskId = cursor.getString(1)
+                )
+            }
+        }
+        return BrainStateReconciler().reconcile(events)
     }
 
     fun saveKnowledge(content: String) {
