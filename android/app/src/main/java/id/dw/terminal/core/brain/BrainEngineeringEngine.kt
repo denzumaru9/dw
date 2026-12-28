@@ -175,10 +175,11 @@ class BrainEngineeringEngine {
             return "PROPOSAL_REJECTED: model output is empty or exceeds the proposal bound."
         }
         if (!sourceBundle.contains("=== FILE:")) {
-            return "PROPOSAL_ONLY_NOT_ANCHORED\\n" + raw.take(MAX_PROPOSAL_CHARS) +
-                "\\nSource snapshots were not supplied; no file path or edit anchor can be verified. Nothing was changed."
+            return "PROPOSAL_ONLY_NOT_ANCHORED\n" + raw.take(MAX_PROPOSAL_CHARS) +
+                "\nSource snapshots were not supplied; no file path or edit anchor can be verified. Nothing was changed."
         }
         return runCatching {
+            require(sourceBundle.length <= MAX_MODEL_SOURCE_CHARS) { "Source exceeds the local coding prompt budget; narrow to one relevant source file." }
             val sources = parseSourceBundle(sourceBundle)
             val jsonText = raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
             val payload = JSONObject(jsonText)
@@ -213,12 +214,12 @@ class BrainEngineeringEngine {
             }
             require(updated.values.sumOf { it.length } <= MAX_BUNDLE_CHARS) { "Updated source exceeds the bundle budget." }
             buildString {
-                append("PROPOSAL_READY · ").append(summary).append("\\n")
-                append("Edits verified: ").append(edits.length()).append("\\n")
-                editSummary.forEach { append("- ").append(it).append("\\n") }
+                append("PROPOSAL_READY · ").append(summary).append("\n")
+                append("Edits verified: ").append(edits.length()).append("\n")
+                editSummary.forEach { append("- ").append(it).append("\n") }
                 touched.sorted().forEach { path ->
-                    append("SHA-256 source ").append(path).append(": ").append(digest(sources.getValue(path))).append("\\n")
-                    append("SHA-256 candidate ").append(path).append(": ").append(digest(updated.getValue(path))).append("\\n")
+                    append("SHA-256 source ").append(path).append(": ").append(digest(sources.getValue(path))).append("\n")
+                    append("SHA-256 candidate ").append(path).append(": ").append(digest(updated.getValue(path))).append("\n")
                 }
                 append("Status: proposal only. No repository file was modified, no code was executed, and no tests were run.")
             }
@@ -308,6 +309,7 @@ class BrainEngineeringEngine {
         const val MAX_BUNDLE_CHARS = 96_000
         const val MAX_FINDINGS = 100
         private const val MAX_PROPOSAL_CHARS = 30_000
+        private const val MAX_MODEL_SOURCE_CHARS = 3_000
         private const val KNOWLEDGE_CHUNK_CHARS = 3000
         const val MAX_KNOWLEDGE_CHUNKS = 100
         private val SUPPORTED_LANGUAGES = setOf("python", "kotlin", "java", "javascript", "typescript", "sql", "text")
