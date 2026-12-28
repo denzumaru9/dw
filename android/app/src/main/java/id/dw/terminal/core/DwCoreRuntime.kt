@@ -97,7 +97,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "Generative inference: DISABLED; DW Core/Brain deterministic mode."
         }
         bind("core.help", "read") { _, _, _ ->
-            "DW Core/Brain satu engine. Perintah: /status, /brain-status, /capabilities, /plan, /ask-local, /remember, /recall, /summarize-and-actions, /diagnose, /structure-feedback, /review, /repo-audit, /architecture, /sql-review, /extract-code, /knowledge-import, /algorithm-verify. UI menyediakan OCR lokal untuk gambar, PDF dan video. Coding memakai rencana dan analisis deterministik; tidak ada generasi patch atau perubahan file otomatis. Audio ASR dan eksekusi algoritma arbitrary source masih diblokir sampai tersedia adapter pemrosesan audio dan sandbox eksekusi terisolasi."
+            "DW Core/Brain satu engine. Perintah: /status, /brain-status, /capabilities, /capability-health, /plan, /ask-local, /remember, /recall, /summarize-and-actions, /diagnose, /structure-feedback, /review, /repo-audit, /architecture, /sql-review, /extract-code, /knowledge-import, /algorithm-verify. UI menyediakan OCR lokal untuk gambar, PDF dan video. Coding memakai rencana dan analisis deterministik; tidak ada generasi patch atau perubahan file otomatis. Audio ASR dan eksekusi algoritma arbitrary source masih diblokir sampai tersedia adapter pemrosesan audio dan sandbox eksekusi terisolasi."
         }
         bind("brain.conversation", "reply") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Conversation was cancelled.")
