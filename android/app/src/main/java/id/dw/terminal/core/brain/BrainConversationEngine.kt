@@ -156,7 +156,7 @@ class BrainConversationEngine {
         }
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(canonical.toByteArray(Charsets.UTF_8))
-            .take(10).joinToString("") { "%02x".format(it) }
+            .take(10).joinToString("") { "%02x".format(it.toInt() and 0xff) }
         return ClarificationRequest(
             schema = 1,
             status = "NEEDS_INPUT",
@@ -184,14 +184,14 @@ class BrainConversationEngine {
         }
         val request = normalizeClarificationRequest(question, reason, missing, input)
         return buildString {
-            append(request.question).append("\\n")
-            append("Alasan: ").append(request.reason).append("\\n")
-            append("Informasi yang diperlukan: ").append(request.missingInformation.joinToString("; ")).append("\\n")
+            append(request.question).append("\n")
+            append("Alasan: ").append(request.reason).append("\n")
+            append("Informasi yang diperlukan: ").append(request.missingInformation.joinToString("; ")).append("\n")
             append("ID klarifikasi: ").append(request.requestId)
         }
     }
 
-    fun reply(input: String, recentTurns: List<Turn> = emptyList(), savedKnowledge: List<String> = emptyList()): String {
+    fun reply(input: String, recentTurns: List<Turn> = emptyList(), savedKnowledge: List<String> = emptyList(), availableCapabilities: List<String> = emptyList()): String {
         val text = input.trim()
         require(text.isNotEmpty() && text.length <= MAX_INPUT_CHARS)
         val query = normalize(text)
@@ -201,7 +201,11 @@ class BrainConversationEngine {
             return "Saya DW, berjalan melalui DW Core Engine. Brain dan modul pengetahuan berada dalam runtime yang sama. Percakapan dasar dan operasi deterministik tidak mensyaratkan Qwen."
         }
         if (containsAny(query, listOf("apa yang bisa kamu lakukan", "kemampuan kamu", "kemampuan dw", "fitur dw", "what can you do", "capabilities"))) {
-            return "Kemampuan Core saat ini mencakup percakapan deterministik untuk intent dan knowledge yang dikenal, riwayat lokal, catatan Owner, retrieval referensi bawaan, task ledger, checkpoint, evidence verification, dan recovery. Kemampuan yang belum terdaftar akan saya nyatakan belum tersedia."
+            val registered = availableCapabilities.distinct().sorted().take(24)
+            val registryText = if (registered.isEmpty()) "" else
+                "\\nCapability terdaftar saat ini: " + registered.joinToString(", ")
+            return "Kemampuan Core yang benar-benar terdaftar ditentukan oleh capability registry dan policy gate, bukan klaim model." + registryText +
+                "\\nKemampuan yang belum terdaftar atau belum memiliki handler tidak akan saya klaim tersedia."
         }
         if (containsAny(query, listOf("apa yang saya katakan tadi", "apa yang aku bilang tadi", "pesan saya sebelumnya", "permintaan saya sebelumnya", "what did i say", "my previous message"))) {
             val previous = recentTurns.lastOrNull { it.userText.isNotBlank() }
