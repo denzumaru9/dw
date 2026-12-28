@@ -406,6 +406,14 @@ class OfflineCoreActivity : ComponentActivity() {
                                     }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End
+                                    ) {
+                                        Button(onClick = {
+                                            copyText("DW Core - pesan pengguna", item.userText)
+                                        }) { Text("Salin pesan") }
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.Start
                                     ) {
                                         Surface(
@@ -424,6 +432,17 @@ class OfflineCoreActivity : ComponentActivity() {
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     style = MaterialTheme.typography.bodyLarge
                                                 )
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Button(onClick = {
+                                                        copyText("DW Core - jawaban", item.assistantText)
+                                                    }) { Text("Salin jawaban") }
+                                                    Button(onClick = {
+                                                        copyText(
+                                                            "DW Core - percakapan",
+                                                            "Kamu: ${item.userText}\\nDW [${item.state}]: ${item.assistantText}"
+                                                        )
+                                                    }) { Text("Salin percakapan") }
+                                                }
                                             }
                                         }
                                     }
