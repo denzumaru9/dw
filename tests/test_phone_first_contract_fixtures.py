@@ -339,6 +339,7 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertIn('event.startsWith("INFERENCE_PROMPT_READY")', ui)
         self.assertIn('event.startsWith("JNI_GENERATION_COMPLETE")', ui)
         self.assertIn('event.startsWith("JNI_CALL_RETURNED")', ui)
+        self.assertIn("CircularProgressIndicator()", ui)
 
 
     def test_android_clipboard_exports_real_newlines_for_chat_and_logs(self):
