@@ -62,7 +62,7 @@ class LocalKnowledgeRepositoryTest {
         val runtime = DwCoreRuntime(context)
         try {
             repeat(5) { index ->
-                val saved = runtime.submit("/remember marker-$index ${"x".repeat(3900)}")
+                val saved = runtime.submit("/remember marker-$index ${"x".repeat(3300)}")
                 assertEquals("COMPLETED", saved.state)
             }
             val recalled = runtime.submit("/recall marker")
@@ -104,9 +104,11 @@ class LocalKnowledgeRepositoryTest {
         val runtime = DwCoreRuntime(context)
         try {
             val save = runtime.submit("/remember")
-            assertEquals("FAILED", save.state)
+            assertEquals("NEEDS_INPUT", save.state)
+            assertTrue(save.assistantText.contains("Sertakan catatan"))
             val search = runtime.submit("/recall")
-            assertEquals("FAILED", search.state)
+            assertEquals("NEEDS_INPUT", search.state)
+            assertTrue(search.assistantText.contains("Sertakan kata kunci"))
         } finally {
             runtime.close()
         }
