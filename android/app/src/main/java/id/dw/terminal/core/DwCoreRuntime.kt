@@ -81,6 +81,8 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     private val cancellationRequested = AtomicBoolean(false)
     private val submitMutex = Mutex()
     private val submissionPrepared = AtomicBoolean(false)
+    private val pendingStoreClose = AtomicBoolean(false)
+    private val storeClosed = AtomicBoolean(false)
     @Volatile private var closed = false
     private val inferenceProvider = LlamaCppInferenceProvider(appContext.filesDir)
     private val executor = BoundedExecutor(policyGate).apply {
@@ -151,6 +153,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     fun abortPreparedSubmission() {
         if (submissionPrepared.compareAndSet(true, false)) {
             submitMutex.unlock()
+            closeStoreIfPending()
         }
     }
 
@@ -172,6 +175,13 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         } finally {
             submissionPrepared.set(false)
             submitMutex.unlock()
+            closeStoreIfPending()
+        }
+    }
+
+    private fun closeStoreIfPending() {
+        if (pendingStoreClose.compareAndSet(true, false) && storeClosed.compareAndSet(false, true)) {
+            store.close()
         }
     }
 
@@ -457,6 +467,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         if (cancellationRequested.get()) throw CancellationException("Task cancellation was requested by Owner.")
     }
 
+    @Synchronized
     fun diagnostics(): CoreDiagnostics {
         check(!closed) { "DW Core runtime is closed." }
         ownerSession.requireAuthenticated()
@@ -483,6 +494,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         )
     }
 
+    @Synchronized
     fun history(): List<CoreReply> {
         check(!closed) { "DW Core runtime is closed." }
         ownerSession.requireAuthenticated()
@@ -495,7 +507,14 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         closed = true
         cancellationRequested.set(true)
         inferenceProvider.close()
-        store.close()
+        pendingStoreClose.set(true)
+        if (submitMutex.tryLock()) {
+            try {
+                closeStoreIfPending()
+            } finally {
+                submitMutex.unlock()
+            }
+        }
     }
 
     companion object {
