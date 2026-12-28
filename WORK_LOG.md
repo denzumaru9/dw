@@ -1114,3 +1114,10 @@
 - Current head `fdacf67effbd9fd6f11f86c30d7c8255d08e0757`: DW Engine Validation **SUCCESS** (936 tests passed, 8 skipped) and DW Memory Service **SUCCESS** (parity, sync/recovery, PostgreSQL schema, container and non-root checks).
 - The one final Android workflow is configured to run API 31 emulator instrumentation plus Kotlin unit tests, build native libraries for arm64-v8a/x86_64, and package one APK in one Gradle invocation. It remains manual-dispatch only and has not yet run.
 - No APK build, workflow dispatch, device acceptance, release signing, deployment, or paid infrastructure was performed. Phase 7 remains IN_PROGRESS; accepted_phases is unchanged.
+
+
+## 2026-12-28 — Clipboard newline regression guard
+
+- Corrected Android clipboard serialization so copied chat exchanges and copied execution logs contain actual newline separators rather than the two-character escape sequence.
+- Added a Python source-contract regression test covering the chat exchange, log separator, and rejection of the previous double-escaped log separator.
+- Source changes only; no test suite, Android build, NDK build, APK packaging, or device acceptance was run. The one consolidated validation campaign remains deferred until Phase 7 implementation is complete.
