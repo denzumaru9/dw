@@ -554,7 +554,13 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
 
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
-        db.execSQL("PRAGMA secure_delete=ON")
+        // PRAGMA secure_delete returns its effective value on Android SQLite.
+        // execSQL rejects result-producing statements; consume it through rawQuery.
+        db.rawQuery("PRAGMA secure_delete=ON", null).use { cursor ->
+            check(cursor.moveToFirst() && cursor.getInt(0) == 1) {
+                "SQLite secure_delete could not be enabled."
+            }
+        }
     }
 
     override fun onCreate(db: SQLiteDatabase) = createSchema(db)
