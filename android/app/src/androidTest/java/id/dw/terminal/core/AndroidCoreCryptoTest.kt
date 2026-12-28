@@ -40,6 +40,16 @@ class AndroidCoreCryptoTest {
         }
     }
     @Test
+    fun brainSnapshotCiphertextIsBoundToItsTaskIdentity() {
+        val crypto = AndroidCoreCrypto(context)
+        val encrypted = crypto.encrypt("brain snapshot", "core_brain_snapshots:task-1:snapshot:v1")
+        assertEquals("brain snapshot", crypto.decrypt(encrypted, "core_brain_snapshots:task-1:snapshot:v1"))
+        runCatching {
+            crypto.decrypt(encrypted, "core_brain_snapshots:task-2:snapshot:v1")
+        }.onSuccess { error("Brain snapshot ciphertext was accepted for a different task.") }
+    }
+
+    @Test
     fun existingKeystoreKeyRepairsAnInterruptedCreationMarker() {
         val preferences = context.getSharedPreferences("dw_core_crypto_state", Context.MODE_PRIVATE)
         assertTrue(preferences.edit().putBoolean("content_key_created", false).commit())
