@@ -243,7 +243,6 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             // Model-generated multi-step planning is deliberately not a mandatory preflight:
             // it made small phone models spend several slow generations before answering.
             val executionPlan = plan
-            val checkpointOffset = 0
             val verifiedEvidence = mutableMapOf<String, TaskEvidence>()
 
             val objectiveDefinitions = buildList {
