@@ -349,6 +349,16 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertNotIn(r'logEntries.joinToString("\\n")', ui)
 
 
+    def test_android_activity_teardown_preserves_active_submission_cancellation(self):
+        ui = (ROOT / "android/app/src/main/java/id/dw/terminal/OfflineCoreActivity.kt").read_text(encoding="utf-8")
+        on_destroy = ui[ui.index("override fun onDestroy()"):]
+        self.assertIn("if (activeSubmission) {", on_destroy)
+        self.assertIn("boundCore?.cancelGeneration()", on_destroy)
+        self.assertIn("} else if (submissionPrepared) {", on_destroy)
+        self.assertIn("boundCore?.abortPreparedSubmission()", on_destroy)
+        self.assertNotIn("if (submissionPrepared || activeSubmission)", on_destroy)
+
+
 
 if __name__ == "__main__":
     unittest.main()
