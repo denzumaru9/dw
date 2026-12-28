@@ -15,6 +15,7 @@ import id.dw.terminal.core.brain.BrainEvidence
 import id.dw.terminal.core.brain.BrainJournalEvent
 import id.dw.terminal.core.brain.BrainObjective
 import id.dw.terminal.core.brain.BrainObjectiveEngine
+import id.dw.terminal.core.brain.BrainConversationEngine
 import id.dw.terminal.core.brain.BrainStateReconciler
 import id.dw.terminal.core.brain.BrainSnapshotCodec
 import id.dw.terminal.core.brain.ObjectiveState
@@ -77,6 +78,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     private val evidenceVerifier = EvidenceVerifier()
     private val recoveryCoordinator = RecoveryCoordinator()
     private val localMemory = LocalConversationMemory()
+    private val brainConversation = BrainConversationEngine()
     private val policyGate = PolicyGate(CapabilityRegistry.phoneCoreDefaults())
     private val cancellationRequested = AtomicBoolean(false)
     @Volatile private var lifecycleEventSink: ((String) -> Unit)? = null
@@ -92,7 +94,35 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "Local model: ${if (inferenceProvider.isAvailable) "loaded" else "not loaded"}."
         }
         bind("core.help", "read") { _, _, _ ->
-            "Perintah lokal: /status, /help, /remember <catatan>, dan /recall <kata kunci>. Tugas bahasa alami memerlukan model GGUF lokal yang dimuat."
+            "DW Core dapat bercakap untuk intent dan knowledge yang didukung tanpa Qwen. Perintah lokal: /status, /help, /remember <catatan>, /recall <kata kunci>, dan /summarize-and-actions <teks>. Capability yang belum tersedia akan dinyatakan secara terbuka."
+        }
+        bind("brain.conversation", "reply") { input, isCancelled, onOutputDelta ->
+            if (isCancelled()) throw CancellationException("Conversation was cancelled.")
+            val recentTurns = store.history()
+                .filter { it.state == "COMPLETED" }
+                .takeLast(LocalConversationMemory.DEFAULT_MAX_TURNS)
+                .map { ConversationTurn(it.userText, it.assistantText) }
+                .map { BrainConversationEngine.Turn(it.userText, it.assistantText) }
+            val queryTerms = Regex("[\\p{L}\\p{N}_-]{3,}")
+                .findAll(input.lowercase())
+                .map { it.value }
+                .distinct()
+                .take(4)
+                .toList()
+            val savedKnowledge = queryTerms.flatMap { term ->
+                runCatching { store.searchKnowledge(term) }.getOrDefault(emptyList())
+            }.distinct().take(2)
+            val answer = brainConversation.reply(input, recentTurns, savedKnowledge)
+            if (isCancelled()) throw CancellationException("Conversation was cancelled.")
+            onOutputDelta(answer)
+            answer
+        }
+        bind("brain.conversation", "summarize_actions") { input, isCancelled, onOutputDelta ->
+            if (isCancelled()) throw CancellationException("Summarization was cancelled.")
+            val answer = brainConversation.summarizeAndActions(input)
+            if (isCancelled()) throw CancellationException("Summarization was cancelled.")
+            onOutputDelta(answer)
+            answer
         }
         bind("memory.local", "append") { input, _, _ ->
             store.saveKnowledge(input)
@@ -422,7 +452,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 val timedOut = error.message?.contains("melewati batas 1200 detik", ignoreCase = true) == true
                 val failureCode = if (timedOut) "local_inference_timeout" else "runtime_exception"
                 val safeFailure = if (timedOut) {
-                    "Qwen belum menghasilkan token pertama dalam 180 detik. Inferensi lokal dihentikan; lihat NATIVE_PREFILL_PROGRESS pada Log."
+                    "Provider model lokal belum menghasilkan token pertama dalam batas waktu. Inferensi dihentikan; lihat NATIVE_PREFILL_PROGRESS pada Log."
                 } else {
                     "Tugas gagal dengan aman: ${error::class.java.simpleName}."
                 }
@@ -437,7 +467,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 id,
                 normalized,
                 if (error.message?.contains("melewati batas 1200 detik", ignoreCase = true) == true) {
-                    "Qwen terlalu lama memproses prompt lokal dan belum menghasilkan token pertama dalam 180 detik. Proses dihentikan dengan aman; tidak ada fallback jaringan."
+                    "Provider model lokal terlalu lama memproses prompt dan belum menghasilkan token pertama dalam batas waktu. Proses dihentikan dengan aman; tidak ada fallback jaringan."
                 } else {
                     "Tugas gagal dengan aman: ${error::class.java.simpleName}. Tidak ada fallback jaringan yang dijalankan."
                 },
