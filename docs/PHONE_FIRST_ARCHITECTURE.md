@@ -133,3 +133,9 @@ Manifest example:
 8. **Device campaign:** final integrated acceptance on the owner's physical Vivo Y16. Emulator/build/unit tests are necessary but not substitutes.
 
 No phase is accepted merely because this architecture or documentation exists. Keep all phase states and `accepted_phases` unchanged until their own evidence-backed gates pass.
+
+## 2026-12-29 integration update
+
+The active Phase 7 PR branch now includes a bounded Brain global control cycle and a restricted algorithm sandbox. The cycle observes Core diagnostics, reconciles journal state, selects a dependency-ready objective only under current Core policy, records a decision, and explicitly does not launch task execution. The sandbox is a separate Android isolated UID service reached through bounded IPC; it uses Rhino ES6 safe standard objects, denies Java class access, limits candidate source/test cases/instructions/output, and returns PASS/FAIL/BLOCKED against supplied reference cases only. It is not an unrestricted shell or compiler.
+
+Core technical knowledge schema v11 stores Owner consent, scope, retention, source provenance/version, confidence, digest, category/tags and encrypted metadata; retrieval authenticates metadata/content, checks expiry and ranks bounded results. Qwen remains disabled in Android Core. This is implemented source awaiting Kotlin/Gradle CI, API 31 instrumentation, emulator and Vivo Y16 acceptance; it is not a release claim.
