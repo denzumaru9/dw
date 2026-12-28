@@ -210,6 +210,20 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             onOutputDelta(answer)
             answer
         }
+        bind("brain.knowledge", "import_source_bundle") { input, isCancelled, onOutputDelta ->
+            if (isCancelled()) throw CancellationException("Knowledge import was cancelled.")
+            val bundle = input.substringAfter('\n', "")
+            val chunks = brainEngineering.extractKnowledgeChunks(bundle)
+            require(chunks.isNotEmpty()) { "Tidak ada konten teknis yang dapat diimpor." }
+            chunks.forEachIndexed { index, chunk ->
+                if (isCancelled()) throw CancellationException("Knowledge import was cancelled.")
+                store.saveKnowledge(chunk)
+                lifecycleEventSink?.invoke("BRAIN_KNOWLEDGE_IMPORTED chunk=${index + 1} total=${chunks.size}")
+            }
+            val answer = "Knowledge lokal terenkripsi berhasil ditambahkan: ${chunks.size} potongan dari bundle source. Brain akan memakai catatan ini melalui retrieval CoreStore."
+            onOutputDelta(answer)
+            answer
+        }
         bind("brain.coordinator", "observe") { _, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Brain observation was cancelled.")
             val state = diagnostics()
@@ -363,7 +377,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         require(normalized.isNotEmpty()) { "Pesan tidak boleh kosong." }
                 val inputLimit = when {
             normalized.startsWith("/repo-audit") || normalized.startsWith("/architecture") -> MAX_SOURCE_AUDIT_INPUT_CHARS
-            normalized.startsWith("/extract-code") -> MAX_SOURCE_AUDIT_INPUT_CHARS
+            normalized.startsWith("/extract-code") || normalized.startsWith("/knowledge-import") -> MAX_SOURCE_AUDIT_INPUT_CHARS
             normalized.startsWith("/review") || normalized.startsWith("/sql-review") -> MAX_ENGINEERING_INPUT_CHARS
             else -> MAX_INPUT_CHARS
         }
