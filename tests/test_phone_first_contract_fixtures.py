@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import tempfile
+import re
 import xml.etree.ElementTree as ET
 import unittest
 from datetime import datetime, timezone
@@ -282,6 +283,17 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
                 }
                 result = ledger.restore_snapshot(snapshot)
                 self.assertEqual(1, result["restored"])
+
+
+    def test_android_capability_allowlist_matches_bound_runtime_handlers(self):
+        capabilities = self.fixture["capabilities"].split(",")
+        runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
+        bindings = set(re.findall(r'bind\("([^"]+)",\s*"([^"]+)"\)', runtime))
+        self.assertEqual(set(capabilities), {capability for capability, _ in bindings})
+        for capability in capabilities:
+            expected = set(self.fixture[f"capability.{capability}.operations"].split(","))
+            actual = {operation for name, operation in bindings if name == capability}
+            self.assertEqual(expected, actual, capability)
 
 
 if __name__ == "__main__":
