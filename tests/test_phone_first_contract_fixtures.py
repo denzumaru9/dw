@@ -302,6 +302,26 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
             actual = {operation for name, operation in bindings if name == capability}
             self.assertEqual(expected, actual, capability)
 
+    def test_android_algorithm_sandbox_is_isolated_and_bounded(self):
+        manifest = ET.parse(ROOT / "android/app/src/main/AndroidManifest.xml").getroot()
+        android_ns = "{http://schemas.android.com/apk/res/android}"
+        services = [item for item in manifest.iter("service")
+                    if item.get(android_ns + "name") == "id.dw.terminal.core.sandbox.AlgorithmSandboxService"]
+        self.assertEqual(1, len(services))
+        self.assertEqual("true", services[0].get(android_ns + "isolatedProcess"))
+        self.assertEqual("false", services[0].get(android_ns + "exported"))
+        evaluator = (ROOT / "android/app/src/main/java/id/dw/terminal/core/sandbox/RestrictedAlgorithmSandbox.kt").read_text(encoding="utf-8")
+        client = (ROOT / "android/app/src/main/java/id/dw/terminal/core/sandbox/AlgorithmSandboxClient.kt").read_text(encoding="utf-8")
+        self.assertIn("MAX_SOURCE_CHARS = 12_000", evaluator)
+        self.assertIn("MAX_CASES = 20", evaluator)
+        self.assertIn("MAX_INSTRUCTIONS = 150_000", evaluator)
+        self.assertIn("setClassShutter { false }", evaluator)
+        self.assertIn("initSafeStandardObjects(null, false)", evaluator)
+        self.assertIn("MAX_WALL_TIME_SECONDS = 4L", client)
+        self.assertNotIn("java.io.File", evaluator)
+        self.assertNotIn("java.net.", evaluator)
+        self.assertNotIn("Runtime.getRuntime", evaluator)
+
     def test_android_qwen_path_is_not_reachable_from_core_or_ui(self):
         runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
         ui = (ROOT / "android/app/src/main/java/id/dw/terminal/OfflineCoreActivity.kt").read_text(encoding="utf-8")
