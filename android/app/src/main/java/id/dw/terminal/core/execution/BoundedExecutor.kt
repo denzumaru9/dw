@@ -32,8 +32,14 @@ class BoundedExecutor(private val policy: PolicyGate) {
         cancellationRequested: () -> Boolean = { false },
         onOutputDelta: (String) -> Unit = {}
     ): ExecutionResult {
-        if (input.length > MAX_INPUT_CHARS) {
-            return ExecutionResult(false, null, "Input exceeds the execution bound.")
+        val inputLimit = when {
+            capability == "brain.engineering" && operation in setOf("audit_source_bundle", "extract_code") -> MAX_SOURCE_INPUT_CHARS
+            capability == "brain.knowledge" && operation == "import_source_bundle" -> MAX_SOURCE_INPUT_CHARS
+            capability == "brain.engineering" && operation in setOf("review_source", "review_sql_migration") -> MAX_ENGINEERING_INPUT_CHARS
+            else -> MAX_INPUT_CHARS
+        }
+        if (input.length > inputLimit) {
+            return ExecutionResult(false, null, "Input exceeds the execution bound for this registered operation.")
         }
         val decision = policy.authorize(
             taskId = taskId,
@@ -49,7 +55,12 @@ class BoundedExecutor(private val policy: PolicyGate) {
             ?: return ExecutionResult(false, null, "No trusted handler is bound.")
         return try {
             val output = handler.execute(input, cancellationRequested, onOutputDelta)
-            if (output.length > MAX_OUTPUT_CHARS) {
+            val outputLimit = when {
+                capability == "brain.engineering" && operation == "extract_code" -> MAX_SOURCE_INPUT_CHARS
+                capability == "brain.engineering" && operation == "audit_source_bundle" -> MAX_ENGINEERING_OUTPUT_CHARS
+                else -> MAX_OUTPUT_CHARS
+            }
+            if (output.length > outputLimit) {
                 ExecutionResult(false, null, "Handler output exceeds the execution bound.")
             } else {
                 ExecutionResult(true, output, "Completed.")
@@ -63,6 +74,9 @@ class BoundedExecutor(private val policy: PolicyGate) {
 
     companion object {
         private const val MAX_INPUT_CHARS = 4000
-        private const val MAX_OUTPUT_CHARS = 12000
+        private const val MAX_ENGINEERING_INPUT_CHARS = 25_000
+        private const val MAX_SOURCE_INPUT_CHARS = 96_000
+        private const val MAX_OUTPUT_CHARS = 12_000
+        private const val MAX_ENGINEERING_OUTPUT_CHARS = 30_000
     }
 }
