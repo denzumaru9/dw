@@ -1634,51 +1634,103 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
     }
 
     /** Relevance-ranked retrieval over encrypted Owner notes; plaintext exists only in this bounded call. */
+    /** Python KnowledgeStore retrieval parity: consent, owner scope, expiry, digest and encrypted metadata. */
     fun searchKnowledgeRelevant(query: String): List<String> {
         val normalized = query.trim()
         require(normalized.isNotEmpty() && normalized.length <= MAX_RELEVANT_QUERY_CHARS) {
             "Kueri knowledge lokal tidak valid."
         }
-        val stopWords = setOf("yang", "dan", "atau", "dari", "untuk", "dengan", "pada", "dalam", "adalah", "ini", "itu", "saya", "kamu", "apa", "bagaimana", "the", "and", "for", "with", "from", "what", "how")
-        val terms = Regex("[\\p{L}\\p{N}_-]{3,}")
-            .findAll(normalized.lowercase())
-            .map { it.value }
-            .filter { it !in stopWords }
-            .distinct()
-            .take(16)
-            .toList()
+        val stopWords = setOf(
+            "yang", "dan", "atau", "dari", "untuk", "dengan", "pada", "dalam", "adalah", "ini", "itu", "saya", "kamu",
+            "apa", "bagaimana", "the", "and", "for", "with", "from", "what", "how", "please", "implement", "buat", "tolong"
+        )
+        val rawTerms = Regex("[\\p{L}\\p{N}_-]{2,}").findAll(normalized.lowercase())
+            .map { it.value }.filter { it.length >= 3 || it in setOf("ai", "dw", "api", "db") }
+            .filter { it !in stopWords }.distinct().take(64).toList()
+        val aliases = mapOf(
+            "c++" to "cpp", "cpp" to "cpp", "js" to "javascript", "javascript" to "javascript",
+            "ts" to "typescript", "typescript" to "typescript", "py" to "python", "python" to "python",
+            "golang" to "go"
+        )
+        val terms = (rawTerms + aliases.filterKeys { it in normalized.lowercase() }.values).distinct().take(64)
         if (terms.isEmpty()) return emptyList()
-        val entries = mutableListOf<Pair<Long, String>>()
+        val rows = mutableListOf<KnowledgeRow>()
         readableDatabase.query(
-            "core_knowledge", arrayOf("entry_id", "content", "created_at"),
-            null, null, null, null, "created_at DESC", MAX_KNOWLEDGE_ENTRIES.toString()
+            "core_knowledge",
+            arrayOf("entry_id", "content", "metadata_enc", "content_sha256", "created_at", "owner_scope", "owner_consented", "expires_at"),
+            "owner_scope=? AND owner_consented=1 AND (expires_at IS NULL OR expires_at>?)",
+            arrayOf("local-owner", System.currentTimeMillis().toString()),
+            null, null, "created_at DESC", MAX_KNOWLEDGE_ENTRIES.toString()
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 val id = cursor.getString(0)
-                val content = crypto.decrypt(cursor.getString(1), knowledgeAad(id))
-                entries += cursor.getLong(2) to content
+                val plaintext = runCatching { crypto.decrypt(cursor.getString(1), knowledgeAad(id)) }.getOrNull() ?: continue
+                val digest = cursor.getString(3)
+                if (digest != sha256(plaintext)) continue
+                val metadataText = runCatching {
+                    crypto.decrypt(cursor.getString(2), knowledgeMetadataAad(id))
+                }.getOrNull() ?: continue
+                val metadata = runCatching { JSONObject(metadataText) }.getOrNull() ?: continue
+                if (!metadata.has("category") || !metadata.has("tags") || !metadata.has("provenance") ||
+                    !metadata.has("source_id") || !metadata.has("source_version") || !metadata.has("confidence")) continue
+                val category = metadata.optString("category", "")
+                val tagsArray = metadata.optJSONArray("tags") ?: continue
+                val tags = (0 until tagsArray.length()).map { tagsArray.optString(it, "") }
+                val provenance = metadata.optString("provenance", "")
+                val sourceId = metadata.optString("source_id", "")
+                val sourceVersion = metadata.optString("source_version", "")
+                val confidence = metadata.optDouble("confidence", Double.NaN)
+                if (category.isBlank() || provenance.isBlank() || sourceId.isBlank() || sourceVersion.isBlank() ||
+                    tags.any { it.isBlank() } || !confidence.isFinite() || confidence !in 0.0..1.0) continue
+                rows += KnowledgeRow(
+                    content = plaintext,
+                    category = category,
+                    tags = tags,
+                    provenance = provenance,
+                    sourceId = sourceId,
+                    sourceVersion = sourceVersion,
+                    confidence = confidence,
+                    createdAt = cursor.getLong(4)
+                )
             }
         }
-        val ranked = entries.mapNotNull { (createdAt, content) ->
-            val lowered = content.lowercase()
-            val score = terms.count { term -> lowered.contains(term) }
-            if (score == 0) null else Triple(score, createdAt, content)
-        }.sortedWith(compareByDescending<Triple<Int, Long, String>> { it.first }.thenByDescending { it.second })
+        val ranked = rows.mapNotNull { row ->
+            val haystack = (row.content + " " + row.category + " " + row.tags.joinToString(" ") + " " +
+                row.provenance + " " + row.sourceId).lowercase()
+            val relevance = terms.count { it in haystack }
+            if (relevance == 0) null else Pair(relevance, row)
+        }.sortedWith(compareByDescending<Pair<Int, KnowledgeRow>> { it.first }.thenByDescending { it.second.createdAt })
+            .take(MAX_KNOWLEDGE_RESULTS)
+
         val results = mutableListOf<String>()
         var remaining = MAX_KNOWLEDGE_OUTPUT_CHARS
-        for ((_, _, content) in ranked.take(MAX_KNOWLEDGE_RESULTS)) {
+        for ((relevance, row) in ranked) {
             if (remaining <= 0) break
-            if (content.length > remaining) {
-                val suffix = "\n[Catatan dipotong agar respons tetap dalam batas Core.]"
+            val block = "\n[OWNER KNOWLEDGE: ${row.category}; relevance=$relevance; source=${row.sourceId}; " +
+                "version=${row.sourceVersion}; confidence=${"%.3f".format(java.util.Locale.ROOT, row.confidence)}; " +
+                "provenance=${row.provenance}]\n${row.content.trim()}\n"
+            if (block.length > remaining) {
+                val suffix = "\n[Knowledge dipotong sesuai batas Core.]"
                 val budget = (remaining - suffix.length).coerceAtLeast(0)
-                if (budget > 0) results += content.take(budget) + suffix
+                if (budget > 0) results += block.take(budget) + suffix
                 break
             }
-            results += content
-            remaining -= content.length + 2
+            results += block
+            remaining -= block.length + 2
         }
         return results
     }
+
+    private data class KnowledgeRow(
+        val content: String,
+        val category: String,
+        val tags: List<String>,
+        val provenance: String,
+        val sourceId: String,
+        val sourceVersion: String,
+        val confidence: Double,
+        val createdAt: Long
+    )
 
     private fun knowledgeAad(entryId: String) = "core_knowledge:$entryId:content:v1"
     private fun knowledgeMetadataAad(entryId: String) = "core_knowledge:$entryId:metadata:v1"
