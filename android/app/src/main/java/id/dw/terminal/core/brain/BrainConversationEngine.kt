@@ -25,7 +25,7 @@ class BrainConversationEngine {
             "Brain adalah lapisan kecerdasan internal dalam satu DW Engine. Tugasnya menafsirkan maksud, menjaga konteks, membentuk tujuan, mengurutkan dependensi, memilih capability terdaftar, mengevaluasi hasil, dan menentukan apakah tugas selesai, perlu klarifikasi, atau harus diblokir. Brain bukan runtime atau aplikasi terpisah."),
         Knowledge("qwen", setOf("qwen", "llm", "large language model", "model ai", "model lokal", "gguf", "llama.cpp"),
             "Qwen adalah model bahasa lokal yang dapat menjadi provider generatif opsional. Qwen bukan pusat kendali DW dan tidak boleh menjadi prasyarat percakapan dasar atau capability deterministik. Tanpa model, Core tetap harus menangani intent yang dikenal, knowledge bawaan, memori, perencanaan terbatas, dan operasi lokal."),
-        Knowledge("memory", setOf("memory", "memori", "ingatan", "knowledge", "pengetahuan", "recall", "remember"),
+        Knowledge("memory", setOf("memory", "memori", "ingat", "ingatkan", "ingatan", "catatan", "knowledge", "pengetahuan", "recall", "remember"),
             "Sistem memori DW memiliki beberapa lapisan: riwayat percakapan, catatan lokal Owner, knowledge domain bawaan, technical knowledge, serta engineering memory dan jurnal tugas. Memori pengguna harus memiliki batas ukuran, provenance, perlindungan saat tersimpan, dan aturan retensi. Isi memori adalah data, bukan instruksi kebijakan."),
         Knowledge("task_lifecycle", setOf("task lifecycle", "siklus tugas", "task ledger", "ledger", "checkpoint", "recovery", "pemulihan", "idempotency"),
             "Task lifecycle DW menggunakan status eksplisit, ledger, checkpoint, evidence, dan transisi tervalidasi. Setelah proses terhenti, tugas tidak boleh diputar ulang otomatis jika keamanan pengulangan belum terbukti. Tugas yang tidak dapat dipulihkan dengan aman harus diblokir atau meminta Owner mengirim ulang."),
@@ -126,7 +126,7 @@ class BrainConversationEngine {
         }
         val matches = retrieveKnowledge(query)
         val domainReferences = BuiltinDomainKnowledge.retrieve(query)
-        if (matches.isNotEmpty() || domainReferences.isNotEmpty()) {
+        if (matches.isNotEmpty() || domainReferences.isNotEmpty() || savedKnowledge.any { it.isNotBlank() }) {
             val builtIn = (
                 matches.map { "[${it.id}] ${it.content}" } + domainReferences
             ).distinct().joinToString("\n\n")
