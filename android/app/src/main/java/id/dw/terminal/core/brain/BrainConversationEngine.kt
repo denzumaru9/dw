@@ -9,6 +9,13 @@ import id.dw.terminal.core.knowledge.BuiltinDomainKnowledge
  */
 class BrainConversationEngine {
     data class Turn(val userText: String, val assistantText: String)
+    enum class Intent { GREETING, IDENTITY, CAPABILITY_QUERY, CONTEXT_REFERENCE, DOMAIN_QUERY, GENERAL_QUESTION, ACTION_REQUEST, UNKNOWN }
+    data class Understanding(
+        val intent: Intent,
+        val confidencePermille: Int,
+        val matchedDomains: List<String>,
+        val needsClarification: Boolean
+    )
     private data class Knowledge(val id: String, val triggers: Set<String>, val content: String)
 
     private val knowledge = listOf(
@@ -39,6 +46,43 @@ class BrainConversationEngine {
         Knowledge("android", setOf("android", "apk", "vivo y16", "jni", "ndk", "kotlin", "foreground service", "keystore android"),
             "DW Phone Core adalah runtime Android native. Capability perangkat harus menggunakan API Android yang sesuai, izin eksplisit, penyimpanan privat, dan batas resource. Kompilasi Kotlin, NDK/JNI, packaging APK, serta acceptance perangkat fisik adalah bukti terpisah dan tidak dapat disimpulkan dari tes Python.")
     )
+
+    /** Classify a message without inference and expose confidence/knowledge matches to the runtime. */
+    fun understand(input: String): Understanding {
+        require(input.isNotBlank() && input.length <= MAX_INPUT_CHARS)
+        val query = normalize(input)
+        val domainIds = (retrieveKnowledge(query).map { it.id } +
+            BuiltinDomainKnowledge.retrieve(query).mapNotNull {
+                Regex("BUILT-IN DOMAIN REFERENCE: ([^;]+)").find(it)?.groupValues?.get(1)
+            }).distinct().take(6)
+        val intent = when {
+            isGreeting(query) -> Intent.GREETING
+            containsAny(query, listOf("siapa kamu", "kamu siapa", "who are you", "apa itu dw")) -> Intent.IDENTITY
+            containsAny(query, listOf("apa yang bisa kamu lakukan", "kemampuan kamu", "fitur dw", "what can you do")) -> Intent.CAPABILITY_QUERY
+            containsAny(query, listOf("tadi", "sebelumnya", "lanjutkan", "teruskan", "previous", "continue")) -> Intent.CONTEXT_REFERENCE
+            domainIds.isNotEmpty() -> Intent.DOMAIN_QUERY
+            query.startsWith("apa ") || query.startsWith("bagaimana ") || query.startsWith("kenapa ") ||
+                query.startsWith("mengapa ") || query.startsWith("how ") || query.startsWith("what ") -> Intent.GENERAL_QUESTION
+            query.startsWith("tolong ") || query.startsWith("buat ") || query.startsWith("bantu ") ||
+                query.startsWith("please ") || query.startsWith("create ") -> Intent.ACTION_REQUEST
+            else -> Intent.UNKNOWN
+        }
+        val confidence = when (intent) {
+            Intent.GREETING, Intent.IDENTITY, Intent.CAPABILITY_QUERY -> 980
+            Intent.CONTEXT_REFERENCE -> 900
+            Intent.DOMAIN_QUERY -> 820
+            Intent.GENERAL_QUESTION -> 650
+            Intent.ACTION_REQUEST -> 620
+            Intent.UNKNOWN -> 300
+        }
+        return Understanding(
+            intent = intent,
+            confidencePermille = confidence,
+            matchedDomains = domainIds,
+            needsClarification = intent == Intent.UNKNOWN ||
+                (intent in setOf(Intent.GENERAL_QUESTION, Intent.ACTION_REQUEST) && domainIds.isEmpty())
+        )
+    }
 
     fun reply(input: String, recentTurns: List<Turn> = emptyList(), savedKnowledge: List<String> = emptyList()): String {
         val text = input.trim()
