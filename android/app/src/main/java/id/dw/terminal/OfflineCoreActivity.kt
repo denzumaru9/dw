@@ -217,6 +217,7 @@ class OfflineCoreActivity : ComponentActivity() {
                                                     appendLine("Task journal events: ${coreState.eventCount}")
                                                     appendLine("Brain reconciled events: ${coreState.brainJournalEvents}")
                                                     appendLine("Brain unresolved / blocked / accepted / cancelled: ${coreState.brainUnresolvedTaskCount} / ${coreState.brainBlockedTaskCount} / ${coreState.brainAcceptedTaskCount} / ${coreState.brainCancelledTaskCount}")
+                                                    appendLine("Encrypted Brain snapshots: ${coreState.brainSnapshotCount} · invalid: ${coreState.brainSnapshotInvalidCount}")
                                                     appendLine("Knowledge rows: ${coreState.knowledgeCount}")
                                                     appendLine("SQLite quick_check: ${coreState.databaseIntegrity}")
                                                     appendLine("High/critical capabilities: disabled (fail-closed)")
