@@ -366,11 +366,11 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 capabilityHealth = executor.healthReport().lines().take(64)
             )
             val answer = "DW Brain global control cycle\n" +
-                "status=\${cycle.observation.status.wireValue}; action=\${cycle.decision.action.wireValue}; " +
-                "objective=\${cycle.decision.objectiveId ?: "none"}; execution_started=\${cycle.executionStarted}.\n" +
-                "reason=\${cycle.decision.reason}\n" +
-                "unresolved=\${cycle.observation.unresolvedTasks.size}; blocked=\${cycle.observation.blockedTasks.size}; " +
-                "accepted=\${cycle.observation.acceptedTasks.size}; capability_lines=\${cycle.observation.capabilityHealth.size}.\n" +
+                "status=${cycle.observation.status.wireValue}; action=${cycle.decision.action.wireValue}; " +
+                "objective=${cycle.decision.objectiveId ?: "none"}; execution_started=${cycle.executionStarted}.\n" +
+                "reason=${cycle.decision.reason}\n" +
+                "unresolved=${cycle.observation.unresolvedTasks.size}; blocked=${cycle.observation.blockedTasks.size}; " +
+                "accepted=${cycle.observation.acceptedTasks.size}; capability_lines=${cycle.observation.capabilityHealth.size}.\n" +
                 "This control tick observes, reconciles, decides and journals; it never launches task execution."
             onOutputDelta(answer)
             answer
