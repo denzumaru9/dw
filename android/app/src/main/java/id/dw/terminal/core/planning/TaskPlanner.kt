@@ -34,20 +34,6 @@ data class GoalGraph(val steps: List<GoalStep>) {
     }
 
     companion object {
-        private const val MAX_PLANNING_REQUEST_CHARS = 2600
-        private const val MAX_PLANNING_PROMPT_CHARS = 3600
-        private const val MAX_MODEL_SUBTASKS = 5
-        private const val MAX_SUBTASK_CHARS = 160
-        private val NUMBERED_STEP = Regex("""^\\s*(?:[1-9][0-9]?[.)]|[-*])\\s+(.+)$""")
-        private val FORBIDDEN_EXTERNAL_ACTION = Regex(
-            """(?i)\\b(web|browser|internet|network|curl|download|upload|shell|terminal|file system|credential|password|secret|purchase|payment|delete|install|deploy|publish|send message)\\b"""
-        )
-        private val FALLBACK_SUBTASKS = listOf(
-            "Pahami tujuan permintaan dan pisahkan fakta yang tersedia dari asumsi.",
-            "Susun jawaban atau hasil yang langsung memenuhi tujuan pengguna.",
-            "Periksa konsistensi, kelengkapan, dan batasan hasil sebelum menjawab."
-        )
-
         const val MAX_GOAL_STEPS = 8
         private val STEP_ID = Regex("[a-z0-9][a-z0-9_.-]{0,47}")
     }
@@ -150,5 +136,21 @@ class TaskPlanner {
             else -> PlannedIntent.MODEL_REQUIRED
         }
         return TaskPlan(intent, GoalGraph(listOf(step)))
+    }
+
+    companion object {
+        private const val MAX_PLANNING_REQUEST_CHARS = 2600
+        private const val MAX_PLANNING_PROMPT_CHARS = 3600
+        private const val MAX_MODEL_SUBTASKS = 5
+        private const val MAX_SUBTASK_CHARS = 160
+        private val NUMBERED_STEP = Regex("""^\\s*(?:[1-9][0-9]?[.)]|[-*])\\s+(.+)$""")
+        private val FORBIDDEN_EXTERNAL_ACTION = Regex(
+            """(?i)\\b(web|browser|internet|network|curl|download|upload|shell|terminal|file system|credential|password|secret|purchase|payment|delete|install|deploy|publish|send message)\\b"""
+        )
+        private val FALLBACK_SUBTASKS = listOf(
+            "Pahami tujuan permintaan dan pisahkan fakta yang tersedia dari asumsi.",
+            "Susun jawaban atau hasil yang langsung memenuhi tujuan pengguna.",
+            "Periksa konsistensi, kelengkapan, dan batasan hasil sebelum menjawab."
+        )
     }
 }
