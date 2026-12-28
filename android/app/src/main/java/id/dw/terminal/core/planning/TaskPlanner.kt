@@ -107,6 +107,40 @@ class TaskPlanner(
         return TaskPlan(PlannedIntent.BRAIN_PLAN, GoalGraph(steps))
     }
 
+    fun buildDeterministicPlan(input: String): String {
+        val request = input.trim().removePrefix("/plan").removePrefix("/ask-local").trim()
+        require(request.isNotBlank()) { "Sertakan tujuan setelah /plan." }
+        val intent = classifyTaskIntent(request).first
+        val steps = if (intent == "code" || intent == "review") {
+            listOf(
+                "Tetapkan tujuan perubahan, bahasa, ruang lingkup, dan kriteria penerimaan.",
+                "Minta atau gunakan source bundle yang dipilih Owner; jangan mengasumsikan akses repository.",
+                "Petakan file dan dependensi melalui audit source lokal.",
+                "Lakukan review statis dan identifikasi risiko serta bagian yang belum diketahui.",
+                "Susun rekomendasi perubahan yang dapat ditinjau; jangan menulis atau menjalankan patch otomatis.",
+                "Verifikasi bukti yang tersedia dan tandai validasi runtime yang belum dilakukan."
+            )
+        } else {
+            listOf(
+                "Pahami tujuan dan pisahkan fakta yang tersedia dari asumsi.",
+                "Ambil konteks percakapan dan knowledge lokal yang relevan.",
+                "Pilih operasi deterministik yang terdaftar pada DW Core/Brain.",
+                "Jalankan hanya operasi offline yang diizinkan; minta klarifikasi jika konteks tidak cukup.",
+                "Verifikasi hasil menggunakan evidence dan aturan lifecycle Core.",
+                "Simpan hasil serta status terminal pada task ledger."
+            )
+        }
+        return buildString {
+            append("DW BRAIN — DETERMINISTIC PLAN\\n")
+            append("Intent: ").append(intent).append("\\n")
+            append("Mode: Core/Brain lokal; Qwen dan model generatif nonaktif.\\n")
+            steps.forEachIndexed { index, step ->
+                append(index + 1).append(". ").append(step).append("\\n")
+            }
+            append("Rencana ini tidak memberi izin tambahan dan tidak mengklaim pekerjaan yang belum dilakukan.")
+        }
+    }
+
     fun plan(input: String): TaskPlan {
         val normalized = input.trim()
         val command = normalized.lowercase()
