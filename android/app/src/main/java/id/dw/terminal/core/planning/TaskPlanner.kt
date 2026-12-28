@@ -2,7 +2,7 @@ package id.dw.terminal.core.planning
 
 import id.dw.terminal.core.contracts.TaskRisk
 
-enum class PlannedIntent { STATUS, HELP, SUMMARIZE_AND_ACTIONS, MEMORY_SAVE, MEMORY_SEARCH, BRAIN_CONVERSATION, MODEL_REQUIRED, UNSUPPORTED }
+enum class PlannedIntent { STATUS, HELP, SUMMARIZE_AND_ACTIONS, MEMORY_SAVE, MEMORY_SEARCH, DIAGNOSE_FAILURE, STRUCTURE_FEEDBACK, BRAIN_CONVERSATION, MODEL_REQUIRED, UNSUPPORTED }
 
 data class GoalStep(
     val stepId: String,
@@ -109,6 +109,18 @@ class TaskPlanner {
             return TaskPlan(
                 PlannedIntent.MEMORY_SEARCH,
                 GoalGraph(listOf(GoalStep("memory-search", "memory.local", "search", TaskRisk.NORMAL, false)))
+            )
+        }
+        if (command == "/diagnose" || command.startsWith("/diagnose ")) {
+            return TaskPlan(
+                PlannedIntent.DIAGNOSE_FAILURE,
+                GoalGraph(listOf(GoalStep("diagnose-failure", "brain.reasoning", "diagnose_failure", TaskRisk.NORMAL, false)))
+            )
+        }
+        if (command == "/structure-feedback" || command.startsWith("/structure-feedback ")) {
+            return TaskPlan(
+                PlannedIntent.STRUCTURE_FEEDBACK,
+                GoalGraph(listOf(GoalStep("structure-feedback", "brain.reasoning", "structure_feedback", TaskRisk.NORMAL, false)))
             )
         }
         if (command == "/summarize-and-actions" || command.startsWith("/summarize-and-actions ")) {
