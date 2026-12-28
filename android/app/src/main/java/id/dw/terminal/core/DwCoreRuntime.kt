@@ -1018,6 +1018,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                     "(SELECT task_id FROM core_brain_snapshots ORDER BY updated_at DESC,task_id DESC LIMIT ?)",
                 arrayOf(MAX_BRAIN_SNAPSHOTS)
             )
+            recordEvent(db, taskId, "checkpoint", null, "SNAPSHOT", "brain_snapshot_saved")
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
