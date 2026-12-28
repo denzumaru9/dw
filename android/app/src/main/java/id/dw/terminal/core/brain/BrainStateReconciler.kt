@@ -21,6 +21,7 @@ data class ReconciledBrainState(
     val unresolvedTasks: List<String>,
     val blockedTasks: List<String>,
     val acceptedTasks: List<String>,
+    val cancelledTasks: List<String>,
     val checkpointAvailable: Boolean
 )
 
@@ -43,10 +44,11 @@ class BrainStateReconciler {
                 when (event.kind) {
                     "pipeline_started", "task_started" -> tasks[taskId] = "unresolved"
                     "pipeline_accepted", "task_accepted" -> tasks[taskId] = "accepted"
-                    "pipeline_blocked", "task_blocked", "pipeline_failed" -> tasks[taskId] = "blocked"
+                    "pipeline_blocked", "task_blocked", "pipeline_failed", "task_failed" -> tasks[taskId] = "blocked"
+                    "task_cancelled" -> tasks[taskId] = "cancelled"
                 }
             }
-            if (event.kind == "unified_brain_checkpoint") checkpoint = true
+            if (event.kind in setOf("unified_brain_checkpoint", "checkpoint_written")) checkpoint = true
         }
         return ReconciledBrainState(
             memoryEvents = count,
@@ -54,6 +56,7 @@ class BrainStateReconciler {
             unresolvedTasks = tasks.filterValues { it == "unresolved" }.keys.sorted(),
             blockedTasks = tasks.filterValues { it == "blocked" }.keys.sorted(),
             acceptedTasks = tasks.filterValues { it == "accepted" }.keys.sorted(),
+            cancelledTasks = tasks.filterValues { it == "cancelled" }.keys.sorted(),
             checkpointAvailable = checkpoint
         )
     }
