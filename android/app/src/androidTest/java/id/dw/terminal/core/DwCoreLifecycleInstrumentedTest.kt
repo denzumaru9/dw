@@ -34,6 +34,18 @@ class DwCoreLifecycleInstrumentedTest {
             assertTrue(lifecycle.any { it.startsWith("TASK_STARTED") })
             assertTrue(lifecycle.any { it.startsWith("TASK_COMPLETED") })
 
+            val algorithmRequest = """
+                /algorithm-verify function:solve
+                === CANDIDATE ===
+                function solve(input) { return input + 1; }
+                === CASES ===
+                [{"input":1,"expected":2},{"input":7,"expected":8}]
+            """.trimIndent()
+            val algorithmReply = runBlocking { runtime!!.submit(algorithmRequest) }
+            assertEquals("COMPLETED", algorithmReply.state)
+            assertTrue(algorithmReply.assistantText.contains("\"status\":\"PASS\""))
+            assertTrue(algorithmReply.assistantText.contains("\"passed\":2"))
+
             val diagnostics = runtime!!.diagnostics()
             assertEquals("ok", diagnostics.databaseIntegrity.lowercase())
             assertTrue(diagnostics.eventCount >= 7)
