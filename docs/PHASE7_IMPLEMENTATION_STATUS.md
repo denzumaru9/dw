@@ -138,3 +138,10 @@ These changes remain source-only. Do not declare device-test readiness until the
 - Added Python source-contract tests for staged GGUF preflight-before-replacement, private model path, symlink rejection, SHA-256 revalidation, and no remote inference fallback. These new tests have not yet run in CI.
 - No source change to security/authentication/privileges, release signing identity, workflow permissions, Runner behavior, deployment, Cloudflare, or paid infrastructure.
 - Phase 7 remains IN_PROGRESS; Android/Kotlin/NDK/APK and physical Vivo Y16 acceptance are still pending. No APK build was run.
+
+
+### Updater release trust-boundary audit — 2026-12-28
+
+- Added Python source-contract coverage that verifies the Android updater checks trusted HTTPS asset URLs, streamed APK size/SHA-256, package identity, actual APK versionCode/versionName, and installed signer-certificate set before allowing the Android package-installer intent.
+- This test addition is pending CI. It does not prove signed release end-to-end until Owner signing identity and an actual published signed release are available.
+- No signing key, secret, release, or install privilege was changed. Phase 7 remains IN_PROGRESS; no APK build or Vivo Y16 device test was run.
