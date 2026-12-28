@@ -62,6 +62,7 @@ class TaskPlanner(
     fun buildDeterministicPlan(input: String): String {
         val request = input.trim().removePrefix("/plan").removePrefix("/ask-local").trim()
         require(request.isNotBlank()) { "Sertakan tujuan setelah /plan." }
+        require(request.length <= MAX_PLAN_INPUT_CHARS) { "Tujuan rencana melebihi batas input DW Brain." }
         val intent = classifyTaskIntent(request).first
         val steps = if (intent == "code" || intent == "review") {
             listOf(
@@ -90,7 +91,7 @@ class TaskPlanner(
                 append(index + 1).append(". ").append(step).append("\n")
             }
             append("Rencana ini tidak memberi izin tambahan dan tidak mengklaim pekerjaan yang belum dilakukan.")
-        }
+        }.take(MAX_DETERMINISTIC_PLAN_CHARS)
     }
 
     fun plan(input: String): TaskPlan {
@@ -215,5 +216,8 @@ class TaskPlanner(
         return TaskPlan(intent, GoalGraph(listOf(step)))
     }
 
-
+    companion object {
+        const val MAX_PLAN_INPUT_CHARS = 3400
+        const val MAX_DETERMINISTIC_PLAN_CHARS = 2000
+    }
 }
