@@ -83,11 +83,11 @@ class TaskPlanner(
             )
         }
         return buildString {
-            append("DW BRAIN — DETERMINISTIC PLAN\\n")
-            append("Intent: ").append(intent).append("\\n")
-            append("Mode: Core/Brain lokal; Qwen dan model generatif nonaktif.\\n")
+            append("DW BRAIN — DETERMINISTIC PLAN\n")
+            append("Intent: ").append(intent).append("\n")
+            append("Mode: Core/Brain lokal; Qwen dan model generatif nonaktif.\n")
             steps.forEachIndexed { index, step ->
-                append(index + 1).append(". ").append(step).append("\\n")
+                append(index + 1).append(". ").append(step).append("\n")
             }
             append("Rencana ini tidak memberi izin tambahan dan tidak mengklaim pekerjaan yang belum dilakukan.")
         }
@@ -151,11 +151,11 @@ class TaskPlanner(
                 GoalGraph(listOf(GoalStep("code-extraction", "brain.engineering", "extract_code", TaskRisk.LOW, false)))
             )
         }
-        if (command == "/plan" || command.startsWith("/plan ") || command.startsWith("/plan\\n")) {
+        if (command == "/plan" || command.startsWith("/plan ") || command.startsWith("/plan\n")) {
             return TaskPlan(PlannedIntent.BRAIN_PLAN,
                 GoalGraph(listOf(GoalStep("brain-deterministic-plan", "brain.coordinator", "deterministic_plan", TaskRisk.LOW, false))))
         }
-        if (command == "/ask-local" || command.startsWith("/ask-local ") || command.startsWith("/ask-local\\n")) {
+        if (command == "/ask-local" || command.startsWith("/ask-local ") || command.startsWith("/ask-local\n")) {
             return TaskPlan(PlannedIntent.BRAIN_CONVERSATION,
                 GoalGraph(listOf(GoalStep("brain-local-alias", "brain.conversation", "reply", TaskRisk.NORMAL, false))))
         }
