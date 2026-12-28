@@ -1,6 +1,7 @@
 package id.dw.terminal.core.planning
 
 import id.dw.terminal.core.contracts.TaskRisk
+import id.dw.terminal.core.brain.BrainConversationEngine
 
 enum class PlannedIntent { STATUS, HELP, SUMMARIZE_AND_ACTIONS, MEMORY_SAVE, MEMORY_SEARCH, DIAGNOSE_FAILURE, STRUCTURE_FEEDBACK, BRAIN_CONVERSATION, SOURCE_REVIEW, REPOSITORY_AUDIT, ARCHITECTURE_ANALYSIS, SQL_MIGRATION_REVIEW, CODE_EXTRACTION, KNOWLEDGE_IMPORT, ALGORITHM_VERIFICATION, BRAIN_STATUS, CAPABILITY_INVENTORY, MODEL_REQUIRED, UNSUPPORTED }
 
@@ -55,7 +56,9 @@ data class TaskPlan(val intent: PlannedIntent, val goalGraph: GoalGraph) {
 }
 
 /** Bounded deterministic planning; optional model proposals cannot grant capabilities or permissions. */
-class TaskPlanner {
+class TaskPlanner(
+    private val classifyTaskIntent: (String) -> Pair<String, String> = BrainConversationEngine()::classifyTaskIntent
+) {
     /** Optional prompt for a separately enabled local model; normal planning never calls it. */
     fun buildPlanningPrompt(input: String): String {
         val request = input.trim().take(MAX_PLANNING_REQUEST_CHARS)
@@ -193,9 +196,10 @@ class TaskPlanner {
             )
         }
 
-        val explicitCodeTask = CODE_ACTION.matches(command) || CODE_REVIEW.matches(command)
+        val requestIntent = classifyTaskIntent(normalized).first
+        val explicitCodeTask = requestIntent == "code" || requestIntent == "review"
         if (explicitCodeTask) {
-            val taskKind = if (CODE_REVIEW.containsMatchIn(command)) "review" else "implementation"
+            val taskKind = if (requestIntent == "review") "review" else "implementation"
             return TaskPlan(
                 PlannedIntent.MODEL_REQUIRED,
                 GoalGraph(listOf(
@@ -230,8 +234,6 @@ class TaskPlanner {
     }
 
     companion object {
-        private val CODE_ACTION = Regex("""(?is).*\b(buat|tulis|implementasikan|perbaiki|ubah|refactor|create|write|implement|fix|refactor)\b.*\b(kode|code|fungsi|function|class|file|program|script|aplikasi|bug)\b.*""")
-        private val CODE_REVIEW = Regex("""(?is).*\b(review|audit|periksa|tinjau)\b.*\b(kode|code|fungsi|function|class|file|program|script)\b.*""")
         private const val MAX_PLANNING_REQUEST_CHARS = 3400
         private const val MAX_PLANNING_PROMPT_CHARS = 3900
         private const val MAX_MODEL_SUBTASKS = 5
