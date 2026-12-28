@@ -273,8 +273,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                     input = planningPrompt,
                     risk = planningStep.risk,
                     offline = true,
-                    cancellationRequested = { cancellationRequested.get() },
-                    onOutputDelta = if (index == executionPlan.goalGraph.steps.lastIndex) onOutputDelta else {}
+                    cancellationRequested = { cancellationRequested.get() }
                 )
                 if (!planningResult.completed) throw IllegalStateException(planningResult.reason)
                 ensureNotCancelled()
@@ -387,7 +386,8 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                     input = effectiveStepInput,
                     risk = step.risk,
                     offline = true,
-                    cancellationRequested = { cancellationRequested.get() }
+                    cancellationRequested = { cancellationRequested.get() },
+                    onOutputDelta = if (index == executionPlan.goalGraph.steps.lastIndex) onOutputDelta else {}
                 )
                 if (!result.completed) throw IllegalStateException(result.reason)
                 ensureNotCancelled()
