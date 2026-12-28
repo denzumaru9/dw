@@ -74,16 +74,14 @@ class PhoneFirstCoreContractsTest {
             BrainStateReconciler.MAX_EVENTS
         )
         val planner = TaskPlanner()
-        assertTrue(
-            planner.buildPlanningPrompt("x".repeat(fixture.getProperty("task.max_input_chars").toInt())).length <=
-                fixture.getProperty("planner.max_prompt_chars").toInt()
-        )
-        val proposal = (1..fixture.getProperty("planner.max_model_subtasks").toInt()).joinToString("\n") {
-            "$it. Susun dan periksa bagian hasil tahap $it."
-        }
-        val plan = planner.expandWithModel("Permintaan uji bertahap.", proposal)
-        assertEquals(fixture.getProperty("planner.max_model_subtasks").toInt(), plan.goalGraph.steps.size)
-        assertTrue(plan.goalGraph.steps.all { it.capability == "inference.local" })
+        val deterministicPlan = planner.buildDeterministicPlan("Jelaskan rancangan offline.")
+        assertTrue(deterministicPlan.length <= fixture.getProperty("planner.max_plan_chars").toInt())
+        assertTrue(deterministicPlan.contains("DW BRAIN — DETERMINISTIC PLAN"))
+        assertTrue(deterministicPlan.contains("Qwen dan model generatif nonaktif"))
+        val conversation = planner.plan("tolong jelaskan ini")
+        assertEquals(PlannedIntent.BRAIN_CONVERSATION, conversation.intent)
+        assertFalse(conversation.requiresInference)
+        assertEquals("brain.conversation", conversation.capability)
         val oversized = ObjectiveSnapshot(
             (1..(fixture.getProperty("brain.objective.max_phone_snapshot_records").toInt() + 1)).map {
                 ObjectiveRecord(BrainObjective("objective-$it", "Objective $it"))
@@ -152,7 +150,7 @@ class PhoneFirstCoreContractsTest {
         val planner = TaskPlanner()
         assertEquals(PlannedIntent.STATUS, planner.plan("/status").intent)
         assertEquals(PlannedIntent.HELP, planner.plan("/help").intent)
-        assertEquals(PlannedIntent.MODEL_REQUIRED, planner.plan("tolong jelaskan ini").intent)
+        assertEquals(PlannedIntent.BRAIN_CONVERSATION, planner.plan("tolong jelaskan ini").intent)
     }
 
     @Test fun plannerRoutesRememberAndRecallToBoundedLocalMemory() {
@@ -173,27 +171,36 @@ class PhoneFirstCoreContractsTest {
         assertEquals(PlannedIntent.MEMORY_SEARCH, planner.plan("/recall").intent)
     }
 
-    @Test fun plannerProducesBoundedGoalGraphForLocalInference() {
+    @Test fun plannerRoutesNaturalConversationToDeterministicBrain() {
         val plan = TaskPlanner().plan("tolong jelaskan ini")
-        assertEquals(PlannedIntent.MODEL_REQUIRED, plan.intent)
-        assertTrue(plan.requiresInference)
-        assertEquals(1, plan.goalGraph.steps.size)
-        assertEquals("inference.local", plan.goalGraph.steps.single().capability)
-        assertEquals("generate", plan.goalGraph.steps.single().operation)
-        assertEquals("local-generation", plan.goalGraph.steps.single().stepId)
-        assertEquals("", plan.goalGraph.steps.single().instructionPrefix)
+        assertEquals(PlannedIntent.BRAIN_CONVERSATION, plan.intent)
+        assertFalse(plan.requiresInference)
+        assertEquals("brain.conversation", plan.capability)
+        assertEquals("reply", plan.operation)
     }
 
-    @Test fun plannerBuildsExplicitTwoStepSummaryAndActionGraph() {
+    @Test fun plannerRoutesPlanAndAskLocalToDeterministicBrain() {
+        val planner = TaskPlanner()
+        val plan = planner.plan("/plan tujuan uji")
+        assertEquals(PlannedIntent.BRAIN_PLAN, plan.intent)
+        assertFalse(plan.requiresInference)
+        assertEquals("brain.coordinator", plan.capability)
+        assertEquals("deterministic_plan", plan.operation)
+        val alias = planner.plan("/ask-local jelaskan tujuan")
+        assertEquals(PlannedIntent.BRAIN_CONVERSATION, alias.intent)
+        assertFalse(alias.requiresInference)
+        assertEquals("brain.conversation", alias.capability)
+    }
+
+    @Test fun plannerBuildsDeterministicSummaryAndActionStep() {
         val plan = TaskPlanner().plan("/summarize-and-actions Tolong evaluasi proposal ini")
         assertEquals(PlannedIntent.SUMMARIZE_AND_ACTIONS, plan.intent)
-        assertTrue(plan.requiresInference)
-        assertEquals(2, plan.goalGraph.steps.size)
-        assertEquals("summarize-source", plan.goalGraph.steps[0].stepId)
-        assertEquals("derive-actions", plan.goalGraph.steps[1].stepId)
-        assertEquals("summarize-source", plan.goalGraph.steps[1].dependsOnStepId)
-        assertTrue(plan.goalGraph.steps.all { it.capability == "inference.local" })
-        assertTrue(plan.goalGraph.steps.all { it.risk == TaskRisk.NORMAL })
+        assertFalse(plan.requiresInference)
+        assertEquals(1, plan.goalGraph.steps.size)
+        assertEquals("summarize-actions", plan.goalGraph.steps.single().stepId)
+        assertEquals("brain.conversation", plan.capability)
+        assertEquals("summarize_actions", plan.operation)
+        assertEquals(TaskRisk.NORMAL, plan.risk)
     }
 
     @Test fun goalGraphRejectsInvalidDependenciesAndExcessSteps() {
