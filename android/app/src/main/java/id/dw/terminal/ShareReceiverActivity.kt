@@ -1,7 +1,6 @@
 package id.dw.terminal
 
 import android.content.Intent
-import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -102,10 +101,8 @@ class ShareReceiverActivity : ComponentActivity() {
     /** Content-provider metadata may block; caller always invokes this on Dispatchers.IO. */
     private fun displayName(uri: Uri): String? {
         if (uri.scheme != "content") return null
-        var cursor: Cursor? = null
         return try {
             contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.also { cursor = it }
                 ?.use { result ->
                     if (result.moveToFirst()) {
                         val index = result.getColumnIndex(OpenableColumns.DISPLAY_NAME)
@@ -114,8 +111,6 @@ class ShareReceiverActivity : ComponentActivity() {
                 }
         } catch (_: Exception) {
             null
-        } finally {
-            cursor?.close()
         }
     }
 
