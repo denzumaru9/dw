@@ -51,6 +51,14 @@ class TaskPlannerDynamicTest {
         assertEquals("health_report", plan.operation)
     }
 
+    @Test fun globalBrainCycleUsesCoreCoordinatorWithoutLaunchingExecution() {
+        val plan = planner.plan("/brain-cycle")
+        assertEquals(PlannedIntent.BRAIN_CONTROL_CYCLE, plan.intent)
+        assertFalse(plan.requiresInference)
+        assertEquals("brain.coordinator", plan.capability)
+        assertEquals("run_control_cycle", plan.operation)
+    }
+
     @Test fun patchProposalValidationUsesReadOnlyEngineeringCapability() {
         val plan = planner.plan("/validate-patch-proposal")
         assertEquals(PlannedIntent.PATCH_PROPOSAL_VALIDATION, plan.intent)
