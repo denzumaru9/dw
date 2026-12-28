@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -370,13 +371,18 @@ class OfflineCoreActivity : ComponentActivity() {
                             }
                         }
                         if (generating) {
-                            Text("Status: $processingStage", style = MaterialTheme.typography.labelLarge)
-                            Text(
-                                if (streamingText.isEmpty()) "DW sedang menyiapkan jawaban lokal…"
-                                else "DW (menjawab): $streamingText",
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 5
-                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                CircularProgressIndicator()
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("Status: $processingStage", style = MaterialTheme.typography.labelLarge)
+                                    Text(
+                                        if (streamingText.isEmpty()) "DW sedang menyiapkan jawaban lokal…"
+                                        else "DW (menjawab): $streamingText",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 5
+                                    )
+                                }
+                            }
                         }
                         OutlinedTextField(
                             value = draft,
