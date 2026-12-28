@@ -259,6 +259,12 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             onOutputDelta(answer)
             answer
         }
+        bind("brain.coordinator", "health_report") { _, isCancelled, onOutputDelta ->
+            if (isCancelled()) throw CancellationException("Capability health report was cancelled.")
+            val answer = executor.healthReport()
+            onOutputDelta(answer)
+            answer
+        }
         bind("memory.local", "append") { input, _, _ ->
             store.saveKnowledge(input)
             "Catatan tersimpan terenkripsi di memori lokal DW."
