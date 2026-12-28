@@ -46,12 +46,9 @@ data class TaskPlan(val intent: PlannedIntent, val goalGraph: GoalGraph) {
     val risk: TaskRisk get() = goalGraph.steps.maxByOrNull { it.risk.ordinal }?.risk ?: TaskRisk.LOW
 }
 
-/** Bounded planning; model-proposed steps are accepted only as local-inference tasks. */
+/** Bounded deterministic planning; optional model proposals cannot grant capabilities or permissions. */
 class TaskPlanner {
-    /**
-     * Produce a bounded, local-only planning prompt. The model may suggest cognitive
-     * sub-tasks, but it cannot select capabilities, tools, permissions, or side effects.
-     */
+    /** Optional prompt for a separately enabled local model; normal planning never calls it. */
     fun buildPlanningPrompt(input: String): String {
         val request = input.trim().take(MAX_PLANNING_REQUEST_CHARS)
         return """
@@ -115,13 +112,6 @@ class TaskPlanner {
             )
         }
         if (command == "/summarize-and-actions" || command.startsWith("/summarize-and-actions ")) {
-            val steps = listOf(
-                GoalStep("summarize-source", "inference.local", "generate", TaskRisk.NORMAL, true,
-                    instructionPrefix = "Buat ringkasan faktual dan setia pada teks. Jangan menambah fakta.\n\nTEKS:\n"),
-                GoalStep("derive-actions", "inference.local", "generate", TaskRisk.NORMAL, true,
-                    dependsOnStepId = "summarize-source",
-                    instructionPrefix = "Dari ringkasan berikut, susun daftar tindakan yang relevan. Pisahkan fakta dan saran.\n\nRINGKASAN:\n")
-            )
             return TaskPlan(
                 PlannedIntent.SUMMARIZE_AND_ACTIONS,
                 GoalGraph(listOf(
