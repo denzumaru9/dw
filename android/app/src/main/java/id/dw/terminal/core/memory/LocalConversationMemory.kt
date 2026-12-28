@@ -13,7 +13,7 @@ class LocalConversationMemory(
 
     fun buildPrompt(current: String, recentTurns: List<ConversationTurn>): String {
         require(current.isNotBlank())
-        val boundedCurrent = current.take(maxPromptChars)
+        val boundedCurrent = escapeModelMarkers(current).take(maxPromptChars)
         val context = recentTurns.takeLast(maxTurns).joinToString("\n") {
             "User: ${it.userText}\nDW: ${it.assistantText}"
         }
@@ -25,9 +25,7 @@ class LocalConversationMemory(
         val budget = (maxPromptChars - boundedCurrent.length - header.length - footer.length - separator.length)
             .coerceAtLeast(0)
         if (budget == 0) return boundedCurrent
-        val escapedContext = CONTEXT_MARKER.replace(context) { match ->
-            match.value.replace("<", "&lt;").replace(">", "&gt;")
-        }
+        val escapedContext = escapeModelMarkers(context)
         val boundedContext = escapedContext.takeLast(budget)
         val prompt = header + boundedContext + footer + separator + boundedCurrent
         return if (prompt.length <= maxPromptChars) prompt else boundedCurrent
@@ -39,5 +37,16 @@ class LocalConversationMemory(
         private const val MAX_ALLOWED_TURNS = 8
         private const val MAX_ALLOWED_PROMPT_CHARS = 8000
         private val CONTEXT_MARKER = Regex("(?i)</?dw_untrusted_context>")
+        // Prevent user/history text from injecting ChatML control tokens into the native prompt.
+        private val MODEL_SPECIAL_TOKEN_MARKER = Regex("""<\|[^>\r\n]{1,64}\|>""")
+
+        private fun escapeModelMarkers(value: String): String {
+            val escapedContext = CONTEXT_MARKER.replace(value) { match ->
+                match.value.replace("<", "&lt;").replace(">", "&gt;")
+            }
+            return MODEL_SPECIAL_TOKEN_MARKER.replace(escapedContext) { match ->
+                match.value.replace("<", "&lt;").replace(">", "&gt;")
+            }
+        }
     }
 }
