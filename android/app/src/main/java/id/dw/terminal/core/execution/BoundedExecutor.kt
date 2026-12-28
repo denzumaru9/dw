@@ -46,6 +46,7 @@ class BoundedExecutor(private val policy: PolicyGate) {
         onOutputDelta: (String) -> Unit = {}
     ): ExecutionResult {
         val inputLimit = when {
+            capability == "brain.engineering" && operation == "verify_algorithm_sandbox" -> MAX_SANDBOX_INPUT_CHARS
             capability == "brain.engineering" && operation in setOf("audit_source_bundle", "extract_code", "validate_patch_proposal") -> MAX_SOURCE_INPUT_CHARS
             capability == "brain.knowledge" && operation == "import_source_bundle" -> MAX_SOURCE_INPUT_CHARS
             capability == "brain.engineering" && operation in setOf("review_source", "review_sql_migration") -> MAX_ENGINEERING_INPUT_CHARS
@@ -89,6 +90,7 @@ class BoundedExecutor(private val policy: PolicyGate) {
         private const val MAX_INPUT_CHARS = 4000
         private const val MAX_ENGINEERING_INPUT_CHARS = 25_000
         private const val MAX_SOURCE_INPUT_CHARS = 100_000
+        private const val MAX_SANDBOX_INPUT_CHARS = 32_000
         private const val MAX_OUTPUT_CHARS = 12_000
         private const val MAX_ENGINEERING_OUTPUT_CHARS = 30_000
     }
