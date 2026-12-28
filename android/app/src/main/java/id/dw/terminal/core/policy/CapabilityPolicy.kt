@@ -30,6 +30,10 @@ class CapabilityRegistry(descriptors: List<CapabilityDescriptor>) {
 
     fun find(name: String): CapabilityDescriptor? = entries[name]
     fun all(): List<CapabilityDescriptor> = entries.values.sortedBy { it.name }
+    fun availableOfflineOperations(): List<String> = all()
+        .filter { it.availableOffline }
+        .flatMap { descriptor -> descriptor.operations.map { "${descriptor.name}/${it}" } }
+        .sorted()
 
     companion object {
         fun phoneCoreDefaults() = CapabilityRegistry(
