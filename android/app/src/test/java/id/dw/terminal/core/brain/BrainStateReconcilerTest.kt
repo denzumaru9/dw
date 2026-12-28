@@ -39,23 +39,23 @@ class BrainStateReconcilerTest {
         }
     }
 
-    @Test fun reconcilesCancelledTasksAndPersistedCheckpoints() {
+    @Test fun PythonParityDoesNotPromoteAndroidOnlyCancelOrCheckpointEvents() {
         val result = BrainStateReconciler().reconcile(listOf(
             BrainJournalEvent(1, "task_started", "task-c"),
             BrainJournalEvent(2, "task_cancelled", "task-c"),
             BrainJournalEvent(3, "checkpoint_written", "task-c")
         ))
-        assertEquals(listOf("task-c"), result.cancelledTasks)
-        assertTrue(result.unresolvedTasks.isEmpty())
-        assertTrue(result.checkpointAvailable)
+        assertEquals(listOf("task-c"), result.unresolvedTasks)
+        assertTrue(result.cancelledTasks.isEmpty())
+        assertFalse(result.checkpointAvailable)
     }
 
-    @Test fun queuedAndNeedsInputTasksRemainUnresolvedUntilTerminalState() {
+    @Test fun PythonParityDoesNotTreatQueuedOrNeedsInputAsStartedTasks() {
         val result = BrainStateReconciler().reconcile(listOf(
             BrainJournalEvent(1, "task_queued", "task-q"),
             BrainJournalEvent(2, "task_needs_input", "task-q")
         ))
-        assertEquals(listOf("task-q"), result.unresolvedTasks)
+        assertTrue(result.unresolvedTasks.isEmpty())
     }
 
     @Test fun emptyJournalProducesEmptyState() {
