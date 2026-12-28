@@ -144,7 +144,7 @@ class TaskPlanner {
         private const val MAX_SUBTASK_CHARS = 160
         private val NUMBERED_STEP = Regex("""^\s*(?:[1-9][0-9]?[.)]|[-*])\s+(.+)$""")
         private val FORBIDDEN_EXTERNAL_ACTION = Regex(
-            """(?i)\b(web|browser|internet|network|curl|download|upload|shell|terminal|file system|credential|password|secret|purchase|payment|delete|install|deploy|publish|send message|kirim|hapus|unggah|unduh|beli|bayar|pasang aplikasi|terbitkan|publikasikan|ubah izin|akses kredensial|rekam mikrofon|ambil lokasi)\b"""
+            """(?i)\b(web|browser|internet|network|curl|download|upload|shell|terminal|file system|credential|password|secret|purchase|payment|delete|install|deploy|publish|send message|kirim|mengirim|hapus|menghapus|unggah|mengunggah|unduh|mengunduh|beli|membeli|bayar|membayar|pasang aplikasi|memasang|terbitkan|menerbitkan|publikasikan|mempublikasikan|ubah izin|akses kredensial|rekam mikrofon|ambil lokasi)\b"""
         )
         private val FALLBACK_SUBTASKS = listOf(
             "Pahami tujuan permintaan dan pisahkan fakta yang tersedia dari asumsi.",
