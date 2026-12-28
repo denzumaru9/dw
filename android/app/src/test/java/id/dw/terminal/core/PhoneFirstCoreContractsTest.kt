@@ -180,6 +180,8 @@ class PhoneFirstCoreContractsTest {
         assertEquals(1, plan.goalGraph.steps.size)
         assertEquals("inference.local", plan.goalGraph.steps.single().capability)
         assertEquals("generate", plan.goalGraph.steps.single().operation)
+        assertEquals("local-generation", plan.goalGraph.steps.single().stepId)
+        assertEquals("", plan.goalGraph.steps.single().instructionPrefix)
     }
 
     @Test fun plannerBuildsExplicitTwoStepSummaryAndActionGraph() {
