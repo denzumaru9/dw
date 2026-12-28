@@ -149,10 +149,6 @@ class OfflineCoreActivity : ComponentActivity() {
                     val messageListState = rememberLazyListState()
                     val scope = rememberCoroutineScope()
                     val clipboard = remember { getSystemService(CLIPBOARD_SERVICE) as ClipboardManager }
-                    fun copyText(label: String, value: String) {
-                        clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
-                        appendLog("CLIPBOARD_COPY source=$label chars=${value.length}")
-                    }
                     var draft by remember { mutableStateOf(intent.getStringExtra(Intent.EXTRA_TEXT)?.take(3400).orEmpty()) }
                     var busy by remember { mutableStateOf(false) }
                     var nativeTaskActive by remember { mutableStateOf(false) }
@@ -168,6 +164,10 @@ class OfflineCoreActivity : ComponentActivity() {
                         val elapsed = SystemClock.elapsedRealtime()
                         logEntries += "+${elapsed - logSessionStartedAt}ms  $event"
                         while (logEntries.size > 250) logEntries.removeAt(0)
+                    }
+                    fun copyText(label: String, value: String) {
+                        clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
+                        appendLog("CLIPBOARD_COPY source=$label chars=${value.length}")
                     }
                     var modelStatus by remember { mutableStateOf("Belum ada model lokal aktif. Impor Qwen2.5 0.5B Instruct GGUF dari penyimpanan perangkat, lalu tekan Muat model. APK tidak menyertakan file model.") }
 
