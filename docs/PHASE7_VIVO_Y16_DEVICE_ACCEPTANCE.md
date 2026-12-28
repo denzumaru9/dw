@@ -30,6 +30,7 @@ The Android workflow must be dispatched only once after Phase 7 source implement
 11. Repeat the test after restarting the phone. Verify the offline Owner lease and encrypted data behavior; if Keystore data is invalidated, the Core must remain locked rather than replacing the content key or showing plaintext.
 12. Use the device-access and Android share screens. Confirm user-initiated camera preview and metadata-only attachment preview work. The current build does not import/analyze binary image, video, or PDF content; microphone recording and location reads are not implemented.
 13. Enable Android TalkBack and navigate the Core screen, model import controls, diagnostics, device-access screen, and share preview. Confirm buttons and input fields announce meaningful labels, focus order is usable, and no action is available only through color or visual position.
+14. During a multi-step local request, leave the Core screen while generation is active, then reopen it. Require no SQLite-close crash; the interrupted task must remain BLOCKED/NEEDS_INPUT for explicit resubmission, with no automatic replay and valid diagnostics.
 
 ## Updater boundary
 
