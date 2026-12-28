@@ -84,6 +84,30 @@ jstring to_java_string(JNIEnv * env, const std::string & value) {
     }
 }
 
+size_t complete_utf8_prefix_size(const std::string & value) {
+    size_t offset = 0;
+    while (offset < value.size()) {
+        const auto lead = static_cast<unsigned char>(value[offset]);
+        size_t width = 0;
+        if (lead <= 0x7f) width = 1;
+        else if (lead >= 0xc2 && lead <= 0xdf) width = 2;
+        else if (lead >= 0xe0 && lead <= 0xef) width = 3;
+        else if (lead >= 0xf0 && lead <= 0xf4) width = 4;
+        else return offset;
+        if (offset + width > value.size()) break;
+        for (size_t index = 1; index < width; ++index) {
+            const auto continuation = static_cast<unsigned char>(value[offset + index]);
+            if ((continuation & 0xc0) != 0x80) return offset;
+            if (index == 1 && ((lead == 0xe0 && continuation < 0xa0) ||
+                (lead == 0xed && continuation > 0x9f) ||
+                (lead == 0xf0 && continuation < 0x90) ||
+                (lead == 0xf4 && continuation > 0x8f))) return offset;
+        }
+        offset += width;
+    }
+    return offset;
+}
+
 bool fill_batch(llama_batch_ext * batch, const llama_token * tokens, int32_t count, llama_pos start_pos) {
     if (batch == nullptr || tokens == nullptr || count <= 0) return false;
     llama_batch_ext_clear(batch);
@@ -174,7 +198,7 @@ Java_id_dw_terminal_core_inference_LlamaCppNative_nativeLoadModel(
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_id_dw_terminal_core_inference_LlamaCppNative_nativeGenerate(
-    JNIEnv * env, jclass, jlong handle, jstring prompt_value, jint max_output_tokens) {
+    JNIEnv * env, jclass, jlong handle, jstring prompt_value, jint max_output_tokens, jobject listener) {
     try {
     const auto session = find_session(handle);
     if (session == nullptr || session->context == nullptr || session->model == nullptr) {
@@ -185,6 +209,15 @@ Java_id_dw_terminal_core_inference_LlamaCppNative_nativeGenerate(
         throw_java(env, "Output token budget is outside the supported bound.");
         return nullptr;
     }
+    if (listener == nullptr) {
+        throw_java(env, "A token listener is required for local generation.");
+        return nullptr;
+    }
+    jclass listener_class = env->GetObjectClass(listener);
+    if (listener_class == nullptr) return nullptr;
+    const jmethodID on_token = env->GetMethodID(listener_class, "onToken", "(Ljava/lang/String;)V");
+    env->DeleteLocalRef(listener_class);
+    if (on_token == nullptr) return nullptr;
 
     const std::string user_prompt = to_utf8(env, prompt_value);
     if (user_prompt.empty() || user_prompt.size() > MAX_PROMPT_BYTES) {
@@ -254,6 +287,7 @@ Java_id_dw_terminal_core_inference_LlamaCppNative_nativeGenerate(
     }
 
     std::string output;
+    size_t published_bytes = 0;
     int32_t processed = 0;
     int32_t batch_tokens = tokenized;
     for (int32_t generated = 0; generated < max_output_tokens; ++generated) {
@@ -276,6 +310,16 @@ Java_id_dw_terminal_core_inference_LlamaCppNative_nativeGenerate(
             return nullptr;
         }
         output.append(piece, static_cast<size_t>(piece_size));
+        const size_t complete_bytes = complete_utf8_prefix_size(output);
+        if (complete_bytes > published_bytes) {
+            const std::string delta = output.substr(published_bytes, complete_bytes - published_bytes);
+            jstring token = to_java_string(env, delta);
+            if (token == nullptr) return nullptr;
+            env->CallVoidMethod(listener, on_token, token);
+            env->DeleteLocalRef(token);
+            if (env->ExceptionCheck()) return nullptr;
+            published_bytes = complete_bytes;
+        }
         if (!fill_batch(batch.get(), &next, 1, processed)) {
             throw_java(env, "Could not prepare the next inference token.");
             return nullptr;
