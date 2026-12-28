@@ -1131,3 +1131,5 @@
 - Extended the provider-neutral interface for lifecycle callbacks and aligned both implementations.
 - Corrected a stale Python source-contract assertion that still expected the earlier positional UI callback signature; added source-contract coverage for the new lifecycle boundaries and event-prefix parsing.
 - Source edits only. No Gradle/Kotlin tests, NDK/CMake build, APK packaging, workflow dispatch, or Vivo Y16 runtime test was run. Phase 7 remains IN_PROGRESS and unaccepted.
+
+- Added a persistent circular progress indicator while a chat request is active, alongside the current lifecycle stage and partial streamed text. This is still source-only pending the consolidated Android validation and Vivo Y16 acceptance.
