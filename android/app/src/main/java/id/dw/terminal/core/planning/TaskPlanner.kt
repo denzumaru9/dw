@@ -11,7 +11,9 @@ data class GoalStep(
     val risk: TaskRisk,
     val requiresInference: Boolean,
     val dependsOnStepId: String? = null,
-    val instructionPrefix: String = ""
+    val instructionPrefix: String = "",
+    /** Multiple prerequisite edges mirror Python Brain Objective.depends_on. */
+    val dependsOnStepIds: List<String> = dependsOnStepId?.let { listOf(it) } ?: emptyList()
 )
 
 data class GoalGraph(val steps: List<GoalStep>) {
@@ -19,17 +21,23 @@ data class GoalGraph(val steps: List<GoalStep>) {
         require(steps.isNotEmpty() && steps.size <= MAX_GOAL_STEPS) {
             "Goal graph must contain between 1 and $MAX_GOAL_STEPS bounded steps."
         }
-        val seen = mutableSetOf<String>()
+        val positions = steps.mapIndexed { index, step -> step.stepId to index }.toMap()
+        require(positions.size == steps.size) { "Duplicate goal step id." }
         steps.forEachIndexed { index, step ->
             require(STEP_ID.matches(step.stepId)) { "Goal step id is invalid." }
-            if (index == 0) {
-                require(step.dependsOnStepId == null) { "First goal step cannot have a dependency." }
-            } else {
-                require(step.dependsOnStepId == steps[index - 1].stepId) {
-                    "Phone Core currently accepts only a sequential, topologically ordered goal graph."
+            require(step.dependsOnStepIds.size <= MAX_GOAL_STEPS &&
+                step.dependsOnStepIds.size == step.dependsOnStepIds.toSet().size
+            ) { "Goal step dependencies must be bounded and unique." }
+            require(step.dependsOnStepId == null || step.dependsOnStepId in step.dependsOnStepIds) {
+                "Legacy dependency field must be represented in the dependency list."
+            }
+            step.dependsOnStepIds.forEach { dependency ->
+                val dependencyIndex = positions[dependency]
+                    ?: throw IllegalArgumentException("Unknown goal dependency: $dependency")
+                require(dependency != step.stepId && dependencyIndex < index) {
+                    "Goal graph must be supplied in deterministic topological order without cycles."
                 }
             }
-            require(seen.add(step.stepId)) { "Duplicate goal step id." }
         }
     }
 
