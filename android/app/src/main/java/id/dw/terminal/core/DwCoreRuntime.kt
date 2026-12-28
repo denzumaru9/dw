@@ -385,7 +385,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         ownerSession.requireAuthenticated()
         val normalized = text.trim()
         require(normalized.isNotEmpty()) { "Pesan tidak boleh kosong." }
-                val inputLimit = when {
+        val inputLimit = when {
             normalized.startsWith("/repo-audit") || normalized.startsWith("/architecture") -> MAX_SOURCE_AUDIT_INPUT_CHARS
             normalized.startsWith("/extract-code") || normalized.startsWith("/knowledge-import") -> MAX_SOURCE_AUDIT_INPUT_CHARS
             normalized.startsWith("/review") || normalized.startsWith("/sql-review") -> MAX_ENGINEERING_INPUT_CHARS
@@ -437,6 +437,8 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "Pilih source lalu gunakan Jadikan knowledge lokal, atau sertakan bundle file dengan format === FILE: relative/path ===."
             plan.intent == PlannedIntent.ALGORITHM_VERIFICATION && commandPayload.substringAfter("\n", "").isBlank() ->
                 "Sertakan kandidat, oracle independen, dan kasus uji setelah /algorithm-verify."
+            plan.intent == PlannedIntent.SQL_MIGRATION_REVIEW && commandPayload.removePrefix("/sql-review").trim().isBlank() ->
+                "Sertakan SQL migration setelah /sql-review."
             else -> null
         }
         if (missingCommandInput != null) {
