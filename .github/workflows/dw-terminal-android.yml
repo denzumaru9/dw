@@ -56,22 +56,31 @@ jobs:
         run: |
           set -euo pipefail
           "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name dw-api31 --package "system-images;android-31;default;x86_64" --device pixel_2
-          "$ANDROID_HOME/emulator/emulator" -avd dw-api31 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none > "$RUNNER_TEMP/dw-api31-emulator.log" 2>&1 &
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd dw-api31 -no-window -gpu swiftshader_indirect -no-snapshot -wipe-data -noaudio -no-boot-anim -camera-back none -accel on -memory 2048 -cores 2 -verbose > "$RUNNER_TEMP/dw-api31-emulator.log" 2>&1 &
           emulator_pid=$!
           cleanup() {
-            adb emu kill >/dev/null 2>&1 || true
+            adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
             wait "$emulator_pid" >/dev/null 2>&1 || true
           }
           trap cleanup EXIT
-          timeout 600 adb wait-for-device
+          if ! timeout 300 adb -s emulator-5554 wait-for-device; then
+            echo "Emulator did not register with ADB. Diagnostics:"
+            adb devices -l || true
+            ps -ef | grep -E '[e]mulator|[q]emu' || true
+            tail -n 250 "$RUNNER_TEMP/dw-api31-emulator.log" || true
+            exit 1
+          fi
           boot_completed=""
           for attempt in $(seq 1 90); do
-            boot_completed="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            boot_completed="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
             if [ "$boot_completed" = "1" ]; then break; fi
             sleep 5
           done
           if [ "$boot_completed" != "1" ]; then
-            cat "$RUNNER_TEMP/dw-api31-emulator.log"
+            echo "Emulator connected to ADB but Android did not finish booting."
+            adb -s emulator-5554 shell getprop || true
+            tail -n 250 "$RUNNER_TEMP/dw-api31-emulator.log" || true
             exit 1
           fi
           adb shell settings put global animator_duration_scale 0
@@ -83,6 +92,15 @@ jobs:
             :app:assembleDebug \
             --no-daemon \
             --max-workers=2
+
+      - name: Upload Android emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dw-terminal-android-emulator-diagnostics
+          path: ${{ runner.temp }}/dw-api31-emulator.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload debug APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
