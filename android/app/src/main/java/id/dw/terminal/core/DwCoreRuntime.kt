@@ -44,6 +44,18 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 
+data class OwnerKnowledgeMetadata(
+    val category: String = "owner-note",
+    val tags: List<String> = emptyList(),
+    val provenance: String = "owner-created",
+    val sourceId: String = "local-owner",
+    val sourceVersion: String = "1",
+    val confidence: Double = 1.0,
+    val ownerScope: String = "local-owner",
+    val ownerConsented: Boolean = false,
+    val expiresAt: Long? = null
+)
+
 data class CoreReply(
     val taskId: String,
     val userText: String,
@@ -1505,15 +1517,54 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
     }
 
     fun saveKnowledge(content: String) {
+        saveTechnicalKnowledge(
+            content,
+            OwnerKnowledgeMetadata(
+                category = "owner-note",
+                provenance = "Owner direct memory entry",
+                sourceId = "local-owner",
+                confidence = 1.0,
+                ownerConsented = true
+            )
+        )
+    }
+
+    /** Consent-gated encrypted technical knowledge with Python-compatible metadata fields. */
+    fun saveTechnicalKnowledge(content: String, metadata: OwnerKnowledgeMetadata) {
         val normalized = content.trim()
-        require(normalized.isNotEmpty() && normalized.length <= MAX_KNOWLEDGE_CHARS) {
-            "Catatan harus berisi 1 sampai $MAX_KNOWLEDGE_CHARS karakter."
-        }
+        require(normalized.isNotEmpty() && normalized.length <= MAX_KNOWLEDGE_CHARS)
+        require(metadata.ownerConsented) { "Owner consent is required before knowledge import." }
+        require(metadata.category.matches(Regex("[a-z][a-z0-9_.-]{0,63}")))
+        require(metadata.tags.size <= 32 && metadata.tags.all { it.isNotBlank() && it.length <= 80 })
+        require(metadata.provenance.isNotBlank() && metadata.provenance.length <= 500)
+        require(metadata.sourceId.isNotBlank() && metadata.sourceId.length <= 200)
+        require(metadata.sourceVersion.isNotBlank() && metadata.sourceVersion.length <= 80)
+        require(metadata.confidence in 0.0..1.0)
+        require(metadata.ownerScope.matches(Regex("[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")))
+        require(metadata.expiresAt == null || metadata.expiresAt > System.currentTimeMillis())
         val id = UUID.randomUUID().toString()
+        val metadataJson = JSONObject()
+            .put("category", metadata.category)
+            .put("tags", JSONArray(metadata.tags))
+            .put("provenance", metadata.provenance)
+            .put("source_id", metadata.sourceId)
+            .put("source_version", metadata.sourceVersion)
+            .put("confidence", metadata.confidence)
         val values = ContentValues().apply {
             put("entry_id", id)
             put("content", crypto.encrypt(normalized, knowledgeAad(id)))
             put("created_at", System.currentTimeMillis())
+            put("category", metadata.category)
+            put("tags_json", JSONArray(metadata.tags).toString())
+            put("provenance", metadata.provenance)
+            put("content_sha256", sha256(normalized))
+            if (metadata.expiresAt == null) putNull("expires_at") else put("expires_at", metadata.expiresAt)
+            put("source_id", metadata.sourceId)
+            put("source_version", metadata.sourceVersion)
+            put("confidence", metadata.confidence)
+            put("owner_scope", metadata.ownerScope)
+            put("owner_consented", 1)
+            put("metadata_enc", crypto.encrypt(metadataJson.toString(), knowledgeMetadataAad(id)))
         }
         val db = writableDatabase
         db.beginTransaction()
@@ -1611,6 +1662,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
     }
 
     private fun knowledgeAad(entryId: String) = "core_knowledge:$entryId:content:v1"
+    private fun knowledgeMetadataAad(entryId: String) = "core_knowledge:$entryId:metadata:v1"
 
     fun history(): List<CoreReply> {
         val result = mutableListOf<CoreReply>()
