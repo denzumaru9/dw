@@ -1264,6 +1264,26 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         }
     }
 
+    fun recordBrainControlEvent(kind: String, status: String) {
+        require(kind.matches(Regex("[a-z][a-z0-9_.-]{0,79}")))
+        require(status.length <= 80)
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            recordEvent(
+                db = db,
+                taskId = "brain-control-cycle",
+                eventType = "checkpoint",
+                fromState = null,
+                toState = status,
+                reasonCode = kind
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun saveBrainSnapshot(taskId: String, snapshot: id.dw.terminal.core.brain.ObjectiveSnapshot) {
         require(taskId.isNotBlank() && taskId.length <= 96)
         val encoded = BrainSnapshotCodec.encode(snapshot)
