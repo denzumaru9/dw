@@ -12,6 +12,7 @@ interface LocalInferenceProvider {
         prompt: String,
         maxOutputTokens: Int,
         cancellationRequested: () -> Boolean,
+        onLifecycleEvent: (String) -> Unit = {},
         onToken: (String) -> Unit = {}
     ): String
 }
@@ -25,6 +26,7 @@ class UnavailableLocalInferenceProvider : LocalInferenceProvider {
         prompt: String,
         maxOutputTokens: Int,
         cancellationRequested: () -> Boolean,
+        onLifecycleEvent: (String) -> Unit,
         onToken: (String) -> Unit
     ): String {
         throw IllegalStateException("Native Android local inference engine is not installed.")
