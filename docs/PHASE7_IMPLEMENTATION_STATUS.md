@@ -145,3 +145,8 @@ These changes remain source-only. Do not declare device-test readiness until the
 - Added Python source-contract coverage that verifies the Android updater checks trusted HTTPS asset URLs, streamed APK size/SHA-256, package identity, actual APK versionCode/versionName, and installed signer-certificate set before allowing the Android package-installer intent.
 - This test addition is pending CI. It does not prove signed release end-to-end until Owner signing identity and an actual published signed release are available.
 - No signing key, secret, release, or install privilege was changed. Phase 7 remains IN_PROGRESS; no APK build or Vivo Y16 device test was run.
+
+### Kotlin Brain objective-contract port — implementation slice (2026-12-28)
+
+- Added `BrainObjectiveEngine.kt` and focused unit tests as an initial Kotlin port of the Python Brain objective contracts: bounded objective/evidence models, dependency existence and cycle checks, deterministic readiness, activation, verifier-gated acceptance, and atomic snapshot restore with evidence re-verification.
+- This is **not** full Unified Brain parity and is not yet composed into `DwCoreRuntime`, SQLite persistence, task execution, or Android UI. Do not count it as closing the Brain parity/recovery WBS. The focused tests have not been executed because the consolidated Android validation is intentionally deferred until all Phase 7 implementation work is complete.
