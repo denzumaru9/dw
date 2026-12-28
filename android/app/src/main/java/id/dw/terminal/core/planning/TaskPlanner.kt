@@ -2,7 +2,7 @@ package id.dw.terminal.core.planning
 
 import id.dw.terminal.core.contracts.TaskRisk
 
-enum class PlannedIntent { STATUS, HELP, SUMMARIZE_AND_ACTIONS, MEMORY_SAVE, MEMORY_SEARCH, DIAGNOSE_FAILURE, STRUCTURE_FEEDBACK, BRAIN_CONVERSATION, SOURCE_REVIEW, REPOSITORY_AUDIT, ARCHITECTURE_ANALYSIS, SQL_MIGRATION_REVIEW, CODE_EXTRACTION, KNOWLEDGE_IMPORT, BRAIN_STATUS, CAPABILITY_INVENTORY, MODEL_REQUIRED, UNSUPPORTED }
+enum class PlannedIntent { STATUS, HELP, SUMMARIZE_AND_ACTIONS, MEMORY_SAVE, MEMORY_SEARCH, DIAGNOSE_FAILURE, STRUCTURE_FEEDBACK, BRAIN_CONVERSATION, SOURCE_REVIEW, REPOSITORY_AUDIT, ARCHITECTURE_ANALYSIS, SQL_MIGRATION_REVIEW, CODE_EXTRACTION, KNOWLEDGE_IMPORT, ALGORITHM_VERIFICATION, BRAIN_STATUS, CAPABILITY_INVENTORY, MODEL_REQUIRED, UNSUPPORTED }
 
 data class GoalStep(
     val stepId: String,
@@ -165,6 +165,10 @@ class TaskPlanner {
         if (command.startsWith("/knowledge-import")) {
             return TaskPlan(PlannedIntent.KNOWLEDGE_IMPORT,
                 GoalGraph(listOf(GoalStep("knowledge-import", "brain.knowledge", "import_source_bundle", TaskRisk.NORMAL, false))))
+        }
+        if (command.startsWith("/algorithm-verify")) {
+            return TaskPlan(PlannedIntent.ALGORITHM_VERIFICATION,
+                GoalGraph(listOf(GoalStep("algorithm-verification", "brain.engineering", "verify_algorithm_readiness", TaskRisk.NORMAL, false))))
         }
         if (command == "/brain-status") {
             return TaskPlan(PlannedIntent.BRAIN_STATUS,
