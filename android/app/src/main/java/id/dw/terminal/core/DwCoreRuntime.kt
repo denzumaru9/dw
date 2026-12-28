@@ -104,19 +104,22 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             else matches.joinToString("\n\n")
         }
         bind("inference.local", "generate") { input, isCancelled, onOutputDelta ->
-            lifecycleEventSink?.invoke("JNI_GENERATION_START")
+            lifecycleEventSink?.invoke("INFERENCE_PROMPT_BUILD_START")
             val recentTurns = store.history()
                 .filter { it.state == "COMPLETED" }
                 .takeLast(LocalConversationMemory.DEFAULT_MAX_TURNS)
                 .map { ConversationTurn(it.userText, it.assistantText) }
             val prompt = localMemory.buildPrompt(input, recentTurns)
+            lifecycleEventSink?.invoke("INFERENCE_PROMPT_READY chars=${prompt.length}")
             val inferenceStartedAt = System.nanoTime()
             var firstNativeTokenAt = 0L
             try {
+                lifecycleEventSink?.invoke("JNI_GENERATION_START")
                 inferenceProvider.generate(
-                    prompt,
-                    MAX_OUTPUT_TOKENS,
-                    isCancelled
+                    prompt = prompt,
+                    maxOutputTokens = MAX_OUTPUT_TOKENS,
+                    cancellationRequested = isCancelled,
+                    onLifecycleEvent = { event -> lifecycleEventSink?.invoke(event) }
                 ) { delta ->
                     if (firstNativeTokenAt == 0L) {
                         firstNativeTokenAt = System.nanoTime()
