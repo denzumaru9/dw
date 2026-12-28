@@ -3,12 +3,18 @@ name: DW Terminal Android
 # One consolidated final Android campaign after Phase 7 implementation is complete.
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/phase7-phone-first-core
+    paths:
+      - .github/workflows/dw-terminal-android.yml
 
 permissions:
   contents: read
 
 jobs:
   build-debug-apk:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[phase7-android-final]')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
