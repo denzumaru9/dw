@@ -239,86 +239,22 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         try {
             store.start(id)
             taskStarted = true
-            var executionPlan = plan
-            var checkpointOffset = 0
+            // Ordinary user messages go straight to one streamed local inference call.
+            // Model-generated multi-step planning is deliberately not a mandatory preflight:
+            // it made small phone models spend several slow generations before answering.
+            val executionPlan = plan
+            val checkpointOffset = 0
             val verifiedEvidence = mutableMapOf<String, TaskEvidence>()
-            val planningStep = GoalStep(
-                stepId = "goal-plan",
-                capability = "inference.local",
-                operation = "generate",
-                risk = TaskRisk.NORMAL,
-                requiresInference = true
-            )
-            if (plan.intent == PlannedIntent.MODEL_REQUIRED) {
-                ensureNotCancelled()
-                val planningPrompt = planner.buildPlanningPrompt(commandPayload)
-                val planningInputEvidence = evidenceVerifier.create(id, planningStep.stepId, "input", planningPrompt)
-                activeStep = planningStep
-                activeStepIndex = 0
-                activeInputHash = planningInputEvidence.sha256
-                activeInputPayload = planningPrompt
-                store.checkpoint(
-                    taskId = id,
-                    stepId = planningStep.stepId,
-                    stepIndex = 0,
-                    state = "RUNNING",
-                    inputSha256 = planningInputEvidence.sha256,
-                    outputSha256 = null,
-                    inputPayload = planningPrompt
-                )
-                val planningResult = executor.execute(
-                    taskId = id,
-                    capability = planningStep.capability,
-                    operation = planningStep.operation,
-                    input = planningPrompt,
-                    risk = planningStep.risk,
-                    offline = true,
-                    cancellationRequested = { cancellationRequested.get() }
-                )
-                if (!planningResult.completed) throw IllegalStateException(planningResult.reason)
-                ensureNotCancelled()
-                val proposal = requireNotNull(planningResult.output) { "Local planner returned no plan." }
-                val planningOutputEvidence = evidenceVerifier.create(
-                    id, planningStep.capability, planningStep.operation, proposal
-                )
-                store.checkpoint(
-                    taskId = id,
-                    stepId = planningStep.stepId,
-                    stepIndex = 0,
-                    state = "COMPLETED",
-                    inputSha256 = planningInputEvidence.sha256,
-                    outputSha256 = planningOutputEvidence.sha256,
-                    inputPayload = planningPrompt,
-                    outputPayload = proposal
-                )
-                verifiedEvidence[planningOutputEvidence.sha256] = planningOutputEvidence
-                executionPlan = planner.expandWithModel(commandPayload, proposal)
-                checkpointOffset = 1
-            }
 
             val objectiveDefinitions = buildList {
-                if (checkpointOffset == 1) {
-                    add(
-                        BrainObjective(
-                            id = "goal-plan",
-                            title = "Rencana tujuan lokal",
-                            description = "Rencana kognitif yang dibatasi ke inferensi lokal.",
-                            acceptance = listOf("plan_verified"),
-                            risk = "normal",
-                            taskIds = listOf(id)
-                        )
-                    )
-                }
                 executionPlan.goalGraph.steps.forEachIndexed { index, step ->
-                    val dependency = step.dependsOnStepId
-                        ?: if (checkpointOffset == 1 && index == 0) "goal-plan" else null
                     add(
                         BrainObjective(
                             id = step.stepId,
                             title = "Sub-tugas ${index + 1}",
                             description = step.instructionPrefix.take(300),
                             acceptance = listOf("output_verified"),
-                            dependsOn = listOfNotNull(dependency),
+                            dependsOn = listOfNotNull(step.dependsOnStepId),
                             risk = step.risk.name.lowercase(),
                             taskIds = listOf(id)
                         )
@@ -362,7 +298,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             executionPlan.goalGraph.steps.forEachIndexed { index, step ->
                 ensureNotCancelled()
                 brain.activate(step.stepId)
-                val persistedStepIndex = index + checkpointOffset
+                val persistedStepIndex = index
                 val effectiveStepInput = step.instructionPrefix + stepInput
                 val inputEvidence = evidenceVerifier.create(id, step.stepId, "input", effectiveStepInput)
                 activeStep = step
