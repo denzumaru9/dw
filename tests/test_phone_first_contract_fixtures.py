@@ -290,7 +290,7 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertIn("MODEL_SPECIAL_TOKEN_MARKER", source)
         self.assertIn("escapeModelMarkers(current)", source)
         self.assertIn("escapeModelMarkers(context)", source)
-        self.assertIn(r"<\\|[^>\\r\\n]{1,64}\\|>", source)
+        self.assertIn(r"<\|[^\r\n>]{1,64}\|>", source)
 
     def test_android_capability_allowlist_matches_bound_runtime_handlers(self):
         capabilities = self.fixture["capabilities"].split(",")
