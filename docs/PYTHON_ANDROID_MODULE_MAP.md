@@ -131,3 +131,17 @@ The following implementation is now present on `feature/phase7-phone-first-core`
 - Local owner notes are retrieved by bounded token matches and recent completed turns are available for simple context references. Qwen/llama.cpp is no longer an implicit route for ordinary conversation.
 
 This is an implementation record, not an acceptance claim. The new Kotlin modules, Python/Kotlin parity, APK, JNI and Vivo Y16 behavior remain pending the consolidated validation stage. The deterministic conversation engine is deliberately bounded: it answers supported intents and retrieved domains; it must request clarification rather than invent knowledge for unsupported requests. Full UnifiedBrain parity, richer compositional reasoning, and broader capability integration remain implementation work.
+
+## Phase 7 parity update — 2026-12-29
+
+| Python reference | Android port | Parity status |
+|---|---|---|
+| `dw_engine.brain.orchestration.CapabilityOrchestrator` | `BoundedExecutor.healthReport`, Core policy and explicit handler registry | Handler binding health and allowlist parity; no arbitrary handler execution |
+| `dw_engine.brain.controller.UnifiedBrain.run_cycle` | `BrainControlCycle`, `/brain-cycle` | Bounded observe/reconcile/decide/journal tick; no automatic task launch |
+| `dw_engine.brain.controller.UnifiedBrain._analyze_structured_problem` | `BrainControlCycle.analyzeRequirements` | Dependency ordering, missing dependencies, conflicts, completed IDs; text-relation extraction remains partial |
+| `dw_engine.brain.state.GlobalStateReconciler` | `BrainStateReconciler` | Event-kind mapping aligned exactly; Kotlin keeps Android-only terminal counters as presentation extensions |
+| `dw_engine.knowledge.KnowledgeStore` | CoreStore knowledge schema v11 | Consent, owner scope, retention, provenance, source version, confidence, content digest and encrypted metadata ported with phone-specific capacity limits |
+| `dw_engine.knowledge_retrieval.retrieve_technical_knowledge` | `CoreStore.searchKnowledgeRelevant` | Authenticated metadata/content, expiry/consent filtering, token relevance and recency ranking; domain expansion and full 5,000-row Python capacity are not ported |
+| Python arbitrary-source algorithm validation | Rhino ES6 inside Android isolated UID service | Restricted JS-only source evaluation, no host objects, instruction and wall-time budgets; not a native compiler or multi-language runtime |
+
+This table distinguishes source integration from test acceptance. Kotlin/Android behavior remains pending current-head CI, emulator and Owner-device validation.
