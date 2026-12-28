@@ -293,3 +293,10 @@ This section supersedes any earlier statement in this file that generalized mode
 - The earlier successful Android campaign at `a0402ebbd7ac869cdad293de09c30b8ad89821e5` is historical evidence only. The current PR head includes later source changes and still requires the one final consolidated Android campaign; do not reuse the older APK as the final Phase 7 artifact.
 - The PR's two current successful Engine/Memory workflow runs do not prove Android compilation, instrumentation, JNI/NDK integration, or APK packaging. The exact current PR head must have its own successful validation evidence.
 - Remaining acceptance gates are current-head Python/Kotlin/unit/Android instrumentation and NDK validation, one final APK artifact, physical Vivo Y16 tests, and separately authorized signed updater E2E. Phase 7 remains `IN_PROGRESS`; `accepted_phases` is unchanged.
+
+
+### Activity teardown cancellation race correction — 2026-12-28
+
+- A final lifecycle audit found a narrow race in `OfflineCoreActivity.onDestroy()`: it called `abortPreparedSubmission()` whenever `activeSubmission` was true. If the UI coroutine had started but `DwCoreRuntime.submit()` had not yet consumed the reserved mutex slot, teardown could release that slot; the worker could then reacquire it and reset the cancellation flag, losing the Owner's stop request.
+- Teardown now calls `cancelGeneration()` for an active submission and only calls `abortPreparedSubmission()` when no submission worker owns the reservation. Runtime close still releases an abandoned reservation if the coroutine is cancelled before consuming it.
+- Added a Python source-contract regression test for the active-vs-abandoned teardown branches. This test has been added but has not yet been executed. No Android build or device test was run.
