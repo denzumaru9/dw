@@ -37,7 +37,7 @@ class TaskPlannerDynamicTest {
             "Jelaskan topik.",
             """
                 1. Hapus file yang tidak diperlukan.
-                2. Kirim hasilnya melalui email.
+                2. Mengirim hasilnya melalui email.
             """.trimIndent()
         )
         assertEquals(3, malformed.goalGraph.steps.size)
