@@ -3,7 +3,7 @@ package id.dw.terminal.core.planning
 import id.dw.terminal.core.contracts.TaskRisk
 import id.dw.terminal.core.brain.BrainConversationEngine
 
-enum class PlannedIntent { STATUS, HELP, SUMMARIZE_AND_ACTIONS, MEMORY_SAVE, MEMORY_SEARCH, DIAGNOSE_FAILURE, STRUCTURE_FEEDBACK, BRAIN_CONVERSATION, SOURCE_REVIEW, REPOSITORY_AUDIT, ARCHITECTURE_ANALYSIS, SQL_MIGRATION_REVIEW, CODE_EXTRACTION, KNOWLEDGE_IMPORT, ALGORITHM_VERIFICATION, BRAIN_STATUS, CAPABILITY_INVENTORY, CAPABILITY_HEALTH, BRAIN_PLAN, UNSUPPORTED }
+enum class PlannedIntent { STATUS, HELP, SUMMARIZE_AND_ACTIONS, MEMORY_SAVE, MEMORY_SEARCH, DIAGNOSE_FAILURE, STRUCTURE_FEEDBACK, BRAIN_CONVERSATION, SOURCE_REVIEW, REPOSITORY_AUDIT, ARCHITECTURE_ANALYSIS, SQL_MIGRATION_REVIEW, CODE_EXTRACTION, KNOWLEDGE_IMPORT, ALGORITHM_VERIFICATION, PATCH_PROPOSAL_VALIDATION, BRAIN_STATUS, CAPABILITY_INVENTORY, CAPABILITY_HEALTH, BRAIN_PLAN, UNSUPPORTED }
 
 data class GoalStep(
     val stepId: String,
@@ -150,6 +150,12 @@ class TaskPlanner(
             return TaskPlan(
                 PlannedIntent.CODE_EXTRACTION,
                 GoalGraph(listOf(GoalStep("code-extraction", "brain.engineering", "extract_code", TaskRisk.LOW, false)))
+            )
+        }
+        if (command.startsWith("/validate-patch-proposal")) {
+            return TaskPlan(
+                PlannedIntent.PATCH_PROPOSAL_VALIDATION,
+                GoalGraph(listOf(GoalStep("patch-proposal-validation", "brain.engineering", "validate_patch_proposal", TaskRisk.NORMAL, false)))
             )
         }
         if (command == "/plan" || command.startsWith("/plan ") || command.startsWith("/plan\n")) {
