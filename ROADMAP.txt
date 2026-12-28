@@ -318,6 +318,22 @@ manifest. Perubahan source dan test ini belum dieksekusi; tidak ada NDK/Gradle
 build atau APK. Fase 7 tetap IN_PROGRESS dan belum siap dinyatakan accepted;
 device readiness menunggu validasi terpadu dan uji Vivo Y16.
 
+Audit integrasi lanjutan PR #232 pada 2026-12-28 menambahkan planner
+multi-langkah berbantuan model lokal dengan parser bounded 2–5 sub-tugas kognitif;
+semua langkah tetap memakai capability inference.local/generate yang sudah
+di-allowlist, dan usulan alat/tindakan eksternal ditolak. Brain objective engine
+kini mengatur aktivasi dependency dan acceptance berbasis evidence task-bound.
+SQLite schema v10 menyimpan snapshot Brain terenkripsi dengan AAD per task;
+diagnostics memulihkan/validasi snapshot dan mengautentikasi evidence kembali
+dari output checkpoint terenkripsi. Reconciler membaca event journal untuk
+status unresolved/blocked/accepted/cancelled. Kontrak evidence Kotlin diselaraskan
+dengan Python (failed evidence ditolak). Tes planner/Brain/codec ditambahkan,
+tetapi seluruh Android Gradle/NDK tests masih belum dieksekusi. Replay otomatis
+tetap diblokir sampai side-effect proof tersedia. Signed updater E2E tetap
+memerlukan signing identity Owner; multimodal semantic analysis bergantung
+Fase 6 dan tidak termasuk capability Phone Core saat ini. Phase 7 tetap
+IN_PROGRESS, accepted_phases tidak berubah, PR #232 tetap draft/unmerged.
+
 FASE 8 — SECURITY, RELIABILITY, DAN OPERATIONS
 ----------------------------------------------
 Tujuan: DW aman, dapat dipulihkan, terukur, dan dalam anggaran.
