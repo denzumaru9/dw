@@ -182,3 +182,24 @@ These changes remain source-only. Do not declare device-test readiness until the
 - Corrected stale knowledge tests to use the 3,400-character Core request limit and expect NEEDS_INPUT for empty /remember and /recall commands.
 - Extended the shared Python/Kotlin golden fixture and both test suites with Brain status/action/objective enums, failed-evidence rejection parity, trusted-verifier acceptance, planner prompt/sub-task bounds, snapshot objective bounds, and journal reconciliation bounds.
 - These are source/test updates only. Android unit/instrumentation tests, NDK/CMake build, final APK, and Vivo Y16 acceptance have not run. Current CI cancellation is not a pass; only the earlier Python/service run at b6d133 was successful.
+
+
+## Latest audit reconciliation — 2026-12-28
+
+This section supersedes earlier entries in this file that described the following source work as not yet implemented. It does not supersede any validation or device-acceptance gate.
+
+- Generalized natural-language requests now run a bounded local-model planning pass that proposes 2–5 sequential cognitive subtasks. The parser rejects malformed, oversized, and external-action/tool/network proposals; an unsafe proposal falls back to a deterministic cognitive plan. All resulting steps remain fixed to the registered local inference capability.
+- Brain objective execution is integrated into the live Core task path. Dependencies gate activation, task-bound evidence is checked before objective acceptance, and all objectives must be accepted before task completion.
+- Brain snapshots have a bounded versioned codec and encrypted SQLite schema v10 persistence. Snapshots are saved at objective activation/acceptance boundaries and diagnostics decrypt, decode, restore, and revalidate accepted evidence against encrypted checkpoint outputs. This is diagnostic restoration, not permission to replay interrupted work.
+- The append-only SQLite journal is reconciled into unresolved, blocked, accepted, and cancelled task totals. Interrupted tasks remain fail-closed; automatic replay is intentionally disabled until separate side-effect proof exists.
+- Shared Python/Kotlin golden contracts now cover task states, risks, lifecycle transitions, retry budgets, identifier limits, Brain wire enums/objective states, failed-evidence rejection, trusted-verifier acceptance, planner bounds, snapshot bounds, and journal bounds.
+- JNI integration is pinned to llama.cpp commit `7b923e60af99239b876f33c192b736623ab573cf`; the Kotlin/C++ symbols used by the adapter were checked against that exact upstream `llama.h`. This is a source/API audit, not an NDK compile result.
+- The manual Android workflow now runs Kotlin unit tests, packages the instrumentation-test APK, compiles the pinned NDK/CMake native target for the configured arm64 ABI, packages one debug APK, and uploads that APK in a single Gradle invocation. Instrumentation tests are packaged but are not executed by this workflow; physical-device acceptance remains required.
+
+### Still unproven / intentionally gated
+
+- Current-head Android Gradle unit tests, instrumentation APK packaging, NDK/CMake compilation, and the single APK artifact are pending the one final manual workflow run.
+- Qwen2.5 GGUF loading, actual local generation, memory pressure, cancellation latency, process-death recovery, and TalkBack acceptance remain physical Vivo Y16 tests.
+- The updater's same-signature release E2E remains blocked until the Owner separately supplies/authorizes a production release signing identity and signed release. No key or secret was created.
+- Binary image/video/PDF semantic analysis, microphone capture, and location reads remain outside this Phase 7 Phone Core capability set and depend on their separately scoped implementation. They are not represented as available.
+- Phase 7 remains IN_PROGRESS and accepted_phases remains unchanged.
