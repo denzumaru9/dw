@@ -94,7 +94,7 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
         prompt: String,
         maxOutputTokens: Int,
         cancellationRequested: () -> Boolean,
-        onLifecycleEvent: (String) -> Unit = {},
+        onLifecycleEvent: (String) -> Unit,
         onToken: (String) -> Unit
     ): String = generationMutex.withLock {
         check(!closed) { "Local inference provider is closed." }
