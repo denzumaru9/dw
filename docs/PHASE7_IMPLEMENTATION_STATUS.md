@@ -239,3 +239,19 @@ This section supersedes earlier statements in this file that said the consolidat
 - `DwCoreRuntime` now terminalizes coroutine cancellation as `CANCELLED` when the runtime remains open, rather than rethrowing cancellation and potentially leaving the task ledger at `RUNNING`. Runtime teardown still rethrows because persistence may be closing.
 - `OfflineCoreActivity` refreshes the task history and presents a lifecycle cancellation message instead of silently rethrowing cancellation into the Compose scope.
 - This code change does not prove real GGUF inference, network-on/off acceptance, or a physical Vivo Y16 run. Consolidated Android CI and device acceptance remain required.
+
+
+### Realtime local inference output — 2026-12-28
+
+The Phone Core inference path now has a token-delta callback from the pinned
+llama.cpp native decode loop through JNI, the local provider, bounded executor,
+Core runtime, and Compose UI. JNI publishes only complete UTF-8 fragments;
+native callback exceptions are propagated rather than silently ignored. Only
+the final response step is streamed to the user (planner/intermediate cognitive
+steps remain hidden). The UI displays partial output while generation continues
+and still commits the verified final response to the encrypted task ledger.
+
+This is source implementation only. Kotlin compilation, NDK/CMake compilation,
+instrumentation, actual GGUF generation, and Vivo Y16 realtime acceptance have
+not yet run. A loaded-model indicator is still not evidence that token output
+works on the physical device. Phase 7 remains IN_PROGRESS and unaccepted.
