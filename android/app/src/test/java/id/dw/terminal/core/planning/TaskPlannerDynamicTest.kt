@@ -16,7 +16,7 @@ class TaskPlannerDynamicTest {
 
     @Test fun codeAndReviewRequestsBecomeDeterministicEngineeringPlans() {
         val code = planner.plan("Buatkan implementasi parser Kotlin")
-        val review = planner.plan("Review source Main.kt ini dan temukan bug")
+        val review = planner.plan("Review source file Main.kt ini dan temukan bug")
         for (plan in listOf(code, review)) {
             assertEquals(PlannedIntent.BRAIN_PLAN, plan.intent)
             assertFalse(plan.requiresInference)
