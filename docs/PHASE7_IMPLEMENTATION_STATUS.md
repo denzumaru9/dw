@@ -164,3 +164,12 @@ These changes remain source-only. Do not declare device-test readiness until the
 - The current runtime still deliberately blocks interrupted work rather than replaying it: encrypted checkpoint payloads are available, but durable execution evidence and side-effect proofs for safe replay are not yet a complete contract. Brain objective snapshots are currently rebuilt for each live request; persistent snapshot serialization/restoration is still pending.
 - Native llama.cpp/NDK build, Android unit tests, instrumentation compilation/execution, one final APK build, GGUF loading/generation/cancellation on Vivo Y16, and physical process-death acceptance remain unverified. Signed updater E2E remains blocked on a separately authorized Owner release signing identity. Binary image/video/PDF semantic analysis, microphone capture, and location reads remain outside the current phone Core capability set.
 - No phase acceptance metadata was changed. Phase 7 remains IN_PROGRESS and PR #232 remains draft/unmerged until the consolidated validation and physical-device campaign pass.
+
+
+### Durable Brain snapshot follow-up — 2026-12-28
+
+- Added a versioned, bounded Brain snapshot codec for up to nine Phone Core objectives, including dependency graph, objective state, task links, and verified/failed evidence references.
+- Added SQLite schema v10 table core_brain_snapshots. Snapshot content is encrypted with Android Keystore AES-GCM and task-specific AAD, retained for the latest 200 tasks, and updated at objective activation/acceptance boundaries.
+- Local diagnostics now decrypt and validate retained snapshots. Accepted objective evidence is re-derived from encrypted checkpoint outputs and re-verified with the existing task-bound EvidenceVerifier; invalid snapshots are counted rather than trusted. This does not authorize automatic replay: interrupted tasks remain BLOCKED until a separately verified recovery policy exists.
+- Added codec round-trip, Unicode, failed-evidence, malformed-data, and size-bound tests. Android tests and v9-to-v10 instrumentation migration remain pending execution.
+- Phase 7 remains IN_PROGRESS. No acceptance metadata, signing identity, secret, deployment, or privileged capability was changed.
