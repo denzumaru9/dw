@@ -33,9 +33,18 @@ class TaskPlannerDynamicTest {
                 2. Susun jawaban dari hasilnya.
             """.trimIndent()
         )
+        val indonesianAction = planner.expandWithModel(
+            "Jelaskan topik.",
+            """
+                1. Hapus file yang tidak diperlukan.
+                2. Kirim hasilnya melalui email.
+            """.trimIndent()
+        )
         assertEquals(3, malformed.goalGraph.steps.size)
         assertEquals(3, external.goalGraph.steps.size)
+        assertEquals(3, indonesianAction.goalGraph.steps.size)
         assertTrue(external.goalGraph.steps.all { it.capability == "inference.local" })
+        assertTrue(indonesianAction.goalGraph.steps.all { it.capability == "inference.local" })
     }
 
     @Test fun planningPromptIsBoundedAndDeclaresNoExternalAuthority() {
