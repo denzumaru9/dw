@@ -2,7 +2,7 @@ package id.dw.terminal.core.planning
 
 import id.dw.terminal.core.contracts.TaskRisk
 
-enum class PlannedIntent { STATUS, HELP, SUMMARIZE_AND_ACTIONS, MEMORY_SAVE, MEMORY_SEARCH, DIAGNOSE_FAILURE, STRUCTURE_FEEDBACK, BRAIN_CONVERSATION, SOURCE_REVIEW, REPOSITORY_AUDIT, ARCHITECTURE_ANALYSIS, SQL_MIGRATION_REVIEW, CODE_EXTRACTION, MODEL_REQUIRED, UNSUPPORTED }
+enum class PlannedIntent { STATUS, HELP, SUMMARIZE_AND_ACTIONS, MEMORY_SAVE, MEMORY_SEARCH, DIAGNOSE_FAILURE, STRUCTURE_FEEDBACK, BRAIN_CONVERSATION, SOURCE_REVIEW, REPOSITORY_AUDIT, ARCHITECTURE_ANALYSIS, SQL_MIGRATION_REVIEW, CODE_EXTRACTION, BRAIN_STATUS, CAPABILITY_INVENTORY, MODEL_REQUIRED, UNSUPPORTED }
 
 data class GoalStep(
     val stepId: String,
@@ -132,35 +132,43 @@ class TaskPlanner {
             )
         }
 
-        if (command == "/review" || command.startsWith("/review ")) {
+        if (command.startsWith("/review")) {
             return TaskPlan(
                 PlannedIntent.SOURCE_REVIEW,
                 GoalGraph(listOf(GoalStep("source-review", "brain.engineering", "review_source", TaskRisk.NORMAL, false)))
             )
         }
-        if (command == "/repo-audit" || command.startsWith("/repo-audit ")) {
+        if (command.startsWith("/repo-audit")) {
             return TaskPlan(
                 PlannedIntent.REPOSITORY_AUDIT,
                 GoalGraph(listOf(GoalStep("repository-audit", "brain.engineering", "audit_source_bundle", TaskRisk.NORMAL, false)))
             )
         }
-        if (command == "/architecture" || command.startsWith("/architecture ")) {
+        if (command.startsWith("/architecture")) {
             return TaskPlan(
                 PlannedIntent.ARCHITECTURE_ANALYSIS,
                 GoalGraph(listOf(GoalStep("architecture-analysis", "brain.engineering", "audit_source_bundle", TaskRisk.NORMAL, false)))
             )
         }
-        if (command == "/sql-review" || command.startsWith("/sql-review ")) {
+        if (command.startsWith("/sql-review")) {
             return TaskPlan(
                 PlannedIntent.SQL_MIGRATION_REVIEW,
                 GoalGraph(listOf(GoalStep("sql-migration-review", "brain.engineering", "review_sql_migration", TaskRisk.NORMAL, false)))
             )
         }
-        if (command == "/extract-code" || command.startsWith("/extract-code ")) {
+        if (command.startsWith("/extract-code")) {
             return TaskPlan(
                 PlannedIntent.CODE_EXTRACTION,
                 GoalGraph(listOf(GoalStep("code-extraction", "brain.engineering", "extract_code", TaskRisk.LOW, false)))
             )
+        }
+        if (command == "/brain-status") {
+            return TaskPlan(PlannedIntent.BRAIN_STATUS,
+                GoalGraph(listOf(GoalStep("brain-observe", "brain.coordinator", "observe", TaskRisk.LOW, false))))
+        }
+        if (command == "/capabilities") {
+            return TaskPlan(PlannedIntent.CAPABILITY_INVENTORY,
+                GoalGraph(listOf(GoalStep("capability-inventory", "brain.coordinator", "capability_inventory", TaskRisk.LOW, false))))
         }
         if (command == "/summarize-and-actions" || command.startsWith("/summarize-and-actions ")) {
             return TaskPlan(
