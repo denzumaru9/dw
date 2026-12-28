@@ -53,7 +53,7 @@ class BrainControlCycleTest {
         assertEquals(listOf("first", "second", "third"), analysis.orderedIds)
 
         val invalid = listOf(
-            BrainRequirement("a", "A", dependsOn = setOf("missing"), conflictsWith = setOf("b")),
+            BrainRequirement("a", "A", dependsOn = setOf("missing", "b"), conflictsWith = setOf("b")),
             BrainRequirement("b", "B", dependsOn = setOf("a"))
         )
         val blocked = BrainControlCycle(BrainObjectiveEngine(), { true }) { _, _ -> }
