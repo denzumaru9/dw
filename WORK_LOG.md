@@ -1086,3 +1086,6 @@
 
 
 - Fixed empty /remember and /recall handling: Core now requests the missing note/keyword before execution rather than recording a runtime failure or searching without a keyword. Added instrumentation coverage; pending final Android validation.
+
+
+- Added Python source-contract checks for GGUF staging/preflight ordering, safe atomic replacement, symlink rejection, file sync, model size bound, private model path, SHA-256 at load, and no remote fallback in the Android inference provider. New tests are pending CI; Android NDK/APK/device validation remains deferred to the final campaign.
