@@ -130,3 +130,11 @@ These changes remain source-only. Do not declare device-test readiness until the
 - Added Python source-contract tests asserting the staged GGUF is preflighted before replacement of the installed model, symlink paths are rejected, the file is synced before validation, and the 700 MiB import ceiling remains enforced.
 - Added source-contract coverage for private app model-directory enforcement, SHA-256 revalidation at native load, local-only inference without network fallback, and bounded prompt/output/context/thread settings.
 - These new tests are pending CI execution. They do not establish that llama.cpp compiles or runs on Android. Phase 7 remains IN_PROGRESS; no APK build or device test was run.
+
+
+### Source audit continuation — 2026-12-28
+
+- Reviewed deterministic planner graph bounds, allowlisted executor and policy gate, local model storage/import and native load checks, recovery decision contract, task-bound evidence digest, Owner offline lease, and release updater manifest/download/install verification.
+- Added Python source-contract tests for staged GGUF preflight-before-replacement, private model path, symlink rejection, SHA-256 revalidation, and no remote inference fallback. These new tests have not yet run in CI.
+- No source change to security/authentication/privileges, release signing identity, workflow permissions, Runner behavior, deployment, Cloudflare, or paid infrastructure.
+- Phase 7 remains IN_PROGRESS; Android/Kotlin/NDK/APK and physical Vivo Y16 acceptance are still pending. No APK build was run.
