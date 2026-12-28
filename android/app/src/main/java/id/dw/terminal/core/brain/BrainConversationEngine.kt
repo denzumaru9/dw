@@ -123,6 +123,7 @@ class BrainConversationEngine {
         val hasTarget = TARGET_PATH.containsMatchIn(text) || CODE_TARGET.containsMatchIn(text)
         return when {
             codeAction -> "code" to "explicit_implementation_action"
+            review && hasTarget -> "review" to "explicit_code_review_request"
             explanation || review -> "conversation" to "explanation_or_review_without_write_request"
             hasTarget -> "ambiguous" to "target_without_explicit_write_action"
             else -> "ambiguous" to "no_explicit_task_intent"
