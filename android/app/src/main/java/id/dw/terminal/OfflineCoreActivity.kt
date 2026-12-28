@@ -159,9 +159,9 @@ class OfflineCoreActivity : ComponentActivity() {
                                     }
                                     modelInfo = info
                                     modelStatus = if (info.preflight.accepted) {
-                                        "GGUF tersimpan · SHA-256 ${info.sha256.take(16)}… · ${info.preflight.reason}"
+                                        "GGUF staging siap · SHA-256 ${info.sha256.take(16)}… · model lama tetap aman sampai validasi native berhasil."
                                     } else {
-                                        "GGUF tersimpan tetapi ditolak preflight: ${info.preflight.reason}"
+                                        "GGUF ditolak preflight: ${info.preflight.reason}"
                                     }
                                 } catch (error: Exception) {
                                     modelStatus = error.message ?: "Impor model gagal."
@@ -256,9 +256,22 @@ class OfflineCoreActivity : ComponentActivity() {
                                         scope.launch {
                                             try {
                                                 withContext(Dispatchers.IO) { core.loadModel(info) }
-                                                modelStatus = "Model aktif di memori · ${info.sha256.take(16)}…"
+                                                val committedInfo = if (info.staged) {
+                                                    withContext(Dispatchers.IO) { modelManager.commitStagedModel(info) }
+                                                } else info
+                                                modelInfo = committedInfo
+                                                modelStatus = "Model aktif di memori · ${committedInfo.sha256.take(16)}…"
                                             } catch (error: Exception) {
-                                                modelStatus = error.message ?: "Model gagal dimuat."
+                                                if (info.staged) {
+                                                    runCatching { withContext(Dispatchers.IO) { core.unloadModel() } }
+                                                    runCatching {
+                                                        withContext(Dispatchers.IO) {
+                                                            modelManager.discardStagedModel(info)
+                                                            modelInfo = modelManager.existingModel()
+                                                        }
+                                                    }
+                                                }
+                                                modelStatus = error.message ?: "Model gagal dimuat; model tersimpan sebelumnya dipertahankan."
                                             } finally {
                                                 busy = false
                                             }
