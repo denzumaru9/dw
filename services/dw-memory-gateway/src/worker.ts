@@ -272,7 +272,7 @@ async function authenticate(request: Request, body: Uint8Array, env: Env, reques
   if (reservation[0]?.results?.length !== 1) throw new ApiError(409, "gateway_nonce_replayed");
   return { installationId, ownerId: installation.owner_id, keyId };
 }
-function route(url: URL, method: string): "upload" | "download" | "state" | "snapshot_save" | "snapshot_load" | "health" | "ready" | "terminal_send" | "terminal_history" | "terminal_claim" | "terminal_reply" | "terminal_stream" | null {
+function route(url: URL, method: string): "upload" | "download" | "state" | "snapshot_save" | "snapshot_load" | "health" | "ready" | "terminal_send" | "terminal_history" | "terminal_claim" | "terminal_reply" | "terminal_stream" | "research_search" | null {
   if (url.pathname === "/v1/health") {
     if (method !== "GET") throw new ApiError(405, "method_not_allowed");
     if (url.search) throw new ApiError(400, "unexpected_query");
@@ -302,6 +302,24 @@ function route(url: URL, method: string): "upload" | "download" | "state" | "sna
     if (method !== "GET") throw new ApiError(405, "method_not_allowed");
     if (url.search) throw new ApiError(400, "unexpected_query");
     return "state";
+  }
+  if (url.pathname === "/v1/research/search") {
+    if (method !== "GET") throw new ApiError(405, "method_not_allowed");
+    if (encoder.encode(url.search).byteLength > MAX_QUERY_BYTES) throw new ApiError(400, "query_too_large");
+    const keys = Array.from(url.searchParams.keys());
+    if (keys.length !== 2 || new Set(keys).size !== 2 || !keys.includes("q") || !keys.includes("limit")) {
+      throw new ApiError(400, "invalid_query");
+    }
+    const query = (url.searchParams.get("q") || "").trim();
+    const limit = url.searchParams.get("limit") || "";
+    if (query.length < 3 || query.length > 160 || /[\\u0000-\\u001f\\u007f]/.test(query)
+      || !/^\\d$/.test(limit) || Number(limit) < 1 || Number(limit) > 3) {
+      throw new ApiError(400, "invalid_query");
+    }
+    if (/\\b(gun|firearm|ammunition|weapon|knife|vape|nicotine|alcohol|cannabis|marijuana|drug|casino|gambling|betting|porn|suicide|self[- ]harm)\\b/i.test(query)) {
+      throw new ApiError(403, "research_topic_restricted");
+    }
+    return "research_search";
   }
   if (url.pathname === "/v1/terminal/messages") {
     if (method !== "POST") throw new ApiError(405, "method_not_allowed");
@@ -863,6 +881,82 @@ async function terminalReply(body: Uint8Array, identity: Identity, env: Env, req
   return response({ message: { id: reply.id, direction: reply.direction, client_message_id: reply.client_message_id, text, created_at: reply.created_at, status: reply.status } }, 201, requestId);
 }
 
+async function researchSearch(url: URL, env: Env, requestId: string): Promise<Response> {
+  const query = (url.searchParams.get("q") || "").trim();
+  const limit = Number(url.searchParams.get("limit") || "3");
+  const queryHash = await sha256Hex(encoder.encode(query.toLocaleLowerCase("en-US")));
+  const now = Math.floor(Date.now() / 1000);
+  try {
+    const cached = await env.DB.prepare(
+      "SELECT results_json, retrieved_at, expires_at FROM dw_research_cache WHERE query_hash = ? AND expires_at > ?"
+    ).bind(queryHash, now).first<{ results_json: string; retrieved_at: number; expires_at: number }>();
+    if (cached) {
+      const results = JSON.parse(cached.results_json) as unknown;
+      if (Array.isArray(results) && results.length <= 3) {
+        return response({ query, source: "d1-cache", retrieved_at: cached.retrieved_at, expires_at: cached.expires_at, results }, 200, requestId);
+      }
+    }
+  } catch {
+    return error(503, "research_cache_unavailable", requestId);
+  }
+
+  const endpoint = new URL("https://en.wikipedia.org/w/api.php");
+  endpoint.searchParams.set("action", "query");
+  endpoint.searchParams.set("generator", "search");
+  endpoint.searchParams.set("gsrsearch", query);
+  endpoint.searchParams.set("gsrlimit", String(limit));
+  endpoint.searchParams.set("prop", "extracts");
+  endpoint.searchParams.set("exintro", "1");
+  endpoint.searchParams.set("explaintext", "1");
+  endpoint.searchParams.set("exchars", "1200");
+  endpoint.searchParams.set("format", "json");
+  endpoint.searchParams.set("utf8", "1");
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 6_000);
+  try {
+    const upstream = await fetch(endpoint.toString(), {
+      method: "GET",
+      headers: { accept: "application/json", "user-agent": "DW-Phone-Core/0.1 (public knowledge retrieval)" },
+      redirect: "manual",
+      signal: controller.signal,
+    });
+    if (upstream.status >= 300 && upstream.status < 400) {
+      await upstream.body?.cancel();
+      return error(502, "research_redirect_blocked", requestId);
+    }
+    if (!upstream.ok) {
+      await upstream.body?.cancel();
+      return error(502, "research_source_unavailable", requestId);
+    }
+    const raw = await upstream.text();
+    if (encoder.encode(raw).byteLength > 128_000) return error(502, "research_response_too_large", requestId);
+    const parsed = JSON.parse(raw) as { query?: { pages?: Record<string, { pageid?: number; title?: string; extract?: string }> } };
+    const pages = Object.values(parsed.query?.pages || {}).slice(0, limit);
+    const results = pages.map((page) => {
+      const pageId = Number(page.pageid);
+      const title = typeof page.title === "string" ? page.title.slice(0, 200) : "";
+      const extract = typeof page.extract === "string" ? page.extract.replace(/\\s+/g, " ").trim().slice(0, 1200) : "";
+      return {
+        title,
+        extract,
+        url: Number.isSafeInteger(pageId) && pageId > 0 ? "https://en.wikipedia.org/?curid=" + pageId : "",
+        source: "Wikipedia",
+      };
+    }).filter((item) => item.title && item.extract && item.url);
+
+    const expiresAt = now + 21_600;
+    await env.DB.prepare(
+      "INSERT INTO dw_research_cache (query_hash, results_json, retrieved_at, expires_at) VALUES (?, ?, ?, ?) " +
+      "ON CONFLICT(query_hash) DO UPDATE SET results_json=excluded.results_json, retrieved_at=excluded.retrieved_at, expires_at=excluded.expires_at"
+    ).bind(queryHash, JSON.stringify(results), now, expiresAt).run();
+    return response({ query, source: "internet", retrieved_at: now, expires_at: expiresAt, results }, 200, requestId);
+  } catch {
+    return error(502, "research_source_unavailable", requestId);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export async function handleMemoryRequest(request: Request, env: Env, executionCtx?: WaitUntilContext): Promise<Response> {
   const requestId = crypto.randomUUID();
   const url = new URL(request.url);
@@ -878,7 +972,7 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
   if (routeName === "health") return response({ status: "ok", service: "dw-memory-worker" }, 200, requestId);
   const submittedInstallationId = request.headers.get("x-dw-installation-id") || "";
   const validSubmittedInstallationId = /^[A-Za-z0-9_-]{1,96}$/.test(submittedInstallationId);
-  if (routeName === "ready" || routeName === "upload" || routeName === "download" || routeName === "state" || routeName === "snapshot_save" || routeName === "snapshot_load" || routeName.startsWith("terminal_")) {
+  if (routeName === "ready" || routeName === "upload" || routeName === "download" || routeName === "state" || routeName === "snapshot_save" || routeName === "snapshot_load" || routeName === "research_search" || routeName.startsWith("terminal_")) {
     if (!env.RATE_LIMITER || typeof env.RATE_LIMITER.limit !== "function") {
       return error(503, "rate_limiter_unavailable", requestId);
     }
@@ -950,6 +1044,7 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
     if (routeName === "terminal_claim") return await terminalClaim(body, identity, env, requestId);
     if (routeName === "terminal_reply") return await terminalReply(body, identity, env, requestId, executionCtx);
     if (routeName === "terminal_stream") return await terminalStream(request, identity, env);
+    if (routeName === "research_search") return await researchSearch(url, env, requestId);
     if (routeName === "download") return await download(url, identity, env, requestId);
     return await syncState(identity, env, requestId);
   } catch (e) {
