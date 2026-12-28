@@ -245,7 +245,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "knowledge=${state.knowledgeCount}; objectives=${state.brainObjectiveCount}; " +
                 "accepted_objectives=${state.brainAcceptedObjectiveCount}; invalid_snapshots=${state.brainSnapshotInvalidCount}; " +
                 "blocked_tasks=${state.brainBlockedTaskCount}; unresolved_tasks=${state.brainUnresolvedTaskCount}.\n" +
-                "Database integrity: ${state.databaseIntegrity}. Native runtime available: ${state.nativeRuntimeAvailable}."
+                "Database integrity: ${state.databaseIntegrity}. Generative model path: disabled."
             onOutputDelta(answer)
             answer
         }
@@ -672,7 +672,6 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         private const val MAX_INPUT_CHARS = 3400
         private const val MAX_SOURCE_AUDIT_INPUT_CHARS = 100_000
         private const val MAX_ENGINEERING_INPUT_CHARS = 25_000
-        private const val MAX_OUTPUT_TOKENS = 128
     }
 }
 
