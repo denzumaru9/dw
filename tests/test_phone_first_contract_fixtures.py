@@ -324,6 +324,13 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertIn("env->ExceptionCheck()", native)
 
 
+    def test_android_clipboard_exports_real_newlines_for_chat_and_logs(self):
+        ui = (ROOT / "android/app/src/main/java/id/dw/terminal/OfflineCoreActivity.kt").read_text(encoding="utf-8")
+        self.assertIn(r'"Kamu: ${item.userText}\nDW [${item.state}]: ${item.assistantText}"', ui)
+        self.assertIn(r'logEntries.joinToString("\n")', ui)
+        self.assertNotIn(r'logEntries.joinToString("\\n")', ui)
+
+
 
 if __name__ == "__main__":
     unittest.main()
