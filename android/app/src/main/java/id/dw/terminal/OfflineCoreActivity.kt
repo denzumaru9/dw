@@ -148,7 +148,7 @@ class OfflineCoreActivity : ComponentActivity() {
                     var streamingText by remember { mutableStateOf("") }
                     var modelInfo by remember { mutableStateOf<LocalModelInfo?>(null) }
                     var diagnosticsReport by remember { mutableStateOf<String?>(null) }
-                    var modelStatus by remember { mutableStateOf("Impor GGUF Qwen2.5 Instruct/Coder. Model lain belum didukung oleh formatter lokal ini.") }
+                    var modelStatus by remember { mutableStateOf("Belum ada model lokal aktif. Impor Qwen2.5 0.5B Instruct GGUF dari penyimpanan perangkat, lalu tekan Muat model. APK tidak menyertakan file model.") }
 
                     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                         if (uri != null && !busy) {
