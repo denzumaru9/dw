@@ -303,6 +303,27 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
             actual = {operation for name, operation in bindings if name == capability}
             self.assertEqual(expected, actual, capability)
 
+    def test_android_local_inference_streams_complete_tokens_through_core_to_ui(self):
+        provider = (ROOT / "android/app/src/main/java/id/dw/terminal/core/inference/LlamaCppInferenceProvider.kt").read_text(encoding="utf-8")
+        contract = (ROOT / "android/app/src/main/java/id/dw/terminal/core/inference/LocalInferenceProvider.kt").read_text(encoding="utf-8")
+        executor = (ROOT / "android/app/src/main/java/id/dw/terminal/core/execution/BoundedExecutor.kt").read_text(encoding="utf-8")
+        runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
+        ui = (ROOT / "android/app/src/main/java/id/dw/terminal/OfflineCoreActivity.kt").read_text(encoding="utf-8")
+        native = (ROOT / "android/app/src/main/cpp/llama_jni.cpp").read_text(encoding="utf-8")
+        self.assertIn("onToken: (String) -> Unit", contract)
+        self.assertIn("NativeTokenListener", provider)
+        self.assertIn("nativeGenerate(handle, prompt, maxOutputTokens, NativeTokenListener", provider)
+        self.assertIn("onOutputDelta: (String) -> Unit", executor)
+        self.assertIn("handler.execute(input, cancellationRequested, onOutputDelta)", executor)
+        self.assertIn("onOutputDelta = if (index == executionPlan.goalGraph.steps.lastIndex)", runtime)
+        self.assertIn("core.submit(value) { token ->", ui)
+        self.assertIn("DW (menjawab): $streamingText", ui)
+        self.assertIn("complete_utf8_prefix_size(output)", native)
+        self.assertIn('GetMethodID(listener_class, "onToken", "(Ljava/lang/String;)V")', native)
+        self.assertIn("env->CallVoidMethod(listener, on_token, token)", native)
+        self.assertIn("env->ExceptionCheck()", native)
+
+
 
 if __name__ == "__main__":
     unittest.main()
