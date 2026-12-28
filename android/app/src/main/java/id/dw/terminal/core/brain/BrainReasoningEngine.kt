@@ -62,7 +62,7 @@ class BrainReasoningEngine {
         if (text.isBlank()) return ""
         text = text.replace(
             Regex("(?i)(api[_-]?key|access[_-]?token|password|secret|authorization)(\\s*[:=]\\s*)\\S+"),
-            "\\$1\\$2[REDACTED]"
+            "[REDACTED]"
         )
         text = text.replace(
             Regex("(?i)\\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{30,})\\b"),
