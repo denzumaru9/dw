@@ -108,7 +108,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     private val pendingStoreClose = AtomicBoolean(false)
     private val storeClosed = AtomicBoolean(false)
     @Volatile private var closed = false
-    private val executor = BoundedExecutor(policyGate).apply {
+    private val executor: BoundedExecutor = BoundedExecutor(policyGate).apply {
         bind("core.status", "read") { _, _, _ ->
             val state = diagnostics()
             "DW Core lokal aktif. Brain deterministik aktif; task=${state.taskCount}, event=${state.eventCount}, " +
@@ -356,8 +356,8 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                     val risk = runCatching { TaskRisk.valueOf(objective.risk.uppercase()) }.getOrNull()
                     risk != null && policyGate.authorize(
                         taskId = "brain-global-objective",
-                        capability = objective.capability,
-                        operation = objective.operation,
+                        capability = "brain.coordinator",
+                        operation = "run_control_cycle",
                         risk = risk,
                         offline = true
                     ).allowed
@@ -858,6 +858,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     companion object {
         private const val MAX_INPUT_CHARS = 3400
         private const val MAX_SOURCE_AUDIT_INPUT_CHARS = 100_000
+        private const val KNOWLEDGE_RETENTION_DAYS = 365
         private const val MAX_ENGINEERING_INPUT_CHARS = 25_000
         private const val MAX_SANDBOX_INPUT_CHARS = 32_000
         private const val MAX_PROBLEM_INPUT_CHARS = 25_000
