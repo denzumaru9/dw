@@ -8,6 +8,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from dw_engine.task_ledger import TaskLedger, _RETRYABLE_ERROR_KINDS
+from dw_engine.brain.contracts import BrainStatus, DecisionAction, EvidenceRecord
+from dw_engine.brain.objectives import Objective, ObjectiveEngine, ObjectiveState
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "android/app/src/test/resources/phone_first_contracts.properties"
@@ -30,6 +32,38 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.fixture = _properties(FIXTURE)
+
+    def test_brain_wire_enums_and_failed_evidence_match_shared_fixture(self):
+        self.assertEqual(set(self.fixture["brain.statuses"].split(",")),
+                         {item.value for item in BrainStatus})
+        self.assertEqual(set(self.fixture["brain.decision_actions"].split(",")),
+                         {item.value for item in DecisionAction})
+        self.assertEqual(set(self.fixture["brain.objective_states"].split(",")),
+                         {item.value for item in ObjectiveState})
+        self.assertEqual("false", self.fixture["brain.evidence.failed_records_allowed"])
+        with self.assertRaises(ValueError):
+            EvidenceRecord("verified", "local:test", "a" * 64, "fixture", passed=False)
+
+    def test_brain_objective_acceptance_requires_a_trusted_verifier(self):
+        objective = Objective("first", "First objective", acceptance=("verified",))
+        engine = ObjectiveEngine((objective,))
+        engine.activate("first")
+        evidence = EvidenceRecord("verified", "local:test", "b" * 64, "fixture")
+        with self.assertRaises(ValueError):
+            engine.accept("first", (evidence,))
+        trusted = ObjectiveEngine((objective,), evidence_verifier=lambda item: item.sha256 == "b" * 64)
+        trusted.activate("first")
+        self.assertEqual(ObjectiveState.ACCEPTED, trusted.accept("first", (evidence,)).state)
+
+    def test_android_planner_and_snapshot_bounds_match_fixture(self):
+        planner = (ROOT / "android/app/src/main/java/id/dw/terminal/core/planning/TaskPlanner.kt").read_text(encoding="utf-8")
+        self.assertIn(f"MAX_PLANNING_REQUEST_CHARS = {self.fixture['task.max_input_chars']}", planner)
+        self.assertIn(f"MAX_PLANNING_PROMPT_CHARS = {self.fixture['planner.max_prompt_chars']}", planner)
+        self.assertIn(f"MAX_MODEL_SUBTASKS = {self.fixture['planner.max_model_subtasks']}", planner)
+        codec = (ROOT / "android/app/src/main/java/id/dw/terminal/core/brain/BrainSnapshotCodec.kt").read_text(encoding="utf-8")
+        self.assertIn(f"MAX_OBJECTIVES = {self.fixture['brain.objective.max_phone_snapshot_records']}", codec)
+        reconciler = (ROOT / "android/app/src/main/java/id/dw/terminal/core/brain/BrainStateReconciler.kt").read_text(encoding="utf-8")
+        self.assertIn(f"MAX_EVENTS = {self.fixture['brain.journal.max_reconcile_events']}", reconciler)
 
     def test_retryable_failure_kinds_match_python_task_ledger(self):
         self.assertEqual(
