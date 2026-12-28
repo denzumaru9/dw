@@ -55,6 +55,8 @@ class PolicyGate(
     private val registry: CapabilityRegistry,
     private val approvalVerifier: OwnerApprovalVerifier? = null
 ) {
+    fun capabilityDescriptors(): List<CapabilityDescriptor> = registry.all()
+
     fun authorize(
         taskId: String,
         capability: String,
