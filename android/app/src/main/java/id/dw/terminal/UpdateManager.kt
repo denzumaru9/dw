@@ -358,6 +358,9 @@ class UpdateManager(context: Context) {
             value.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,100}\\.apk"))
 
         internal fun sha256Hex(bytes: ByteArray): String =
+            hexDigest(MessageDigest.getInstance("SHA-256").digest(bytes))
+
+        internal fun hexDigest(bytes: ByteArray): String =
             bytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 }
