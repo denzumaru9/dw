@@ -169,6 +169,21 @@ class TaskPlanner(
             return TaskPlan(PlannedIntent.MODEL_REQUIRED,
                 GoalGraph(listOf(GoalStep("brain-plan-proposal", "brain.coordinator", "propose_plan", TaskRisk.LOW, true))))
         }
+        if (command == "/ask-local" || command.startsWith("/ask-local ") || command.startsWith("/ask-local\n")) {
+            return TaskPlan(
+                PlannedIntent.MODEL_REQUIRED,
+                GoalGraph(listOf(
+                    GoalStep(
+                        "local-generative-answer",
+                        "inference.local",
+                        "generate",
+                        TaskRisk.NORMAL,
+                        true,
+                        instructionPrefix = "MODE: natural-language. Answer the Owner's question in their language. Be clear about uncertainty, distinguish facts from assumptions, and never claim actions not performed. Use only supplied context and local model knowledge. Do not invent repository state or execute tools.\\n\\n"
+                    )
+                ))
+            )
+        }
         if (command.startsWith("/knowledge-import")) {
             return TaskPlan(PlannedIntent.KNOWLEDGE_IMPORT,
                 GoalGraph(listOf(GoalStep("knowledge-import", "brain.knowledge", "import_source_bundle", TaskRisk.NORMAL, false))))
