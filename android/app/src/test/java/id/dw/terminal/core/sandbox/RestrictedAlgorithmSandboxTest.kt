@@ -67,6 +67,25 @@ class RestrictedAlgorithmSandboxTest {
     }
 
     @Test
+    fun arrayAndStringAllocationGuardsRejectExcessiveSingleOperations() {
+        val largeArray = RestrictedAlgorithmSandbox.verify(
+            "function solve(input) { return new Array(100000000).length; }",
+            "solve",
+            JSONArray().put(org.json.JSONObject().put("input", 0).put("expected", 0)).toString()
+        )
+        assertEquals("ERROR", org.json.JSONObject(largeArray).getString("status"))
+        assertTrue(largeArray.contains("Array length exceeds sandbox memory guard"))
+
+        val largeString = RestrictedAlgorithmSandbox.verify(
+            "function solve(input) { return 'x'.repeat(1000000000); }",
+            "solve",
+            JSONArray().put(org.json.JSONObject().put("input", 0).put("expected", "x")).toString()
+        )
+        assertEquals("ERROR", org.json.JSONObject(largeString).getString("status"))
+        assertTrue(largeString.contains("String repeat exceeds sandbox memory guard"))
+    }
+
+    @Test
     fun rejectsOversizedAndMalformedTestCaseContractsBeforeEvaluation() {
         assertTrue(runCatching {
             RestrictedAlgorithmSandbox.verify(
