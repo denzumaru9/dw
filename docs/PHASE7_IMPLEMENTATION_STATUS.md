@@ -216,3 +216,17 @@ This section supersedes earlier entries in this file that described the followin
 - The final Android workflow is a single manual campaign on an API 31 x86_64 emulator: Kotlin unit tests, connected instrumentation tests, NDK/CMake builds for arm64-v8a and x86_64, one app APK package, and artifact upload. It has not yet been dispatched.
 - No APK build, Android workflow dispatch, device acceptance, release signing, deployment, or paid infrastructure was performed in this source audit.
 - Phase 7 remains IN_PROGRESS and accepted_phases remains unchanged.
+
+### Consolidated CI and APK result — 2026-12-28
+
+This section supersedes earlier statements in this file that said the consolidated Android validation or APK package had not yet run. It does not supersede the physical-device or release-signing gates.
+
+- Android workflow run [52231563362](https://github.com/denzumaru9/dw/actions/runs/52231563362) completed successfully on branch head `a0402ebbd7ac869cdad293de09c30b8ad89821e5`.
+- The workflow completed Kotlin unit tests, API 31 connected instrumentation (31 tests), NDK/CMake native build, and one `assembleDebug` APK package in a single Gradle invocation. Gradle reported `BUILD SUCCESSFUL`.
+- The Android debug APK artifact `dw-terminal-debug-apk` was uploaded (artifact ID `18024022802`, 19,014,216 bytes; SHA-256 of the uploaded artifact ZIP: `093b3b0a541272cdc53b10490a3396b19793562a5ccf8d103b0b53929986004d`). The artifact is retained until 2027-01-04. The configured APK ABI filters include `arm64-v8a` and `x86_64`; Vivo Y16 is arm64-v8a.
+- DW Engine Validation run `52231548903` succeeded: 936 tests passed, 8 skipped; the optional model assessment check completed with 3 passed, 1 skipped.
+- DW Memory Service run `52231568850` succeeded: cross-language/schema/recovery suite completed, including 43 memory service tests, PostgreSQL migration/schema checks, container build, and non-root validation.
+- The Android run exposed and then cleared the SQLite `secure_delete` initialization defect by consuming the result-producing PRAGMA through `rawQuery()` and verifying it is enabled.
+- PR #232 remains draft and unmerged. Phase 7 remains `IN_PROGRESS`; this CI evidence is not physical Vivo Y16 acceptance.
+- Still required on the physical Vivo Y16: record the APK file SHA-256 and app/device diagnostics; verify offline Owner lease, GGUF import/load, actual local generation, remember/recall, Brain snapshot/evidence counters, cancellation, process-death/restart behavior, device-access/share flows, and TalkBack. Do not infer these results from emulator tests.
+- Signed production updater E2E remains separately blocked on explicit Owner authorization of the existing release signing identity. No release key, secret, or production release was created.
