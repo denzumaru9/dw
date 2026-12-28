@@ -189,8 +189,13 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
 
     suspend fun submit(
         text: String,
-        onOutputDelta: (String) -> Unit = {},
-        onLifecycleEvent: (String) -> Unit = {}
+        onOutputDelta: (String) -> Unit = {}
+    ): CoreReply = submit(text, onOutputDelta, {})
+
+    suspend fun submit(
+        text: String,
+        onOutputDelta: (String) -> Unit,
+        onLifecycleEvent: (String) -> Unit
     ): CoreReply {
         val prepared = submissionPrepared.compareAndSet(true, false)
         if (!prepared) {
