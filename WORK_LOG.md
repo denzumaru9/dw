@@ -1092,3 +1092,13 @@
 
 
 - Added updater source-contract checks for HTTPS host allowlisting, streamed size/hash verification, exact package/version metadata, installed signer-certificate match, and Android user-confirmed installer handoff. CI pending; signed release E2E still needs Owner signing identity. No APK or device test run.
+
+
+## 2026-12-28 — Phase 7 final validation workflow audit
+
+- Reviewed PR #232 at head `5926e4defc1be23a46d6fc748e7def3da8a45336`, including the Phase 7 implementation status, Core runtime, Kotlin planner/Brain/recovery, SQLite v10 migrations, Android Keystore crypto, GGUF manager, JNI adapter, updater, Android manifest, and instrumentation sources.
+- Confirmed current-head DW Engine Validation run `52222623485` and DW Memory Service run `52222623549` passed. Those workflows do not validate Android Kotlin, instrumentation, NDK/CMake, or APK packaging.
+- Verified the JNI adapter's referenced llama.cpp declarations against the exact pinned upstream header at commit `7b923e60af99239b876f33c192b736623ab573cf`; source/API inspection is not a substitute for native compilation.
+- Tightened the one-shot Android workflow so it packages both the instrumentation-test APK and the app debug APK, while running Kotlin unit tests and the NDK/CMake build in one Gradle invocation. The workflow remains manual-dispatch only to honor the no-repeated-build policy.
+- No APK build, Android workflow dispatch, signing identity/secret, release, deployment, Cloudflare change, paid infrastructure, or device acceptance was performed in this audit batch.
+- Phase 7 remains IN_PROGRESS; accepted_phases remains unchanged. Physical Vivo Y16 acceptance and the single consolidated Android workflow remain required.
