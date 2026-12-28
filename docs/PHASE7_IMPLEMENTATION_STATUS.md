@@ -315,6 +315,8 @@ This section records the runtime state at that earlier implementation checkpoint
 
 - Added explicit /plan routing through the existing bounded local planning prompt and parser. It returns a proposal-only 2–5 step cognitive plan, filters external/action proposals, and never executes the proposed steps or grants capabilities.
 
+- Added explicit `/ask-local` for owner-directed natural-language generation through the local GGUF provider. Default deterministic Brain conversation still does not require Qwen.
+
 ### Media and knowledge bridge follow-up
 
 - Added bundled on-device ML Kit OCR for Owner-selected images, PDF pages (up to 100), and sampled video frames (up to eight). Extracted text is passed into the existing deterministic Core summarization/task lifecycle; no media is uploaded. This is OCR/text extraction, not general visual understanding.
