@@ -419,15 +419,28 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                         store.checkpoint(id, step.stepId, activeStepIndex, "FAILED", activeInputHash.orEmpty(), null, inputPayload = activeInputPayload)
                     }
                 }
-                store.fail(id, "runtime_exception", "Tugas gagal dengan aman: ${error::class.java.simpleName}.")
-                lifecycleEventSink?.invoke("TASK_FAILED id=$id type=${error::class.java.simpleName}")
+                val timedOut = error.message?.contains("melewati batas 180 detik", ignoreCase = true) == true
+                val failureCode = if (timedOut) "local_inference_timeout" else "runtime_exception"
+                val safeFailure = if (timedOut) {
+                    "Qwen belum menghasilkan token pertama dalam 180 detik. Inferensi lokal dihentikan; lihat NATIVE_PREFILL_PROGRESS pada Log."
+                } else {
+                    "Tugas gagal dengan aman: ${error::class.java.simpleName}."
+                }
+                store.fail(id, failureCode, safeFailure)
+                lifecycleEventSink?.invoke(
+                    "TASK_FAILED id=$id type=${error::class.java.simpleName} code=$failureCode"
+                )
             } else if (!closed) {
                 runCatching { store.needsInput(id, "runtime_exception", "Tugas belum dapat dimulai; periksa status Core lalu kirim ulang.") }
             }
             return CoreReply(
                 id,
                 normalized,
-                "Tugas gagal dengan aman: ${error::class.java.simpleName}. Tidak ada fallback jaringan yang dijalankan.",
+                if (error.message?.contains("melewati batas 180 detik", ignoreCase = true) == true) {
+                    "Qwen terlalu lama memproses prompt lokal dan belum menghasilkan token pertama dalam 180 detik. Proses dihentikan dengan aman; tidak ada fallback jaringan."
+                } else {
+                    "Tugas gagal dengan aman: ${error::class.java.simpleName}. Tidak ada fallback jaringan yang dijalankan."
+                },
                 "FAILED"
             )
         }
