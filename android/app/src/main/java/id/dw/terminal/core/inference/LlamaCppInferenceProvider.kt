@@ -74,6 +74,16 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
         }
         nativeHandle = loaded
         modelHash = info.sha256
+        // Close may race between the pre-publication check and handle assignment.
+        // Re-check after publication so a late load can never resurrect a closed provider.
+        if (closed) {
+            if (nativeHandle == loaded) {
+                nativeHandle = 0L
+                modelHash = null
+            }
+            LlamaCppNative.nativeRelease(loaded)
+            throw CancellationException("Local inference provider closed while publishing the model.")
+        }
         }
     }
 
