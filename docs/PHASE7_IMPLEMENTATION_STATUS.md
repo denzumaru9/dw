@@ -262,3 +262,10 @@ works on the physical device. Phase 7 remains IN_PROGRESS and unaccepted.
 - Added an explicit `MODEL_LOADED` / `MODEL_NOT_LOADED` runtime indicator to the Core screen. It reflects the live provider state; it is not inferred from the presence of a GGUF file.
 - The APK does not bundle a GGUF. The Owner must select the 0.5B Qwen2.5 Instruct GGUF from device storage, let DW stage and preflight it, then press **Muat model**. A successful native load and a real prompt/response on Vivo Y16 are still required before local inference can be claimed.
 - These source changes have not yet been validated by the consolidated Android workflow or physical-device acceptance. Phase 7 remains IN_PROGRESS.
+
+
+### Clipboard export formatting correction
+
+- Copied chat exchanges and execution logs now use actual newline separators for readable pasted reports.
+- Added a source-contract regression guard for both clipboard paths and the previous double-escaped log format.
+- This source-only correction has not been executed by CI or tested on Vivo Y16. Phase 7 remains IN_PROGRESS; the consolidated validation/build and physical-device acceptance gates are unchanged.
