@@ -90,8 +90,8 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     private val inferenceProvider = LlamaCppInferenceProvider(appContext.filesDir)
     private val executor = BoundedExecutor(policyGate).apply {
         bind("core.status", "read") { _, _, _ ->
-            "DW Core lokal aktif. Task ledger tersedia. " +
-                "Local model: ${if (inferenceProvider.isAvailable) "loaded" else "not loaded"}."
+            "DW Core lokal aktif. Brain percakapan deterministik: aktif. Task ledger tersedia. " +
+                "Model lokal opsional: ${if (inferenceProvider.isAvailable) "loaded" else "not loaded"}."
         }
         bind("core.help", "read") { _, _, _ ->
             "DW Core dapat bercakap untuk intent dan knowledge yang didukung tanpa Qwen. Perintah lokal: /status, /help, /remember <catatan>, /recall <kata kunci>, dan /summarize-and-actions <teks>. Capability yang belum tersedia akan dinyatakan secara terbuka."
@@ -112,6 +112,13 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             val savedKnowledge = queryTerms.flatMap { term ->
                 runCatching { store.searchKnowledge(term) }.getOrDefault(emptyList())
             }.distinct().take(2)
+            val understanding = brainConversation.understand(input)
+            lifecycleEventSink?.invoke(
+                "BRAIN_UNDERSTANDING intent=${understanding.intent.name} " +
+                    "confidence_permille=${understanding.confidencePermille} " +
+                    "matched_domains=${understanding.matchedDomains.size} " +
+                    "needs_clarification=${understanding.needsClarification}"
+            )
             val answer = brainConversation.reply(input, recentTurns, savedKnowledge)
             if (isCancelled()) throw CancellationException("Conversation was cancelled.")
             onOutputDelta(answer)
