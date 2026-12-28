@@ -5,6 +5,9 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import id.dw.terminal.OfflineOwnerSession
+import id.dw.terminal.TokenVault
+import id.dw.terminal.TerminalApi
+import id.dw.terminal.DW_TERMINAL_ORIGIN
 import id.dw.terminal.core.crypto.AndroidCoreCrypto
 import id.dw.terminal.core.contracts.FailureKind
 import id.dw.terminal.core.contracts.TaskEnvelope
@@ -138,15 +141,36 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                     "request_reason=${understanding.requestReason} " +
                     "needs_clarification=${understanding.needsClarification}"
             )
+            var internetNotice: String? = null
+            val remoteSources = if (brainConversation.requiresInternet(input)) {
+                val token = TokenVault.load(appContext)
+                if (token == null) {
+                    internetNotice = "Akses internet DW belum tersedia: sesi Owner perlu diverifikasi ulang."
+                    emptyList()
+                } else {
+                    try {
+                        withContext(Dispatchers.IO) { TerminalApi(DW_TERMINAL_ORIGIN, token).research(input) }
+                            .also { if (it.isEmpty()) internetNotice = "Pencarian internet tidak menemukan sumber yang cocok." }
+                    } catch (_: Exception) {
+                        internetNotice = "Pencarian internet belum tersedia. DW tetap menggunakan knowledge lokal dan tidak mengarang hasil web."
+                        emptyList()
+                    }
+                }
+            } else emptyList()
+            if (brainConversation.requiresInternet(input)) {
+                lifecycleEventSink?.invoke("WEB_RESEARCH completed=" + remoteSources.size + " d1_cache_or_live=true")
+            }
             val answer = brainConversation.reply(
                 input,
                 recentTurns,
                 savedKnowledge,
-                policyGate.availableOfflineOperations()
+                policyGate.availableOfflineOperations(),
+                remoteSources
             )
+            val finalAnswer = internetNotice?.let { answer + "\n\n" + it } ?: answer
             if (isCancelled()) throw CancellationException("Conversation was cancelled.")
-            onOutputDelta(answer)
-            answer
+            onOutputDelta(finalAnswer)
+            finalAnswer
         }
         bind("brain.conversation", "summarize_actions") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Summarization was cancelled.")
