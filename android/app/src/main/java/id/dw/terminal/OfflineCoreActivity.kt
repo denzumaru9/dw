@@ -313,7 +313,7 @@ class OfflineCoreActivity : ComponentActivity() {
                                                 val device = DeviceCapabilities.capture(this@OfflineCoreActivity)
                                                 buildString {
                                                     appendLine("Owner offline session: ${if (coreState.ownerSessionActive) "active" else "locked"}")
-                                                    appendLine("Native llama.cpp library: ${if (coreState.nativeRuntimeAvailable) "available" else "unavailable"}")
+                                                    appendLine("Generative model path: disabled by Core/Brain architecture")
                                                     appendLine("Model loaded: ${coreState.modelLoaded}")
                                                     appendLine("Model SHA-256: ${coreState.modelSha256 ?: "not loaded"}")
                                                     appendLine("Task rows: ${coreState.taskCount}")
