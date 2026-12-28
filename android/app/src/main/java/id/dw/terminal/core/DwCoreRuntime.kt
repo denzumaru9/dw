@@ -302,7 +302,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                     risk = step.risk,
                     offline = true,
                     cancellationRequested = { cancellationRequested.get() },
-                    onOutputDelta = if (index == executionPlan.goalGraph.steps.lastIndex) onOutputDelta else {}
+                    onOutputDelta = if (index == executionPlan.goalGraph.steps.lastIndex) onOutputDelta else { _: String -> Unit }
                 )
                 if (!result.completed) throw IllegalStateException(result.reason)
                 ensureNotCancelled()
