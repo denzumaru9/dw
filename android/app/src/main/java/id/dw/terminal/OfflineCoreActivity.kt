@@ -432,8 +432,11 @@ class OfflineCoreActivity : ComponentActivity() {
                                                             onLifecycleEvent = { event ->
                                                                 scope.launch(Dispatchers.Main.immediate) {
                                                                     appendLog(event)
-                                                                    if (event == "JNI_GENERATION_START") processingStage = "Berpikir · inferensi lokal"
-                                                                    if (event == "JNI_GENERATION_COMPLETE") processingStage = "Menyimpan hasil"
+                                                                    if (event == "INFERENCE_PROMPT_BUILD_START") processingStage = "Menyiapkan konteks percakapan"
+                                                                    if (event == "INFERENCE_PROMPT_READY") processingStage = "Mengirim prompt ke Qwen lokal"
+                                                                    if (event == "JNI_GENERATION_START" || event == "JNI_CALL_ENTERING") processingStage = "Qwen sedang memproses prompt"
+                                                                    if (event == "NATIVE_FIRST_TOKEN") processingStage = "Menghasilkan jawaban"
+                                                                    if (event.startsWith("JNI_GENERATION_COMPLETE") || event.startsWith("JNI_CALL_RETURNED")) processingStage = "Menyimpan hasil"
                                                                 }
                                                             }
                                                         )
