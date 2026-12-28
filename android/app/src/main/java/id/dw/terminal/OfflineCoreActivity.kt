@@ -533,11 +533,8 @@ class OfflineCoreActivity : ComponentActivity() {
                                                             onLifecycleEvent = { event ->
                                                                 scope.launch(Dispatchers.Main.immediate) {
                                                                     appendLog(event)
-                                                                    if (event.startsWith("BRAIN_UNDERSTANDING")) processingStage = "DW Core memahami maksud dan konteks"
-                                                                    if (event == "INFERENCE_PROMPT_BUILD_START") processingStage = "Menyiapkan konteks percakapan"
                                                                     if (event.startsWith("TASK_DISPATCHED")) processingStage = "DW Core menjalankan capability terpilih"
                                                                     if (event.startsWith("BRAIN_UNDERSTANDING")) processingStage = "DW Brain memahami maksud dan konteks"
-                                                                    if (event == "NATIVE_FIRST_TOKEN") processingStage = "Menghasilkan jawaban"
                                                                     if (event.startsWith("TASK_TERMINAL")) processingStage = "Menyimpan hasil dan evidence"
                                                                 }
                                                             }
