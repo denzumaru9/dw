@@ -1,6 +1,6 @@
 # Python DW → Android/Kotlin module map
 
-**Baseline:** `main` at `f71368c9bc1a4763d350a4e2f9c9110703b82119`  
+**Baseline:** `main` at `24ca1e48e3cb4cf2eb8354952d072cfed87f8f53`  
 **Audit date:** 2026-12-28  
 **Purpose:** implementation map for the Phone-First target, not a declaration that the Kotlin modules already exist.
 
