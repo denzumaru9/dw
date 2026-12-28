@@ -23,9 +23,6 @@ import id.dw.terminal.core.brain.BrainSnapshotCodec
 import id.dw.terminal.core.brain.ObjectiveState
 import id.dw.terminal.core.brain.ReconciledBrainState
 import id.dw.terminal.core.execution.BoundedExecutor
-import id.dw.terminal.core.inference.LlamaCppInferenceProvider
-import id.dw.terminal.core.inference.LocalModelInfo
-import id.dw.terminal.core.inference.LocalModelManager
 import id.dw.terminal.core.memory.ConversationTurn
 import id.dw.terminal.core.memory.LocalConversationMemory
 import id.dw.terminal.core.planning.GoalGraph
@@ -91,17 +88,16 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     private val pendingStoreClose = AtomicBoolean(false)
     private val storeClosed = AtomicBoolean(false)
     @Volatile private var closed = false
-    private val inferenceProvider = LlamaCppInferenceProvider(appContext.filesDir)
     private val executor = BoundedExecutor(policyGate).apply {
         bind("core.status", "read") { _, _, _ ->
             val state = diagnostics()
             "DW Core lokal aktif. Brain deterministik aktif; task=${state.taskCount}, event=${state.eventCount}, " +
                 "knowledge=${state.knowledgeCount}, objective_accepted=${state.brainAcceptedObjectiveCount}. " +
                 "Brain snapshot invalid=${state.brainSnapshotInvalidCount}. " +
-                "Model lokal opsional: ${if (inferenceProvider.isAvailable) "loaded" else "not loaded"}."
+                "Generative inference: DISABLED; DW Core/Brain deterministic mode."
         }
         bind("core.help", "read") { _, _, _ ->
-            "DW Core/Brain satu engine. Perintah: /status, /brain-status, /capabilities, /plan, /ask-local, /remember, /recall, /summarize-and-actions, /diagnose, /structure-feedback, /review, /repo-audit, /architecture, /sql-review, /extract-code, /knowledge-import, /algorithm-verify. UI menyediakan OCR lokal untuk gambar, PDF dan video. Coding memakai model lokal opsional untuk proposal yang anchor-nya diverifikasi bila source diberikan; tidak ada file yang diubah otomatis. Audio ASR dan eksekusi algoritma arbitrary source masih diblokir sampai adapter lokal terisolasi tersedia."
+            "DW Core/Brain satu engine. Perintah: /status, /brain-status, /capabilities, /plan, /ask-local, /remember, /recall, /summarize-and-actions, /diagnose, /structure-feedback, /review, /repo-audit, /architecture, /sql-review, /extract-code, /knowledge-import, /algorithm-verify. UI menyediakan OCR lokal untuk gambar, PDF dan video. Coding memakai rencana dan analisis deterministik; tidak ada generasi patch atau perubahan file otomatis. Audio ASR dan eksekusi algoritma arbitrary source masih diblokir sampai adapter lokal terisolasi tersedia."
         }
         bind("brain.conversation", "reply") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Conversation was cancelled.")
@@ -275,7 +271,6 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             ownerSession.requireAuthenticated()
             store.markInterruptedTasks(recoveryCoordinator)
         } catch (error: Exception) {
-            runCatching { inferenceProvider.close() }
             runCatching { store.close() }
             throw error
         }
@@ -283,12 +278,6 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
 
     /** Generative inference is disabled: Core/Brain is the only execution path. */
     val isModelLoaded: Boolean get() = false
-
-    suspend fun loadModel(info: LocalModelInfo) {
-        throw UnsupportedOperationException("Qwen/local generative inference is disabled. DW Core/Brain handles requests deterministically.")
-    }
-
-    fun unloadModel() = Unit
 
     fun prepareSubmission() {
         check(!closed) { "DW Core runtime is closed." }
@@ -405,9 +394,9 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "Pilih source lalu gunakan Jadikan knowledge lokal, atau sertakan bundle file dengan format === FILE: relative/path ===."
             plan.intent == PlannedIntent.ALGORITHM_VERIFICATION && commandPayload.substringAfter("\n", "").isBlank() ->
                 "Sertakan kandidat, oracle independen, dan kasus uji setelah /algorithm-verify."
-            plan.intent == PlannedIntent.MODEL_REQUIRED && normalized.startsWith("/plan") && commandPayload.isBlank() ->
+            plan.intent == PlannedIntent.BRAIN_PLAN && normalized.startsWith("/plan") && commandPayload.isBlank() ->
                 "Sertakan tujuan setelah /plan."
-            plan.intent == PlannedIntent.MODEL_REQUIRED && normalized.startsWith("/ask-local") && commandPayload.isBlank() ->
+            plan.intent == PlannedIntent.BRAIN_CONVERSATION && normalized.startsWith("/ask-local") && commandPayload.isBlank() ->
                 "Sertakan pertanyaan setelah /ask-local."
             else -> null
         }
@@ -447,14 +436,6 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 store.needsInput(id, "brain_clarification_required", message)
                 return CoreReply(id, normalized, message, "NEEDS_INPUT")
             }
-        }
-
-        val modelReady = plan.requiresInference && inferenceProvider.isAvailable
-
-        if (plan.requiresInference && !modelReady) {
-            val message = "Pesan tersimpan secara lokal. Muat model GGUF yang lulus preflight untuk menjalankan AI offline."
-            store.needsInput(id, "local_model_unavailable", message)
-            return CoreReply(id, normalized, message, "NEEDS_INPUT")
         }
 
         var taskStarted = false
@@ -678,7 +659,6 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         closed = true
         cancellationRequested.set(true)
         if (submissionPrepared.compareAndSet(true, false)) submitMutex.unlock()
-        runCatching { inferenceProvider.close() }
         pendingStoreClose.set(true)
         if (submitMutex.tryLock()) {
             try {
