@@ -334,6 +334,14 @@ memerlukan signing identity Owner; multimodal semantic analysis bergantung
 Fase 6 dan tidak termasuk capability Phone Core saat ini. Phase 7 tetap
 IN_PROGRESS, accepted_phases tidak berubah, PR #232 tetap draft/unmerged.
 
+Prosedur signed release ditambahkan pada `docs/ANDROID_SIGNED_RELEASE_PROCEDURE.md`
+sebagai instruksi Owner-only tanpa membuat atau mengonfigurasi key/secret. UI Core
+mempertahankan fail-closed untuk HIGH/CRITICAL; Owner approval UI belum diaktifkan
+karena belum ada capability berisiko tinggi yang disetujui dan perubahan otorisasi
+memerlukan persetujuan terpisah. Acceptance TalkBack/aksesibilitas ditambahkan ke
+runbook perangkat. Fitur mic/location tetap tidak meminta permission; semantic
+multimodal tetap bergantung pada Fase 6.
+
 FASE 8 — SECURITY, RELIABILITY, DAN OPERATIONS
 ----------------------------------------------
 Tujuan: DW aman, dapat dipulihkan, terukur, dan dalam anggaran.
