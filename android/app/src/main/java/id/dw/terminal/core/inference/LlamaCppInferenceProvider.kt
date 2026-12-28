@@ -14,6 +14,11 @@ import java.io.FileInputStream
 import java.nio.file.Files
 import java.security.MessageDigest
 
+/** Called synchronously on the native generation thread for each complete UTF-8 token fragment. */
+internal fun interface NativeTokenListener {
+    fun onToken(token: String)
+}
+
 /** JNI bindings to the pinned llama.cpp CPU runtime. */
 internal object LlamaCppNative {
     val isLibraryLoaded: Boolean = runCatching {
@@ -21,7 +26,7 @@ internal object LlamaCppNative {
     }.isSuccess
 
     @JvmStatic external fun nativeLoadModel(path: String, contextTokens: Int, threads: Int): Long
-    @JvmStatic external fun nativeGenerate(handle: Long, prompt: String, maxOutputTokens: Int): String
+    @JvmStatic external fun nativeGenerate(handle: Long, prompt: String, maxOutputTokens: Int, listener: NativeTokenListener): String
     @JvmStatic external fun nativeResetCancellation(handle: Long)
     @JvmStatic external fun nativeCancel(handle: Long)
     @JvmStatic external fun nativeRelease(handle: Long)
@@ -88,7 +93,8 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
     override suspend fun generate(
         prompt: String,
         maxOutputTokens: Int,
-        cancellationRequested: () -> Boolean
+        cancellationRequested: () -> Boolean,
+        onToken: (String) -> Unit
     ): String = generationMutex.withLock {
         check(!closed) { "Local inference provider is closed." }
         coroutineScope {
@@ -105,7 +111,7 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
             throw CancellationException("Local generation was cancelled before native execution.")
         }
         val generation = async(Dispatchers.IO) {
-            LlamaCppNative.nativeGenerate(handle, prompt, maxOutputTokens)
+            LlamaCppNative.nativeGenerate(handle, prompt, maxOutputTokens, NativeTokenListener { token -> onToken(token) })
         }
         val startedAt = System.nanoTime()
         var timedOut = false
