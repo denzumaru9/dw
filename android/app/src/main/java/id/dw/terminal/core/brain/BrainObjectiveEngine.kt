@@ -104,6 +104,7 @@ class BrainObjectiveEngine(
     fun addMany(additions: List<BrainObjective>) {
         require(additions.size <= 256) { "Objective batch exceeds its bound." }
         val candidate = LinkedHashMap(records)
+        require(candidate.size + additions.size <= 256) { "Objective graph exceeds its total bound." }
         additions.forEach { objective ->
             require(objective.id !in candidate) { "Duplicate objective: ${objective.id}" }
             candidate[objective.id] = ObjectiveRecord(objective)
