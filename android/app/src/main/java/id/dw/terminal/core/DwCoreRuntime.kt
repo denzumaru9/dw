@@ -360,7 +360,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                             title = "Sub-tugas ${index + 1}",
                             description = step.instructionPrefix.take(300),
                             acceptance = listOf("output_verified"),
-                            dependsOn = listOfNotNull(step.dependsOnStepId),
+                            dependsOn = step.dependsOnStepIds,
                             risk = step.risk.name.lowercase(),
                             taskIds = listOf(id)
                         )
