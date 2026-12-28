@@ -42,6 +42,29 @@ class BrainSnapshotCodecTest {
         assertEquals(snapshot, BrainSnapshotCodec.decode(BrainSnapshotCodec.encode(snapshot)))
     }
 
+    @Test fun encodedAcceptedSnapshotCanBeRestoredOnlyWithVerifiedEvidence() {
+        val digest = "c".repeat(64)
+        val original = BrainObjectiveEngine(
+            listOf(BrainObjective("verified", "Verified", acceptance = listOf("done"))),
+            evidenceVerifier = { it.sha256 == digest && it.verifier == "trusted" }
+        )
+        original.activate("verified")
+        original.accept(
+            "verified",
+            listOf(BrainEvidence("done", "local:test", digest, "trusted"))
+        )
+        val restored = BrainObjectiveEngine(
+            evidenceVerifier = { it.sha256 == digest && it.verifier == "trusted" }
+        )
+        restored.restore(BrainSnapshotCodec.decode(BrainSnapshotCodec.encode(original.snapshot())))
+        assertEquals(ObjectiveState.ACCEPTED, restored.get("verified").state)
+
+        val rejected = BrainObjectiveEngine(evidenceVerifier = { false })
+        assertThrows(IllegalArgumentException::class.java) {
+            rejected.restore(BrainSnapshotCodec.decode(BrainSnapshotCodec.encode(original.snapshot())))
+        }
+    }
+
     @Test fun preservesFailedEvidenceForAuditRoundTrip() {
         val snapshot = ObjectiveSnapshot(
             listOf(
