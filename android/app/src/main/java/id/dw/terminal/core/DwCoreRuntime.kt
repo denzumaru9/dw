@@ -165,7 +165,8 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 recentTurns,
                 savedKnowledge,
                 policyGate.availableOfflineOperations(),
-                remoteSources
+                remoteSources,
+                precomputedUnderstanding = understanding
             )
             val finalAnswer = internetNotice?.let { answer + "\n\n" + it } ?: answer
             if (isCancelled()) throw CancellationException("Conversation was cancelled.")
