@@ -328,6 +328,32 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             return CoreReply(id, normalized, missingCommandInput, "NEEDS_INPUT")
         }
 
+        // Clarification is a task-lifecycle outcome, not a normal completed answer.
+        // Reuse the existing Brain understanding, encrypted history and task ledger.
+        if (plan.intent == PlannedIntent.BRAIN_CONVERSATION) {
+            val understanding = brainConversation.understand(commandPayload)
+            if (understanding.needsClarification) {
+                lifecycleEventSink?.invoke(
+                    "BRAIN_NEEDS_INPUT intent=${understanding.intent.name} reason=${understanding.requestReason}"
+                )
+                val recentTurns = store.history()
+                    .filter { it.state == "COMPLETED" }
+                    .takeLast(LocalConversationMemory.DEFAULT_MAX_TURNS)
+                    .map { BrainConversationEngine.Turn(it.userText, it.assistantText) }
+                val savedKnowledge = runCatching {
+                    store.searchKnowledgeRelevant(commandPayload)
+                }.getOrDefault(emptyList())
+                val message = brainConversation.reply(
+                    commandPayload,
+                    recentTurns,
+                    savedKnowledge,
+                    policyGate.availableOfflineOperations()
+                )
+                store.needsInput(id, "brain_clarification_required", message)
+                return CoreReply(id, normalized, message, "NEEDS_INPUT")
+            }
+        }
+
         val modelReady = plan.requiresInference && inferenceProvider.isAvailable
 
         if (plan.requiresInference && !modelReady) {
