@@ -311,6 +311,18 @@ This section records the runtime state at that earlier implementation checkpoint
 - These CI runs do not compile Kotlin, build JNI/NDK, execute Android instrumentation, package an APK, or test the Vivo Y16. The current source still needs the one final manual Android campaign after implementation is complete.
 
 
+## Brain engineering capability integration — implementation pass (2026-12-28)
+
+The Phone-First Core now wires additional existing Python specialist contracts into the existing Kotlin Brain/Core host:
+
+- Added `BrainEngineeringEngine.kt` with bounded static source review, multi-file source-bundle audit, lexical dependency edges/cycle reporting, per-file SHA-256, PostgreSQL migration heuristics, fenced-code extraction, and explicit refusal to claim algorithm verification when arbitrary source cannot be safely sandboxed.
+- Added `brain.engineering` capability handlers and planner routes: `/review`, `/repo-audit`, `/architecture`, `/sql-review`, and `/extract-code`.
+- Added a bounded multi-file source intake control to the Android UI. Owner-selected text/source files are read locally, limited to eight files and 24,000 characters per file, combined into a source bundle capped at 96,000 characters, and passed to static audit. No source is executed or automatically modified.
+- Added `brain.coordinator` with `/brain-status` and `/capabilities`; status reads live Core diagnostics and capability inventory comes from the same PolicyGate registry used by the executor.
+- Explicit natural-language coding/review requests are routed to the optional local model adapter for proposal-only assistance. The model cannot grant permissions or claim repository writes, validation, or completed edits.
+
+Important implementation boundary: the Python algorithm verifier accepts trusted callables and explicitly does not sandbox them; Android currently reports that source-level algorithm execution is blocked rather than executing arbitrary code. Media OCR/transcription/vision adapters and the full technical-knowledge database adapter still require their corresponding local processor/database integration; they are not represented as active by static placeholders. Source audit/review remains read-only and bounded.
+
 ## Main-branch audit follow-up — implementation branch additions
 
 Compared the actual `main` Python Brain reference with the Phone-First branch. The Kotlin implementation reuses the existing Brain conversation, objective engine, CoreStore, capability registry, policy gate, and task ledger; it does not add a second Core runtime.
