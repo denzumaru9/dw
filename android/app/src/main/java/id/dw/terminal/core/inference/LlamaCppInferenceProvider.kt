@@ -179,6 +179,7 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
         private val SHA256_PATTERN = Regex("[0-9a-f]{64}")
         private const val MAX_PROMPT_CHARS = 4000
         private const val MAX_OUTPUT_TOKENS = 128
-        private const val CANCEL_POLL_MS = 50L\n        private const val GENERATION_TIMEOUT_NANOS = 180L * 1_000_000_000L
+        private const val CANCEL_POLL_MS = 50L
+        private const val GENERATION_TIMEOUT_NANOS = 180L * 1_000_000_000L
     }
 }
