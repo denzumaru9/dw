@@ -302,6 +302,22 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
             actual = {operation for name, operation in bindings if name == capability}
             self.assertEqual(expected, actual, capability)
 
+    def test_android_technical_knowledge_has_consent_provenance_expiry_and_digest(self):
+        runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
+        self.assertIn("private const val DATABASE_VERSION = 11", runtime)
+        for field in ("category", "tags_json", "provenance", "content_sha256", "expires_at",
+                      "source_id", "source_version", "confidence", "owner_scope",
+                      "owner_consented", "metadata_enc"):
+            self.assertIn(f'"{field}"', runtime)
+        self.assertIn("metadata.ownerConsented", runtime)
+        self.assertIn("crypto.encrypt(metadataJson.toString(), knowledgeMetadataAad(id))", runtime)
+        self.assertIn("crypto.decrypt(cursor.getString(2), knowledgeMetadataAad(id))", runtime)
+        self.assertIn("digest != sha256(plaintext)", runtime)
+        self.assertIn("owner_scope=? AND owner_consented=1 AND (expires_at IS NULL OR expires_at>?)", runtime)
+        self.assertIn("sourceVersion", runtime)
+        self.assertIn("confidence", runtime)
+        self.assertIn("KNOWLEDGE_RETENTION_DAYS = 365", runtime)
+
     def test_android_algorithm_sandbox_is_isolated_and_bounded(self):
         manifest = ET.parse(ROOT / "android/app/src/main/AndroidManifest.xml").getroot()
         android_ns = "{http://schemas.android.com/apk/res/android}"
