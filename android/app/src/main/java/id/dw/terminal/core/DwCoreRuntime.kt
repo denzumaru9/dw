@@ -508,7 +508,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         closed = true
         cancellationRequested.set(true)
         if (submissionPrepared.compareAndSet(true, false)) submitMutex.unlock()
-        inferenceProvider.close()
+        runCatching { inferenceProvider.close() }
         pendingStoreClose.set(true)
         if (submitMutex.tryLock()) {
             try {
