@@ -42,7 +42,7 @@ class BrainStateReconciler {
             val taskId = event.taskId
             if (taskId != null) {
                 when (event.kind) {
-                    "pipeline_started", "task_started" -> tasks[taskId] = "unresolved"
+                    "pipeline_started", "task_started", "task_queued", "task_needs_input" -> tasks[taskId] = "unresolved"
                     "pipeline_accepted", "task_accepted" -> tasks[taskId] = "accepted"
                     "pipeline_blocked", "task_blocked", "pipeline_failed", "task_failed" -> tasks[taskId] = "blocked"
                     "task_cancelled" -> tasks[taskId] = "cancelled"
