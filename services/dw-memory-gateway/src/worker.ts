@@ -312,8 +312,9 @@ function route(url: URL, method: string): "upload" | "download" | "state" | "sna
     }
     const query = (url.searchParams.get("q") || "").trim();
     const limit = url.searchParams.get("limit") || "";
-    if (query.length < 3 || query.length > 160 || /[\\u0000-\\u001f\\u007f]/.test(query)
-      || !/^\\d$/.test(limit) || Number(limit) < 1 || Number(limit) > 3) {
+    if (query.length < 3 || query.length > 160 ||
+      Array.from(query).some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)
+      || !["1", "2", "3"].includes(limit)) {
       throw new ApiError(400, "invalid_query");
     }
     if (/\\b(gun|firearm|ammunition|weapon|knife|vape|nicotine|alcohol|cannabis|marijuana|drug|casino|gambling|betting|porn|suicide|self[- ]harm)\\b/i.test(query)) {
