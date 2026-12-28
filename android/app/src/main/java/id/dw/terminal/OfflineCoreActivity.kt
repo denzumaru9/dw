@@ -154,10 +154,11 @@ class OfflineCoreActivity : ComponentActivity() {
                     var diagnosticsReport by remember { mutableStateOf<String?>(null) }
                     var logDialogOpen by remember { mutableStateOf(false) }
                     val logEntries = remember { mutableStateListOf<String>() }
+                    val logSessionStartedAt = remember { SystemClock.elapsedRealtime() }
                     var processingStage by remember { mutableStateOf("") }
                     fun appendLog(event: String) {
                         val elapsed = SystemClock.elapsedRealtime()
-                        logEntries += "${elapsed}ms  $event"
+                        logEntries += "+${elapsed - logSessionStartedAt}ms  $event"
                         while (logEntries.size > 250) logEntries.removeAt(0)
                     }
                     var modelStatus by remember { mutableStateOf("Belum ada model lokal aktif. Impor Qwen2.5 0.5B Instruct GGUF dari penyimpanan perangkat, lalu tekan Muat model. APK tidak menyertakan file model.") }
