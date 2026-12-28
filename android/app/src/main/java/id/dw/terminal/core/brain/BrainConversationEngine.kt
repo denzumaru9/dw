@@ -105,7 +105,7 @@ class BrainConversationEngine {
         }
         val requestClassification = classifyTaskIntent(query)
         val clarificationNeeded = intent in setOf(Intent.UNKNOWN, Intent.AMBIGUOUS) ||
-            (intent in setOf(Intent.GENERAL_QUESTION, Intent.ACTION_REQUEST) && domainIds.isEmpty() && !requiresInternet(input))
+            (intent == Intent.ACTION_REQUEST && domainIds.isEmpty() && !requiresInternet(input))
         return Understanding(
             intent = intent,
             confidencePermille = confidence,
