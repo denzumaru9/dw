@@ -46,5 +46,6 @@ class UpdateManagerContractTest {
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
             UpdateManager.sha256Hex("abc".toByteArray())
         )
+        assertEquals("616263", UpdateManager.hexDigest("abc".toByteArray()))
     }
 }
