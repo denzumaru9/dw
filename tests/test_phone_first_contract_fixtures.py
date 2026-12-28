@@ -317,6 +317,11 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertIn("put(\"content\", encryptedContent)", runtime)
         self.assertIn("digest != sha256(plaintext)", runtime)
         self.assertIn("owner_scope=? AND owner_consented=1 AND (expires_at IS NULL OR expires_at>?)", runtime)
+        direct_recall = runtime[runtime.index("fun searchKnowledge(query: String)") : runtime.index("fun searchKnowledgeRelevant(query: String)")]
+        self.assertIn("owner_consented=1", direct_recall)
+        self.assertIn("expires_at>?", direct_recall)
+        self.assertIn("sha256(content)", direct_recall)
+        self.assertIn("knowledgeMetadataAad(id)", direct_recall)
         self.assertIn("sourceVersion", runtime)
         self.assertIn("confidence", runtime)
         self.assertIn("KNOWLEDGE_RETENTION_DAYS = 365", runtime)
