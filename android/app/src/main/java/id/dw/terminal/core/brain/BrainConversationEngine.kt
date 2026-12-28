@@ -9,7 +9,7 @@ import id.dw.terminal.core.knowledge.BuiltinDomainKnowledge
  */
 class BrainConversationEngine {
     data class Turn(val userText: String, val assistantText: String)
-    enum class Intent { GREETING, IDENTITY, CAPABILITY_QUERY, CONTEXT_REFERENCE, DOMAIN_QUERY, GENERAL_QUESTION, CODE_REQUEST, ACTION_REQUEST, AMBIGUOUS, UNKNOWN }
+    enum class Intent { GREETING, IDENTITY, CAPABILITY_QUERY, CONTEXT_REFERENCE, DOMAIN_QUERY, GENERAL_QUESTION, CODE_REQUEST, CODE_REVIEW, ACTION_REQUEST, AMBIGUOUS, UNKNOWN }
     data class Understanding(
         val intent: Intent,
         val confidencePermille: Int,
@@ -55,8 +55,8 @@ class BrainConversationEngine {
             BuiltinDomainKnowledge.retrieve(query).mapNotNull {
                 Regex("BUILT-IN DOMAIN REFERENCE: ([^;]+)").find(it)?.groupValues?.get(1)
             }).distinct().take(6)
-        val explicitCodeAction = CODE_ACTION.containsMatchIn(query) &&
-            (CODE_TARGET.containsMatchIn(query) || containsAny(query, listOf("kode", "code", "coding", "program", "programming", "source file", "file kotlin", "file python")))
+        val explicitCodeAction = CODE_ACTION.containsMatchIn(query) && CODE_TARGET.containsMatchIn(query)
+        val codeReview = REVIEW_ONLY.containsMatchIn(query) && CODE_TARGET.containsMatchIn(query)
         val explanationOrReview = EXPLAIN.containsMatchIn(query) || REVIEW_ONLY.containsMatchIn(query)
         val hasPathTarget = TARGET_PATH.containsMatchIn(query)
         val intent = when {
@@ -65,6 +65,7 @@ class BrainConversationEngine {
             containsAny(query, listOf("apa yang bisa kamu lakukan", "kemampuan kamu", "fitur dw", "what can you do")) -> Intent.CAPABILITY_QUERY
             containsAny(query, listOf("tadi", "sebelumnya", "lanjutkan", "teruskan", "previous", "continue")) -> Intent.CONTEXT_REFERENCE
             explicitCodeAction -> Intent.CODE_REQUEST
+            codeReview -> Intent.CODE_REVIEW
             explanationOrReview || domainIds.isNotEmpty() -> Intent.DOMAIN_QUERY
             hasPathTarget -> Intent.AMBIGUOUS
             query.startsWith("apa ") || query.startsWith("bagaimana ") || query.startsWith("kenapa ") ||
@@ -78,7 +79,7 @@ class BrainConversationEngine {
             Intent.CONTEXT_REFERENCE -> 900
             Intent.DOMAIN_QUERY -> 820
             Intent.GENERAL_QUESTION -> 650
-            Intent.ACTION_REQUEST, Intent.CODE_REQUEST -> 620
+            Intent.ACTION_REQUEST, Intent.CODE_REQUEST, Intent.CODE_REVIEW -> 620
             Intent.AMBIGUOUS -> 450
             Intent.UNKNOWN -> 300
         }
@@ -116,6 +117,9 @@ class BrainConversationEngine {
         val understanding = understand(text)
         if (understanding.intent == Intent.CODE_REQUEST) {
             return "Saya memahami ini sebagai permintaan implementasi kode. Namun, coding engine Android belum terintegrasi sebagai capability yang dapat saya jalankan. Saya tidak akan mengklaim membuat atau mengubah file. Saya dapat menjelaskan referensi teknis bawaan yang relevan."
+        }
+        if (understanding.intent == Intent.CODE_REVIEW) {
+            return "Saya memahami ini sebagai permintaan review kode. Review engine Android belum terintegrasi sebagai capability yang dapat memeriksa source secara langsung. Saya tidak akan mengklaim telah mengaudit kode yang belum saya terima."
         }
         if (understanding.intent == Intent.AMBIGUOUS) {
             return "Saya menemukan target atau nama file, tetapi belum ada tindakan yang dinyatakan dengan jelas. Apakah Anda ingin penjelasan, audit, atau perubahan kode? Saya tidak akan menganggap penyebutan file sebagai izin untuk mengubahnya."
@@ -210,7 +214,7 @@ class BrainConversationEngine {
 
     companion object {
         private val CODE_ACTION = Regex("""(?i)(?:^|\b(?:and|then|also|please|tolong|lalu|kemudian|serta|help me|bantu saya|bantu aku|saya ingin kamu|aku ingin kamu|can you|could you|i need you to|i want you to)\b)\s*(?:to\s+)?(?:implement|write|create|build|generate|add|change|modify|update|fix|repair|refactor|implementasikan|buatkan|buat|tulis|tambahkan|ubah|perbaiki|betulkan|perbarui|bangun)\b""")
-        private val CODE_TARGET = Regex("""(?i)\b(kode|code|coding|program|programming|source file|file kotlin|file python)\b""")
+        private val CODE_TARGET = Regex("""(?i)\b(kode|code|coding|program|programming|source file|file kotlin|file python|fungsi|function|class|method|modul|module|script|api|endpoint|fitur|komponen|aplikasi|app)\b""")
         private val EXPLAIN = Regex("""(?i)\b(explain|describe|what is|what does|how does|why does|jelaskan|terangkan|apa itu|apa fungsi|bagaimana cara kerja|mengapa|kenapa|tinjau|ulas|audit|analy[sz]e)\b""")
         private val REVIEW_ONLY = Regex("""(?i)\b(review|audit|analy[sz]e|debug|inspect|explain|jelaskan|analisis|periksa|tinjau|ulas|diagnosis|diagnose)\b""")
         private val TARGET_PATH = Regex("""(?i)(?:^|\s)(?:src|app|lib|scripts)/[\w./-]+""")
