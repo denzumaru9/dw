@@ -148,6 +148,7 @@ class OfflineCoreActivity : ComponentActivity() {
                     val scope = rememberCoroutineScope()
                     var draft by remember { mutableStateOf(intent.getStringExtra(Intent.EXTRA_TEXT)?.take(3400).orEmpty()) }
                     var busy by remember { mutableStateOf(false) }
+                    var nativeTaskActive by remember { mutableStateOf(false) }
                     var generating by remember { mutableStateOf(false) }
                     var streamingText by remember { mutableStateOf("") }
                     var modelInfo by remember { mutableStateOf<LocalModelInfo?>(null) }
@@ -164,7 +165,7 @@ class OfflineCoreActivity : ComponentActivity() {
                     var modelStatus by remember { mutableStateOf("Belum ada model lokal aktif. Impor Qwen2.5 0.5B Instruct GGUF dari penyimpanan perangkat, lalu tekan Muat model. APK tidak menyertakan file model.") }
 
                     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                        if (uri != null && !busy) {
+                        if (uri != null && !busy && !nativeTaskActive) {
                             busy = true
                             scope.launch {
                                 try {
@@ -195,7 +196,9 @@ class OfflineCoreActivity : ComponentActivity() {
                             delay(185_000L)
                             if (generating) {
                                 appendLog("UI_WATCHDOG timeout_ms=185000 action=cancel_native")
-                                processingStage = "Batas waktu terlampaui · meminta native berhenti"
+                                processingStage = "Batas waktu terlampaui · native diminta berhenti; UI tetap dapat digunakan"
+                                modelStatus = "Inferensi melewati batas waktu. DW sedang menghentikan pemanggilan native; pengiriman baru dan operasi model ditahan sampai aman."
+                                busy = false
                                 core.cancelGeneration()
                             }
                         }
@@ -266,7 +269,7 @@ class OfflineCoreActivity : ComponentActivity() {
                                     }
                                 }
                             },
-                            enabled = !busy
+                            enabled = !busy && !nativeTaskActive
                         ) { Text("Diagnostik lokal") }
                         Text("Mode offline · inferensi CPU lokal · tanpa fallback jaringan")
                         Text("Engine: ${if (core.isModelLoaded) "MODEL_LOADED" else "MODEL_NOT_LOADED"} · File model harus diimpor lalu dimuat secara eksplisit.")
@@ -277,7 +280,7 @@ class OfflineCoreActivity : ComponentActivity() {
                                 "context 2048 token, output maksimum 128 token."
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { modelPicker.launch(arrayOf("*/*")) }, enabled = !busy && !core.isModelLoaded) {
+                            Button(onClick = { modelPicker.launch(arrayOf("*/*")) }, enabled = !busy && !nativeTaskActive && !core.isModelLoaded) {
                                 Text("Impor GGUF")
                             }
                             Button(
@@ -311,7 +314,7 @@ class OfflineCoreActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                enabled = !busy && modelInfo?.preflight?.accepted == true && !core.isModelLoaded
+                                enabled = !busy && !nativeTaskActive && modelInfo?.preflight?.accepted == true && !core.isModelLoaded
                             ) { Text("Muat model") }
                             Button(
                                 onClick = {
@@ -327,7 +330,7 @@ class OfflineCoreActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                enabled = !busy && core.isModelLoaded
+                                enabled = !busy && !nativeTaskActive && core.isModelLoaded
                             ) { Text("Lepas") }
                         }
                         Text(modelStatus, style = MaterialTheme.typography.bodySmall)
@@ -371,6 +374,7 @@ class OfflineCoreActivity : ComponentActivity() {
                                             submissionPrepared = true
                                             busy = true
                                             generating = true
+                                            nativeTaskActive = true
                                             processingStage = "Menyiapkan"
                                             streamingText = ""
                                             draft = ""
@@ -439,6 +443,7 @@ class OfflineCoreActivity : ComponentActivity() {
                                                     activeSubmission = false
                                                     submissionPrepared = false
                                                     generating = false
+                                                    nativeTaskActive = false
                                                     processingStage = ""
                                                     streamingText = ""
                                                     busy = false
@@ -448,7 +453,7 @@ class OfflineCoreActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                enabled = draft.isNotBlank() && !busy
+                                enabled = draft.isNotBlank() && !busy && !nativeTaskActive
                             ) { Text(if (busy) "Memproses…" else "Kirim") }
                             Button(
                                 onClick = {
