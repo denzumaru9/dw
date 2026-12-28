@@ -24,6 +24,7 @@ data class BrainProblemAnalysis(
     val orderedIds: List<String>,
     val missingDependencies: Map<String, List<String>>,
     val conflicts: List<Pair<String, String>>,
+    val dependencyCycles: List<List<String>>,
     val blockedByDependencies: List<String>
 )
 
@@ -70,9 +71,27 @@ class BrainControlCycle(
             if (unresolved.isEmpty()) null else item.id to unresolved.sorted()
         }.toMap()
         val conflicts = requirements.flatMap { item ->
-            item.conflictsWith.filter { it in byId && item.id < it }.map { item.id to it }
-        }.sortedWith(compareBy({ it.first }, { it.second }))
+            item.conflictsWith.filter { it in byId && it != item.id }.map { other ->
+                if (item.id < other) item.id to other else other to item.id
+            }
+        }.distinct().sortedWith(compareBy({ it.first }, { it.second }))
         require(completedIds.all { it in byId }) { "Completed requirement IDs must exist in the submitted graph." }
+        val cycles = mutableListOf<List<String>>()
+        val visiting = mutableListOf<String>()
+        val visited = mutableSetOf<String>()
+        fun visit(id: String) {
+            if (id in visiting) {
+                val cycle = visiting.dropWhile { it != id }.sorted()
+                if (cycle.isNotEmpty() && cycle !in cycles) cycles += cycle
+                return
+            }
+            if (id in visited) return
+            visiting += id
+            byId[id]?.dependsOn?.filter { it in byId }?.sorted()?.forEach(::visit)
+            visiting.removeAt(visiting.lastIndex)
+            visited += id
+        }
+        byId.keys.sorted().forEach(::visit)
 
         val indegree = requirements.associate { item ->
             item.id to item.dependsOn.count { it in byId && it !in completedIds }
@@ -95,8 +114,8 @@ class BrainControlCycle(
             }
         }
         val blocked = requirements.map { it.id }.filter { it !in completedIds && it !in ordered }
-        val readyForExecution = missing.isEmpty() && conflicts.isEmpty() && blocked.isEmpty()
-        return BrainProblemAnalysis(readyForExecution, ordered, missing, conflicts, blocked)
+        val readyForExecution = missing.isEmpty() && conflicts.isEmpty() && cycles.isEmpty() && blocked.isEmpty()
+        return BrainProblemAnalysis(readyForExecution, ordered, missing, conflicts, cycles.sortedBy { it.joinToString(",") }, blocked)
     }
 
     fun runCycle(
