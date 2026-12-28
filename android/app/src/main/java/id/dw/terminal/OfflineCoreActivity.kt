@@ -551,8 +551,15 @@ class OfflineCoreActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (activeSubmission) boundCore?.cancelGeneration()
-        if (submissionPrepared || activeSubmission) boundCore?.abortPreparedSubmission()
+        if (activeSubmission) {
+            // Preserve cancellation if submit() has not yet consumed the reserved
+            // submission slot. abortPreparedSubmission() here could clear the
+            // reservation and let submit() reacquire the mutex while resetting cancel.
+            boundCore?.cancelGeneration()
+        } else if (submissionPrepared) {
+            // No worker owns this reservation; release it so the bound service can close.
+            boundCore?.abortPreparedSubmission()
+        }
         if (serviceBound) {
             unbindService(serviceConnection)
             serviceBound = false
