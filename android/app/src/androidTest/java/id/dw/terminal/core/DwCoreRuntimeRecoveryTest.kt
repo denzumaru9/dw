@@ -95,6 +95,24 @@ class DwCoreRuntimeRecoveryTest {
     }
 
     @Test
+    fun closingDuringPreparedSubmissionDefersStoreCloseUntilAdmissionUnlocks() {
+        val runtime = DwCoreRuntime(context)
+        runtime.prepareSubmission()
+        runtime.close()
+        runtime.abortPreparedSubmission()
+
+        val database = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
+        try {
+            database.rawQuery("PRAGMA quick_check", null).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("ok", cursor.getString(0).lowercase())
+            }
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun summaryCommandWithoutSourceRequestsInputInsteadOfGeneratingPlaceholder() = runBlocking {
         val runtime = DwCoreRuntime(context)
         try {
@@ -240,6 +258,10 @@ class DwCoreRuntimeRecoveryTest {
             val db = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
             try {
                 assertEquals(10, db.version)
+                db.rawQuery(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name='core_brain_snapshots'",
+                    null
+                ).use { cursor -> assertTrue(cursor.moveToFirst()) }
                 val blocked = runCatching {
                     db.execSQL("UPDATE core_task_events SET reason_code='tampered' WHERE task_id=?", arrayOf(reply.taskId))
                 }.exceptionOrNull() is SQLiteException
@@ -247,7 +269,10 @@ class DwCoreRuntimeRecoveryTest {
             } finally {
                 db.close()
             }
-            assertEquals(8, upgradedRuntime.diagnostics().eventCount)
+            val diagnostics = upgradedRuntime.diagnostics()
+            assertEquals(8, diagnostics.eventCount)
+            assertEquals(1, diagnostics.brainSnapshotCount)
+            assertEquals(0, diagnostics.brainSnapshotInvalidCount)
         } finally {
             upgradedRuntime.close()
         }
