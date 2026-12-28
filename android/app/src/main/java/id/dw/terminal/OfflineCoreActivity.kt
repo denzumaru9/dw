@@ -2,6 +2,8 @@ package id.dw.terminal
 
 import android.content.Intent
 import android.content.ComponentName
+import android.content.ClipboardManager
+import android.content.ClipData
 import android.content.ServiceConnection
 import android.os.Bundle
 import android.os.IBinder
@@ -146,6 +148,11 @@ class OfflineCoreActivity : ComponentActivity() {
                     val messages = remember { mutableStateListOf<CoreReply>() }
                     val messageListState = rememberLazyListState()
                     val scope = rememberCoroutineScope()
+                    val clipboard = remember { getSystemService(CLIPBOARD_SERVICE) as ClipboardManager }
+                    fun copyText(label: String, value: String) {
+                        clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
+                        appendLog("CLIPBOARD_COPY source=$label chars=${value.length}")
+                    }
                     var draft by remember { mutableStateOf(intent.getStringExtra(Intent.EXTRA_TEXT)?.take(3400).orEmpty()) }
                     var busy by remember { mutableStateOf(false) }
                     var nativeTaskActive by remember { mutableStateOf(false) }
@@ -340,8 +347,26 @@ class OfflineCoreActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(messages, key = { it.taskId }) { item ->
-                                Text("Kamu: ${item.userText}")
-                                Text("DW [${item.state}]: ${item.assistantText}")
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("Kamu: ${item.userText}")
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(onClick = { copyText("DW Core - pesan pengguna", item.userText) }) {
+                                            Text("Salin pesan")
+                                        }
+                                    }
+                                    Text("DW [${item.state}]: ${item.assistantText}")
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(onClick = { copyText("DW Core - jawaban", item.assistantText) }) {
+                                            Text("Salin jawaban")
+                                        }
+                                        Button(onClick = {
+                                            copyText(
+                                                "DW Core - percakapan",
+                                                "Kamu: ${item.userText}\\nDW [${item.state}]: ${item.assistantText}"
+                                            )
+                                        }) { Text("Salin percakapan") }
+                                    }
+                                }
                             }
                         }
                         if (generating) {
@@ -486,6 +511,9 @@ class OfflineCoreActivity : ComponentActivity() {
                             confirmButton = {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(onClick = {
+                                        copyText("DW Core - execution log", logEntries.joinToString("\\n"))
+                                    }, enabled = logEntries.isNotEmpty()) { Text("Salin semua") }
+                                    Button(onClick = {
                                         logEntries.clear()
                                         appendLog("LOG_CLEARED")
                                     }) { Text("Bersihkan") }
@@ -500,7 +528,12 @@ class OfflineCoreActivity : ComponentActivity() {
                             title = { Text("Diagnostik DW Core") },
                             text = { Text(report) },
                             confirmButton = {
-                                Button(onClick = { diagnosticsReport = null }) { Text("Tutup") }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = {
+                                        copyText("DW Core - diagnostik lokal", report)
+                                    }) { Text("Salin laporan") }
+                                    Button(onClick = { diagnosticsReport = null }) { Text("Tutup") }
+                                }
                             }
                         )
                     }
