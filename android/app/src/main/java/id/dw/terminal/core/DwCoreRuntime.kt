@@ -354,7 +354,13 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 objectives = globalBrain,
                 authorizeObjective = { objective ->
                     val risk = runCatching { TaskRisk.valueOf(objective.risk.uppercase()) }.getOrNull()
-                    risk != null && risk.ordinal <= TaskRisk.NORMAL.ordinal
+                    risk != null && policyGate.authorize(
+                        taskId = "brain-global-objective",
+                        capability = objective.capability,
+                        operation = objective.operation,
+                        risk = risk,
+                        offline = true
+                    ).allowed
                 },
                 appendJournal = { kind, facts ->
                     store.recordBrainControlEvent(kind, facts["action"] ?: facts["status"] ?: "observed")
