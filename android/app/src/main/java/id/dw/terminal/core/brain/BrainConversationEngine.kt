@@ -209,11 +209,11 @@ class BrainConversationEngine {
     private fun tokens(value: String) = Regex("[\\p{L}\\p{N}_-]+").findAll(normalize(value)).map { it.value }.toList()
 
     companion object {
-        private val CODE_ACTION = Regex("""(?i)(?:^|\\b(?:and|then|also|please|tolong|lalu|kemudian|serta|help me|bantu saya|bantu aku|saya ingin kamu|aku ingin kamu|can you|could you|i need you to|i want you to)\\b)\\s*(?:to\\s+)?(?:implement|write|create|build|generate|add|change|modify|update|fix|repair|refactor|implementasikan|buatkan|buat|tulis|tambahkan|ubah|perbaiki|betulkan|perbarui|bangun)\\b""")
-        private val CODE_TARGET = Regex("""(?i)\\b(kode|code|coding|program|programming|source file|file kotlin|file python)\\b""")
-        private val EXPLAIN = Regex("""(?i)\\b(explain|describe|what is|what does|how does|why does|jelaskan|terangkan|apa itu|apa fungsi|bagaimana cara kerja|mengapa|kenapa|tinjau|ulas|audit|analy[sz]e)\\b""")
-        private val REVIEW_ONLY = Regex("""(?i)\\b(review|audit|analy[sz]e|debug|inspect|explain|jelaskan|analisis|periksa|tinjau|ulas|diagnosis|diagnose)\\b""")
-        private val TARGET_PATH = Regex("""(?i)(?:^|\\s)(?:src|app|lib|scripts)/[\\w./-]+""")
+        private val CODE_ACTION = Regex("""(?i)(?:^|\b(?:and|then|also|please|tolong|lalu|kemudian|serta|help me|bantu saya|bantu aku|saya ingin kamu|aku ingin kamu|can you|could you|i need you to|i want you to)\b)\s*(?:to\s+)?(?:implement|write|create|build|generate|add|change|modify|update|fix|repair|refactor|implementasikan|buatkan|buat|tulis|tambahkan|ubah|perbaiki|betulkan|perbarui|bangun)\b""")
+        private val CODE_TARGET = Regex("""(?i)\b(kode|code|coding|program|programming|source file|file kotlin|file python)\b""")
+        private val EXPLAIN = Regex("""(?i)\b(explain|describe|what is|what does|how does|why does|jelaskan|terangkan|apa itu|apa fungsi|bagaimana cara kerja|mengapa|kenapa|tinjau|ulas|audit|analy[sz]e)\b""")
+        private val REVIEW_ONLY = Regex("""(?i)\b(review|audit|analy[sz]e|debug|inspect|explain|jelaskan|analisis|periksa|tinjau|ulas|diagnosis|diagnose)\b""")
+        private val TARGET_PATH = Regex("""(?i)(?:^|\s)(?:src|app|lib|scripts)/[\w./-]+""")
         private const val MAX_INPUT_CHARS = 3400
         private const val MAX_OUTPUT_CHARS = 12000
         private const val MAX_QUOTE_CHARS = 1200
