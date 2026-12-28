@@ -100,7 +100,7 @@ class LocalKnowledgeRepositoryTest {
     }
 
     @Test
-    fun emptyKnowledgeCommandsFailWithoutModelOrNetwork() = runBlocking {
+    fun emptyKnowledgeCommandsRequestInputWithoutModelOrNetwork() = runBlocking {
         val runtime = DwCoreRuntime(context)
         try {
             val save = runtime.submit("/remember")
