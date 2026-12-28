@@ -264,12 +264,14 @@ class OfflineCoreActivity : ComponentActivity() {
                                             } catch (error: Exception) {
                                                 if (info.staged) {
                                                     runCatching { withContext(Dispatchers.IO) { core.unloadModel() } }
-                                                    runCatching {
+                                                    runCatching { withContext(Dispatchers.IO) { core.unloadModel() } }
+                                                    val restoredModel = runCatching {
                                                         withContext(Dispatchers.IO) {
                                                             modelManager.discardStagedModel(info)
-                                                            modelInfo = modelManager.existingModel()
+                                                            modelManager.existingModel()
                                                         }
-                                                    }
+                                                    }.getOrNull()
+                                                    modelInfo = restoredModel
                                                 }
                                                 modelStatus = error.message ?: "Model gagal dimuat; model tersimpan sebelumnya dipertahankan."
                                             } finally {
