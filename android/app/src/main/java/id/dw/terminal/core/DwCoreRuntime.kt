@@ -16,6 +16,7 @@ import id.dw.terminal.core.brain.BrainJournalEvent
 import id.dw.terminal.core.brain.BrainObjective
 import id.dw.terminal.core.brain.BrainObjectiveEngine
 import id.dw.terminal.core.brain.BrainConversationEngine
+import id.dw.terminal.core.brain.BrainControlCycle
 import id.dw.terminal.core.brain.BrainEngineeringEngine
 import id.dw.terminal.core.brain.BrainReasoningEngine
 import id.dw.terminal.core.brain.BrainStateReconciler
@@ -100,7 +101,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "Generative inference: DISABLED; DW Core/Brain deterministic mode."
         }
         bind("core.help", "read") { _, _, _ ->
-            "DW Core/Brain satu engine. Perintah: /status, /brain-status, /capabilities, /capability-health, /plan, /ask-local, /remember, /recall, /summarize-and-actions, /diagnose, /structure-feedback, /review, /repo-audit, /architecture, /sql-review, /extract-code, /validate-patch-proposal, /knowledge-import, /algorithm-verify. UI menyediakan OCR lokal untuk gambar, PDF dan video. Coding memakai rencana dan analisis deterministik; tidak ada generasi patch atau perubahan file otomatis. Audio ASR dan eksekusi algoritma arbitrary source masih diblokir sampai tersedia adapter pemrosesan audio dan sandbox eksekusi terisolasi."
+            "DW Core/Brain satu engine. Perintah: /status, /brain-status, /capabilities, /capability-health, /brain-cycle, /plan, /ask-local, /remember, /recall, /summarize-and-actions, /diagnose, /structure-feedback, /review, /repo-audit, /architecture, /sql-review, /extract-code, /validate-patch-proposal, /knowledge-import, /algorithm-verify. UI menyediakan OCR lokal untuk gambar, PDF dan video. Coding memakai rencana dan analisis deterministik; tidak ada generasi patch atau perubahan file otomatis. Audio ASR dan eksekusi algoritma arbitrary source masih diblokir sampai tersedia adapter pemrosesan audio dan sandbox eksekusi terisolasi."
         }
         bind("brain.conversation", "reply") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Conversation was cancelled.")
@@ -297,6 +298,34 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         bind("brain.coordinator", "health_report") { _, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Capability health report was cancelled.")
             val answer = executor.healthReport()
+            onOutputDelta(answer)
+            answer
+        }
+        bind("brain.coordinator", "run_control_cycle") { _, isCancelled, onOutputDelta ->
+            if (isCancelled()) throw CancellationException("Brain control cycle was cancelled.")
+            val observed = store.diagnostics(evidenceVerifier)
+            val cycle = BrainControlCycle(
+                objectives = BrainObjectiveEngine(),
+                authorizeObjective = { objective ->
+                    val risk = runCatching { TaskRisk.valueOf(objective.risk.uppercase()) }.getOrNull()
+                    risk != null && risk.ordinal <= TaskRisk.NORMAL.ordinal
+                },
+                appendJournal = { kind, facts ->
+                    store.recordBrainControlEvent(kind, facts["action"] ?: facts["status"] ?: "observed")
+                    lifecycleEventSink?.invoke("BRAIN_CONTROL_EVENT kind=$kind")
+                }
+            ).runCycle(
+                taskCount = observed.taskCount,
+                reconciled = observed.brainState,
+                capabilityHealth = executor.healthReport().lines().take(64)
+            )
+            val answer = "DW Brain global control cycle\n" +
+                "status=\${cycle.observation.status.wireValue}; action=\${cycle.decision.action.wireValue}; " +
+                "objective=\${cycle.decision.objectiveId ?: "none"}; execution_started=\${cycle.executionStarted}.\n" +
+                "reason=\${cycle.decision.reason}\n" +
+                "unresolved=\${cycle.observation.unresolvedTasks.size}; blocked=\${cycle.observation.blockedTasks.size}; " +
+                "accepted=\${cycle.observation.acceptedTasks.size}; capability_lines=\${cycle.observation.capabilityHealth.size}.\n" +
+                "This control tick observes, reconciles, decides and journals; it never launches task execution."
             onOutputDelta(answer)
             answer
         }
