@@ -2,6 +2,7 @@
 #include "llama.h"
 
 #include <algorithm>
+#include <exception>
 #include <atomic>
 #include <cstdint>
 #include <codecvt>
@@ -100,6 +101,7 @@ bool fill_batch(llama_batch_ext * batch, const llama_token * tokens, int32_t cou
 extern "C" JNIEXPORT jlong JNICALL
 Java_id_dw_terminal_core_inference_LlamaCppNative_nativeLoadModel(
     JNIEnv * env, jclass, jstring path_value, jint context_tokens, jint threads) {
+    try {
     const std::string path = to_utf8(env, path_value);
     if (path.empty() || context_tokens < 256 || context_tokens > 2048 || threads < 1 || threads > 4) {
         throw_java(env, "Model path or bounded runtime settings are invalid.");
@@ -161,11 +163,19 @@ Java_id_dw_terminal_core_inference_LlamaCppNative_nativeLoadModel(
         sessions.emplace(handle, session);
     }
     return handle;
+    } catch (const std::exception &) {
+        throw_java(env, "Native model initialization failed safely.");
+        return 0;
+    } catch (...) {
+        throw_java(env, "Native model initialization failed safely.");
+        return 0;
+    }
 }
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_id_dw_terminal_core_inference_LlamaCppNative_nativeGenerate(
     JNIEnv * env, jclass, jlong handle, jstring prompt_value, jint max_output_tokens) {
+    try {
     const auto session = find_session(handle);
     if (session == nullptr || session->context == nullptr || session->model == nullptr) {
         throw_java(env, "Local inference session is not loaded.");
@@ -274,16 +284,27 @@ Java_id_dw_terminal_core_inference_LlamaCppNative_nativeGenerate(
     }
 
     return to_java_string(env, output);
+    } catch (const std::exception &) {
+        throw_java(env, "Native local generation failed safely.");
+        return nullptr;
+    } catch (...) {
+        throw_java(env, "Native local generation failed safely.");
+        return nullptr;
+    }
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_id_dw_terminal_core_inference_LlamaCppNative_nativeResetCancellation(JNIEnv *, jclass, jlong handle) {
-    const auto session = find_session(handle);
-    if (session != nullptr && !session->closing.load(std::memory_order_acquire)) {
-        std::lock_guard<std::mutex> lock(session->generation_mutex);
-        if (!session->closing.load(std::memory_order_acquire)) {
-            session->cancel_requested.store(false, std::memory_order_relaxed);
+Java_id_dw_terminal_core_inference_LlamaCppNative_nativeResetCancellation(JNIEnv * env, jclass, jlong handle) {
+    try {
+        const auto session = find_session(handle);
+        if (session != nullptr && !session->closing.load(std::memory_order_acquire)) {
+            std::lock_guard<std::mutex> lock(session->generation_mutex);
+            if (!session->closing.load(std::memory_order_acquire)) {
+                session->cancel_requested.store(false, std::memory_order_relaxed);
+            }
         }
+    } catch (...) {
+        throw_java(env, "Native cancellation state could not be reset safely.");
     }
 }
 
