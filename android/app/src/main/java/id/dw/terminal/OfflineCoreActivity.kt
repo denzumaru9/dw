@@ -514,6 +514,17 @@ class OfflineCoreActivity : ComponentActivity() {
                             onClick = { sourcePicker.launch(arrayOf("text/*", "application/octet-stream")) },
                             enabled = !busy && !nativeTaskActive
                         ) { Text("Pilih source untuk audit") }
+                        Button(
+                            onClick = {
+                                if (draft.startsWith("/repo-audit\\n")) {
+                                    draft = draft.replaceFirst("/repo-audit", "/knowledge-import")
+                                    modelStatus = "Bundle siap diimpor sebagai knowledge terenkripsi saat dikirim."
+                                } else {
+                                    modelStatus = "Pilih source terlebih dahulu untuk menyiapkan bundle knowledge."
+                                }
+                            },
+                            enabled = !busy && !nativeTaskActive
+                        ) { Text("Jadikan knowledge lokal") }
                         OutlinedTextField(
                             value = draft,
                             onValueChange = { draft = it.take(96_000) },
