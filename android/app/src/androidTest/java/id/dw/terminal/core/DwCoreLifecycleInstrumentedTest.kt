@@ -48,6 +48,20 @@ class DwCoreLifecycleInstrumentedTest {
             assertTrue(algorithmReply.assistantText.contains("\"status\":\"PASS\""))
             assertTrue(algorithmReply.assistantText.contains("\"passed\":2"))
 
+            val rememberReply = runBlocking {
+                runtime!!.submit("/remember Phase7 acceptance memory: sandbox verification and Brain Core cycle persisted locally.")
+            }
+            assertEquals("COMPLETED", rememberReply.state)
+            val recallReply = runBlocking { runtime!!.submit("/recall Phase7 acceptance memory") }
+            assertEquals("COMPLETED", recallReply.state)
+            assertTrue(recallReply.assistantText.contains("sandbox verification and Brain Core cycle"))
+
+            runtime!!.close()
+            runtime = DwCoreRuntime(context)
+            val reopenedRecall = runBlocking { runtime!!.submit("/recall Phase7 acceptance memory") }
+            assertEquals("COMPLETED", reopenedRecall.state)
+            assertTrue(reopenedRecall.assistantText.contains("sandbox verification and Brain Core cycle"))
+
             val diagnostics = runtime!!.diagnostics()
             assertEquals("ok", diagnostics.databaseIntegrity.lowercase())
             assertTrue(diagnostics.eventCount >= 7)
