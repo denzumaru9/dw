@@ -107,13 +107,25 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
         val generation = async(Dispatchers.IO) {
             LlamaCppNative.nativeGenerate(handle, prompt, maxOutputTokens)
         }
+        val startedAt = System.nanoTime()
+        var timedOut = false
         try {
             while (!generation.isCompleted) {
-                if (cancellationRequested() || cancellationFlag) LlamaCppNative.nativeCancel(handle)
+                if (cancellationRequested() || cancellationFlag) {
+                    LlamaCppNative.nativeCancel(handle)
+                } else if (System.nanoTime() - startedAt >= GENERATION_TIMEOUT_NANOS) {
+                    timedOut = true
+                    cancellationFlag = true
+                    LlamaCppNative.nativeCancel(handle)
+                }
                 delay(CANCEL_POLL_MS)
             }
             val output = generation.await()
-            if (cancellationRequested() || cancellationFlag) throw CancellationException("Local generation was cancelled.")
+            if (cancellationRequested() || cancellationFlag) {
+                if (timedOut) throw IllegalStateException("Inferensi lokal melewati batas 180 detik; native selesai setelah sinyal stop. Task ditandai gagal, bukan dibiarkan RUNNING.")
+                throw CancellationException("Local generation was cancelled.")
+            }
+            check(output.isNotBlank()) { "llama.cpp selesai tetapi tidak menghasilkan teks; respons kosong ditolak." }
             output
         } catch (cancelled: CancellationException) {
             LlamaCppNative.nativeCancel(handle)
@@ -161,6 +173,6 @@ class LlamaCppInferenceProvider(private val appFilesDir: File) : LocalInferenceP
         private val SHA256_PATTERN = Regex("[0-9a-f]{64}")
         private const val MAX_PROMPT_CHARS = 4000
         private const val MAX_OUTPUT_TOKENS = 128
-        private const val CANCEL_POLL_MS = 50L
+        private const val CANCEL_POLL_MS = 50L\n        private const val GENERATION_TIMEOUT_NANOS = 180L * 1_000_000_000L
     }
 }
