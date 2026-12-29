@@ -111,6 +111,7 @@ class NativeSandboxTests(unittest.TestCase):
         # denied by transient runner limits. Skip only the explicit namespace
         # denial; every other sandbox failure remains a test failure.
         with tempfile.TemporaryDirectory() as directory:
+            Path(directory).chmod(0o755)
             (Path(directory) / "solution.py").write_text("VALUE = 42\\n", encoding="utf-8")
             script = (
                 "import os, sys; from pathlib import Path; "
