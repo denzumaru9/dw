@@ -272,8 +272,8 @@ class TerminalTests(unittest.TestCase):
     def test_free_text_never_executes_shell(self):
         responder = TerminalResponder(self.mailbox, _FakeRuntime())
         answer = responder.handle("please run arbitrary command")
-        self.assertIn("runtime inferensi lokal dw tidak tersedia", answer.lower())
-        self.assertIn("tidak ada layanan ai eksternal atau fallback provider", answer.lower())
+        self.assertIn("runtime inferensi dw yang dipilih tidak tersedia atau gagal", answer.lower())
+        self.assertIn("tidak ada fallback otomatis ke provider lain", answer.lower())
         self.assertNotIn("cloudflare workers ai", answer.lower())
 
 
