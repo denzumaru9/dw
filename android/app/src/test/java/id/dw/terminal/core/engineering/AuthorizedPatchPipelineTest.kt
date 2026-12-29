@@ -94,4 +94,17 @@ class AuthorizedPatchPipelineTest {
         assertEquals("changed during validation", File(root, "src/Main.kt").readText())
     }
 
+    @Test fun rollbackRejectsSymlinkedBackup() {
+        val root = workspace()
+        val pipeline = AuthorizedPatchPipeline(root, PatchOwnerApproval { _, _, _ -> true }, validators())
+        val report = pipeline.apply(patch(), setOf("src/Main.kt"))
+        assertTrue(report.applied)
+        val backup = File(File(root, "src"), report.rollbackFile!!)
+        val saved = File(root, "saved-original")
+        backup.renameTo(saved)
+        java.nio.file.Files.createSymbolicLink(backup.toPath(), saved.toPath())
+        assertFalse(pipeline.rollback(report))
+        assertEquals("accepted source", File(root, "src/Main.kt").readText())
+    }
+
 }
