@@ -3,6 +3,7 @@ package id.dw.terminal.core.workspace
 import android.content.Context
 import android.net.Uri
 import id.dw.terminal.core.crypto.AndroidCoreCrypto
+import id.dw.terminal.core.policy.PhoneCoreGovernance
 import org.json.JSONArray
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
@@ -36,6 +37,7 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
 
     @Synchronized
     fun addExactReadGrant(uri: Uri) {
+        PhoneCoreGovernance.requireAllowed("workspace.owner", "grant_exact_document")
         require(uri.scheme == "content") { "Workspace grant must be a content URI." }
         resolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
         check(resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }) {
@@ -48,6 +50,7 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
 
     @Synchronized
     fun recoverStatus(): WorkspaceGrantStatus {
+        PhoneCoreGovernance.requireAllowed("workspace.owner", "recover_grants")
         val configured = loadUris()
         val persisted = resolver.persistedUriPermissions
             .filter { it.isReadPermission }
@@ -66,6 +69,7 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
     }
 
     fun readExact(uri: Uri, maxBytes: Int = MAX_SOURCE_BYTES): ByteArray {
+        PhoneCoreGovernance.requireAllowed("workspace.owner", "read_exact_document")
         require(maxBytes in 1..MAX_SOURCE_BYTES)
         require(uri in exactGrantedUris()) { "The exact workspace document has no active Owner grant." }
         val output = ByteArrayOutputStream()
@@ -83,6 +87,7 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
 
     @Synchronized
     fun revokeExactReadGrant(uri: Uri) {
+        PhoneCoreGovernance.requireAllowed("workspace.owner", "revoke_grants")
         val configured = loadUris().toMutableSet()
         configured.remove(uri.toString())
         saveUris(configured)
@@ -93,6 +98,7 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
 
     @Synchronized
     fun revokeAll() {
+        PhoneCoreGovernance.requireAllowed("workspace.owner", "revoke_grants")
         val configured = loadUris()
         configured.forEach { raw ->
             runCatching {
