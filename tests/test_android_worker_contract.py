@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ANDROID = ROOT / "android/app/src/main/java/id/dw/terminal/TerminalApi.kt"
 WORKER = ROOT / "services/dw-memory-gateway/src/worker.ts"
 SIGNING = ROOT / "services/dw-memory-gateway/src/signing.ts"
+MAIN_ACTIVITY = ROOT / "android/app/src/main/java/id/dw/terminal/MainActivity.kt"
 
 
 class AndroidWorkerContractTests(unittest.TestCase):
@@ -19,6 +20,7 @@ class AndroidWorkerContractTests(unittest.TestCase):
         cls.android = ANDROID.read_text(encoding="utf-8")
         cls.worker = WORKER.read_text(encoding="utf-8")
         cls.signing = SIGNING.read_text(encoding="utf-8")
+        cls.main_activity = MAIN_ACTIVITY.read_text(encoding="utf-8")
 
     def test_every_android_terminal_route_is_present_in_worker(self):
         routes = {
@@ -60,6 +62,16 @@ class AndroidWorkerContractTests(unittest.TestCase):
             self.android,
         )
         self.assertIn('require(parsed.scheme == "https")', self.android)
+
+
+    def test_client_bug_diagnostics_never_persist_raw_exception_messages(self):
+        start = self.main_activity.index("    fun recordBug(")
+        end = self.main_activity.index("\n    }", start) + len("\n    }")
+        recorder = self.main_activity[start:end]
+        self.assertIn("safeArea", recorder)
+        self.assertIn("safeType", recorder)
+        self.assertNotIn("error.message", recorder)
+        self.assertNotIn("error.toString()", recorder)
 
     def test_android_validates_server_cursors_and_event_acknowledgements(self):
         for marker in (
