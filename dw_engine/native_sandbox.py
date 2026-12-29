@@ -128,7 +128,6 @@ def _docker_args(docker: str, root: Path, command: Sequence[str], limits: Sandbo
         docker, "run", "--rm", "--pull=never", "--name", container_name,
         "--network=none", "--read-only",
         "--cap-drop=ALL", "--security-opt=no-new-privileges:true",
-        "--security-opt=seccomp=default",
         "--pids-limit", str(limits.process_count),
         "--memory", str(limits.memory_bytes),
         "--memory-swap", str(limits.memory_bytes),
@@ -251,5 +250,6 @@ def run_isolated_python(
         apply_host_limits=False, timeout_cleanup=cleanup_timed_out_container,
     )
     if docker_result.exit_code == 125:
-        raise SandboxUnavailable("Docker sandbox could not start; verify daemon and preloaded image.")
+        detail = docker_result.stderr[:600].replace("\n", " ")
+        raise SandboxUnavailable("Docker sandbox could not start: " + detail)
     return docker_result
