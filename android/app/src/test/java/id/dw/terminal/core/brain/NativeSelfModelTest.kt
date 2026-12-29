@@ -21,6 +21,7 @@ class NativeSelfModelTest {
                 "capability=brain.media offline=false bound= unbound=transcribe_audio healthy=false",
             ownerSessionActive = true,
             databaseIntegrity = "ok",
+            knowledgeJournalIntegrity = "PASS",
             unresolvedTasks = 0,
             blockedTasks = 0,
             invalidSnapshots = 0,
@@ -40,6 +41,7 @@ class NativeSelfModelTest {
             handlerHealth = "capability=brain.coordinator offline=true bound=health_report unbound=self_model_report healthy=false",
             ownerSessionActive = false,
             databaseIntegrity = "corrupt",
+            knowledgeJournalIntegrity = "FAILED",
             unresolvedTasks = 2,
             blockedTasks = 1,
             invalidSnapshots = 1,
@@ -49,6 +51,7 @@ class NativeSelfModelTest {
         assertTrue(report.readiness.blockers.any { it.contains("Owner") })
         assertTrue(report.readiness.blockers.any { it.contains("database") })
         assertTrue(report.readiness.blockers.any { it.contains("Keystore") })
+        assertTrue(report.readiness.blockers.any { it.contains("journal") })
         assertTrue(report.readiness.blockers.any { it.contains("self_model_report") })
     }
 

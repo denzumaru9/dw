@@ -19,6 +19,7 @@ class NativeSelfModel {
     data class Readiness(
         val ownerSession: Boolean,
         val databaseIntegrity: String,
+        val knowledgeJournalIntegrity: String,
         val unresolvedTasks: Int,
         val blockedTasks: Int,
         val invalidSnapshots: Int,
@@ -48,6 +49,7 @@ class NativeSelfModel {
             append("ready=").append(readiness.ready)
                 .append("; mode=").append(readiness.bootstrapMode)
                 .append("; database=").append(readiness.databaseIntegrity)
+                .append("; knowledge_journal=").append(readiness.knowledgeJournalIntegrity)
                 .append("; unresolved=").append(readiness.unresolvedTasks)
                 .append("; blocked=").append(readiness.blockedTasks)
                 .append("; invalid_snapshots=").append(readiness.invalidSnapshots).append("\n")
@@ -62,6 +64,7 @@ class NativeSelfModel {
         handlerHealth: String,
         ownerSessionActive: Boolean,
         databaseIntegrity: String,
+        knowledgeJournalIntegrity: String,
         unresolvedTasks: Int,
         blockedTasks: Int,
         invalidSnapshots: Int,
@@ -87,6 +90,7 @@ class NativeSelfModel {
         val blockers = buildList {
             if (!ownerSessionActive) add("Owner session is not authenticated.")
             if (!databaseIntegrity.equals("ok", ignoreCase = true)) add("Core database integrity is not OK.")
+            if (!knowledgeJournalIntegrity.equals("PASS", ignoreCase = true)) add("Knowledge provenance journal failed integrity verification.")
             if (invalidSnapshots > 0) add("One or more Brain snapshots failed integrity validation.")
             if (!keystoreReady) add("Android Keystore content key is unavailable; encrypted memory must remain locked.")
             operations.filter { it.offline && !it.bound }.forEach {
@@ -106,6 +110,7 @@ class NativeSelfModel {
             readiness = Readiness(
                 ownerSession = ownerSessionActive,
                 databaseIntegrity = databaseIntegrity,
+                knowledgeJournalIntegrity = knowledgeJournalIntegrity,
                 unresolvedTasks = unresolvedTasks,
                 blockedTasks = blockedTasks,
                 invalidSnapshots = invalidSnapshots,

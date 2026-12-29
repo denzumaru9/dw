@@ -8,7 +8,9 @@ import java.net.URLEncoder
 import java.util.Base64
 
 /** Public GitHub GET-only adapter. It never accepts credentials or follows redirects. */
-class GitHubReadOnlyAdapter {
+class GitHubReadOnlyAdapter(
+    private val connectionFactory: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }
+) {
     data class RepositoryRef(val owner: String, val name: String) {
         val slug: String get() = "$owner/$name"
     }
@@ -51,7 +53,7 @@ class GitHubReadOnlyAdapter {
     }
 
     private fun getJson(address: String): JSONObject {
-        val connection = URL(address).openConnection() as HttpURLConnection
+        val connection = connectionFactory(URL(address))
         try {
             connection.requestMethod = "GET"
             connection.instanceFollowRedirects = false

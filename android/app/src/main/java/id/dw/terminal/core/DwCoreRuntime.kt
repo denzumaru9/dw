@@ -405,6 +405,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 handlerHealth = executor.healthReport(),
                 ownerSessionActive = state.ownerSessionActive,
                 databaseIntegrity = state.databaseIntegrity,
+                knowledgeJournalIntegrity = store.verifyKnowledgeJournal().substringAfter("status=").substringBefore(" "),
                 unresolvedTasks = state.brainUnresolvedTaskCount,
                 blockedTasks = state.brainBlockedTaskCount,
                 invalidSnapshots = state.brainSnapshotInvalidCount,

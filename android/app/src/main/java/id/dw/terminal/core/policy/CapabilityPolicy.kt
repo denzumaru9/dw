@@ -6,7 +6,10 @@ data class CapabilityDescriptor(
     val name: String,
     val operations: Set<String>,
     val availableOffline: Boolean,
-    val maximumRisk: TaskRisk
+    val maximumRisk: TaskRisk,
+    val domain: String = name.substringBefore('.'),
+    val version: String = "1.0.0",
+    val description: String = name
 )
 
 data class PolicyDecision(val allowed: Boolean, val reason: String)
@@ -25,6 +28,9 @@ class CapabilityRegistry(descriptors: List<CapabilityDescriptor>) {
             require(descriptor.name.matches(Regex("[a-z][a-z0-9_.-]{1,63}")))
             require(descriptor.operations.isNotEmpty())
             require(descriptor.operations.all { it.matches(Regex("[a-z][a-z0-9_.-]{0,63}")) })
+            require(descriptor.domain.matches(Regex("[a-z][a-z0-9_.-]{0,31}")))
+            require(descriptor.version.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+")))
+            require(descriptor.description.isNotBlank() && descriptor.description.length <= 240)
         }
     }
 

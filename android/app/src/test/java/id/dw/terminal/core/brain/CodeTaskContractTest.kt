@@ -36,7 +36,7 @@ class CodeTaskContractTest {
     @Test
     fun requiresAtLeastOneAcceptanceCaseAndBoundsTaskItems() {
         assertFalse(runCatching {
-            CodeTaskContract.parse(valid.replace("\"Valid input parses\",", ""))
+            CodeTaskContract.parse(valid.replace("\"acceptance_cases\":[\"Valid input parses\",\"Malformed input is rejected\"]", "\"acceptance_cases\":[]"))
         }.isSuccess)
         assertFalse(runCatching { CodeTaskContract.parse("x".repeat(16_001)) }.isSuccess)
     }
