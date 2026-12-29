@@ -12,6 +12,7 @@ on:
       - "tests/test_inferway_provider.py"
       - "scripts/dw_inferway_acceptance.py"
       - ".github/workflows/dw-inferway-acceptance.yml"
+      - ".github/workflows/dw-terminal-runner.yml"
   pull_request:
     branches: [main]
     paths:
@@ -22,6 +23,7 @@ on:
       - "tests/test_inferway_provider.py"
       - "scripts/dw_inferway_acceptance.py"
       - ".github/workflows/dw-inferway-acceptance.yml"
+      - ".github/workflows/dw-terminal-runner.yml"
 
 permissions:
   contents: read
