@@ -4,6 +4,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.layout.safeDrawingPadding
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -12,7 +13,9 @@ import android.os.Bundle
 import android.os.IBinder
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -138,6 +141,15 @@ private fun TerminalScreen(coreService: DwCoreService?, sharedText: String?) {
     var coreBusy by remember { mutableStateOf(false) }
     var coreStatus by rememberSaveable { mutableStateOf("menyiapkan runtime lokal…") }
     var coreStreamingText by remember { mutableStateOf("") }
+    val coreToolsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val prepared = result.data?.getStringExtra(Intent.EXTRA_TEXT)
+            if (!prepared.isNullOrBlank()) {
+                draft = prepared.take(96_000)
+                coreStatus = "Konten alat lokal siap dikirim melalui Terminal."
+            }
+        }
+    }
 
     LaunchedEffect(sharedText) {
         if (!sharedText.isNullOrBlank()) draft = sharedText.take(96_000)
@@ -488,6 +500,16 @@ private fun TerminalScreen(coreService: DwCoreService?, sharedText: String?) {
                 Box {
                     TextButton(onClick = { menuOpen = true }) { Text("Menu ⋮") }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Core Tools") },
+                            onClick = {
+                                menuOpen = false
+                                coreToolsLauncher.launch(
+                                    Intent(context, OfflineCoreActivity::class.java)
+                                        .putExtra(EXTRA_CORE_TOOLS_ONLY, true)
+                                )
+                            }
+                        )
                         DropdownMenuItem(
                             text = { Text("Perangkat") },
                             onClick = {
