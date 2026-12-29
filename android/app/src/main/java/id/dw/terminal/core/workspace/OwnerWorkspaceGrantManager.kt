@@ -121,9 +121,10 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
             "Selected SAF provider did not grant both read and write access; workspace remains read-only."
         }
         val previous = loadRootUri()
-        val wasPersisted = resolver.persistedUriPermissions.any {
-            it.uri == uri && it.isReadPermission && it.isWritePermission
-        }
+        val previouslyPersistedFlags = resolver.persistedUriPermissions.firstOrNull { it.uri == uri }?.let {
+            (if (it.isReadPermission) Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or
+                (if (it.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
+        } ?: 0
         saveRootUri(uri.toString())
         try {
             resolver.takePersistableUriPermission(uri, readWriteFlags)
@@ -132,7 +133,10 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
             }) { "Android did not persist both read and write permissions for the workspace root." }
         } catch (failure: Exception) {
             runCatching { saveRootUri(previous?.toString()) }
-            if (!wasPersisted) runCatching { resolver.releasePersistableUriPermission(uri, readWriteFlags) }
+            val newlyTakenFlags = readWriteFlags and previouslyPersistedFlags.inv()
+            if (newlyTakenFlags != 0) runCatching {
+                resolver.releasePersistableUriPermission(uri, newlyTakenFlags)
+            }
             throw failure
         }
     }
@@ -160,7 +164,7 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
             configured.size, recovered.size, configured.size - recovered.size,
             rootConfigured = root != null,
             rootRecovered = root != null && root.toString() in persisted,
-            rootWritable = rootPermission?.isReadPermission == true && rootPermission.isWritePermission
+            rootWritable = rootPermission?.let { it.isReadPermission && it.isWritePermission } == true
         )
     }
 
@@ -294,11 +298,10 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
             }
         }
         loadRootUri()?.let { root ->
-            runCatching {
-                resolver.releasePersistableUriPermission(
-                    root, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                )
-            }
+            val permission = resolver.persistedUriPermissions.firstOrNull { it.uri == root }
+            val flags = (if (permission?.isReadPermission == true) Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or
+                (if (permission?.isWritePermission == true) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
+            if (flags != 0) runCatching { resolver.releasePersistableUriPermission(root, flags) }
         }
         saveRootUri(null)
         saveUris(emptySet())
