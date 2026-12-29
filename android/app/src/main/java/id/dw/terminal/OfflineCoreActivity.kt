@@ -352,6 +352,7 @@ class OfflineCoreActivity : ComponentActivity() {
                         Text("Mode offline · DW Core-first · Brain deterministik · tanpa model generatif atau fallback jaringan")
                         Text("DW Core: ACTIVE · DW Brain: ACTIVE · Qwen: DISABLED")
                         Text("Memori lokal terenkripsi: /remember <catatan> · /recall <kata kunci>")
+                        Text("Karangan eksperimen (jaringan saraf kecil di HP): /karang <topik>")
                         Text("Brain: percakapan, domain knowledge, diagnosis, perencanaan deterministik, source review, repository/architecture audit, SQL migration review, code extraction, serta OCR lokal gambar/PDF/video. Pembuatan kode generatif dan transkripsi audio belum tersedia.")
                         Text("Semua tugas melewati Core task ledger, policy gate, bounded executor, evidence verifier, dan persistence. Operasi HIGH/CRITICAL tetap ditolak.")
                         Text("Adapter Qwen dan impor GGUF dinonaktifkan. Permintaan yang membutuhkan generasi kode akan menghasilkan rencana/rekomendasi deterministik, bukan patch otomatis.")

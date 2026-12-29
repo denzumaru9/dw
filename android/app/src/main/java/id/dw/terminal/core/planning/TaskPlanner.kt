@@ -212,7 +212,8 @@ class TaskPlanner(
 
         val requestIntent = understanding?.requestIntent ?: classifyTaskIntent(normalized).first
         val explicitCodeTask = (requestIntent == "code" || requestIntent == "review") &&
-            !BrainNaturalReplies.isCreativeRequest(normalized)
+            !BrainNaturalReplies.isCreativeRequest(normalized) &&
+            id.dw.terminal.core.brain.BrainNeuralWriter.topic(normalized) == null
         if (explicitCodeTask) {
             return TaskPlan(PlannedIntent.BRAIN_PLAN,
                 GoalGraph(listOf(GoalStep("engineering-deterministic-plan", "brain.coordinator", "deterministic_plan", TaskRisk.LOW, false))))

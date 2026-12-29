@@ -48,7 +48,10 @@ object BrainNaturalReplies {
     )
     private val days = listOf("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu")
     private val months = listOf("Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember")
-    private val creative = Regex("""^(tolong |bisa |coba )?(buatkan|buat|tulis|tuliskan|bikin|bikinkan|karang)( saya| aku)? .*\b(pantun|puisi|cerita|dongeng|resep|lagu|surat|ucapan)\b.*""")
+    private val creative = Regex("""^(tolong |bisa |coba )?(buatkan|buat|tulis|tuliskan|bikin|bikinkan|karang)( saya| aku)? .*\b(pantun|puisi|cerita|dongeng|resep|lagu|surat|ucapan|karangan)\b.*""")
+
+    /** DW's own short Indonesian texts, also used to train the on-device writer. */
+    fun corpus(): List<String> = terms.flatMap { listOf(it.short, it.more) }
 
     fun isCreativeRequest(input: String) = creative.matches(clean(input))
 

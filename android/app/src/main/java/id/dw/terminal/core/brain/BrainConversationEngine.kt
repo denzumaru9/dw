@@ -103,7 +103,8 @@ class BrainConversationEngine {
             Intent.UNKNOWN -> 300
         }
         val requestClassification = classifyTaskIntent(query)
-        val answeredLocally = BrainNaturalReplies.answer(input, recentTurns) != null
+        val answeredLocally = BrainNeuralWriter.topic(input) != null ||
+            BrainNaturalReplies.answer(input, recentTurns) != null
         val clarificationNeeded = !answeredLocally && (intent in setOf(Intent.UNKNOWN, Intent.AMBIGUOUS) ||
             (intent == Intent.ACTION_REQUEST && domainIds.isEmpty() && !requiresInternet(input)))
         return Understanding(
@@ -123,7 +124,7 @@ class BrainConversationEngine {
     /** Internet is queried only when the user explicitly asks for online/current sources. */
     fun requiresInternet(input: String): Boolean {
         // "Hari ini tanggal berapa" and similar are answered by the phone itself.
-        if (BrainNaturalReplies.answer(input) != null) return false
+        if (BrainNeuralWriter.topic(input) != null || BrainNaturalReplies.answer(input) != null) return false
         val query = normalize(input)
         return containsAny(query, listOf(
             "di internet", "cari di web", "cari di internet", "telusuri web", "search the web",
@@ -211,11 +212,16 @@ class BrainConversationEngine {
         savedKnowledge: List<String> = emptyList(),
         availableCapabilities: List<String> = emptyList(),
         remoteSources: List<String> = emptyList(),
-        precomputedUnderstanding: Understanding? = null
+        precomputedUnderstanding: Understanding? = null,
+        cancelled: () -> Boolean = { false }
     ): String {
         val text = input.trim()
         require(text.isNotEmpty() && text.length <= MAX_INPUT_CHARS)
         val query = normalize(text)
+        BrainNeuralWriter.topic(text)?.let { topic ->
+            val texts = BrainNaturalReplies.corpus() + knowledge.map { it.content } + savedKnowledge
+            return BrainNeuralWriter.write(topic, texts, recentTurns.hashCode(), cancelled)
+        }
         BrainNaturalReplies.answer(text, recentTurns)?.let { return it }
         if (!containsAny(query, listOf("dw core", "dw brain")) && containsAny(query, listOf("siapa kamu", "kamu siapa", "apa itu dw", "siapa dw", "who are you", "your identity"))) {
             return "Saya DW, asisten yang berjalan langsung di HP ini tanpa AI eksternal. Saya bisa ngobrol ringan, menjelaskan istilah dasar, menghitung, dan membantu memeriksa source atau log."
