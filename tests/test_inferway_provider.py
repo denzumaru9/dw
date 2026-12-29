@@ -1,7 +1,7 @@
 import json
 import unittest
 import llm_provider
-from inferway_provider import _body, _normalize_completion_payload, _text_value
+from inferway_provider import _body, _normalize_completion_payload, _raise_http, _text_value
 
 
 class InferwaySelectionTests(unittest.TestCase):
@@ -47,6 +47,35 @@ class InferwaySelectionTests(unittest.TestCase):
             _raise_http(402)
         self.assertEqual(caught.exception.status, 402)
         self.assertIn("paid requests are refused", str(caught.exception))
+
+    def test_http_429_reports_only_allowlisted_rate_limit_headers(self):
+        headers = {
+            "Retry-After": "30",
+            "X-RateLimit-Scope": "model",
+            "X-RateLimit-Remaining": "0",
+            "X-RateLimit-Reset": "1798560000",
+            "X-Provider-Debug": "must-never-be-logged",
+        }
+        with self.assertRaises(llm_provider.ProviderError) as caught:
+            _raise_http(429, headers)
+        message = str(caught.exception)
+        self.assertEqual(caught.exception.status, 429)
+        self.assertIn("retry_after=30", message)
+        self.assertIn("rate_limit_scope=model", message)
+        self.assertIn("rate_limit_remaining=0", message)
+        self.assertIn("rate_limit_reset=1798560000", message)
+        self.assertNotIn("must-never-be-logged", message)
+
+    def test_http_429_ignores_malformed_rate_limit_headers(self):
+        headers = {
+            "Retry-After": "30; Authorization: Bearer secret",
+            "X-RateLimit-Scope": "model\nAuthorization: secret",
+            "X-RateLimit-Remaining": "0;secret",
+            "X-RateLimit-Reset": "not-a-timestamp",
+        }
+        with self.assertRaises(llm_provider.ProviderError) as caught:
+            _raise_http(429, headers)
+        self.assertEqual(str(caught.exception), "inferway: HTTP 429")
 
     def test_api_key_never_required_for_local_provider(self):
         local = {"DW_CODING_PROVIDER":"local","DW_LOCAL_MODEL":"coder","DW_LOCAL_MODEL_URL":"http://127.0.0.1:11434/v1/chat/completions"}
