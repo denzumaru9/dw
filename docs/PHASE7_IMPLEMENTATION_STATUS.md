@@ -411,5 +411,6 @@ The Phone-First Android runtime is now Core/Brain-only. This section supersedes 
 - Kept the existing login, gateway inbox/real-time transport, and legacy outbox recovery. New foreground chat submissions no longer bypass the local Brain/Core through TerminalApi.send().
 - Removed both navigation entries that opened OfflineCoreActivity, so the app no longer presents a second chat interface. The legacy Activity source remains unreferenced; Core commands remain available through the one Terminal composer.
 - Reused the same BrainConversationEngine.Understanding, conversation turns, and relevant Owner knowledge between task planning and the conversation capability handler. The request context is scoped to the single serialized submission and cleared in finally.
-- Added unit coverage for stable mapping of local Core task history into the existing Terminal transcript.
+- Routed the Android Sharesheet confirmation into the existing Terminal composer; binary attachments remain metadata-only until explicitly handled by a Core capability.
+- Added unit coverage for stable, distinct mapping of local Core task history into the existing Terminal transcript.
 - Android CI remains manual-only during implementation to prevent repeated emulator/APK campaigns. Run the consolidated Kotlin/API 31/APK campaign once after Phase 7 implementation is complete. Physical Vivo Y16 acceptance remains required; this source update does not claim device acceptance.
