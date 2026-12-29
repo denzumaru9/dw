@@ -1,6 +1,7 @@
 name: DW Inferway Qwen4 Acceptance
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
@@ -40,7 +41,7 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_*provider.py'
 
   live-inferway:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     needs: unit
     runs-on: ubuntu-latest
     timeout-minutes: 5
