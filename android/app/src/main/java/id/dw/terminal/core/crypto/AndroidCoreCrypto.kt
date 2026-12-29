@@ -79,6 +79,9 @@ internal class AndroidCoreCrypto(context: Context) {
         generated
     }
 
+    /** Read-only check: never creates or rotates the encryption key. */
+    fun isKeyAvailable(): Boolean = runCatching { getExistingKey(); true }.getOrDefault(false)
+
     private fun getExistingKey(): SecretKey {
         return (loadKeyStore().getKey(KEY_ALIAS, null) as? SecretKey)
             ?: throw IllegalStateException(
