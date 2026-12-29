@@ -5,6 +5,7 @@ import android.net.Uri
 import id.dw.terminal.core.crypto.AndroidCoreCrypto
 import org.json.JSONArray
 import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
 
 data class WorkspaceGrantStatus(
     val configuredCount: Int,
@@ -21,11 +22,17 @@ data class WorkspaceGrantStatus(
  * A persisted SAF permission alone is never treated as authorization: the URI
  * must also be present in this exact allowlist.
  */
-class OwnerWorkspaceGrantManager(context: Context) {
+class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
     private val appContext = context.applicationContext
     private val resolver = appContext.contentResolver
     private val crypto = AndroidCoreCrypto(appContext)
-    private val preferences = appContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+    private val ownerScopeId = MessageDigest.getInstance("SHA-256")
+        .digest(ownerToken.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    private val preferences = appContext.getSharedPreferences(PREFERENCES + "_" + ownerScopeId.take(24), Context.MODE_PRIVATE)
+
+    init {
+        require(ownerToken.toByteArray(Charsets.UTF_8).size >= 32) { "An authenticated Owner token is required for workspace grants." }
+    }
 
     @Synchronized
     fun addExactReadGrant(uri: Uri) {
@@ -98,9 +105,11 @@ class OwnerWorkspaceGrantManager(context: Context) {
         saveUris(emptySet())
     }
 
+    private fun aad() = AAD_PREFIX + ownerScopeId
+
     private fun loadUris(): Set<String> {
         val encrypted = preferences.getString(KEY_ENCRYPTED_URIS, null) ?: return emptySet()
-        val decoded = crypto.decrypt(encrypted, AAD)
+        val decoded = crypto.decrypt(encrypted, aad())
         val json = JSONArray(decoded)
         return buildSet {
             for (index in 0 until json.length()) {
@@ -113,7 +122,7 @@ class OwnerWorkspaceGrantManager(context: Context) {
 
     private fun saveUris(uris: Set<String>) {
         require(uris.size <= MAX_GRANTS)
-        val encrypted = crypto.encrypt(JSONArray(uris.sorted()).toString(), AAD)
+        val encrypted = crypto.encrypt(JSONArray(uris.sorted()).toString(), aad())
         check(preferences.edit().putString(KEY_ENCRYPTED_URIS, encrypted).commit()) {
             "Encrypted workspace grant state could not be saved."
         }
@@ -122,7 +131,7 @@ class OwnerWorkspaceGrantManager(context: Context) {
     companion object {
         private const val PREFERENCES = "dw_owner_workspace_grants"
         private const val KEY_ENCRYPTED_URIS = "exact_read_grants_enc"
-        private const val AAD = "dw_owner_workspace:exact_read_grants:v1"
+        private const val AAD_PREFIX = "dw_owner_workspace:exact_read_grants:v1:"
         private const val MAX_GRANTS = 128
         private const val MAX_SOURCE_BYTES = 512 * 1024
     }
