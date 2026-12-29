@@ -71,7 +71,7 @@ export class TerminalHub extends DurableObject<TerminalHubEnv> {
     await this.ctx.storage.put("runner-dispatch-at", now);
     try {
       const result = await fetch(
-        "https://api.github.com/repos/denzumaru9/dw/actions/workflows/dw-terminal-runner.yml/dispatches",
+        "https://api.github.com/repos/denzumaru9/dw/dispatches",
         {
           method: "POST",
           headers: {
@@ -81,7 +81,7 @@ export class TerminalHub extends DurableObject<TerminalHubEnv> {
             "X-GitHub-Api-Version": "2022-11-28",
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ ref: "main" }),
+          body: JSON.stringify({ event_type: "dw-terminal-mailbox-message", client_payload: { source: "terminal-hub" } }),
         },
       );
       if (!result.ok) {
