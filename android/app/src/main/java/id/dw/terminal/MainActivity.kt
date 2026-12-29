@@ -1,15 +1,21 @@
 package id.dw.terminal
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.layout.safeDrawingPadding
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
 import android.os.Bundle
+import android.os.IBinder
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,7 +39,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -51,6 +56,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -60,62 +66,99 @@ import kotlinx.coroutines.withContext
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import id.dw.terminal.core.CoreReply
 
 private val MatrixGreen = Color(0xFF00FF41)
 private val MatrixDarkGreen = Color(0xFF003B12)
 private val MatrixBlack = Color(0xFF000000)
 
 class MainActivity : ComponentActivity() {
+    private var coreBound = false
+    private val foregroundState = mutableStateOf(false)
+    private val coreServiceState = mutableStateOf<DwCoreService?>(null)
+    private val sharedTextState = mutableStateOf<String?>(null)
+    private val coreConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            coreServiceState.value = (service as? DwCoreService.LocalBinder)?.service()
+        }
+        override fun onServiceDisconnected(name: ComponentName?) { coreServiceState.value = null }
+        override fun onBindingDied(name: ComponentName?) { coreServiceState.value = null }
+        override fun onNullBinding(name: ComponentName?) { coreServiceState.value = null }
+    }
+
     override fun onStart() {
         super.onStart()
+        foregroundState.value = true
         TerminalInboxSyncWorker.cancel(this)
+        OutboxFlushWorker.cancel(this)
+        if (!coreBound) {
+            coreBound = bindService(
+                Intent(this, DwCoreService::class.java),
+                coreConnection,
+                Context.BIND_AUTO_CREATE
+            )
+        }
     }
 
     override fun onStop() {
+        foregroundState.value = false
+        // Keep the bound Core host alive while this Activity is stopped but not
+        // destroyed. Core tasks may finish in the service; foreground network
+        // polling is cancelled and WorkManager owns background inbox sync.
         val token = TokenVault.load(this)
         if (token != null && token.toByteArray(Charsets.UTF_8).size >= 32) {
             TerminalInboxSyncWorker.enqueue(this)
+            OutboxFlushWorker.enqueue(this)
         } else {
             TerminalInboxSyncWorker.cancel(this)
+            OutboxFlushWorker.cancel(this)
         }
         super.onStop()
     }
 
+    override fun onDestroy() {
+        foregroundState.value = false
+        if (coreBound) {
+            runCatching { unbindService(coreConnection) }
+            coreBound = false
+            coreServiceState.value = null
+        }
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        sharedTextState.value = intent.getStringExtra(Intent.EXTRA_TEXT)
         setContent {
-            MaterialTheme(
-                colorScheme = darkColorScheme(
-                    primary = MatrixGreen,
-                    onPrimary = MatrixBlack,
-                    secondary = MatrixGreen,
-                    onSecondary = MatrixBlack,
-                    background = MatrixBlack,
-                    onBackground = MatrixGreen,
-                    surface = Color(0xFF050805),
-                    onSurface = MatrixGreen,
-                    surfaceVariant = Color(0xFF0B1A0E),
-                    onSurfaceVariant = Color(0xFFB5F5C2),
-                    secondaryContainer = MatrixDarkGreen,
-                    onSecondaryContainer = MatrixGreen,
-                    outline = MatrixDarkGreen
-                )
-            ) {
+            DwTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MatrixBlack) {
-                    TerminalScreen()
+                    TerminalScreen(
+                        coreService = coreServiceState.value,
+                        sharedText = sharedTextState.value,
+                        isForeground = foregroundState.value,
+                        onSharedTextConsumed = { sharedTextState.value = null }
+                    )
                 }
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        sharedTextState.value = intent.getStringExtra(Intent.EXTRA_TEXT)
+    }
 }
 
 @androidx.compose.runtime.Composable
-private fun TerminalScreen() {
+private fun TerminalScreen(
+    coreService: DwCoreService?,
+    sharedText: String?,
+    isForeground: Boolean,
+    onSharedTextConsumed: () -> Unit
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { }
     var serverUrl by rememberSaveable { mutableStateOf(DW_TERMINAL_ORIGIN) }
     val savedOwnerToken = remember(context) { TokenVault.load(context) }
     var ownerToken by remember { mutableStateOf(savedOwnerToken.orEmpty()) }
@@ -133,6 +176,32 @@ private fun TerminalScreen() {
     var updateStatus by rememberSaveable { mutableStateOf("Pembaruan aplikasi diperiksa secara manual.") }
     var updateBusy by remember { mutableStateOf(false) }
     var downloadedUpdate by remember { mutableStateOf<DownloadedUpdate?>(null) }
+    var coreBusy by remember { mutableStateOf(false) }
+    var coreStatus by rememberSaveable { mutableStateOf("menyiapkan runtime lokal…") }
+    var coreStreamingText by remember { mutableStateOf("") }
+    var coreActivityLogOpen by remember { mutableStateOf(false) }
+    var coreActivityLog by remember { mutableStateOf<List<String>>(emptyList()) }
+    val coreToolsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val prepared = result.data?.getStringExtra(Intent.EXTRA_TEXT)
+            if (!prepared.isNullOrBlank()) {
+                draft = prepared.take(96_000)
+                coreStatus = "Konten alat lokal siap dikirim melalui Terminal."
+            }
+        }
+    }
+
+    LaunchedEffect(sharedText) {
+        if (!sharedText.isNullOrBlank()) {
+            val incoming = sharedText.take(96_000)
+            draft = when {
+                draft.isBlank() -> incoming
+                incoming.isBlank() -> draft
+                else -> (draft.trimEnd() + "\n\n" + incoming).take(96_000)
+            }
+            onSharedTextConsumed()
+        }
+    }
 
     LaunchedEffect(outbox) {
         try {
@@ -166,14 +235,31 @@ private fun TerminalScreen() {
         latest
     }
 
-    suspend fun fetchInbox(after: Long): List<TerminalMessage> = withContext(Dispatchers.IO) {
-        val fresh = TerminalApi(serverUrl, ownerToken).inbox(after)
-        if (fresh.isNotEmpty()) {
-            check(TerminalInboxCursor(context).advance(fresh.maxOf { it.id })) {
-                "Riwayat inbox gagal disimpan untuk pemulihan latar belakang."
+    suspend fun fetchInbox(after: Long, token: String = ownerToken): List<TerminalMessage> =
+        withContext(Dispatchers.IO) {
+            TerminalApi(serverUrl, token).inbox(after)
+        }
+
+    suspend fun acceptInboxForSession(
+        fresh: List<TerminalMessage>,
+        requestToken: String
+    ): Boolean {
+        if (!authenticated || ownerToken != requestToken) return false
+        val cursorSaved = withContext(Dispatchers.IO) {
+            if (TokenVault.load(context) != requestToken) {
+                false
+            } else if (fresh.isEmpty()) {
+                true
+            } else {
+                check(TerminalInboxCursor(context).advance(fresh.maxOf { it.id })) {
+                    "Riwayat inbox gagal disimpan untuk pemulihan latar belakang."
+                }
+                true
             }
         }
-        fresh
+        if (!cursorSaved || !authenticated || ownerToken != requestToken) return false
+        mergeMessages(fresh)
+        return true
     }
 
     fun checkForUpdates() {
@@ -198,6 +284,8 @@ private fun TerminalScreen() {
                         updateStatus = "Versi ${result.update.versionName} sudah diunduh dan SHA-256 terverifikasi."
                     }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 downloadedUpdate = null
                 updateStatus = error.message?.take(180) ?: "Pemeriksaan pembaruan gagal."
@@ -224,27 +312,38 @@ private fun TerminalScreen() {
 
     suspend fun flushOutbox() {
         if (!authenticated || flushingOutbox || serverUrl.isBlank() || ownerToken.length < 32) return
+        val requestToken = ownerToken
         flushingOutbox = true
         try {
             val pending = withContext(Dispatchers.IO) { outbox.pending() }
+            if (!authenticated || ownerToken != requestToken) return
             pendingOutboxCount = pending.size
             var deliveryFailed = false
             for ((index, item) in pending.withIndex()) {
+                if (!authenticated || ownerToken != requestToken) return
                 try {
                     val accepted = withContext(Dispatchers.IO) {
-                        TerminalApi(serverUrl, ownerToken).send(item.text, item.id)
+                        TerminalApi(serverUrl, requestToken).send(item.text, item.id)
                     }
+                    if (!authenticated || ownerToken != requestToken) return
                     withContext(Dispatchers.IO) { outbox.remove(item.id) }
+                    if (!authenticated || ownerToken != requestToken) return
                     pendingOutboxCount = pending.size - index - 1
                     mergeMessages(listOf(accepted))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (_: Exception) {
                     deliveryFailed = true
                     val remaining = withContext(Dispatchers.IO) { outbox.pending().size }
-                    status = "Antrean offline · ${remaining} pesan menunggu pengiriman"
+                    if (authenticated && ownerToken == requestToken) {
+                        status = "Antrean offline · ${remaining} pesan menunggu pengiriman"
+                    }
                     break
                 }
             }
-            if (!deliveryFailed && pending.isNotEmpty()) {
+            if (!deliveryFailed && pending.isNotEmpty() &&
+                authenticated && ownerToken == requestToken
+            ) {
                 status = "Pesan terkirim · antrean offline kosong"
             }
         } finally {
@@ -252,56 +351,73 @@ private fun TerminalScreen() {
         }
     }
 
-    LaunchedEffect(authenticated) {
-        if (
-            authenticated && Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(
-                context, Manifest.permission.POST_NOTIFICATIONS
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-
     LaunchedEffect(savedOwnerToken) {
         val saved = savedOwnerToken?.takeIf { it.toByteArray(Charsets.UTF_8).size >= 32 }
-        if (saved != null) {
+        if (saved != null && OfflineOwnerSession(context).isAuthenticated()) {
+            // A previously verified Owner session may use the local Core without a live gateway.
+            authenticated = true
+            status = "Sesi Owner lokal aktif · memulihkan Terminal dan DW Core…"
             try {
                 val baselineMillis = System.currentTimeMillis()
                 val inbox = fetchLatestInbox(saved)
+                if (TokenVault.load(context) != saved) return@LaunchedEffect
                 check(TerminalInboxCursor(context).initializeBaseline(
                     inbox.maxOfOrNull { it.id } ?: 0L,
                     baselineMillis
                 )) { "Baseline notifikasi gagal disimpan." }
                 mergeMessages(inbox)
-                authenticated = true
-                OutboxFlushWorker.enqueue(context)
                 status = "Terhubung · ${inbox.size} pesan"
-            } catch (error: Exception) {
-                Toast.makeText(
-                    context,
-                    "DW belum dapat dihubungi. Token tetap tersimpan; tekan tombol koneksi untuk mencoba lagi.",
-                    Toast.LENGTH_LONG
-                ).show()
+            } catch (_: Exception) {
+                status = "Offline · DW Core lokal tersedia; gateway belum terjangkau."
             }
         }
         checkingSavedSession = false
     }
 
+    LaunchedEffect(authenticated, coreService) {
+        if (!authenticated) {
+            coreStatus = "menunggu login Owner"
+            return@LaunchedEffect
+        }
+        val service = coreService ?: run {
+            coreStatus = "menghubungkan service…"
+            return@LaunchedEffect
+        }
+        try {
+            val runtime = withContext(Dispatchers.IO) {
+                service.initializeIfAuthenticated()
+            }
+            if (runtime == null) {
+                coreStatus = service.initializationError?.let { "inisialisasi gagal: $it" }
+                    ?: "sesi Owner belum siap"
+                return@LaunchedEffect
+            }
+            val restored = withContext(Dispatchers.IO) { runtime.history() }
+            restored.flatMap { it.toTerminalMessages() }.forEach { localMessage ->
+                if (messages.none { it.id == localMessage.id }) messages.add(localMessage)
+            }
+            while (messages.size > 500) messages.removeAt(0)
+            coreStatus = "aktif · ${restored.size} task lokal"
+        } catch (error: Exception) {
+            coreStatus = error.message?.take(160) ?: "riwayat Core tidak dapat dipulihkan"
+        }
+    }
+
     fun refreshInbox() {
-        if (!authenticated || serverUrl.isBlank() || ownerToken.length < 32) return
+        if (!isForeground || !authenticated || serverUrl.isBlank() || ownerToken.length < 32) return
+        val requestToken = ownerToken
         scope.launch {
             try {
-                val fresh = fetchInbox(cursor)
-                mergeMessages(fresh)
+                val fresh = fetchInbox(cursor, requestToken)
+                acceptInboxForSession(fresh, requestToken)
             } catch (_: Exception) {
                 // HTTP polling remains the recovery path.
             }
         }
     }
 
-    LaunchedEffect(serverUrl, ownerToken, authenticated) {
-        if (!authenticated || serverUrl.isBlank() || ownerToken.length < 32) return@LaunchedEffect
+    LaunchedEffect(serverUrl, ownerToken, authenticated, isForeground) {
+        if (!isForeground || !authenticated || serverUrl.isBlank() || ownerToken.length < 32) return@LaunchedEffect
         while (isActive) {
             val disconnected = CompletableDeferred<Unit>()
             val socket = TerminalApi(serverUrl, ownerToken).connect(object : WebSocketListener() {
@@ -335,18 +451,23 @@ private fun TerminalScreen() {
         }
     }
 
-    LaunchedEffect(serverUrl, ownerToken, authenticated) {
-        if (!authenticated || serverUrl.isBlank() || ownerToken.length < 32) return@LaunchedEffect
+    LaunchedEffect(serverUrl, ownerToken, authenticated, isForeground) {
+        if (!isForeground || !authenticated || serverUrl.isBlank() || ownerToken.length < 32) return@LaunchedEffect
         while (isActive) {
             try {
                 flushOutbox()
-                val fresh = fetchInbox(cursor)
-                mergeMessages(fresh)
-                if (!status.startsWith("Real-time aktif") && !status.startsWith("Antrean offline")) {
+                val requestToken = ownerToken
+                val fresh = fetchInbox(cursor, requestToken)
+                acceptInboxForSession(fresh, requestToken)
+                if (authenticated && ownerToken == requestToken &&
+                    !status.startsWith("Real-time aktif") && !status.startsWith("Antrean offline")
+                ) {
                     status = "Terhubung · " + messages.size + " pesan"
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
-                status = error.message ?: "Koneksi DW belum tersedia"
+                if (authenticated) status = error.message ?: "Koneksi DW belum tersedia"
             }
             delay(5000)
         }
@@ -354,7 +475,7 @@ private fun TerminalScreen() {
 
     if (!authenticated) {
         Box(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp),
+            modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 32.dp),
             contentAlignment = Alignment.Center
         ) {
             Column(
@@ -371,25 +492,6 @@ private fun TerminalScreen() {
                     letterSpacing = 12.sp,
                     textAlign = TextAlign.Center
                 )
-                Spacer(Modifier.height(16.dp))
-                Button(
-                    enabled = !updateBusy,
-                    onClick = { checkForUpdates() },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MatrixDarkGreen,
-                        contentColor = MatrixGreen
-                    )
-                ) { Text(if (updateBusy) "Memeriksa…" else "Periksa pembaruan") }
-                downloadedUpdate?.let {
-                    Button(
-                        onClick = { installDownloadedUpdate() },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MatrixGreen,
-                            contentColor = MatrixBlack
-                        )
-                    ) { Text("Pasang pembaruan ${it.versionName}") }
-                }
-                Text(updateStatus, style = MaterialTheme.typography.bodySmall, color = MatrixGreen)
                 Spacer(Modifier.height(22.dp))
                 OutlinedTextField(
                     value = ownerToken,
@@ -402,6 +504,7 @@ private fun TerminalScreen() {
                 )
                 Spacer(Modifier.height(22.dp))
                 Button(
+                    modifier = Modifier.fillMaxWidth(),
                     enabled = !checkingSavedSession && serverUrl.startsWith("https://") &&
                         ownerToken.toByteArray(Charsets.UTF_8).size >= 32,
                     onClick = {
@@ -416,7 +519,6 @@ private fun TerminalScreen() {
                                 TokenVault.save(context, ownerToken)
                                 mergeMessages(inbox)
                                 authenticated = true
-                                OutboxFlushWorker.enqueue(context)
                                 status = "Login berhasil · ${inbox.size} pesan dimuat"
                             } catch (error: Exception) {
                                 Toast.makeText(
@@ -437,12 +539,37 @@ private fun TerminalScreen() {
                 ) {
                     Text("Masuk", fontWeight = FontWeight.Bold)
                 }
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { context.startActivity(Intent(context, DeviceAccessActivity::class.java)) },
+                    colors = ButtonDefaults.buttonColors(containerColor = MatrixDarkGreen, contentColor = MatrixGreen)
+                ) { Text("Izin Perangkat & Aplikasi") }
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !updateBusy,
+                    onClick = { checkForUpdates() },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MatrixDarkGreen,
+                        contentColor = MatrixGreen
+                    )
+                ) { Text(if (updateBusy) "Memeriksa…" else "Periksa pembaruan") }
+                downloadedUpdate?.let {
+                    Button(
+                        onClick = { installDownloadedUpdate() },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MatrixGreen,
+                            contentColor = MatrixBlack
+                        )
+                    ) { Text("Pasang pembaruan ${it.versionName}") }
+                }
+                Text(updateStatus, style = MaterialTheme.typography.bodySmall, color = MatrixGreen)
                 Spacer(Modifier.height(24.dp))
             }
         }
     } else {
         Column(
-            modifier = Modifier.fillMaxSize().padding(16.dp),
+            modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -458,62 +585,78 @@ private fun TerminalScreen() {
                     fontSize = 28.sp,
                     letterSpacing = 4.sp
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Button(
-                        onClick = {
-                            deviceReport = try {
-                                DeviceCapabilities.capture(context).toDisplayText()
-                            } catch (_: Exception) {
-                                "Informasi kemampuan perangkat tidak dapat dibaca."
+                var menuOpen by remember { mutableStateOf(false) }
+                Box {
+                    TextButton(onClick = { menuOpen = true }) { Text("Menu ⋮") }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Log aktivitas percakapan") },
+                            enabled = authenticated && coreService?.runtime != null,
+                            onClick = {
+                                menuOpen = false
+                                scope.launch {
+                                    coreActivityLog = runCatching {
+                                        withContext(Dispatchers.IO) { coreService?.runtime?.activityLog().orEmpty() }
+                                    }.getOrDefault(emptyList())
+                                    coreActivityLogOpen = true
+                                }
                             }
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MatrixDarkGreen,
-                            contentColor = MatrixGreen
                         )
-                    ) { Text("Perangkat") }
-                    Button(
-                        onClick = {
-                            TerminalInboxSyncWorker.cancel(context)
-                            OutboxFlushWorker.cancel(context)
-                            TokenVault.clear(context)
-                            ownerToken = ""
-                            authenticated = false
-                            messages.clear()
-                            cursor = 0L
-                            status = "Akses dihapus dari perangkat"
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MatrixDarkGreen,
-                            contentColor = MatrixGreen
+                        DropdownMenuItem(
+                            text = { Text("Core Tools") },
+                            enabled = !coreBusy,
+                            onClick = {
+                                menuOpen = false
+                                coreToolsLauncher.launch(
+                                    Intent(context, OfflineCoreActivity::class.java)
+                                )
+                            }
                         )
-                    ) { Text("Keluar") }
+                        DropdownMenuItem(
+                            text = { Text("Perangkat") },
+                            onClick = {
+                                menuOpen = false
+                                deviceReport = try {
+                                    DeviceCapabilities.capture(context).toDisplayText()
+                                } catch (_: Exception) {
+                                    "Informasi kemampuan perangkat tidak dapat dibaca."
+                                }
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (updateBusy) "Memeriksa…" else "Periksa pembaruan") },
+                            enabled = !updateBusy,
+                            onClick = {
+                                menuOpen = false
+                                checkForUpdates()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Keluar") },
+                            onClick = {
+                                menuOpen = false
+                                TerminalInboxSyncWorker.cancel(context)
+                                OutboxFlushWorker.cancel(context)
+                                coreService?.runtime?.cancelGeneration()
+                                coreService?.closeRuntime()
+                                TokenVault.clear(context)
+                                ownerToken = ""
+                                draft = ""
+                                coreStreamingText = ""
+                                authenticated = false
+                                messages.clear()
+                                cursor = 0L
+                                status = "Akses dihapus dari perangkat"
+                            }
+                        )
+                    }
                 }
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MatrixGreen)
-            Text("Antrean offline: $pendingOutboxCount", style = MaterialTheme.typography.labelSmall, color = MatrixGreen)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Button(
-                    enabled = !updateBusy,
-                    onClick = { checkForUpdates() },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MatrixDarkGreen,
-                        contentColor = MatrixGreen
-                    )
-                ) { Text(if (updateBusy) "Memeriksa…" else "Periksa pembaruan") }
-                downloadedUpdate?.let {
-                    Button(
-                        onClick = { installDownloadedUpdate() },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MatrixGreen,
-                            contentColor = MatrixBlack
-                        )
-                    ) { Text("Pasang ${it.versionName}") }
-                }
+            Text("DW Core: $coreStatus", style = MaterialTheme.typography.labelSmall, color = MatrixGreen)
+            Text("Antrean offline lama: $pendingOutboxCount", style = MaterialTheme.typography.labelSmall, color = MatrixGreen)
+            downloadedUpdate?.let {
+                Button(onClick = { installDownloadedUpdate() }) { Text("Pasang ${it.versionName}") }
             }
             Text(updateStatus, style = MaterialTheme.typography.labelSmall, color = MatrixGreen)
             LazyColumn(
@@ -534,7 +677,7 @@ private fun TerminalScreen() {
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MatrixGreen
                             )
-                            Text(item.text, color = MatrixGreen)
+                            Text(item.text)
                             Text(
                                 item.createdAt,
                                 style = MaterialTheme.typography.labelSmall,
@@ -544,41 +687,140 @@ private fun TerminalScreen() {
                     }
                 }
             }
+            if (coreBusy) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        if (coreStreamingText.isBlank()) "DW Core sedang memproses…" else "DW: $coreStreamingText",
+                        modifier = Modifier.weight(1f),
+                        color = MatrixGreen,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    TextButton(onClick = {
+                        coreService?.runtime?.cancelGeneration()
+                        coreStatus = "permintaan pembatalan dikirim ke DW Core"
+                    }) { Text("Hentikan") }
+                }
+            }
             OutlinedTextField(
                 value = draft,
-                onValueChange = { draft = it.take(4000) },
+                onValueChange = { draft = it.take(96_000) },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Pesan untuk DW") },
-                minLines = 2
+                minLines = 2,
+                enabled = !coreBusy
             )
             Button(
-                enabled = serverUrl.isNotBlank() && ownerToken.length >= 32 && draft.isNotBlank(),
+                enabled = authenticated && coreService?.runtime != null && !coreBusy && draft.isNotBlank(),
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
-                    val textToSend = draft
-                    draft = ""
-                    status = "Mengirim pesan…"
-                    scope.launch {
-                        try {
-                            withContext(Dispatchers.IO) { outbox.enqueue(textToSend) }
-                            pendingOutboxCount = withContext(Dispatchers.IO) { outbox.pending().size }
-                            OutboxFlushWorker.enqueue(context)
-                            status = "Pesan disimpan di antrean · mengirim ke DW…"
-                            flushOutbox()
-                        } catch (error: Exception) {
-                            draft = textToSend
-                            status = error.message ?: "Pesan gagal disimpan"
+                    val textToSend = draft.trim()
+                    val runtime = coreService?.runtime
+                    if (runtime == null) {
+                        coreStatus = coreService?.initializationError?.let { "inisialisasi gagal: $it" }
+                            ?: "runtime lokal belum siap"
+                    } else if (textToSend.isNotEmpty()) {
+                        draft = ""
+                        coreBusy = true
+                        coreStreamingText = ""
+                        coreStatus = "menerima tugas lokal…"
+                        val submissionToken = ownerToken
+                        val pendingId = -System.nanoTime().coerceAtLeast(1L)
+                        messages.add(TerminalMessage(pendingId, "owner_to_dw", textToSend, "Core · menunggu"))
+                        scope.launch {
+                            try {
+                                val reply = withContext(Dispatchers.IO) {
+                                    runtime.submit(
+                                        text = textToSend,
+                                        onOutputDelta = { delta ->
+                                            scope.launch(Dispatchers.Main.immediate) {
+                                                if (authenticated && ownerToken == submissionToken) {
+                                                    coreStreamingText += delta
+                                                }
+                                            }
+                                        },
+                                        onLifecycleEvent = { event ->
+                                            scope.launch(Dispatchers.Main.immediate) {
+                                                if (authenticated && ownerToken == submissionToken) {
+                                                    coreStatus = event.take(180)
+                                                }
+                                            }
+                                        }
+                                    )
+                                }
+                                if (!authenticated || ownerToken != submissionToken) return@launch
+                                messages.removeAll { it.id == pendingId }
+                                reply.toTerminalMessages().forEach { localMessage ->
+                                    if (messages.none { it.id == localMessage.id }) messages.add(localMessage)
+                                }
+                                while (messages.size > 500) messages.removeAt(0)
+                                coreStatus = "task ${reply.state.lowercase()} · ${reply.taskId.take(8)}"
+                                status = "Diproses oleh DW Core lokal"
+                            } catch (cancelled: CancellationException) {
+                                if (authenticated && ownerToken == submissionToken) {
+                                    coreStatus = "pengiriman dibatalkan oleh lifecycle aplikasi"
+                                }
+                                throw cancelled
+                            } catch (error: Exception) {
+                                if (authenticated && ownerToken == submissionToken) {
+                                    coreStatus = error.message?.take(180) ?: "permintaan Core gagal"
+                                    messages.add(
+                                        TerminalMessage(
+                                            -System.nanoTime().coerceAtLeast(1L),
+                                            "dw_to_owner",
+                                            "DW Core gagal memproses permintaan ini: ${error::class.java.simpleName}.",
+                                            "Core · gagal"
+                                        )
+                                    )
+                                }
+                            } finally {
+                                coreBusy = false
+                                coreStreamingText = ""
+                            }
                         }
                     }
                 },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MatrixGreen,
-                    contentColor = MatrixBlack
+                    contentColor = MatrixBlack,
+                    disabledContainerColor = MatrixDarkGreen,
+                    disabledContentColor = MatrixGreen
                 )
-            ) { Text("Kirim ke DW") }
+            ) { Text(if (coreBusy) "DW sedang bekerja…" else "Kirim ke DW") }
         }
     }
 
+    if (coreActivityLogOpen) {
+        AlertDialog(
+            onDismissRequest = { coreActivityLogOpen = false },
+            title = { Text("Log aktivitas percakapan DW") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        if (coreActivityLog.isEmpty()) "Belum ada event task tersimpan pada Core lokal."
+                        else coreActivityLog.joinToString("\n"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MatrixGreen
+                    )
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = {
+                        scope.launch {
+                            coreActivityLog = runCatching {
+                                withContext(Dispatchers.IO) { coreService?.runtime?.activityLog().orEmpty() }
+                            }.getOrDefault(coreActivityLog)
+                        }
+                    }) { Text("Muat ulang") }
+                    TextButton(onClick = { coreActivityLogOpen = false }) { Text("Tutup") }
+                }
+            }
+        )
+    }
     deviceReport?.let { report ->
         AlertDialog(
             onDismissRequest = { deviceReport = null },

@@ -1,0 +1,119 @@
+package id.dw.terminal
+
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.safeDrawingPadding
+import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Bundle
+import java.io.File
+import java.io.FileOutputStream
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+
+class DeviceAccessActivity : ComponentActivity() {
+    private var temporaryPhoto: File? = null
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        cacheDir.listFiles()?.filter { it.name.startsWith("dw-camera-") }?.forEach { it.delete() }
+        setContent {
+            val context = LocalContext.current
+            var status by remember { mutableStateOf("Akses hanya diminta setelah Anda memilih fitur.") }
+            val notificationPermission = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                status = if (granted) "Izin notifikasi diberikan." else "Izin notifikasi ditolak."
+            }
+            val cameraCapture = rememberLauncherForActivityResult(
+                ActivityResultContracts.TakePicturePreview()
+            ) { bitmap: Bitmap? ->
+                if (bitmap == null) {
+                    status = "Pengambilan foto dibatalkan."
+                } else {
+                    runCatching {
+                        temporaryPhoto?.delete()
+                        val photo = File(context.cacheDir, "dw-camera-${System.currentTimeMillis()}.jpg")
+                        temporaryPhoto = photo
+                        FileOutputStream(photo).use { output ->
+                            check(bitmap.compress(Bitmap.CompressFormat.JPEG, 88, output)) { "Foto gagal disimpan." }
+                        }
+                        status = "Foto tersimpan sementara di penyimpanan privat DW (${photo.length()} byte). Belum dianalisis atau dikirim."
+                    }.onFailure { status = it.message ?: "Foto gagal disimpan." }
+                }
+            }
+            val imagePicker = rememberLauncherForActivityResult(
+                ActivityResultContracts.GetContent()
+            ) { uri: Uri? ->
+                status = if (uri == null) "Pemilihan media dibatalkan." else "Media dipilih melalui pemilih Android. Pembacaan dan analisis media belum diaktifkan."
+            }
+            val documentPicker = rememberLauncherForActivityResult(
+                ActivityResultContracts.OpenDocument()
+            ) { uri: Uri? ->
+                status = if (uri == null) "Pemilihan dokumen dibatalkan." else "Dokumen dipilih melalui Storage Access Framework. Impor isi dokumen ke Core belum diaktifkan."
+            }
+            DwTheme {
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                Column(
+                    modifier = Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("Akses perangkat DW", style = MaterialTheme.typography.headlineSmall)
+                    Text("DW meminta izin hanya saat fitur dipilih. Foto/video/dokumen menggunakan pemilih sistem; tidak perlu akses penyimpanan luas.")
+                    Button(onClick = { cameraCapture.launch(null) }, modifier = Modifier.fillMaxWidth()) { Text("Ambil foto via kamera Android") }
+                    Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text("Perekaman mikrofon belum diimplementasikan") }
+                    Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text("Pembacaan lokasi belum diimplementasikan") }
+                    Button(onClick = {
+                        if (Build.VERSION.SDK_INT < 33) {
+                            status = "Android versi ini tidak memerlukan izin notifikasi runtime."
+                        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                            status = "Izin notifikasi sudah aktif."
+                        } else notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Izinkan notifikasi") }
+                    Button(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Text("Pilih foto") }
+                    Button(onClick = { imagePicker.launch("video/*") }, modifier = Modifier.fillMaxWidth()) { Text("Pilih video") }
+                    Button(onClick = { documentPicker.launch(arrayOf("application/pdf", "text/plain", "application/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Pilih dokumen") }
+                    Button(onClick = {
+                        val share = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, "Dibagikan melalui DW atas tindakan pengguna.")
+                        }
+                        context.startActivity(Intent.createChooser(share, "Bagikan melalui aplikasi"))
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Buka aplikasi lain / bagikan teks") }
+                    Text("Aplikasi lain dapat mengirim teks, gambar, video, dan PDF ke DW melalui menu Bagikan Android. DW tidak mendapat akses membaca aplikasi lain secara menyeluruh.")
+                    Text(status, style = MaterialTheme.typography.bodyMedium)
+                    Button(onClick = { (context as? ComponentActivity)?.finish() }, modifier = Modifier.fillMaxWidth()) { Text("Kembali") }
+                }
+            }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        temporaryPhoto?.delete()
+        temporaryPhoto = null
+        super.onDestroy()
+    }
+}

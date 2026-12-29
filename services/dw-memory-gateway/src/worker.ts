@@ -133,6 +133,39 @@ async function readBody(request: Request): Promise<Uint8Array> {
   }
   return result;
 }
+async function readBoundedResponseText(response: Response, maxBytes: number): Promise<string> {
+  const contentLength = response.headers.get("content-length");
+  if (contentLength !== null && /^\d{1,10}$/.test(contentLength) && Number(contentLength) > maxBytes) {
+    await response.body?.cancel();
+    throw new ApiError(502, "research_response_too_large");
+  }
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const item = await reader.read();
+      if (item.done) break;
+      total += item.value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new ApiError(502, "research_response_too_large");
+      }
+      chunks.push(item.value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
 class ApiError extends Error {
   constructor(public status: number, public code: string) { super(code); }
 }
@@ -272,7 +305,7 @@ async function authenticate(request: Request, body: Uint8Array, env: Env, reques
   if (reservation[0]?.results?.length !== 1) throw new ApiError(409, "gateway_nonce_replayed");
   return { installationId, ownerId: installation.owner_id, keyId };
 }
-function route(url: URL, method: string): "upload" | "download" | "state" | "snapshot_save" | "snapshot_load" | "health" | "ready" | "terminal_send" | "terminal_history" | "terminal_claim" | "terminal_reply" | "terminal_stream" | null {
+function route(url: URL, method: string): "installations" | "enroll" | "revoke" | "upload" | "download" | "state" | "snapshot_save" | "snapshot_load" | "health" | "ready" | "terminal_send" | "terminal_history" | "terminal_claim" | "terminal_reply" | "terminal_stream" | "research_search" | null {
   if (url.pathname === "/v1/health") {
     if (method !== "GET") throw new ApiError(405, "method_not_allowed");
     if (url.search) throw new ApiError(400, "unexpected_query");
@@ -282,6 +315,21 @@ function route(url: URL, method: string): "upload" | "download" | "state" | "sna
     if (method !== "GET") throw new ApiError(405, "method_not_allowed");
     if (url.search) throw new ApiError(400, "unexpected_query");
     return "ready";
+  }
+  if (url.pathname === "/v1/installations") {
+    if (method !== "GET") throw new ApiError(405, "method_not_allowed");
+    if (url.search) throw new ApiError(400, "unexpected_query");
+    return "installations";
+  }
+  if (url.pathname === "/v1/installations/enroll") {
+    if (method !== "POST") throw new ApiError(405, "method_not_allowed");
+    if (url.search) throw new ApiError(400, "unexpected_query");
+    return "enroll";
+  }
+  if (url.pathname === "/v1/installations/revoke") {
+    if (method !== "POST") throw new ApiError(405, "method_not_allowed");
+    if (url.search) throw new ApiError(400, "unexpected_query");
+    return "revoke";
   }
   if (url.pathname === "/v1/memory/events:batch") {
     if (method !== "POST") throw new ApiError(405, "method_not_allowed");
@@ -302,6 +350,25 @@ function route(url: URL, method: string): "upload" | "download" | "state" | "sna
     if (method !== "GET") throw new ApiError(405, "method_not_allowed");
     if (url.search) throw new ApiError(400, "unexpected_query");
     return "state";
+  }
+  if (url.pathname === "/v1/research/search") {
+    if (method !== "GET") throw new ApiError(405, "method_not_allowed");
+    if (encoder.encode(url.search).byteLength > MAX_QUERY_BYTES) throw new ApiError(400, "query_too_large");
+    const keys = Array.from(url.searchParams.keys());
+    if (keys.length !== 2 || new Set(keys).size !== 2 || !keys.includes("q") || !keys.includes("limit")) {
+      throw new ApiError(400, "invalid_query");
+    }
+    const query = (url.searchParams.get("q") || "").trim();
+    const limit = url.searchParams.get("limit") || "";
+    if (query.length < 3 || query.length > 160 ||
+      Array.from(query).some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)
+      || !["1", "2", "3"].includes(limit)) {
+      throw new ApiError(400, "invalid_query");
+    }
+    if (/\b(gun|firearm|ammunition|weapon|knife|vape|nicotine|alcohol|cannabis|marijuana|drug|casino|gambling|betting|porn|suicide|self[- ]harm)\b/i.test(query)) {
+      throw new ApiError(403, "research_topic_restricted");
+    }
+    return "research_search";
   }
   if (url.pathname === "/v1/terminal/messages") {
     if (method !== "POST") throw new ApiError(405, "method_not_allowed");
@@ -357,6 +424,77 @@ function route(url: URL, method: string): "upload" | "download" | "state" | "sna
   }
   return null;
 }
+async function listInstallations(identity: Identity, env: Env, requestId: string): Promise<Response> {
+  const rows = await env.DB.prepare(
+    "SELECT installation_id,status,created_at,last_seen_at,revoked_at FROM dw_installations " +
+    "WHERE owner_id=? ORDER BY CASE WHEN status='active' THEN 0 ELSE 1 END,created_at DESC LIMIT 16"
+  ).bind(identity.ownerId).all<{
+    installation_id: string; status: string; created_at: number | null;
+    last_seen_at: number | null; revoked_at: number | null;
+  }>();
+  const installations = (rows.results || []).map((row) => ({
+    installation_id: row.installation_id, status: row.status,
+    created_at: row.created_at == null ? null : Number(row.created_at),
+    last_seen_at: row.last_seen_at == null ? null : Number(row.last_seen_at),
+    revoked_at: row.revoked_at == null ? null : Number(row.revoked_at),
+    is_current: row.installation_id === identity.installationId,
+  }));
+  return response({ installations, active_count: installations.filter((item) => item.status === "active").length,
+    maximum_active: 8 }, 200, requestId);
+}
+
+async function revokeInstallation(body: Uint8Array, identity: Identity, env: Env, requestId: string): Promise<Response> {
+  let parsed: unknown;
+  try { parsed = JSON.parse(new TextDecoder().decode(body)); }
+  catch { throw new ApiError(400, "invalid_revocation_request"); }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new ApiError(400, "invalid_revocation_request");
+  const input = parsed as Record<string, unknown>;
+  if (Object.keys(input).length !== 1 || typeof input.installation_id !== "string" ||
+      !/^dw-android-[0-9a-f-]{36}$/.test(input.installation_id)) throw new ApiError(400, "invalid_revocation_request");
+  if (input.installation_id === identity.installationId) throw new ApiError(409, "cannot_revoke_current_installation");
+  const writes = await env.DB.batch([
+    env.DB.prepare("UPDATE dw_installations SET status='revoked',revoked_at=unixepoch() WHERE installation_id=? AND owner_id=? AND status='active'")
+      .bind(input.installation_id, identity.ownerId),
+    env.DB.prepare(
+      "INSERT INTO dw_security_audit (installation_id,action,outcome,http_status,request_id,gateway_key_id) " +
+      "SELECT ?,'installation_revoke','success',200,?,'installation-v1' " +
+      "WHERE EXISTS (SELECT 1 FROM dw_installations WHERE installation_id=? AND owner_id=? AND status='revoked')"
+    ).bind(input.installation_id, requestId, input.installation_id, identity.ownerId),
+  ]);
+  if (writes[0]?.meta.changes !== 1 || writes[1]?.meta.changes !== 1) throw new ApiError(404, "installation_not_found_or_inactive");
+  return response({ installation_id: input.installation_id, status: "revoked" }, 200, requestId);
+}
+
+async function enrollInstallation(body: Uint8Array, identity: Identity, env: Env, requestId: string): Promise<Response> {
+  let parsed: unknown;
+  try { parsed = JSON.parse(new TextDecoder().decode(body)); }
+  catch { throw new ApiError(400, "invalid_enrollment_request"); }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new ApiError(400, "invalid_enrollment_request");
+  const input = parsed as Record<string, unknown>;
+  if (Object.keys(input).length !== 1 || input.purpose !== "android_memory_sync_v1") throw new ApiError(400, "invalid_enrollment_request");
+  const installationId = "dw-android-" + crypto.randomUUID();
+  const random = crypto.getRandomValues(new Uint8Array(32));
+  let binary = "";
+  for (const byte of random) binary += String.fromCharCode(byte);
+  const token = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  const tokenHash = await sha256Hex(token);
+  const writes = await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO dw_installations (installation_id,owner_id,token_sha256,status) " +
+      "SELECT ?, ?, ?, 'active' WHERE EXISTS (" +
+      "SELECT 1 FROM dw_installations WHERE installation_id=? AND owner_id=? AND status='active') " +
+      "AND (SELECT COUNT(*) FROM dw_installations WHERE owner_id=? AND status='active') < 8"
+    ).bind(installationId, identity.ownerId, tokenHash, identity.installationId, identity.ownerId, identity.ownerId),
+    env.DB.prepare(
+      "INSERT INTO dw_security_audit (installation_id,action,outcome,http_status,request_id,gateway_key_id) " +
+      "SELECT ?,'installation_enroll','success',201,?,'installation-v1' " +
+      "WHERE EXISTS (SELECT 1 FROM dw_installations WHERE installation_id=? AND owner_id=? AND token_sha256=?)"
+    ).bind(installationId, requestId, installationId, identity.ownerId, tokenHash),
+  ]);
+  if (writes[0]?.meta.changes !== 1 || writes[1]?.meta.changes !== 1) throw new ApiError(409, "installation_enrollment_limit_or_state");
+  return response({ installation_id: installationId, installation_token: token, key_id: "installation-v1", credential_delivery: "one_time" }, 201, requestId);
+}
+
 async function upload(request: Request, body: Uint8Array, identity: Identity, env: Env, requestId: string): Promise<Response> {
   let parsed: unknown;
   try { parsed = JSON.parse(new TextDecoder().decode(body)); }
@@ -863,6 +1001,82 @@ async function terminalReply(body: Uint8Array, identity: Identity, env: Env, req
   return response({ message: { id: reply.id, direction: reply.direction, client_message_id: reply.client_message_id, text, created_at: reply.created_at, status: reply.status } }, 201, requestId);
 }
 
+async function researchSearch(url: URL, env: Env, requestId: string): Promise<Response> {
+  const query = (url.searchParams.get("q") || "").trim();
+  const limit = Number(url.searchParams.get("limit") || "3");
+  const queryHash = await sha256Hex(encoder.encode(query.toLocaleLowerCase("en-US")));
+  const now = Math.floor(Date.now() / 1000);
+  try {
+    const cached = await env.DB.prepare(
+      "SELECT results_json, retrieved_at, expires_at FROM dw_research_cache WHERE query_hash = ? AND expires_at > ?"
+    ).bind(queryHash, now).first<{ results_json: string; retrieved_at: number; expires_at: number }>();
+    if (cached) {
+      const results = JSON.parse(cached.results_json) as unknown;
+      if (Array.isArray(results) && results.length <= 3) {
+        return response({ query, source: "d1-cache", retrieved_at: cached.retrieved_at, expires_at: cached.expires_at, results }, 200, requestId);
+      }
+    }
+  } catch {
+    return error(503, "research_cache_unavailable", requestId);
+  }
+
+  const endpoint = new URL("https://en.wikipedia.org/w/api.php");
+  endpoint.searchParams.set("action", "query");
+  endpoint.searchParams.set("generator", "search");
+  endpoint.searchParams.set("gsrsearch", query);
+  endpoint.searchParams.set("gsrlimit", String(limit));
+  endpoint.searchParams.set("prop", "extracts");
+  endpoint.searchParams.set("exintro", "1");
+  endpoint.searchParams.set("explaintext", "1");
+  endpoint.searchParams.set("exchars", "1200");
+  endpoint.searchParams.set("format", "json");
+  endpoint.searchParams.set("utf8", "1");
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 6_000);
+  try {
+    const upstream = await fetch(endpoint.toString(), {
+      method: "GET",
+      headers: { accept: "application/json", "user-agent": "DW-Phone-Core/0.1 (public knowledge retrieval)" },
+      redirect: "manual",
+      signal: controller.signal,
+    });
+    if (upstream.status >= 300 && upstream.status < 400) {
+      await upstream.body?.cancel();
+      return error(502, "research_redirect_blocked", requestId);
+    }
+    if (!upstream.ok) {
+      await upstream.body?.cancel();
+      return error(502, "research_source_unavailable", requestId);
+    }
+    const raw = await readBoundedResponseText(upstream, 128_000);
+    const parsed = JSON.parse(raw) as { query?: { pages?: Record<string, { pageid?: number; title?: string; extract?: string }> } };
+    const pages = Object.values(parsed.query?.pages || {}).slice(0, limit);
+    const results = pages.map((page) => {
+      const pageId = Number(page.pageid);
+      const title = typeof page.title === "string" ? page.title.slice(0, 200) : "";
+      const extract = typeof page.extract === "string" ? page.extract.replace(/\s+/g, " ").trim().slice(0, 1200) : "";
+      return {
+        title,
+        extract,
+        url: Number.isSafeInteger(pageId) && pageId > 0 ? "https://en.wikipedia.org/?curid=" + pageId : "",
+        source: "Wikipedia",
+      };
+    }).filter((item) => item.title && item.extract && item.url);
+
+    const expiresAt = now + 21_600;
+    await env.DB.prepare(
+      "INSERT INTO dw_research_cache (query_hash, results_json, retrieved_at, expires_at) VALUES (?, ?, ?, ?) " +
+      "ON CONFLICT(query_hash) DO UPDATE SET results_json=excluded.results_json, retrieved_at=excluded.retrieved_at, expires_at=excluded.expires_at"
+    ).bind(queryHash, JSON.stringify(results), now, expiresAt).run();
+    return response({ query, source: "internet", retrieved_at: now, expires_at: expiresAt, results }, 200, requestId);
+  } catch (failure) {
+    if (failure instanceof ApiError) return error(failure.status, failure.code, requestId);
+    return error(502, "research_source_unavailable", requestId);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export async function handleMemoryRequest(request: Request, env: Env, executionCtx?: WaitUntilContext): Promise<Response> {
   const requestId = crypto.randomUUID();
   const url = new URL(request.url);
@@ -878,7 +1092,7 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
   if (routeName === "health") return response({ status: "ok", service: "dw-memory-worker" }, 200, requestId);
   const submittedInstallationId = request.headers.get("x-dw-installation-id") || "";
   const validSubmittedInstallationId = /^[A-Za-z0-9_-]{1,96}$/.test(submittedInstallationId);
-  if (routeName === "ready" || routeName === "upload" || routeName === "download" || routeName === "state" || routeName === "snapshot_save" || routeName === "snapshot_load" || routeName.startsWith("terminal_")) {
+  if (routeName === "ready" || routeName === "installations" || routeName === "enroll" || routeName === "revoke" || routeName === "upload" || routeName === "download" || routeName === "state" || routeName === "snapshot_save" || routeName === "snapshot_load" || routeName === "research_search" || routeName.startsWith("terminal_")) {
     if (!env.RATE_LIMITER || typeof env.RATE_LIMITER.limit !== "function") {
       return error(503, "rate_limiter_unavailable", requestId);
     }
@@ -902,7 +1116,7 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
         "'dw_memory_events_immutable_update','dw_memory_events_immutable_delete'," +
         "'dw_memory_snapshots_immutable_update','dw_memory_snapshots_immutable_delete'," +
         "'dw_memory_snapshots_version_guard','dw_memory_tombstones_immutable_update'," +
-        "'dw_memory_tombstones_immutable_delete','dw_integrity_checkpoints_immutable_update'," +
+        "'dw_memory_tombstones_immutable_delete','dw_research_cache','dw_integrity_checkpoints_immutable_update'," +
         "'dw_integrity_checkpoints_immutable_delete','dw_security_audit_immutable_update','dw_security_audit_immutable_delete')"
       ).all<{ name: string }>();
       const names = new Set((objects.results || []).map((item) => item.name));
@@ -912,7 +1126,7 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
         "dw_security_audit", "dw_terminal_messages", "dw_memory_events_immutable_update", "dw_memory_events_immutable_delete",
         "dw_memory_snapshots_immutable_update", "dw_memory_snapshots_immutable_delete",
         "dw_memory_snapshots_version_guard", "dw_memory_tombstones_immutable_update",
-        "dw_memory_tombstones_immutable_delete", "dw_integrity_checkpoints_immutable_update",
+        "dw_memory_tombstones_immutable_delete", "dw_research_cache", "dw_integrity_checkpoints_immutable_update",
         "dw_integrity_checkpoints_immutable_delete", "dw_security_audit_immutable_update",
         "dw_security_audit_immutable_delete",
       ];
@@ -929,8 +1143,8 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
   let body: Uint8Array;
   try { body = await readBody(request); }
   catch (e) { return error(e instanceof ApiError ? e.status : 400, e instanceof ApiError ? e.code : "invalid_request", requestId); }
-  if (routeName !== "upload" && routeName !== "snapshot_save" && routeName !== "terminal_send" && routeName !== "terminal_claim" && routeName !== "terminal_reply" && body.byteLength > 0) return error(400, "unexpected_request_body", requestId);
-  if ((routeName === "upload" || routeName === "snapshot_save" || routeName === "terminal_send" || routeName === "terminal_claim" || routeName === "terminal_reply") && request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+  if (routeName !== "enroll" && routeName !== "revoke" && routeName !== "upload" && routeName !== "snapshot_save" && routeName !== "terminal_send" && routeName !== "terminal_claim" && routeName !== "terminal_reply" && body.byteLength > 0) return error(400, "unexpected_request_body", requestId);
+  if ((routeName === "enroll" || routeName === "revoke" || routeName === "upload" || routeName === "snapshot_save" || routeName === "terminal_send" || routeName === "terminal_claim" || routeName === "terminal_reply") && request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     return error(415, "invalid_content_type", requestId);
   }
   let identity: Identity;
@@ -942,6 +1156,9 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
     if (!allowed.success) return error(429, "rate_limited", requestId);
   } catch { return error(503, "rate_limiter_unavailable", requestId); }
   try {
+    if (routeName === "installations") return await listInstallations(identity, env, requestId);
+    if (routeName === "enroll") return await enrollInstallation(body, identity, env, requestId);
+    if (routeName === "revoke") return await revokeInstallation(body, identity, env, requestId);
     if (routeName === "upload") return await upload(request, body, identity, env, requestId);
     if (routeName === "snapshot_save") return await saveTaskLedgerSnapshot(body, identity, env, requestId);
     if (routeName === "snapshot_load") return await loadTaskLedgerSnapshot(identity, env, requestId);
@@ -950,6 +1167,7 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
     if (routeName === "terminal_claim") return await terminalClaim(body, identity, env, requestId);
     if (routeName === "terminal_reply") return await terminalReply(body, identity, env, requestId, executionCtx);
     if (routeName === "terminal_stream") return await terminalStream(request, identity, env);
+    if (routeName === "research_search") return await researchSearch(url, env, requestId);
     if (routeName === "download") return await download(url, identity, env, requestId);
     return await syncState(identity, env, requestId);
   } catch (e) {

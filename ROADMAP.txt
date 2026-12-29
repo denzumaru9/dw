@@ -297,6 +297,50 @@ client PR #215 tetap valid untuk ruang lingkup terdahulu, tetapi tidak memenuhi
 Core Host. Updater pertama dibuat di PR #231; E2E update masih BLOCKED tanpa
 signed release dan owner signing identity. Phase 7 tetap IN_PROGRESS dan belum
 accepted; tidak ada phase_status atau accepted_phases yang dinaikkan.
+Working branch PR #232 kini memuat fondasi Core Kotlin, goal graph terbatas, ledger/checkpoint SQLite, memory konteks lokal, policy/executor, sumber JNI llama.cpp Qwen2.5, dan enkripsi isi ledger/memory AES-256-GCM melalui Android Keystore dengan migrasi plaintext transaksional. Enkripsi belum dianggap tervalidasi sampai instrumentation test dan uji perangkat lulus; autentikasi Owner offline serta signed updater E2E tetap menjadi gate terbuka.
+
+Audit source lanjutan 2026-12-28 pada PR #232 menemukan dan memperbaiki race
+pembatalan/submit bersamaan, serta kegagalan inisialisasi Core yang sebelumnya
+dapat menutup Activity tanpa layar fail-closed. Ditambahkan shared golden fixture
+Phone-First yang dipakai tes Kotlin dan Python untuk subset task-state, risk,
+failure-kind, capability, approval-risk, evidence, dan memory budget. Semua tes
+baru masih pending eksekusi; PHONE-FIRST-1 baru parsial. Native NDK build,
+inference Qwen2.5 di perangkat, diagnostics lengkap, signed updater E2E, dan
+Vivo Y16 acceptance tetap belum terbukti. Phase 7 tetap IN_PROGRESS dan
+accepted_phases tidak berubah.
+
+Audit lanjutan PR #232 menambahkan bound-only Android lifecycle service, SQLite
+schema v9 append-only task event journal (registration/lifecycle/checkpoint/
+recovery), diagnostics lokal (SQLite quick_check, row counts, native runtime,
+model digest, Owner lease, dan resource perangkat), batas output recall, serta
+input gate untuk summary kosong. Updater juga mencocokkan versionName APK dengan
+manifest. Perubahan source dan test ini belum dieksekusi; tidak ada NDK/Gradle
+build atau APK. Fase 7 tetap IN_PROGRESS dan belum siap dinyatakan accepted;
+device readiness menunggu validasi terpadu dan uji Vivo Y16.
+
+Audit integrasi lanjutan PR #232 pada 2026-12-28 menambahkan planner
+multi-langkah berbantuan model lokal dengan parser bounded 2–5 sub-tugas kognitif;
+semua langkah tetap memakai capability inference.local/generate yang sudah
+di-allowlist, dan usulan alat/tindakan eksternal ditolak. Brain objective engine
+kini mengatur aktivasi dependency dan acceptance berbasis evidence task-bound.
+SQLite schema v10 menyimpan snapshot Brain terenkripsi dengan AAD per task;
+diagnostics memulihkan/validasi snapshot dan mengautentikasi evidence kembali
+dari output checkpoint terenkripsi. Reconciler membaca event journal untuk
+status unresolved/blocked/accepted/cancelled. Kontrak evidence Kotlin diselaraskan
+dengan Python (failed evidence ditolak). Tes planner/Brain/codec ditambahkan,
+tetapi seluruh Android Gradle/NDK tests masih belum dieksekusi. Replay otomatis
+tetap diblokir sampai side-effect proof tersedia. Signed updater E2E tetap
+memerlukan signing identity Owner; multimodal semantic analysis bergantung
+Fase 6 dan tidak termasuk capability Phone Core saat ini. Phase 7 tetap
+IN_PROGRESS, accepted_phases tidak berubah, PR #232 tetap draft/unmerged.
+
+Prosedur signed release ditambahkan pada `docs/ANDROID_SIGNED_RELEASE_PROCEDURE.md`
+sebagai instruksi Owner-only tanpa membuat atau mengonfigurasi key/secret. UI Core
+mempertahankan fail-closed untuk HIGH/CRITICAL; Owner approval UI belum diaktifkan
+karena belum ada capability berisiko tinggi yang disetujui dan perubahan otorisasi
+memerlukan persetujuan terpisah. Acceptance TalkBack/aksesibilitas ditambahkan ke
+runbook perangkat. Fitur mic/location tetap tidak meminta permission; semantic
+multimodal tetap bergantung pada Fase 6.
 
 FASE 8 — SECURITY, RELIABILITY, DAN OPERATIONS
 ----------------------------------------------
@@ -597,3 +641,30 @@ Phase 10 acceptance evidence — 2026-12-27:
 - No changes were made to roadmap_execution.json, accepted_phases, or the
   acceptance state of Phases 0–9. Phase 10 is a separately evidenced
   communications workstream.
+
+Audit final PR #232 juga menguatkan admission/cancellation lifecycle (termasuk
+teardown Activity), compare-and-set task transition, journal recovery checkpoint,
+dan migrasi schema v9 untuk trigger append-only. Preflight storage model tidak
+lagi menghitung file model dua kali; permission notifikasi hanya diminta lewat
+aksi Owner; cache foto kamera dibersihkan; updater memeriksa minSdk APK aktual.
+Runbook uji Vivo Y16 disiapkan di docs/PHASE7_VIVO_Y16_DEVICE_ACCEPTANCE.md.
+Seluruhnya masih source/test; Phase 7 tetap IN_PROGRESS sampai CI dan satu
+validasi Android/NDK/APK terpadu selesai, lalu uji fisik Vivo Y16.
+
+
+Audit integrasi Phase 7 2026-12-28: implementasi planner multi-langkah lokal dan Brain snapshot terenkripsi schema v10 telah hadir pada branch PR #232; status dokumentasi diperbarui agar membedakan implementasi source dari validasi runtime. Workflow Android manual diperketat untuk satu Gradle invocation yang menjalankan unit tests, memaketkan instrumentation-test APK, membangun target NDK/CMake arm64, dan memaketkan satu APK aplikasi. Run workflow masih pending; tidak ada perubahan accepted_phases. Phase 7 tetap IN_PROGRESS sampai workflow terpadu dan acceptance fisik Vivo Y16 lulus.
+
+## Android Core Parity & Self-Improvement Work Packages
+
+Implement Android parity against the existing Python `main` capabilities without duplicating modules already present in the Phone Core. Preserve the existing authenticated Terminal as the only conversation interface. All new operations must flow through `DwCoreRuntime -> TaskPlanner/GoalGraph -> CapabilityRegistry/PolicyGate -> BoundedExecutor -> EvidenceVerifier -> CoreStore`.
+
+Execution order and detailed source mapping, acceptance criteria, coding workflow, and learning lifecycle are maintained in [docs/ANDROID_CORE_PARITY_EXECUTION_PLAN.md](docs/ANDROID_CORE_PARITY_EXECUTION_PLAN.md).
+
+1. **Self-model and runtime diagnostics:** identity, capability descriptions, explicit limitations, actual handler health, runtime/database readiness, and safe bootstrap diagnostics.
+2. **Unified Brain parity:** registry, governance, orchestration, objective planning/reconciliation, state recovery, and problem analysis.
+3. **Memory and knowledge parity:** engineering journal, provenance-aware retrieval, encrypted backup/restore, recovery, sync contracts, and verified learning promotion.
+4. **Execution and engineering parity:** workflow contracts, task lifecycle, validation, repository intelligence, source-anchored coding proposals, and regression verification.
+5. **Operational integration:** read-only GitHub adapter first, memory sync, authenticated runner/workflow contracts, event idempotency, and release evidence.
+6. **Media and learning:** image/PDF/video/audio capability contracts, source provenance, learning dataset manifests, evaluation, versioning, rollback, and promotion.
+
+The Android coding workflow is introduced through the existing Terminal using `/code-engine`. It composes the existing source audit and proposal validator; it is not yet a general code generator or repository writer. Each work package remains open until its acceptance evidence is recorded. Learning scope may expand to new knowledge domains and skills, while provenance, privacy, evidence, rollback, and owner authorization remain mandatory.

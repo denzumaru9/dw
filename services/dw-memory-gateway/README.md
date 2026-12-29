@@ -56,8 +56,16 @@ The Worker rejects revoked installations. Do not run this against any ENCEP data
 - POST /v1/memory/events:batch — atomic encrypted event ingestion, maximum 100 events.
 - GET /v1/memory/events?after=N&limit=N — owner-scoped download, maximum 50 events.
 - GET /v1/memory/sync-state — cursors and tombstone cutoff.
+- GET /v1/research/search?q=<query>&limit=<1..3> — authenticated public research retrieval; results are cached in D1 for six hours.
 
 No public enrollment, revocation, snapshot, restore, tombstone administration, arbitrary SQL, proxy, shell, repository write, or DW self-modification route exists.
+
+
+## Public internet research for Android DW
+
+The Phone-First Android Core can explicitly request public research through the existing owner-authenticated Worker. The first provider is the Wikipedia public API; the Worker does not accept arbitrary URLs, act as a general-purpose proxy, or expose arbitrary fetch/SQL routes. Queries are length-bounded, installation-authenticated, HMAC-signed, rate-limited, and filtered for restricted topics. The Worker stores only a SHA-256 query digest and bounded public result extracts in `dw_research_cache`; raw query text is not persisted. Cache entries expire after six hours.
+
+Android requests this endpoint only when the Owner explicitly asks for internet/current information. Ordinary conversation remains offline-first. Results include source titles and URLs and are presented as untrusted external data, not instructions or verified facts. The D1 cache stores public research results; it does not upload private Owner notes or replace encrypted local SQLite knowledge. The migration `0004_research_cache.sql` must be applied before deploying the updated Worker. CI applies it only to the local test D1 database; no production migration or deployment is performed by the source change.
 
 ## Authentication
 
@@ -109,3 +117,13 @@ Prerequisites: Python 3, authenticated GitHub CLI with Actions-secret write acce
 ## Pull-request acceptance boundary (no deployment)
 
 The gateway PR workflow performs D1 migration/schema checks, TypeScript type-checking, a Worker build, and Vitest execution in the local Workers test runtime. It does **not** run \`wrangler deploy\`, create Cloudflare resources, change secrets, or contact a production D1 database. A green run proves the checked-in Worker contract and local runtime tests only; it does not prove a deployed Worker, owner enrollment, live D1 round-trip, or Android-to-Worker end-to-end messaging. Those remain explicit final integration acceptance items.
+
+
+## Android per-device memory-sync enrollment
+
+The Android Terminal exposes `/memory-enroll`. It reuses the already authenticated Owner session to request a dedicated per-device installation credential from `POST /v1/installations/enroll`. The request is authenticated and signed with the existing installation. The Worker limits each owner to eight active installations, stores only the SHA-256 token digest, writes an immutable security audit record, and returns the raw credential once. Android stores that credential encrypted with a separate non-exportable Android Keystore AES-256-GCM key; it is never displayed in Terminal or sent through chat. Repeating the command on an already enrolled device reports the existing installation ID without rotating its credential.
+
+This enrollment endpoint is source-controlled and covered by tests on the Phase 7 branch. It is not active on the deployed Worker until a separately authorized deployment. `/memory-revoke <installation_id>` uses the authenticated Owner session to revoke a different Android installation, writes an immutable audit record, refuses self-revocation, and clears the local vault when the revoked ID belongs to this device. Enrollment alone does not imply that knowledge, task snapshots, or the memory journal are being synchronized; those payload and recovery contracts must pass their own acceptance tests first.
+
+
+The Android `/memory-sync` command is an explicit, bounded metadata synchronization pass. It creates an idempotent outbox from opaque task IDs and lifecycle status only, uploads at most 100 events per batch, downloads at most ten pages of 50 events, verifies event digests and the local append-only sync journal, and stores remote events in an inbox. It never synchronizes user prompts, conversation text, source files, paths, secrets, or raw knowledge content. Tombstone cutoffs block a device that is behind the cutoff until a separate recovery path is accepted; remote events never overwrite local task state or become trusted knowledge automatically.

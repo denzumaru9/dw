@@ -1036,3 +1036,100 @@
 - Set `active_phase=7`, retained the authorized implementation queue `[1..9]`, and recorded implementation-completed phases `[1..6]`.
 - Preserved all Phase 0–9 `phase_status=IN_PROGRESS` entries, `accepted_phases=[]`, and empty `roadmap_evidence.json` phase acceptance. Phase 10 remains separately COMPLETE.
 - Updated roadmap/README and dispatcher state assertions. This is an implementation-cursor change only; it does not accept Phase 7 or claim device readiness.
+
+
+## 2026-12-28 — Phase 7 structured audit and source fixes
+
+- Audited the Phone-First Android Core lifecycle, Kotlin planner/policy/executor/evidence/recovery contracts, SQLite migrations and encrypted persistence, GGUF import/preflight, JNI llama.cpp adapter against the pinned upstream header, Android share/device-access surfaces, Owner token lease, and release updater.
+- Fixed submission admission so overlapping Core requests fail fast instead of queueing behind a shared cancellation flag. Added cancellation checkpoints before goal steps, after handlers, and before final evidence/completion.
+- Fixed cancellation requested between the UI click and IO coroutine dispatch by adding an explicit synchronous submission-preparation signal; added instrumentation coverage for cancellation before worker start.
+- Added a fail-closed initialization screen for exceptions raised while constructing the Core runtime or applying database migration/recovery.
+- Added shared Phone-First contract golden properties and Kotlin/Python tests for task-state/risk/failure/capability baseline parity.
+- Kept the Kotlin retryable failure-kind set aligned with Python `dw_engine.task_ledger`; runtime-exception recovery still requires both evidence and side-effect-free proof.
+- No APK build, NDK build, test execution, workflow dispatch, merge, release signing, secrets, deployment, Cloudflare changes, or paid infrastructure was used. All added tests remain pending execution in the one consolidated final validation campaign.
+- Remaining blockers include broader golden contract parity, native build and real GGUF inference, runtime diagnostics, signed updater E2E, and physical Vivo Y16 acceptance. Phase 7 and accepted_phases remain unchanged.
+
+
+### Phase 7 audit continuation — Android lifecycle, journal, diagnostics, and output bounds
+
+- Added private bound-only `DwCoreService` and moved Core runtime ownership from Activity construction into service lifecycle. Activity now binds/unbinds; service initializes, exposes, and closes runtime without an exported entry point or network work.
+- Added SQLite schema v9 append-only `core_task_events` journal with registration, lifecycle, checkpoint, and recovery events. Event inserts share transactions with the associated task/checkpoint mutations where possible; SQLite triggers reject UPDATE/DELETE.
+- Added diagnostics for SQLite quick-check, row counts including journal events, native library availability, loaded model hash, Owner session state, and device memory/storage facts. Diagnostic data stays on-device.
+- Bounded knowledge recall output to 11,000 chars, added test coverage for long multi-note recall, and made empty summary requests ask for source text instead of running inference on a placeholder.
+- Hardened updater metadata comparison by checking APK `versionName` against the release manifest in addition to package, versionCode, and signer identity.
+- Added source tests for journal contents/immutability, diagnostics, missing summary input, and bounded recall. Tests and NDK/Gradle builds remain pending; no APK, workflow dispatch, merge, signing, or deployment occurred.
+
+### 2026-12-28 — final audit hardening batch
+
+- Hardened Core submission admission/cancellation across UI dispatch and Activity teardown; Owner cancellation now persists and returns a terminal CANCELLED reply, while lifecycle cancellation remains fail-closed.
+- Enforced exact-one-row compare-and-set for task lifecycle changes, cleared stale failure metadata, and journaled checkpoint recovery blocks. Bumped SQLite to schema v9 and added v8-to-v9 trigger migration coverage.
+- Corrected model storage preflight so existing/staged model bytes are not double-counted; bounded recall output to the executor ceiling.
+- Removed automatic POST_NOTIFICATIONS prompting after login while retaining explicit user-initiated permission request; cleaned temporary camera previews.
+- Tightened updater archive compatibility checks with actual APK minSdk validation.
+- Added the Vivo Y16 device acceptance runbook. No APK/NDK build, test execution, workflow dispatch, merge, signing, deployment, or paid infrastructure was performed in this batch.
+
+
+## 2026-12-28 — Phone-First contract parity continuation
+
+- Extended the shared Android/Python golden fixture with the common task lifecycle transition matrix and an explicit Android-only running-cancellation extension.
+- Tightened Kotlin transition declarations to remove a FAILED → BLOCKED edge that is not part of the Python task-ledger API; the Python ledger transitions directly from RUNNING to BLOCKED for permanent failures.
+- Added matching Kotlin and Python coverage for the maximum retry budget and shared lifecycle transition matrix.
+- These additions are source/test changes only. Current branch CI is pending; Android Gradle/NDK/APK and Vivo Y16 acceptance remain deferred to the single final campaign.
+
+
+- Aligned Kotlin task ID and idempotency-key length validation with the Python ledger (96 and 128 characters respectively), with shared fixture coverage.
+- Added Python and Kotlin tests for the shared lifecycle transition matrix, the Android-only running-cancellation extension, and retry-budget boundaries.
+- No Android Gradle/NDK build, APK packaging, or physical-device acceptance was run.
+
+
+- Hardened the local inference prompt boundary: previous conversation history is wrapped as untrusted context, embedded boundary markers are escaped, and the native system prompt rejects historical instructions/approval claims. Added Kotlin and Python source-contract coverage; validation pending.
+
+
+- Fixed empty /remember and /recall handling: Core now requests the missing note/keyword before execution rather than recording a runtime failure or searching without a keyword. Added instrumentation coverage; pending final Android validation.
+
+
+- Added Python source-contract checks for GGUF staging/preflight ordering, safe atomic replacement, symlink rejection, file sync, model size bound, private model path, SHA-256 at load, and no remote fallback in the Android inference provider. New tests are pending CI; Android NDK/APK/device validation remains deferred to the final campaign.
+
+
+- Added updater source-contract checks for HTTPS host allowlisting, streamed size/hash verification, exact package/version metadata, installed signer-certificate match, and Android user-confirmed installer handoff. CI pending; signed release E2E still needs Owner signing identity. No APK or device test run.
+
+
+## 2026-12-28 — Phase 7 final validation workflow audit
+
+- Reviewed PR #232 at head `5926e4defc1be23a46d6fc748e7def3da8a45336`, including the Phase 7 implementation status, Core runtime, Kotlin planner/Brain/recovery, SQLite v10 migrations, Android Keystore crypto, GGUF manager, JNI adapter, updater, Android manifest, and instrumentation sources.
+- Confirmed current-head DW Engine Validation run `52222623485` and DW Memory Service run `52222623549` passed. Those workflows do not validate Android Kotlin, instrumentation, NDK/CMake, or APK packaging.
+- Verified the JNI adapter's referenced llama.cpp declarations against the exact pinned upstream header at commit `7b923e60af99239b876f33c192b736623ab573cf`; source/API inspection is not a substitute for native compilation.
+- Tightened the one-shot Android workflow so it packages both the instrumentation-test APK and the app debug APK, while running Kotlin unit tests and the NDK/CMake build in one Gradle invocation. The workflow remains manual-dispatch only to honor the no-repeated-build policy.
+- No APK build, Android workflow dispatch, signing identity/secret, release, deployment, Cloudflare change, paid infrastructure, or device acceptance was performed in this audit batch.
+- Phase 7 remains IN_PROGRESS; accepted_phases remains unchanged. Physical Vivo Y16 acceptance and the single consolidated Android workflow remain required.
+
+
+## 2026-12-28 — Final source audit and current CI
+
+- Fixed valid empty AES-GCM plaintext handling; this protects the history read performed while a newly registered task still has an empty assistant response.
+- Escaped ChatML special-token strings from both current input and recent history before passing the prompt to llama.cpp; added JVM and source-contract regression coverage.
+- Removed the registered-but-unbound `memory.local/read` operation and added a cross-language allowlist-to-handler parity test.
+- Tightened updater host/port checks to exact allowlisted HTTPS hosts on port 443, including redirects, and covered uppercase host/non-default port behavior.
+- Removed duplicate Brain snapshot diagnostics output.
+- Current head `fdacf67effbd9fd6f11f86c30d7c8255d08e0757`: DW Engine Validation **SUCCESS** (936 tests passed, 8 skipped) and DW Memory Service **SUCCESS** (parity, sync/recovery, PostgreSQL schema, container and non-root checks).
+- The one final Android workflow is configured to run API 31 emulator instrumentation plus Kotlin unit tests, build native libraries for arm64-v8a/x86_64, and package one APK in one Gradle invocation. It remains manual-dispatch only and has not yet run.
+- No APK build, workflow dispatch, device acceptance, release signing, deployment, or paid infrastructure was performed. Phase 7 remains IN_PROGRESS; accepted_phases is unchanged.
+
+
+## 2026-12-28 — Clipboard newline regression guard
+
+- Corrected Android clipboard serialization so copied chat exchanges and copied execution logs contain actual newline separators rather than the two-character escape sequence.
+- Added a Python source-contract regression test covering the chat exchange, log separator, and rejection of the previous double-escaped log separator.
+- Source changes only; no test suite, Android build, NDK build, APK packaging, or device acceptance was run. The one consolidated validation campaign remains deferred until Phase 7 implementation is complete.
+
+## 2026-12-28 — inference lifecycle audit and observability correction
+
+- Traced the ordinary chat path from Compose submission through task admission, planner, task ledger, bounded executor, local inference provider, JNI, native llama.cpp decode, token callback, and final persistence.
+- Fixed a UI event-parser defect: completion events include duration metadata, so exact equality against `JNI_GENERATION_COMPLETE` never matched. The UI now accepts the event prefix and advances to result persistence.
+- Corrected the meaning of lifecycle markers. Prompt-history retrieval and prompt construction are now reported separately; `JNI_GENERATION_START` is emitted only after the prompt is ready and immediately before provider invocation.
+- Added provider lifecycle events for inference-mutex admission, native cancellation reset, JNI call entry, first native token, native return duration, cancellation, and native-call failure. This makes a stall distinguishable between prompt preparation, provider admission, JNI dispatch, first-token latency, and return.
+- Extended the provider-neutral interface for lifecycle callbacks and aligned both implementations.
+- Corrected a stale Python source-contract assertion that still expected the earlier positional UI callback signature; added source-contract coverage for the new lifecycle boundaries and event-prefix parsing.
+- Source edits only. No Gradle/Kotlin tests, NDK/CMake build, APK packaging, workflow dispatch, or Vivo Y16 runtime test was run. Phase 7 remains IN_PROGRESS and unaccepted.
+
+- Added a persistent circular progress indicator while a chat request is active, alongside the current lifecycle stage and partial streamed text. This is still source-only pending the consolidated Android validation and Vivo Y16 acceptance.

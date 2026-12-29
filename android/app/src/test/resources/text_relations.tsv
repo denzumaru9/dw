@@ -1,0 +1,24 @@
+Build API depends on Design	depends:build:design
+Test requires Build API	depends:test:build
+Design must happen before Test	depends:test:design
+Release harus dilakukan setelah Test	depends:release:test
+Build API harus sebelum Release	depends:release:build
+Offline mode bertentangan dengan Cloud sync	conflicts:offline-mode:cloud
+Offline mode conflicts with cloud sync	conflicts:offline-mode:cloud
+Release is blocked pending testing	
+Do not start Release until the Design	depends:release:design
+Jangan mulai Build API until Design	depends:build:design
+Design is a prerequisite for Release	depends:release:design
+Release must wait for Test	depends:release:test
+Test can start after Build API is completed	depends:test:build
+Once Design is approved, Build API can begin	depends:build:design
+Offline mode excludes the Cloud sync	conflicts:offline-mode:cloud
+Design comes first; Build API follows it	depends:build:design
+Release is gated on Test	depends:release:test
+Release cannot be released before Test	depends:release:test
+Test should only start only once the Build API has finished	depends:test:build
+Release is conditional on a formal Test	depends:release:test
+Release tidak dapat berjalan bersama Offline mode	conflicts:release:offline-mode
+Release mungkin nanti saja	
+Build API depends on Design and Test requires Build API	
+Designer depends on Testers	

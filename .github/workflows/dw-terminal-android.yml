@@ -1,16 +1,23 @@
 name: DW Terminal Android
 
-# Android/APK work is deferred until PR #121 is complete and the owner explicitly authorizes it.
+# One consolidated final Android campaign after Phase 7 implementation is complete.
 on:
+  # Final consolidated Android campaign is started manually only after all six
+  # work packages pass their software acceptance gates. This avoids rebuilding
+  # the APK on every Draft PR update.
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: dw-terminal-android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-debug-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 90
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -30,19 +37,92 @@ jobs:
       - name: Accept Android SDK licenses
         run: yes | sdkmanager --licenses
 
-      - name: Install Android platform tools
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Install Android platform and API 31 emulator image
+        run: |
+          sdkmanager "platforms;android-31" "platforms;android-35" "build-tools;35.0.0" "emulator" "system-images;android-31;default;x86_64"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
           gradle-version: "8.9"
 
-      - name: Run Android unit tests
-        run: gradle -p android :app:testDebugUnitTest --no-daemon --max-workers=2
+      - name: Enable KVM for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
 
-      - name: Build online-only debug APK
-        run: gradle -p android :app:assembleDebug --no-daemon --max-workers=2
+      - name: Run Kotlin tests, API 31 instrumentation, and one APK package
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name dw-api31 --package "system-images;android-31;default;x86_64" --device pixel_2 --path "$ANDROID_AVD_HOME/dw-api31.avd"
+          if [ ! -s "$ANDROID_AVD_HOME/dw-api31.ini" ]; then
+            echo "AVD manager did not create the expected AVD registration file."
+            "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" list avd || true
+            find "$HOME/.android" -maxdepth 4 -type f -print || true
+            exit 1
+          fi
+          "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" list avd
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd dw-api31 -no-window -gpu swiftshader_indirect -no-snapshot -wipe-data -noaudio -no-boot-anim -camera-back none -accel on -memory 2048 -cores 2 -verbose > "$RUNNER_TEMP/dw-api31-emulator.log" 2>&1 &
+          emulator_pid=$!
+          cleanup() {
+            adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
+            wait "$emulator_pid" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          if ! timeout 300 adb -s emulator-5554 wait-for-device; then
+            echo "Emulator did not register with ADB. Diagnostics:"
+            adb devices -l || true
+            ps -ef | grep -E '[e]mulator|[q]emu' || true
+            tail -n 250 "$RUNNER_TEMP/dw-api31-emulator.log" || true
+            exit 1
+          fi
+          boot_completed=""
+          for attempt in $(seq 1 90); do
+            boot_completed="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            if [ "$boot_completed" = "1" ]; then break; fi
+            sleep 5
+          done
+          if [ "$boot_completed" != "1" ]; then
+            echo "Emulator connected to ADB but Android did not finish booting."
+            adb -s emulator-5554 shell getprop || true
+            tail -n 250 "$RUNNER_TEMP/dw-api31-emulator.log" || true
+            exit 1
+          fi
+          adb shell settings put global animator_duration_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global window_animation_scale 0
+          gradle -p android \
+            :app:testDebugUnitTest \
+            :app:connectedDebugAndroidTest \
+            :app:assembleDebug \
+            --no-daemon \
+            --max-workers=2
+
+      - name: Upload Android emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dw-terminal-android-emulator-diagnostics
+          path: ${{ runner.temp }}/dw-api31-emulator.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload Kotlin and Android test reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dw-terminal-android-test-reports
+          path: |
+            android/app/build/reports/tests/**
+            android/app/build/outputs/androidTest-results/**
+            android/app/build/reports/androidTests/**
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload debug APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
