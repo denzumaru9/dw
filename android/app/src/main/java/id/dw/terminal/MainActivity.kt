@@ -963,8 +963,8 @@ private fun TerminalScreen(
                         unfocusedTextColor = Color.White,
                         focusedLabelColor = Color.White,
                         unfocusedLabelColor = Color.White,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent
                     ),
                     shape = RoundedCornerShape(32.dp)
                 )
