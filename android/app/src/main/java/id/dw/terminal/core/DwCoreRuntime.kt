@@ -402,7 +402,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             if (isCancelled()) throw CancellationException("Coding workflow was cancelled.")
             val codingInput = if ("=== FILE:" in input) input else {
                 val workspaceBundle = withContext(Dispatchers.IO) { ownerWorkspaceSourceBundle() }
-                input.trimEnd() + "\\n" + workspaceBundle
+                input.trimEnd() + "\n" + workspaceBundle
             }
             val report = nativeCoding.run(codingInput)
             if (isCancelled()) throw CancellationException("Coding workflow was cancelled.")
