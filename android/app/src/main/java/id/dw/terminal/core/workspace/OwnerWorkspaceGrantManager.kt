@@ -241,33 +241,9 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
         return output.toByteArray()
     }
 
-    private fun safeSegment(value: String): Boolean =
-        value.isNotBlank() && value.length <= 120 && value !in setOf(".", "..") &&
-            !value.startsWith(".") && '/' !in value && '\\' !in value && value.none { it.isISOControl() }
+    private fun safeSegment(value: String): Boolean = WorkspaceSourcePathPolicy.safeSegment(value)
 
-    private fun allowedSourcePath(path: String): Boolean {
-        if (path.isBlank() || path.length > 240 || path.startsWith("/") || '\\' in path) return false
-        val parts = path.split('/')
-        if (parts.any { !safeSegment(it) }) return false
-        val roots = listOf(
-            "src/", "app/", "lib/", "scripts/", "tests/",
-            "android/app/src/main/java/", "android/app/src/test/java/"
-        )
-        if (roots.none(path::startsWith)) return false
-        val blocked = setOf(
-            "auth", "authentication", "authorization", "security", "permissions", "identity",
-            "session", "crypto", "cryptography", "secret", "secrets", "credential", "credentials",
-            "private_keys", ".ssh", "billing", "payment", "deploy", "deployment", "production",
-            "ci", "workflow", "workflows", "actions", "signing", "keystore", "release",
-            "node_modules", "build", "dist", "generated", "res", "assets", ".gradle"
-        )
-        if (parts.any { it.lowercase() in blocked }) return false
-        val name = parts.last().lowercase()
-        if (name.startsWith(".env") || listOf("token", "password", "secret", "private_key").any { it in name }) return false
-        return name.substringAfterLast('.', "") in setOf(
-            "kt", "java", "py", "js", "mjs", "ts", "tsx", "sql", "xml", "md", "txt", "yml", "yaml", "json"
-        )
-    }
+    private fun allowedSourcePath(path: String): Boolean = WorkspaceSourcePathPolicy.isAllowed(path)
 
     @Synchronized
     fun revokeExactReadGrant(uri: Uri) {
@@ -355,6 +331,39 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
         private const val MAX_GRANTS = 128
         private const val MAX_DIRECTORY_VISITS = 512
         private const val MAX_SOURCE_BYTES = 512 * 1024
+    }
+}
+
+/** Exact, bounded source path policy shared by SAF inventory and tests. */
+object WorkspaceSourcePathPolicy {
+    private val allowedRoots = listOf(
+        "src/", "app/", "lib/", "scripts/", "tests/",
+        "android/app/src/main/java/", "android/app/src/test/java/"
+    )
+    private val blockedParts = setOf(
+        "auth", "authentication", "authorization", "security", "permissions", "identity",
+        "session", "crypto", "cryptography", "secret", "secrets", "credential", "credentials",
+        "private_keys", ".ssh", "billing", "payment", "deploy", "deployment", "production",
+        "ci", "workflow", "workflows", "actions", "signing", "keystore", "release",
+        "node_modules", "build", "dist", "generated", "res", "assets", ".gradle"
+    )
+    private val extensions = setOf(
+        "kt", "java", "py", "js", "mjs", "ts", "tsx", "sql", "xml", "md", "txt", "yml", "yaml", "json"
+    )
+
+    fun safeSegment(value: String): Boolean =
+        value.isNotBlank() && value.length <= 120 && value !in setOf(".", "..") &&
+            !value.startsWith(".") && '/' !in value && '\\' !in value && value.none { it.isISOControl() }
+
+    fun isAllowed(path: String): Boolean {
+        if (path.isBlank() || path.length > 240 || path.startsWith("/") || '\\' in path) return false
+        val parts = path.split('/')
+        if (parts.any { !safeSegment(it) } || allowedRoots.none(path::startsWith)) return false
+        if (parts.any { it.lowercase() in blockedParts }) return false
+        val name = parts.last().lowercase()
+        if (name.startsWith(".env") ||
+            listOf("token", "password", "secret", "private_key").any { it in name }) return false
+        return name.substringAfterLast('.', "") in extensions
     }
 }
 
