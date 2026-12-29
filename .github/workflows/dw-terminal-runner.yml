@@ -1,9 +1,9 @@
 name: DW Terminal Runner
 
-# Temporarily unlocked by explicit owner instruction for the current test campaign.
-# Manual dispatch only: no schedule or unattended mailbox polling.
+# Event-driven only: the authenticated TerminalHub dispatches after a new mailbox insert.
 on:
-  workflow_dispatch:
+  repository_dispatch:
+    types: [dw-terminal-mailbox-message]:
 
 permissions:
   contents: read
