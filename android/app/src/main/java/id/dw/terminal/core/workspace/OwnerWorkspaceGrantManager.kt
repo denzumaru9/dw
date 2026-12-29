@@ -48,20 +48,25 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
             "The Owner workspace grant limit has been reached."
         }
 
+        val previousGrants = grants.toSet()
         val wasPersisted = resolver.persistedUriPermissions.any {
             it.uri == uri && it.isReadPermission
         }
-        resolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // Persist the encrypted intent first. If Android terminates the process
+        // between this commit and takePersistableUriPermission(), recovery sees
+        // a configured-but-not-recovered URI (fail-closed), never an untracked
+        // OS permission that the Owner cannot later revoke through this manager.
+        grants += rawUri
+        saveUris(grants)
         try {
+            resolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
             check(resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }) {
                 "Android did not persist the selected document permission."
             }
-            grants += rawUri
-            saveUris(grants)
         } catch (failure: Exception) {
-            // Do not leave an OS-level permission behind when the encrypted Owner
-            // allowlist could not be committed. Preserve permissions that predated
-            // this grant attempt (they may belong to another legitimate SAF flow).
+            // Restore the prior encrypted allowlist. Preserve any OS permission
+            // that existed before this grant attempt.
+            runCatching { saveUris(previousGrants) }
             if (!wasPersisted) {
                 runCatching {
                     resolver.releasePersistableUriPermission(
