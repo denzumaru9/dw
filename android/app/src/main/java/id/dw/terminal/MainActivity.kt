@@ -202,6 +202,15 @@ private fun TerminalScreen(
         coreBugLog.add(line)
         while (coreBugLog.size > 200) coreBugLog.removeAt(0)
         if (coreActivityLogOpen) coreActivityLog = (coreActivityLog + line).takeLast(300)
+        if (authenticated) {
+            scope.launch {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        coreService?.runtime?.recordClientBug(area, error.javaClass.simpleName)
+                    }
+                }
+            }
+        }
     }
 
     val coreToolsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
