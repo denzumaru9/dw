@@ -294,7 +294,7 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
                 patch("dw_engine.terminal_runner.Runtime"),
                 patch("dw_engine.terminal_runner.TerminalMailbox"),
                 patch("dw_engine.terminal_runner.TerminalResponder") as responder,
-                patch("dw_engine.terminal_runner._handle_with_timeout",
+                patch("dw_engine.terminal_runner._handle_stream_with_timeout",
                       side_effect=_ResponderDeadlineExceeded("deadline")),
             ):
                 with self.assertRaisesRegex(SystemExit, "runner stopped safely"):
