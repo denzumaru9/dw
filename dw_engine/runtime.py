@@ -271,6 +271,14 @@ class Runtime:
     def networking_status(self):
         from .networking import networking_status
         return networking_status()
+
+    def conversation_feedback_context(self):
+        from .networking import conversation_feedback_context
+        return conversation_feedback_context()
+
+    def record_conversation_feedback(self, message_id: int, rating: str, response_sha256: str, response_chars: int):
+        from .networking import record_conversation_feedback
+        return record_conversation_feedback(message_id, rating, response_sha256, response_chars)
     def analyze_problem(self, requirements, *, completed: set[str] | None = None):
         """Run deterministic analysis over explicitly structured requirements."""
         from .problem_analysis import analyze_problem
