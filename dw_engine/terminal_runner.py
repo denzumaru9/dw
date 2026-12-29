@@ -251,12 +251,14 @@ def main() -> int:
     batch = _request(base, installation, token, "POST", "/v1/terminal/runner/claim", {"limit": 3})
     _log_timing("mailbox_claim", claim_started)
     run_id = os.getenv("GITHUB_RUN_ID", "local-run")
-    _trace("runner_claimed", run_id=run_id, status="claim_complete")
+    runtime_kind = "github_actions_ephemeral" if os.getenv("GITHUB_ACTIONS", "").lower() == "true" else "local"
+    _trace("runner_claimed", run_id=run_id, status="claim_complete", runtime_kind=runtime_kind)
     messages = batch.get("messages", [])
     if not isinstance(messages, list) or len(messages) > 3:
         raise SystemExit("Invalid queue batch.")
     # Never silently skip a claimed row: that would report a successful run
     # while leaving the message leased until the gateway claim timeout.
+    execution_failures = 0
     for claimed in messages:
         if not isinstance(claimed, dict):
             raise SystemExit("Invalid claimed message.")
@@ -418,6 +420,7 @@ def main() -> int:
             # Abort the whole run without replying; the claim lease allows a later retry.
             raise SystemExit("DW responder exceeded the 45-second deadline; runner stopped safely.") from None
         except Exception as exc:
+            execution_failures += 1
             inference_status = "safe_failure"
             _trace("execution_failed", message_id=message_id, run_id=run_id, error_type=type(exc).__name__, status="safe_failure")
             # Keep the owner-visible failure actionable without echoing exception
@@ -445,7 +448,7 @@ def main() -> int:
         _log_timing("mailbox_reply_persist", reply_started)
         _flush_traces(base, installation, token)
     print(f"DW Terminal runner completed; processed={len(messages)}")
-    _trace("execution_completed", run_id=run_id, status="success", processed_count=len(messages))
+    _trace("execution_completed", run_id=run_id, status="completed_with_errors" if execution_failures else "success", processed_count=len(messages))
     _flush_traces(base, installation, token)
     _log_timing("runner_total", run_started)
     return 0
