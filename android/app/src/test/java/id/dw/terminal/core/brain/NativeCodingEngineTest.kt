@@ -11,7 +11,7 @@ class NativeCodingEngineTest {
     fun composesInventoryDiagnosticsAndSelfImprovementPlan() {
         val input = "/code-engine improve greeting quality\n" +
             "=== FILE: src/Main.kt ===\n" +
-            "fun greeting(name: String) = \"Hello, $name\"\n"
+            "fun greeting(name: String) = \"Hello, \$name\"\n"
 
         val report = engine.run(input)
 
