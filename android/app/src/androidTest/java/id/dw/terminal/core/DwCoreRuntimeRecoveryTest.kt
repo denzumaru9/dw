@@ -280,7 +280,11 @@ class DwCoreRuntimeRecoveryTest {
         try {
             val db = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
             try {
-                assertEquals(11, db.version)
+                assertEquals(12, db.version)
+                db.rawQuery(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name='core_learning_candidates'",
+                    null
+                ).use { cursor -> assertTrue(cursor.moveToFirst()) }
                 db.rawQuery(
                     "SELECT name FROM sqlite_master WHERE type='table' AND name='core_brain_snapshots'",
                     null
