@@ -734,98 +734,110 @@ private fun TerminalScreen(
                     }) { Text("Hentikan") }
                 }
             }
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { draft = it.take(96_000) },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Pesan untuk DW", color = Color.White) },
-                minLines = 2,
-                enabled = !coreBusy,
-                textStyle = TextStyle(color = Color.White),
-                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    focusedLabelColor = Color.White,
-                    unfocusedLabelColor = Color.White
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .background(Color(0xFF151B15), RoundedCornerShape(32.dp))
+                    .padding(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it.take(96_000) },
+                    modifier = Modifier.weight(1f),
+                    label = { Text("Pesan untuk DW", color = Color.White) },
+                    minLines = 2,
+                    enabled = !coreBusy,
+                    textStyle = TextStyle(color = Color.White),
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedLabelColor = Color.White,
+                        unfocusedLabelColor = Color.White,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent
+                    ),
+                    shape = RoundedCornerShape(32.dp)
                 )
-            )
-            Button(
-                enabled = authenticated && coreService?.runtime != null && !coreBusy && draft.isNotBlank(),
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    val textToSend = draft.trim()
-                    val runtime = coreService?.runtime
-                    if (runtime == null) {
-                        coreStatus = coreService?.initializationError?.let { "inisialisasi gagal: $it" }
-                            ?: "runtime lokal belum siap"
-                    } else if (textToSend.isNotEmpty()) {
-                        draft = ""
-                        coreBusy = true
-                        coreStreamingText = ""
-                        coreStatus = "menerima tugas lokal…"
-                        val submissionToken = ownerToken
-                        val pendingId = -System.nanoTime().coerceAtLeast(1L)
-                        messages.add(TerminalMessage(pendingId, "owner_to_dw", textToSend, "Core · menunggu"))
-                        scope.launch {
-                            try {
-                                val reply = withContext(Dispatchers.IO) {
-                                    runtime.submit(
-                                        text = textToSend,
-                                        onOutputDelta = { delta ->
-                                            scope.launch(Dispatchers.Main.immediate) {
-                                                if (authenticated && ownerToken == submissionToken) {
-                                                    coreStreamingText += delta
+                Button(
+                    enabled = authenticated && coreService?.runtime != null && !coreBusy && draft.isNotBlank(),
+                    modifier = Modifier.size(52.dp),
+                    onClick = {
+                        val textToSend = draft.trim()
+                        val runtime = coreService?.runtime
+                        if (runtime == null) {
+                            coreStatus = coreService?.initializationError?.let { "inisialisasi gagal: $it" }
+                                ?: "runtime lokal belum siap"
+                        } else if (textToSend.isNotEmpty()) {
+                            draft = ""
+                            coreBusy = true
+                            coreStreamingText = ""
+                            coreStatus = "menerima tugas lokal…"
+                            val submissionToken = ownerToken
+                            val pendingId = -System.nanoTime().coerceAtLeast(1L)
+                            messages.add(TerminalMessage(pendingId, "owner_to_dw", textToSend, "Core · menunggu"))
+                            scope.launch {
+                                try {
+                                    val reply = withContext(Dispatchers.IO) {
+                                        runtime.submit(
+                                            text = textToSend,
+                                            onOutputDelta = { delta ->
+                                                scope.launch(Dispatchers.Main.immediate) {
+                                                    if (authenticated && ownerToken == submissionToken) {
+                                                        coreStreamingText += delta
+                                                    }
+                                                }
+                                            },
+                                            onLifecycleEvent = { event ->
+                                                scope.launch(Dispatchers.Main.immediate) {
+                                                    if (authenticated && ownerToken == submissionToken) {
+                                                        coreStatus = event.take(180)
+                                                    }
                                                 }
                                             }
-                                        },
-                                        onLifecycleEvent = { event ->
-                                            scope.launch(Dispatchers.Main.immediate) {
-                                                if (authenticated && ownerToken == submissionToken) {
-                                                    coreStatus = event.take(180)
-                                                }
-                                            }
-                                        }
-                                    )
-                                }
-                                if (!authenticated || ownerToken != submissionToken) return@launch
-                                messages.removeAll { it.id == pendingId }
-                                reply.toTerminalMessages().forEach { localMessage ->
-                                    if (messages.none { it.id == localMessage.id }) messages.add(localMessage)
-                                }
-                                while (messages.size > 500) messages.removeAt(0)
-                                coreStatus = "task ${reply.state.lowercase()} · ${reply.taskId.take(8)}"
-                                status = "Diproses oleh DW Core lokal"
-                            } catch (cancelled: CancellationException) {
-                                if (authenticated && ownerToken == submissionToken) {
-                                    coreStatus = "pengiriman dibatalkan oleh lifecycle aplikasi"
-                                }
-                                throw cancelled
-                            } catch (error: Exception) {
-                                if (authenticated && ownerToken == submissionToken) {
-                                    coreStatus = error.message?.take(180) ?: "permintaan Core gagal"
-                                    messages.add(
-                                        TerminalMessage(
-                                            -System.nanoTime().coerceAtLeast(1L),
-                                            "dw_to_owner",
-                                            "DW Core gagal memproses permintaan ini: ${error::class.java.simpleName}.",
-                                            "Core · gagal"
                                         )
-                                    )
+                                    }
+                                    if (!authenticated || ownerToken != submissionToken) return@launch
+                                    messages.removeAll { it.id == pendingId }
+                                    reply.toTerminalMessages().forEach { localMessage ->
+                                        if (messages.none { it.id == localMessage.id }) messages.add(localMessage)
+                                    }
+                                    while (messages.size > 500) messages.removeAt(0)
+                                    coreStatus = "task ${reply.state.lowercase()} · ${reply.taskId.take(8)}"
+                                    status = "Diproses oleh DW Core lokal"
+                                } catch (cancelled: CancellationException) {
+                                    if (authenticated && ownerToken == submissionToken) {
+                                        coreStatus = "pengiriman dibatalkan oleh lifecycle aplikasi"
+                                    }
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    if (authenticated && ownerToken == submissionToken) {
+                                        coreStatus = error.message?.take(180) ?: "permintaan Core gagal"
+                                        messages.add(
+                                            TerminalMessage(
+                                                -System.nanoTime().coerceAtLeast(1L),
+                                                "dw_to_owner",
+                                                "DW Core gagal memproses permintaan ini: ${error::class.java.simpleName}.",
+                                                "Core · gagal"
+                                            )
+                                        )
+                                    }
+                                } finally {
+                                    coreBusy = false
+                                    coreStreamingText = ""
                                 }
-                            } finally {
-                                coreBusy = false
-                                coreStreamingText = ""
                             }
                         }
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MatrixGreen,
-                    contentColor = MatrixBlack,
-                    disabledContainerColor = MatrixDarkGreen,
-                    disabledContentColor = MatrixGreen
-                )
-            ) { Text(if (coreBusy) "DW sedang bekerja…" else "Kirim ke DW") }
+                    },
+                    shape = RoundedCornerShape(50),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MatrixGreen,
+                        contentColor = MatrixBlack,
+                        disabledContainerColor = MatrixDarkGreen,
+                        disabledContentColor = MatrixGreen
+                    )
+                ) { Text(if (coreBusy) "…" else "➤", fontSize = 21.sp) }
+            }
         }
     }
 
