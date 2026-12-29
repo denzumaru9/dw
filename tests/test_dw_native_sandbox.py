@@ -22,12 +22,59 @@ class NativeSandboxTests(unittest.TestCase):
             with self.assertRaises(SandboxError):
                 run_isolated_python(["sh", "-c", "echo unsafe"], Path(directory))
 
-    def test_missing_bubblewrap_fails_closed(self):
+    def test_missing_all_isolation_backends_fails_closed(self):
         with tempfile.TemporaryDirectory() as directory:
             with patch("dw_engine.native_sandbox.shutil.which", side_effect=lambda name: "/usr/bin/python3" if name == "python3" else None):
                 with self.assertRaises(SandboxUnavailable):
                     run_isolated_python(["python3", "-I", "-c", "print(1)"], Path(directory))
 
+    def test_docker_fallback_is_hardened_and_never_uses_host_execution(self):
+        with tempfile.TemporaryDirectory() as directory:
+            def fake_run(args, **kwargs):
+                kwargs['stdout'].write(b'docker-ok')
+                kwargs['stderr'].write(b'')
+                return SimpleNamespace(returncode=0)
+
+            def which(name):
+                return {'python3': '/usr/bin/python3', 'docker': '/usr/bin/docker'}.get(name)
+
+            with patch('dw_engine.native_sandbox.shutil.which', side_effect=which), patch(
+                'dw_engine.native_sandbox.subprocess.run', side_effect=fake_run
+            ) as run_mock:
+                result = run_isolated_python(['python3', '-I', '-c', "print('docker-ok')"], Path(directory))
+            self.assertEqual(result.status, 'passed')
+            self.assertEqual(result.backend, 'docker_seccomp_network_none_readonly_nonroot')
+            args = run_mock.call_args.args[0]
+            for required in ('--network=none', '--read-only', '--cap-drop=ALL',
+                             '--security-opt=no-new-privileges:true', '--pids-limit',
+                             '--memory', '--memory-swap', '--user=65534:65534',
+                             '--mount', '--pull=never'):
+                self.assertIn(required, args)
+            self.assertIn('python:3.12.16-slim', args)
+            self.assertFalse(run_mock.call_args.kwargs.get('preexec_fn'))
+
+    def test_bubblewrap_namespace_denial_falls_back_to_docker(self):
+        with tempfile.TemporaryDirectory() as directory:
+            calls = []
+            def fake_run(args, **kwargs):
+                calls.append(args)
+                if args[0].endswith('bwrap'):
+                    kwargs['stdout'].write(b'')
+                    kwargs['stderr'].write(b'bwrap: Creating new namespace failed: Operation not permitted')
+                    return SimpleNamespace(returncode=1)
+                kwargs['stdout'].write(b'fallback-ok')
+                kwargs['stderr'].write(b'')
+                return SimpleNamespace(returncode=0)
+            def which(name):
+                return {'python3': '/usr/bin/python3', 'bwrap': '/usr/bin/bwrap', 'docker': '/usr/bin/docker'}.get(name)
+            with patch('dw_engine.native_sandbox.shutil.which', side_effect=which), patch(
+                'dw_engine.native_sandbox.subprocess.run', side_effect=fake_run
+            ):
+                result = run_isolated_python(['python3', '-I', '-c', "print('fallback-ok')"], Path(directory))
+            self.assertEqual(result.status, 'passed')
+            self.assertEqual(result.stdout, 'fallback-ok')
+            self.assertEqual(result.backend, 'docker_seccomp_network_none_readonly_nonroot')
+            self.assertEqual(len(calls), 2)
     def test_execution_uses_isolated_namespaces_and_bounded_output(self):
         with tempfile.TemporaryDirectory() as directory:
             def fake_run(args, **kwargs):
@@ -78,8 +125,8 @@ class NativeSandboxTests(unittest.TestCase):
                 "Creating new namespace failed: Resource temporarily unavailable" in stderr
                 or "Creating new namespace failed: Operation not permitted" in stderr
             )
-            if result.status != "passed" and namespace_denied:
-                self.skipTest("runner/container policy denies bubblewrap namespaces; sandbox remained fail-closed")
+            if result.status != "passed" and namespace_denied and not shutil.which("docker"):
+                self.skipTest("runner denies bubblewrap and has no Docker sandbox runtime")
             self.assertEqual(result.status, "passed", stderr)
             self.assertIn("sandbox-ok", result.stdout)
 
