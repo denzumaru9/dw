@@ -58,7 +58,7 @@ def _bounded_lines(lines: list[str], budget: int, *, preserve_newest: bool) -> s
 
 @dataclass(frozen=True)
 class ConversationConfig:
-    max_history_messages: int = 8
+    max_history_messages: int = 12
     max_context_chars: int = 8_000
     max_output_chars: int = 1_800
 
