@@ -301,6 +301,7 @@ private fun TerminalScreen(coreService: DwCoreService?) {
             restored.flatMap { it.toTerminalMessages() }.forEach { localMessage ->
                 if (messages.none { it.id == localMessage.id }) messages.add(localMessage)
             }
+            while (messages.size > 500) messages.removeAt(0)
             coreStatus = "aktif · ${restored.size} task lokal"
         } catch (error: Exception) {
             coreStatus = error.message?.take(160) ?: "riwayat Core tidak dapat dipulihkan"
@@ -607,6 +608,7 @@ private fun TerminalScreen(coreService: DwCoreService?) {
                                 reply.toTerminalMessages().forEach { localMessage ->
                                     if (messages.none { it.id == localMessage.id }) messages.add(localMessage)
                                 }
+                                while (messages.size > 500) messages.removeAt(0)
                                 coreStatus = "task ${reply.state.lowercase()} · ${reply.taskId.take(8)}"
                                 status = "Diproses oleh DW Core lokal"
                             } catch (cancelled: CancellationException) {
@@ -614,7 +616,6 @@ private fun TerminalScreen(coreService: DwCoreService?) {
                                 throw cancelled
                             } catch (error: Exception) {
                                 coreStatus = error.message?.take(180) ?: "permintaan Core gagal"
-                                messages.removeAll { it.id == pendingId }
                                 messages.add(
                                     TerminalMessage(
                                         -System.nanoTime().coerceAtLeast(1L),
