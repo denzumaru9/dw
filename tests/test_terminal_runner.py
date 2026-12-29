@@ -309,7 +309,8 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "runner stopped safely"):
                     terminal_runner.main()
 
-        self.assertEqual(2, request.call_count)
+        self.assertEqual(3, request.call_count)
+        self.assertEqual("/v1/terminal/runner/traces", request.call_args_list[-1].args[4])
         responder.return_value.handle.assert_not_called()
 
     def test_responder_is_interrupted_when_it_exceeds_deadline(self):
