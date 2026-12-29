@@ -35,7 +35,8 @@ class CapabilityRegistryParityTest {
             "workspace.owner" to "revoke_grants",
             "media.offline_asr" to "transcribe_on_device",
             "diagnostics.client" to "record_bug",
-            "diagnostics.client" to "read_activity_log"
+            "diagnostics.client" to "read_activity_log",
+            "diagnostics.client" to "record_conversation_activity"
         )
         operations.forEach { (capability, operation) ->
             val decision = gate.authorize(
