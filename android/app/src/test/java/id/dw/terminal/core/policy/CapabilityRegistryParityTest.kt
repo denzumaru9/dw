@@ -23,6 +23,33 @@ class CapabilityRegistryParityTest {
     }
 
     @Test
+    fun phoneFirstBackupWorkspaceAsrAndDiagnosticsOperationsAreGovernedOffline() {
+        val gate = PolicyGate(CapabilityRegistry.phoneCoreDefaults())
+        val operations = listOf(
+            "memory.backup" to "export_encrypted",
+            "memory.backup" to "restore_encrypted",
+            "memory.backup" to "quarantine_conflicts",
+            "workspace.owner" to "grant_exact_document",
+            "workspace.owner" to "recover_grants",
+            "workspace.owner" to "read_exact_document",
+            "workspace.owner" to "revoke_grants",
+            "media.offline_asr" to "transcribe_on_device",
+            "diagnostics.client" to "record_bug",
+            "diagnostics.client" to "read_activity_log"
+        )
+        operations.forEach { (capability, operation) ->
+            assertTrue("$capability/$operation", gate.authorize(
+                "test-task", capability, operation, id.dw.terminal.core.contracts.TaskRisk.NORMAL,
+                offline = true, estimatedCostMicros = 0L
+            ).allowed)
+        }
+        assertFalse(gate.authorize(
+            "test-task", "workspace.owner", "write_any_path",
+            id.dw.terminal.core.contracts.TaskRisk.NORMAL, offline = true
+        ).allowed)
+    }
+
+    @Test
     fun capabilityRegistryRejectsMalformedMetadata() {
         assertFalse(runCatching {
             CapabilityRegistry(listOf(CapabilityDescriptor(
