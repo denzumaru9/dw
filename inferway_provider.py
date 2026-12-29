@@ -1,0 +1,194 @@
+"""Secure OpenAI-compatible Inferway transport for DW.
+
+Only api.inferway.ai over HTTPS is accepted. Redirects are rejected, credentials
+are never logged, error response bodies are never exposed, and HTTP 402 is a
+hard stop (no paid fallback or provider rotation).
+"""
+import json
+import time
+from http.client import HTTPSConnection, HTTPException
+from socket import timeout as SocketTimeout
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlparse
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+from llm_provider import InferenceCancelled, ProviderError, max_output_tokens, provider_timeout_seconds
+
+BASE_URL = "https://api.inferway.ai/v1"
+
+
+class _RejectRedirects(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _inferway_endpoint(env):
+    base = str(env.get("DW_INFERWAY_BASE_URL", BASE_URL)).strip().rstrip("/")
+    parsed = urlparse(base)
+    try:
+        port = parsed.port
+    except ValueError:
+        port = -1
+    if (parsed.scheme != "https" or parsed.hostname != "api.inferway.ai"
+            or port not in (None, 443) or parsed.username or parsed.password
+            or parsed.path != "/v1" or parsed.query or parsed.fragment):
+        raise ProviderError("inferway", "base URL must be https://api.inferway.ai/v1")
+    return base + "/chat/completions"
+
+
+def _auth_headers(env, streaming=False):
+    key = str(env.get("DW_INFERWAY_API_KEY", "")).strip()
+    if not key or len(key) > 4096 or any(ch in key for ch in "\r\n"):
+        raise ProviderError("inferway", "DW_INFERWAY_API_KEY is missing or invalid")
+    return {
+        "Authorization": "Bearer " + key,
+        "Content-Type": "application/json",
+        "Accept": "text/event-stream" if streaming else "application/json",
+        "User-Agent": "DW-Inference/1.0",
+    }
+
+
+def _body(prompt, model, env, json_mode=False, streaming=False):
+    body = {
+        "model": model,
+        "messages": [{"role": "user", "content": str(prompt)}],
+        "temperature": 0.1,
+        "max_tokens": max_output_tokens(env),
+        "stream": bool(streaming),
+    }
+    if json_mode:
+        body["response_format"] = {"type": "json_object"}
+    return json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+def _raise_http(status):
+    if status == 402:
+        raise ProviderError("inferway", "HTTP 402: free quota unavailable; paid requests are refused", 402)
+    raise ProviderError("inferway", f"HTTP {status}", status,
+                        status in {408, 429, 500, 502, 503, 504})
+
+
+def generate(prompt, model, env, json_mode=False):
+    request = Request(_inferway_endpoint(env),
+                      data=_body(prompt, model, env, json_mode=json_mode),
+                      headers=_auth_headers(env), method="POST")
+    try:
+        with build_opener(_RejectRedirects()).open(
+            request, timeout=provider_timeout_seconds("inferway", env)
+        ) as response:
+            raw = response.read(8_000_001)
+        if len(raw) > 8_000_000:
+            raise ProviderError("inferway", "response exceeded the 8 MB limit")
+    except HTTPError as exc:
+        status = exc.code
+        try:
+            exc.close()
+        except OSError:
+            pass
+        _raise_http(status)
+    except (URLError, TimeoutError, OSError) as exc:
+        raise ProviderError("inferway", f"HTTPS request failed: {type(exc).__name__}", retryable=True) from None
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise ProviderError("inferway", "response was not valid UTF-8 JSON") from None
+    if isinstance(payload, dict) and payload.get("error"):
+        error = payload["error"]
+        code = error.get("code") if isinstance(error, dict) else None
+        if code in {"payment_required", "quota_exhausted", "insufficient_quota"}:
+            raise ProviderError("inferway", "free quota unavailable; paid requests are refused", 402)
+        raise ProviderError("inferway", "API returned an inference error")
+    from llm_provider import extract_text
+    return extract_text("inferway", payload)
+
+
+def stream(prompt, model, env, json_mode=False, cancel_event=None, max_output_chars=100000):
+    if cancel_event is not None and not callable(getattr(cancel_event, "is_set", None)):
+        raise ProviderError("inferway", "cancel_event must expose an is_set() method")
+    if cancel_event is not None and cancel_event.is_set():
+        raise InferenceCancelled("Inferway request was cancelled before it started.")
+    if (isinstance(max_output_chars, bool) or not isinstance(max_output_chars, int)
+            or not 1 <= max_output_chars <= 1_000_000):
+        raise ProviderError("inferway", "stream output limit must be between 1 and 1000000 characters")
+    url = urlparse(_inferway_endpoint(env))
+    timeout = provider_timeout_seconds("inferway", env)
+    connection = HTTPSConnection(url.hostname, url.port or 443, timeout=timeout)
+    response = None
+    total_bytes = total_chars = 0
+    try:
+        connection.request("POST", url.path,
+            body=_body(prompt, model, env, json_mode=json_mode, streaming=True),
+            headers=_auth_headers(env, streaming=True))
+        response = connection.getresponse()
+        if not 200 <= response.status < 300:
+            _raise_http(response.status)
+        if connection.sock is not None:
+            connection.sock.settimeout(1.0)
+        deadline = time.monotonic() + timeout
+        while True:
+            if cancel_event is not None and cancel_event.is_set():
+                raise InferenceCancelled("Inferway request was cancelled.")
+            if time.monotonic() >= deadline:
+                raise ProviderError("inferway", "stream timed out", retryable=True)
+            try:
+                line = response.readline(65537)
+            except SocketTimeout:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise InferenceCancelled("Inferway request was cancelled.")
+                if time.monotonic() >= deadline:
+                    raise ProviderError("inferway", "stream timed out", retryable=True)
+                continue
+            if not line:
+                break
+            total_bytes += len(line)
+            if total_bytes > 8_000_000 or len(line) > 65536:
+                raise ProviderError("inferway", "stream exceeded response size limit")
+            try:
+                event_line = line.decode("utf-8").strip()
+            except UnicodeDecodeError:
+                raise ProviderError("inferway", "stream event was not valid UTF-8") from None
+            if not event_line or event_line.startswith(":") or not event_line.startswith("data:"):
+                continue
+            data = event_line[5:].strip()
+            if data == "[DONE]":
+                break
+            try:
+                payload = json.loads(data)
+            except json.JSONDecodeError:
+                raise ProviderError("inferway", "stream event was not valid JSON") from None
+            if not isinstance(payload, dict):
+                raise ProviderError("inferway", "stream event was not a JSON object")
+            if payload.get("error"):
+                raise ProviderError("inferway", "stream returned an inference error")
+            choices = payload.get("choices")
+            if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+                continue
+            delta = choices[0].get("delta")
+            chunk = delta.get("content") if isinstance(delta, dict) else None
+            if not isinstance(chunk, str) or not chunk:
+                continue
+            remaining = max_output_chars - total_chars
+            if remaining <= 0:
+                break
+            chunk = chunk[:remaining]
+            total_chars += len(chunk)
+            yield chunk
+            if total_chars >= max_output_chars:
+                break
+        if total_chars == 0:
+            raise ProviderError("inferway", "stream completed without generated text")
+    except InferenceCancelled:
+        raise
+    except ProviderError:
+        raise
+    except (OSError, HTTPException, TimeoutError) as exc:
+        if cancel_event is not None and cancel_event.is_set():
+            raise InferenceCancelled("Inferway request was cancelled.") from None
+        raise ProviderError("inferway", f"stream transport failed: {type(exc).__name__}", retryable=True) from None
+    finally:
+        if response is not None:
+            try:
+                response.close()
+            except OSError:
+                pass
+        connection.close()
