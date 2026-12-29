@@ -1225,6 +1225,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     internal fun recordLearningEvaluation(candidateId: String, evidence: LearningEvaluationEvidence): LearningPromotionState {
         check(!closed)
         ownerSession.requireAuthenticated()
+        PhoneCoreGovernance.requireAllowed("brain.learning", "evaluate_candidate")
         return store.recordLearningReview(candidateId, evidence, ownerApproved = false)
     }
 
