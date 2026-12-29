@@ -200,6 +200,7 @@ private fun TerminalScreen(
     var backupEnvelopeToRestore by remember { mutableStateOf<String?>(null) }
     var pendingBackupExport by remember { mutableStateOf<String?>(null) }
     var backupStatus by rememberSaveable { mutableStateOf("Backup terenkripsi disimpan lokal melalui penyimpanan perangkat.") }
+    var quarantinePreview by remember { mutableStateOf<String?>(null) }
     var workspaceStatus by rememberSaveable { mutableStateOf("workspace_files=0 recovered=0 missing=0") }
     var workspacePreview by remember { mutableStateOf<String?>(null) }
     val workspaceGrantManager = remember(context, ownerToken) {
@@ -919,6 +920,25 @@ private fun TerminalScreen(
                             }
                         )
                         DropdownMenuItem(
+                            text = { Text("Lihat konflik backup") },
+                            enabled = authenticated && coreService?.runtime != null,
+                            onClick = {
+                                menuOpen = false
+                                scope.launch {
+                                    val entries = runCatching {
+                                        withContext(Dispatchers.IO) {
+                                            coreService?.runtime?.knowledgeQuarantineSummary().orEmpty()
+                                        }
+                                    }.onFailure { recordBug("backup-quarantine-list", it) }.getOrDefault(emptyList())
+                                    quarantinePreview = if (entries.isEmpty()) {
+                                        "Tidak ada konflik backup yang menunggu pemeriksaan."
+                                    } else {
+                                        "Konflik backup yang dikarantina: ${entries.size}\\n" + entries.joinToString("\\n")
+                                    }
+                                }
+                            }
+                        )
+                        DropdownMenuItem(
                             text = { Text("Core Tools") },
                             enabled = !coreBusy,
                             onClick = {
@@ -1259,6 +1279,31 @@ private fun TerminalScreen(
                     backupEnvelopeToRestore = null
                     backupDialogMode = null
                 }) { Text("Batal") }
+            },
+            containerColor = Color(0xFF050805),
+            titleContentColor = MatrixGreen,
+            textContentColor = Color.White
+        )
+    }
+
+    if (quarantinePreview != null) {
+        AlertDialog(
+            onDismissRequest = { quarantinePreview = null },
+            title = { Text("Karantina konflik backup") },
+            text = {
+                Column {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = {
+                            copyToClipboard("Konflik backup DW", quarantinePreview.orEmpty())
+                        }) { Text("⧉", color = MatrixGreen) }
+                    }
+                    SelectionContainer {
+                        Text(quarantinePreview.orEmpty(), color = Color.White, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { quarantinePreview = null }) { Text("Tutup") }
             },
             containerColor = Color(0xFF050805),
             titleContentColor = MatrixGreen,
