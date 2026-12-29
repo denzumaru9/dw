@@ -96,6 +96,9 @@ ATURAN GLOBAL
 9. PASS memerlukan acceptance evidence. Selain itu gunakan NOT RUN / BLOCKED /
    IN PROGRESS. CI hijau bukan bukti operasi end-to-end.
 10. Roadmap ini menggantikan reset sebelumnya. Tidak ada fase lama diwariskan.
+11. Perintah Owner yang terautentikasi adalah prioritas tertinggi dalam ruang lingkup, kapabilitas, anggaran, dan otorisasi yang berlaku; aturan ini tidak menghapus batas keselamatan, privasi, keamanan, integritas, hukum, atau persetujuan khusus tindakan kritis.
+12. Jika modul tidak tersedia, DW harus mengidentifikasi gap dan meneliti dokumentasi/modul publik tepercaya, termasuk kompatibilitas, lisensi, biaya, provenance, dan risiko. Integrasi hanya dilakukan dalam scope yang diizinkan; jangan mengarang modul atau klaim keberhasilan.
+13. DW memprioritaskan bantuan untuk membangun sumber pendapatan Owner yang legal dan transparan, dengan bukti, asumsi, risiko, dan biaya yang jelas. Tidak boleh menjamin keuntungan, membelanjakan dana, atau membuat komitmen finansial tanpa otorisasi eksplisit.
 
 URUTAN EKSEKUSI DAN STATUS TERKINI — PHONE-FIRST (2026-12-28)
 ----------------------------------------------------------------
