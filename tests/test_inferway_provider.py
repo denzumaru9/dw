@@ -57,6 +57,25 @@ class InferwaySelectionTests(unittest.TestCase):
     def test_normalizes_stream_content_parts(self):
         self.assertEqual(_text_value([{"type":"text","text":"hello"},{"type":"image"}]), "hello")
 
+    def test_preserves_whitespace_between_completion_parts(self):
+        payload = {"choices":[{"message":{"content":[
+            {"type":"text","text":"DW "},
+            {"type":"output_text","text":"ready"}
+        ]}}]}
+        normalized = _normalize_completion_payload(payload)
+        self.assertEqual(llm_provider.extract_text("inferway", normalized), "DW ready")
+
+    def test_preserves_whitespace_only_stream_chunks(self):
+        self.assertEqual(_text_value(["DW", " ", "ready"]), "DW ready")
+        self.assertEqual(_text_value([{"type":"text","text":" "}, {"type":"text","text":"ready"}]), " ready")
+
+    def test_ignores_non_text_parts_without_joining_words(self):
+        self.assertEqual(_text_value([
+            {"type":"text","text":"DW "},
+            {"type":"image","data":"ignored"},
+            {"type":"text","text":"ready"}
+        ]), "DW ready")
+
     def test_preserves_string_content(self):
         payload = {"choices":[{"message":{"content":"  hello  "}}]}
         self.assertEqual(llm_provider.extract_text("inferway", _normalize_completion_payload(payload)), "hello")
