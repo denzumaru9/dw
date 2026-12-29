@@ -201,7 +201,7 @@ class BrainEngineeringEngine {
                 val old = edit.getString("old")
                 val replacement = edit.getString("new")
                 require(path in sources && (allowedPaths == null || path in allowedPaths) && !isProtectedEditPath(path) && old.isNotEmpty() && replacement.isNotEmpty() && old != replacement) {
-                    "Edit ${index + 1} is not anchored to a supplied source file."
+                    "Edit ${index + 1} is outside the declared target set, targets a protected path, or is not anchored to a supplied source file."
                 }
                 val current = updated.getValue(path)
                 val first = current.indexOf(old)
