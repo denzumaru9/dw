@@ -427,7 +427,7 @@ function route(url: URL, method: string): "installations" | "enroll" | "revoke" 
 async function listInstallations(identity: Identity, env: Env, requestId: string): Promise<Response> {
   const rows = await env.DB.prepare(
     "SELECT installation_id,status,created_at,last_seen_at,revoked_at FROM dw_installations " +
-    "WHERE owner_id=? ORDER BY created_at DESC LIMIT 8"
+    "WHERE owner_id=? ORDER BY CASE WHEN status='active' THEN 0 ELSE 1 END,created_at DESC LIMIT 16"
   ).bind(identity.ownerId).all<{
     installation_id: string; status: string; created_at: number | null;
     last_seen_at: number | null; revoked_at: number | null;

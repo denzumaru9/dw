@@ -307,7 +307,7 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
 
     def test_android_technical_knowledge_has_consent_provenance_expiry_and_digest(self):
         runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
-        self.assertIn("private const val DATABASE_VERSION = 14", runtime)
+        self.assertIn("private const val DATABASE_VERSION = 15", runtime)
         self.assertIn("createKnowledgeJournalSchema(db)", runtime)
         self.assertIn("recordKnowledgeJournalEvent(db, id, metadata.sourceId, sha256(normalized))", runtime)
         self.assertIn("fun verifyKnowledgeJournal(): String", runtime)
@@ -482,8 +482,6 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertIn("val submissionToken = ownerToken", ui)
         self.assertIn("ownerToken == submissionToken", ui)
 
-if __name__ == "__main__":
-    unittest.main()
 
 
     def test_android_learning_review_history_is_persistent_append_only_and_owner_gated(self):
@@ -497,3 +495,6 @@ if __name__ == "__main__":
         self.assertIn('bind("brain.learning", "approve_candidate")', runtime)
         self.assertIn('bind("brain.learning", "rollback_candidate")', runtime)
         self.assertIn("ownerSession.requireAuthenticated()", runtime)
+
+if __name__ == "__main__":
+    unittest.main()

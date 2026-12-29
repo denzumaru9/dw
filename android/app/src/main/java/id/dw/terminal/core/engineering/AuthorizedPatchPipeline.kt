@@ -93,10 +93,10 @@ class AuthorizedPatchPipeline(workspace: File, private val approval: PatchOwnerA
         if (parts.any { it.isBlank() || it == "." || it == ".." }) return false
         val blocked = setOf("auth", "authentication", "authorization", "security", "permissions", "identity",
             "session", "crypto", "cryptography", "secret", "secrets", "credential", "credentials",
-            "private_keys", ".ssh", "billing", "payment", "deploy", "deployment", "production")
+            "private_keys", ".ssh", "billing", "payment", "deploy", "deployment", "production", "ci", "workflow", "workflows", "actions", ".github", "signing", "keystore", "certificate", "certificates", "release")
         if (parts.any { it.lowercase() in blocked }) return false
         val name = parts.last().lowercase()
-        if (name.startsWith(".env") || listOf("token", "password", "secret", "private_key").any { it in name }) return false
+        if (name.startsWith(".env") || name in setOf("package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock") || listOf("token", "password", "secret", "private_key").any { it in name }) return false
         return path.substringAfterLast('.', "") in EXTENSIONS
     }
 

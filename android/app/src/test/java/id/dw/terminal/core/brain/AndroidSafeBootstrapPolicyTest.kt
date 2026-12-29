@@ -24,7 +24,7 @@ class AndroidSafeBootstrapPolicyTest {
         File(root, "src").mkdirs()
         File(root, "src/Already.kt").writeText("existing")
         val bad = listOf("../src/Escape.kt", "src/../auth/Bypass.kt", "src/*.kt",
-            "src/TokenHelper.kt", "src/Already.kt", "android/New.kt")
+            "src/TokenHelper.kt", "src/package.json", "src/package-lock.json", "src/Already.kt", "android/New.kt")
         bad.forEach { path ->
             assertFalse(path, AndroidSafeBootstrapPolicy.validate(listOf(path), root).authorized)
         }

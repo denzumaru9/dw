@@ -15,7 +15,7 @@ object AndroidSafeBootstrapPolicy {
     private val blocked = setOf("auth", "authentication", "authorization", "security", "permission", "permissions",
         "identity", "session", "crypto", "cryptography", "secret", "secrets", "credential", "credentials",
         "private_keys", ".ssh", "billing", "payment", "deploy", "deployment", "production")
-    private val blockedNames = setOf(".env", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa")
+    private val blockedNames = setOf(".env", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", "package.json", "pnpm-lock.yaml", "yarn.lock", "package-lock.json")
 
     fun validate(rawPaths: List<String>, repositoryRoot: File, maxPaths: Int = 8): Result {
         if (rawPaths.isEmpty() || rawPaths.size > maxPaths) return Result(emptySet(), listOf("grant_count_invalid"))
@@ -27,7 +27,8 @@ object AndroidSafeBootstrapPolicy {
     }
 
     fun revalidate(path: String, repositoryRoot: File, immutableGrant: Set<String>): Boolean =
-        path in immutableGrant && validateOne(path, repositoryRoot.canonicalFile) == null
+        repositoryRoot.isDirectory && !Files.isSymbolicLink(repositoryRoot.toPath()) &&
+            path in immutableGrant && validateOne(path, repositoryRoot.canonicalFile) == null
 
     private fun validateOne(raw: String, root: File): String? {
         if (raw.isBlank() || raw.length > 240 || raw.startsWith("/") || '\\' in raw || '\u0000' in raw) return "invalid_relative_path"

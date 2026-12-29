@@ -167,7 +167,7 @@ internal class TerminalApi(
     fun listMemoryInstallations(): List<MemoryInstallationInfo> {
         val response = request("GET", "/v1/installations")
         val items = response.optJSONArray("installations") ?: throw IllegalStateException("Installation inventory is malformed.")
-        require(items.length() <= 8 && response.optInt("maximum_active", -1) == 8)
+        require(items.length() <= 16 && response.optInt("maximum_active", -1) == 8)
         val seen = linkedSetOf<String>()
         var currentCount = 0
         val result = (0 until items.length()).map { index ->
