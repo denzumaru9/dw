@@ -1184,6 +1184,14 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     }
 
     @Synchronized
+    fun recordTerminalActivity(direction: String, eventType: String, messageId: String) {
+        check(!closed) { "DW Core runtime is closed." }
+        ownerSession.requireAuthenticated()
+        PhoneCoreGovernance.requireAllowed("diagnostics.client", "record_conversation_activity", TaskRisk.LOW)
+        store.recordTerminalActivity(direction, eventType, messageId)
+    }
+
+    @Synchronized
     fun recordClientBug(area: String, exceptionType: String) {
         check(!closed) { "DW Core runtime is closed." }
         ownerSession.requireAuthenticated()
@@ -1311,6 +1319,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             if (oldVersion < 15) createLearningReviewSchema(db)
             if (oldVersion < 16) createClientDiagnosticsSchema(db)
             if (oldVersion < 17) createKnowledgeQuarantineSchema(db)
+            if (oldVersion < 18) createTerminalActivitySchema(db)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -1345,6 +1354,18 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         createLearningReviewSchema(db)
         createClientDiagnosticsSchema(db)
         createKnowledgeQuarantineSchema(db)
+        createTerminalActivitySchema(db)
+    }
+
+    private fun createTerminalActivitySchema(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS core_terminal_activity (
+            activity_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            direction TEXT NOT NULL CHECK(direction IN ('owner_to_dw','dw_to_owner')),
+            event_type TEXT NOT NULL CHECK(event_type IN ('message_sent','message_received')),
+            message_id TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+        )""")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_core_terminal_activity_created ON core_terminal_activity(created_at DESC)")
     }
 
     private fun createKnowledgeQuarantineSchema(db: SQLiteDatabase) {
@@ -2725,6 +2746,30 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
     private fun knowledgeMetadataAad(entryId: String) = "core_knowledge:$entryId:metadata:v1"
     private fun learningCandidateAad(candidateId: String) = "core_learning_candidates:$candidateId:content:v1"
 
+    fun recordTerminalActivity(direction: String, eventType: String, messageId: String) {
+        require(direction in setOf("owner_to_dw", "dw_to_owner"))
+        require(eventType in setOf("message_sent", "message_received"))
+        require(messageId.matches(Regex("[A-Za-z0-9._:-]{1,96}")))
+        val values = ContentValues().apply {
+            put("direction", direction)
+            put("event_type", eventType)
+            put("message_id", messageId)
+            put("created_at", System.currentTimeMillis())
+        }
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.insertOrThrow("core_terminal_activity", null, values)
+            db.execSQL(
+                "DELETE FROM core_terminal_activity WHERE activity_id NOT IN " +
+                    "(SELECT activity_id FROM core_terminal_activity ORDER BY activity_id DESC LIMIT 500)"
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun recordClientBug(area: String, exceptionType: String) {
         require(area.matches(Regex("[a-z][a-z0-9-]{1,48}")))
         require(exceptionType.matches(Regex("[A-Za-z][A-Za-z0-9_]{0,80}")))
@@ -2776,6 +2821,18 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                 events += createdAt to "BUG · $createdAt · $area · $type"
             }
         }
+        readableDatabase.rawQuery(
+            "SELECT direction, event_type, message_id, created_at FROM core_terminal_activity ORDER BY activity_id DESC LIMIT 250",
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val direction = cursor.getString(0)
+                val eventType = cursor.getString(1)
+                val messageId = cursor.getString(2)
+                val createdAt = cursor.getLong(3)
+                events += createdAt to "CHAT · $createdAt · $direction · $eventType · message=$messageId"
+            }
+        }
         return events.sortedBy { it.first }.takeLast(300).map { it.second }
     }
 
@@ -2823,7 +2880,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
     private fun assistantTextAad(taskId: String) = "core_tasks:$taskId:assistant_text:v1"
 
     companion object {
-        private const val DATABASE_VERSION = 17
+        private const val DATABASE_VERSION = 18
         private const val MAX_CHECKPOINT_PAYLOAD_CHARS = 100_000
         private const val MAX_KNOWLEDGE_CHARS = 4000
         private const val MAX_RELEVANT_QUERY_CHARS = 3400
