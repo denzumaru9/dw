@@ -1144,7 +1144,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "Workspace source contains a reserved bundle marker."
             }
             bundle.append("=== FILE: ").append(entry.relativePath).append(" ===\n")
-                .append(source).append("\\n")
+                .append(source).append("\n")
             require(bundle.length <= MAX_WORKSPACE_SOURCE_BUNDLE_CHARS) {
                 "Owner workspace source bundle exceeds its character bound."
             }
