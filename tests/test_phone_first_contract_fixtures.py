@@ -307,7 +307,10 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
 
     def test_android_technical_knowledge_has_consent_provenance_expiry_and_digest(self):
         runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
-        self.assertIn("private const val DATABASE_VERSION = 11", runtime)
+        self.assertIn("private const val DATABASE_VERSION = 12", runtime)
+        self.assertIn("createLearningCandidateSchema(db)", runtime)
+        self.assertIn("core_learning_candidates", runtime)
+        self.assertIn("crypto.encrypt(normalized, learningCandidateAad(candidateId))", runtime)
         for field in ("category", "tags_json", "provenance", "content_sha256", "expires_at",
                       "source_id", "source_version", "confidence", "owner_scope",
                       "owner_consented", "metadata_enc"):
@@ -328,6 +331,18 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertIn("sourceVersion", runtime)
         self.assertIn("confidence", runtime)
         self.assertIn("KNOWLEDGE_RETENTION_DAYS = 365", runtime)
+
+    def test_android_native_cognitive_cycle_is_wired_to_existing_terminal_core(self):
+        runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
+        engine = (ROOT / "android/app/src/main/java/id/dw/terminal/core/brain/NativeCognitiveEngine.kt").read_text(encoding="utf-8")
+        self.assertIn("NativeCognitiveEngine(brainConversation)", runtime)
+        self.assertIn("nativeCognition.think(", runtime)
+        self.assertIn("store.saveCognitiveLearningCandidate", runtime)
+        for stage in ("observe", "understand", "model_world", "reason", "learn_and_adapt",
+                      "metacognition", "language_generation", "evaluate_and_calibrate", "cycle_complete"):
+            self.assertIn(f'"{stage}"', engine)
+        self.assertIn("heuristic_not_empirically_calibrated", engine)
+        self.assertIn("Owner policy only", engine)
 
     def test_android_global_brain_cycle_uses_verified_persisted_objective_snapshots(self):
         runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
