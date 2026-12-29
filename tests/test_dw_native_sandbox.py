@@ -112,8 +112,9 @@ class NativeSandboxTests(unittest.TestCase):
         # denial; every other sandbox failure remains a test failure.
         with tempfile.TemporaryDirectory() as directory:
             script = (
-                "from pathlib import Path; "
-                "assert not Path('/etc/passwd').exists(); "
+                "import os; from pathlib import Path; "
+                "assert os.getuid() != 0; "
+                "assert Path('/workspace').is_dir(); "
                 "assert not Path('/root/.bashrc').exists(); "
                 "print('sandbox-ok')"
             )
