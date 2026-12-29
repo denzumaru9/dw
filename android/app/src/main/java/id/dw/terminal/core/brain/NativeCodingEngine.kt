@@ -35,9 +35,16 @@ class NativeCodingEngine(
         }
 
         val firstFile = sourceAndGoal.indexOf(fileMarker)
-        val goal = sourceAndGoal.substring(0, firstFile).trim().ifBlank { "Audit dan tingkatkan kualitas source yang diberikan." }
+        val taskMarker = "=== TASK ==="
+        val taskJson = if (taskMarker in sourceAndGoal) {
+            sourceAndGoal.substringAfter(taskMarker).substringBefore(fileMarker).trim()
+        } else null
+        val task = taskJson?.let { CodeTaskContract.parse(it) }
+        val goal = task?.goal ?: sourceAndGoal.substring(0, firstFile).trim()
+            .ifBlank { "Audit dan tingkatkan kualitas source yang diberikan." }
         val bundle = sourceAndGoal.substring(firstFile).trim()
         val audit = engineering.auditSourceBundle(bundle)
+        val missingTargets = task?.validateTargets(audit.sha256ByPath.keys).orEmpty()
         val proposalResult = proposal?.let { engineering.validatePatchProposal(it, bundle) }
         val critical = audit.findings.count { it.severity == "CRITICAL" }
         val high = audit.findings.count { it.severity == "HIGH" }
@@ -50,6 +57,18 @@ class NativeCodingEngine(
             append("Inventory: ").append(audit.fileCount).append(" files; ").append(audit.totalCharacters)
                 .append(" characters; ").append(audit.dependencyEdges.size).append(" dependency edges; ")
                 .append(audit.dependencyCycles.size).append(" dependency cycles.\n")
+            task?.let { contract ->
+                append("Structured task: schema=1 language=").append(contract.language)
+                    .append(" target_symbols=").append(contract.targetSymbols.size)
+                    .append(" invariants=").append(contract.invariants.size)
+                    .append(" acceptance_cases=").append(contract.acceptanceCases.size).append("\n")
+                if (missingTargets.isNotEmpty()) {
+                    append("UNRESOLVED TARGET PATHS: ").append(missingTargets.joinToString(", ")).append("\n")
+                }
+                contract.invariants.forEach { append("Invariant: ").append(it).append("\n") }
+                contract.constraints.forEach { append("Constraint: ").append(it).append("\n") }
+                contract.acceptanceCases.forEach { append("Acceptance case: ").append(it).append("\n") }
+            }
             append("Static findings: ").append(audit.findings.size).append(" (critical=").append(critical)
                 .append(", high=").append(high).append(", medium=").append(medium).append(").\n")
             if (audit.dependencyCycles.isNotEmpty()) {
