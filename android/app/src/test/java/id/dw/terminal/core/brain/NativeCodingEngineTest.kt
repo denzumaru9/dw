@@ -39,6 +39,18 @@ class NativeCodingEngineTest {
         assertTrue(report.output.contains("No repository file was modified"))
     }
 
+    @Test
+    fun executesStructuredCodingContractAgainstExplicitSourceInventory() {
+        val task = """{"schema_version":1,"goal":"Improve parser validation","language":"kotlin","target_paths":["src/Parser.kt"],"target_symbols":["Parser.parse"],"invariants":["Input is bounded"],"constraints":["No file writes"],"acceptance_cases":["Valid source passes","Invalid source fails"]}"""
+        val input = "/code-engine structured task\n=== TASK ===\n" + task +
+            "\n=== FILE: src/Parser.kt ===\nfun parse(input: String) = input.trim()\n"
+        val report = engine.run(input)
+        assertTrue(report.output.contains("Structured task: schema=1 language=kotlin"))
+        assertTrue(report.output.contains("Invariant: Input is bounded"))
+        assertTrue(report.output.contains("Acceptance case: Invalid source fails"))
+        assertTrue(!report.output.contains("UNRESOLVED TARGET PATHS"))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsRequestWithoutExplicitSourceBundle() {
         engine.run("/code-engine fix my repository")
