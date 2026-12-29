@@ -1,5 +1,7 @@
 package id.dw.terminal.core.engineering
 
+import id.dw.terminal.core.contracts.TaskRisk
+import id.dw.terminal.core.policy.PhoneCoreGovernance
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -37,6 +39,7 @@ class AuthorizedPatchPipeline(workspace: File, private val approval: PatchOwnerA
     }
 
     fun apply(patch: AuthorizedPatch, exactOwnerGrants: Set<String>): PatchApplyReport {
+        PhoneCoreGovernance.requireAllowed("brain.engineering", "coding_workflow", TaskRisk.NORMAL)
         require(patch.relativePath in exactOwnerGrants) { "Patch path lacks an exact Owner grant." }
         require(patch.expectedSha256.matches(SHA256) && patch.approvalReference.isNotBlank())
         require(patch.replacement.toByteArray(Charsets.UTF_8).size <= MAX_SOURCE_BYTES)
@@ -88,6 +91,7 @@ class AuthorizedPatchPipeline(workspace: File, private val approval: PatchOwnerA
     }
 
     fun rollback(report: PatchApplyReport): Boolean {
+        PhoneCoreGovernance.requireAllowed("brain.engineering", "coding_workflow", TaskRisk.NORMAL)
         if (!report.applied || report.rollbackFile == null || !validPath(report.relativePath)) return false
         val target = File(root, report.relativePath)
         if (!isContainedWithoutSymlinks(target, allowMissingLeaf = false)) return false
