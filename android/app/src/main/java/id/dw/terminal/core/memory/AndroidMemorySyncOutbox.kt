@@ -20,7 +20,7 @@ internal interface MemorySyncTransport {
 internal data class MemorySyncRunReport(
     val uploaded: Int,
     val downloaded: Int,
-    val pending: Int,
+    val pending: Long,
     val downloadCursor: Long,
     val moreDownloadsAvailable: Boolean,
     val tombstoneReconciliationRequired: Boolean
@@ -325,12 +325,13 @@ internal class AndroidMemorySyncOutbox(context: Context) :
         private const val MAX_OUTBOX_EVENTS = 100_000
         private const val MAX_INBOX_EVENTS = 100_000
         private const val MAX_JOURNAL_RECORDS = 200_000
-        private const val GENESIS = "0".repeat(64)
+        private val GENESIS = "0".repeat(64)
     }
 }
 
 internal object MemorySyncCoordinator {
     const val MAX_DOWNLOAD_PAGES = 10
+    private const val DOWNLOAD_PAGE_SIZE = 50
 
     fun runOnce(
         transport: MemorySyncTransport,
@@ -344,7 +345,7 @@ internal object MemorySyncCoordinator {
         val cursor = outbox.downloadCursor(installationId)
         if (cutoff > cursor) {
             val status = outbox.status(installationId)
-            return MemorySyncRunReport(0, 0, status["pending"] ?: 0, cursor, false, true)
+            return MemorySyncRunReport(0, 0, status["pending"] ?: 0L, cursor, false, true)
         }
         outbox.enqueueTaskStatuses(installationId, tasks)
         val pending = outbox.pending(installationId)
@@ -357,7 +358,7 @@ internal object MemorySyncCoordinator {
         var downloaded = 0
         var more = false
         repeat(MAX_DOWNLOAD_PAGES) { pageNumber ->
-            val page = transport.fetchMemoryEvents(current, MAX_DOWNLOAD_PAGE)
+            val page = transport.fetchMemoryEvents(current, DOWNLOAD_PAGE_SIZE)
             if (page.getLong("tombstone_through_server_sequence") > current) {
                 return MemorySyncRunReport(uploaded, downloaded, outbox.status(installationId)["pending"] ?: 0,
                     outbox.downloadCursor(installationId), false, true)

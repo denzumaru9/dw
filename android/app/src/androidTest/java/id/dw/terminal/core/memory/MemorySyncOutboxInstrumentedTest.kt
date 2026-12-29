@@ -104,13 +104,13 @@ class MemorySyncOutboxInstrumentedTest {
                 FakeTransport(rejectUploads = true), outbox, installationId, listOf(task)
             )
             assertEquals(0, rejected.uploaded)
-            assertEquals(1, rejected.pending)
+            assertEquals(1L, rejected.pending)
 
             val blocked = MemorySyncCoordinator.runOnce(
                 FakeTransport(tombstoneCutoff = 5), outbox, installationId, listOf(task)
             )
             assertTrue(blocked.tombstoneReconciliationRequired)
-            assertEquals(1, blocked.pending)
+            assertEquals(1L, blocked.pending)
             assertEquals(0L, blocked.downloadCursor)
             assertTrue(outbox.verifyJournal())
         } finally {
