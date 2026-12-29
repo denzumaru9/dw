@@ -21,6 +21,7 @@
         <service android:name=".DwCoreService" android:exported="false" />
         <service android:name=".core.sandbox.AlgorithmSandboxService" android:exported="false" android:isolatedProcess="true" android:process=":algorithm_sandbox" />
         <activity android:name=".DeviceAccessActivity" android:exported="false" />
+        <activity android:name=".OfflineCoreActivity" android:windowSoftInputMode="adjustResize" android:exported="false" />
         <activity android:name=".ShareReceiverActivity" android:windowSoftInputMode="adjustResize" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
