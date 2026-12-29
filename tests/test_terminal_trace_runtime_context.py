@@ -46,12 +46,13 @@ class TerminalTraceTests(unittest.TestCase):
             "GITHUB_ACTIONS": "true",
             "DW_CODING_PROVIDER": "inferway",
             "DW_INFERWAY_MODEL": "qwen/test-model",
+            "INFERWAY_API_KEY": "",
         }):
             _text, prompt = engine._build_prompt(type("Mailbox", (), {"list_history": lambda *_a, **_k: []})(), "can DW update itself?", [])
         self.assertIn("GitHub Actions one-shot runner", prompt)
         self.assertIn("provider=inferway", prompt)
         self.assertIn("model=qwen/test-model", prompt)
-        self.assertIn("inference_configured=false", prompt) if not os.getenv("INFERWAY_API_KEY") else self.assertIn("inference_configured=true", prompt)
+        self.assertIn("inference_configured=false", prompt)
         self.assertIn("tidak memberi hak mengubah repo", prompt)
         self.assertIn("Runner ephemeral bukan proses cloud persisten", prompt)
         self.assertIn("jawaban ringkas", prompt)
