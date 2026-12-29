@@ -6,6 +6,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.layout.safeDrawingPadding
 import android.app.Activity
 import android.content.ComponentName
+import android.content.ClipboardManager
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
@@ -17,6 +19,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,6 +38,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -50,6 +55,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -181,6 +188,21 @@ private fun TerminalScreen(
     var coreStreamingText by remember { mutableStateOf("") }
     var coreActivityLogOpen by remember { mutableStateOf(false) }
     var coreActivityLog by remember { mutableStateOf<List<String>>(emptyList()) }
+    val coreBugLog = remember { mutableStateListOf<String>() }
+
+    fun copyToClipboard(label: String, value: String) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
+        Toast.makeText(context, "$label disalin", Toast.LENGTH_SHORT).show()
+    }
+
+    fun recordBug(area: String, error: Throwable) {
+        val line = "BUG · ${System.currentTimeMillis()} · $area · ${error.javaClass.simpleName} · ${(error.message ?: "tanpa detail").take(180)}"
+        coreBugLog.add(line)
+        while (coreBugLog.size > 200) coreBugLog.removeAt(0)
+        if (coreActivityLogOpen) coreActivityLog = (coreActivityLog + line).takeLast(300)
+    }
+
     val coreToolsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             val prepared = result.data?.getStringExtra(Intent.EXTRA_TEXT)
@@ -306,6 +328,7 @@ private fun TerminalScreen(
             }
             context.startActivity(manager.installIntent(update))
         } catch (error: Exception) {
+            recordBug("update-install", error)
             updateStatus = error.message?.take(180) ?: "Pemasangan pembaruan tidak dapat dimulai."
         }
     }
@@ -597,7 +620,7 @@ private fun TerminalScreen(
                                 scope.launch {
                                     coreActivityLog = runCatching {
                                         withContext(Dispatchers.IO) { coreService?.runtime?.activityLog().orEmpty() }
-                                    }.getOrDefault(emptyList())
+                                    }.onFailure { recordBug("activity-log-load", it) }.getOrDefault(emptyList()) + coreBugLog
                                     coreActivityLogOpen = true
                                 }
                             }
@@ -672,12 +695,18 @@ private fun TerminalScreen(
                         shape = MaterialTheme.shapes.medium
                     ) {
                         Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                            Text(
-                                if (item.direction == "dw_to_owner") "DW" else "Saya",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MatrixGreen
-                            )
-                            Text(item.text)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    if (item.direction == "dw_to_owner") "DW" else "Saya",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MatrixGreen
+                                )
+                                Spacer(Modifier.weight(1f))
+                                TextButton(onClick = { copyToClipboard("Pesan Terminal", item.text) }) {
+                                    Text("⧉", fontSize = 13.sp, color = MatrixGreen)
+                                }
+                            }
+                            Text(item.text, color = Color.White)
                             Text(
                                 item.createdAt,
                                 style = MaterialTheme.typography.labelSmall,
@@ -709,9 +738,16 @@ private fun TerminalScreen(
                 value = draft,
                 onValueChange = { draft = it.take(96_000) },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Pesan untuk DW") },
+                label = { Text("Pesan untuk DW", color = Color.White) },
                 minLines = 2,
-                enabled = !coreBusy
+                enabled = !coreBusy,
+                textStyle = TextStyle(color = Color.White),
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedLabelColor = Color.White,
+                    unfocusedLabelColor = Color.White
+                )
             )
             Button(
                 enabled = authenticated && coreService?.runtime != null && !coreBusy && draft.isNotBlank(),
@@ -816,6 +852,9 @@ private fun TerminalScreen(
                             }.getOrDefault(coreActivityLog)
                         }
                     }) { Text("Muat ulang") }
+                    TextButton(onClick = {
+                        copyToClipboard("Log aktivitas dan bug DW", (coreActivityLog + coreBugLog).distinct().joinToString("\\n"))
+                    }) { Text("⧉", color = MatrixGreen) }
                     TextButton(onClick = { coreActivityLogOpen = false }) { Text("Tutup") }
                 }
             }
@@ -825,13 +864,20 @@ private fun TerminalScreen(
         AlertDialog(
             onDismissRequest = { deviceReport = null },
             title = { Text("Kemampuan Perangkat") },
-            text = { SelectionContainer { Text(report) } },
+            text = {
+                Column {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { copyToClipboard("Laporan perangkat", report) }) { Text("⧉", color = MatrixGreen) }
+                    }
+                    SelectionContainer { Text(report, color = Color.White) }
+                }
+            },
             confirmButton = {
                 Button(onClick = { deviceReport = null }) { Text("Tutup") }
             },
             containerColor = Color(0xFF050805),
             titleContentColor = MatrixGreen,
-            textContentColor = MatrixGreen
+            textContentColor = Color.White
         )
     }
 }
