@@ -180,7 +180,12 @@ private fun TerminalScreen(
 
     LaunchedEffect(sharedText) {
         if (!sharedText.isNullOrBlank()) {
-            draft = sharedText.take(96_000)
+            val incoming = sharedText.take(96_000)
+            draft = when {
+                draft.isBlank() -> incoming
+                incoming.isBlank() -> draft
+                else -> (draft.trimEnd() + "\n\n" + incoming).take(96_000)
+            }
             onSharedTextConsumed()
         }
     }
@@ -217,8 +222,8 @@ private fun TerminalScreen(
         latest
     }
 
-    suspend fun fetchInbox(after: Long): List<TerminalMessage> = withContext(Dispatchers.IO) {
-        val fresh = TerminalApi(serverUrl, ownerToken).inbox(after)
+    suspend fun fetchInbox(after: Long, token: String = ownerToken): List<TerminalMessage> = withContext(Dispatchers.IO) {
+        val fresh = TerminalApi(serverUrl, token).inbox(after)
         if (fresh.isNotEmpty()) {
             check(TerminalInboxCursor(context).advance(fresh.maxOf { it.id })) {
                 "Riwayat inbox gagal disimpan untuk pemulihan latar belakang."
@@ -277,27 +282,35 @@ private fun TerminalScreen(
 
     suspend fun flushOutbox() {
         if (!authenticated || flushingOutbox || serverUrl.isBlank() || ownerToken.length < 32) return
+        val requestToken = ownerToken
         flushingOutbox = true
         try {
             val pending = withContext(Dispatchers.IO) { outbox.pending() }
+            if (!authenticated || ownerToken != requestToken || TokenVault.load(context) != requestToken) return
             pendingOutboxCount = pending.size
             var deliveryFailed = false
             for ((index, item) in pending.withIndex()) {
+                if (!authenticated || ownerToken != requestToken || TokenVault.load(context) != requestToken) return
                 try {
                     val accepted = withContext(Dispatchers.IO) {
-                        TerminalApi(serverUrl, ownerToken).send(item.text, item.id)
+                        TerminalApi(serverUrl, requestToken).send(item.text, item.id)
                     }
+                    if (!authenticated || ownerToken != requestToken || TokenVault.load(context) != requestToken) return
                     withContext(Dispatchers.IO) { outbox.remove(item.id) }
                     pendingOutboxCount = pending.size - index - 1
                     mergeMessages(listOf(accepted))
                 } catch (_: Exception) {
                     deliveryFailed = true
                     val remaining = withContext(Dispatchers.IO) { outbox.pending().size }
-                    status = "Antrean offline · ${remaining} pesan menunggu pengiriman"
+                    if (authenticated && ownerToken == requestToken && TokenVault.load(context) == requestToken) {
+                        status = "Antrean offline · ${remaining} pesan menunggu pengiriman"
+                    }
                     break
                 }
             }
-            if (!deliveryFailed && pending.isNotEmpty()) {
+            if (!deliveryFailed && pending.isNotEmpty() &&
+                authenticated && ownerToken == requestToken && TokenVault.load(context) == requestToken
+            ) {
                 status = "Pesan terkirim · antrean offline kosong"
             }
         } finally {
@@ -360,9 +373,13 @@ private fun TerminalScreen(
 
     fun refreshInbox() {
         if (!authenticated || serverUrl.isBlank() || ownerToken.length < 32) return
+        val requestToken = ownerToken
         scope.launch {
             try {
-                val fresh = fetchInbox(cursor)
+                val fresh = fetchInbox(cursor, requestToken)
+                if (!authenticated || ownerToken != requestToken || TokenVault.load(context) != requestToken) {
+                    return@launch
+                }
                 mergeMessages(fresh)
             } catch (_: Exception) {
                 // HTTP polling remains the recovery path.
