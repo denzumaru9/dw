@@ -170,7 +170,7 @@ def _trace(event: str, **fields) -> None:
     """Emit structured, privacy-safe execution breadcrumbs with stable correlation IDs."""
     allowed = {
         "message_id", "reply_id", "run_id", "provider", "model", "duration_ms",
-        "chunk_count", "char_count", "status", "error_type", "runtime_kind",
+        "chunk_count", "char_count", "processed_count", "status", "error_type", "runtime_kind",
     }
     safe = {}
     for key, value in fields.items():
@@ -184,7 +184,8 @@ def _trace(event: str, **fields) -> None:
             value = value[:120]
             if all(ch.isalnum() or ch in "._:/- " for ch in value):
                 safe[key] = value
-    print("DW_TRACE " + json.dumps({"event": event, **safe}, separators=(",", ":"), sort_keys=True), flush=True)
+    safe_event = event if isinstance(event, str) and re.fullmatch(r"[a-z_]{1,48}", event) else "unknown"
+    print("DW_TRACE " + json.dumps({"event": safe_event, **safe}, separators=(",", ":"), sort_keys=True), flush=True)
 
 
 def _bridge_conversation_id(client_message_id: str) -> str | None:
@@ -385,12 +386,15 @@ def main() -> int:
             stream_progress["chunks"] = chunk_count
             stream_progress["chars"] = char_count
             _trace("inference_chunk", message_id=message_id, run_id=run_id, chunk_count=chunk_count, char_count=char_count, status="streaming")
+        inference_status = "success"
         try:
             reply = _handle_stream_with_timeout(responder, message, progress=record_chunk)
         except _ResponderDeadlineExceeded:
+            _trace("execution_failed", message_id=message_id, run_id=run_id, error_type="ResponderDeadlineExceeded", status="deadline_exceeded")
             # Abort the whole run without replying; the claim lease allows a later retry.
             raise SystemExit("DW responder exceeded the 45-second deadline; runner stopped safely.") from None
         except Exception as exc:
+            inference_status = "safe_failure"
             _trace("execution_failed", message_id=message_id, run_id=run_id, error_type=type(exc).__name__, status="safe_failure")
             # Keep the owner-visible failure actionable without echoing exception
             # contents, user text, paths, or provider/server response bodies.
@@ -404,7 +408,7 @@ def main() -> int:
             )
             snapshot_version = saved_snapshot["snapshot_version"]
         inference_duration = int((time.monotonic() - inference_started) * 1000)
-        _trace("inference_completed", message_id=message_id, run_id=run_id, duration_ms=inference_duration, chunk_count=stream_progress["chunks"], char_count=len(reply), status="success" if "pemrosesan internal gagal" not in reply else "safe_failure")
+        _trace("inference_completed", message_id=message_id, run_id=run_id, duration_ms=inference_duration, chunk_count=stream_progress["chunks"], char_count=len(reply), status=inference_status)
         _log_timing("message_inference_and_response_build", inference_started)
         reply_started = time.monotonic()
         persisted = _request(base, installation, token, "POST", "/v1/terminal/runner/reply", {"message_id": message_id, "text": reply[:4000]})
@@ -416,7 +420,7 @@ def main() -> int:
         scoped_mailbox.send_from_dw(f"reply:{message_id}", reply[:4000])
         _log_timing("mailbox_reply_persist", reply_started)
     print(f"DW Terminal runner completed; processed={len(messages)}")
-    _trace("execution_completed", run_id=run_id, status="success", char_count=len(messages))
+    _trace("execution_completed", run_id=run_id, status="success", processed_count=len(messages))
     _log_timing("runner_total", run_started)
     return 0
 
