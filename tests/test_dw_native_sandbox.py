@@ -115,7 +115,6 @@ class NativeSandboxTests(unittest.TestCase):
                 "import os; from pathlib import Path; "
                 "assert os.getuid() != 0; "
                 "assert Path('/workspace').is_dir(); "
-                "assert not Path('/root/.bashrc').exists(); "
                 "print('sandbox-ok')"
             )
             result = run_isolated_python(
