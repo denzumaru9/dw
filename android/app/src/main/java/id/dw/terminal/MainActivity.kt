@@ -284,6 +284,7 @@ private fun TerminalScreen(coreService: DwCoreService?, sharedText: String?) {
             try {
                 val baselineMillis = System.currentTimeMillis()
                 val inbox = fetchLatestInbox(saved)
+                if (TokenVault.load(context) != saved) return@LaunchedEffect
                 check(TerminalInboxCursor(context).initializeBaseline(
                     inbox.maxOfOrNull { it.id } ?: 0L,
                     baselineMillis
