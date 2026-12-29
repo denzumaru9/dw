@@ -20,6 +20,7 @@ import id.dw.terminal.core.brain.BrainObjective
 import id.dw.terminal.core.brain.BrainObjectiveEngine
 import id.dw.terminal.core.brain.ObjectiveSnapshot
 import id.dw.terminal.core.brain.BrainConversationEngine
+import id.dw.terminal.core.brain.NativeCognitiveEngine
 import id.dw.terminal.core.brain.BrainControlCycle
 import id.dw.terminal.core.brain.BrainRequirement
 import org.json.JSONArray

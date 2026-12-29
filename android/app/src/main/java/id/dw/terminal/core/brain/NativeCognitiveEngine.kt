@@ -36,7 +36,7 @@ class NativeCognitiveEngine(
         val cognitiveTrace: List<String>
     )
 
-    private val semanticUnderstanding = SemanticUnderstanding()
+    private val semanticUnderstanding = SemanticUnderstanding(conversation)
     private val selfModelEngine = SelfModelEngine()
     private val worldModelEngine = WorldModelEngine()
     private val causalReasoningEngine = CausalReasoningEngine()
@@ -99,9 +99,9 @@ class NativeCognitiveEngine(
         return Result(response, understanding, self, goal, memory, causal, hypotheses, evaluation, learningSignal, trace.toList())
     }
 
-    private class SemanticUnderstanding {
+    private class SemanticUnderstanding(private val delegate: BrainConversationEngine) {
         fun understand(input: String, turns: List<BrainConversationEngine.Turn>, knowledge: List<String>) =
-            BrainConversationEngine().understand(input, turns, knowledge)
+            delegate.understand(input, turns, knowledge)
     }
 
     private class SelfModelEngine {
