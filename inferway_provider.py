@@ -58,6 +58,9 @@ def _body(prompt, model, env, json_mode=False, streaming=False):
         "temperature": 0.1,
         "max_tokens": max_output_tokens(env),
         "stream": bool(streaming),
+        # Qwen4 otherwise spends a tiny acceptance token budget on reasoning.
+        # Keep this explicit so DW receives user-facing completion text.
+        "chat_template_kwargs": {"enable_thinking": False},
     }
     if json_mode:
         body["response_format"] = {"type": "json_object"}
