@@ -555,7 +555,7 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertIn("fun pendingKnowledgeQuarantineSummary()", runtime)
         self.assertIn("fun knowledgeQuarantineSummary()", runtime)
         self.assertIn("Lihat konflik backup", ui)
-        self.assertIn("list_quarantine", ui)
+        self.assertIn("knowledgeQuarantineSummary", ui)
         self.assertIn("KnowledgeJournalRecovery.recover(journalRecords)", backup)
         self.assertIn("AES/GCM/NoPadding", backup)
 
