@@ -125,7 +125,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             "DW Core lokal aktif. Brain deterministik aktif; task=${state.taskCount}, event=${state.eventCount}, " +
                 "knowledge=${state.knowledgeCount}, objective_accepted=${state.brainAcceptedObjectiveCount}. " +
                 "Brain snapshot invalid=${state.brainSnapshotInvalidCount}. " +
-                "Generative inference: DISABLED; DW Core/Brain deterministic mode."
+                "LLM/provider inference: DISABLED; explicit /karang uses the bounded experimental on-device neural writer."
         }
         bind("core.help", "read") { _, _, _ ->
             "DW Core/Brain satu engine. Perintah: /status, /brain-status, /capabilities, /capability-health, /brain-cycle, /brain-analyze, /plan, /ask-local, /karang <topik>, /remember, /recall, /summarize-and-actions, /diagnose, /structure-feedback, /review, /repo-audit, /architecture, /sql-review, /extract-code, /validate-patch-proposal, /knowledge-import, /algorithm-verify. UI menyediakan OCR lokal untuk gambar, PDF dan video. Coding memakai rencana dan analisis deterministik; tidak ada generasi patch atau perubahan file otomatis. Audio ASR dan eksekusi algoritma arbitrary source masih diblokir sampai tersedia adapter pemrosesan audio dan sandbox eksekusi terisolasi."
@@ -511,7 +511,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         }
     }
 
-    /** Generative inference is disabled: Core/Brain is the only execution path. */
+    /** External LLM providers are disabled; Core/Brain remains the sole task execution path. */
     val isModelLoaded: Boolean get() = false
 
     fun prepareSubmission() {

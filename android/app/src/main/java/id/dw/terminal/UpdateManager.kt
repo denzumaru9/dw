@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -64,9 +65,9 @@ class UpdateManager(context: Context) {
         }
 
         val release = findLatestRelease() ?: return UpdateCheckResult.NoRelease
-        val installedVersion = appContext.packageManager
-            .getPackageInfo(appContext.packageName, 0).versionCode
-        if (release.versionCode <= installedVersion) return UpdateCheckResult.UpToDate
+        val installedPackage = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
+        val installedVersion = PackageInfoCompat.getLongVersionCode(installedPackage)
+        if (release.versionCode.toLong() <= installedVersion) return UpdateCheckResult.UpToDate
         if (release.minSdk > Build.VERSION.SDK_INT) {
             throw IOException("Pembaruan membutuhkan Android API ${release.minSdk} atau lebih baru.")
         }
@@ -129,9 +130,7 @@ class UpdateManager(context: Context) {
         if (archive.packageName != APPLICATION_ID) throw IOException("Identitas paket APK pembaruan tidak cocok.")
         val archiveMinSdk = archive.applicationInfo?.minSdkVersion ?: -1
         if (!isCompatibleMinSdk(archiveMinSdk, Build.VERSION.SDK_INT)) throw IOException("APK tidak kompatibel dengan Android perangkat ini.")
-        val archiveVersion = if (Build.VERSION.SDK_INT >= 28) archive.longVersionCode else {
-            archive.versionCode.toLong()
-        }
+        val archiveVersion = PackageInfoCompat.getLongVersionCode(archive)
         if (archiveVersion != expectedVersionCode.toLong()) throw IOException("VersionCode APK tidak cocok dengan manifest rilis.")
         if (archive.versionName != expectedVersionName) throw IOException("VersionName APK tidak cocok dengan manifest rilis.")
         val installed = appContext.packageManager.getPackageInfo(appContext.packageName, flags)
@@ -142,6 +141,7 @@ class UpdateManager(context: Context) {
         }
     }
 
+    @Suppress("DEPRECATION")
     private fun signerDigests(info: PackageInfo): Set<String> {
         val signatures = if (Build.VERSION.SDK_INT >= 28) {
             info.signingInfo?.apkContentsSigners?.toList().orEmpty()

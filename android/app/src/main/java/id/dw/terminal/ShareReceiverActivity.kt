@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.safeDrawingPadding
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
@@ -85,10 +86,9 @@ class ShareReceiverActivity : ComponentActivity() {
                 clip.getItemAt(position).uri?.let(uris::add)
             }
         }
-        runCatching { source.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let(uris::add) }
+        runCatching { sharedUri(source)?.let(uris::add) }
         runCatching {
-            source.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.take(MAX_ATTACHMENTS)
-                ?.forEach(uris::add)
+            sharedUris(source)?.take(MAX_ATTACHMENTS)?.forEach(uris::add)
         }
         val descriptions = uris.take(MAX_ATTACHMENTS).mapIndexed { position, uri ->
             val name = displayName(uri) ?: "Lampiran ${position + 1}"
@@ -101,6 +101,22 @@ class ShareReceiverActivity : ComponentActivity() {
         } else descriptions.joinToString("\n")
         return text to summary
     }
+
+    @Suppress("DEPRECATION")
+    private fun sharedUri(source: Intent): Uri? =
+        if (Build.VERSION.SDK_INT >= 33) {
+            source.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            source.getParcelableExtra(Intent.EXTRA_STREAM)
+        }
+
+    @Suppress("DEPRECATION")
+    private fun sharedUris(source: Intent): ArrayList<Uri>? =
+        if (Build.VERSION.SDK_INT >= 33) {
+            source.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            source.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+        }
 
     /** Content-provider metadata may block; caller always invokes this on Dispatchers.IO. */
     private fun displayName(uri: Uri): String? {
