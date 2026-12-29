@@ -40,6 +40,7 @@ STEP_NAMES = {
     "full_regression": "Run full repository regression suite",
 }
 OPTIONAL_BENCHMARK_STEP_IDS = {"capability_probe", "coding_benchmark"}
+OWNER_OPT_IN_CODING_BRANCH_PREFIX = "test/coding-benchmark-owner-opt-in-"
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 
@@ -114,6 +115,11 @@ def verify_github_actions_evidence(
 
     root = f"{API}/repos/{repository}"
     run = get_json(f"{root}/actions/runs/{run_id}")
+    owner_opt_in_coding = (
+        run.get("event") == "pull_request"
+        and isinstance(run.get("head_branch"), str)
+        and run["head_branch"].startswith(OWNER_OPT_IN_CODING_BRANCH_PREFIX)
+    )
     _require(run.get("id") == run_id, "run ID mismatch")
     _require(run.get("repository", {}).get("full_name", repository) == repository,
              "run repository mismatch")
@@ -156,7 +162,12 @@ def verify_github_actions_evidence(
     for step_id, name in STEP_NAMES.items():
         step = job_steps.get(name)
         _require(step is not None, "required workflow step is missing: " + name)
-        expected_conclusion = "skipped" if step_id in OPTIONAL_BENCHMARK_STEP_IDS else "success"
+        expected_conclusion = (
+            "skipped" if step_id == "capability_probe"
+            else "success" if step_id == "coding_benchmark" and owner_opt_in_coding
+            else "skipped" if step_id == "coding_benchmark"
+            else "success"
+        )
         _require(
             step.get("status") == "completed" and step.get("conclusion") == expected_conclusion,
             "workflow step has unexpected outcome: " + step_id,
@@ -244,7 +255,12 @@ def verify_github_actions_evidence(
     _require(set(by_id) == set(STEP_NAMES), "manifest step IDs do not match required set")
     for step_id, expected_name in STEP_NAMES.items():
         item = by_id[step_id]
-        expected_outcome = "skipped" if step_id in OPTIONAL_BENCHMARK_STEP_IDS else "success"
+        expected_outcome = (
+            "skipped" if step_id == "capability_probe"
+            else "success" if step_id == "coding_benchmark" and owner_opt_in_coding
+            else "skipped" if step_id == "coding_benchmark"
+            else "success"
+        )
         _require(item.get("outcome") == expected_outcome,
                  "manifest reports an unexpected outcome: " + step_id)
         _require(isinstance(item.get("command"), str) and bool(item["command"].strip()),
@@ -267,7 +283,7 @@ def verify_github_actions_evidence(
         "suite_id": manifest["suite_id"],
         "suite_sha256": manifest["suite_sha256"],
         "verified_steps": sorted(set(STEP_NAMES) - OPTIONAL_BENCHMARK_STEP_IDS),
-        "verified_skipped_steps": sorted(OPTIONAL_BENCHMARK_STEP_IDS),
+        "verified_skipped_steps": sorted({"capability_probe"} | (set() if owner_opt_in_coding else {"coding_benchmark"})),
         "limitations": [
             "This verifies consistency with live GitHub API metadata and the artifact digest at retrieval time.",
             "It is not a cryptographic workflow attestation and does not prove semantic correctness.",
