@@ -181,6 +181,9 @@ def run_track(suite_path: Path, track: str, output: Path, endpoint: str | None, 
 
             with tempfile.TemporaryDirectory(prefix="dw-benchmark-task-") as directory:
                 workspace = Path(directory)
+                # The hardened Docker backend runs as an unprivileged UID;
+                # expose only this ephemeral task directory for read access.
+                workspace.chmod(0o755)
                 (workspace / "solution.py").write_text(source or "# generation failed\n", encoding="utf-8")
                 command = _oracle_command(task["function"], task["tests"])
                 experiment = run_debug_experiment(
