@@ -3,7 +3,7 @@ name: DW Terminal Runner
 # Event-driven only: the authenticated TerminalHub dispatches after a new mailbox insert.
 on:
   repository_dispatch:
-    types: [dw-terminal-mailbox-message]:
+    types: [dw-terminal-mailbox-message]
 
 permissions:
   contents: read
