@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import id.dw.terminal.core.policy.PhoneCoreGovernance
 
 /**
  * Android on-device recognizer only. No network recognizer or cloud fallback is created.
@@ -24,6 +25,7 @@ class OfflineSpeechCapture(
 
     fun start(languageTag: String = "id-ID") {
         check(!closed) { "Offline speech capture is closed." }
+        PhoneCoreGovernance.requireAllowed("media.offline_asr", "transcribe_on_device")
         check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             "On-device speech recognition requires Android 12 or newer."
         }
