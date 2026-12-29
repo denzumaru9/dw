@@ -16,9 +16,18 @@ import java.util.concurrent.atomic.AtomicReference
 
 /** Synchronous bounded IPC client; callers must invoke it off the main/UI thread. */
 class AlgorithmSandboxClient(private val context: Context) {
+    fun compile(source: String): String {
+        require(source.isNotBlank() && source.length <= RestrictedAlgorithmSandbox.MAX_SOURCE_CHARS)
+        return invoke(AlgorithmSandboxService.MSG_COMPILE, source, "", "")
+    }
+
     fun verify(source: String, functionName: String, casesJson: String): String {
         require(source.length <= RestrictedAlgorithmSandbox.MAX_SOURCE_CHARS)
         require(casesJson.length <= RestrictedAlgorithmSandbox.MAX_CASES_JSON_CHARS)
+        return invoke(AlgorithmSandboxService.MSG_VERIFY, source, functionName, casesJson)
+    }
+
+    private fun invoke(messageCode: Int, source: String, functionName: String, casesJson: String): String {
         val latch = CountDownLatch(1)
         val response = AtomicReference<String?>()
         val worker = HandlerThread("dw-algorithm-sandbox-ipc").apply { start() }
@@ -33,15 +42,18 @@ class AlgorithmSandboxClient(private val context: Context) {
             override fun onServiceConnected(name: ComponentName, binder: android.os.IBinder) {
                 remote.set(Messenger(binder))
                 try {
-                    remote.get()?.send(Message.obtain(null, AlgorithmSandboxService.MSG_VERIFY).apply {
+                    remote.get()?.send(Message.obtain(null, messageCode).apply {
                         data = Bundle().apply {
                             putString(AlgorithmSandboxService.KEY_SOURCE, source)
                             putString(AlgorithmSandboxService.KEY_FUNCTION, functionName)
                             putString(AlgorithmSandboxService.KEY_CASES, casesJson)
                         }
                         replyTo = replyMessenger
-                    })
-                } catch (error: Exception) {
+                    }) ?: run {
+                        response.set(blocked("isolated_service_unavailable"))
+                        latch.countDown()
+                    }
+                } catch (_: Exception) {
                     response.set(blocked("ipc_send_failed"))
                     latch.countDown()
                 }
