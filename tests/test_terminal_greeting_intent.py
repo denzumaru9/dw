@@ -12,7 +12,7 @@ from dw_engine.terminal import TerminalMailbox, TerminalResponder
 class _Runtime:
     def __init__(self):
         self.config = SimpleNamespace(repository=Path("/tmp/dw-fixture"))
-        self.brain = SimpleNamespace(status=SimpleNamespace(value="ready"))
+        self.brain = SimpleNamespace(status=SimpleNamespace(value="ready"), invoke=self.invoke)
         self.calls = []
 
     def invoke(self, capability, operation, **kwargs):
