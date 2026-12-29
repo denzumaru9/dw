@@ -514,6 +514,26 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             onOutputDelta(answer)
             answer
         }
+        bind("brain.learning", "list_candidates") { _, isCancelled, _ ->
+            if (isCancelled()) throw CancellationException("Learning status was cancelled.")
+            store.learningLifecycleSummary()
+        }
+        bind("brain.learning", "approve_candidate") { input, isCancelled, _ ->
+            if (isCancelled()) throw CancellationException("Learning approval was cancelled.")
+            val candidateId = input.trim().substringAfter(" ", "").trim()
+            require(candidateId.matches(Regex("[A-Za-z0-9_.:-]{1,96}"))) {
+                "Gunakan /learning-approve diikuti candidate_id."
+            }
+            store.recordLearningReview(candidateId, evidence = null, ownerApproved = true).name
+        }
+        bind("brain.learning", "rollback_candidate") { input, isCancelled, _ ->
+            if (isCancelled()) throw CancellationException("Learning rollback was cancelled.")
+            val candidateId = input.trim().substringAfter(" ", "").trim()
+            require(candidateId.matches(Regex("[A-Za-z0-9_.:-]{1,96}"))) {
+                "Gunakan /learning-rollback diikuti candidate_id."
+            }
+            store.recordLearningReview(candidateId, evidence = null, ownerApproved = false, rollbackRequested = true).name
+        }
         bind("brain.coordinator", "resource_report") { _, isCancelled, _ ->
             if (isCancelled()) throw CancellationException("Resource measurement was cancelled.")
             val snapshot = AndroidResourceMonitor(appContext).capture()
@@ -1087,6 +1107,34 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         )
     }
 
+    @Synchronized
+    fun recordLearningEvaluation(candidateId: String, evidence: LearningEvaluationEvidence): LearningPromotionState {
+        check(!closed)
+        ownerSession.requireAuthenticated()
+        return store.recordLearningReview(candidateId, evidence, ownerApproved = false)
+    }
+
+    @Synchronized
+    fun approveLearningCandidate(candidateId: String): LearningPromotionState {
+        check(!closed)
+        ownerSession.requireAuthenticated()
+        return store.recordLearningReview(candidateId, evidence = null, ownerApproved = true)
+    }
+
+    @Synchronized
+    fun rollbackLearningCandidate(candidateId: String): LearningPromotionState {
+        check(!closed)
+        ownerSession.requireAuthenticated()
+        return store.recordLearningReview(candidateId, evidence = null, ownerApproved = false, rollbackRequested = true)
+    }
+
+    @Synchronized
+    fun learningLifecycleStatus(): String {
+        check(!closed)
+        ownerSession.requireAuthenticated()
+        return store.learningLifecycleSummary()
+    }
+
     /** Returns sanitized, durable task lifecycle events; user message content is never included. */
     @Synchronized
     fun activityLog(): List<String> {
@@ -1204,6 +1252,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             if (oldVersion < 12) createLearningCandidateSchema(db)
             if (oldVersion < 13) createKnowledgeJournalSchema(db)
             if (oldVersion < 14) createResourceMetricSchema(db)
+            if (oldVersion < 15) createLearningReviewSchema(db)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -1235,6 +1284,28 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         createLearningCandidateSchema(db)
         createKnowledgeJournalSchema(db)
         createResourceMetricSchema(db)
+        createLearningReviewSchema(db)
+    }
+
+    private fun createLearningReviewSchema(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS core_learning_reviews (
+            review_id TEXT PRIMARY KEY NOT NULL,
+            candidate_id TEXT NOT NULL,
+            state TEXT NOT NULL CHECK(state IN ('evaluated','approved','rejected','rolled_back')),
+            dataset_manifest_sha256 TEXT NOT NULL,
+            baseline_score_permille INTEGER NOT NULL,
+            candidate_score_permille INTEGER NOT NULL,
+            held_out_samples INTEGER NOT NULL,
+            regression_count INTEGER NOT NULL,
+            evidence_sha256 TEXT NOT NULL,
+            evaluator_version TEXT NOT NULL,
+            owner_approved INTEGER NOT NULL CHECK(owner_approved IN (0,1)),
+            created_at INTEGER NOT NULL,
+            rollback_of TEXT
+        )""")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_core_learning_reviews_candidate ON core_learning_reviews(candidate_id,created_at DESC)")
+        db.execSQL("CREATE TRIGGER IF NOT EXISTS core_learning_reviews_no_update BEFORE UPDATE ON core_learning_reviews BEGIN SELECT RAISE(ABORT,'learning reviews are append-only'); END")
+        db.execSQL("CREATE TRIGGER IF NOT EXISTS core_learning_reviews_no_delete BEFORE DELETE ON core_learning_reviews BEGIN SELECT RAISE(ABORT,'learning reviews are append-only'); END")
     }
 
     private fun createResourceMetricSchema(db: SQLiteDatabase) {
@@ -1922,6 +1993,90 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         }
     }
 
+    fun recordLearningReview(
+        candidateId: String,
+        evidence: LearningEvaluationEvidence?,
+        ownerApproved: Boolean,
+        rollbackRequested: Boolean = false
+    ): LearningPromotionState {
+        require(candidateId.matches(Regex("[A-Za-z0-9_.:-]{1,96}")))
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val exists = db.rawQuery(
+                "SELECT 1 FROM core_learning_candidates WHERE candidate_id=?",
+                arrayOf(candidateId)
+            ).use { it.moveToFirst() }
+            require(exists) { "Learning candidate does not exist." }
+            data class Previous(
+                val id: String,
+                val state: LearningPromotionState,
+                val evidence: LearningEvaluationEvidence
+            )
+            val previous = db.rawQuery(
+                "SELECT review_id,state,dataset_manifest_sha256,baseline_score_permille,candidate_score_permille,held_out_samples,regression_count,evidence_sha256,evaluator_version " +
+                    "FROM core_learning_reviews WHERE candidate_id=? ORDER BY created_at DESC,review_id DESC LIMIT 1",
+                arrayOf(candidateId)
+            ).use { cursor ->
+                if (!cursor.moveToFirst()) null else Previous(
+                    cursor.getString(0),
+                    LearningPromotionState.valueOf(cursor.getString(1).uppercase()),
+                    LearningEvaluationEvidence(
+                        cursor.getString(2), cursor.getInt(3), cursor.getInt(4),
+                        cursor.getInt(5), cursor.getInt(6), cursor.getString(7), cursor.getString(8)
+                    )
+                )
+            }
+            val effectiveEvidence = evidence ?: previous?.evidence
+            val current = previous?.state ?: LearningPromotionState.PENDING
+            val next = LearningPromotionGate.transition(current, effectiveEvidence, ownerApproved, rollbackRequested)
+            val acceptedEvidence = requireNotNull(effectiveEvidence) { "Learning review evidence is required." }
+            val values = ContentValues().apply {
+                put("review_id", UUID.randomUUID().toString())
+                put("candidate_id", candidateId)
+                put("state", next.name.lowercase())
+                put("dataset_manifest_sha256", acceptedEvidence.datasetManifestSha256)
+                put("baseline_score_permille", acceptedEvidence.baselineScorePermille)
+                put("candidate_score_permille", acceptedEvidence.candidateScorePermille)
+                put("held_out_samples", acceptedEvidence.heldOutSamples)
+                put("regression_count", acceptedEvidence.regressionCount)
+                put("evidence_sha256", acceptedEvidence.evidenceSha256)
+                put("evaluator_version", acceptedEvidence.evaluatorVersion)
+                put("owner_approved", if (ownerApproved) 1 else 0)
+                put("created_at", System.currentTimeMillis())
+                if (rollbackRequested) put("rollback_of", previous?.id)
+            }
+            db.insertOrThrow("core_learning_reviews", null, values)
+            when (next) {
+                LearningPromotionState.APPROVED ->
+                    db.execSQL("UPDATE core_learning_candidates SET status='accepted' WHERE candidate_id=?", arrayOf(candidateId))
+                LearningPromotionState.REJECTED, LearningPromotionState.ROLLED_BACK ->
+                    db.execSQL("UPDATE core_learning_candidates SET status='rejected' WHERE candidate_id=?", arrayOf(candidateId))
+                else -> Unit
+            }
+            db.setTransactionSuccessful()
+            return next
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun learningLifecycleSummary(): String {
+        val rows = mutableListOf<String>()
+        readableDatabase.rawQuery(
+            "SELECT c.candidate_id,COALESCE(r.state,'pending') AS review_state,c.status " +
+                "FROM core_learning_candidates c LEFT JOIN core_learning_reviews r " +
+                "ON r.review_id=(SELECT review_id FROM core_learning_reviews x WHERE x.candidate_id=c.candidate_id " +
+                "ORDER BY x.created_at DESC,x.review_id DESC LIMIT 1) ORDER BY c.created_at DESC LIMIT ?",
+            arrayOf(MAX_LEARNING_CANDIDATES.toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                rows += cursor.getString(0) + " review=" + cursor.getString(1) + " trust=" + cursor.getString(2)
+            }
+        }
+        return if (rows.isEmpty()) "No learning candidates." else rows.joinToString("\n")
+    }
+
     fun saveBrainSnapshot(taskId: String, snapshot: id.dw.terminal.core.brain.ObjectiveSnapshot) {
         require(taskId.isNotBlank() && taskId.length <= 96)
         val encoded = BrainSnapshotCodec.encode(snapshot)
@@ -2360,7 +2515,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
     private fun assistantTextAad(taskId: String) = "core_tasks:$taskId:assistant_text:v1"
 
     companion object {
-        private const val DATABASE_VERSION = 14
+        private const val DATABASE_VERSION = 15
         private const val MAX_CHECKPOINT_PAYLOAD_CHARS = 100_000
         private const val MAX_KNOWLEDGE_CHARS = 4000
         private const val MAX_RELEVANT_QUERY_CHARS = 3400

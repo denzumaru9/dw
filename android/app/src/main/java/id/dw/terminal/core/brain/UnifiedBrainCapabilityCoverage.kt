@@ -30,7 +30,7 @@ object UnifiedBrainCapabilityCoverage {
         PythonCapabilityContract("dw_engine.recovery", null, emptySet(), PythonParityState.PARTIAL, "Verified journal-prefix recovery is separate from task replay and does not auto-replay effects."),
         PythonCapabilityContract("dw_engine.github", "github.readonly", setOf("inspect_public_repo", "read_public_file"), PythonParityState.PARTIAL, "Read-only public repository adapter only."),
         PythonCapabilityContract("dw_engine.media", null, emptySet(), PythonParityState.PARTIAL, "Local OCR covers image/PDF/video; offline audio ASR is not yet available."),
-        PythonCapabilityContract("dw_engine.learning", null, emptySet(), PythonParityState.PARTIAL, "Encrypted candidates persist; evaluation, approval and rollback lifecycle is not yet wired end-to-end.")
+        PythonCapabilityContract("dw_engine.learning", "brain.learning", setOf("list_candidates", "approve_candidate", "rollback_candidate"), PythonParityState.PARTIAL, "Evaluation evidence must be recorded by a trusted evaluator before Owner approval; persisted review history is append-only.")
     )
 
     data class Finding(val module: String, val missingCapability: String?, val missingOperations: Set<String>, val state: PythonParityState)

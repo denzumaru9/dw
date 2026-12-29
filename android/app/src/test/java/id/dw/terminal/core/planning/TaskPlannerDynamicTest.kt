@@ -88,6 +88,19 @@ class TaskPlannerDynamicTest {
         assertEquals("brain.conversation", plan.capability)
     }
 
+    @Test fun learningLifecycleCommandsUseOneDedicatedCapability() {
+        val status = planner.plan("/learning-status")
+        assertEquals("brain.learning", status.capability)
+        assertEquals("list_candidates", status.operation)
+        val approve = planner.plan("/learning-approve candidate-123")
+        assertEquals("brain.learning", approve.capability)
+        assertEquals("approve_candidate", approve.operation)
+        val rollback = planner.plan("/learning-rollback candidate-123")
+        assertEquals("brain.learning", rollback.capability)
+        assertEquals("rollback_candidate", rollback.operation)
+        assertFalse(status.requiresInference || approve.requiresInference || rollback.requiresInference)
+    }
+
     @Test fun resourceStatusUsesTheLocalCoreCoordinatorWithoutInference() {
         val plan = planner.plan("/resource-status")
         assertEquals("brain.coordinator", plan.capability)

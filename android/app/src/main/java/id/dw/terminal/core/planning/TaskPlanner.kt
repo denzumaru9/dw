@@ -4,7 +4,7 @@ import id.dw.terminal.core.brain.BrainNaturalReplies
 import id.dw.terminal.core.contracts.TaskRisk
 import id.dw.terminal.core.brain.BrainConversationEngine
 
-enum class PlannedIntent { STATUS, HELP, SUMMARIZE_AND_ACTIONS, MEMORY_SAVE, MEMORY_SEARCH, KNOWLEDGE_JOURNAL, DIAGNOSE_FAILURE, STRUCTURE_FEEDBACK, BRAIN_CONVERSATION, SOURCE_REVIEW, REPOSITORY_AUDIT, ARCHITECTURE_ANALYSIS, SQL_MIGRATION_REVIEW, CODE_EXTRACTION, KNOWLEDGE_IMPORT, ALGORITHM_VERIFICATION, PATCH_PROPOSAL_VALIDATION, CODING_WORKFLOW, SELF_MODEL, BRAIN_STATUS, CAPABILITY_INVENTORY, CAPABILITY_HEALTH, BRAIN_CONTROL_CYCLE, BRAIN_PROBLEM_ANALYSIS, BRAIN_PLAN, GITHUB_REPO_INSPECTION, GITHUB_FILE_READ, MEMORY_ENROLLMENT, MEMORY_REVOCATION, MEMORY_SYNC, UNSUPPORTED }
+enum class PlannedIntent { LEARNING_LIFECYCLE, STATUS, HELP, SUMMARIZE_AND_ACTIONS, MEMORY_SAVE, MEMORY_SEARCH, KNOWLEDGE_JOURNAL, DIAGNOSE_FAILURE, STRUCTURE_FEEDBACK, BRAIN_CONVERSATION, SOURCE_REVIEW, REPOSITORY_AUDIT, ARCHITECTURE_ANALYSIS, SQL_MIGRATION_REVIEW, CODE_EXTRACTION, KNOWLEDGE_IMPORT, ALGORITHM_VERIFICATION, PATCH_PROPOSAL_VALIDATION, CODING_WORKFLOW, SELF_MODEL, BRAIN_STATUS, CAPABILITY_INVENTORY, CAPABILITY_HEALTH, BRAIN_CONTROL_CYCLE, BRAIN_PROBLEM_ANALYSIS, BRAIN_PLAN, GITHUB_REPO_INSPECTION, GITHUB_FILE_READ, MEMORY_ENROLLMENT, MEMORY_REVOCATION, MEMORY_SYNC, UNSUPPORTED }
 
 data class GoalStep(
     val stepId: String,
@@ -231,6 +231,15 @@ class TaskPlanner(
         if (command == "/capabilities") {
             return TaskPlan(PlannedIntent.CAPABILITY_INVENTORY,
                 GoalGraph(listOf(GoalStep("capability-inventory", "brain.coordinator", "capability_inventory", TaskRisk.LOW, false))))
+        }
+        if (command == "/learning-status") {
+            return TaskPlan(PlannedIntent.LEARNING_LIFECYCLE, GoalGraph(listOf(GoalStep("learning-status", "brain.learning", "list_candidates", TaskRisk.LOW, false))))
+        }
+        if (command.startsWith("/learning-approve ")) {
+            return TaskPlan(PlannedIntent.LEARNING_LIFECYCLE, GoalGraph(listOf(GoalStep("learning-approve", "brain.learning", "approve_candidate", TaskRisk.NORMAL, false))))
+        }
+        if (command.startsWith("/learning-rollback ")) {
+            return TaskPlan(PlannedIntent.LEARNING_LIFECYCLE, GoalGraph(listOf(GoalStep("learning-rollback", "brain.learning", "rollback_candidate", TaskRisk.NORMAL, false))))
         }
         if (command == "/resource-status") {
             return TaskPlan(PlannedIntent.CAPABILITY_HEALTH, GoalGraph(listOf(GoalStep("resource-status", "brain.coordinator", "resource_report", TaskRisk.LOW, false))))
