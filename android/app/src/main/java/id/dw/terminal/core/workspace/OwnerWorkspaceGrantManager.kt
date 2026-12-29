@@ -195,6 +195,7 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
                 while (cursor.moveToNext()) {
                     val documentId = cursor.getString(0) ?: continue
                     if (!visited.add(documentId)) continue
+                    require(visited.size <= MAX_DIRECTORY_VISITS) { "Workspace directory inventory exceeds its bound." }
                     val name = cursor.getString(1) ?: continue
                     if (!safeSegment(name)) continue
                     val relative = if (prefix.isEmpty()) name else "$prefix/$name"
@@ -242,7 +243,7 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
 
     private fun safeSegment(value: String): Boolean =
         value.isNotBlank() && value.length <= 120 && value !in setOf(".", "..") &&
-            '/' !in value && '\\' !in value && value.none { it.isISOControl() }
+            !value.startsWith(".") && '/' !in value && '\\' !in value && value.none { it.isISOControl() }
 
     private fun allowedSourcePath(path: String): Boolean {
         if (path.isBlank() || path.length > 240 || path.startsWith("/") || '\\' in path) return false
@@ -257,7 +258,8 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
             "auth", "authentication", "authorization", "security", "permissions", "identity",
             "session", "crypto", "cryptography", "secret", "secrets", "credential", "credentials",
             "private_keys", ".ssh", "billing", "payment", "deploy", "deployment", "production",
-            "ci", "workflow", "workflows", "actions", "signing", "keystore", "release"
+            "ci", "workflow", "workflows", "actions", "signing", "keystore", "release",
+            "node_modules", "build", "dist", "generated", "res", "assets", ".gradle"
         )
         if (parts.any { it.lowercase() in blocked }) return false
         val name = parts.last().lowercase()
@@ -351,6 +353,7 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
         private const val AAD_PREFIX = "dw_owner_workspace:exact_read_grants:v1:"
         private const val ROOT_AAD_PREFIX = "dw_owner_workspace:repository_root:v1:"
         private const val MAX_GRANTS = 128
+        private const val MAX_DIRECTORY_VISITS = 512
         private const val MAX_SOURCE_BYTES = 512 * 1024
     }
 }
