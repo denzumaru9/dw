@@ -48,7 +48,7 @@ class BoundedExecutor(private val policy: PolicyGate) {
         val inputLimit = when {
             capability == "brain.coordinator" && operation == "analyze_problem" -> MAX_PROBLEM_INPUT_CHARS
             capability == "brain.engineering" && operation == "verify_algorithm_sandbox" -> MAX_SANDBOX_INPUT_CHARS
-            capability == "brain.engineering" && operation in setOf("audit_source_bundle", "extract_code", "validate_patch_proposal") -> MAX_SOURCE_INPUT_CHARS
+            capability == "brain.engineering" && operation in setOf("audit_source_bundle", "extract_code", "validate_patch_proposal", "coding_workflow") -> MAX_SOURCE_INPUT_CHARS
             capability == "brain.knowledge" && operation == "import_source_bundle" -> MAX_SOURCE_INPUT_CHARS
             capability == "brain.engineering" && operation in setOf("review_source", "review_sql_migration") -> MAX_ENGINEERING_INPUT_CHARS
             else -> MAX_INPUT_CHARS
