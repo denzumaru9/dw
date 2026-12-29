@@ -37,6 +37,7 @@ import id.dw.terminal.core.brain.ReconciledBrainState
 import id.dw.terminal.core.execution.BoundedExecutor
 import id.dw.terminal.core.memory.ConversationTurn
 import id.dw.terminal.core.memory.LocalConversationMemory
+import id.dw.terminal.core.operational.GitHubReadOnlyAdapter
 import id.dw.terminal.core.memory.KnowledgeJournalIntegrity
 import id.dw.terminal.core.memory.KnowledgeJournalRecord
 import id.dw.terminal.core.planning.GoalGraph
@@ -111,6 +112,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     private val brainEngineering = BrainEngineeringEngine()
     private val nativeCoding = NativeCodingEngine(brainEngineering)
     private val nativeSelfModel = NativeSelfModel()
+    private val githubReadOnly = GitHubReadOnlyAdapter()
     private val brainReasoning = BrainReasoningEngine()
     private val policyGate = PolicyGate(CapabilityRegistry.phoneCoreDefaults())
     private val cancellationRequested = AtomicBoolean(false)
@@ -136,7 +138,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "LLM/provider inference: DISABLED; explicit /karang uses the bounded experimental on-device neural writer."
         }
         bind("core.help", "read") { _, _, _ ->
-            "DW Core/Brain satu engine. Perintah: /status, /brain-status, /capabilities, /capability-health, /brain-cycle, /brain-analyze, /self-model, /plan, /ask-local, /karang <topik>, /remember, /recall, /summarize-and-actions, /diagnose, /structure-feedback, /code-engine, /review, /repo-audit, /architecture, /sql-review, /extract-code, /validate-patch-proposal, /knowledge-import, /algorithm-verify. UI menyediakan OCR lokal untuk gambar, PDF dan video. Coding memakai rencana dan analisis deterministik; tidak ada generasi patch atau perubahan file otomatis. Audio ASR dan eksekusi algoritma arbitrary source masih diblokir sampai tersedia adapter pemrosesan audio dan sandbox eksekusi terisolasi."
+            "DW Core/Brain satu engine. Perintah: /status, /brain-status, /capabilities, /capability-health, /brain-cycle, /brain-analyze, /self-model, /plan, /ask-local, /karang <topik>, /remember, /recall, /summarize-and-actions, /diagnose, /structure-feedback, /code-engine, /review, /repo-audit, /architecture, /sql-review, /extract-code, /validate-patch-proposal, /knowledge-import, /algorithm-verify, /github-repo <owner/repo>, /github-file <owner/repo> <path>. UI menyediakan OCR lokal untuk gambar, PDF dan video. Coding memakai rencana dan analisis deterministik; tidak ada generasi patch atau perubahan file otomatis. Audio ASR dan eksekusi algoritma arbitrary source masih diblokir sampai tersedia adapter pemrosesan audio dan sandbox eksekusi terisolasi."
         }
         bind("brain.conversation", "reply") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Conversation was cancelled.")
@@ -548,6 +550,26 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             onOutputDelta(answer)
             answer
         }
+        bind("github.readonly", "inspect_public_repo") { input, isCancelled, onOutputDelta ->
+            if (isCancelled()) throw CancellationException("GitHub repository inspection was cancelled.")
+            val repository = input.removePrefix("/github-repo").trim()
+            require(repository.isNotBlank()) { "Format: /github-repo owner/repo." }
+            val answer = withContext(Dispatchers.IO) { githubReadOnly.inspectPublicRepository(repository) }
+            if (isCancelled()) throw CancellationException("GitHub repository inspection was cancelled.")
+            onOutputDelta(answer)
+            answer
+        }
+        bind("github.readonly", "read_public_file") { input, isCancelled, onOutputDelta ->
+            if (isCancelled()) throw CancellationException("GitHub file read was cancelled.")
+            val payload = input.removePrefix("/github-file").trim()
+            val repository = payload.substringBefore(' ')
+            val path = payload.substringAfter(' ', "").trim()
+            require(repository.isNotBlank() && path.isNotBlank()) { "Format: /github-file owner/repo path/to/file." }
+            val answer = withContext(Dispatchers.IO) { githubReadOnly.readPublicFile(repository, path) }
+            if (isCancelled()) throw CancellationException("GitHub file read was cancelled.")
+            onOutputDelta(answer)
+            answer
+        }
         bind("memory.local", "append") { input, _, _ ->
             store.saveKnowledge(input)
             "Catatan tersimpan terenkripsi di memori lokal DW."
@@ -647,6 +669,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             normalized.startsWith("/algorithm-verify") -> MAX_SANDBOX_INPUT_CHARS
             normalized.startsWith("/brain-analyze") -> MAX_PROBLEM_INPUT_CHARS
             normalized.startsWith("/extract-code") || normalized.startsWith("/knowledge-import") || normalized.startsWith("/validate-patch-proposal") || normalized.startsWith("/code-engine") -> MAX_SOURCE_AUDIT_INPUT_CHARS
+            normalized.startsWith("/github-repo") || normalized.startsWith("/github-file") -> MAX_GITHUB_INPUT_CHARS
             normalized.startsWith("/review") || normalized.startsWith("/sql-review") -> MAX_ENGINEERING_INPUT_CHARS
             else -> MAX_INPUT_CHARS
         }
@@ -840,7 +863,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                     operation = step.operation,
                     input = effectiveStepInput,
                     risk = step.risk,
-                    offline = true,
+                    offline = step.capability != "github.readonly",
                     cancellationRequested = { cancellationRequested.get() },
                     onOutputDelta = if (index == executionPlan.goalGraph.steps.lastIndex) onOutputDelta else { _: String -> Unit }
                 )
@@ -1011,6 +1034,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     companion object {
         private const val MAX_INPUT_CHARS = 3400
         private const val MAX_SOURCE_AUDIT_INPUT_CHARS = 100_000
+        private const val MAX_GITHUB_INPUT_CHARS = 1200
         private const val KNOWLEDGE_RETENTION_DAYS = 365
         private const val MAX_ENGINEERING_INPUT_CHARS = 25_000
         private const val MAX_SANDBOX_INPUT_CHARS = 32_000

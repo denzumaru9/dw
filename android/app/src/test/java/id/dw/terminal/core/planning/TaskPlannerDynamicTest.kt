@@ -30,6 +30,18 @@ class TaskPlannerDynamicTest {
         assertFalse(plan.requiresInference)
     }
 
+    @Test fun publicGitHubCommandsUseExplicitOnlineReadOnlyCapability() {
+        val repository = planner.plan("/github-repo denzumaru9/dw")
+        assertEquals(PlannedIntent.GITHUB_REPO_INSPECTION, repository.intent)
+        assertEquals("github.readonly", repository.capability)
+        assertEquals("inspect_public_repo", repository.operation)
+        assertFalse(repository.requiresInference)
+        val file = planner.plan("/github-file denzumaru9/dw README.md")
+        assertEquals(PlannedIntent.GITHUB_FILE_READ, file.intent)
+        assertEquals("read_public_file", file.operation)
+        assertFalse(file.requiresInference)
+    }
+
     @Test fun deterministicPlanIsBoundedAndDoesNotRequireModelInference() {
         val plan = planner.buildDeterministicPlan("Bandingkan dua pendekatan dan jelaskan trade-off.")
         assertTrue(plan.length <= 2000)

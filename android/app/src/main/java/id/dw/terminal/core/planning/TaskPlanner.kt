@@ -4,7 +4,7 @@ import id.dw.terminal.core.brain.BrainNaturalReplies
 import id.dw.terminal.core.contracts.TaskRisk
 import id.dw.terminal.core.brain.BrainConversationEngine
 
-enum class PlannedIntent { STATUS, HELP, SUMMARIZE_AND_ACTIONS, MEMORY_SAVE, MEMORY_SEARCH, KNOWLEDGE_JOURNAL, DIAGNOSE_FAILURE, STRUCTURE_FEEDBACK, BRAIN_CONVERSATION, SOURCE_REVIEW, REPOSITORY_AUDIT, ARCHITECTURE_ANALYSIS, SQL_MIGRATION_REVIEW, CODE_EXTRACTION, KNOWLEDGE_IMPORT, ALGORITHM_VERIFICATION, PATCH_PROPOSAL_VALIDATION, CODING_WORKFLOW, SELF_MODEL, BRAIN_STATUS, CAPABILITY_INVENTORY, CAPABILITY_HEALTH, BRAIN_CONTROL_CYCLE, BRAIN_PROBLEM_ANALYSIS, BRAIN_PLAN, UNSUPPORTED }
+enum class PlannedIntent { STATUS, HELP, SUMMARIZE_AND_ACTIONS, MEMORY_SAVE, MEMORY_SEARCH, KNOWLEDGE_JOURNAL, DIAGNOSE_FAILURE, STRUCTURE_FEEDBACK, BRAIN_CONVERSATION, SOURCE_REVIEW, REPOSITORY_AUDIT, ARCHITECTURE_ANALYSIS, SQL_MIGRATION_REVIEW, CODE_EXTRACTION, KNOWLEDGE_IMPORT, ALGORITHM_VERIFICATION, PATCH_PROPOSAL_VALIDATION, CODING_WORKFLOW, SELF_MODEL, BRAIN_STATUS, CAPABILITY_INVENTORY, CAPABILITY_HEALTH, BRAIN_CONTROL_CYCLE, BRAIN_PROBLEM_ANALYSIS, BRAIN_PLAN, GITHUB_REPO_INSPECTION, GITHUB_FILE_READ, UNSUPPORTED }
 
 data class GoalStep(
     val stepId: String,
@@ -129,6 +129,18 @@ class TaskPlanner(
             )
         }
 
+        if (command.startsWith("/github-repo")) {
+            return TaskPlan(
+                PlannedIntent.GITHUB_REPO_INSPECTION,
+                GoalGraph(listOf(GoalStep("github-repo-read", "github.readonly", "inspect_public_repo", TaskRisk.LOW, false)))
+            )
+        }
+        if (command.startsWith("/github-file")) {
+            return TaskPlan(
+                PlannedIntent.GITHUB_FILE_READ,
+                GoalGraph(listOf(GoalStep("github-file-read", "github.readonly", "read_public_file", TaskRisk.LOW, false)))
+            )
+        }
         if (command.startsWith("/code-engine")) {
             return TaskPlan(
                 PlannedIntent.CODING_WORKFLOW,
