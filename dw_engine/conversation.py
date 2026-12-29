@@ -58,9 +58,9 @@ def _bounded_lines(lines: list[str], budget: int, *, preserve_newest: bool) -> s
 
 @dataclass(frozen=True)
 class ConversationConfig:
-    max_history_messages: int = 12
-    max_context_chars: int = 12_000
-    max_output_chars: int = 4_000
+    max_history_messages: int = 8
+    max_context_chars: int = 8_000
+    max_output_chars: int = 1_800
 
     def __post_init__(self) -> None:
         for name, value, minimum, maximum in (
@@ -121,7 +121,7 @@ class ConversationEngine:
                     continue
                 messages.append({
                     "role": "user" if direction == "owner_to_dw" else "assistant",
-                    "content": text.strip()[: self.config.max_output_chars],
+                    "content": text.strip()[: min(self.config.max_output_chars, 1800)],
                 })
             if cursor <= previous_cursor:
                 raise RuntimeError("Local terminal history cursor did not advance.")
@@ -144,20 +144,20 @@ class ConversationEngine:
             for item in history
         ]
         knowledge_items = []
-        for item in (knowledge or [])[:3]:
+        for item in (knowledge or [])[:2]:
             if not isinstance(item, dict) or not isinstance(item.get("content"), str):
                 continue
             knowledge_items.append(
                 f"[Kategori: {str(item.get('category', 'umum'))[:64]}; "
                 f"Sumber: {str(item.get('provenance', 'tidak diketahui'))[:120]}] "
-                f"{item['content'][:1200]}"
+                f"{item['content'][:700]}"
             )
 
         # Count the rendered labels and line separators as dynamic context too.
         # Reserve the current request first, then allocate at most one third of
         # the remainder to knowledge and give the rest to the newest history.
         remaining_budget = self.config.max_context_chars - len(text)
-        knowledge_budget = min(3000, remaining_budget // 3)
+        knowledge_budget = min(1400, remaining_budget // 4)
         knowledge_text = _bounded_lines(
             knowledge_items, knowledge_budget, preserve_newest=False
         )
@@ -166,19 +166,28 @@ class ConversationEngine:
             history_lines, history_budget, preserve_newest=True
         )
 
-        provider = os.getenv("DW_CODING_PROVIDER", "local").strip().lower() or "local"
-        model = os.getenv("DW_INFERWAY_MODEL", "").strip() if provider == "inferway" else os.getenv("DW_LOCAL_MODEL", "").strip()
-        runtime_kind = "GitHub Actions one-shot runner (ephemeral; tidak selalu hidup)" if os.getenv("GITHUB_ACTIONS", "").lower() == "true" else "runtime lokal yang sedang aktif"
+        from llm_provider import configured_providers, model_for
+        selected_provider = os.getenv("DW_CODING_PROVIDER", "local").strip().lower() or "local"
+        configured = configured_providers() == [selected_provider]
+        try:
+            model = model_for(selected_provider) if configured else ""
+        except ProviderError:
+            configured, model = False, ""
+        runtime_kind = "GitHub Actions one-shot runner (ephemeral)" if os.getenv("GITHUB_ACTIONS", "").lower() == "true" else "runtime lokal"
         runtime_context = (
-            f"jenis={runtime_kind}; provider={provider}; model={model or 'tidak teridentifikasi'}. "
-            "Inferensi percakapan tersedia melalui provider terkonfigurasi pada proses ini. "
-            "Akses repo dan kemampuan rekayasa mandiri harus diperiksa lewat capability/status runtime; "
-            "inferensi model saja tidak memberi hak mengubah repo, secrets, deployment, atau infrastruktur. "
-            "Runner ephemeral tidak berarti DW memiliki proses cloud persisten."
+            f"jenis={runtime_kind}; provider={selected_provider}; inference_configured={'true' if configured else 'false'}; "
+            f"model={model or 'tidak teridentifikasi'}. Kesehatan proses belum tentu sudah diuji. "
+            "Akses repository dan tindakan eksternal hanya tersedia bila capability terkait benar-benar diberikan. "
+            "Inferensi model tidak memberi hak mengubah repository, secrets, deployment, atau infrastruktur. "
+            "Runner ephemeral bukan proses cloud persisten."
         )
 
         prompt = (
-            "Anda adalah DW. Jawab dalam bahasa Indonesia dengan jelas dan jujur. "
+            "Anda adalah DW. Gunakan bahasa Indonesia yang natural, hangat, jelas, dan jujur. "
+            "Utamakan jawaban ringkas: sapaan cukup satu kalimat; pertanyaan sederhana 1-3 kalimat; "
+            "pertanyaan teknis mendapat detail secukupnya untuk menyelesaikan masalah. "
+            "Hindari pembukaan/penutup berulang, daftar yang tidak diminta, emoji berlebihan, dan menyapa 'Owner' di setiap balasan. "
+            "Jangan menawarkan bantuan lanjutan generik jika tidak diperlukan. Detail panjang, tabel, dan langkah berurutan hanya saat berguna atau diminta. "
             "Untuk sapaan singkat seperti halo/hai, balas secara alami dan singkat; jangan membuat laporan status, "
             "ringkasan operasional, atau daftar kondisi sistem kecuali owner memintanya secara eksplisit. "
             "Jangan menafsirkan sapaan atau obrolan biasa sebagai perintah status atau permintaan menjalankan tugas. "
