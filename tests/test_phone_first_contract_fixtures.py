@@ -451,6 +451,8 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertIn("foregroundState.value = true", ui)
         self.assertIn("foregroundState.value = false", ui)
         self.assertIn("OutboxFlushWorker.cancel(this)", ui)
+        self.assertIn("OutboxFlushWorker.enqueue(this)", ui)
+        self.assertNotIn("OutboxFlushWorker.enqueue(context)", ui)
         self.assertIn("isForeground = foregroundState.value", ui)
         self.assertIn("LaunchedEffect(serverUrl, ownerToken, authenticated, isForeground)", ui)
         self.assertIn("if (!isForeground || !authenticated", ui)

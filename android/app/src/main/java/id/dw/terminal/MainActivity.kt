@@ -108,8 +108,10 @@ class MainActivity : ComponentActivity() {
         val token = TokenVault.load(this)
         if (token != null && token.toByteArray(Charsets.UTF_8).size >= 32) {
             TerminalInboxSyncWorker.enqueue(this)
+            OutboxFlushWorker.enqueue(this)
         } else {
             TerminalInboxSyncWorker.cancel(this)
+            OutboxFlushWorker.cancel(this)
         }
         super.onStop()
     }
@@ -362,7 +364,6 @@ private fun TerminalScreen(
                     baselineMillis
                 )) { "Baseline notifikasi gagal disimpan." }
                 mergeMessages(inbox)
-                OutboxFlushWorker.enqueue(context)
                 status = "Terhubung · ${inbox.size} pesan"
             } catch (_: Exception) {
                 status = "Offline · DW Core lokal tersedia; gateway belum terjangkau."
@@ -516,7 +517,6 @@ private fun TerminalScreen(
                                 TokenVault.save(context, ownerToken)
                                 mergeMessages(inbox)
                                 authenticated = true
-                                OutboxFlushWorker.enqueue(context)
                                 status = "Login berhasil · ${inbox.size} pesan dimuat"
                             } catch (error: Exception) {
                                 Toast.makeText(
