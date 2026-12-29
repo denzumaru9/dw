@@ -38,14 +38,39 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
     @Synchronized
     fun addExactReadGrant(uri: Uri) {
         PhoneCoreGovernance.requireAllowed("workspace.owner", "grant_exact_document")
-        require(uri.scheme == "content") { "Workspace grant must be a content URI." }
-        resolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        check(resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }) {
-            "Android did not persist the selected document permission."
+        require(uri.scheme == "content" && uri.toString().length <= 2048) {
+            "Workspace grant must be a bounded content URI."
         }
+        val rawUri = uri.toString()
         val grants = loadUris().toMutableSet()
-        grants += uri.toString()
-        saveUris(grants)
+        if (rawUri in grants && uri in exactGrantedUris()) return
+        require(grants.size < MAX_GRANTS || rawUri in grants) {
+            "The Owner workspace grant limit has been reached."
+        }
+
+        val wasPersisted = resolver.persistedUriPermissions.any {
+            it.uri == uri && it.isReadPermission
+        }
+        resolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            check(resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }) {
+                "Android did not persist the selected document permission."
+            }
+            grants += rawUri
+            saveUris(grants)
+        } catch (failure: Exception) {
+            // Do not leave an OS-level permission behind when the encrypted Owner
+            // allowlist could not be committed. Preserve permissions that predated
+            // this grant attempt (they may belong to another legitimate SAF flow).
+            if (!wasPersisted) {
+                runCatching {
+                    resolver.releasePersistableUriPermission(
+                        uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+            }
+            throw failure
+        }
     }
 
     @Synchronized
