@@ -129,6 +129,22 @@ class GitHubActionsEvidenceTests(unittest.TestCase):
         )
         self.assertIn('coding_benchmark', result['verified_steps'])
         self.assertEqual(result['verified_skipped_steps'], ['capability_probe'])
+    def test_rejects_owner_opt_in_score_below_twelve_passes(self):
+        get_json, get_bytes, _, archive = make_fixture(owner_opt_in=True)
+        with zipfile.ZipFile(io.BytesIO(archive)) as source:
+            manifest = json.loads(source.read('dw-native-ci-evidence.json'))
+        manifest['coding_benchmark_score']['passed'] = 11
+        manifest['coding_benchmark_score']['failed'] = 1
+        stream = io.BytesIO()
+        with zipfile.ZipFile(stream, 'w', zipfile.ZIP_DEFLATED) as target:
+            target.writestr('dw-native-ci-evidence.json', json.dumps(manifest))
+        changed = stream.getvalue()
+        digest = 'sha256:' + hashlib.sha256(changed).hexdigest()
+        get_json(f'https://api.github.com/repos/{REPO}/actions/runs/{RUN_ID}/artifacts')['artifacts'][0]['digest'] = digest
+        with self.assertRaisesRegex(EvidenceVerificationError, '12/12'):
+            verify_github_actions_evidence(
+                REPO, RUN_ID, PR, get_json=get_json, get_bytes=lambda _: changed
+            )
     def test_rejects_benchmark_execution_on_pull_request(self):
         get_json, get_bytes, payloads, _ = make_fixture()
         jobs_url = f"https://api.github.com/repos/{REPO}/actions/runs/{RUN_ID}/jobs"
