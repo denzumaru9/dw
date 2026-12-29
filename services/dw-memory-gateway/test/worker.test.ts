@@ -800,7 +800,6 @@ describe("Gateway request and capacity bounds", () => {
         body: body || undefined,
       }), testEnv);
     };
-    const messageId = 909;
     const digest = "a".repeat(64);
     await db.prepare("INSERT INTO dw_terminal_messages (owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,status) VALUES (?,?, 'owner_to_dw', ?, ?, ?, 'test-v1', ?, 'processed')")
       .bind(ownerId, installationId, "web:feedback-" + suffix, new Uint8Array([1]), new Uint8Array(12), digest).run();
