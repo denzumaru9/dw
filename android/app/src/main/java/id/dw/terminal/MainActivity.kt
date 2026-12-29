@@ -585,11 +585,22 @@ private fun TerminalScreen(coreService: DwCoreService?, sharedText: String?) {
                 }
             }
             if (coreBusy) {
-                Text(
-                    if (coreStreamingText.isBlank()) "DW Core sedang memproses…" else "DW: $coreStreamingText",
-                    color = MatrixGreen,
-                    style = MaterialTheme.typography.bodySmall
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        if (coreStreamingText.isBlank()) "DW Core sedang memproses…" else "DW: $coreStreamingText",
+                        modifier = Modifier.weight(1f),
+                        color = MatrixGreen,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    TextButton(onClick = {
+                        coreService?.runtime?.cancelGeneration()
+                        coreStatus = "permintaan pembatalan dikirim ke DW Core"
+                    }) { Text("Hentikan") }
+                }
             }
             OutlinedTextField(
                 value = draft,
