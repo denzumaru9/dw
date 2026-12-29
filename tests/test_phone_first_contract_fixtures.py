@@ -571,5 +571,18 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertIn("OfflineSpeechCapture", ui)
         self.assertIn('PhoneCoreGovernance.requireAllowed("media.offline_asr", "transcribe_on_device")', asr)
 
+
+    def test_governance_contract_is_reachable_from_existing_terminal_and_fails_closed(self):
+        planner = (ROOT / "android/app/src/main/java/id/dw/terminal/core/planning/TaskPlanner.kt").read_text(encoding="utf-8")
+        runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
+        policy = (ROOT / "android/app/src/main/java/id/dw/terminal/core/policy/CapabilityPolicy.kt").read_text(encoding="utf-8")
+        self.assertIn('if (command == "/governance")', planner)
+        self.assertIn('if (command.startsWith("/authorize-check"))', planner)
+        self.assertIn('bind("brain.governance", "audit_policy")', runtime)
+        self.assertIn('bind("brain.governance", "authorize_operation")', runtime)
+        self.assertIn("fun authorizeOperation(", policy)
+        self.assertIn("Verified Owner approval is required.", policy)
+        self.assertIn("Non-zero-cost operations are disabled.", policy)
+
 if __name__ == "__main__":
     unittest.main()
