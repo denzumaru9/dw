@@ -107,4 +107,20 @@ class AuthorizedPatchPipelineTest {
         assertEquals("accepted source", File(root, "src/Main.kt").readText())
     }
 
+    @Test fun acceptsExactGrantedSourceFilesUnderTheDwAndroidTreeButNotManifestOrBuildFiles() {
+        val root = temp.newFolder("workspace")
+        val javaRoot = File(root, "android/app/src/main/java/id/dw/terminal/core/brain")
+        javaRoot.mkdirs()
+        val target = File(javaRoot, "Feature.kt")
+        target.writeText("old source")
+        val pipeline = AuthorizedPatchPipeline(root, PatchOwnerApproval { _, _, _ -> true }, validators())
+        val relative = "android/app/src/main/java/id/dw/terminal/core/brain/Feature.kt"
+        val allowed = AuthorizedPatch(relative, digest("old source"), "accepted source", "kotlin", "owner-approval-1")
+        assertTrue(pipeline.apply(allowed, setOf(relative)).applied)
+        val manifest = AuthorizedPatch(
+            "android/app/src/main/AndroidManifest.xml", digest("old source"), "accepted source", "xml", "owner-approval-1"
+        )
+        assertFalse(runCatching { pipeline.apply(manifest, setOf(manifest.relativePath)) }.isSuccess)
+    }
+
 }
