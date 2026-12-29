@@ -32,7 +32,9 @@ class BrainMediaProcessor(context: Context) : AutoCloseable {
         val mimeType: String,
         val status: String,
         val text: String,
-        val detail: String
+        val detail: String,
+        val contentSha256: String? = null,
+        val sourceProvenance: String = "explicit_document_picker"
     )
 
     private val appContext = context.applicationContext
@@ -48,24 +50,49 @@ class BrainMediaProcessor(context: Context) : AutoCloseable {
             mime.startsWith("image/") -> {
                 require(size <= MAX_IMAGE_BYTES || size < 0) { "Image exceeds the 10 MB local processing limit." }
                 val text = extractImage(uri)
-                Extraction(displayName, mime, "EXTRACTED_TEXT", text, "On-device OCR; no network or image upload.")
+                val digest = digestContent(uri, MAX_IMAGE_BYTES)
+                Extraction(displayName, mime, "EXTRACTED_TEXT", text, "On-device OCR; no network or image upload.", digest)
             }
             mime == "application/pdf" -> {
                 require(size <= MAX_DOCUMENT_BYTES || size < 0) { "PDF exceeds the 20 MB local processing limit." }
                 val text = extractPdf(uri)
-                Extraction(displayName, mime, "EXTRACTED_TEXT", text, "PDF pages rendered locally and processed with bundled OCR.")
+                val digest = digestContent(uri, MAX_DOCUMENT_BYTES)
+                Extraction(displayName, mime, "EXTRACTED_TEXT", text, "PDF pages rendered locally and processed with bundled OCR.", digest)
             }
             mime.startsWith("video/") -> {
                 require(size <= MAX_VIDEO_BYTES || size < 0) { "Video exceeds the 50 MB local processing limit." }
                 val text = extractVideo(uri)
-                Extraction(displayName, mime, "EXTRACTED_FRAMES", text, "At most eight sampled frames processed locally with OCR.")
+                val digest = digestContent(uri, MAX_VIDEO_BYTES)
+                Extraction(displayName, mime, "EXTRACTED_FRAMES", text, "At most eight sampled frames processed locally with OCR.", digest)
             }
-            mime.startsWith("audio/") -> Extraction(
-                displayName, mime, "PROCESSOR_UNAVAILABLE", "",
-                "Offline speech recognition is not integrated. DW will not send audio to a cloud transcription service."
-            )
+            mime.startsWith("audio/") -> {
+                require(size <= MAX_AUDIO_BYTES || size < 0) { "Audio exceeds the 10 MB local metadata limit." }
+                val digest = digestContent(uri, MAX_AUDIO_BYTES)
+                Extraction(
+                    displayName, mime, "PROCESSOR_UNAVAILABLE", "",
+                    "Offline speech recognition is not integrated. DW will not send audio to a cloud transcription service.", digest
+                )
+            }
             else -> Extraction(displayName, mime, "UNSUPPORTED", "", "Supported media: images, PDF and video. Audio transcription is not available offline.")
         }
+    }
+
+    private fun digestContent(uri: Uri, maxBytes: Long): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        var total = 0L
+        val stream = resolver.openInputStream(uri) ?: throw FileNotFoundException("Media content cannot be opened for digest.")
+        stream.use { input ->
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+                require(total <= maxBytes) { "Media exceeds its digest processing bound." }
+                digest.update(buffer, 0, count)
+            }
+        }
+        require(total > 0) { "Media content is empty." }
+        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 
     private suspend fun extractImage(uri: Uri): String {
@@ -185,6 +212,7 @@ class BrainMediaProcessor(context: Context) : AutoCloseable {
         private const val MAX_IMAGE_BYTES = 10L * 1024 * 1024
         private const val MAX_DOCUMENT_BYTES = 20L * 1024 * 1024
         private const val MAX_VIDEO_BYTES = 50L * 1024 * 1024
+        private const val MAX_AUDIO_BYTES = 10L * 1024 * 1024
         private const val MAX_IMAGE_PIXELS = 20_000_000L
         private const val MAX_PDF_PAGES = 100
         private const val MAX_VIDEO_FRAMES = 8

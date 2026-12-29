@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import id.dw.terminal.core.CoreReply
 import id.dw.terminal.core.DwCoreRuntime
 import id.dw.terminal.core.brain.BrainMediaProcessor
+import id.dw.terminal.core.brain.MediaEvidenceManifest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -212,7 +213,17 @@ class OfflineCoreActivity : ComponentActivity() {
                                     }
                                     val readable = extracted.filter { it.text.isNotBlank() }
                                     val text = readable.joinToString("\n\n") {
-                                        "[${it.name} · ${it.status}]\n${it.text}"
+                                        val safeLabel = it.name.substringAfterLast('/').substringAfterLast('\\').take(160)
+                                        val manifest = it.contentSha256?.let { digest ->
+                                            MediaEvidenceManifest.create(
+                                                sourceLabel = safeLabel,
+                                                mimeType = it.mimeType,
+                                                extractionStatus = it.status,
+                                                inputSha256 = digest,
+                                                extractedText = it.text
+                                            ).auditLine()
+                                        } ?: "media source=$safeLabel provenance=explicit_document_picker digest=unavailable"
+                                        "[$safeLabel · ${it.status}]\n$manifest\n${it.text}"
                                     }.take(3_300)
                                     if (text.isNotBlank()) {
                                         val command = "/summarize-and-actions\n$text"
