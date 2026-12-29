@@ -1302,7 +1302,9 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
     if (routeName === "terminal_history") return await terminalHistory(url, identity, env, requestId);
     if (routeName === "terminal_claim") return await terminalClaim(body, identity, env, requestId);
     if (routeName === "terminal_reply") return await terminalReply(body, identity, env, requestId, executionCtx);
-    if (routeName === "terminal_trace_write") return await terminalTraceWrite(body, identity, env, requestId);\n    if (routeName === "terminal_feedback_write") return await terminalFeedbackWrite(body, identity, env, requestId);\n    if (routeName === "terminal_feedback_summary") return await terminalFeedbackSummary(identity, env, requestId);
+    if (routeName === "terminal_trace_write") return await terminalTraceWrite(body, identity, env, requestId);
+    if (routeName === "terminal_feedback_write") return await terminalFeedbackWrite(body, identity, env, requestId);
+    if (routeName === "terminal_feedback_summary") return await terminalFeedbackSummary(identity, env, requestId);
     if (routeName === "terminal_trace_history") return await terminalTraceHistory(url, identity, env, requestId);
     if (routeName === "terminal_stream") return await terminalStream(request, identity, env);
     if (routeName === "research_search") return await researchSearch(url, env, requestId);
