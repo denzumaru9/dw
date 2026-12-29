@@ -9,8 +9,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from dw_engine.conversation import ConversationEngine, ConversationUnavailable
 from llm_provider import ProviderError
 
-if not os.environ.get("DW_INFERWAY_API_KEY"):
-    raise SystemExit("DW_INFERWAY_API_KEY is not configured; no API request was sent.")
+if not os.environ.get("INFERWAY_API_KEY"):
+    raise SystemExit("INFERWAY_API_KEY is not configured; no API request was sent.")
 if os.environ.get("DW_CODING_PROVIDER") != "inferway":
     raise SystemExit("DW_CODING_PROVIDER must explicitly be inferway.")
 
