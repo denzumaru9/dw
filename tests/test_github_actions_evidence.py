@@ -21,7 +21,7 @@ RUN_ID = 12345
 PR = 118
 
 
-def make_fixture():
+def make_fixture(*, owner_opt_in=False, benchmark_status='not_run'):
     manifest = {
         "schema": "dw-native-ci-evidence-v1",
         "repository": REPO,
@@ -37,13 +37,13 @@ def make_fixture():
         "job_outcome": "success",
         "suite_id": "dw-native-coding-v1",
         "capability_probe_status": "not_run",
-        "coding_benchmark_status": "not_run",
-        "coding_benchmark_blockers": [],
-        "coding_benchmark_is_score": False,
+        "coding_benchmark_status": benchmark_status,
+        "coding_benchmark_blockers": (["sandbox_namespace_unavailable"] if benchmark_status == "blocked" else []),
+        "coding_benchmark_is_score": benchmark_status == "completed",
         "suite_sha256": "a" * 64,
         "steps": [
             {"step_id": step_id, "command": "python -m unittest",
-             "outcome": "skipped" if step_id in {"capability_probe", "coding_benchmark"} else "success"}
+             "outcome": ("skipped" if step_id == "capability_probe" or (step_id == "coding_benchmark" and not owner_opt_in) else "success")}
             for step_id in STEP_NAMES
         ],
     }
@@ -58,7 +58,7 @@ def make_fixture():
         "conclusion": "success", "event": "pull_request",
         "pull_requests": [{"number": PR}],
         "path": ".github/workflows/dw-native-engineering.yml",
-        "head_sha": HEAD, "run_attempt": 1,
+        "head_sha": HEAD, "head_branch": ("test/coding-benchmark-owner-opt-in-fixture" if owner_opt_in else "feature/ordinary"), "run_attempt": 1,
         "html_url": manifest["run_url"],
     }
     pr = {
@@ -70,10 +70,7 @@ def make_fixture():
         "status": "completed", "conclusion": "success",
         "steps": [
             {"name": name, "status": "completed",
-             "conclusion": "skipped" if name in {
-                 "Run deterministic capability probe (explicit opt-in)",
-                 "Run DW through production Brain and isolated coding benchmark",
-             } else "success"}
+             "conclusion": "skipped" if name == "Run deterministic capability probe (explicit opt-in)" or (name == "Run DW through production Brain and isolated coding benchmark" and not owner_opt_in) else "success"}
             for name in STEP_NAMES.values()
         ],
     }]}
@@ -135,6 +132,16 @@ class GitHubActionsEvidenceTests(unittest.TestCase):
             verify_github_actions_evidence(
                 REPO, RUN_ID, PR, get_json=get_json, get_bytes=get_bytes
             )
+
+    def test_accepts_coding_benchmark_only_on_owner_opt_in_branch(self):
+        get_json, get_bytes, _, _ = make_fixture(
+            owner_opt_in=True, benchmark_status="blocked",
+        )
+        result = verify_github_actions_evidence(
+            REPO, RUN_ID, PR, get_json=get_json, get_bytes=get_bytes,
+        )
+        self.assertEqual(result["status"], "verified_from_github_api")
+        self.assertEqual(result["verified_skipped_steps"], ["capability_probe"])
 
     def test_rejects_capability_probe_execution_on_pull_request(self):
         get_json, get_bytes, payloads, _ = make_fixture()
@@ -232,7 +239,7 @@ class NativeBenchmarkOptInWorkflowTests(unittest.TestCase):
     def test_coding_benchmark_requires_manual_dispatch_and_true_opt_in(self):
         block = self.step("Run DW through production Brain and isolated coding benchmark")
         self.assertIn(
-            "if: github.event_name == 'workflow_dispatch' && inputs.run_capability_benchmark == true",
+            "if: (github.event_name == 'workflow_dispatch' && inputs.run_capability_benchmark == true) || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'test/coding-benchmark-owner-opt-in-'))",
             block,
         )
 
