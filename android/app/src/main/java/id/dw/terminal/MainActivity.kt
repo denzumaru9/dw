@@ -75,6 +75,7 @@ private val MatrixBlack = Color(0xFF000000)
 class MainActivity : ComponentActivity() {
     private var coreBound = false
     private val coreServiceState = mutableStateOf<DwCoreService?>(null)
+    private val sharedTextState = mutableStateOf<String?>(null)
     private val coreConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             coreServiceState.value = (service as? DwCoreService.LocalBinder)?.service()
@@ -107,18 +108,31 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        sharedTextState.value = intent.getStringExtra(Intent.EXTRA_TEXT)
         setContent {
             DwTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MatrixBlack) {
-                    TerminalScreen(coreServiceState.value, intent.getStringExtra(Intent.EXTRA_TEXT))
+                    TerminalScreen(coreServiceState.value, sharedTextState.value) {
+                        sharedTextState.value = null
+                    }
                 }
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        sharedTextState.value = intent.getStringExtra(Intent.EXTRA_TEXT)
+    }
 }
 
 @androidx.compose.runtime.Composable
-private fun TerminalScreen(coreService: DwCoreService?, sharedText: String?) {
+private fun TerminalScreen(
+    coreService: DwCoreService?,
+    sharedText: String?,
+    onSharedTextConsumed: () -> Unit
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var serverUrl by rememberSaveable { mutableStateOf(DW_TERMINAL_ORIGIN) }
@@ -152,7 +166,10 @@ private fun TerminalScreen(coreService: DwCoreService?, sharedText: String?) {
     }
 
     LaunchedEffect(sharedText) {
-        if (!sharedText.isNullOrBlank()) draft = sharedText.take(96_000)
+        if (!sharedText.isNullOrBlank()) {
+            draft = sharedText.take(96_000)
+            onSharedTextConsumed()
+        }
     }
 
     LaunchedEffect(outbox) {
