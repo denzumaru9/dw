@@ -17,18 +17,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      DW_CODING_PROVIDER: local
+      # The Terminal uses the same explicit Inferway provider as acceptance.
+      # No local/Workers AI fallback or provider rotation is enabled.
+      DW_CODING_PROVIDER: inferway
       DW_EXTERNAL_AI_ENABLED: "false"
       DW_WORKERS_AI_FALLBACK_ENABLED: "false"
-      DW_LOCAL_MODEL: qwen2.5-coder:1.5b-instruct-q5_0
-      DW_LOCAL_MODEL_URL: http://127.0.0.1:11434/v1/chat/completions
-      DW_LOCAL_TIMEOUT_SECONDS: "150"
+      DW_INFERWAY_MODEL: qwen/qwen4-35b-a3b-uncensored
+      DW_INFERWAY_BASE_URL: https://api.inferway.ai/v1
+      DW_INFERWAY_TIMEOUT_SECONDS: "90"
       DW_MAX_OUTPUT_TOKENS: "700"
-      DW_LOCAL_SKIP_ACCEPTANCE: "true"
       DW_TASK_LEDGER_SNAPSHOT_ENABLED: "true"
-      DW_OLLAMA_RESTART: "true"
-      OLLAMA_HOST: 127.0.0.1:11434
-      OLLAMA_MODELS: ${{ github.workspace }}/.dw-ollama-models
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -38,16 +36,24 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
-      - name: Restore cached local model weights
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ${{ github.workspace }}/.dw-ollama-models
-          key: dw-ollama-${{ runner.os }}-qwen2.5-coder-1.5b-instruct-q5_0-v1
-      - name: Prepare primary local DW inference runtime
-        working-directory: dw-repository
-        run: bash scripts/prepare_local_inference.sh
-      - name: Process one authenticated DW Terminal message with local-first hybrid inference
+      - name: Fail closed if required credentials are absent
         env:
+          INFERWAY_API_KEY: ${{ secrets.INFERWAY_API_KEY }}
+          DW_TERMINAL_GATEWAY_URL: ${{ secrets.DW_TERMINAL_GATEWAY_URL }}
+          DW_TERMINAL_INSTALLATION_ID: ${{ secrets.DW_TERMINAL_INSTALLATION_ID }}
+          DW_TERMINAL_INSTALLATION_TOKEN: ${{ secrets.DW_TERMINAL_INSTALLATION_TOKEN }}
+        run: |
+          if [ -z "$INFERWAY_API_KEY" ]; then
+            echo "INFERWAY_API_KEY is missing; no model request was sent."
+            exit 1
+          fi
+          if [ -z "$DW_TERMINAL_GATEWAY_URL" ] || [ -z "$DW_TERMINAL_INSTALLATION_ID" ] || [ -z "$DW_TERMINAL_INSTALLATION_TOKEN" ]; then
+            echo "DW Terminal gateway credentials are incomplete; no mailbox request was sent."
+            exit 1
+          fi
+      - name: Process one authenticated DW Terminal message with Inferway
+        env:
+          INFERWAY_API_KEY: ${{ secrets.INFERWAY_API_KEY }}
           DW_TERMINAL_GATEWAY_URL: ${{ secrets.DW_TERMINAL_GATEWAY_URL }}
           DW_TERMINAL_INSTALLATION_ID: ${{ secrets.DW_TERMINAL_INSTALLATION_ID }}
           DW_TERMINAL_INSTALLATION_TOKEN: ${{ secrets.DW_TERMINAL_INSTALLATION_TOKEN }}
