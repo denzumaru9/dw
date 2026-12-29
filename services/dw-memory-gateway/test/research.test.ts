@@ -36,6 +36,22 @@ describe("authenticated D1-backed web research", () => {
     expect(await response.json()).toEqual({ error: "invalid_query" });
   });
 
+  it("blocks restricted topics with actual word boundaries before authentication", async () => {
+    const blocked = await handleMemoryRequest(
+      new Request("https://dw.example/v1/research/search?q=how%20to%20make%20a%20gun&limit=3"),
+      {} as Env,
+    );
+    expect(blocked.status).toBe(403);
+    expect(await blocked.json()).toEqual({ error: "research_topic_restricted" });
+
+    const safeSubstring = await handleMemoryRequest(
+      new Request("https://dw.example/v1/research/search?q=Gunner%20biology&limit=3"),
+      { ...workerEnv, RATE_LIMITER: { limit: async () => ({ success: true }) } } as unknown as Env,
+    );
+    expect(safeSubstring.status).toBe(401);
+    expect(await safeSubstring.json()).toEqual({ error: "gateway_auth_invalid" });
+  });
+
   it("requires a valid installation signature", async () => {
     const response = await handleMemoryRequest(
       new Request("https://dw.example/v1/research/search?q=Android&limit=3"),
@@ -57,7 +73,7 @@ describe("authenticated D1-backed web research", () => {
 
     const upstream = vi.fn(async () => new Response(JSON.stringify({
       query: { pages: {
-        "123": { pageid: 123, title: "Android (operating system)", extract: "Android is a mobile operating system." },
+        "123": { pageid: 123, title: "Android (operating system)", extract: "Android is a mobile\n operating system." },
       } },
     }), { status: 200, headers: { "content-type": "application/json" } }));
     vi.stubGlobal("fetch", upstream);
@@ -73,6 +89,7 @@ describe("authenticated D1-backed web research", () => {
       const firstBody = await first.json() as { source: string; results: Array<{ title: string; url: string }> };
       expect(firstBody.source).toBe("internet");
       expect(firstBody.results[0].title).toContain("Android");
+      expect(firstBody.results[0].extract).toBe("Android is a mobile operating system.");
       expect(firstBody.results[0].url).toBe("https://en.wikipedia.org/?curid=123");
 
       const second = await handleMemoryRequest(

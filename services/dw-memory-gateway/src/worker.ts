@@ -133,6 +133,39 @@ async function readBody(request: Request): Promise<Uint8Array> {
   }
   return result;
 }
+async function readBoundedResponseText(response: Response, maxBytes: number): Promise<string> {
+  const contentLength = response.headers.get("content-length");
+  if (contentLength !== null && /^\d{1,10}$/.test(contentLength) && Number(contentLength) > maxBytes) {
+    await response.body?.cancel();
+    throw new ApiError(502, "research_response_too_large");
+  }
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const item = await reader.read();
+      if (item.done) break;
+      total += item.value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new ApiError(502, "research_response_too_large");
+      }
+      chunks.push(item.value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
 class ApiError extends Error {
   constructor(public status: number, public code: string) { super(code); }
 }
@@ -317,7 +350,7 @@ function route(url: URL, method: string): "upload" | "download" | "state" | "sna
       || !["1", "2", "3"].includes(limit)) {
       throw new ApiError(400, "invalid_query");
     }
-    if (/\\b(gun|firearm|ammunition|weapon|knife|vape|nicotine|alcohol|cannabis|marijuana|drug|casino|gambling|betting|porn|suicide|self[- ]harm)\\b/i.test(query)) {
+    if (/\b(gun|firearm|ammunition|weapon|knife|vape|nicotine|alcohol|cannabis|marijuana|drug|casino|gambling|betting|porn|suicide|self[- ]harm)\b/i.test(query)) {
       throw new ApiError(403, "research_topic_restricted");
     }
     return "research_search";
@@ -929,14 +962,13 @@ async function researchSearch(url: URL, env: Env, requestId: string): Promise<Re
       await upstream.body?.cancel();
       return error(502, "research_source_unavailable", requestId);
     }
-    const raw = await upstream.text();
-    if (encoder.encode(raw).byteLength > 128_000) return error(502, "research_response_too_large", requestId);
+    const raw = await readBoundedResponseText(upstream, 128_000);
     const parsed = JSON.parse(raw) as { query?: { pages?: Record<string, { pageid?: number; title?: string; extract?: string }> } };
     const pages = Object.values(parsed.query?.pages || {}).slice(0, limit);
     const results = pages.map((page) => {
       const pageId = Number(page.pageid);
       const title = typeof page.title === "string" ? page.title.slice(0, 200) : "";
-      const extract = typeof page.extract === "string" ? page.extract.replace(/\\s+/g, " ").trim().slice(0, 1200) : "";
+      const extract = typeof page.extract === "string" ? page.extract.replace(/\s+/g, " ").trim().slice(0, 1200) : "";
       return {
         title,
         extract,
@@ -951,7 +983,8 @@ async function researchSearch(url: URL, env: Env, requestId: string): Promise<Re
       "ON CONFLICT(query_hash) DO UPDATE SET results_json=excluded.results_json, retrieved_at=excluded.retrieved_at, expires_at=excluded.expires_at"
     ).bind(queryHash, JSON.stringify(results), now, expiresAt).run();
     return response({ query, source: "internet", retrieved_at: now, expires_at: expiresAt, results }, 200, requestId);
-  } catch {
+  } catch (failure) {
+    if (failure instanceof ApiError) return error(failure.status, failure.code, requestId);
     return error(502, "research_source_unavailable", requestId);
   } finally {
     clearTimeout(timeout);
