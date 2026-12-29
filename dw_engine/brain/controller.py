@@ -271,22 +271,25 @@ class UnifiedBrain:
             knowledge.extend(self.runtime.recall_relevant(message, limit=1))
         except (ValueError, PermissionError, OSError, RuntimeError):
             pass
+        learning_parts = []
         try:
-            learning = self.runtime.memory.learning_context(limit=3, max_chars=500)
-            if learning:
-                knowledge.append({"category": "pembelajaran terverifikasi dan feedback", "provenance": "DW append-only evidence journal and verified sync inbox", "content": learning})
+            local_learning = self.runtime.memory.learning_context(limit=3, max_chars=500)
+            if local_learning:
+                learning_parts.append(local_learning)
         except (ValueError, OSError, RuntimeError):
             pass
         try:
             shared_feedback = self.runtime.conversation_feedback_context()
             if shared_feedback:
-                knowledge.append({
-                    "category": "feedback percakapan owner",
-                    "provenance": "30-day owner feedback summary from authenticated D1",
-                    "content": shared_feedback,
-                })
+                learning_parts.append(shared_feedback)
         except (OSError, RuntimeError, ValueError, PermissionError):
             pass
+        if learning_parts:
+            knowledge.append({
+                "category": "pembelajaran terverifikasi dan feedback",
+                "provenance": "DW append-only evidence journal, verified sync inbox, and owner-scoped D1 feedback",
+                "content": "\\n".join(learning_parts)[:1100],
+            })
         try:
             patterns = self.runtime.memory.search_verified_repair_patterns(message, limit=2, max_chars=600)
             if patterns:
