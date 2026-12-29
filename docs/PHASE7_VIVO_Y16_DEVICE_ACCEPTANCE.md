@@ -73,5 +73,5 @@ Run these checks on the final consolidated APK after the Android campaign is gre
 6. Disable connectivity temporarily and send a supported offline request. Confirm local Brain/Core still responds without a hosted-model fallback. Restore connectivity afterwards.
 7. Use Android Sharesheet to share plain text to DW. Confirm the preview requires an explicit tap and then places the text into the existing Terminal composer; it must not send automatically.
 8. Confirm logout returns to the existing login screen and disables Core submission until Owner login succeeds again.
-9. Confirm no navigation entry or registered Activity opens a second Core chat screen.
+9. Open Core Tools from the existing Terminal menu. Confirm it exposes OCR/source/knowledge/diagnostic utilities only, has no second conversation history or composer, and returns prepared commands to the existing Terminal composer.
 10. Record APK SHA-256, Android version, device model, test date, and pass/fail evidence. Do not mark Phase 7 accepted until all required device checks and remaining acceptance items pass.
