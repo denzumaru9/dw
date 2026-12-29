@@ -170,7 +170,7 @@ class BrainEngineeringEngine {
      * Validate proposal-only patch JSON against explicitly supplied source anchors.
      * This never writes files, executes code, or treats a model response as authority.
      */
-    fun validatePatchProposal(raw: String, sourceBundle: String): String {
+    fun validatePatchProposal(raw: String, sourceBundle: String, allowedPaths: Set<String>? = null): String {
         if (raw.isBlank() || raw.length > MAX_PROPOSAL_CHARS) {
             return "PROPOSAL_REJECTED: model output is empty or exceeds the proposal bound."
         }
@@ -200,7 +200,7 @@ class BrainEngineeringEngine {
                 val path = edit.getString("path")
                 val old = edit.getString("old")
                 val replacement = edit.getString("new")
-                require(path in sources && old.isNotEmpty() && replacement.isNotEmpty() && old != replacement) {
+                require(path in sources && (allowedPaths == null || path in allowedPaths) && !isProtectedEditPath(path) && old.isNotEmpty() && replacement.isNotEmpty() && old != replacement) {
                     "Edit ${index + 1} is not anchored to a supplied source file."
                 }
                 val current = updated.getValue(path)
@@ -235,6 +235,12 @@ class BrainEngineeringEngine {
         return "BLOCKED: Android Core does not execute arbitrary candidate/oracle source. The Python verifier requires trusted callables and explicitly states it is not sandboxed. No PASS result can be claimed until a separately isolated execution adapter exists."
     }
 
+    private fun isProtectedEditPath(path: String): Boolean {
+        val parts = path.split('/').map { it.lowercase() }
+        val blocked = setOf("auth", "authentication", "authorization", "security", "permission", "permissions", "identity", "session", "crypto", "cryptography", "secret", "secrets", "credential", "credentials", "private_keys", "billing", "payment", "deploy", "deployment", "production")
+        val name = parts.lastOrNull().orEmpty()
+        return parts.any { it in blocked } || path.startsWith(".github/workflows/") || path.startsWith(".github/actions/") || name == ".env" || name.startsWith(".env.") || listOf("token", "password", "api_key", "private_key").any { it in name } || name.endsWith(".pem") || name.endsWith(".p12") || name.endsWith(".pfx")
+    }
     private fun parseSourceBundle(bundle: String): Map<String, String> {
         require(bundle.length in 1..MAX_BUNDLE_CHARS) { "Source bundle must contain 1..$MAX_BUNDLE_CHARS characters." }
         val starts = FILE_MARKER.findAll(bundle).toList()
