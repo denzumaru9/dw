@@ -17,12 +17,15 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class DwCoreServiceLifecycleTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
+    private var boundService: DwCoreService? = null
 
     @get:Rule
     val serviceRule = ServiceTestRule()
 
     @After
     fun cleanup() {
+        boundService?.closeRuntime()
+        boundService = null
         TokenVault.clear(context)
         context.deleteDatabase("dw_core.db")
     }
@@ -34,6 +37,7 @@ class DwCoreServiceLifecycleTest {
 
         val binder = serviceRule.bindService(Intent(context, DwCoreService::class.java))
         val service = (binder as DwCoreService.LocalBinder).service()
+        boundService = service
 
         assertNull(service.initializeIfAuthenticated())
 
