@@ -189,6 +189,11 @@ private fun TerminalScreen(
     var coreStreamingText by remember { mutableStateOf("") }
     var coreActivityLogOpen by remember { mutableStateOf(false) }
     var coreActivityLog by remember { mutableStateOf<List<String>>(emptyList()) }
+    var backupDialogMode by remember { mutableStateOf<String?>(null) }
+    var backupPassphrase by remember { mutableStateOf("") }
+    var backupEnvelopeToRestore by remember { mutableStateOf<String?>(null) }
+    var pendingBackupExport by remember { mutableStateOf<String?>(null) }
+    var backupStatus by rememberSaveable { mutableStateOf("Backup terenkripsi disimpan lokal melalui penyimpanan perangkat.") }
     val coreBugLog = remember { mutableStateListOf<String>() }
 
     fun copyToClipboard(label: String, value: String) {
@@ -208,6 +213,55 @@ private fun TerminalScreen(
                     runCatching {
                         coreService?.runtime?.recordClientBug(area, error.javaClass.simpleName)
                     }
+                }
+            }
+        }
+    }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        val payload = pendingBackupExport
+        if (uri != null && payload != null) {
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use {
+                            it.write(payload.toByteArray(Charsets.UTF_8))
+                        } ?: error("Tidak dapat membuka file tujuan backup.")
+                    }
+                    backupStatus = "Backup terenkripsi berhasil disimpan."
+                } catch (error: Exception) {
+                    recordBug("backup-export-file", error)
+                    backupStatus = "Ekspor backup gagal: ${error.javaClass.simpleName}"
+                } finally {
+                    pendingBackupExport = null
+                }
+            }
+        } else {
+            pendingBackupExport = null
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    val payload = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            val bytes = input.readBytes()
+                            require(bytes.size in 1..2_200_000) { "Ukuran file backup melebihi batas." }
+                            String(bytes, Charsets.UTF_8)
+                        } ?: error("File backup tidak dapat dibaca.")
+                    }
+                    backupEnvelopeToRestore = payload
+                    backupPassphrase = ""
+                    backupDialogMode = "restore"
+                } catch (error: Exception) {
+                    recordBug("backup-import-file", error)
+                    backupStatus = "Pembacaan backup gagal: ${error.javaClass.simpleName}"
                 }
             }
         }
@@ -639,6 +693,23 @@ private fun TerminalScreen(
                             }
                         )
                         DropdownMenuItem(
+                            text = { Text("Backup pengetahuan terenkripsi") },
+                            enabled = authenticated && coreService?.runtime != null,
+                            onClick = {
+                                menuOpen = false
+                                backupPassphrase = ""
+                                backupDialogMode = "export"
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Pulihkan backup pengetahuan") },
+                            enabled = authenticated && coreService?.runtime != null,
+                            onClick = {
+                                menuOpen = false
+                                importBackupLauncher.launch(arrayOf("application/json", "text/plain"))
+                            }
+                        )
+                        DropdownMenuItem(
                             text = { Text("Core Tools") },
                             enabled = !coreBusy,
                             onClick = {
@@ -853,6 +924,95 @@ private fun TerminalScreen(
                 ) { Text(if (coreBusy) "…" else "➤", fontSize = 21.sp) }
             }
         }
+    }
+
+    if (backupDialogMode != null) {
+        AlertDialog(
+            onDismissRequest = {
+                backupPassphrase = ""
+                backupEnvelopeToRestore = null
+                backupDialogMode = null
+            },
+            title = { Text(if (backupDialogMode == "export") "Buat backup terenkripsi" else "Pulihkan backup terenkripsi") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (backupDialogMode == "export")
+                            "Buat file backup pengetahuan Core. Gunakan passphrase minimal 12 karakter dan simpan terpisah."
+                        else
+                            "Data baru akan dipulihkan ke CoreStore. Entri dengan ID sama tetapi isi berbeda akan masuk karantina, tidak menimpa data lokal.",
+                        color = Color.White
+                    )
+                    OutlinedTextField(
+                        value = backupPassphrase,
+                        onValueChange = { backupPassphrase = it.take(256) },
+                        label = { Text("Passphrase backup") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        textStyle = TextStyle(color = Color.White),
+                        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            focusedLabelColor = Color.White,
+                            unfocusedLabelColor = Color.White
+                        )
+                    )
+                    Text(backupStatus, color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = backupPassphrase.length >= 12,
+                    onClick = {
+                        val mode = backupDialogMode
+                        val passphrase = backupPassphrase.toCharArray()
+                        backupPassphrase = ""
+                        if (mode == "export") {
+                            scope.launch {
+                                try {
+                                    val envelope = withContext(Dispatchers.IO) {
+                                        coreService?.runtime?.exportKnowledgeBackup(passphrase)
+                                            ?: error("DW Core belum tersedia.")
+                                    }
+                                    pendingBackupExport = envelope
+                                    backupDialogMode = null
+                                    exportBackupLauncher.launch("dw-knowledge-backup.json")
+                                } catch (error: Exception) {
+                                    recordBug("backup-export", error)
+                                    backupStatus = "Ekspor backup gagal: ${error.javaClass.simpleName}"
+                                }
+                            }
+                        } else {
+                            val envelope = backupEnvelopeToRestore
+                            scope.launch {
+                                try {
+                                    val result = withContext(Dispatchers.IO) {
+                                        coreService?.runtime?.restoreKnowledgeBackup(envelope ?: error("File backup tidak tersedia."), passphrase)
+                                            ?: error("DW Core belum tersedia.")
+                                    }
+                                    backupStatus = result
+                                    backupEnvelopeToRestore = null
+                                    backupDialogMode = null
+                                } catch (error: Exception) {
+                                    recordBug("backup-restore", error)
+                                    backupStatus = "Pemulihan backup gagal: ${error.javaClass.simpleName}"
+                                }
+                            }
+                        }
+                    }
+                ) { Text(if (backupDialogMode == "export") "Ekspor" else "Pulihkan") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    backupPassphrase = ""
+                    backupEnvelopeToRestore = null
+                    backupDialogMode = null
+                }) { Text("Batal") }
+            },
+            containerColor = Color(0xFF050805),
+            titleContentColor = MatrixGreen,
+            textContentColor = Color.White
+        )
     }
 
     if (coreActivityLogOpen) {
