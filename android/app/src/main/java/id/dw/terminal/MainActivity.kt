@@ -907,6 +907,10 @@ private fun TerminalScreen(
                                 TerminalInboxSyncWorker.cancel(context)
                                 OutboxFlushWorker.cancel(context)
                                 coreService?.runtime?.cancelGeneration()
+                                // Owner logout ends the workspace grant lifecycle as well:
+                                // remove the encrypted allowlist and release persisted SAF reads.
+                                runCatching { workspaceGrantManager?.revokeAll() }
+                                    .onFailure { recordBug("workspace-grant-logout-revoke", it) }
                                 coreService?.closeRuntime()
                                 TokenVault.clear(context)
                                 ownerToken = ""
