@@ -116,24 +116,26 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
         require(uri.scheme == "content" && uri.toString().length <= 2048 && DocumentsContract.isTreeUri(uri)) {
             "Workspace root must be an Owner-selected SAF tree URI."
         }
-        val readWriteFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-        require(grantedFlags and readWriteFlags == readWriteFlags) {
-            "Selected SAF provider did not grant both read and write access; workspace remains read-only."
+        val readFlag = Intent.FLAG_GRANT_READ_URI_PERMISSION
+        val writeFlag = Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        val requestedFlags = grantedFlags and (readFlag or writeFlag)
+        require(requestedFlags and readFlag != 0) {
+            "Selected SAF provider did not grant read access to the workspace root."
         }
         val previous = loadRootUri()
         val previouslyPersistedFlags = resolver.persistedUriPermissions.firstOrNull { it.uri == uri }?.let {
-            (if (it.isReadPermission) Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or
-                (if (it.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
+            (if (it.isReadPermission) readFlag else 0) or (if (it.isWritePermission) writeFlag else 0)
         } ?: 0
         saveRootUri(uri.toString())
         try {
-            resolver.takePersistableUriPermission(uri, readWriteFlags)
+            resolver.takePersistableUriPermission(uri, requestedFlags)
             check(resolver.persistedUriPermissions.any {
-                it.uri == uri && it.isReadPermission && it.isWritePermission
-            }) { "Android did not persist both read and write permissions for the workspace root." }
+                it.uri == uri && it.isReadPermission &&
+                    (requestedFlags and writeFlag == 0 || it.isWritePermission)
+            }) { "Android did not persist the SAF permissions granted by the selected provider." }
         } catch (failure: Exception) {
             runCatching { saveRootUri(previous?.toString()) }
-            val newlyTakenFlags = readWriteFlags and previouslyPersistedFlags.inv()
+            val newlyTakenFlags = requestedFlags and previouslyPersistedFlags.inv()
             if (newlyTakenFlags != 0) runCatching {
                 resolver.releasePersistableUriPermission(uri, newlyTakenFlags)
             }
