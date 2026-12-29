@@ -52,6 +52,14 @@ class TerminalGreetingIntentTests(unittest.TestCase):
             [("conversation", "reply_to_message")],
         )
 
+    def test_stream_handle_routes_plain_text_through_unified_brain(self):
+        chunks = list(self.responder.stream_handle("Cari informasi tentang protokol HTTP."))
+        self.assertEqual(chunks, ["Siap, saya bantu."])
+        self.assertEqual(
+            self.runtime.calls,
+            [("conversation", "reply_to_message")],
+        )
+
     def test_conversation_prompt_forbids_unsolicited_operational_reports(self):
         engine = ConversationEngine(infer=lambda *_args, **_kwargs: ("ok", "mock", "test"))
         _text, prompt = engine._build_prompt(self.mailbox, "apa kabar?", None)
