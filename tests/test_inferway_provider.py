@@ -1,5 +1,6 @@
 import unittest
 import llm_provider
+from inferway_provider import _normalize_completion_payload, _text_value
 
 
 class InferwaySelectionTests(unittest.TestCase):
@@ -43,6 +44,22 @@ class InferwaySelectionTests(unittest.TestCase):
     def test_api_key_never_required_for_local_provider(self):
         local = {"DW_CODING_PROVIDER":"local","DW_LOCAL_MODEL":"coder","DW_LOCAL_MODEL_URL":"http://127.0.0.1:11434/v1/chat/completions"}
         self.assertEqual(llm_provider.configured_providers(local), ["local"])
+
+    def test_normalizes_array_content_parts_without_reasoning(self):
+        payload = {"choices":[{"message":{
+            "reasoning":"private reasoning field must not be surfaced",
+            "content":[{"type":"text","text":"DW "},{"type":"output_text","text":"ready"}]
+        }}]}
+        normalized = _normalize_completion_payload(payload)
+        self.assertEqual(llm_provider.extract_text("inferway", normalized), "DW ready")
+        self.assertNotIn("reasoning", normalized["choices"][0]["message"])
+
+    def test_normalizes_stream_content_parts(self):
+        self.assertEqual(_text_value([{"type":"text","text":"hello"},{"type":"image"}]), "hello")
+
+    def test_preserves_string_content(self):
+        payload = {"choices":[{"message":{"content":"  hello  "}}]}
+        self.assertEqual(llm_provider.extract_text("inferway", _normalize_completion_payload(payload)), "hello")
 
 
 if __name__ == "__main__":
