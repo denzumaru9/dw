@@ -33,7 +33,13 @@ object UnifiedBrainCapabilityCoverage {
         PythonCapabilityContract("dw_engine.learning", "brain.learning", setOf("list_candidates", "approve_candidate", "rollback_candidate"), PythonParityState.PARTIAL, "Evaluation evidence must be recorded by a trusted evaluator before Owner approval; persisted review history is append-only.")
     )
 
-    data class Finding(val module: String, val missingCapability: String?, val missingOperations: Set<String>, val state: PythonParityState)
+    data class Finding(
+        val module: String,
+        val missingCapability: String?,
+        val missingOperations: Set<String>,
+        val state: PythonParityState,
+        val gap: String
+    )
 
     fun audit(descriptors: List<CapabilityDescriptor>): List<Finding> {
         val byName = descriptors.associateBy { it.name }
@@ -42,7 +48,8 @@ object UnifiedBrainCapabilityCoverage {
             Finding(contract.pythonModule,
                 if (contract.androidCapability != null && descriptor == null) contract.androidCapability else null,
                 if (descriptor == null) contract.operations else contract.operations - descriptor.operations,
-                contract.state)
+                contract.state,
+                contract.gap)
         }
     }
 
