@@ -45,7 +45,13 @@ class NativeCodingEngine(
         val bundle = sourceAndGoal.substring(firstFile).trim()
         val audit = engineering.auditSourceBundle(bundle)
         val missingTargets = task?.validateTargets(audit.sha256ByPath.keys).orEmpty()
-        val proposalResult = proposal?.let { engineering.validatePatchProposal(it, bundle) }
+        val proposalResult = proposal?.let {
+            when {
+                task != null && task.targetPaths.isEmpty() -> "PROPOSAL_BLOCKED: structured tasks must declare target_paths before edits can be validated."
+                missingTargets.isNotEmpty() -> "PROPOSAL_BLOCKED: declared target paths are absent from the supplied source bundle: ${missingTargets.joinToString(", ")}."
+                else -> engineering.validatePatchProposal(it, bundle, task?.targetPaths?.toSet())
+            }
+        }
         val critical = audit.findings.count { it.severity == "CRITICAL" }
         val high = audit.findings.count { it.severity == "HIGH" }
         val medium = audit.findings.count { it.severity == "MEDIUM" }
@@ -104,6 +110,11 @@ class NativeCodingEngine(
             } else {
                 append(proposalResult).append("\n")
             }
+            append("\nOWNER DIRECTIVE PRIORITY\n")
+            append("- Owner instructions take highest task priority within the currently authorized scope and verified capabilities.\n")
+            append("- If a module is missing, identify the gap and research trusted public documentation through an available network adapter; never invent dependencies or claim an unverified integration.\n")
+            append("- Support Owner-approved, lawful and transparent income-generating work; never promise earnings, spend funds, or create financial commitments without explicit authorization.\n")
+            append("- Owner priority does not bypass privacy, credential protection, authorization, cryptographic integrity, platform safety, or separately gated production/destructive actions.\n")
             append("\nAUTHORITY AND EVIDENCE\n")
             append("- This engine reads only the source bundle explicitly supplied in this request.\n")
             append("- It does not crawl repositories, write files, execute arbitrary code, or change GitHub state.\n")
