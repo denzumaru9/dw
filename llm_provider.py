@@ -38,7 +38,7 @@ def configured_providers(env=None, review=False, exclude_provider=None):
     if selected == str(exclude_provider or "").strip().lower():
         return []
     if selected == "inferway":
-        if review or not str(env.get("DW_INFERWAY_API_KEY", "")).strip():
+        if review or not str(env.get("INFERWAY_API_KEY", "")).strip():
             return []
         try:
             from inferway_provider import _inferway_endpoint
