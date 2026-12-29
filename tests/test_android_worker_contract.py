@@ -10,6 +10,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 ANDROID = ROOT / "android/app/src/main/java/id/dw/terminal/TerminalApi.kt"
 WORKER = ROOT / "services/dw-memory-gateway/src/worker.ts"
+SIGNING = ROOT / "services/dw-memory-gateway/src/signing.ts"
 
 
 class AndroidWorkerContractTests(unittest.TestCase):
@@ -17,6 +18,7 @@ class AndroidWorkerContractTests(unittest.TestCase):
     def setUpClass(cls):
         cls.android = ANDROID.read_text(encoding="utf-8")
         cls.worker = WORKER.read_text(encoding="utf-8")
+        cls.signing = SIGNING.read_text(encoding="utf-8")
 
     def test_every_android_terminal_route_is_present_in_worker(self):
         routes = {
@@ -45,7 +47,7 @@ class AndroidWorkerContractTests(unittest.TestCase):
         )
         worker_canonical = re.search(
             r'\[method\.toUpperCase\(\),\s*path,\s*timestamp,\s*nonce,\s*digest,\s*installationId,\s*keyId\]\.join\("\\n"\)',
-            self.worker,
+            self.signing,
         )
         self.assertIsNotNone(android_canonical, "Android HMAC canonical fields/order changed.")
         self.assertIsNotNone(worker_canonical, "Worker HMAC canonical fields/order changed.")
