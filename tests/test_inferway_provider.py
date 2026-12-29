@@ -1,6 +1,7 @@
+import json
 import unittest
 import llm_provider
-from inferway_provider import _normalize_completion_payload, _text_value
+from inferway_provider import _body, _normalize_completion_payload, _text_value
 
 
 class InferwaySelectionTests(unittest.TestCase):
@@ -12,6 +13,12 @@ class InferwaySelectionTests(unittest.TestCase):
             "DW_INFERWAY_MODEL": "qwen/qwen4-35b-a3b-uncensored",
             **extra,
         }
+
+
+    def test_request_disables_thinking_with_bounded_acceptance_budget(self):
+        body = json.loads(_body("Say OK.", "qwen/qwen4-35b-a3b-uncensored", self.env(DW_MAX_OUTPUT_TOKENS="32")))
+        self.assertEqual(body["max_tokens"], 32)
+        self.assertEqual(body["chat_template_kwargs"], {"enable_thinking": False})
 
     def test_inferway_requires_explicit_selection_and_key(self):
         self.assertEqual(llm_provider.configured_providers({}), [])
