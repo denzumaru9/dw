@@ -686,7 +686,7 @@ describe("Gateway request and capacity bounds", () => {
     const revoke = await invokeSigned("POST", "/v1/installations/revoke", rootInstallation, rootToken, JSON.stringify({ installation_id: childInstallation }));
     expect(revoke.status).toBe(200);
     expect(await revoke.json()).toEqual({ installation_id: childInstallation, status: "revoked" });
-    const revokedAttempt = await invokeSigned("GET", "/v1/memory/sync-state", childInstallation, childToken, "");
+    const revokedAttempt = await invokeSigned("POST", "/v1/terminal/messages", childInstallation, childToken, JSON.stringify({ message_id: "revoked-test-" + suffix, text: "should be rejected" }));
     expect(revokedAttempt.status).toBe(403);
     expect(await revokedAttempt.json()).toEqual({ error: "installation_revoked" });
     const selfRevoke = await invokeSigned("POST", "/v1/installations/revoke", rootInstallation, rootToken, JSON.stringify({ installation_id: rootInstallation }));
