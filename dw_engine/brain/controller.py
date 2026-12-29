@@ -30,6 +30,7 @@ from ..code_extraction import extract_code
 from ..impact import analyze_change_impact
 import hashlib
 from llm_provider import inference_runtime_status
+from ..networking import networking_status
 from .state import GlobalStateReconciler, create_checkpoint, restore_checkpoint
 from .self_development import assess_self_development_request
 from .generative import BrainGenerativeEngineering
@@ -180,7 +181,7 @@ class UnifiedBrain:
             ),
             ("request_understanding", "classify_task_intent"): lambda task: classify_task_intent(task),
             ("request_understanding", "normalize_clarification_request"): lambda data, task="": normalize_request(data, task=task),
-            ("provider_inference", "get_inference_status"): lambda: inference_runtime_status(),
+            ("provider_inference", "get_inference_status"): lambda: inference_runtime_status(),\n            ("internet_research", "search_public_information"): lambda query, limit=3: self.runtime.search_public_information(query, limit=limit),
             ("conversation", "reply_to_message"): self._reply_to_conversation,
             ("self_awareness", "describe_self"): lambda: self.runtime.describe_self(),
         }
@@ -375,7 +376,7 @@ class UnifiedBrain:
     def _default_registry() -> CapabilityRegistry:
         registry = CapabilityRegistry()
         capabilities = (
-            CapabilityDescriptor("repository_intelligence", "awareness", ("discover_repository", "search_code")),
+            CapabilityDescriptor("repository_intelligence", "awareness", ("discover_repository", "search_code")),\n            CapabilityDescriptor("internet_research", "networking", ("search_public_information",), available=networking_status()["research_available"], metadata={"provider": "DW memory gateway", "arbitrary_urls": False, "external_fallback": False}),
             CapabilityDescriptor("task_lifecycle", "execution_governance", ("register_task", "start_task", "complete_task", "fail_task", "retry_task", "cancel_task", "get_task")),
             CapabilityDescriptor("media_processing", "multimodal", ("validate_media_input", "process_local_media_bytes")),
             CapabilityDescriptor("operations_readiness", "operations", ("get_local_health",)),
