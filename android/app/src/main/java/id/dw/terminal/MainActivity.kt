@@ -277,7 +277,10 @@ private fun TerminalScreen(coreService: DwCoreService?, sharedText: String?) {
 
     LaunchedEffect(savedOwnerToken) {
         val saved = savedOwnerToken?.takeIf { it.toByteArray(Charsets.UTF_8).size >= 32 }
-        if (saved != null) {
+        if (saved != null && OfflineOwnerSession(context).isAuthenticated()) {
+            // A previously verified Owner session may use the local Core without a live gateway.
+            authenticated = true
+            status = "Sesi Owner lokal aktif · memulihkan Terminal dan DW Core…"
             try {
                 val baselineMillis = System.currentTimeMillis()
                 val inbox = fetchLatestInbox(saved)
@@ -286,15 +289,10 @@ private fun TerminalScreen(coreService: DwCoreService?, sharedText: String?) {
                     baselineMillis
                 )) { "Baseline notifikasi gagal disimpan." }
                 mergeMessages(inbox)
-                authenticated = true
                 OutboxFlushWorker.enqueue(context)
                 status = "Terhubung · ${inbox.size} pesan"
-            } catch (error: Exception) {
-                Toast.makeText(
-                    context,
-                    "DW belum dapat dihubungi. Token tetap tersimpan; tekan tombol koneksi untuk mencoba lagi.",
-                    Toast.LENGTH_LONG
-                ).show()
+            } catch (_: Exception) {
+                status = "Offline · DW Core lokal tersedia; gateway belum terjangkau."
             }
         }
         checkingSavedSession = false
