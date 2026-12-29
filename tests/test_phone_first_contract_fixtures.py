@@ -446,5 +446,16 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
 
 
 
+    def test_main_activity_stops_foreground_network_loops_and_cancels_stale_core_callbacks(self):
+        ui = (ROOT / "android/app/src/main/java/id/dw/terminal/MainActivity.kt").read_text(encoding="utf-8")
+        self.assertIn("foregroundState.value = true", ui)
+        self.assertIn("foregroundState.value = false", ui)
+        self.assertIn("OutboxFlushWorker.cancel(this)", ui)
+        self.assertIn("isForeground = foregroundState.value", ui)
+        self.assertIn("LaunchedEffect(serverUrl, ownerToken, authenticated, isForeground)", ui)
+        self.assertIn("if (!isForeground || !authenticated", ui)
+        self.assertIn("val submissionToken = ownerToken", ui)
+        self.assertIn("ownerToken == submissionToken", ui)
+
 if __name__ == "__main__":
     unittest.main()

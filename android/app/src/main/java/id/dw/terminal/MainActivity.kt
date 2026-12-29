@@ -74,6 +74,7 @@ private val MatrixBlack = Color(0xFF000000)
 
 class MainActivity : ComponentActivity() {
     private var coreBound = false
+    private val foregroundState = mutableStateOf(false)
     private val coreServiceState = mutableStateOf<DwCoreService?>(null)
     private val sharedTextState = mutableStateOf<String?>(null)
     private val coreConnection = object : ServiceConnection {
@@ -87,7 +88,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        foregroundState.value = true
         TerminalInboxSyncWorker.cancel(this)
+        OutboxFlushWorker.cancel(this)
         if (!coreBound) {
             coreBound = bindService(
                 Intent(this, DwCoreService::class.java),
@@ -98,9 +101,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        foregroundState.value = false
         // Keep the bound Core host alive while this Activity is stopped but not
-        // destroyed. This prevents onStop from closing SQLite underneath a task
-        // that is still running in the background.
+        // destroyed. Core tasks may finish in the service; foreground network
+        // polling is cancelled and WorkManager owns background inbox sync.
         val token = TokenVault.load(this)
         if (token != null && token.toByteArray(Charsets.UTF_8).size >= 32) {
             TerminalInboxSyncWorker.enqueue(this)
@@ -111,6 +115,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        foregroundState.value = false
         if (coreBound) {
             runCatching { unbindService(coreConnection) }
             coreBound = false
@@ -125,9 +130,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             DwTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MatrixBlack) {
-                    TerminalScreen(coreServiceState.value, sharedTextState.value) {
-                        sharedTextState.value = null
-                    }
+                    TerminalScreen(
+                        coreService = coreServiceState.value,
+                        sharedText = sharedTextState.value,
+                        isForeground = foregroundState.value,
+                        onSharedTextConsumed = { sharedTextState.value = null }
+                    )
                 }
             }
         }
@@ -144,6 +152,7 @@ class MainActivity : ComponentActivity() {
 private fun TerminalScreen(
     coreService: DwCoreService?,
     sharedText: String?,
+    isForeground: Boolean,
     onSharedTextConsumed: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -392,7 +401,7 @@ private fun TerminalScreen(
     }
 
     fun refreshInbox() {
-        if (!authenticated || serverUrl.isBlank() || ownerToken.length < 32) return
+        if (!isForeground || !authenticated || serverUrl.isBlank() || ownerToken.length < 32) return
         val requestToken = ownerToken
         scope.launch {
             try {
@@ -404,8 +413,8 @@ private fun TerminalScreen(
         }
     }
 
-    LaunchedEffect(serverUrl, ownerToken, authenticated) {
-        if (!authenticated || serverUrl.isBlank() || ownerToken.length < 32) return@LaunchedEffect
+    LaunchedEffect(serverUrl, ownerToken, authenticated, isForeground) {
+        if (!isForeground || !authenticated || serverUrl.isBlank() || ownerToken.length < 32) return@LaunchedEffect
         while (isActive) {
             val disconnected = CompletableDeferred<Unit>()
             val socket = TerminalApi(serverUrl, ownerToken).connect(object : WebSocketListener() {
@@ -439,8 +448,8 @@ private fun TerminalScreen(
         }
     }
 
-    LaunchedEffect(serverUrl, ownerToken, authenticated) {
-        if (!authenticated || serverUrl.isBlank() || ownerToken.length < 32) return@LaunchedEffect
+    LaunchedEffect(serverUrl, ownerToken, authenticated, isForeground) {
+        if (!isForeground || !authenticated || serverUrl.isBlank() || ownerToken.length < 32) return@LaunchedEffect
         while (isActive) {
             try {
                 flushOutbox()
@@ -703,6 +712,7 @@ private fun TerminalScreen(
                         coreBusy = true
                         coreStreamingText = ""
                         coreStatus = "menerima tugas lokal…"
+                        val submissionToken = ownerToken
                         val pendingId = -System.nanoTime().coerceAtLeast(1L)
                         messages.add(TerminalMessage(pendingId, "owner_to_dw", textToSend, "Core · menunggu"))
                         scope.launch {
@@ -711,13 +721,22 @@ private fun TerminalScreen(
                                     runtime.submit(
                                         text = textToSend,
                                         onOutputDelta = { delta ->
-                                            scope.launch(Dispatchers.Main.immediate) { coreStreamingText += delta }
+                                            scope.launch(Dispatchers.Main.immediate) {
+                                                if (authenticated && ownerToken == submissionToken) {
+                                                    coreStreamingText += delta
+                                                }
+                                            }
                                         },
                                         onLifecycleEvent = { event ->
-                                            scope.launch(Dispatchers.Main.immediate) { coreStatus = event.take(180) }
+                                            scope.launch(Dispatchers.Main.immediate) {
+                                                if (authenticated && ownerToken == submissionToken) {
+                                                    coreStatus = event.take(180)
+                                                }
+                                            }
                                         }
                                     )
                                 }
+                                if (!authenticated || ownerToken != submissionToken) return@launch
                                 messages.removeAll { it.id == pendingId }
                                 reply.toTerminalMessages().forEach { localMessage ->
                                     if (messages.none { it.id == localMessage.id }) messages.add(localMessage)
@@ -726,18 +745,22 @@ private fun TerminalScreen(
                                 coreStatus = "task ${reply.state.lowercase()} · ${reply.taskId.take(8)}"
                                 status = "Diproses oleh DW Core lokal"
                             } catch (cancelled: CancellationException) {
-                                coreStatus = "pengiriman dibatalkan oleh lifecycle aplikasi"
+                                if (authenticated && ownerToken == submissionToken) {
+                                    coreStatus = "pengiriman dibatalkan oleh lifecycle aplikasi"
+                                }
                                 throw cancelled
                             } catch (error: Exception) {
-                                coreStatus = error.message?.take(180) ?: "permintaan Core gagal"
-                                messages.add(
-                                    TerminalMessage(
-                                        -System.nanoTime().coerceAtLeast(1L),
-                                        "dw_to_owner",
-                                        "DW Core gagal memproses permintaan ini: ${error::class.java.simpleName}.",
-                                        "Core · gagal"
+                                if (authenticated && ownerToken == submissionToken) {
+                                    coreStatus = error.message?.take(180) ?: "permintaan Core gagal"
+                                    messages.add(
+                                        TerminalMessage(
+                                            -System.nanoTime().coerceAtLeast(1L),
+                                            "dw_to_owner",
+                                            "DW Core gagal memproses permintaan ini: ${error::class.java.simpleName}.",
+                                            "Core · gagal"
+                                        )
                                     )
-                                )
+                                }
                             } finally {
                                 coreBusy = false
                                 coreStreamingText = ""
