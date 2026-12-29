@@ -5,6 +5,7 @@ are never logged, error response bodies are never exposed, and HTTP 402 is a
 hard stop (no paid fallback or provider rotation).
 """
 import json
+import re
 import time
 from http.client import HTTPSConnection, HTTPException
 from socket import timeout as SocketTimeout
@@ -67,10 +68,32 @@ def _body(prompt, model, env, json_mode=False, streaming=False):
     return json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
-def _raise_http(status):
+def _raise_http(status, headers=None):
     if status == 402:
         raise ProviderError("inferway", "HTTP 402: free quota unavailable; paid requests are refused", 402)
-    raise ProviderError("inferway", f"HTTP {status}", status,
+
+    # Surface only a small allowlist of rate-limit metadata. Never include
+    # arbitrary response headers or provider error bodies in diagnostics.
+    details = []
+    if headers is not None:
+        retry_after = str(headers.get("Retry-After", "")).strip()
+        if re.fullmatch(r"\d{1,8}", retry_after):
+            details.append("retry_after=" + retry_after)
+
+        scope = str(headers.get("X-RateLimit-Scope", "")).strip()
+        if re.fullmatch(r"[A-Za-z0-9_.:-]{1,40}", scope):
+            details.append("rate_limit_scope=" + scope)
+
+        remaining = str(headers.get("X-RateLimit-Remaining", "")).strip()
+        if re.fullmatch(r"\d{1,12}", remaining):
+            details.append("rate_limit_remaining=" + remaining)
+
+        reset = str(headers.get("X-RateLimit-Reset", "")).strip()
+        if re.fullmatch(r"\d{1,12}", reset):
+            details.append("rate_limit_reset=" + reset)
+
+    diagnostic = " (" + ", ".join(details) + ")" if details else ""
+    raise ProviderError("inferway", f"HTTP {status}{diagnostic}", status,
                         status in {408, 429, 500, 502, 503, 504})
 
 
@@ -159,11 +182,12 @@ def generate(prompt, model, env, json_mode=False):
             raise ProviderError("inferway", "response exceeded the 8 MB limit")
     except HTTPError as exc:
         status = exc.code
+        headers = exc.headers
         try:
             exc.close()
         except OSError:
             pass
-        _raise_http(status)
+        _raise_http(status, headers)
     except (URLError, TimeoutError, OSError) as exc:
         raise ProviderError("inferway", f"HTTPS request failed: {type(exc).__name__}", retryable=True) from None
     try:
@@ -208,7 +232,7 @@ def stream(prompt, model, env, json_mode=False, cancel_event=None, max_output_ch
             headers=_auth_headers(env, streaming=True))
         response = connection.getresponse()
         if not 200 <= response.status < 300:
-            _raise_http(response.status)
+            _raise_http(response.status, response.headers)
         if connection.sock is not None:
             connection.sock.settimeout(1.0)
         deadline = time.monotonic() + timeout
