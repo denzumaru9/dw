@@ -260,7 +260,7 @@ def run_track(suite_path: Path, track: str, output: Path, endpoint: str | None, 
         "environment": {
             "python": sys.version.split()[0],
             "platform": platform.platform(),
-            "sandbox": "bubblewrap",
+            "sandbox": (preflight.get("record", {}).get("backend", "unavailable") if preflight else "unavailable"),
         },
         "model_calls": track == "qwen_only",
         "network_access": track == "qwen_only",
