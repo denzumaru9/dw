@@ -1,0 +1,64 @@
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+from dw_engine.conversation import ConversationEngine
+from dw_engine.terminal import TerminalMailbox, TerminalResponder
+
+
+class _Runtime:
+    def __init__(self):
+        self.config = SimpleNamespace(repository=Path("/tmp/dw-fixture"))
+        self.brain = SimpleNamespace(status=SimpleNamespace(value="ready"))
+        self.calls = []
+
+    def invoke(self, capability, operation, **kwargs):
+        self.calls.append((capability, operation))
+        if capability == "conversation":
+            return SimpleNamespace(success=True, output="Siap, saya bantu.", reason="ok")
+        raise AssertionError(f"Unexpected Brain call: {capability}.{operation}")
+
+
+class TerminalGreetingIntentTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.mailbox = TerminalMailbox(Path(self.temp.name) / "terminal.sqlite3")
+        self.runtime = _Runtime()
+        self.responder = TerminalResponder(self.mailbox, self.runtime)
+
+    def test_standalone_greetings_receive_short_reply_without_brain_or_status(self):
+        for greeting in (
+            "halo", "Halo!", "hai", "HI.", "hello", "hey DW",
+            "selamat pagi", "selamat siang", "selamat sore",
+            "selamat malam", "assalamualaikum",
+        ):
+            with self.subTest(greeting=greeting):
+                self.runtime.calls.clear()
+                self.assertEqual(
+                    self.responder.handle(greeting),
+                    "Halo! Ada yang bisa saya bantu?",
+                )
+                self.assertEqual(self.runtime.calls, [])
+
+    def test_greeting_prefix_does_not_hide_an_actual_request(self):
+        answer = self.responder.handle("Halo, tolong buatkan ringkasan proyek.")
+        self.assertEqual(answer, "Siap, saya bantu.")
+        self.assertEqual(
+            self.runtime.calls,
+            [("conversation", "reply_to_message")],
+        )
+
+    def test_conversation_prompt_forbids_unsolicited_operational_reports(self):
+        engine = ConversationEngine(infer=lambda *_args, **_kwargs: ("ok", "mock", "test"))
+        _text, prompt = engine._build_prompt(self.mailbox, "apa kabar?", None)
+        self.assertIn("jangan membuat laporan status", prompt)
+        self.assertIn("kecuali owner memintanya secara eksplisit", prompt)
+        self.assertIn("Jangan menafsirkan sapaan atau obrolan biasa", prompt)
+
+
+if __name__ == "__main__":
+    unittest.main()
