@@ -415,3 +415,34 @@ The Phone-First Android runtime is now Core/Brain-only. This section supersedes 
 - Routed the Android Sharesheet confirmation into the existing Terminal composer; binary attachments remain metadata-only until explicitly handled by a Core capability.
 - Added unit coverage for stable, distinct mapping of local Core task history into the existing Terminal transcript.
 - Android CI remains manual-only during implementation to prevent repeated emulator/APK campaigns. Run the consolidated Kotlin/API 31/APK campaign once after Phase 7 implementation is complete. Physical Vivo Y16 acceptance remains required; this source update does not claim device acceptance.
+
+
+### Current-head audit and device-test readiness — 2026-12-29
+
+This section supersedes earlier statements in this historical log that the unified Terminal integration, current-head Android validation, or APK packaging were still pending, and supersedes the older manual-only Android workflow descriptions. It does **not** supersede the physical-device or release-signing gates.
+
+- Canonical PR: [#232](https://github.com/denzumaru9/dw/pull/232), branch `feature/phase7-phone-first-core`, head `b4a81b4dbb57b50e53b1c1a8a771a643dda7e2ee`, base `main` at `24ca1e48e3cb4cf2eb8354952d072cfed87f8f53`. PR remains Draft/unmerged; `main` was not changed.
+- Core service initialization is deferred until a valid Owner session exists. MainActivity retains the service while stopped so an active Core task is not closed by `onStop`; foreground WebSocket/HTTP loops stop with the Activity lifecycle, and WorkManager owns background inbox/outbox work. Foreground transitions cancel competing workers. Logout closes the runtime and clears the session. Late inbox/outbox/Core callbacks are guarded against stale Owner sessions.
+- Sharesheet text is appended to an existing unsent Terminal draft instead of replacing it. Core Tools remains tools-only and the existing Terminal remains the single conversation interface.
+- The isolated JavaScript sandbox now evaluates off the service main looper, enforces both interpreter-instruction and wall-time budgets, and terminates its isolated process after the client unbinds so an over-budget native operation cannot linger.
+- The explicit `/karang` neural writer remains separate from LLM/provider inference and is bounded for phone execution: at most 4,000 training steps, 320 vocabulary entries, 12 candidates and 24 generated tokens. Qwen/llama.cpp provider inference remains disabled in the Android Core execution path.
+- The Worker research endpoint now applies real word-boundary topic filtering, normalizes whitespace correctly, and enforces the 128 KB upstream response limit while streaming rather than buffering an unbounded body. Tests cover restricted terms, safe substrings, normalization and oversized responses.
+- Android deprecated Parcelable and package metadata APIs were replaced with API-aware typed accessors and AndroidX `PackageInfoCompat`; API 26 compatibility is retained.
+
+#### Validation evidence on this implementation
+
+- **DW Terminal Android run #52439465994 — SUCCESS.** JDK 17, Gradle 8.9, API 31 x86_64 emulator; `:app:testDebugUnitTest`, `:app:connectedDebugAndroidTest`, and one `:app:assembleDebug` package completed with `BUILD SUCCESSFUL`. Instrumentation: **36/36 passed, 0 skipped, 0 failed**. The workflow uploaded test reports, emulator diagnostics and one debug APK.
+- APK artifact: `dw-terminal-debug-apk`, artifact ID `18111081221`, 31,722,936-byte artifact ZIP, SHA-256 of the artifact ZIP `2254f7374cc167703990c015bb98001190c22f0ec582c41e84d88d6088b2088f`, retained until 2027-01-05. [Open Android workflow run and download artifact](https://github.com/denzumaru9/dw/actions/runs/52439465994).
+- **DW Engine Validation run #52439466010 — SUCCESS.** Full Python regression: **947 passed, 8 skipped** (opt-in real-model/optional dependency tests); local acceptance durability and model-assessment workflow steps completed.
+- **DW Memory Worker run #52439466000 — SUCCESS.** TypeScript type-check, Worker build, D1 schema checks and Workers-runtime tests: **73 passed across 9 test files**. The new research route is tested without deployment.
+- **DW Memory Service run #52439466091 — SUCCESS.**
+- **DW Full Phase and Capability Diagnostics run #52439466025 — SUCCESS.** Phase 0–9 mapped suites, capability acceptance, full Python regression, Android unit tests and read-only Cloudflare readiness smoke all completed successfully.
+- The repository does not currently include a Gradle Wrapper (`gradlew`); CI therefore used the pinned Gradle 8.9 installation with `gradle -p android`. The successful APK artifact is the verified build output; `./gradlew assembleDebug` is not available until a wrapper is added.
+- No production deployment, production D1 migration, signing-key change, secret change or paid infrastructure operation was performed.
+
+#### Remaining acceptance gates
+
+- The APK is ready for **Owner acceptance testing on the physical Vivo Y16**. The API 31 emulator is not a substitute for physical-device validation.
+- Still unverified on Vivo Y16: offline Owner lease behavior, real device process-death/restart, task cancellation under device lifecycle transitions, persistent memory recovery, share/media picker flows, TalkBack and device-specific memory/thermal behavior.
+- Signed updater end-to-end remains blocked on a separately authorized Owner release-signing identity. No release signing key was created.
+- Keep Phase 7 `IN_PROGRESS`, `accepted_phases=[]`, and PR #232 Draft/unmerged until physical Vivo Y16 acceptance evidence is recorded.
