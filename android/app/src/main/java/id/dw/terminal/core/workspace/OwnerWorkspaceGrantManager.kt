@@ -133,6 +133,15 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
                 it.uri == uri && it.isReadPermission &&
                     (requestedFlags and writeFlag == 0 || it.isWritePermission)
             }) { "Android did not persist the SAF permissions granted by the selected provider." }
+            if (previous != null && previous != uri) {
+                val oldPermission = resolver.persistedUriPermissions.firstOrNull { it.uri == previous }
+                val oldFlags = (if (oldPermission?.isReadPermission == true) readFlag else 0) or
+                    (if (oldPermission?.isWritePermission == true) writeFlag else 0)
+                if (oldFlags != 0) runCatching { resolver.releasePersistableUriPermission(previous, oldFlags) }
+            } else if (previous == uri && requestedFlags and writeFlag == 0 &&
+                previouslyPersistedFlags and writeFlag != 0) {
+                runCatching { resolver.releasePersistableUriPermission(uri, writeFlag) }
+            }
         } catch (failure: Exception) {
             runCatching { saveRootUri(previous?.toString()) }
             val newlyTakenFlags = requestedFlags and previouslyPersistedFlags.inv()
