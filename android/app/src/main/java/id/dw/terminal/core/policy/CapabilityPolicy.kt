@@ -53,6 +53,10 @@ class CapabilityRegistry(descriptors: List<CapabilityDescriptor>) {
                 CapabilityDescriptor("brain.learning", setOf("list_candidates", "approve_candidate", "rollback_candidate"), true, TaskRisk.NORMAL),
                 CapabilityDescriptor("brain.knowledge", setOf("import_source_bundle"), true, TaskRisk.NORMAL),
                 CapabilityDescriptor("memory.local", setOf("append", "search", "verify_journal"), true, TaskRisk.NORMAL),
+                CapabilityDescriptor("memory.backup", setOf("export_encrypted", "restore_encrypted", "quarantine_conflicts"), true, TaskRisk.NORMAL),
+                CapabilityDescriptor("workspace.owner", setOf("grant_exact_document", "recover_grants", "read_exact_document", "revoke_grants"), true, TaskRisk.NORMAL),
+                CapabilityDescriptor("media.offline_asr", setOf("transcribe_on_device"), true, TaskRisk.NORMAL),
+                CapabilityDescriptor("diagnostics.client", setOf("record_bug", "read_activity_log"), true, TaskRisk.LOW),
                 CapabilityDescriptor("github.readonly", setOf("inspect_public_repo", "read_public_file"), false, TaskRisk.LOW),
                 CapabilityDescriptor("memory.sync", setOf("enroll_installation", "revoke_installation", "list_installations", "sync_events"), false, TaskRisk.LOW),
             )
@@ -94,5 +98,23 @@ class PolicyGate(
             if (!approved) return PolicyDecision(false, "Verified Owner approval is required.")
         }
         return PolicyDecision(true, "Allowed by explicit capability policy.")
+    }
+}
+
+
+/** One phone-first authorization entry point shared by Core, workspace and media adapters. */
+object PhoneCoreGovernance {
+    private val gate by lazy { PolicyGate(CapabilityRegistry.phoneCoreDefaults()) }
+
+    fun requireAllowed(capability: String, operation: String, risk: TaskRisk = TaskRisk.NORMAL) {
+        val decision = gate.authorize(
+            taskId = "phone-core-local-operation",
+            capability = capability,
+            operation = operation,
+            risk = risk,
+            offline = true,
+            estimatedCostMicros = 0L
+        )
+        check(decision.allowed) { decision.reason }
     }
 }
