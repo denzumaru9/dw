@@ -94,9 +94,12 @@ class AndroidWorkerContractTests(unittest.TestCase):
         self.assertLess(grant.index("saveRootUri(uri.toString())"), grant.index("resolver.takePersistableUriPermission"))
         self.assertIn("fun repositoryRootUri()", self.workspace_grants)
         self.assertIn("rootRecovered", self.workspace_grants)
+        self.assertIn("FLAG_GRANT_WRITE_URI_PERMISSION", self.workspace_grants)
+        self.assertIn("workspace remains read-only", self.workspace_grants)
+        self.assertIn("rootWritable", self.workspace_grants)
         self.assertIn("saveRootUri(null)", self.workspace_grants)
         self.assertIn('"grant_repository_root"', self.capability_policy)
-        self.assertIn("OpenDocumentTree()", self.main_activity)
+        self.assertIn("OwnerWorkspaceTreeContract()", self.main_activity)
         self.assertIn("Pilih root repository workspace", self.main_activity)
 
     def test_client_bug_diagnostics_never_persist_raw_exception_messages(self):
