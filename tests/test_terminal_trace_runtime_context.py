@@ -2,6 +2,7 @@
 import json
 import os
 import unittest
+from types import SimpleNamespace
 from io import StringIO
 from unittest.mock import patch
 
@@ -34,7 +35,13 @@ class TerminalTraceTests(unittest.TestCase):
         self.assertNotIn("owner private message", line)
 
     def test_prompt_includes_actual_ephemeral_provider_runtime_metadata(self):
-        engine = ConversationEngine(engine=object(), infer=lambda *_args, **_kwargs: ("ok", "inferway", "model"))
+        engine = ConversationEngine(
+            engine=SimpleNamespace(
+                generate_text_stream=lambda *_args, **_kwargs: iter(["ok"]),
+                generate_json=lambda *_args, **_kwargs: {},
+            ),
+            infer=lambda *_args, **_kwargs: ("ok", "inferway", "model"),
+        )
         with patch.dict(os.environ, {
             "GITHUB_ACTIONS": "true",
             "DW_CODING_PROVIDER": "inferway",
@@ -44,8 +51,18 @@ class TerminalTraceTests(unittest.TestCase):
         self.assertIn("GitHub Actions one-shot runner", prompt)
         self.assertIn("provider=inferway", prompt)
         self.assertIn("model=qwen/test-model", prompt)
+        self.assertIn("inference_configured=false", prompt) if not os.getenv("INFERWAY_API_KEY") else self.assertIn("inference_configured=true", prompt)
         self.assertIn("tidak memberi hak mengubah repo", prompt)
-        self.assertIn("tidak berarti DW memiliki proses cloud persisten", prompt)
+        self.assertIn("Runner ephemeral bukan proses cloud persisten", prompt)
+        self.assertIn("jawaban ringkas", prompt)
+        self.assertIn("tidak menawarkan bantuan lanjutan generik", prompt)
+
+    def test_conversation_defaults_bound_history_context_and_output(self):
+        from dw_engine.conversation import ConversationConfig
+        config = ConversationConfig()
+        self.assertEqual(8, config.max_history_messages)
+        self.assertEqual(8000, config.max_context_chars)
+        self.assertEqual(1800, config.max_output_chars)
 
 
 if __name__ == "__main__":
