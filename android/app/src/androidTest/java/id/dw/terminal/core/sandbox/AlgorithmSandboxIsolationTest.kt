@@ -12,6 +12,17 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AlgorithmSandboxIsolationTest {
     @Test
+    fun isolatedServiceCompilesWithoutExecutingCandidateCode() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val result = JSONObject(AlgorithmSandboxClient(context).compile(
+            "throw new Error('must not execute'); function solve(input) { return input + 1; }"
+        ))
+        assertEquals("COMPILED", result.getString("status"))
+        assertEquals(false, result.getBoolean("candidate_executed"))
+        assertEquals("Rhino", result.getString("compiler"))
+    }
+
+    @Test
     fun isolatedServiceExecutesBoundedCandidateAndReturnsEvidence() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val result = AlgorithmSandboxClient(context).verify(
