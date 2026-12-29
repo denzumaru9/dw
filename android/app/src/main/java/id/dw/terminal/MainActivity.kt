@@ -75,6 +75,7 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import id.dw.terminal.core.CoreReply
+import id.dw.terminal.core.workspace.OwnerWorkspaceGrantManager
 
 private val MatrixGreen = Color(0xFF00FF41)
 private val MatrixDarkGreen = Color(0xFF003B12)
@@ -194,6 +195,8 @@ private fun TerminalScreen(
     var backupEnvelopeToRestore by remember { mutableStateOf<String?>(null) }
     var pendingBackupExport by remember { mutableStateOf<String?>(null) }
     var backupStatus by rememberSaveable { mutableStateOf("Backup terenkripsi disimpan lokal melalui penyimpanan perangkat.") }
+    var workspaceStatus by rememberSaveable { mutableStateOf("workspace_files=0 recovered=0 missing=0") }
+    val workspaceGrantManager = remember(context) { OwnerWorkspaceGrantManager(context) }
     val coreBugLog = remember { mutableStateListOf<String>() }
 
     fun copyToClipboard(label: String, value: String) {
@@ -243,6 +246,24 @@ private fun TerminalScreen(
         }
     }
 
+    val workspaceFileLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    workspaceStatus = withContext(Dispatchers.IO) {
+                        workspaceGrantManager.addExactReadGrant(uri)
+                        workspaceGrantManager.recoverStatus().render()
+                    }
+                } catch (error: Exception) {
+                    recordBug("workspace-grant", error)
+                    workspaceStatus = "workspace_grant=FAILED type=${error.javaClass.simpleName}"
+                }
+            }
+        }
+    }
+
     val importBackupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -273,6 +294,15 @@ private fun TerminalScreen(
             if (!prepared.isNullOrBlank()) {
                 draft = prepared.take(96_000)
                 coreStatus = "Konten alat lokal siap dikirim melalui Terminal."
+            }
+        }
+    }
+
+    LaunchedEffect(authenticated) {
+        if (authenticated) {
+            workspaceStatus = withContext(Dispatchers.IO) {
+                runCatching { workspaceGrantManager.recoverStatus().render() }
+                    .getOrElse { "workspace_recovery=FAILED type=${it.javaClass.simpleName}" }
             }
         }
     }
@@ -693,6 +723,32 @@ private fun TerminalScreen(
                             }
                         )
                         DropdownMenuItem(
+                            text = { Text("Beri izin file workspace") },
+                            enabled = authenticated,
+                            onClick = {
+                                menuOpen = false
+                                workspaceFileLauncher.launch(arrayOf("text/*", "application/json", "application/octet-stream"))
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Cabut semua izin workspace") },
+                            enabled = authenticated,
+                            onClick = {
+                                menuOpen = false
+                                scope.launch {
+                                    try {
+                                        workspaceStatus = withContext(Dispatchers.IO) {
+                                            workspaceGrantManager.revokeAll()
+                                            workspaceGrantManager.recoverStatus().render()
+                                        }
+                                    } catch (error: Exception) {
+                                        recordBug("workspace-revoke", error)
+                                        workspaceStatus = "workspace_revoke=FAILED"
+                                    }
+                                }
+                            }
+                        )
+                        DropdownMenuItem(
                             text = { Text("Backup pengetahuan terenkripsi") },
                             enabled = authenticated && coreService?.runtime != null,
                             onClick = {
@@ -761,6 +817,13 @@ private fun TerminalScreen(
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MatrixGreen)
             Text("DW Core: $coreStatus", style = MaterialTheme.typography.labelSmall, color = MatrixGreen)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Workspace: $workspaceStatus", modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelSmall, color = MatrixGreen)
+                TextButton(onClick = { copyToClipboard("Status workspace", workspaceStatus) }) {
+                    Text("⧉", fontSize = 12.sp, color = MatrixGreen)
+                }
+            }
             Text("Antrean offline lama: $pendingOutboxCount", style = MaterialTheme.typography.labelSmall, color = MatrixGreen)
             downloadedUpdate?.let {
                 Button(onClick = { installDownloadedUpdate() }) { Text("Pasang ${it.versionName}") }
