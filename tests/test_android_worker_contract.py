@@ -13,6 +13,7 @@ WORKER = ROOT / "services/dw-memory-gateway/src/worker.ts"
 SIGNING = ROOT / "services/dw-memory-gateway/src/signing.ts"
 MAIN_ACTIVITY = ROOT / "android/app/src/main/java/id/dw/terminal/MainActivity.kt"
 WORKSPACE_GRANTS = ROOT / "android/app/src/main/java/id/dw/terminal/core/workspace/OwnerWorkspaceGrantManager.kt"
+CAPABILITY_POLICY = ROOT / "android/app/src/main/java/id/dw/terminal/core/policy/CapabilityPolicy.kt"
 
 
 class AndroidWorkerContractTests(unittest.TestCase):
@@ -23,6 +24,7 @@ class AndroidWorkerContractTests(unittest.TestCase):
         cls.signing = SIGNING.read_text(encoding="utf-8")
         cls.main_activity = MAIN_ACTIVITY.read_text(encoding="utf-8")
         cls.workspace_grants = WORKSPACE_GRANTS.read_text(encoding="utf-8")
+        cls.capability_policy = CAPABILITY_POLICY.read_text(encoding="utf-8")
 
     def test_every_android_terminal_route_is_present_in_worker(self):
         routes = {
@@ -81,6 +83,21 @@ class AndroidWorkerContractTests(unittest.TestCase):
         self.assertIn("exactGrantedUris()", grant)
         self.assertIn("saveUris(previousGrants)", grant)
         self.assertIn("fun revokeAll()", self.workspace_grants)
+
+
+    def test_repository_tree_grant_is_owner_scoped_encrypted_and_recoverable(self):
+        self.assertIn("DocumentsContract.isTreeUri(uri)", self.workspace_grants)
+        self.assertIn('PhoneCoreGovernance.requireAllowed("workspace.owner", "grant_repository_root")', self.workspace_grants)
+        start = self.workspace_grants.index("fun setRepositoryRootGrant")
+        end = self.workspace_grants.index("\n    }", start) + len("\n    }")
+        grant = self.workspace_grants[start:end]
+        self.assertLess(grant.index("saveRootUri(uri.toString())"), grant.index("resolver.takePersistableUriPermission"))
+        self.assertIn("fun repositoryRootUri()", self.workspace_grants)
+        self.assertIn("rootRecovered", self.workspace_grants)
+        self.assertIn("saveRootUri(null)", self.workspace_grants)
+        self.assertIn('"grant_repository_root"', self.capability_policy)
+        self.assertIn("OpenDocumentTree()", self.main_activity)
+        self.assertIn("Pilih root repository workspace", self.main_activity)
 
     def test_client_bug_diagnostics_never_persist_raw_exception_messages(self):
         start = self.main_activity.index("    fun recordBug(")
