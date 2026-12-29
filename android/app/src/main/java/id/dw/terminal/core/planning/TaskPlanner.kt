@@ -4,7 +4,7 @@ import id.dw.terminal.core.brain.BrainNaturalReplies
 import id.dw.terminal.core.contracts.TaskRisk
 import id.dw.terminal.core.brain.BrainConversationEngine
 
-enum class PlannedIntent { STATUS, HELP, SUMMARIZE_AND_ACTIONS, MEMORY_SAVE, MEMORY_SEARCH, DIAGNOSE_FAILURE, STRUCTURE_FEEDBACK, BRAIN_CONVERSATION, SOURCE_REVIEW, REPOSITORY_AUDIT, ARCHITECTURE_ANALYSIS, SQL_MIGRATION_REVIEW, CODE_EXTRACTION, KNOWLEDGE_IMPORT, ALGORITHM_VERIFICATION, PATCH_PROPOSAL_VALIDATION, CODING_WORKFLOW, BRAIN_STATUS, CAPABILITY_INVENTORY, CAPABILITY_HEALTH, BRAIN_CONTROL_CYCLE, BRAIN_PROBLEM_ANALYSIS, BRAIN_PLAN, UNSUPPORTED }
+enum class PlannedIntent { STATUS, HELP, SUMMARIZE_AND_ACTIONS, MEMORY_SAVE, MEMORY_SEARCH, DIAGNOSE_FAILURE, STRUCTURE_FEEDBACK, BRAIN_CONVERSATION, SOURCE_REVIEW, REPOSITORY_AUDIT, ARCHITECTURE_ANALYSIS, SQL_MIGRATION_REVIEW, CODE_EXTRACTION, KNOWLEDGE_IMPORT, ALGORITHM_VERIFICATION, PATCH_PROPOSAL_VALIDATION, CODING_WORKFLOW, SELF_MODEL, BRAIN_STATUS, CAPABILITY_INVENTORY, CAPABILITY_HEALTH, BRAIN_CONTROL_CYCLE, BRAIN_PROBLEM_ANALYSIS, BRAIN_PLAN, UNSUPPORTED }
 
 data class GoalStep(
     val stepId: String,
@@ -180,6 +180,10 @@ class TaskPlanner(
         if (command.startsWith("/algorithm-verify")) {
             return TaskPlan(PlannedIntent.ALGORITHM_VERIFICATION,
                 GoalGraph(listOf(GoalStep("algorithm-verification", "brain.engineering", "verify_algorithm_sandbox", TaskRisk.NORMAL, false))))
+        }
+        if (command == "/self-model") {
+            return TaskPlan(PlannedIntent.SELF_MODEL,
+                GoalGraph(listOf(GoalStep("self-model-report", "brain.coordinator", "self_model_report", TaskRisk.LOW, false))))
         }
         if (command == "/brain-status") {
             return TaskPlan(PlannedIntent.BRAIN_STATUS,
