@@ -9,6 +9,13 @@ import org.json.JSONArray
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 
+data class WorkspaceTreeEntry(
+    val relativePath: String,
+    val uri: Uri,
+    val mimeType: String,
+    val sizeBytes: Long?
+)
+
 data class WorkspaceGrantStatus(
     val configuredCount: Int,
     val recoveredCount: Int,
@@ -156,6 +163,108 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
             }
         } ?: throw IllegalStateException("Workspace document could not be opened.")
         return output.toByteArray()
+    }
+
+    /**
+     * Enumerates a bounded source-only view of the Owner-selected repository tree.
+     * Document IDs are provider-owned opaque values; path names are validated and
+     * never interpreted as filesystem paths.
+     */
+    @Synchronized
+    fun listRepositoryFiles(maxFiles: Int = 128, maxDepth: Int = 8): List<WorkspaceTreeEntry> {
+        PhoneCoreGovernance.requireAllowed("workspace.owner", "read_repository_tree")
+        require(maxFiles in 1..128 && maxDepth in 1..8)
+        val tree = repositoryRootUri() ?: throw IllegalStateException("Owner repository root is not recovered.")
+        val rootDocumentId = DocumentsContract.getTreeDocumentId(tree)
+        val visited = mutableSetOf(rootDocumentId)
+        val found = mutableListOf<WorkspaceTreeEntry>()
+
+        fun walk(parentDocumentId: String, prefix: String, depth: Int) {
+            require(depth <= maxDepth) { "Workspace tree depth exceeds its bound." }
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentDocumentId)
+            resolver.query(
+                childrenUri,
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE,
+                    DocumentsContract.Document.COLUMN_SIZE
+                ),
+                null, null, null
+            )?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val documentId = cursor.getString(0) ?: continue
+                    if (!visited.add(documentId)) continue
+                    val name = cursor.getString(1) ?: continue
+                    if (!safeSegment(name)) continue
+                    val relative = if (prefix.isEmpty()) name else "$prefix/$name"
+                    val mime = cursor.getString(2).orEmpty()
+                    if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        if (depth < maxDepth) walk(documentId, relative, depth + 1)
+                    } else if (allowedSourcePath(relative)) {
+                        val size = if (cursor.isNull(3)) null else cursor.getLong(3)
+                        if (size != null && size > MAX_SOURCE_BYTES) continue
+                        require(found.size < maxFiles) { "Workspace source inventory exceeds its file bound." }
+                        found += WorkspaceTreeEntry(
+                            relativePath = relative,
+                            uri = DocumentsContract.buildDocumentUriUsingTree(tree, documentId),
+                            mimeType = mime,
+                            sizeBytes = size
+                        )
+                    }
+                }
+            } ?: throw IllegalStateException("Workspace provider could not enumerate a directory.")
+        }
+
+        walk(rootDocumentId, "", 0)
+        return found.sortedBy { it.relativePath }
+    }
+
+    @Synchronized
+    fun readRepositoryFile(relativePath: String, maxBytes: Int = MAX_SOURCE_BYTES): ByteArray {
+        PhoneCoreGovernance.requireAllowed("workspace.owner", "read_repository_tree")
+        require(maxBytes in 1..MAX_SOURCE_BYTES && allowedSourcePath(relativePath))
+        val entry = listRepositoryFiles().firstOrNull { it.relativePath == relativePath }
+            ?: throw SecurityException("Requested source path is not present in the Owner-selected workspace.")
+        if (entry.sizeBytes != null) require(entry.sizeBytes <= maxBytes)
+        val output = ByteArrayOutputStream()
+        resolver.openInputStream(entry.uri)?.use { input ->
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                require(output.size() + count <= maxBytes) { "Workspace document exceeds the read limit." }
+                output.write(buffer, 0, count)
+            }
+        } ?: throw IllegalStateException("Workspace source document could not be opened.")
+        return output.toByteArray()
+    }
+
+    private fun safeSegment(value: String): Boolean =
+        value.isNotBlank() && value.length <= 120 && value !in setOf(".", "..") &&
+            '/' !in value && '\\' !in value && value.none { it.isISOControl() }
+
+    private fun allowedSourcePath(path: String): Boolean {
+        if (path.isBlank() || path.length > 240 || path.startsWith("/") || '\\' in path) return false
+        val parts = path.split('/')
+        if (parts.any { !safeSegment(it) }) return false
+        val roots = listOf(
+            "src/", "app/", "lib/", "scripts/", "tests/",
+            "android/app/src/main/java/", "android/app/src/test/java/"
+        )
+        if (roots.none(path::startsWith)) return false
+        val blocked = setOf(
+            "auth", "authentication", "authorization", "security", "permissions", "identity",
+            "session", "crypto", "cryptography", "secret", "secrets", "credential", "credentials",
+            "private_keys", ".ssh", "billing", "payment", "deploy", "deployment", "production",
+            "ci", "workflow", "workflows", "actions", "signing", "keystore", "release"
+        )
+        if (parts.any { it.lowercase() in blocked }) return false
+        val name = parts.last().lowercase()
+        if (name.startsWith(".env") || listOf("token", "password", "secret", "private_key").any { it in name }) return false
+        return name.substringAfterLast('.', "") in setOf(
+            "kt", "java", "py", "js", "mjs", "ts", "tsx", "sql", "xml", "md", "txt", "yml", "yaml", "json"
+        )
     }
 
     @Synchronized
