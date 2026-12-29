@@ -158,7 +158,7 @@ class OfflineCoreActivity : ComponentActivity() {
 
     @androidx.compose.runtime.Composable
     private fun CoreContent(core: DwCoreRuntime) {
-            val toolsOnly = intent.getBooleanExtra(EXTRA_CORE_TOOLS_ONLY, false)
+            val toolsOnly = intent.getBooleanExtra(EXTRA_CORE_TOOLS_ONLY, true)
             DwTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val messages = remember { mutableStateListOf<CoreReply>() }
@@ -322,7 +322,7 @@ class OfflineCoreActivity : ComponentActivity() {
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     Text(if (toolsOnly) "DW Core Tools" else "Menu DW Core", style = MaterialTheme.typography.titleLarge)
-                                    Text("Kontrol perangkat, model, dan diagnostik", style = MaterialTheme.typography.bodySmall)
+                                    Text("OCR media, impor source, knowledge lokal, dan diagnostik", style = MaterialTheme.typography.bodySmall)
                         Button(onClick = { startActivity(Intent(this@OfflineCoreActivity, DeviceAccessActivity::class.java)) }) { Text("Izin perangkat & aplikasi") }
                         Button(
                             onClick = {
@@ -401,7 +401,8 @@ class OfflineCoreActivity : ComponentActivity() {
                             Column(Modifier.weight(1f)) {
                                 Text(if (toolsOnly) "DW Core Tools" else "DW Core", style = MaterialTheme.typography.titleLarge)
                                 Text(
-                                    if (core.isModelLoaded) "Offline · Core Brain aktif" else "Offline · Core Brain aktif · model opsional",
+                                    if (toolsOnly) "Alat lokal · OCR · source intake · diagnostik"
+                                    else "Offline · Core Brain aktif · generative inference disabled",
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
