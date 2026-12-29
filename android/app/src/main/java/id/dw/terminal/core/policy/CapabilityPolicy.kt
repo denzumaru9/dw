@@ -50,6 +50,7 @@ class CapabilityRegistry(descriptors: List<CapabilityDescriptor>) {
                 CapabilityDescriptor("brain.reasoning", setOf("diagnose_failure", "structure_feedback"), true, TaskRisk.NORMAL),
                 CapabilityDescriptor("brain.engineering", setOf("review_source", "audit_source_bundle", "review_sql_migration", "extract_code", "verify_algorithm_readiness", "validate_patch_proposal", "verify_algorithm_sandbox", "coding_workflow"), true, TaskRisk.NORMAL),
                 CapabilityDescriptor("brain.coordinator", setOf("observe", "capability_inventory", "deterministic_plan", "health_report", "resource_report", "run_control_cycle", "analyze_problem", "self_model_report"), true, TaskRisk.LOW),
+                CapabilityDescriptor("brain.governance", setOf("audit_policy", "authorize_operation"), true, TaskRisk.LOW),
                 CapabilityDescriptor("brain.learning", setOf("list_candidates", "approve_candidate", "rollback_candidate"), true, TaskRisk.NORMAL),
                 CapabilityDescriptor("brain.knowledge", setOf("import_source_bundle"), true, TaskRisk.NORMAL),
                 CapabilityDescriptor("memory.local", setOf("append", "search", "verify_journal"), true, TaskRisk.NORMAL),
@@ -105,6 +106,25 @@ class PolicyGate(
 /** One phone-first authorization entry point shared by Core, workspace and media adapters. */
 object PhoneCoreGovernance {
     private val gate by lazy { PolicyGate(CapabilityRegistry.phoneCoreDefaults()) }
+
+    fun auditPolicy(): List<CapabilityDescriptor> = gate.capabilityDescriptors()
+
+    fun authorizeOperation(
+        capability: String,
+        operation: String,
+        risk: TaskRisk,
+        offline: Boolean = true,
+        estimatedCostMicros: Long = 0,
+        approvalReference: String? = null
+    ): PolicyDecision = gate.authorize(
+        taskId = "phone-core-governance-audit",
+        capability = capability,
+        operation = operation,
+        risk = risk,
+        offline = offline,
+        estimatedCostMicros = estimatedCostMicros,
+        approvalReference = approvalReference
+    )
 
     fun requireAllowed(capability: String, operation: String, risk: TaskRisk = TaskRisk.NORMAL) {
         val decision = gate.authorize(
