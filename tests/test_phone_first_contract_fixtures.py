@@ -303,11 +303,38 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         capabilities = self.fixture["capabilities"].split(",")
         runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
         bindings = set(re.findall(r'bind\("([^"]+)",\s*"([^"]+)"\)', runtime))
-        self.assertEqual(set(capabilities), {capability for capability, _ in bindings})
+        direct_adapters = {
+            "memory.backup": {
+                "export_encrypted": ("exportKnowledgeBackup", runtime),
+                "restore_encrypted": ("restoreKnowledgeBackup", runtime),
+                "quarantine_conflicts": ("quarantine_conflicts", runtime),
+            },
+            "workspace.owner": {
+                "grant_exact_document": ("addExactReadGrant", (ROOT / "android/app/src/main/java/id/dw/terminal/core/workspace/OwnerWorkspaceGrantManager.kt").read_text(encoding="utf-8")),
+                "recover_grants": ("recoverStatus", (ROOT / "android/app/src/main/java/id/dw/terminal/core/workspace/OwnerWorkspaceGrantManager.kt").read_text(encoding="utf-8")),
+                "read_exact_document": ("readExact", (ROOT / "android/app/src/main/java/id/dw/terminal/core/workspace/OwnerWorkspaceGrantManager.kt").read_text(encoding="utf-8")),
+                "revoke_grants": ("revokeAll", (ROOT / "android/app/src/main/java/id/dw/terminal/core/workspace/OwnerWorkspaceGrantManager.kt").read_text(encoding="utf-8")),
+            },
+            "media.offline_asr": {
+                "transcribe_on_device": ("createOnDeviceSpeechRecognizer", (ROOT / "android/app/src/main/java/id/dw/terminal/core/media/OfflineSpeechCapture.kt").read_text(encoding="utf-8")),
+            },
+            "diagnostics.client": {
+                "record_bug": ("recordClientBug", runtime),
+                "read_activity_log": ("activityLog", runtime),
+                "record_conversation_activity": ("recordTerminalActivity", runtime),
+            },
+        }
         for capability in capabilities:
             expected = set(self.fixture[f"capability.{capability}.operations"].split(","))
             actual = {operation for name, operation in bindings if name == capability}
+            for operation, (marker, source) in direct_adapters.get(capability, {}).items():
+                self.assertIn(marker, source, f"{capability}/{operation} adapter is not wired")
+                actual.add(operation)
             self.assertEqual(expected, actual, capability)
+        self.assertEqual(
+            set(capabilities),
+            {capability for capability, _ in bindings} | set(direct_adapters),
+        )
 
     def test_android_technical_knowledge_has_consent_provenance_expiry_and_digest(self):
         runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
@@ -490,7 +517,7 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
 
     def test_android_learning_review_history_is_persistent_append_only_and_owner_gated(self):
         runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
-        self.assertIn("private const val DATABASE_VERSION = 17", runtime)
+        self.assertIn("private const val DATABASE_VERSION = 18", runtime)
         self.assertIn("CREATE TABLE IF NOT EXISTS core_learning_reviews", runtime)
         self.assertIn("core_learning_reviews_no_update", runtime)
         self.assertIn("core_learning_reviews_no_delete", runtime)
