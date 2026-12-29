@@ -17,8 +17,10 @@ class NativeCognitiveEngine(
         val episodicCount: Int,
         val semanticCount: Int,
         val proceduralCapabilityCount: Int,
+        val proceduralCount: Int,
         val episodicReferences: List<String>,
-        val semanticReferences: List<String>
+        val semanticReferences: List<String>,
+        val proceduralReferences: List<String>
     )
     data class Evaluation(val confidencePermille: Int, val evidenceGrounded: Boolean, val calibration: String, val warnings: List<String>)
     data class Result(
@@ -69,7 +71,7 @@ class NativeCognitiveEngine(
         val understanding = precomputedUnderstanding ?: semanticUnderstanding.understand(normalized, recentTurns, savedKnowledge)
 
         stage("model_world")
-        val world = worldModelEngine.build(normalized)
+        val world = worldModelEngine.build(normalized, recentTurns, savedKnowledge)
         val causal = causalReasoningEngine.reason(normalized, world.explicitRelations)
 
         stage("reason")
@@ -113,7 +115,18 @@ class NativeCognitiveEngine(
 
     private class WorldModelEngine {
         data class WorldView(val explicitRelations: List<CausalRelation>)
-        fun build(input: String) = WorldView(CausalReasoningEngine().extract(input, "current_input").take(MAX_RELATIONS))
+        fun build(input: String, turns: List<BrainConversationEngine.Turn>, knowledge: List<String>): WorldView {
+            val reasoner = CausalReasoningEngine()
+            val relations = buildList {
+                addAll(reasoner.extract(input, "current_input"))
+                knowledge.take(MAX_MEMORY_ITEMS).forEach { addAll(reasoner.extract(it, "semantic_memory")) }
+                turns.takeLast(MAX_MEMORY_ITEMS).forEach { turn ->
+                    addAll(reasoner.extract(turn.userText, "episodic_user_memory"))
+                    addAll(reasoner.extract(turn.assistantText, "episodic_dw_memory"))
+                }
+            }.distinctBy { it.effect.lowercase(Locale.ROOT) + "|" + it.cause.lowercase(Locale.ROOT) }
+            return WorldView(relations.take(MAX_RELATIONS))
+        }
     }
 
     private class CausalReasoningEngine {
@@ -169,13 +182,27 @@ class NativeCognitiveEngine(
     }
 
     private class MemoryIntegrationEngine {
-        fun integrate(turns: List<BrainConversationEngine.Turn>, knowledge: List<String>, capabilities: List<String>) = MemoryView(
-            turns.size,
-            knowledge.size,
-            capabilities.size,
-            turns.takeLast(MAX_MEMORY_ITEMS).mapIndexed { index, turn -> "episode_\${index + 1}:\${turn.userText.take(48)}" },
-            knowledge.take(MAX_MEMORY_ITEMS).mapIndexed { index, fact -> "semantic_\${index + 1}:\${fact.take(48)}" }
-        )
+        fun integrate(turns: List<BrainConversationEngine.Turn>, knowledge: List<String>, capabilities: List<String>): MemoryView {
+            val procedures = turns.takeLast(MAX_MEMORY_ITEMS).flatMap { turn ->
+                turn.assistantText.lineSequence().map { it.trim() }.filter { line ->
+                    line.matches(Regex("""^(?:[1-9][0-9]*[.)]|[-*])\s+.+""")) ||
+                        Regex("""(?i)\b(?:langkah|step|prosedur|gunakan|jalankan)\b""").containsMatchIn(line)
+                }.map { it.take(120) }.toList()
+            }.distinct().take(MAX_MEMORY_ITEMS)
+            return MemoryView(
+                episodicCount = turns.size,
+                semanticCount = knowledge.size,
+                proceduralCapabilityCount = capabilities.size,
+                proceduralCount = procedures.size,
+                episodicReferences = turns.takeLast(MAX_MEMORY_ITEMS).mapIndexed { index, turn ->
+                    "episode_" + (index + 1) + ":" + turn.userText.take(48)
+                },
+                semanticReferences = knowledge.take(MAX_MEMORY_ITEMS).mapIndexed { index, fact ->
+                    "semantic_" + (index + 1) + ":" + fact.take(48)
+                },
+                proceduralReferences = procedures
+            )
+        }
     }
 
     private class LearningAndAdaptationEngine {
@@ -236,8 +263,9 @@ class NativeCognitiveEngine(
             if (symbolic != null) return "Hasil penalaran dari hubungan yang dinyatakan: $symbolic Kesimpulan ini hanya berlaku pada premis yang diberikan."
             if (causal.isNotEmpty()) {
                 val relation = causal.first()
-                return "Dari informasi yang dinyatakan, \${relation.effect} berkaitan sebagai akibat dengan \${relation.cause}. " +
-                    "Ini masih hubungan yang dilaporkan (\${relation.certainty}), bukan bukti kausal independen."
+                return "Dari informasi yang dinyatakan, " + relation.effect + " berkaitan sebagai akibat dengan " +
+                    relation.cause + ". Ini masih hubungan yang dilaporkan (" + relation.certainty +
+                    "), bukan bukti kausal independen."
             }
             if (hypotheses.isNotEmpty()) return buildString {
                 append("Saya membentuk hipotesis awal dari gejala yang disebutkan, bukan menetapkan penyebab:\n")
@@ -247,8 +275,9 @@ class NativeCognitiveEngine(
             if (learningSignal != null) return "Koreksi Owner terdeteksi sebagai sinyal pembelajaran yang belum diverifikasi. " +
                 "Informasi ini belum dipromosikan menjadi fakta atau aturan sampai ada bukti dan validasi."
             if (understanding.intent == BrainConversationEngine.Intent.CONTEXT_REFERENCE && memory.episodicCount > 0) {
-                return "Saya menemukan \${memory.episodicCount} episode percakapan dalam konteks aktif. " +
-                    "Mohon sebutkan bagian atau topik yang ingin dilanjutkan agar tidak salah memilih konteks."
+                return "Konteks aktif memuat " + memory.episodicCount + " episode, " + memory.semanticCount +
+                    " referensi semantik, dan " + memory.proceduralCount +
+                    " pola prosedural dari hasil tugas sebelumnya. Sebutkan bagian yang ingin dilanjutkan agar konteksnya tepat."
             }
             return null
         }

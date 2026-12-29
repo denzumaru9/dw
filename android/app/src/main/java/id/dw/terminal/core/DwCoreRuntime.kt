@@ -184,10 +184,13 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                     }
                 }
             )
+            cognitiveResult.learningSignal?.let { candidate ->
+                store.saveCognitiveLearningCandidate(UUID.randomUUID().toString(), candidate)
+            }
             lifecycleEventSink?.invoke(
-                "COGNITIVE_EVALUATION confidence_permille=${cognitiveResult.evaluation.confidencePermille} " +
-                    "grounded=${cognitiveResult.evaluation.evidenceGrounded} " +
-                    "calibration=${cognitiveResult.evaluation.calibration}"
+                "COGNITIVE_EVALUATION confidence_permille=" + cognitiveResult.evaluation.confidencePermille +
+                    " grounded=" + cognitiveResult.evaluation.evidenceGrounded +
+                    " calibration=" + cognitiveResult.evaluation.calibration
             )
             val answer = cognitiveResult.response ?: brainConversation.reply(
                 input,
@@ -1041,6 +1044,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             if (oldVersion < 9) createEventSchema(db)
             if (oldVersion < 10) createBrainSnapshotSchema(db)
             if (oldVersion < 11) ensureKnowledgeMetadataSchema(db)
+            if (oldVersion < 12) createLearningCandidateSchema(db)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -1069,6 +1073,18 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         createKnowledgeSchema(db)
         createEventSchema(db)
         createBrainSnapshotSchema(db)
+        createLearningCandidateSchema(db)
+    }
+
+    private fun createLearningCandidateSchema(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS core_learning_candidates (" +
+                "candidate_id TEXT PRIMARY KEY NOT NULL," +
+                "content_enc TEXT NOT NULL," +
+                "status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','accepted','rejected'))," +
+                "created_at INTEGER NOT NULL)"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_core_learning_candidates_status ON core_learning_candidates(status,created_at DESC)")
     }
 
     private fun createBrainSnapshotSchema(db: SQLiteDatabase) {
@@ -1617,6 +1633,20 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         }
     }
 
+    fun saveCognitiveLearningCandidate(candidateId: String, content: String) {
+        require(candidateId.matches(Regex("[A-Za-z0-9_.:-]{1,96}")))
+        val normalized = content.trim().take(500)
+        require(normalized.isNotBlank())
+        val encrypted = crypto.encrypt(normalized, learningCandidateAad(candidateId))
+        val values = ContentValues().apply {
+            put("candidate_id", candidateId)
+            put("content_enc", encrypted)
+            put("status", "pending")
+            put("created_at", System.currentTimeMillis())
+        }
+        writableDatabase.insertOrThrow("core_learning_candidates", null, values)
+    }
+
     fun saveBrainSnapshot(taskId: String, snapshot: id.dw.terminal.core.brain.ObjectiveSnapshot) {
         require(taskId.isNotBlank() && taskId.length <= 96)
         val encoded = BrainSnapshotCodec.encode(snapshot)
@@ -1985,6 +2015,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
 
     private fun knowledgeAad(entryId: String) = "core_knowledge:$entryId:content:v1"
     private fun knowledgeMetadataAad(entryId: String) = "core_knowledge:$entryId:metadata:v1"
+    private fun learningCandidateAad(candidateId: String) = "core_learning_candidates:$candidateId:content:v1"
 
     fun activityLog(): List<String> {
         val result = mutableListOf<String>()
@@ -2051,7 +2082,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
     private fun assistantTextAad(taskId: String) = "core_tasks:$taskId:assistant_text:v1"
 
     companion object {
-        private const val DATABASE_VERSION = 11
+        private const val DATABASE_VERSION = 12
         private const val MAX_CHECKPOINT_PAYLOAD_CHARS = 100_000
         private const val MAX_KNOWLEDGE_CHARS = 4000
         private const val MAX_RELEVANT_QUERY_CHARS = 3400

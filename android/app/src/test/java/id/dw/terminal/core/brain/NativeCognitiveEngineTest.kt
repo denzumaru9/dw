@@ -38,6 +38,7 @@ class NativeCognitiveEngineTest {
         assertEquals(1, result.memory.episodicCount)
         assertEquals(1, result.memory.semanticCount)
         assertEquals(2, result.memory.proceduralCapabilityCount)
+        assertEquals(0, result.memory.proceduralCount)
         assertFalse(result.selfModel.externalModelRequired)
         assertTrue(result.selfModel.executionAuthority.contains("Owner"))
         assertTrue(result.cognitiveTrace.containsAll(listOf("observe", "understand", "reason", "learn_and_adapt", "metacognition", "language_generation", "evaluate_and_calibrate", "cycle_complete")))
@@ -58,7 +59,7 @@ class NativeCognitiveEngineTest {
     }
 
     @Test fun actionGoalRemainsOwnerBounded() {
-        val result = engine.think("tolong buat aplikasi baru", emptyList(), emptyList(), emptyList())
+        val result = engine.think("tolong lakukan tindakan baru", emptyList(), emptyList(), emptyList())
         assertEquals("plan_authorized_action", result.goal.kind)
         assertTrue(result.goal.requiresOwnerInput)
     }
