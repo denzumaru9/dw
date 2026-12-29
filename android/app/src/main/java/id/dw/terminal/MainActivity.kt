@@ -201,6 +201,7 @@ private fun TerminalScreen(
     var pendingBackupExport by remember { mutableStateOf<String?>(null) }
     var backupStatus by rememberSaveable { mutableStateOf("Backup terenkripsi disimpan lokal melalui penyimpanan perangkat.") }
     var workspaceStatus by rememberSaveable { mutableStateOf("workspace_files=0 recovered=0 missing=0") }
+    var workspacePreview by remember { mutableStateOf<String?>(null) }
     val workspaceGrantManager = remember(context, ownerToken) {
         ownerToken.takeIf { it.toByteArray(Charsets.UTF_8).size >= 32 }
             ?.let { OwnerWorkspaceGrantManager(context, it) }
@@ -810,6 +811,31 @@ private fun TerminalScreen(
                             }
                         )
                         DropdownMenuItem(
+                            text = { Text("Audit file workspace") },
+                            enabled = authenticated && coreService?.runtime != null,
+                            onClick = {
+                                menuOpen = false
+                                scope.launch {
+                                    try {
+                                        workspacePreview = withContext(Dispatchers.IO) {
+                                            val manager = workspaceGrantManager ?: error("Owner session is unavailable.")
+                                            val grants = manager.exactGrantedUris().sortedBy { it.toString() }
+                                            if (grants.isEmpty()) "Tidak ada file workspace dengan izin aktif."
+                                            else grants.take(32).joinToString("\\n") { uri ->
+                                                val bytes = manager.readExact(uri)
+                                                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                                                    .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                                                "URI=${uri.toString().take(160)} bytes=${bytes.size} sha256=$digest"
+                                            }
+                                        }
+                                    } catch (error: Exception) {
+                                        recordBug("workspace-audit", error)
+                                        workspacePreview = "Audit workspace gagal: ${error.javaClass.simpleName}"
+                                    }
+                                }
+                            }
+                        )
+                        DropdownMenuItem(
                             text = { Text("Cabut semua izin workspace") },
                             enabled = authenticated,
                             onClick = {
@@ -1076,6 +1102,27 @@ private fun TerminalScreen(
             }
             Text(speechStatus, style = MaterialTheme.typography.labelSmall, color = MatrixGreen)
         }
+    }
+
+    if (workspacePreview != null) {
+        AlertDialog(
+            onDismissRequest = { workspacePreview = null },
+            title = { Text("Audit file workspace") },
+            text = {
+                Column {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { copyToClipboard("Audit workspace", workspacePreview.orEmpty()) }) {
+                            Text("⧉", color = MatrixGreen)
+                        }
+                    }
+                    SelectionContainer { Text(workspacePreview.orEmpty(), color = Color.White) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { workspacePreview = null }) { Text("Tutup") } },
+            containerColor = Color(0xFF050805),
+            titleContentColor = MatrixGreen,
+            textContentColor = Color.White
+        )
     }
 
     if (backupDialogMode != null) {
