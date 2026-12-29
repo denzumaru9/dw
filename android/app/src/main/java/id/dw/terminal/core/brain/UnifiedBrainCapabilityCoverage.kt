@@ -16,7 +16,7 @@ data class PythonCapabilityContract(
 object UnifiedBrainCapabilityCoverage {
     val contracts = listOf(
         PythonCapabilityContract("dw_engine.identity", "brain.coordinator", setOf("self_model_report"), PythonParityState.PARTIAL, "Android identity is explicit; full versioned Python identity parity remains."),
-        PythonCapabilityContract("dw_engine.safe_bootstrap", null, emptySet(), PythonParityState.PARTIAL, "Exact-path bootstrap authorization is a separate fail-closed policy."),
+        PythonCapabilityContract("dw_engine.safe_bootstrap", "workspace.owner", setOf("grant_exact_document", "recover_grants", "read_exact_document", "revoke_grants"), PythonParityState.PARTIAL, "Android SAF persists Owner-scoped exact document grants; repository-root bootstrap and multi-file patch execution remain separate."),
         PythonCapabilityContract("dw_engine.health", "brain.coordinator", setOf("health_report"), PythonParityState.PARTIAL, "Android database, Keystore and handler checks replace POSIX process checks."),
         PythonCapabilityContract("dw_engine.brain.registry", "brain.coordinator", setOf("capability_inventory"), PythonParityState.MAPPED, "Registry metadata is explicit and versioned."),
         PythonCapabilityContract("dw_engine.brain.governance", null, emptySet(), PythonParityState.PARTIAL, "Risk and Owner approval are enforced centrally by PolicyGate; full Python governance fixtures remain."),
@@ -24,12 +24,13 @@ object UnifiedBrainCapabilityCoverage {
         PythonCapabilityContract("dw_engine.brain.objectives", "brain.coordinator", setOf("deterministic_plan"), PythonParityState.PARTIAL, "Persistent snapshots and evidence gates exist; full decomposition parity remains."),
         PythonCapabilityContract("dw_engine.problem_analysis", "brain.coordinator", setOf("analyze_problem"), PythonParityState.PARTIAL, "Dependency, conflict and cycle analysis is deterministic; semantic extraction remains bounded."),
         PythonCapabilityContract("dw_engine.memory", "memory.local", setOf("append", "search", "verify_journal"), PythonParityState.PARTIAL, "Encrypted local store exists; portable backup and restore are separate."),
-        PythonCapabilityContract("dw_engine.knowledge_backup", null, emptySet(), PythonParityState.PLATFORM_SPECIFIC, "Portable AES-GCM backup codec is Android-specific and passphrase-wrapped."),
+        PythonCapabilityContract("dw_engine.knowledge_backup", "memory.backup", setOf("export_encrypted", "restore_encrypted", "quarantine_conflicts"), PythonParityState.PLATFORM_SPECIFIC, "Android CoreStore export/restore uses AES-GCM passphrase wrapping and encrypted conflict quarantine; conflict adjudication remains Owner-gated."),
         PythonCapabilityContract("dw_engine.execution", "brain.engineering", setOf("coding_workflow"), PythonParityState.PARTIAL, "Owner-approved patch staging is implemented separately; compiler/test adapters are mandatory."),
         PythonCapabilityContract("dw_engine.validation", "brain.engineering", setOf("verify_algorithm_sandbox"), PythonParityState.PARTIAL, "Isolated algorithm validation exists; compiler/test validators must be registered for source patches."),
         PythonCapabilityContract("dw_engine.recovery", null, emptySet(), PythonParityState.PARTIAL, "Verified journal-prefix recovery is separate from task replay and does not auto-replay effects."),
         PythonCapabilityContract("dw_engine.github", "github.readonly", setOf("inspect_public_repo", "read_public_file"), PythonParityState.PARTIAL, "Read-only public repository adapter only."),
-        PythonCapabilityContract("dw_engine.media", null, emptySet(), PythonParityState.PARTIAL, "Local OCR covers image/PDF/video; offline audio ASR is not yet available."),
+        PythonCapabilityContract("dw_engine.media", "media.offline_asr", setOf("transcribe_on_device"), PythonParityState.PARTIAL, "Android 12 on-device speech service is used without cloud fallback; availability depends on a locally installed recognition model."),
+        PythonCapabilityContract("dw_engine.diagnostics", "diagnostics.client", setOf("record_bug", "read_activity_log"), PythonParityState.MAPPED, "Sanitized client failure events and task lifecycle events share the encrypted-device CoreStore ledger."),
         PythonCapabilityContract("dw_engine.learning", "brain.learning", setOf("list_candidates", "approve_candidate", "rollback_candidate"), PythonParityState.PARTIAL, "Evaluation evidence must be recorded by a trusted evaluator before Owner approval; persisted review history is append-only.")
     )
 
