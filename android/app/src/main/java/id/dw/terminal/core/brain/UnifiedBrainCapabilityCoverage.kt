@@ -31,7 +31,7 @@ object UnifiedBrainCapabilityCoverage {
         PythonCapabilityContract("dw_engine.github", "github.readonly", setOf("inspect_public_repo", "read_public_file"), PythonParityState.PARTIAL, "Read-only public repository adapter only."),
         PythonCapabilityContract("dw_engine.media", "media.offline_asr", setOf("transcribe_on_device"), PythonParityState.PARTIAL, "Android 12 on-device speech service is used without cloud fallback; availability depends on a locally installed recognition model."),
         PythonCapabilityContract("dw_engine.diagnostics", "diagnostics.client", setOf("record_bug", "read_activity_log", "record_conversation_activity"), PythonParityState.MAPPED, "Sanitized client failure events and task lifecycle events share the encrypted-device CoreStore ledger."),
-        PythonCapabilityContract("dw_engine.learning", "brain.learning", setOf("list_candidates", "approve_candidate", "rollback_candidate"), PythonParityState.PARTIAL, "Evaluation evidence must be recorded by a trusted evaluator before Owner approval; persisted review history is append-only.")
+        PythonCapabilityContract("dw_engine.learning", "brain.learning", setOf("list_candidates", "evaluate_candidate", "approve_candidate", "rollback_candidate"), PythonParityState.PARTIAL, "Evaluation evidence must be recorded by a trusted evaluator before Owner approval; persisted review history is append-only.")
     )
 
     data class Finding(
