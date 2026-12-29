@@ -37,12 +37,12 @@ def _inferway_endpoint(env):
 
 
 def _auth_headers(env, streaming=False):
-    raw_key = env.get("INFERWAY_API_KEY", env.get("DW_INFERWAY_API_KEY", ""))
+    raw_key = (env.get("INFERWAY_API_KEY") or env.get("DW_INFERWAY_API_KEY", ""))
     if not isinstance(raw_key, str):
         raise ProviderError("inferway", "INFERWAY_API_KEY is missing or invalid")
     key = raw_key.strip()
     if not key or len(key) > 4096 or any(ch in key for ch in "\r\n"):
-        raise ProviderError("inferway", "DW_INFERWAY_API_KEY is missing or invalid")
+        raise ProviderError("inferway", "INFERWAY_API_KEY is missing or invalid")
     return {
         "Authorization": "Bearer " + key,
         "Content-Type": "application/json",
