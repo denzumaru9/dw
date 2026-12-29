@@ -1208,7 +1208,7 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
         "'dw_memory_snapshots_immutable_update','dw_memory_snapshots_immutable_delete'," +
         "'dw_memory_snapshots_version_guard','dw_memory_tombstones_immutable_update'," +
         "'dw_memory_tombstones_immutable_delete','dw_research_cache','dw_integrity_checkpoints_immutable_update'," +
-        "'dw_integrity_checkpoints_immutable_delete','dw_security_audit_immutable_update','dw_security_audit_immutable_delete')"
+        "'dw_integrity_checkpoints_immutable_delete','dw_security_audit_immutable_update','dw_security_audit_immutable_delete','dw_terminal_execution_traces')"
       ).all<{ name: string }>();
       const names = new Set((objects.results || []).map((item) => item.name));
       const required = [
@@ -1219,7 +1219,7 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
         "dw_memory_snapshots_version_guard", "dw_memory_tombstones_immutable_update",
         "dw_memory_tombstones_immutable_delete", "dw_research_cache", "dw_integrity_checkpoints_immutable_update",
         "dw_integrity_checkpoints_immutable_delete", "dw_security_audit_immutable_update",
-        "dw_security_audit_immutable_delete",
+        "dw_security_audit_immutable_delete", "dw_terminal_execution_traces",
       ];
       if (!required.every((name) => names.has(name))) return error(503, "not_ready", requestId);
       const schema = await env.DB.prepare(
