@@ -88,15 +88,19 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         TerminalInboxSyncWorker.cancel(this)
-        coreBound = bindService(Intent(this, DwCoreService::class.java), coreConnection, Context.BIND_AUTO_CREATE)
+        if (!coreBound) {
+            coreBound = bindService(
+                Intent(this, DwCoreService::class.java),
+                coreConnection,
+                Context.BIND_AUTO_CREATE
+            )
+        }
     }
 
     override fun onStop() {
-        if (coreBound) {
-            runCatching { unbindService(coreConnection) }
-            coreBound = false
-            coreServiceState.value = null
-        }
+        // Keep the bound Core host alive while this Activity is stopped but not
+        // destroyed. This prevents onStop from closing SQLite underneath a task
+        // that is still running in the background.
         val token = TokenVault.load(this)
         if (token != null && token.toByteArray(Charsets.UTF_8).size >= 32) {
             TerminalInboxSyncWorker.enqueue(this)
@@ -104,6 +108,15 @@ class MainActivity : ComponentActivity() {
             TerminalInboxSyncWorker.cancel(this)
         }
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        if (coreBound) {
+            runCatching { unbindService(coreConnection) }
+            coreBound = false
+            coreServiceState.value = null
+        }
+        super.onDestroy()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -317,13 +330,23 @@ private fun TerminalScreen(
     }
 
     LaunchedEffect(authenticated, coreService) {
-        val runtime = coreService?.runtime
-        if (!authenticated || runtime == null) {
-            coreStatus = if (!authenticated) "menunggu login Owner" else
-                coreService?.initializationError?.let { "inisialisasi gagal: $it" } ?: "menghubungkan service…"
+        if (!authenticated) {
+            coreStatus = "menunggu login Owner"
+            return@LaunchedEffect
+        }
+        val service = coreService ?: run {
+            coreStatus = "menghubungkan service…"
             return@LaunchedEffect
         }
         try {
+            val runtime = withContext(Dispatchers.IO) {
+                service.initializeIfAuthenticated()
+            }
+            if (runtime == null) {
+                coreStatus = service.initializationError?.let { "inisialisasi gagal: $it" }
+                    ?: "sesi Owner belum siap"
+                return@LaunchedEffect
+            }
             val restored = withContext(Dispatchers.IO) { runtime.history() }
             restored.flatMap { it.toTerminalMessages() }.forEach { localMessage ->
                 if (messages.none { it.id == localMessage.id }) messages.add(localMessage)
@@ -552,6 +575,7 @@ private fun TerminalScreen(
                                 TerminalInboxSyncWorker.cancel(context)
                                 OutboxFlushWorker.cancel(context)
                                 coreService?.runtime?.cancelGeneration()
+                                coreService?.closeRuntime()
                                 TokenVault.clear(context)
                                 ownerToken = ""
                                 draft = ""
