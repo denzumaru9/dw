@@ -103,5 +103,13 @@ class EncryptedKnowledgeBackupTest {
         assertEquals(listOf(first), recovered.verifiedPrefix)
         assertEquals(1, recovered.rejectedTailCount)
         assertEquals(firstHash, recovered.lastVerifiedHash)
+
+        val secondValidHash = KnowledgeJournalIntegrity.digest(2, "e2", "learning_candidate", "owner",
+            contentDigest, firstHash, 101)
+        val secondValid = KnowledgeJournalRecord(2, "e2", "learning_candidate", "owner", contentDigest,
+            firstHash, secondValidHash, 101)
+        val reordered = KnowledgeJournalRecovery.recover(listOf(secondValid, first))
+        assertTrue(reordered.verifiedPrefix.isEmpty())
+        assertEquals(2, reordered.rejectedTailCount)
     }
 }
