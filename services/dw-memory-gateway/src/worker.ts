@@ -305,7 +305,7 @@ async function authenticate(request: Request, body: Uint8Array, env: Env, reques
   if (reservation[0]?.results?.length !== 1) throw new ApiError(409, "gateway_nonce_replayed");
   return { installationId, ownerId: installation.owner_id, keyId };
 }
-function route(url: URL, method: string): "enroll" | "upload" | "download" | "state" | "snapshot_save" | "snapshot_load" | "health" | "ready" | "terminal_send" | "terminal_history" | "terminal_claim" | "terminal_reply" | "terminal_stream" | "research_search" | null {
+function route(url: URL, method: string): "enroll" | "revoke" | "upload" | "download" | "state" | "snapshot_save" | "snapshot_load" | "health" | "ready" | "terminal_send" | "terminal_history" | "terminal_claim" | "terminal_reply" | "terminal_stream" | "research_search" | null {
   if (url.pathname === "/v1/health") {
     if (method !== "GET") throw new ApiError(405, "method_not_allowed");
     if (url.search) throw new ApiError(400, "unexpected_query");
@@ -320,6 +320,11 @@ function route(url: URL, method: string): "enroll" | "upload" | "download" | "st
     if (method !== "POST") throw new ApiError(405, "method_not_allowed");
     if (url.search) throw new ApiError(400, "unexpected_query");
     return "enroll";
+  }
+  if (url.pathname === "/v1/installations/revoke") {
+    if (method !== "POST") throw new ApiError(405, "method_not_allowed");
+    if (url.search) throw new ApiError(400, "unexpected_query");
+    return "revoke";
   }
   if (url.pathname === "/v1/memory/events:batch") {
     if (method !== "POST") throw new ApiError(405, "method_not_allowed");
@@ -414,6 +419,28 @@ function route(url: URL, method: string): "enroll" | "upload" | "download" | "st
   }
   return null;
 }
+async function revokeInstallation(body: Uint8Array, identity: Identity, env: Env, requestId: string): Promise<Response> {
+  let parsed: unknown;
+  try { parsed = JSON.parse(new TextDecoder().decode(body)); }
+  catch { throw new ApiError(400, "invalid_revocation_request"); }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new ApiError(400, "invalid_revocation_request");
+  const input = parsed as Record<string, unknown>;
+  if (Object.keys(input).length !== 1 || typeof input.installation_id !== "string" ||
+      !/^dw-android-[0-9a-f-]{36}$/.test(input.installation_id)) throw new ApiError(400, "invalid_revocation_request");
+  if (input.installation_id === identity.installationId) throw new ApiError(409, "cannot_revoke_current_installation");
+  const writes = await env.DB.batch([
+    env.DB.prepare("UPDATE dw_installations SET status='revoked',revoked_at=unixepoch() WHERE installation_id=? AND owner_id=? AND status='active'")
+      .bind(input.installation_id, identity.ownerId),
+    env.DB.prepare(
+      "INSERT INTO dw_security_audit (installation_id,action,outcome,http_status,request_id,gateway_key_id) " +
+      "SELECT ?,'installation_revoke','success',200,?,'installation-v1' " +
+      "WHERE EXISTS (SELECT 1 FROM dw_installations WHERE installation_id=? AND owner_id=? AND status='revoked')"
+    ).bind(input.installation_id, requestId, input.installation_id, identity.ownerId),
+  ]);
+  if (writes[0]?.meta.changes !== 1 || writes[1]?.meta.changes !== 1) throw new ApiError(404, "installation_not_found_or_inactive");
+  return response({ installation_id: input.installation_id, status: "revoked" }, 200, requestId);
+}
+
 async function enrollInstallation(body: Uint8Array, identity: Identity, env: Env, requestId: string): Promise<Response> {
   let parsed: unknown;
   try { parsed = JSON.parse(new TextDecoder().decode(body)); }
@@ -1041,7 +1068,7 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
   if (routeName === "health") return response({ status: "ok", service: "dw-memory-worker" }, 200, requestId);
   const submittedInstallationId = request.headers.get("x-dw-installation-id") || "";
   const validSubmittedInstallationId = /^[A-Za-z0-9_-]{1,96}$/.test(submittedInstallationId);
-  if (routeName === "ready" || routeName === "enroll" || routeName === "upload" || routeName === "download" || routeName === "state" || routeName === "snapshot_save" || routeName === "snapshot_load" || routeName === "research_search" || routeName.startsWith("terminal_")) {
+  if (routeName === "ready" || routeName === "enroll" || routeName === "revoke" || routeName === "upload" || routeName === "download" || routeName === "state" || routeName === "snapshot_save" || routeName === "snapshot_load" || routeName === "research_search" || routeName.startsWith("terminal_")) {
     if (!env.RATE_LIMITER || typeof env.RATE_LIMITER.limit !== "function") {
       return error(503, "rate_limiter_unavailable", requestId);
     }
@@ -1092,8 +1119,8 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
   let body: Uint8Array;
   try { body = await readBody(request); }
   catch (e) { return error(e instanceof ApiError ? e.status : 400, e instanceof ApiError ? e.code : "invalid_request", requestId); }
-  if (routeName !== "enroll" && routeName !== "upload" && routeName !== "snapshot_save" && routeName !== "terminal_send" && routeName !== "terminal_claim" && routeName !== "terminal_reply" && body.byteLength > 0) return error(400, "unexpected_request_body", requestId);
-  if ((routeName === "enroll" || routeName === "upload" || routeName === "snapshot_save" || routeName === "terminal_send" || routeName === "terminal_claim" || routeName === "terminal_reply") && request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+  if (routeName !== "enroll" && routeName !== "revoke" && routeName !== "upload" && routeName !== "snapshot_save" && routeName !== "terminal_send" && routeName !== "terminal_claim" && routeName !== "terminal_reply" && body.byteLength > 0) return error(400, "unexpected_request_body", requestId);
+  if ((routeName === "enroll" || routeName === "revoke" || routeName === "upload" || routeName === "snapshot_save" || routeName === "terminal_send" || routeName === "terminal_claim" || routeName === "terminal_reply") && request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     return error(415, "invalid_content_type", requestId);
   }
   let identity: Identity;
@@ -1106,6 +1133,7 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
   } catch { return error(503, "rate_limiter_unavailable", requestId); }
   try {
     if (routeName === "enroll") return await enrollInstallation(body, identity, env, requestId);
+    if (routeName === "revoke") return await revokeInstallation(body, identity, env, requestId);
     if (routeName === "upload") return await upload(request, body, identity, env, requestId);
     if (routeName === "snapshot_save") return await saveTaskLedgerSnapshot(body, identity, env, requestId);
     if (routeName === "snapshot_load") return await loadTaskLedgerSnapshot(identity, env, requestId);

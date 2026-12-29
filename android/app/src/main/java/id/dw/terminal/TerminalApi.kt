@@ -76,6 +76,19 @@ internal class TerminalApi(
         return credential
     }
 
+    /** Revoke a different per-device installation under the authenticated Owner identity. */
+    fun revokeMemoryInstallation(installationId: String) {
+        require(installationId.matches(Regex("dw-android-[0-9a-f-]{36}"))) {
+            "Memory installation id is invalid."
+        }
+        val response = request(
+            "POST",
+            "/v1/installations/revoke",
+            JSONObject().put("installation_id", installationId).toString()
+        )
+        require(response.getString("installation_id") == installationId)
+        require(response.getString("status") == "revoked")
+    }
     fun send(text: String, messageId: String = UUID.randomUUID().toString()): TerminalMessage {
         require(text.isNotBlank() && text.length <= 4000) { "Message must contain 1..4000 characters." }
         require(

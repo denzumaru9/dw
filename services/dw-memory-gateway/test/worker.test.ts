@@ -659,4 +659,40 @@ describe("Gateway request and capacity bounds", () => {
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ error: "gateway_auth_invalid" });
   });
+  it("revokes only another installation owned by the authenticated Owner", async () => {
+    const db = workerEnv.DB;
+    const suffix = crypto.randomUUID().replace(/-/g, "");
+    const rootInstallation = "revoke-root-" + suffix;
+    const ownerId = "owner-" + suffix;
+    const rootToken = "owner-root-token-" + suffix + "-secure";
+    const childInstallation = "dw-android-" + crypto.randomUUID();
+    const childToken = "child-token-" + suffix + "-secure-credential";
+    await db.prepare("INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status) VALUES (?, ?, ?, 'active')")
+      .bind(rootInstallation, ownerId, await sha256Hex(rootToken)).run();
+    await db.prepare("INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status) VALUES (?, ?, ?, 'active')")
+      .bind(childInstallation, ownerId, await sha256Hex(childToken)).run();
+    const testEnv = { ...workerEnv, RATE_LIMITER: { limit: async () => ({ success: true }) } } as unknown as Env;
+    const invokeSigned = async (method: string, path: string, installationId: string, token: string, payload: string) => {
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      const nonce = crypto.randomUUID();
+      const bodyDigest = await sha256Hex(new TextEncoder().encode(payload));
+      const signature = await signGatewayRequest({ method, pathAndQuery: path, timestamp, nonce, bodyDigest, installationId, keyId: "installation-v1", secret: token });
+      return handleMemoryRequest(new Request("https://dw.example" + path, {
+        method,
+        headers: { authorization: "Bearer " + token, "content-type": "application/json", "x-dw-installation-id": installationId, "x-dw-gateway-key-id": "installation-v1", "x-dw-gateway-timestamp": timestamp, "x-dw-gateway-nonce": nonce, "x-dw-body-sha256": bodyDigest, "x-dw-gateway-signature": signature },
+        body: payload,
+      }), testEnv);
+    };
+    const revoke = await invokeSigned("POST", "/v1/installations/revoke", rootInstallation, rootToken, JSON.stringify({ installation_id: childInstallation }));
+    expect(revoke.status).toBe(200);
+    expect(await revoke.json()).toEqual({ installation_id: childInstallation, status: "revoked" });
+    const revokedAttempt = await invokeSigned("GET", "/v1/memory/sync-state", childInstallation, childToken, "");
+    expect(revokedAttempt.status).toBe(403);
+    expect(await revokedAttempt.json()).toEqual({ error: "installation_revoked" });
+    const selfRevoke = await invokeSigned("POST", "/v1/installations/revoke", rootInstallation, rootToken, JSON.stringify({ installation_id: rootInstallation }));
+    expect(selfRevoke.status).toBe(409);
+    expect(await selfRevoke.json()).toEqual({ error: "cannot_revoke_current_installation" });
+    await db.prepare("DELETE FROM dw_gateway_nonces WHERE installation_id=?").bind(rootInstallation).run();
+    await db.prepare("DELETE FROM dw_installations WHERE installation_id IN (?, ?)").bind(rootInstallation, childInstallation).run();
+  });
 });

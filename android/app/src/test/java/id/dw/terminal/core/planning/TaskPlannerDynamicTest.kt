@@ -136,4 +136,13 @@ class TaskPlannerDynamicTest {
         assertEquals("enroll_installation", plan.goalGraph.steps.single().operation)
         assertFalse(plan.goalGraph.steps.single().requiresInference)
     }
+
+    @Test
+    fun memoryRevocationUsesOwnerScopedOnlineCapabilityWithoutInference() {
+        val plan = planner.plan("/memory-revoke dw-android-00000000-0000-4000-8000-000000000001")
+        assertEquals(PlannedIntent.MEMORY_REVOCATION, plan.intent)
+        assertEquals("memory.sync", plan.capability)
+        assertEquals("revoke_installation", plan.operation)
+        assertFalse(plan.requiresInference)
+    }
 }

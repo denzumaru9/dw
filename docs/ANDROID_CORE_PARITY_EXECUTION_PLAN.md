@@ -169,3 +169,6 @@ Do not repeat APK builds for every component. Do not mark physical acceptance co
 - Enrollment is owner-scoped to the currently authenticated installation, rate-limited, audited, and capped at eight active installations per owner.
 - Android encrypts the installation token using a distinct non-exportable Android Keystore AES-256-GCM key, with installation ID as AAD. The existing login/session credential and Terminal remain unchanged.
 - This branch contains implementation and acceptance tests only. No Worker deployment, production D1 mutation, credential creation, or migration was performed.
+
+
+The authenticated revocation endpoint is `POST /v1/installations/revoke`; it cannot revoke the currently authenticated installation. Android exposes `/memory-revoke <installation_id>` and clears its local encrypted credential only after the gateway confirms revocation. No production D1 rows have been changed.
