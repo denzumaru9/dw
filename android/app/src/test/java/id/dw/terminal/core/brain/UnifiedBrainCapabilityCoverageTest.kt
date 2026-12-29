@@ -22,6 +22,11 @@ class UnifiedBrainCapabilityCoverageTest {
         })
     }
 
+    @Test fun everyPartialParityFindingCarriesAnExplicitGap() {
+        val findings = UnifiedBrainCapabilityCoverage.audit(CapabilityRegistry.phoneCoreDefaults().all())
+        assertTrue(findings.filter { it.state != PythonParityState.MAPPED }.all { it.gap.isNotBlank() })
+    }
+
     @Test fun oneAndroidOperationHasAtMostOnePythonModuleOwner() {
         assertTrue(UnifiedBrainCapabilityCoverage.validateNoDuplicateOperationOwnership())
     }
