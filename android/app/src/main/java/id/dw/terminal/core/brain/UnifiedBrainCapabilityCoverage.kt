@@ -16,7 +16,7 @@ data class PythonCapabilityContract(
 object UnifiedBrainCapabilityCoverage {
     val contracts = listOf(
         PythonCapabilityContract("dw_engine.identity", "brain.coordinator", setOf("self_model_report"), PythonParityState.PARTIAL, "Android identity is explicit; full versioned Python identity parity remains."),
-        PythonCapabilityContract("dw_engine.safe_bootstrap", "workspace.owner", setOf("grant_exact_document", "recover_grants", "read_exact_document", "revoke_grants"), PythonParityState.PARTIAL, "Android SAF persists Owner-scoped exact document grants; repository-root bootstrap and multi-file patch execution remain separate."),
+        PythonCapabilityContract("dw_engine.safe_bootstrap", "workspace.owner", setOf("grant_exact_document", "grant_repository_root", "recover_grants", "read_exact_document", "read_repository_tree", "revoke_grants"), PythonParityState.PARTIAL, "Android SAF persists Owner-scoped exact document and repository-root grants; bounded source inventory/read is implemented, while trusted multi-file patch writes remain separate."),
         PythonCapabilityContract("dw_engine.health", "brain.coordinator", setOf("health_report"), PythonParityState.PARTIAL, "Android database, Keystore and handler checks replace POSIX process checks."),
         PythonCapabilityContract("dw_engine.brain.registry", "brain.coordinator", setOf("capability_inventory"), PythonParityState.MAPPED, "Registry metadata is explicit and versioned."),
         PythonCapabilityContract("dw_engine.brain.governance", null, emptySet(), PythonParityState.PARTIAL, "Risk and Owner approval are enforced centrally by PolicyGate; full Python governance fixtures remain."),
