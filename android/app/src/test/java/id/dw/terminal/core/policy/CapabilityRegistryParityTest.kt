@@ -31,6 +31,7 @@ class CapabilityRegistryParityTest {
             "memory.backup" to "quarantine_conflicts",
             "memory.backup" to "list_quarantine",
             "workspace.owner" to "grant_exact_document",
+            "workspace.owner" to "grant_repository_root",
             "workspace.owner" to "recover_grants",
             "workspace.owner" to "read_exact_document",
             "workspace.owner" to "read_repository_tree",
