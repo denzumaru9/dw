@@ -19,9 +19,9 @@ object EncryptedKnowledgeBackup {
     private const val PREFIX = "dw-knowledge-backup:v1"
 
     fun encrypt(snapshotJson: String, passphrase: CharArray): String {
-        require(passphrase.size in 12..256)
-        require(snapshotJson.toByteArray(Charsets.UTF_8).size in 2..MAX_BYTES)
         try {
+            require(passphrase.size in 12..256)
+            require(snapshotJson.toByteArray(Charsets.UTF_8).size in 2..MAX_BYTES)
             val plain = canonicalizeAndValidate(JSONObject(snapshotJson)).toByteArray(Charsets.UTF_8)
             val salt = ByteArray(16).also(SecureRandom()::nextBytes)
             val nonce = ByteArray(12).also(SecureRandom()::nextBytes)
@@ -38,8 +38,8 @@ object EncryptedKnowledgeBackup {
     }
 
     fun decrypt(envelopeJson: String, passphrase: CharArray): String {
-        require(passphrase.size in 12..256)
         try {
+            require(passphrase.size in 12..256)
             require(envelopeJson.toByteArray(Charsets.UTF_8).size <= MAX_BYTES + 16_384)
             val env = JSONObject(envelopeJson)
             require(env.length() == 7 && env.getString("format") == PREFIX &&
