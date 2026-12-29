@@ -305,7 +305,7 @@ async function authenticate(request: Request, body: Uint8Array, env: Env, reques
   if (reservation[0]?.results?.length !== 1) throw new ApiError(409, "gateway_nonce_replayed");
   return { installationId, ownerId: installation.owner_id, keyId };
 }
-function route(url: URL, method: string): "installations" | "enroll" | "revoke" | "upload" | "download" | "state" | "snapshot_save" | "snapshot_load" | "health" | "ready" | "terminal_send" | "terminal_history" | "terminal_claim" | "terminal_reply" | "terminal_stream" | "terminal_trace_write" | "terminal_trace_history" | "research_search" | null {
+function route(url: URL, method: string): "installations" | "enroll" | "revoke" | "upload" | "download" | "state" | "snapshot_save" | "snapshot_load" | "health" | "ready" | "terminal_send" | "terminal_history" | "terminal_claim" | "terminal_reply" | "terminal_stream" | "terminal_trace_write" | "terminal_trace_history" | "terminal_feedback_write" | "terminal_feedback_summary" | "research_search" | null {
   if (url.pathname === "/v1/health") {
     if (method !== "GET") throw new ApiError(405, "method_not_allowed");
     if (url.search) throw new ApiError(400, "unexpected_query");
@@ -397,6 +397,16 @@ function route(url: URL, method: string): "installations" | "enroll" | "revoke" 
     if (method !== "POST") throw new ApiError(405, "method_not_allowed");
     if (url.search) throw new ApiError(400, "unexpected_query");
     return "terminal_claim";
+  }
+  if (url.pathname === "/v1/terminal/feedback") {
+    if (method !== "POST") throw new ApiError(405, "method_not_allowed");
+    if (url.search) throw new ApiError(400, "unexpected_query");
+    return "terminal_feedback_write";
+  }
+  if (url.pathname === "/v1/terminal/feedback/summary") {
+    if (method !== "GET") throw new ApiError(405, "method_not_allowed");
+    if (url.search) throw new ApiError(400, "unexpected_query");
+    return "terminal_feedback_summary";
   }
   if (url.pathname === "/v1/terminal/runner/traces") {
     if (method !== "POST") throw new ApiError(405, "method_not_allowed");
@@ -1019,6 +1029,41 @@ async function terminalReply(body: Uint8Array, identity: Identity, env: Env, req
   return response({ message: { id: reply.id, direction: reply.direction, client_message_id: reply.client_message_id, text, created_at: reply.created_at, status: reply.status } }, 201, requestId);
 }
 
+const FEEDBACK_RATINGS = new Set(["helpful","too_long","unclear","incorrect","irrelevant"]);
+async function terminalFeedbackWrite(body: Uint8Array, identity: Identity, env: Env, requestId: string): Promise<Response> {
+  const data = await parseTerminalBody(body);
+  const keys = ["message_id","rating","response_sha256","response_chars"];
+  if (Object.keys(data).length !== keys.length || keys.some((key) => !(key in data))
+    || typeof data.message_id !== "number" || !Number.isSafeInteger(data.message_id) || data.message_id < 1
+    || typeof data.rating !== "string" || !FEEDBACK_RATINGS.has(data.rating)
+    || typeof data.response_sha256 !== "string" || !/^[a-f0-9]{64}$/.test(data.response_sha256)
+    || typeof data.response_chars !== "number" || !Number.isSafeInteger(data.response_chars)
+    || data.response_chars < 1 || data.response_chars > 4000) {
+    throw new ApiError(400, "invalid_terminal_feedback");
+  }
+  const targetId = data.message_id;
+  const ownerMessage = await env.DB.prepare(
+    "SELECT id,status FROM dw_terminal_messages WHERE id=? AND owner_id=? AND installation_id=? AND direction='owner_to_dw'"
+  ).bind(targetId, identity.ownerId, identity.installationId).first<{id:number;status:string}>();
+  const reply = await env.DB.prepare(
+    "SELECT id FROM dw_terminal_messages WHERE owner_id=? AND installation_id=? AND direction='dw_to_owner' AND client_message_id=?"
+  ).bind(identity.ownerId, identity.installationId, "reply:" + targetId).first<{id:number}>();
+  if (!ownerMessage || ownerMessage.status !== "processed" || !reply) throw new ApiError(404, "feedback_target_not_found");
+  await env.DB.prepare(
+    "INSERT INTO dw_terminal_feedback (owner_id,installation_id,message_id,rating,response_sha256,response_chars) VALUES (?,?,?,?,?,?) " +
+    "ON CONFLICT(owner_id,message_id) DO UPDATE SET installation_id=excluded.installation_id,rating=excluded.rating,response_sha256=excluded.response_sha256,response_chars=excluded.response_chars,created_at=unixepoch()"
+  ).bind(identity.ownerId, identity.installationId, targetId, data.rating, data.response_sha256, data.response_chars).run();
+  return response({ recorded: true, message_id: targetId, rating: data.rating }, 201, requestId);
+}
+async function terminalFeedbackSummary(identity: Identity, env: Env, requestId: string): Promise<Response> {
+  const rows = await env.DB.prepare(
+    "SELECT rating,COUNT(*) AS count FROM dw_terminal_feedback WHERE owner_id=? AND created_at >= unixepoch()-2592000 GROUP BY rating"
+  ).bind(identity.ownerId).all<{rating:string;count:number}>();
+  const ratings: Record<string, number> = { helpful: 0, too_long: 0, unclear: 0, incorrect: 0, irrelevant: 0 };
+  for (const row of rows.results || []) if (FEEDBACK_RATINGS.has(row.rating)) ratings[row.rating] = Number(row.count);
+  return response({ ratings, window_days: 30 }, 200, requestId);
+}
+
 const TRACE_EVENTS = new Set([
   "runner_claimed", "message_received", "context_loaded", "inference_started",
   "inference_chunk", "inference_completed", "reply_persisted",
@@ -1208,7 +1253,7 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
         "'dw_memory_snapshots_immutable_update','dw_memory_snapshots_immutable_delete'," +
         "'dw_memory_snapshots_version_guard','dw_memory_tombstones_immutable_update'," +
         "'dw_memory_tombstones_immutable_delete','dw_research_cache','dw_integrity_checkpoints_immutable_update'," +
-        "'dw_integrity_checkpoints_immutable_delete','dw_security_audit_immutable_update','dw_security_audit_immutable_delete','dw_terminal_execution_traces')"
+        "'dw_integrity_checkpoints_immutable_delete','dw_security_audit_immutable_update','dw_security_audit_immutable_delete','dw_terminal_execution_traces','dw_terminal_feedback')"
       ).all<{ name: string }>();
       const names = new Set((objects.results || []).map((item) => item.name));
       const required = [
@@ -1234,8 +1279,8 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
   let body: Uint8Array;
   try { body = await readBody(request); }
   catch (e) { return error(e instanceof ApiError ? e.status : 400, e instanceof ApiError ? e.code : "invalid_request", requestId); }
-  if (routeName !== "enroll" && routeName !== "revoke" && routeName !== "upload" && routeName !== "snapshot_save" && routeName !== "terminal_send" && routeName !== "terminal_claim" && routeName !== "terminal_reply" && routeName !== "terminal_trace_write" && body.byteLength > 0) return error(400, "unexpected_request_body", requestId);
-  if ((routeName === "enroll" || routeName === "revoke" || routeName === "upload" || routeName === "snapshot_save" || routeName === "terminal_send" || routeName === "terminal_claim" || routeName === "terminal_reply" || routeName === "terminal_trace_write") && request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+  if (routeName !== "enroll" && routeName !== "revoke" && routeName !== "upload" && routeName !== "snapshot_save" && routeName !== "terminal_send" && routeName !== "terminal_claim" && routeName !== "terminal_reply" && routeName !== "terminal_trace_write" && routeName !== "terminal_feedback_write" && body.byteLength > 0) return error(400, "unexpected_request_body", requestId);
+  if ((routeName === "enroll" || routeName === "revoke" || routeName === "upload" || routeName === "snapshot_save" || routeName === "terminal_send" || routeName === "terminal_claim" || routeName === "terminal_reply" || (routeName === "terminal_trace_write" || routeName === "terminal_feedback_write")) && request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     return error(415, "invalid_content_type", requestId);
   }
   let identity: Identity;
@@ -1257,7 +1302,7 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
     if (routeName === "terminal_history") return await terminalHistory(url, identity, env, requestId);
     if (routeName === "terminal_claim") return await terminalClaim(body, identity, env, requestId);
     if (routeName === "terminal_reply") return await terminalReply(body, identity, env, requestId, executionCtx);
-    if (routeName === "terminal_trace_write") return await terminalTraceWrite(body, identity, env, requestId);
+    if (routeName === "terminal_trace_write") return await terminalTraceWrite(body, identity, env, requestId);\n    if (routeName === "terminal_feedback_write") return await terminalFeedbackWrite(body, identity, env, requestId);\n    if (routeName === "terminal_feedback_summary") return await terminalFeedbackSummary(identity, env, requestId);
     if (routeName === "terminal_trace_history") return await terminalTraceHistory(url, identity, env, requestId);
     if (routeName === "terminal_stream") return await terminalStream(request, identity, env);
     if (routeName === "research_search") return await researchSearch(url, env, requestId);
