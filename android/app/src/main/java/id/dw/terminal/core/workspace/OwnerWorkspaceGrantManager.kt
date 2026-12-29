@@ -1,13 +1,33 @@
 package id.dw.terminal.core.workspace
 
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import androidx.activity.result.contract.ActivityResultContract
 import android.provider.DocumentsContract
 import id.dw.terminal.core.crypto.AndroidCoreCrypto
 import id.dw.terminal.core.policy.PhoneCoreGovernance
 import org.json.JSONArray
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
+
+data class WorkspaceTreeSelection(val uri: Uri, val grantedFlags: Int)
+
+class OwnerWorkspaceTreeContract : ActivityResultContract<Uri?, WorkspaceTreeSelection?>() {
+    override fun createIntent(context: Context, input: Uri?): Intent =
+        Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
+            if (input != null) putExtra(DocumentsContract.EXTRA_INITIAL_URI, input)
+        }
+    override fun parseResult(resultCode: Int, intent: Intent?): WorkspaceTreeSelection? {
+        if (resultCode != Activity.RESULT_OK) return null
+        val uri = intent?.data ?: return null
+        val requested = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        return WorkspaceTreeSelection(uri, intent.flags and requested)
+    }
+}
 
 data class WorkspaceTreeEntry(
     val relativePath: String,
@@ -21,10 +41,11 @@ data class WorkspaceGrantStatus(
     val recoveredCount: Int,
     val missingCount: Int,
     val rootConfigured: Boolean = false,
-    val rootRecovered: Boolean = false
+    val rootRecovered: Boolean = false,
+    val rootWritable: Boolean = false
 ) {
     fun render(): String = "workspace_files=$configuredCount recovered=$recoveredCount missing=$missingCount " +
-        "root_configured=$rootConfigured root_recovered=$rootRecovered"
+        "root_configured=$rootConfigured root_recovered=$rootRecovered root_writable=$rootWritable"
 }
 
 /**
@@ -90,26 +111,28 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
     }
 
     @Synchronized
-    fun setRepositoryRootGrant(uri: Uri) {
+    fun setRepositoryRootGrant(uri: Uri, grantedFlags: Int) {
         PhoneCoreGovernance.requireAllowed("workspace.owner", "grant_repository_root")
         require(uri.scheme == "content" && uri.toString().length <= 2048 && DocumentsContract.isTreeUri(uri)) {
             "Workspace root must be an Owner-selected SAF tree URI."
         }
+        val readWriteFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        require(grantedFlags and readWriteFlags == readWriteFlags) {
+            "Selected SAF provider did not grant both read and write access; workspace remains read-only."
+        }
         val previous = loadRootUri()
-        val wasPersisted = resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
-        // Commit the encrypted root intent before acquiring the Android grant so
-        // process death cannot leave an untracked directory permission.
+        val wasPersisted = resolver.persistedUriPermissions.any {
+            it.uri == uri && it.isReadPermission && it.isWritePermission
+        }
         saveRootUri(uri.toString())
         try {
-            resolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            check(resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }) {
-                "Android did not persist the selected workspace root."
-            }
+            resolver.takePersistableUriPermission(uri, readWriteFlags)
+            check(resolver.persistedUriPermissions.any {
+                it.uri == uri && it.isReadPermission && it.isWritePermission
+            }) { "Android did not persist both read and write permissions for the workspace root." }
         } catch (failure: Exception) {
             runCatching { saveRootUri(previous?.toString()) }
-            if (!wasPersisted) runCatching {
-                resolver.releasePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
+            if (!wasPersisted) runCatching { resolver.releasePersistableUriPermission(uri, readWriteFlags) }
             throw failure
         }
     }
@@ -132,10 +155,12 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
             .mapTo(mutableSetOf()) { it.uri.toString() }
         val recovered = configured.intersect(persisted)
         val root = loadRootUri()
+        val rootPermission = resolver.persistedUriPermissions.firstOrNull { it.uri == root }
         return WorkspaceGrantStatus(
             configured.size, recovered.size, configured.size - recovered.size,
             rootConfigured = root != null,
-            rootRecovered = root != null && root.toString() in persisted
+            rootRecovered = root != null && root.toString() in persisted,
+            rootWritable = rootPermission?.isReadPermission == true && rootPermission.isWritePermission
         )
     }
 
@@ -271,7 +296,7 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
         loadRootUri()?.let { root ->
             runCatching {
                 resolver.releasePersistableUriPermission(
-                    root, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    root, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 )
             }
         }

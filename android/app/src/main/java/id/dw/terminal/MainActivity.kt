@@ -80,6 +80,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import id.dw.terminal.core.CoreReply
 import id.dw.terminal.core.workspace.OwnerWorkspaceGrantManager
+import id.dw.terminal.core.workspace.OwnerWorkspaceTreeContract
 import id.dw.terminal.core.media.OfflineSpeechCapture
 
 private val MatrixGreen = Color(0xFF00FF41)
@@ -308,14 +309,14 @@ private fun TerminalScreen(
     }
 
     val workspaceTreeLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocumentTree()
-    ) { uri ->
-        if (uri != null) {
+        OwnerWorkspaceTreeContract()
+    ) { selection ->
+        if (selection != null) {
             scope.launch {
                 try {
                     workspaceStatus = withContext(Dispatchers.IO) {
                         val manager = workspaceGrantManager ?: error("Owner session is unavailable.")
-                        manager.setRepositoryRootGrant(uri)
+                        manager.setRepositoryRootGrant(selection.uri, selection.grantedFlags)
                         manager.recoverStatus().render()
                     }
                 } catch (error: Exception) {
