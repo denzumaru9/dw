@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 describe("TerminalHub event dispatch", () => {
-  it("dispatches the DW runner workflow for a newly accepted owner message", async () => {
+  it("dispatches the DW mailbox event for a newly accepted owner message", async () => {
     const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", fetchMock);
 
@@ -32,14 +32,14 @@ describe("TerminalHub event dispatch", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe(
-      "https://api.github.com/repos/denzumaru9/dw/actions/workflows/dw-terminal-runner.yml/dispatches",
+      "https://api.github.com/repos/denzumaru9/dw/dispatches",
     );
     expect(init.method).toBe("POST");
     const headers = new Headers(init.headers);
     expect(headers.get("authorization")).toBe("Bearer test-only-github-token");
     expect(headers.get("user-agent")).toBe("DW-Terminal-Worker/1.0");
     expect(headers.get("accept")).toBe("application/vnd.github+json");
-    expect(JSON.parse(String(init.body))).toEqual({ ref: "main" });
+    expect(JSON.parse(String(init.body))).toEqual({ event_type: "dw-terminal-mailbox-message", client_payload: { source: "terminal-hub" } });
   });
 
   it("does not dispatch the runner for reply notifications", async () => {
@@ -54,7 +54,7 @@ describe("TerminalHub event dispatch", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("coalesces repeated message notifications inside the dispatch cooldown", async () => {
+  it("dispatches each newly accepted message so burst messages cannot be stranded", async () => {
     const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", fetchMock);
     const hub = getHub("dispatch-cooldown");
@@ -62,10 +62,10 @@ describe("TerminalHub event dispatch", () => {
     await hub.notify({ type: "message_available", cursor: 1, dispatchRunner: true });
     await hub.notify({ type: "message_available", cursor: 2, dispatchRunner: true });
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("allows a retry after GitHub rejects a workflow dispatch", async () => {
+  it("allows a retry after GitHub rejects a repository event dispatch", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(null, { status: 503 }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }));

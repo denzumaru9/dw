@@ -61,17 +61,12 @@ export class TerminalHub extends DurableObject<TerminalHubEnv> {
     const token = this.env.DW_TERMINAL_GITHUB_TOKEN;
     if (!token) {
       console.warn("[DW Terminal] Runner dispatch skipped: GitHub token binding is unavailable.");
-      return; // Scheduled processing remains the recovery path.
+      return; // The durable mailbox remains intact; a later owner event can trigger another run.
     }
 
-    const now = Date.now();
-    const lastDispatch = await this.ctx.storage.get<number>("runner-dispatch-at");
-    if (typeof lastDispatch === "number" && now - lastDispatch < 10_000) return;
-
-    await this.ctx.storage.put("runner-dispatch-at", now);
     try {
       const result = await fetch(
-        "https://api.github.com/repos/denzumaru9/dw/actions/workflows/dw-terminal-runner.yml/dispatches",
+        "https://api.github.com/repos/denzumaru9/dw/dispatches",
         {
           method: "POST",
           headers: {
@@ -81,16 +76,14 @@ export class TerminalHub extends DurableObject<TerminalHubEnv> {
             "X-GitHub-Api-Version": "2022-11-28",
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ ref: "main" }),
+          body: JSON.stringify({ event_type: "dw-terminal-mailbox-message", client_payload: { source: "terminal-hub" } }),
         },
       );
       if (!result.ok) {
         console.warn("[DW Terminal] GitHub Runner dispatch rejected.", { status: result.status });
-        await this.ctx.storage.put("runner-dispatch-at", now - 10_000);
       }
     } catch {
       console.warn("[DW Terminal] GitHub Runner dispatch request failed before an HTTP response.");
-      await this.ctx.storage.put("runner-dispatch-at", now - 10_000);
     }
   }
 

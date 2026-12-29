@@ -221,8 +221,8 @@ describe("D1 memory Worker route boundary", () => {
     expect(aiRun).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [dispatchUrl, dispatchInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(dispatchUrl).toContain("/actions/workflows/dw-terminal-runner.yml/dispatches");
-    expect(JSON.parse(String(dispatchInit.body))).toEqual({ ref: "main" });
+    expect(dispatchUrl).toBe("https://api.github.com/repos/denzumaru9/dw/dispatches");
+    expect(JSON.parse(String(dispatchInit.body))).toEqual({ event_type: "dw-terminal-mailbox-message", client_payload: { source: "terminal-hub" } });
     const stored = await db.prepare(
       "SELECT status, direction FROM dw_terminal_messages WHERE owner_id = ? AND client_message_id = ?",
     ).bind(ownerId, messageId).first<{ status: string; direction: string }>();
