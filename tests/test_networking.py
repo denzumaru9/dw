@@ -57,7 +57,8 @@ class NetworkingCapabilityTests(unittest.TestCase):
         self.assertEqual(2, len(calls))
         self.assertEqual("POST", calls[0].get_method())
         self.assertEqual("GET", calls[1].get_method())
-        self.assertNotIn("private-test-token", repr(calls[0].headers))
+        self.assertNotIn("private-test-token", calls[0].full_url)
+        self.assertNotIn(b"private-test-token", calls[0].data or b"")
 
     def test_search_uses_gateway_and_filters_non_wikipedia_links(self):
         env = {
@@ -76,7 +77,8 @@ class NetworkingCapabilityTests(unittest.TestCase):
         self.assertEqual("HTTP", result["results"][0]["title"])
         request = opener.return_value.open.call_args.args[0]
         self.assertTrue(request.full_url.startswith("https://dw.example/v1/research/search?"))
-        self.assertNotIn("private-test-token", repr(request.headers))
+        self.assertNotIn("private-test-token", request.full_url)
+        self.assertNotIn(b"private-test-token", request.data or b"")
 
 
 if __name__ == "__main__":
