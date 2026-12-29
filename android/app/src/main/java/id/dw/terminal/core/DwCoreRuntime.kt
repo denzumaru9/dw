@@ -50,6 +50,7 @@ import id.dw.terminal.core.memory.AndroidMemorySyncOutbox
 import id.dw.terminal.core.memory.MemorySyncCoordinator
 import id.dw.terminal.core.memory.SyncableTaskStatus
 import id.dw.terminal.core.memory.KnowledgeJournalRecord
+import id.dw.terminal.core.memory.EncryptedKnowledgeBackup
 import id.dw.terminal.core.planning.GoalGraph
 import id.dw.terminal.core.planning.GoalStep
 import id.dw.terminal.core.planning.PlannedIntent
@@ -1165,6 +1166,21 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
 
     /** Returns sanitized, durable task lifecycle events; user message content is never included. */
     @Synchronized
+    fun exportKnowledgeBackup(passphrase: CharArray): String {
+        check(!closed) { "DW Core runtime is closed." }
+        ownerSession.requireAuthenticated()
+        return EncryptedKnowledgeBackup.encrypt(store.exportKnowledgeSnapshot("local-owner"), passphrase)
+    }
+
+    @Synchronized
+    fun restoreKnowledgeBackup(envelopeJson: String, passphrase: CharArray): String {
+        check(!closed) { "DW Core runtime is closed." }
+        ownerSession.requireAuthenticated()
+        val snapshot = EncryptedKnowledgeBackup.decrypt(envelopeJson, passphrase)
+        return store.restoreKnowledgeSnapshot(snapshot, "local-owner")
+    }
+
+    @Synchronized
     fun recordClientBug(area: String, exceptionType: String) {
         check(!closed) { "DW Core runtime is closed." }
         ownerSession.requireAuthenticated()
@@ -1289,6 +1305,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             if (oldVersion < 14) createResourceMetricSchema(db)
             if (oldVersion < 15) createLearningReviewSchema(db)
             if (oldVersion < 16) createClientDiagnosticsSchema(db)
+            if (oldVersion < 17) createKnowledgeQuarantineSchema(db)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -1322,6 +1339,20 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         createResourceMetricSchema(db)
         createLearningReviewSchema(db)
         createClientDiagnosticsSchema(db)
+        createKnowledgeQuarantineSchema(db)
+    }
+
+    private fun createKnowledgeQuarantineSchema(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS core_knowledge_quarantine (
+            quarantine_id TEXT PRIMARY KEY NOT NULL,
+            entry_id TEXT NOT NULL,
+            local_digest TEXT,
+            remote_digest TEXT NOT NULL,
+            payload_enc TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','resolved','rejected'))
+        )""")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_core_knowledge_quarantine_status ON core_knowledge_quarantine(status,created_at DESC)")
     }
 
     private fun createClientDiagnosticsSchema(db: SQLiteDatabase) {
@@ -2286,6 +2317,153 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         return BrainStateReconciler().reconcile(events)
     }
 
+    fun exportKnowledgeSnapshot(ownerScope: String): String {
+        require(ownerScope.matches(Regex("[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")))
+        val knowledge = JSONArray()
+        readableDatabase.query(
+            "core_knowledge",
+            arrayOf("entry_id", "content", "created_at", "category", "tags_json", "provenance",
+                "content_sha256", "expires_at", "source_id", "source_version", "confidence", "metadata_enc"),
+            "owner_scope=? AND owner_consented=1 AND (expires_at IS NULL OR expires_at>?)",
+            arrayOf(ownerScope, System.currentTimeMillis().toString()),
+            null, null, "created_at ASC", MAX_KNOWLEDGE_ENTRIES.toString()
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val id = cursor.getString(0)
+                val content = crypto.decrypt(cursor.getString(1), knowledgeAad(id))
+                val digest = sha256(content)
+                require(digest == cursor.getString(6)) { "Stored knowledge digest verification failed." }
+                val metadata = JSONObject(crypto.decrypt(cursor.getString(11), knowledgeMetadataAad(id)))
+                val item = JSONObject()
+                    .put("id", id)
+                    .put("content", content)
+                    .put("content_sha256", digest)
+                    .put("created_at", cursor.getLong(2))
+                    .put("category", cursor.getString(3))
+                    .put("tags", JSONArray(cursor.getString(4)))
+                    .put("provenance", cursor.getString(5))
+                    .put("source_id", cursor.getString(8))
+                    .put("source_version", cursor.getString(9))
+                    .put("confidence", cursor.getDouble(10))
+                    .put("metadata", metadata)
+                if (cursor.isNull(7)) item.put("expires_at", JSONObject.NULL) else item.put("expires_at", cursor.getLong(7))
+                knowledge.put(item)
+            }
+        }
+        val journal = JSONArray()
+        readableDatabase.query(
+            "core_knowledge_journal",
+            arrayOf("sequence", "entry_id", "event_type", "source_id", "content_sha256",
+                "previous_hash", "event_hash", "created_at"),
+            null, null, null, null, "sequence ASC", KnowledgeJournalIntegrity.MAX_RECORDS.toString()
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                journal.put(JSONObject()
+                    .put("sequence", cursor.getLong(0))
+                    .put("entry_id", cursor.getString(1))
+                    .put("event_type", cursor.getString(2))
+                    .put("source_id", cursor.getString(3))
+                    .put("content_sha256", cursor.getString(4))
+                    .put("previous_hash", cursor.getString(5))
+                    .put("event_hash", cursor.getString(6))
+                    .put("created_at", cursor.getLong(7)))
+            }
+        }
+        require(journal.length() <= 10_000) { "Knowledge journal exceeds portable backup limit." }
+        return JSONObject()
+            .put("schema_version", 1)
+            .put("owner_scope", ownerScope)
+            .put("created_at", System.currentTimeMillis())
+            .put("knowledge", knowledge)
+            .put("journal", journal)
+            .toString()
+    }
+
+    fun restoreKnowledgeSnapshot(snapshotJson: String, ownerScope: String): String {
+        val root = JSONObject(snapshotJson)
+        require(root.optString("owner_scope") == ownerScope) { "Backup Owner scope does not match this device session." }
+        val items = root.getJSONArray("knowledge")
+        var imported = 0
+        var unchanged = 0
+        var quarantined = 0
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (index in 0 until items.length()) {
+                val item = items.getJSONObject(index)
+                val id = item.getString("id")
+                val content = item.getString("content").trim()
+                val digest = item.getString("content_sha256")
+                require(id.matches(Regex("[A-Za-z0-9._:-]{1,96}")))
+                require(content.isNotEmpty() && content.length <= MAX_KNOWLEDGE_CHARS)
+                require(digest == sha256(content)) { "Backup knowledge digest does not match its content." }
+                val localDigest = db.rawQuery(
+                    "SELECT content_sha256 FROM core_knowledge WHERE entry_id=?",
+                    arrayOf(id)
+                ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                if (localDigest == digest) {
+                    unchanged++
+                    continue
+                }
+                if (localDigest != null) {
+                    val quarantineId = UUID.randomUUID().toString()
+                    val payload = crypto.encrypt(item.toString(), knowledgeQuarantineAad(quarantineId))
+                    val values = ContentValues().apply {
+                        put("quarantine_id", quarantineId)
+                        put("entry_id", id)
+                        put("local_digest", localDigest)
+                        put("remote_digest", digest)
+                        put("payload_enc", payload)
+                        put("created_at", System.currentTimeMillis())
+                        put("status", "pending")
+                    }
+                    db.insertOrThrow("core_knowledge_quarantine", null, values)
+                    quarantined++
+                    continue
+                }
+                val category = item.optString("category", "owner-note")
+                val tags = item.optJSONArray("tags") ?: JSONArray()
+                val tagList = (0 until tags.length()).map { tags.getString(it) }
+                val provenance = item.optString("provenance", "encrypted-backup-import")
+                val sourceId = item.optString("source_id", "encrypted-backup")
+                val sourceVersion = item.optString("source_version", "1")
+                val confidence = item.optDouble("confidence", 0.5).coerceIn(0.0, 1.0)
+                val metadataJson = JSONObject()
+                    .put("category", category)
+                    .put("tags", JSONArray(tagList))
+                    .put("provenance", provenance)
+                    .put("source_id", sourceId)
+                    .put("source_version", sourceVersion)
+                    .put("confidence", confidence)
+                val values = ContentValues().apply {
+                    put("entry_id", id)
+                    put("content", crypto.encrypt(content, knowledgeAad(id)))
+                    put("created_at", item.optLong("created_at", System.currentTimeMillis()).coerceAtLeast(1L))
+                    put("category", category)
+                    put("tags_json", JSONArray(tagList).toString())
+                    put("provenance", provenance)
+                    put("content_sha256", digest)
+                    if (item.isNull("expires_at")) putNull("expires_at") else put("expires_at", item.optLong("expires_at"))
+                    put("source_id", sourceId)
+                    put("source_version", sourceVersion)
+                    put("confidence", confidence)
+                    put("owner_scope", ownerScope)
+                    put("owner_consented", 1)
+                    put("metadata_enc", crypto.encrypt(metadataJson.toString(), knowledgeMetadataAad(id)))
+                }
+                db.insertOrThrow("core_knowledge", null, values)
+                recordKnowledgeJournalEvent(db, id, sourceId, digest)
+                imported++
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return "restore=PASS imported=$imported unchanged=$unchanged quarantined=$quarantined"
+    }
+
+    private fun knowledgeQuarantineAad(quarantineId: String) = "core_knowledge_quarantine:$quarantineId:payload:v1"
+
     fun saveKnowledge(content: String) {
         saveTechnicalKnowledge(
             content,
@@ -2595,7 +2773,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
     private fun assistantTextAad(taskId: String) = "core_tasks:$taskId:assistant_text:v1"
 
     companion object {
-        private const val DATABASE_VERSION = 16
+        private const val DATABASE_VERSION = 17
         private const val MAX_CHECKPOINT_PAYLOAD_CHARS = 100_000
         private const val MAX_KNOWLEDGE_CHARS = 4000
         private const val MAX_RELEVANT_QUERY_CHARS = 3400
