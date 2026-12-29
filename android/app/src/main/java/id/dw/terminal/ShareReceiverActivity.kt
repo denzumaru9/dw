@@ -40,7 +40,7 @@ class ShareReceiverActivity : ComponentActivity() {
                         text = parsed.text,
                         attachments = parsed.attachments,
                         isLoading = parsed.isLoading,
-                        onOpenCore = {
+                        onOpenTerminal = {
                             val draft = buildString {
                                 if (parsed.text.isNotBlank()) append(parsed.text.take(MAX_SHARED_TEXT))
                                 if (parsed.attachments.isNotBlank()) {
@@ -131,7 +131,7 @@ private fun SharePreview(
     text: String,
     attachments: String,
     isLoading: Boolean,
-    onOpenCore: () -> Unit,
+    onOpenTerminal: () -> Unit,
     onCancel: () -> Unit
 ) {
     Column(
@@ -139,7 +139,7 @@ private fun SharePreview(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Dibagikan ke DW", style = MaterialTheme.typography.headlineSmall)
-        Text("Konten hanya diteruskan setelah Anda memilih Buka DW Core. Tidak ada unggahan otomatis.")
+        Text("Konten hanya diteruskan ke composer Terminal setelah Anda memilih Buka DW Terminal. Tidak ada unggahan otomatis.")
         if (text.isNotBlank()) {
             Text("Teks:", style = MaterialTheme.typography.titleMedium)
             Text(text.take(1200))
@@ -149,7 +149,7 @@ private fun SharePreview(
             Text(attachments)
             Text("File biner belum diimpor atau dianalisis oleh model lokal.")
         }
-        Button(onClick = onOpenCore, enabled = !isLoading, modifier = Modifier.fillMaxWidth()) { Text(if (isLoading) "Memeriksa lampiran…" else "Buka DW Core") }
+        Button(onClick = onOpenTerminal, enabled = !isLoading, modifier = Modifier.fillMaxWidth()) { Text(if (isLoading) "Memeriksa lampiran…" else "Buka DW Terminal") }
         Button(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Batal") }
     }
 }
