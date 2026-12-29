@@ -113,6 +113,35 @@ def _normalize_completion_payload(payload):
     return normalized
 
 
+def _completion_shape(payload):
+    """Return bounded structural metadata only; never include response text or secrets."""
+    if not isinstance(payload, dict):
+        return {"root_type": type(payload).__name__}
+    shape = {"root_keys": sorted(str(k) for k in payload.keys())[:24]}
+    for key in ("choices", "output", "response", "text", "result"):
+        value = payload.get(key)
+        if value is not None:
+            shape[key + "_type"] = type(value).__name__
+            if isinstance(value, str):
+                shape[key + "_chars"] = len(value)
+            elif isinstance(value, list):
+                shape[key + "_count"] = len(value)
+                if key == "choices" and value and isinstance(value[0], dict):
+                    choice = value[0]
+                    shape["choice_keys"] = sorted(str(k) for k in choice.keys())[:24]
+                    shape["finish_reason"] = str(choice.get("finish_reason", ""))[:40]
+                    message = choice.get("message")
+                    if isinstance(message, dict):
+                        shape["message_keys"] = sorted(str(k) for k in message.keys())[:24]
+                        content = message.get("content")
+                        shape["message_content_type"] = type(content).__name__
+                        if isinstance(content, str):
+                            shape["message_content_chars"] = len(content)
+                        elif isinstance(content, list):
+                            shape["message_content_parts"] = len(content)
+    return shape
+
+
 def generate(prompt, model, env, json_mode=False):
     request = Request(_inferway_endpoint(env),
                       data=_body(prompt, model, env, json_mode=json_mode),
@@ -144,7 +173,16 @@ def generate(prompt, model, env, json_mode=False):
             raise ProviderError("inferway", "free quota unavailable; paid requests are refused", 402)
         raise ProviderError("inferway", "API returned an inference error")
     from llm_provider import extract_text
-    return extract_text("inferway", _normalize_completion_payload(payload))
+    normalized = _normalize_completion_payload(payload)
+    try:
+        return extract_text("inferway", normalized)
+    except ProviderError:
+        # Diagnostic is limited to schema metadata. Never log model text, reasoning,
+        # prompts, authorization headers, or response bodies.
+        shape = json.dumps(_completion_shape(payload), sort_keys=True, separators=(",", ":"))
+        raise ProviderError(
+            "inferway", "completion contained no recognized text; response_shape=" + shape
+        ) from None
 
 
 def stream(prompt, model, env, json_mode=False, cancel_event=None, max_output_chars=100000):
