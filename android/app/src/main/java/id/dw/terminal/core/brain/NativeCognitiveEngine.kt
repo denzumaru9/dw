@@ -267,7 +267,7 @@ class NativeCognitiveEngine(
                 val relation = causal.first()
                 return "Dari informasi yang dinyatakan, " + relation.effect + " berkaitan sebagai akibat dengan " +
                     relation.cause + ". Ini masih hubungan yang dilaporkan (" + relation.certainty +
-                    "), bukan bukti kausal independen."
+                    "), dan belum diverifikasi secara independen."
             }
             if (hypotheses.isNotEmpty()) return buildString {
                 append("Saya membentuk hipotesis awal dari gejala yang disebutkan, bukan menetapkan penyebab:\n")
