@@ -327,6 +327,17 @@ class TerminalResponder:
             raise RuntimeError(result.reason or "Unified Brain operation was blocked.")
         return result.output
 
+    def stream_handle(self, text: str):
+        """Stream ordinary conversation output; preserve deterministic command handling."""
+        command = text.strip().lower()
+        if _is_standalone_greeting(text) or command.startswith("/") or command in {
+            "help", "status", "health", "evolution status", "self-modification status",
+            "memory verify", "brain cycle",
+        }:
+            yield self.handle(text)
+            return
+        yield from self.conversation.stream_reply(self.mailbox, text)
+
     def handle(self, text: str) -> str:
         command = text.strip().lower()
         if _is_standalone_greeting(text):
