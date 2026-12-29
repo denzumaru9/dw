@@ -60,8 +60,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-internal const val EXTRA_CORE_TOOLS_ONLY = "id.dw.terminal.extra.CORE_TOOLS_ONLY"
-
 class OfflineCoreActivity : ComponentActivity() {
     private sealed class CoreServiceState {
         object Starting : CoreServiceState()
@@ -158,7 +156,7 @@ class OfflineCoreActivity : ComponentActivity() {
 
     @androidx.compose.runtime.Composable
     private fun CoreContent(core: DwCoreRuntime) {
-            val toolsOnly = intent.getBooleanExtra(EXTRA_CORE_TOOLS_ONLY, true)
+            val toolsOnly = true
             DwTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val messages = remember { mutableStateListOf<CoreReply>() }
