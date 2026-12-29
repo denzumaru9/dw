@@ -40,7 +40,10 @@ class BrainGovernanceTests(unittest.TestCase):
         self.assertIn("objective_management", names)
         self.assertIn("control_cycle", names)
         self.assertIn("review_coverage", names)
-        self.assertTrue(all(item["healthy"] for item in self.brain.orchestrator.health_report()))
+        health = {item["name"]: item["healthy"] for item in self.brain.orchestrator.health_report()}
+        from dw_engine.networking import networking_status
+        self.assertEqual(networking_status()["research_available"], health["internet_research"])
+        self.assertTrue(all(value for name, value in health.items() if name != "internet_research"))
 
     def test_registry_rejects_duplicate_capability(self):
         registry = CapabilityRegistry()
