@@ -51,7 +51,7 @@ class CapabilityRegistry(descriptors: List<CapabilityDescriptor>) {
                 CapabilityDescriptor("brain.engineering", setOf("review_source", "audit_source_bundle", "review_sql_migration", "extract_code", "verify_algorithm_readiness", "validate_patch_proposal", "verify_algorithm_sandbox", "coding_workflow"), true, TaskRisk.NORMAL),
                 CapabilityDescriptor("brain.coordinator", setOf("observe", "capability_inventory", "deterministic_plan", "health_report", "resource_report", "run_control_cycle", "analyze_problem", "self_model_report"), true, TaskRisk.LOW),
                 CapabilityDescriptor("brain.governance", setOf("audit_policy", "authorize_operation"), true, TaskRisk.LOW),
-                CapabilityDescriptor("brain.learning", setOf("list_candidates", "approve_candidate", "rollback_candidate"), true, TaskRisk.NORMAL),
+                CapabilityDescriptor("brain.learning", setOf("list_candidates", "evaluate_candidate", "approve_candidate", "rollback_candidate"), true, TaskRisk.NORMAL),
                 CapabilityDescriptor("brain.knowledge", setOf("import_source_bundle"), true, TaskRisk.NORMAL),
                 CapabilityDescriptor("memory.local", setOf("append", "search", "verify_journal"), true, TaskRisk.NORMAL),
                 CapabilityDescriptor("memory.backup", setOf("export_encrypted", "restore_encrypted", "quarantine_conflicts", "list_quarantine"), true, TaskRisk.NORMAL),
