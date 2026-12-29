@@ -21,7 +21,7 @@ class NativeCodingEngineTest {
         assertTrue(report.output.contains("CODING EXECUTION GRAPH"))
         assertTrue(report.output.contains("SELF-IMPROVEMENT BACKLOG"))
         assertTrue(report.output.contains("NOT_RUN: no candidate proposal supplied"))
-        assertTrue(report.output.contains("does not crawl repositories"))
+        assertTrue(report.output.contains("does not crawl the device"))
     }
 
     @Test
