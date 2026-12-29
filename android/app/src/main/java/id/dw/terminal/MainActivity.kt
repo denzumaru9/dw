@@ -374,7 +374,7 @@ private fun TerminalScreen(
                         if (incoming) "message_received" else "message_sent",
                         item.id.toString()
                     )
-                }
+                }.onFailure { recordBug("terminal-activity-log", it) }
             }
         }
     }
