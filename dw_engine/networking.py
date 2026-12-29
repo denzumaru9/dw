@@ -53,7 +53,7 @@ def _signed_request(method: str, path: str, payload: dict | None = None, env=Non
     body = b"" if payload is None else json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8")
     timestamp, nonce, key_id = str(int(time.time())), str(uuid.uuid4()), "installation-v1"
     digest = hashlib.sha256(body).hexdigest()
-    canonical = "\\n".join((method, path, timestamp, nonce, digest, installation, key_id))
+    canonical = "\n".join((method, path, timestamp, nonce, digest, installation, key_id))
     signature = hmac.new(token.encode("utf-8"), canonical.encode("utf-8"), hashlib.sha256).hexdigest()
     headers = {
         "Authorization": "Bearer " + token, "Accept": "application/json",
