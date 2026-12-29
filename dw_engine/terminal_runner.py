@@ -198,7 +198,13 @@ def _flush_traces(base: str, installation: str, token: str) -> int:
     if not _TRACE_BUFFER:
         return 0
     events = _TRACE_BUFFER[:40]
-    _request(base, installation, token, "POST", "/v1/terminal/runner/traces", {"events": events})
+    try:
+        _request(base, installation, token, "POST", "/v1/terminal/runner/traces", {"events": events})
+    except Exception as exc:
+        # Trace transport is diagnostic-only; never lose an already persisted reply
+        # or turn a successful conversation into a failed mailbox execution.
+        print(f"DW_TRACE_PERSIST_FAILED error_type={type(exc).__name__}", flush=True)
+        return 0
     del _TRACE_BUFFER[:len(events)]
     return len(events)
 
