@@ -98,6 +98,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     private val ownerSession = OfflineOwnerSession(appContext)
     private val store = CoreStore(appContext)
     private val brainConversation = BrainConversationEngine()
+    private val nativeCognition = NativeCognitiveEngine(brainConversation)
     private val planner = TaskPlanner(brainConversation::classifyTaskIntent)
     private val evidenceVerifier = EvidenceVerifier()
     private val recoveryCoordinator = RecoveryCoordinator()
@@ -170,7 +171,25 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             if (brainConversation.requiresInternet(input)) {
                 lifecycleEventSink?.invoke("WEB_RESEARCH completed=" + remoteSources.size + " d1_cache_or_live=true")
             }
-            val answer = brainConversation.reply(
+            val cognitiveResult = nativeCognition.think(
+                input = input,
+                recentTurns = recentTurns,
+                savedKnowledge = savedKnowledge,
+                availableCapabilities = policyGate.availableOfflineOperations(),
+                precomputedUnderstanding = understanding,
+                onStage = { stage ->
+                    lifecycleEventSink?.invoke("COGNITIVE_STAGE $stage")
+                    if (stage == "learning_candidate_unverified") {
+                        store.recordBrainControlEvent("learning.candidate", "unverified")
+                    }
+                }
+            )
+            lifecycleEventSink?.invoke(
+                "COGNITIVE_EVALUATION confidence_permille=${cognitiveResult.evaluation.confidencePermille} " +
+                    "grounded=${cognitiveResult.evaluation.evidenceGrounded} " +
+                    "calibration=${cognitiveResult.evaluation.calibration}"
+            )
+            val answer = cognitiveResult.response ?: brainConversation.reply(
                 input,
                 recentTurns,
                 savedKnowledge,
