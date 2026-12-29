@@ -1,5 +1,12 @@
 package id.dw.terminal
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.Box
+import androidx.activity.compose.BackHandler
 import android.content.Intent
 import android.content.ComponentName
 import android.content.ClipboardManager
@@ -89,10 +96,10 @@ class OfflineCoreActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (!OfflineOwnerSession(this).isAuthenticated()) {
             setContent {
-                MaterialTheme {
+                DwTheme {
                     Surface(modifier = Modifier.fillMaxSize()) {
                         Column(
-                            modifier = Modifier.fillMaxSize().padding(24.dp),
+                            modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
                             verticalArrangement = Arrangement.Center
                         ) {
                             Text("DW Core terkunci", style = MaterialTheme.typography.headlineSmall)
@@ -115,18 +122,18 @@ class OfflineCoreActivity : ComponentActivity() {
         }
         setContent {
             when (val state = coreServiceState.value) {
-                CoreServiceState.Starting -> MaterialTheme {
+                CoreServiceState.Starting -> DwTheme {
                     Surface(modifier = Modifier.fillMaxSize()) {
-                        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+                        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.Center) {
                             Text("Memulai DW Core lokal…")
                             Text("Inisialisasi hanya berjalan di perangkat; gateway tidak diperlukan.")
                         }
                     }
                 }
                 is CoreServiceState.Ready -> CoreContent(state.runtime)
-                is CoreServiceState.Failed -> MaterialTheme {
+                is CoreServiceState.Failed -> DwTheme {
                     Surface(modifier = Modifier.fillMaxSize()) {
-                        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+                        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.Center) {
                             Text("DW Core belum siap", style = MaterialTheme.typography.headlineSmall)
                             Text(state.reason)
                             Button(onClick = { finish() }) { Text("Kembali") }
@@ -149,7 +156,7 @@ class OfflineCoreActivity : ComponentActivity() {
 
     @androidx.compose.runtime.Composable
     private fun CoreContent(core: DwCoreRuntime) {
-            MaterialTheme {
+            DwTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val messages = remember { mutableStateListOf<CoreReply>() }
                     val messageListState = rememberLazyListState()
@@ -175,7 +182,7 @@ class OfflineCoreActivity : ComponentActivity() {
                         clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
                         appendLog("CLIPBOARD_COPY source=$label chars=${value.length}")
                     }
-                    var modelStatus by remember { mutableStateOf("Qwen dinonaktifkan; seluruh permintaan diproses oleh DW Core/Brain deterministik.") }
+                    var modelStatus by remember { mutableStateOf("") }
 
                     val mediaProcessor = remember { BrainMediaProcessor(this@OfflineCoreActivity) }
                     DisposableEffect(mediaProcessor) {
@@ -291,6 +298,8 @@ class OfflineCoreActivity : ComponentActivity() {
                         }
                     }
 
+                    BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
+
                     ModalNavigationDrawer(
                         drawerState = drawerState,
                         drawerContent = {
@@ -350,6 +359,14 @@ class OfflineCoreActivity : ComponentActivity() {
 
                         
 
+                                    Text("Pesan percakapan dibatasi 3.400 karakter. Bundle audit source dibatasi 96.000 karakter; gunakan format === FILE: relative/path === sebelum setiap source file.", style = MaterialTheme.typography.bodySmall)
+                                    TextButton(onClick = {
+                                        if (generating) {
+                                            appendLog("LEAVE_SCREEN_CANCEL_REQUESTED")
+                                            core.cancelGeneration()
+                                        }
+                                        finish()
+                                    }) { Text("Kembali") }
                                     Button(onClick = { logDialogOpen = true }, modifier = Modifier.fillMaxWidth()) {
                                         Text("Log aktivitas (${logEntries.size})")
                                     }
@@ -358,7 +375,7 @@ class OfflineCoreActivity : ComponentActivity() {
                         }
                     ) {
                     Column(
-                        Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+                        Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
@@ -366,7 +383,7 @@ class OfflineCoreActivity : ComponentActivity() {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                         ) {
-                            Button(onClick = { scope.launch { drawerState.open() } }) { Text("☰") }
+                            TextButton(onClick = { scope.launch { drawerState.open() } }) { Text("☰", style = MaterialTheme.typography.titleLarge) }
                             Column(Modifier.weight(1f)) {
                                 Text("DW Core", style = MaterialTheme.typography.titleLarge)
                                 Text(
@@ -406,7 +423,7 @@ class OfflineCoreActivity : ComponentActivity() {
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.End
                                     ) {
-                                        Button(onClick = {
+                                        TextButton(onClick = {
                                             copyText("DW Core - pesan pengguna", item.userText)
                                         }) { Text("Salin pesan") }
                                     }
@@ -431,10 +448,10 @@ class OfflineCoreActivity : ComponentActivity() {
                                                     style = MaterialTheme.typography.bodyLarge
                                                 )
                                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    Button(onClick = {
+                                                    TextButton(onClick = {
                                                         copyText("DW Core - jawaban", item.assistantText)
                                                     }) { Text("Salin jawaban") }
-                                                    Button(onClick = {
+                                                    TextButton(onClick = {
                                                         copyText(
                                                             "DW Core - percakapan",
                                                             "Kamu: ${item.userText}\nDW [${item.state}]: ${item.assistantText}"
@@ -460,33 +477,52 @@ class OfflineCoreActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        Button(
-                            onClick = { mediaPicker.launch(arrayOf("image/*", "application/pdf", "video/*", "audio/*")) },
-                            enabled = !busy && !nativeTaskActive
-                        ) { Text("Analisis media lokal (OCR)") }
-                        Button(
-                            onClick = { sourcePicker.launch(arrayOf("text/*", "application/octet-stream")) },
-                            enabled = !busy && !nativeTaskActive
-                        ) { Text("Pilih source untuk audit") }
-                        Button(
-                            onClick = {
-                                if (draft.startsWith("/repo-audit\\n")) {
-                                    draft = draft.replaceFirst("/repo-audit", "/knowledge-import")
-                                    modelStatus = "Bundle siap diimpor sebagai knowledge terenkripsi saat dikirim."
-                                } else {
-                                    modelStatus = "Pilih source terlebih dahulu untuk menyiapkan bundle knowledge."
-                                }
-                            },
-                            enabled = !busy && !nativeTaskActive
-                        ) { Text("Jadikan knowledge lokal") }
+                        var toolsOpen by remember { mutableStateOf(false) }
+                        Box {
+                            TextButton(
+                                onClick = { toolsOpen = true },
+                                enabled = !busy && !nativeTaskActive
+                            ) { Text("+ Lampiran") }
+                            DropdownMenu(expanded = toolsOpen, onDismissRequest = { toolsOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Analisis media lokal (OCR)") },
+                                    onClick = {
+                                        toolsOpen = false
+                                        mediaPicker.launch(arrayOf("image/*", "application/pdf", "video/*", "audio/*"))
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Pilih source untuk audit") },
+                                    onClick = {
+                                        toolsOpen = false
+                                        sourcePicker.launch(arrayOf("text/*", "application/octet-stream"))
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Jadikan knowledge lokal") },
+                                    onClick = {
+                                        toolsOpen = false
+                                        if (draft.startsWith("/repo-audit\\n")) {
+                                                draft = draft.replaceFirst("/repo-audit", "/knowledge-import")
+                                                modelStatus = "Bundle siap diimpor sebagai knowledge terenkripsi saat dikirim."
+                                            } else {
+                                                modelStatus = "Pilih source terlebih dahulu untuk menyiapkan bundle knowledge."
+                                            }
+                                    }
+                                )
+                            }
+                        }
+                        if (modelStatus.isNotBlank()) {
+                            Text(modelStatus, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        }
                         OutlinedTextField(
                             value = draft,
                             onValueChange = { draft = it.take(96_000) },
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text("Pesan untuk DW lokal") },
-                            enabled = !busy
+                            enabled = !busy,
+                            maxLines = 5
                         )
-                        Text("Pesan percakapan dibatasi 3.400 karakter. Bundle audit source dibatasi 96.000 karakter; gunakan format === FILE: relative/path === sebelum setiap source file.")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = {
@@ -582,21 +618,15 @@ class OfflineCoreActivity : ComponentActivity() {
                                 },
                                 enabled = draft.isNotBlank() && !busy && !nativeTaskActive
                             ) { Text(if (busy) "Memproses…" else "Kirim") }
-                            Button(
-                                onClick = {
-                                    appendLog("CANCEL_REQUESTED_BY_OWNER")
-                                    core.cancelGeneration()
-                                    processingStage = "Menghentikan inferensi…"
-                                },
-                                enabled = generating
-                            ) { Text("Hentikan") }
-                            Button(onClick = {
-                                if (generating) {
-                                    appendLog("LEAVE_SCREEN_CANCEL_REQUESTED")
-                                    core.cancelGeneration()
-                                }
-                                finish()
-                            }) { Text("Kembali") }
+                            if (generating) {
+                                TextButton(
+                                    onClick = {
+                                        appendLog("CANCEL_REQUESTED_BY_OWNER")
+                                        core.cancelGeneration()
+                                        processingStage = "Menghentikan inferensi…"
+                                    }
+                                ) { Text("Hentikan") }
+                            }
                         }
                     }
                     }
@@ -608,7 +638,8 @@ class OfflineCoreActivity : ComponentActivity() {
                                 Text(
                                     if (logEntries.isEmpty()) "Belum ada aktivitas pada sesi ini."
                                     else logEntries.joinToString("\n"),
-                                    style = MaterialTheme.typography.bodySmall
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.verticalScroll(rememberScrollState())
                                 )
                             },
                             confirmButton = {
@@ -629,7 +660,7 @@ class OfflineCoreActivity : ComponentActivity() {
                         AlertDialog(
                             onDismissRequest = { diagnosticsReport = null },
                             title = { Text("Diagnostik DW Core") },
-                            text = { Text(report) },
+                            text = { Text(report, modifier = Modifier.verticalScroll(rememberScrollState())) },
                             confirmButton = {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(onClick = {

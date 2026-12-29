@@ -7,7 +7,7 @@
         android:allowBackup="false"
         android:label="DW Terminal"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:theme="@style/Theme.DwTerminal"
         android:usesCleartextTraffic="false">
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -21,7 +21,7 @@
         <service android:name=".DwCoreService" android:exported="false" />
         <service android:name=".core.sandbox.AlgorithmSandboxService" android:exported="false" android:isolatedProcess="true" android:process=":algorithm_sandbox" />
         <activity android:name=".DeviceAccessActivity" android:exported="false" />
-        <activity android:name=".ShareReceiverActivity" android:exported="true">
+        <activity android:name=".ShareReceiverActivity" android:windowSoftInputMode="adjustResize" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -58,8 +58,8 @@
                 <data android:mimeType="application/pdf" />
             </intent-filter>
         </activity>
-        <activity android:name=".OfflineCoreActivity" android:exported="false" />
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name=".OfflineCoreActivity" android:windowSoftInputMode="adjustResize" android:exported="false" />
+        <activity android:name=".MainActivity" android:windowSoftInputMode="adjustResize" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

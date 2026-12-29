@@ -1,5 +1,8 @@
 package id.dw.terminal
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.safeDrawingPadding
 import android.content.Intent
 import android.Manifest
 import android.content.pm.PackageManager
@@ -71,9 +74,10 @@ class DeviceAccessActivity : ComponentActivity() {
             ) { uri: Uri? ->
                 status = if (uri == null) "Pemilihan dokumen dibatalkan." else "Dokumen dipilih melalui Storage Access Framework. Impor isi dokumen ke Core belum diaktifkan."
             }
+            DwTheme {
             Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 Column(
-                    modifier = Modifier.fillMaxSize().padding(20.dp),
+                    modifier = Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text("Akses perangkat DW", style = MaterialTheme.typography.headlineSmall)
@@ -102,6 +106,7 @@ class DeviceAccessActivity : ComponentActivity() {
                     Text(status, style = MaterialTheme.typography.bodyMedium)
                     Button(onClick = { (context as? ComponentActivity)?.finish() }, modifier = Modifier.fillMaxWidth()) { Text("Kembali") }
                 }
+            }
             }
         }
     }

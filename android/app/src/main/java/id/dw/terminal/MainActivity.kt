@@ -1,5 +1,9 @@
 package id.dw.terminal
 
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.layout.safeDrawingPadding
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
@@ -28,7 +32,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -80,23 +83,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(
-                colorScheme = darkColorScheme(
-                    primary = MatrixGreen,
-                    onPrimary = MatrixBlack,
-                    secondary = MatrixGreen,
-                    onSecondary = MatrixBlack,
-                    background = MatrixBlack,
-                    onBackground = MatrixGreen,
-                    surface = Color(0xFF050805),
-                    onSurface = MatrixGreen,
-                    surfaceVariant = Color(0xFF0B1A0E),
-                    onSurfaceVariant = Color(0xFFB5F5C2),
-                    secondaryContainer = MatrixDarkGreen,
-                    onSecondaryContainer = MatrixGreen,
-                    outline = MatrixDarkGreen
-                )
-            ) {
+            DwTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MatrixBlack) {
                     TerminalScreen()
                 }
@@ -338,7 +325,7 @@ private fun TerminalScreen() {
 
     if (!authenticated) {
         Box(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp),
+            modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 32.dp),
             contentAlignment = Alignment.Center
         ) {
             Column(
@@ -355,33 +342,6 @@ private fun TerminalScreen() {
                     letterSpacing = 12.sp,
                     textAlign = TextAlign.Center
                 )
-                Spacer(Modifier.height(16.dp))
-                Button(
-                    onClick = { context.startActivity(Intent(context, DeviceAccessActivity::class.java)) },
-                    colors = ButtonDefaults.buttonColors(containerColor = MatrixDarkGreen, contentColor = MatrixGreen)
-                ) { Text("Izin Perangkat & Aplikasi") }
-                Button(
-                    onClick = { context.startActivity(Intent(context, OfflineCoreActivity::class.java)) },
-                    colors = ButtonDefaults.buttonColors(containerColor = MatrixDarkGreen, contentColor = MatrixGreen)
-                ) { Text("Buka DW Core Lokal") }
-                Button(
-                    enabled = !updateBusy,
-                    onClick = { checkForUpdates() },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MatrixDarkGreen,
-                        contentColor = MatrixGreen
-                    )
-                ) { Text(if (updateBusy) "Memeriksa…" else "Periksa pembaruan") }
-                downloadedUpdate?.let {
-                    Button(
-                        onClick = { installDownloadedUpdate() },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MatrixGreen,
-                            contentColor = MatrixBlack
-                        )
-                    ) { Text("Pasang pembaruan ${it.versionName}") }
-                }
-                Text(updateStatus, style = MaterialTheme.typography.bodySmall, color = MatrixGreen)
                 Spacer(Modifier.height(22.dp))
                 OutlinedTextField(
                     value = ownerToken,
@@ -394,6 +354,7 @@ private fun TerminalScreen() {
                 )
                 Spacer(Modifier.height(22.dp))
                 Button(
+                    modifier = Modifier.fillMaxWidth(),
                     enabled = !checkingSavedSession && serverUrl.startsWith("https://") &&
                         ownerToken.toByteArray(Charsets.UTF_8).size >= 32,
                     onClick = {
@@ -429,12 +390,42 @@ private fun TerminalScreen() {
                 ) {
                     Text("Masuk", fontWeight = FontWeight.Bold)
                 }
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { context.startActivity(Intent(context, DeviceAccessActivity::class.java)) },
+                    colors = ButtonDefaults.buttonColors(containerColor = MatrixDarkGreen, contentColor = MatrixGreen)
+                ) { Text("Izin Perangkat & Aplikasi") }
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { context.startActivity(Intent(context, OfflineCoreActivity::class.java)) },
+                    colors = ButtonDefaults.buttonColors(containerColor = MatrixDarkGreen, contentColor = MatrixGreen)
+                ) { Text("Buka DW Core Lokal") }
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !updateBusy,
+                    onClick = { checkForUpdates() },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MatrixDarkGreen,
+                        contentColor = MatrixGreen
+                    )
+                ) { Text(if (updateBusy) "Memeriksa…" else "Periksa pembaruan") }
+                downloadedUpdate?.let {
+                    Button(
+                        onClick = { installDownloadedUpdate() },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MatrixGreen,
+                            contentColor = MatrixBlack
+                        )
+                    ) { Text("Pasang pembaruan ${it.versionName}") }
+                }
+                Text(updateStatus, style = MaterialTheme.typography.bodySmall, color = MatrixGreen)
                 Spacer(Modifier.height(24.dp))
             }
         }
     } else {
         Column(
-            modifier = Modifier.fillMaxSize().padding(16.dp),
+            modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -450,66 +441,57 @@ private fun TerminalScreen() {
                     fontSize = 28.sp,
                     letterSpacing = 4.sp
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Button(
-                        onClick = { context.startActivity(Intent(context, OfflineCoreActivity::class.java)) },
-                        colors = ButtonDefaults.buttonColors(containerColor = MatrixDarkGreen, contentColor = MatrixGreen)
-                    ) { Text("Core Lokal") }
-                    Button(
-                        onClick = {
-                            deviceReport = try {
-                                DeviceCapabilities.capture(context).toDisplayText()
-                            } catch (_: Exception) {
-                                "Informasi kemampuan perangkat tidak dapat dibaca."
+                var menuOpen by remember { mutableStateOf(false) }
+                Box {
+                    TextButton(onClick = { menuOpen = true }) { Text("Menu ⋮") }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Core Lokal") },
+                            onClick = {
+                                menuOpen = false
+                                context.startActivity(Intent(context, OfflineCoreActivity::class.java))
                             }
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MatrixDarkGreen,
-                            contentColor = MatrixGreen
                         )
-                    ) { Text("Perangkat") }
-                    Button(
-                        onClick = {
-                            TerminalInboxSyncWorker.cancel(context)
-                            OutboxFlushWorker.cancel(context)
-                            TokenVault.clear(context)
-                            ownerToken = ""
-                            authenticated = false
-                            messages.clear()
-                            cursor = 0L
-                            status = "Akses dihapus dari perangkat"
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MatrixDarkGreen,
-                            contentColor = MatrixGreen
+                        DropdownMenuItem(
+                            text = { Text("Perangkat") },
+                            onClick = {
+                                menuOpen = false
+                                deviceReport = try {
+                                    DeviceCapabilities.capture(context).toDisplayText()
+                                } catch (_: Exception) {
+                                    "Informasi kemampuan perangkat tidak dapat dibaca."
+                                }
+                            }
                         )
-                    ) { Text("Keluar") }
+                        DropdownMenuItem(
+                            text = { Text(if (updateBusy) "Memeriksa…" else "Periksa pembaruan") },
+                            enabled = !updateBusy,
+                            onClick = {
+                                menuOpen = false
+                                checkForUpdates()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Keluar") },
+                            onClick = {
+                                menuOpen = false
+                                TerminalInboxSyncWorker.cancel(context)
+                                OutboxFlushWorker.cancel(context)
+                                TokenVault.clear(context)
+                                ownerToken = ""
+                                authenticated = false
+                                messages.clear()
+                                cursor = 0L
+                                status = "Akses dihapus dari perangkat"
+                            }
+                        )
+                    }
                 }
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MatrixGreen)
             Text("Antrean offline: $pendingOutboxCount", style = MaterialTheme.typography.labelSmall, color = MatrixGreen)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Button(
-                    enabled = !updateBusy,
-                    onClick = { checkForUpdates() },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MatrixDarkGreen,
-                        contentColor = MatrixGreen
-                    )
-                ) { Text(if (updateBusy) "Memeriksa…" else "Periksa pembaruan") }
-                downloadedUpdate?.let {
-                    Button(
-                        onClick = { installDownloadedUpdate() },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MatrixGreen,
-                            contentColor = MatrixBlack
-                        )
-                    ) { Text("Pasang ${it.versionName}") }
-                }
+            downloadedUpdate?.let {
+                Button(onClick = { installDownloadedUpdate() }) { Text("Pasang ${it.versionName}") }
             }
             Text(updateStatus, style = MaterialTheme.typography.labelSmall, color = MatrixGreen)
             LazyColumn(
@@ -530,7 +512,7 @@ private fun TerminalScreen() {
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MatrixGreen
                             )
-                            Text(item.text, color = MatrixGreen)
+                            Text(item.text)
                             Text(
                                 item.createdAt,
                                 style = MaterialTheme.typography.labelSmall,

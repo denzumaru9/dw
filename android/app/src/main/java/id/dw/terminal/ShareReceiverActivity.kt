@@ -1,5 +1,8 @@
 package id.dw.terminal
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.safeDrawingPadding
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -30,7 +33,7 @@ class ShareReceiverActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val previewState = mutableStateOf(SharePreviewState("", "Memeriksa metadata berbagi…", true))
         setContent {
-            MaterialTheme {
+            DwTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val parsed = previewState.value
                     SharePreview(
@@ -131,7 +134,7 @@ private fun SharePreview(
     onCancel: () -> Unit
 ) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(20.dp),
+        modifier = Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Dibagikan ke DW", style = MaterialTheme.typography.headlineSmall)
