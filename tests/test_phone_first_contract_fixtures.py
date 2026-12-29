@@ -90,7 +90,10 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertEqual("false", services[0].get(android_ns + "exported"))
         source = (ROOT / "android/app/src/main/java/id/dw/terminal/DwCoreService.kt").read_text(encoding="utf-8")
         self.assertIn("DwCoreRuntime(applicationContext)", source)
-        self.assertIn("runtime?.close()", source)
+        self.assertIn("fun initializeIfAuthenticated()", source)
+        self.assertIn("OfflineOwnerSession(applicationContext).isAuthenticated()", source)
+        self.assertIn("runtimeState.value?.close()", source)
+        self.assertIn("runtimeState.value = null", source)
         self.assertNotIn("TerminalApi", source)
         self.assertNotIn("OkHttpClient", source)
 
