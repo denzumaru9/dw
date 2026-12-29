@@ -96,4 +96,19 @@ class CapabilityRegistryParityTest {
         assertFalse(paid.allowed)
     }
 
+    @Test
+    fun learningEvaluationIsAnExplicitOfflineGovernedOperation() {
+        val descriptor = CapabilityRegistry.phoneCoreDefaults().all().single { it.name == "brain.learning" }
+        assertTrue(descriptor.operations.contains("evaluate_candidate"))
+        val decision = PolicyGate(CapabilityRegistry.phoneCoreDefaults()).authorize(
+            taskId = "learning-evaluation-test",
+            capability = "brain.learning",
+            operation = "evaluate_candidate",
+            risk = id.dw.terminal.core.contracts.TaskRisk.NORMAL,
+            offline = true,
+            estimatedCostMicros = 0
+        )
+        assertTrue(decision.allowed)
+    }
+
 }
