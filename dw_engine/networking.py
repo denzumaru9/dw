@@ -35,7 +35,9 @@ def networking_status(env=None) -> dict:
         and len(token.encode("utf-8")) >= 32
     )
     return {
-        "research_available": bool(configured),\n        "configured": bool(configured),\n        "process_health": "not_probed",
+        "research_available": bool(configured),
+        "configured": bool(configured),
+        "process_health": "not_probed",
         "backend": "dw_memory_gateway" if configured else "unavailable",
         "external_fallback": False,
         "detail": "Authenticated public research gateway configured." if configured
