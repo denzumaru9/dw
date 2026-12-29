@@ -1,7 +1,7 @@
-"""Single-backend local inference client for DW.
+"""Explicit single-provider inference client for DW (local or Inferway only).
 
-No hosted providers, API-key discovery, provider rotation, or external-AI switches
-exist in this module. The configured endpoint must be loopback HTTP.
+Provider selection is deterministic. No rotation, automatic fallback, or paid
+provider substitution is permitted.
 """
 import ipaddress
 import json
@@ -35,7 +35,18 @@ def configured_providers(env=None, review=False, exclude_provider=None):
     """Return only the explicitly selected and fully configured backend."""
     env = os.environ if env is None else env
     selected = str(env.get("DW_CODING_PROVIDER", "local")).strip().lower()
-    if selected != "local" or selected == str(exclude_provider or "").strip().lower():
+    if selected == str(exclude_provider or "").strip().lower():
+        return []
+    if selected == "inferway":
+        if review or not str(env.get("DW_INFERWAY_API_KEY", "")).strip():
+            return []
+        try:
+            from inferway_provider import _inferway_endpoint
+            _inferway_endpoint(env)
+        except ProviderError:
+            return []
+        return ["inferway"]
+    if selected != "local":
         return []
     endpoint = str(env.get("DW_LOCAL_MODEL_URL", "")).strip()
     coder = str(env.get("DW_LOCAL_MODEL", "")).strip()
@@ -50,6 +61,13 @@ def configured_providers(env=None, review=False, exclude_provider=None):
 
 def model_for(provider="local", env=None, review=False):
     env = os.environ if env is None else env
+    if provider == "inferway":
+        if review:
+            raise ProviderError(provider, "separate Inferway reviewer configuration is not enabled")
+        model = str(env.get("DW_INFERWAY_MODEL", "qwen/qwen4-35b-a3b-uncensored")).strip()
+        if not model or len(model) > 160:
+            raise ProviderError(provider, "DW_INFERWAY_MODEL is invalid")
+        return model
     if provider != "local":
         raise ProviderError(provider, "unsupported inference backend")
     if review:
@@ -67,12 +85,15 @@ def model_for(provider="local", env=None, review=False):
 
 
 def provider_timeout_seconds(provider="local", env=None):
-    if provider != "local":
-        raise ProviderError(provider, "unsupported inference backend")
     env = os.environ if env is None else env
-    variable = "DW_LOCAL_TIMEOUT_SECONDS"
+    if provider == "inferway":
+        variable, default = "DW_INFERWAY_TIMEOUT_SECONDS", "90"
+    elif provider == "local":
+        variable, default = "DW_LOCAL_TIMEOUT_SECONDS", "90"
+    else:
+        raise ProviderError(provider, "unsupported inference backend")
     try:
-        configured = int(env.get(variable, "90"))
+        configured = int(env.get(variable, default))
     except (TypeError, ValueError) as exc:
         raise ProviderError(provider, variable + " must be an integer") from exc
     return max(1, min(configured, 300))
@@ -133,6 +154,9 @@ def _local_endpoint(env):
 
 
 def _openai_request(provider, prompt, model, env, json_mode):
+    if provider == "inferway":
+        from inferway_provider import generate
+        return generate(prompt, model, env, json_mode=json_mode)
     if provider != "local":
         raise ProviderError(provider, "unsupported inference backend")
     url = _local_endpoint(env)
@@ -235,15 +259,20 @@ def generate_json(prompt, *, review=False, env=None):
     try:
         payload = json.loads(answer)
     except (TypeError, json.JSONDecodeError):
-        raise ProviderError("local", "local model returned invalid JSON output") from None
+        raise ProviderError(backend, "model returned invalid JSON output") from None
     if not isinstance(payload, dict):
-        raise ProviderError("local", "structured inference must return a JSON object")
+        raise ProviderError(backend, "structured inference must return a JSON object")
     return payload, backend, model
 
 
 def _openai_stream_request(provider, prompt, model, env, json_mode=False, *,
                            cancel_event=None, max_output_chars=100000):
     """Yield bounded OpenAI-compatible SSE text from the loopback model only."""
+    if provider == "inferway":
+        from inferway_provider import stream
+        yield from stream(prompt, model, env, json_mode=json_mode,
+                          cancel_event=cancel_event, max_output_chars=max_output_chars)
+        return
     if provider != "local":
         raise ProviderError(provider, "external inference backends have been removed")
     if cancel_event is not None and not callable(getattr(cancel_event, "is_set", None)):
@@ -372,13 +401,13 @@ def generate_text_stream(prompt, *, json_mode=False, review=False, env=None,
         role = "reviewer" if review else "coder"
         raise ProviderError(str(env.get("DW_CODING_PROVIDER", "local")), f"selected backend is not configured for {role}")
     backend = providers[0]
-    model = model_for("local", env, review=review)
+    model = model_for(backend, env, review=review)
     started = time.monotonic()
     yield from _openai_stream_request(
-        "local", prompt, model, env, json_mode,
+        backend, prompt, model, env, json_mode,
         cancel_event=cancel_event, max_output_chars=max_output_chars,
     )
-    print(f"LLM stream backend=local model={model} elapsed={time.monotonic()-started:.1f}s", flush=True)
+    print(f"LLM stream backend={backend} model={model} elapsed={time.monotonic()-started:.1f}s", flush=True)
 
 
 def probe_local_runtime(env=None):

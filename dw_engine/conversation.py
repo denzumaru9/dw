@@ -89,8 +89,8 @@ class ConversationEngine:
     ):
         self.config = config or ConversationConfig()
         if engine is None:
-            from .inference import LocalLoopbackInferenceEngine
-            engine = LocalLoopbackInferenceEngine()
+            from .inference import ConfiguredInferenceEngine
+            engine = ConfiguredInferenceEngine()
         self.engine = engine
         self._infer = infer or engine.generate_text
         self._stream_infer = stream_infer or engine.generate_text_stream
@@ -185,8 +185,8 @@ class ConversationEngine:
             answer, _provider, _model = self._infer(prompt, json_mode=False)
         except ProviderError as exc:
             raise ConversationUnavailable(
-                "Runtime inferensi lokal DW tidak tersedia atau gagal. "
-                "Tidak ada layanan AI eksternal atau fallback provider."
+                "Runtime inferensi DW yang dipilih tidak tersedia atau gagal. "
+                "Tidak ada fallback otomatis ke provider lain."
             ) from exc
         if not isinstance(answer, str) or not answer.strip():
             raise ConversationUnavailable("Runtime inferensi lokal DW menghasilkan balasan kosong.")
@@ -199,8 +199,8 @@ class ConversationEngine:
             payload, _provider, _model = self._structured_infer(prompt)
         except ProviderError as exc:
             raise ConversationUnavailable(
-                "Runtime penalaran lokal gagal menghasilkan keluaran terstruktur; "
-                "tidak ada layanan AI berbayar atau fallback eksternal."
+                "Runtime penalaran DW gagal menghasilkan keluaran terstruktur; "
+                "tidak ada fallback otomatis ke provider lain."
             ) from exc
         if not isinstance(payload, dict):
             raise ConversationUnavailable("Keluaran terstruktur DW harus berupa objek JSON.")
@@ -241,7 +241,7 @@ class ConversationEngine:
             raise
         except ProviderError as exc:
             raise ConversationUnavailable(
-                "Runtime penalaran lokal gagal saat mengalirkan balasan; tidak ada fallback eksternal."
+                "Runtime penalaran DW gagal saat mengalirkan balasan; tidak ada fallback otomatis."
             ) from exc
         finally:
             close_stream = getattr(stream, "close", None)

@@ -1,0 +1,68 @@
+name: DW Inferway Qwen4 Acceptance
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "llm_provider.py"
+      - "inferway_provider.py"
+      - "dw_engine/inference.py"
+      - "dw_engine/conversation.py"
+      - "tests/test_inferway_provider.py"
+      - "scripts/dw_inferway_acceptance.py"
+      - ".github/workflows/dw-inferway-acceptance.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "llm_provider.py"
+      - "inferway_provider.py"
+      - "dw_engine/inference.py"
+      - "dw_engine/conversation.py"
+      - "tests/test_inferway_provider.py"
+      - "scripts/dw_inferway_acceptance.py"
+      - ".github/workflows/dw-inferway-acceptance.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Run provider and inference unit tests
+        run: python -m unittest discover -s tests -p 'test_*provider.py'
+
+  live-inferway:
+    if: github.event_name == 'push'
+    needs: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      DW_CODING_PROVIDER: inferway
+      DW_INFERWAY_MODEL: qwen/qwen4-35b-a3b-uncensored
+      DW_INFERWAY_BASE_URL: https://api.inferway.ai/v1
+      DW_INFERWAY_TIMEOUT_SECONDS: "90"
+      DW_MAX_OUTPUT_TOKENS: "32"
+      DW_INFERWAY_API_KEY: ${{ secrets.DW_INFERWAY_API_KEY }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Fail closed if Inferway credential is absent
+        run: |
+          if [ -z "$DW_INFERWAY_API_KEY" ]; then
+            echo "DW_INFERWAY_API_KEY is missing; no model request was sent."
+            exit 1
+          fi
+      - name: Run bounded live auth, completion, and streaming acceptance
+        run: python scripts/dw_inferway_acceptance.py
