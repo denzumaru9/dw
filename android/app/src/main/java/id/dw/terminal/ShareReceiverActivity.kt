@@ -50,8 +50,9 @@ class ShareReceiverActivity : ComponentActivity() {
                                 }
                             }.take(MAX_SHARED_TEXT)
                             startActivity(
-                                Intent(this, OfflineCoreActivity::class.java)
+                                Intent(this, MainActivity::class.java)
                                     .putExtra(Intent.EXTRA_TEXT, draft)
+                                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                             )
                             finish()
                         },
