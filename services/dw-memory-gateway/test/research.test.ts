@@ -111,7 +111,7 @@ describe("authenticated D1-backed web research", () => {
         await signedResearchRequest("Android operating system", token, installationId), env,
       );
       expect(first.status).toBe(200);
-      const firstBody = await first.json() as { source: string; results: Array<{ title: string; url: string }> };
+      const firstBody = await first.json() as { source: string; results: Array<{ title: string; extract: string; url: string }> };
       expect(firstBody.source).toBe("internet");
       expect(firstBody.results[0].title).toContain("Android");
       expect(firstBody.results[0].extract).toBe("Android is a mobile operating system.");
