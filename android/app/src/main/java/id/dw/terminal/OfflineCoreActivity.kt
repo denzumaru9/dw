@@ -60,6 +60,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
+internal const val EXTRA_CORE_TOOLS_ONLY = "id.dw.terminal.extra.CORE_TOOLS_ONLY"
+
 class OfflineCoreActivity : ComponentActivity() {
     private sealed class CoreServiceState {
         object Starting : CoreServiceState()
@@ -156,6 +158,7 @@ class OfflineCoreActivity : ComponentActivity() {
 
     @androidx.compose.runtime.Composable
     private fun CoreContent(core: DwCoreRuntime) {
+            val toolsOnly = intent.getBooleanExtra(EXTRA_CORE_TOOLS_ONLY, false)
             DwTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val messages = remember { mutableStateListOf<CoreReply>() }
@@ -178,11 +181,16 @@ class OfflineCoreActivity : ComponentActivity() {
                         logEntries += "+${elapsed - logSessionStartedAt}ms  $event"
                         while (logEntries.size > 250) logEntries.removeAt(0)
                     }
+                    fun returnToTerminal(command: String) {
+                        setResult(RESULT_OK, Intent().putExtra(Intent.EXTRA_TEXT, command.take(96_000)))
+                        finish()
+                    }
                     fun copyText(label: String, value: String) {
                         clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
                         appendLog("CLIPBOARD_COPY source=$label chars=${value.length}")
                     }
                     var modelStatus by remember { mutableStateOf("") }
+                    var preparedSourceBundle by remember { mutableStateOf<String?>(null) }
 
                     val mediaProcessor = remember { BrainMediaProcessor(this@OfflineCoreActivity) }
                     DisposableEffect(mediaProcessor) {
@@ -209,7 +217,8 @@ class OfflineCoreActivity : ComponentActivity() {
                                         "[${it.name} · ${it.status}]\n${it.text}"
                                     }.take(3_300)
                                     if (text.isNotBlank()) {
-                                        draft = "/summarize-and-actions\n$text"
+                                        val command = "/summarize-and-actions\n$text"
+                                        if (toolsOnly) returnToTerminal(command) else draft = command
                                         modelStatus = "Ekstraksi media lokal selesai. Teks OCR dibatasi 3.300 karakter untuk pemrosesan Core."
                                     } else {
                                         modelStatus = extracted.joinToString("\n") { "${it.name}: ${it.status} — ${it.detail}" }
@@ -259,7 +268,11 @@ class OfflineCoreActivity : ComponentActivity() {
                                         }.joinToString("\n")
                                     }
                                     require(bundle.length <= 96_000) { "Bundle melebihi 96.000 karakter." }
-                                    draft = "/repo-audit\n" + bundle
+                                    if (toolsOnly) {
+                                        preparedSourceBundle = bundle
+                                    } else {
+                                        draft = "/repo-audit\n" + bundle
+                                    }
                                     modelStatus = "Source siap diaudit · ${uris.size} file · lokal · tidak dieksekusi."
                                 } catch (error: Exception) {
                                     modelStatus = error.message ?: "Impor source gagal dengan aman."
@@ -288,13 +301,13 @@ class OfflineCoreActivity : ComponentActivity() {
                     }
 
                     LaunchedEffect(Unit) {
-                        runCatching {
-                            val previous = withContext(Dispatchers.IO) { core.history() }
-                            messages.addAll(previous)
-                        }.onFailure { error ->
-                            // Keystore/database corruption must fail closed without crashing
-                            // the Core screen or exposing plaintext fallback behavior.
-                            modelStatus = "Core belum dapat memulihkan riwayat: ${error::class.java.simpleName}. Data terenkripsi tetap terkunci."
+                        if (!toolsOnly) {
+                            runCatching {
+                                val previous = withContext(Dispatchers.IO) { core.history() }
+                                messages.addAll(previous)
+                            }.onFailure { error ->
+                                modelStatus = "Core belum dapat memulihkan riwayat: ${error::class.java.simpleName}. Data terenkripsi tetap terkunci."
+                            }
                         }
                     }
 
@@ -308,7 +321,7 @@ class OfflineCoreActivity : ComponentActivity() {
                                     Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Text("Menu DW Core", style = MaterialTheme.typography.titleLarge)
+                                    Text(if (toolsOnly) "DW Core Tools" else "Menu DW Core", style = MaterialTheme.typography.titleLarge)
                                     Text("Kontrol perangkat, model, dan diagnostik", style = MaterialTheme.typography.bodySmall)
                         Button(onClick = { startActivity(Intent(this@OfflineCoreActivity, DeviceAccessActivity::class.java)) }) { Text("Izin perangkat & aplikasi") }
                         Button(
@@ -386,13 +399,14 @@ class OfflineCoreActivity : ComponentActivity() {
                         ) {
                             TextButton(onClick = { scope.launch { drawerState.open() } }) { Text("☰", style = MaterialTheme.typography.titleLarge) }
                             Column(Modifier.weight(1f)) {
-                                Text("DW Core", style = MaterialTheme.typography.titleLarge)
+                                Text(if (toolsOnly) "DW Core Tools" else "DW Core", style = MaterialTheme.typography.titleLarge)
                                 Text(
                                     if (core.isModelLoaded) "Offline · Core Brain aktif" else "Offline · Core Brain aktif · model opsional",
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
                         }
+                        if (!toolsOnly) {
                         LazyColumn(
                             state = messageListState,
                             modifier = Modifier.weight(1f),
@@ -465,7 +479,8 @@ class OfflineCoreActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        if (generating) {
+                        }
+                        if (!toolsOnly && generating) {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 CircularProgressIndicator()
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -503,12 +518,15 @@ class OfflineCoreActivity : ComponentActivity() {
                                     text = { Text("Jadikan knowledge lokal") },
                                     onClick = {
                                         toolsOpen = false
-                                        if (draft.startsWith("/repo-audit\n")) {
-                                                draft = draft.replaceFirst("/repo-audit", "/knowledge-import")
-                                                modelStatus = "Bundle siap diimpor sebagai knowledge terenkripsi saat dikirim."
-                                            } else {
-                                                modelStatus = "Pilih source terlebih dahulu untuk menyiapkan bundle knowledge."
-                                            }
+                                        if (toolsOnly) {
+                                            preparedSourceBundle?.let { returnToTerminal("/knowledge-import\n" + it) }
+                                                ?: run { modelStatus = "Pilih source terlebih dahulu." }
+                                        } else if (draft.startsWith("/repo-audit\n")) {
+                                            draft = draft.replaceFirst("/repo-audit", "/knowledge-import")
+                                            modelStatus = "Bundle siap diimpor sebagai knowledge terenkripsi saat dikirim."
+                                        } else {
+                                            modelStatus = "Pilih source terlebih dahulu untuk menyiapkan bundle knowledge."
+                                        }
                                     }
                                 )
                             }
@@ -516,6 +534,12 @@ class OfflineCoreActivity : ComponentActivity() {
                         if (modelStatus.isNotBlank()) {
                             Text(modelStatus, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         }
+                        if (toolsOnly && preparedSourceBundle != null) {
+                            Button(onClick = {
+                                preparedSourceBundle?.let { returnToTerminal("/repo-audit\n" + it) }
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Audit source di Terminal") }
+                        }
+                        if (!toolsOnly) {
                         OutlinedTextField(
                             value = draft,
                             onValueChange = { draft = it.take(96_000) },
@@ -628,6 +652,7 @@ class OfflineCoreActivity : ComponentActivity() {
                                     }
                                 ) { Text("Hentikan") }
                             }
+                        }
                         }
                     }
                     }
