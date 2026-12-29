@@ -1,5 +1,6 @@
 package id.dw.terminal.core.planning
 
+import id.dw.terminal.core.brain.BrainNaturalReplies
 import id.dw.terminal.core.contracts.TaskRisk
 import id.dw.terminal.core.brain.BrainConversationEngine
 
@@ -210,7 +211,8 @@ class TaskPlanner(
         }
 
         val requestIntent = understanding?.requestIntent ?: classifyTaskIntent(normalized).first
-        val explicitCodeTask = requestIntent == "code" || requestIntent == "review"
+        val explicitCodeTask = (requestIntent == "code" || requestIntent == "review") &&
+            !BrainNaturalReplies.isCreativeRequest(normalized)
         if (explicitCodeTask) {
             return TaskPlan(PlannedIntent.BRAIN_PLAN,
                 GoalGraph(listOf(GoalStep("engineering-deterministic-plan", "brain.coordinator", "deterministic_plan", TaskRisk.LOW, false))))

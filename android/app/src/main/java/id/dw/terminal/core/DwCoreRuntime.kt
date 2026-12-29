@@ -132,7 +132,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             val savedKnowledge = runCatching {
                 store.searchKnowledgeRelevant(input)
             }.getOrDefault(emptyList())
-            val understanding = brainConversation.understand(input)
+            val understanding = brainConversation.understand(input, recentTurns, savedKnowledge)
             lifecycleEventSink?.invoke(
                 "BRAIN_UNDERSTANDING intent=${understanding.intent.name} " +
                     "confidence_permille=${understanding.confidencePermille} " +

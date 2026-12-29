@@ -502,7 +502,7 @@ class OfflineCoreActivity : ComponentActivity() {
                                     text = { Text("Jadikan knowledge lokal") },
                                     onClick = {
                                         toolsOpen = false
-                                        if (draft.startsWith("/repo-audit\\n")) {
+                                        if (draft.startsWith("/repo-audit\n")) {
                                                 draft = draft.replaceFirst("/repo-audit", "/knowledge-import")
                                                 modelStatus = "Bundle siap diimpor sebagai knowledge terenkripsi saat dikirim."
                                             } else {

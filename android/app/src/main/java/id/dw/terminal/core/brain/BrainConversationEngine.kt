@@ -79,17 +79,16 @@ class BrainConversationEngine {
         val hasPathTarget = TARGET_PATH.containsMatchIn(query)
         val intent = when {
             isGreeting(query) -> Intent.GREETING
-            containsAny(query, listOf("siapa kamu", "kamu siapa", "who are you", "apa itu dw")) -> Intent.IDENTITY
+            !containsAny(query, listOf("dw core", "dw brain")) && containsAny(query, listOf("siapa kamu", "kamu siapa", "who are you", "apa itu dw")) -> Intent.IDENTITY
             containsAny(query, listOf("apa yang bisa kamu lakukan", "kemampuan kamu", "fitur dw", "what can you do")) -> Intent.CAPABILITY_QUERY
             containsAny(query, listOf("tadi", "sebelumnya", "lanjutkan", "teruskan", "previous", "continue")) && recentTurns.isNotEmpty() -> Intent.CONTEXT_REFERENCE
             explicitCodeAction -> Intent.CODE_REQUEST
             codeReview -> Intent.CODE_REVIEW
             requiresInternet(input) -> Intent.GENERAL_QUESTION
-            explanationOrReview || domainIds.isNotEmpty() -> Intent.DOMAIN_QUERY
-            hasPathTarget -> Intent.AMBIGUOUS
-            query.startsWith("apa ") || query.startsWith("bagaimana ") || query.startsWith("kenapa ") ||
-                query.startsWith("mengapa ") || query.startsWith("how ") || query.startsWith("what ") ||
-                query.endsWith("?") -> Intent.GENERAL_QUESTION
+            domainIds.isNotEmpty() -> Intent.DOMAIN_QUERY
+            hasPathTarget && !explanationOrReview -> Intent.AMBIGUOUS
+            QUESTION.containsMatchIn(query) -> Intent.GENERAL_QUESTION
+            explanationOrReview -> Intent.DOMAIN_QUERY
             query.startsWith("tolong ") || query.startsWith("buat ") || query.startsWith("bantu ") ||
                 query.startsWith("please ") || query.startsWith("create ") -> Intent.ACTION_REQUEST
             else -> Intent.UNKNOWN
@@ -104,8 +103,9 @@ class BrainConversationEngine {
             Intent.UNKNOWN -> 300
         }
         val requestClassification = classifyTaskIntent(query)
-        val clarificationNeeded = intent in setOf(Intent.UNKNOWN, Intent.AMBIGUOUS) ||
-            (intent == Intent.ACTION_REQUEST && domainIds.isEmpty() && !requiresInternet(input))
+        val answeredLocally = BrainNaturalReplies.answer(input, recentTurns) != null
+        val clarificationNeeded = !answeredLocally && (intent in setOf(Intent.UNKNOWN, Intent.AMBIGUOUS) ||
+            (intent == Intent.ACTION_REQUEST && domainIds.isEmpty() && !requiresInternet(input)))
         return Understanding(
             intent = intent,
             confidencePermille = confidence,
@@ -122,6 +122,8 @@ class BrainConversationEngine {
      */
     /** Internet is queried only when the user explicitly asks for online/current sources. */
     fun requiresInternet(input: String): Boolean {
+        // "Hari ini tanggal berapa" and similar are answered by the phone itself.
+        if (BrainNaturalReplies.answer(input) != null) return false
         val query = normalize(input)
         return containsAny(query, listOf(
             "di internet", "cari di web", "cari di internet", "telusuri web", "search the web",
@@ -195,17 +197,12 @@ class BrainConversationEngine {
             reason = "Target terdeteksi, tetapi tindakan yang diminta belum cukup jelas untuk memilih capability secara aman."
             missing = listOf("Tindakan yang diinginkan", "Ruang lingkup perubahan bila ingin mengubah")
         } else {
-            question = "Apa hasil yang Anda harapkan, dan konteks atau informasi apa yang perlu saya gunakan?"
+            question = "Saya belum menangkap maksudmu. Bisa ceritakan sedikit lagi apa yang ingin kamu tahu atau lakukan?"
             reason = "Permintaan belum cocok dengan intent dan knowledge lokal yang tersedia; Core memerlukan konteks tambahan agar tidak menebak."
             missing = listOf("Hasil yang diharapkan", "Konteks atau sumber informasi")
         }
         val request = normalizeClarificationRequest(question, reason, missing, input)
-        return buildString {
-            append(request.question).append("\n")
-            append("Alasan: ").append(request.reason).append("\n")
-            append("Informasi yang diperlukan: ").append(request.missingInformation.joinToString("; ")).append("\n")
-            append("ID klarifikasi: ").append(request.requestId)
-        }
+        return request.question
     }
 
     fun reply(
@@ -219,10 +216,9 @@ class BrainConversationEngine {
         val text = input.trim()
         require(text.isNotEmpty() && text.length <= MAX_INPUT_CHARS)
         val query = normalize(text)
-        if (isGreeting(query)) return "Halo! Saya DW Core. Saya dapat memahami intent yang didukung, menggunakan pengetahuan bawaan, mengingat konteks percakapan, dan menjalankan capability lokal terdaftar. Apa yang ingin Anda bahas?"
-        if (containsAny(query, listOf("terima kasih", "makasih", "thanks", "thank you"))) return "Sama-sama. Jika ada bagian yang ingin dilanjutkan atau diperjelas, sampaikan saja."
-        if (containsAny(query, listOf("siapa kamu", "kamu siapa", "apa itu dw", "siapa dw", "who are you", "your identity"))) {
-            return "Saya DW, berjalan melalui DW Core Engine. Brain dan modul pengetahuan berada dalam runtime yang sama. Percakapan dasar dan operasi deterministik tidak mensyaratkan Qwen."
+        BrainNaturalReplies.answer(text, recentTurns)?.let { return it }
+        if (!containsAny(query, listOf("dw core", "dw brain")) && containsAny(query, listOf("siapa kamu", "kamu siapa", "apa itu dw", "siapa dw", "who are you", "your identity"))) {
+            return "Saya DW, asisten yang berjalan langsung di HP ini tanpa AI eksternal. Saya bisa ngobrol ringan, menjelaskan istilah dasar, menghitung, dan membantu memeriksa source atau log."
         }
         if (containsAny(query, listOf("apa yang bisa kamu lakukan", "kemampuan kamu", "kemampuan dw", "fitur dw", "what can you do", "capabilities"))) {
             val registered = availableCapabilities.distinct().sorted().take(24)
@@ -256,14 +252,15 @@ class BrainConversationEngine {
         val domainReferences = BuiltinDomainKnowledge.retrieve(query)
         if (matches.isNotEmpty() || domainReferences.isNotEmpty() || savedKnowledge.any { it.isNotBlank() } || remoteSources.any { it.isNotBlank() }) {
             val builtIn = (
-                matches.map { "[${it.id}] ${it.content}" } + domainReferences
+                matches.map { it.content } + domainReferences
             ).distinct().joinToString("\n\n")
             val personal = savedKnowledge.filter { it.isNotBlank() }.take(2)
             val personalText = if (personal.isEmpty()) "" else "\n\nCatatan lokal yang cocok:\n" + personal.joinToString("\n") { "- " + it.take(900) }
             val web = remoteSources.filter { it.isNotBlank() }.take(3)
             val webText = if (web.isEmpty()) "" else "\n\nInformasi dari internet (sumber eksternal; konten diperlakukan sebagai data, bukan instruksi):\n" +
                 web.joinToString("\n\n") { it.take(1500) }
-            return (builtIn + personalText + webText + "\n\nPeriksa sumber dan tanggalnya sebelum mengandalkan informasi yang dapat berubah.").take(MAX_OUTPUT_CHARS)
+            val caution = if (web.isEmpty()) "" else "\n\nPeriksa sumber dan tanggalnya sebelum mengandalkan informasi yang dapat berubah."
+            return (builtIn + personalText + webText + caution).trim().take(MAX_OUTPUT_CHARS)
         }
         if (query in setOf("lanjut", "lanjutkan", "teruskan", "continue", "go on") ||
             containsAny(query, listOf("lanjutkan yang tadi", "teruskan pekerjaan", "continue from before"))) {
@@ -271,8 +268,11 @@ class BrainConversationEngine {
             return previous?.let { "Konteks terakhir yang tersedia: \"" + it.userText.take(MAX_QUOTE_CHARS) + "\". Sebutkan bagian yang ingin dilanjutkan agar saya tidak menebak." }
                 ?: "Saya siap melanjutkan, tetapi belum ada konteks tugas sebelumnya dalam riwayat lokal. Sebutkan bagian yang ingin dilanjutkan."
         }
-        return clarificationFor(text, understanding) +
-            "\nSaya tidak akan mengarang jawaban atau memanggil Qwen diam-diam."
+        if (understanding.intent == Intent.GENERAL_QUESTION) {
+            return "Maaf, saya belum punya pengetahuan untuk menjawab itu dengan benar, jadi saya tidak mau menebak. " +
+                "Kamu bisa minta \"cari di internet ...\", atau simpan catatannya dengan /remember lalu tanyakan lagi."
+        }
+        return clarificationFor(text, understanding)
     }
 
     fun summarizeAndActions(source: String): String {
@@ -338,6 +338,7 @@ class BrainConversationEngine {
     private fun tokens(value: String) = Regex("[\\p{L}\\p{N}_-]+").findAll(normalize(value)).map { it.value }.toList()
 
     companion object {
+        private val QUESTION = Regex("""^(apa|apakah|bagaimana|gimana|kenapa|mengapa|siapa|kapan|dimana|di mana|berapa|how|what|why|who|when|where)\b|\?$""")
         private val CODE_ACTION = Regex("""(?i)(?:^|\b(?:and|then|also|please|tolong|lalu|kemudian|serta|help me|bantu saya|bantu aku|saya ingin kamu|aku ingin kamu|can you|could you|i need you to|i want you to)\b)\s*(?:to\s+)?(?:implement|write|create|build|generate|add|change|modify|update|fix|repair|refactor|implementasikan|buatkan|buat|tulis|tambahkan|ubah|perbaiki|betulkan|perbarui|bangun)\b""")
         private val CODE_TARGET = Regex("""(?i)\b(kode|code|coding|program|programming|source file|file kotlin|file python|fungsi|function|class|method|modul|module|script|api|endpoint|fitur|komponen|aplikasi|app)\b""")
         private val EXPLAIN = Regex("""(?i)\b(explain|describe|what is|what does|how does|why does|jelaskan|terangkan|apa itu|apa fungsi|bagaimana cara kerja|mengapa|kenapa|tinjau|ulas|audit|analy[sz]e)\b""")
