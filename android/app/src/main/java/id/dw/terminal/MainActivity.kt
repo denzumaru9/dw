@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -422,6 +423,7 @@ private fun TerminalScreen(
             while (messages.size > 500) messages.removeAt(0)
             coreStatus = "aktif · ${restored.size} task lokal"
         } catch (error: Exception) {
+            recordBug("core-restore-history", error)
             coreStatus = error.message?.take(160) ?: "riwayat Core tidak dapat dipulihkan"
         }
     }
@@ -490,6 +492,7 @@ private fun TerminalScreen(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                recordBug("terminal-sync", error)
                 if (authenticated) status = error.message ?: "Koneksi DW belum tersedia"
             }
             delay(5000)
@@ -544,6 +547,7 @@ private fun TerminalScreen(
                                 authenticated = true
                                 status = "Login berhasil · ${inbox.size} pesan dimuat"
                             } catch (error: Exception) {
+                                recordBug("owner-login", error)
                                 Toast.makeText(
                                     context,
                                     error.message ?: "Login gagal",
@@ -810,6 +814,7 @@ private fun TerminalScreen(
                                     }
                                     throw cancelled
                                 } catch (error: Exception) {
+                                    recordBug("core-submit", error)
                                     if (authenticated && ownerToken == submissionToken) {
                                         coreStatus = error.message?.take(180) ?: "permintaan Core gagal"
                                         messages.add(
