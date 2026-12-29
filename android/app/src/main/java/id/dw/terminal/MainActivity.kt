@@ -306,6 +306,25 @@ private fun TerminalScreen(
         }
     }
 
+    val workspaceTreeLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    workspaceStatus = withContext(Dispatchers.IO) {
+                        val manager = workspaceGrantManager ?: error("Owner session is unavailable.")
+                        manager.setRepositoryRootGrant(uri)
+                        manager.recoverStatus().render()
+                    }
+                } catch (error: Exception) {
+                    recordBug("workspace-root-grant", error)
+                    workspaceStatus = "workspace_root=FAILED type=${error.javaClass.simpleName}"
+                }
+            }
+        }
+    }
+
     val workspaceFileLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -810,6 +829,14 @@ private fun TerminalScreen(
                             }
                         )
                         DropdownMenuItem(
+                            text = { Text("Pilih root repository workspace") },
+                            enabled = authenticated,
+                            onClick = {
+                                menuOpen = false
+                                workspaceTreeLauncher.launch(null)
+                            }
+                        )
+                        DropdownMenuItem(
                             text = { Text("Beri izin file workspace") },
                             enabled = authenticated,
                             onClick = {
@@ -827,8 +854,10 @@ private fun TerminalScreen(
                                         workspacePreview = withContext(Dispatchers.IO) {
                                             val manager = workspaceGrantManager ?: error("Owner session is unavailable.")
                                             val grants = manager.exactGrantedUris().sortedBy { it.toString() }
-                                            if (grants.isEmpty()) "Tidak ada file workspace dengan izin aktif."
-                                            else grants.take(32).joinToString("\\n") { uri ->
+                                            val root = manager.repositoryRootUri()
+                                            val rootLine = root?.let { "repository_root=${it}" } ?: "repository_root=UNAVAILABLE"
+                                            if (grants.isEmpty()) rootLine + "\\nTidak ada file workspace dengan izin aktif."
+                                            else rootLine + "\\n" + grants.take(32).joinToString("\\n") { uri ->
                                                 val bytes = manager.readExact(uri)
                                                 val digest = java.security.MessageDigest.getInstance("SHA-256")
                                                     .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
