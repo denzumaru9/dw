@@ -21,6 +21,7 @@ import id.dw.terminal.core.brain.BrainObjectiveEngine
 import id.dw.terminal.core.brain.ObjectiveSnapshot
 import id.dw.terminal.core.brain.BrainConversationEngine
 import id.dw.terminal.core.brain.NativeCognitiveEngine
+import id.dw.terminal.core.brain.NativeCodingEngine
 import id.dw.terminal.core.brain.BrainControlCycle
 import id.dw.terminal.core.brain.BrainRequirement
 import org.json.JSONArray
@@ -105,6 +106,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     private val recoveryCoordinator = RecoveryCoordinator()
     private val localMemory = LocalConversationMemory()
     private val brainEngineering = BrainEngineeringEngine()
+    private val nativeCoding = NativeCodingEngine(brainEngineering)
     private val brainReasoning = BrainReasoningEngine()
     private val policyGate = PolicyGate(CapabilityRegistry.phoneCoreDefaults())
     private val cancellationRequested = AtomicBoolean(false)
@@ -302,6 +304,17 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             if (isCancelled()) throw CancellationException("Patch proposal validation was cancelled.")
             onOutputDelta(answer)
             answer
+        }
+        bind("brain.engineering", "coding_workflow") { input, isCancelled, onOutputDelta ->
+            if (isCancelled()) throw CancellationException("Coding workflow was cancelled.")
+            val report = nativeCoding.run(input)
+            if (isCancelled()) throw CancellationException("Coding workflow was cancelled.")
+            lifecycleEventSink?.invoke(
+                "CODING_WORKFLOW mode=${report.mode} files=${report.sourceFiles} findings=${report.findings} " +
+                    "dependency_edges=${report.dependencyEdges} cycles=${report.dependencyCycles}"
+            )
+            onOutputDelta(report.output)
+            report.output
         }
         bind("brain.knowledge", "import_source_bundle") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Knowledge import was cancelled.")
@@ -604,7 +617,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             normalized.startsWith("/repo-audit") || normalized.startsWith("/architecture") -> MAX_SOURCE_AUDIT_INPUT_CHARS
             normalized.startsWith("/algorithm-verify") -> MAX_SANDBOX_INPUT_CHARS
             normalized.startsWith("/brain-analyze") -> MAX_PROBLEM_INPUT_CHARS
-            normalized.startsWith("/extract-code") || normalized.startsWith("/knowledge-import") || normalized.startsWith("/validate-patch-proposal") -> MAX_SOURCE_AUDIT_INPUT_CHARS
+            normalized.startsWith("/extract-code") || normalized.startsWith("/knowledge-import") || normalized.startsWith("/validate-patch-proposal") || normalized.startsWith("/code-engine") -> MAX_SOURCE_AUDIT_INPUT_CHARS
             normalized.startsWith("/review") || normalized.startsWith("/sql-review") -> MAX_ENGINEERING_INPUT_CHARS
             else -> MAX_INPUT_CHARS
         }
