@@ -63,8 +63,6 @@ class OfflineSpeechCapture(
         close()
     }
 
-    override fun onDestroy() = close()
-
     override fun close() {
         if (closed) return
         closed = true
