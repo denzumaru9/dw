@@ -56,7 +56,7 @@ class TerminalTraceTests(unittest.TestCase):
         self.assertIn("tidak memberi hak mengubah repo", prompt)
         self.assertIn("Runner ephemeral bukan proses cloud persisten", prompt)
         self.assertIn("jawaban ringkas", prompt)
-        self.assertIn("tidak menawarkan bantuan lanjutan generik", prompt)
+        self.assertIn("Jangan menawarkan bantuan lanjutan generik", prompt)
 
     def test_conversation_defaults_bound_history_context_and_output(self):
         from dw_engine.conversation import ConversationConfig
