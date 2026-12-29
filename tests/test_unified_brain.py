@@ -45,6 +45,25 @@ class BrainGovernanceTests(unittest.TestCase):
         self.assertEqual(networking_status()["research_available"], health["internet_research"])
         self.assertTrue(all(value for name, value in health.items() if name != "internet_research"))
 
+    def test_internet_research_is_bound_only_when_gateway_configured(self):
+        import os
+        from unittest.mock import patch
+        with patch.dict(os.environ, {
+            "DW_TERMINAL_GATEWAY_URL": "https://dw.example",
+            "DW_TERMINAL_INSTALLATION_ID": "dw-owner",
+            "DW_TERMINAL_INSTALLATION_TOKEN": "test-token-value-that-is-long-enough-123456",
+        }):
+            with patch.object(Runtime, "search_public_information", return_value={
+                "query": "http protocol", "results": [{"title": "HTTP", "extract": "Protocol", "url": "https://en.wikipedia.org/wiki/HTTP"}],
+            }):
+                runtime = Runtime(RuntimeConfig(self.root, Path(self.temp.name) / "network-memory.sqlite3"))
+                result = runtime.brain.invoke(
+                    "internet_research", "search_public_information",
+                    query="http protocol", limit=1,
+                )
+                self.assertTrue(result.success)
+                self.assertEqual("HTTP", result.output["results"][0]["title"])
+
     def test_registry_rejects_duplicate_capability(self):
         registry = CapabilityRegistry()
         item = CapabilityDescriptor("planner", "strategy", ("plan",))
