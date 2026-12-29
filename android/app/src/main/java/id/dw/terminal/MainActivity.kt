@@ -4,6 +4,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.layout.safeDrawingPadding
+import android.Manifest
 import android.app.Activity
 import android.content.ComponentName
 import android.content.ClipboardManager
@@ -12,6 +13,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.os.Bundle
+import android.os.Build
+import android.speech.SpeechRecognizer
 import android.os.IBinder
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -45,6 +48,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -76,6 +80,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import id.dw.terminal.core.CoreReply
 import id.dw.terminal.core.workspace.OwnerWorkspaceGrantManager
+import id.dw.terminal.core.media.OfflineSpeechCapture
 
 private val MatrixGreen = Color(0xFF00FF41)
 private val MatrixDarkGreen = Color(0xFF003B12)
@@ -198,6 +203,9 @@ private fun TerminalScreen(
     var workspaceStatus by rememberSaveable { mutableStateOf("workspace_files=0 recovered=0 missing=0") }
     val workspaceGrantManager = remember(context) { OwnerWorkspaceGrantManager(context) }
     val coreBugLog = remember { mutableStateListOf<String>() }
+    var speechStatus by rememberSaveable { mutableStateOf("ASR offline belum dijalankan.") }
+    var speechCapture by remember { mutableStateOf<OfflineSpeechCapture?>(null) }
+    var startOfflineSpeech: () -> Unit = {}
 
     fun copyToClipboard(label: String, value: String) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -219,6 +227,47 @@ private fun TerminalScreen(
                 }
             }
         }
+    }
+
+    val speechPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startOfflineSpeech() else speechStatus = "Izin mikrofon ditolak; ASR offline tidak dijalankan."
+    }
+
+    startOfflineSpeech = {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            speechStatus = "ASR offline memerlukan Android 12 atau lebih baru."
+        } else if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
+            speechStatus = "Layanan/model ASR on-device tidak tersedia; tidak ada fallback jaringan."
+        } else {
+            try {
+                speechCapture?.close()
+                val capture = OfflineSpeechCapture(
+                    context = context,
+                    onReady = { speechStatus = "Mendengarkan · pengenalan suara di perangkat" },
+                    onResult = { transcript ->
+                        draft = (draft.trimEnd() + " " + transcript).trim().take(96_000)
+                        speechStatus = "Transkripsi lokal siap diperiksa dan dikirim melalui Terminal."
+                    },
+                    onFailure = { code ->
+                        val failure = IllegalStateException("offline_asr_error=$code")
+                        recordBug("offline-asr", failure)
+                        speechStatus = "ASR offline gagal ($code); cloud fallback tidak digunakan."
+                    }
+                )
+                speechCapture = capture
+                capture.start("id-ID")
+            } catch (error: Exception) {
+                recordBug("offline-asr-start", error)
+                speechStatus = "ASR offline tidak dapat dimulai: ${error.javaClass.simpleName}"
+            }
+        }
+    }
+
+    DisposableEffect(speechCapture) {
+        val activeCapture = speechCapture
+        onDispose { activeCapture?.close() }
     }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
@@ -905,6 +954,14 @@ private fun TerminalScreen(
                     ),
                     shape = RoundedCornerShape(32.dp)
                 )
+                TextButton(
+                    enabled = !coreBusy,
+                    onClick = {
+                        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                            android.content.pm.PackageManager.PERMISSION_GRANTED
+                        ) startOfflineSpeech() else speechPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                ) { Text("🎙", fontSize = 18.sp, color = MatrixGreen) }
                 Button(
                     enabled = authenticated && coreService?.runtime != null && !coreBusy && draft.isNotBlank(),
                     modifier = Modifier.size(52.dp),
@@ -986,6 +1043,7 @@ private fun TerminalScreen(
                     )
                 ) { Text(if (coreBusy) "…" else "➤", fontSize = 21.sp) }
             }
+            Text(speechStatus, style = MaterialTheme.typography.labelSmall, color = MatrixGreen)
         }
     }
 
