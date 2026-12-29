@@ -38,10 +38,11 @@ class CapabilityRegistryParityTest {
             "diagnostics.client" to "read_activity_log"
         )
         operations.forEach { (capability, operation) ->
-            assertTrue("$capability/$operation", gate.authorize(
+            val decision = gate.authorize(
                 "test-task", capability, operation, id.dw.terminal.core.contracts.TaskRisk.NORMAL,
                 offline = true, estimatedCostMicros = 0L
-            ).allowed)
+            )
+            assertTrue("$capability/$operation denied: ${decision.reason}", decision.allowed)
         }
         assertFalse(gate.authorize(
             "test-task", "workspace.owner", "write_any_path",
