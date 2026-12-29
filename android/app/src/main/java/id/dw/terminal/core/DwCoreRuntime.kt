@@ -494,7 +494,10 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 invalidSnapshots = state.brainSnapshotInvalidCount,
                 keystoreReady = store.isEncryptionKeyAvailable()
             )
-            val answer = report.render()
+            val answer = report.render() + "\n" +
+                "Safe-bootstrap: \${if (appContext.filesDir.isDirectory) "policy_available" else "workspace_unavailable"}; " +
+                "repository_workspace=NOT_CONFIGURED; exact_path_grants=NONE; automatic_file_mutation=DISABLED. " +
+                "The Android policy validator is fail-closed and requires an explicit existing workspace and Owner-scoped grants."
             if (isCancelled()) throw CancellationException("Self-model inspection was cancelled.")
             onOutputDelta(answer)
             answer
@@ -545,7 +548,27 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         }
         bind("brain.coordinator", "health_report") { _, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Capability health report was cancelled.")
-            val answer = executor.healthReport()
+            val coverage = UnifiedBrainCapabilityCoverage.audit(policyGate.capabilityDescriptors())
+            val mapped = coverage.count { it.state == id.dw.terminal.core.brain.PythonParityState.MAPPED }
+            val partial = coverage.count { it.state == id.dw.terminal.core.brain.PythonParityState.PARTIAL }
+            val missing = coverage.filter { it.missingCapability != null || it.missingOperations.isNotEmpty() }
+            val answer = buildString {
+                append(executor.healthReport()).append("\n\nUNIFIED BRAIN PARITY AUDIT\n")
+                append("contracts=").append(coverage.size)
+                    .append(" mapped=").append(mapped)
+                    .append(" partial=").append(partial)
+                    .append(" missing_or_unavailable=").append(missing.size).append('\n')
+                append("duplicate_operation_ownership=")
+                    .append(UnifiedBrainCapabilityCoverage.validateNoDuplicateOperationOwnership()).append('\n')
+                missing.forEach { finding ->
+                    append("- ").append(finding.module)
+                    finding.missingCapability?.let { append(" missing_capability=").append(it) }
+                    if (finding.missingOperations.isNotEmpty()) append(" missing_operations=")
+                        .append(finding.missingOperations.sorted().joinToString(","))
+                    append(" state=").append(finding.state.name.lowercase()).append('\n')
+                }
+                append("Parity states are explicit; PARTIAL/PLATFORM_SPECIFIC/UNAVAILABLE are not counted as complete.")
+            }
             onOutputDelta(answer)
             answer
         }
