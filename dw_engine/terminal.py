@@ -405,8 +405,8 @@ class TerminalResponder:
                 "memory_events": self._invoke_brain("engineering_memory", "verify_history"),
                 "repository": self.runtime.config.repository.name,
                 "execution_runtime": {
-                    "kind": "github_actions_ephemeral" if os.getenv("GITHUB_ACTIONS", "").lower() == "true" else "local",
-                    "persistent_process": os.getenv("GITHUB_ACTIONS", "").lower() != "true",
+                    "kind": "github_actions_ephemeral" if os.getenv("GITHUB_ACTIONS", "").lower() == "true" else "local_process",
+                    "persistent_process": False,
                 },
                 "inference_runtime": self._invoke_brain("provider_inference", "get_inference_status"),
                 "networking": networking,
