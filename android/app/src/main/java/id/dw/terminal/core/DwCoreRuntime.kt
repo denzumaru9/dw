@@ -909,6 +909,14 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         )
     }
 
+    /** Returns sanitized, durable task lifecycle events; user message content is never included. */
+    @Synchronized
+    fun activityLog(): List<String> {
+        check(!closed) { "DW Core runtime is closed." }
+        ownerSession.requireAuthenticated()
+        return store.activityLog()
+    }
+
     @Synchronized
     fun history(): List<CoreReply> {
         check(!closed) { "DW Core runtime is closed." }
@@ -1958,6 +1966,27 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
 
     private fun knowledgeAad(entryId: String) = "core_knowledge:$entryId:content:v1"
     private fun knowledgeMetadataAad(entryId: String) = "core_knowledge:$entryId:metadata:v1"
+
+    fun activityLog(): List<String> {
+        val result = mutableListOf<String>()
+        readableDatabase.rawQuery(
+            "SELECT event_id, task_id, event_type, from_state, to_state, reason_code, created_at " +
+                "FROM core_task_events ORDER BY event_id DESC LIMIT 250",
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val eventId = cursor.getLong(0)
+                val taskId = cursor.getString(1).take(12)
+                val eventType = cursor.getString(2)
+                val fromState = cursor.getString(3) ?: "—"
+                val toState = cursor.getString(4) ?: "—"
+                val reason = cursor.getString(5)
+                val createdAt = cursor.getLong(6)
+                result += "#$eventId · $createdAt · $eventType · task=$taskId · $fromState → $toState · $reason"
+            }
+        }
+        return result.asReversed()
+    }
 
     fun history(): List<CoreReply> {
         val result = mutableListOf<CoreReply>()
