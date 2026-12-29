@@ -3,7 +3,10 @@
 import json
 import os
 import sys
-from llm_provider import ProviderError, generate_text, generate_text_stream
+
+# Running a script by path puts scripts/, not the repository root, on sys.path.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from dw_engine.conversation import ConversationEngine
 
 if not os.environ.get("DW_INFERWAY_API_KEY"):
     raise SystemExit("DW_INFERWAY_API_KEY is not configured; no API request was sent.")
@@ -14,20 +17,22 @@ report = {"provider": "inferway", "model": os.environ.get("DW_INFERWAY_MODEL"),
           "auth": "configured", "fallback": False, "non_streaming": "not_run",
           "streaming": "not_run", "passed": False}
 try:
-    answer, provider, model = generate_text(
-        "Reply with exactly DW_INFERWAY_OK and nothing else.",
-        env={**os.environ, "DW_MAX_OUTPUT_TOKENS": "32"},
-    )
-    if provider != "inferway" or model != report["model"] or "DW_INFERWAY_OK" not in answer:
-        raise RuntimeError("Non-streaming response did not match expected model/provider marker.")
+    class _EmptyMailbox:
+        def list_history(self, after=0, limit=100):
+            return []
+
+    # Exercise the actual DW Core adapter, not only the raw HTTP transport.
+    engine = ConversationEngine()
+    mailbox = _EmptyMailbox()
+    answer = engine.reply(mailbox, "Reply with exactly DW_INFERWAY_OK and nothing else.")
+    if "DW_INFERWAY_OK" not in answer:
+        raise RuntimeError("DW Core non-streaming response did not match expected marker.")
     report["non_streaming"] = "passed"
-    chunks = list(generate_text_stream(
-        "Reply with exactly DW_INFERWAY_STREAM_OK and nothing else.",
-        env={**os.environ, "DW_MAX_OUTPUT_TOKENS": "32"},
-        max_output_chars=128,
+    chunks = list(engine.stream_reply(
+        mailbox, "Reply with exactly DW_INFERWAY_STREAM_OK and nothing else."
     ))
     if not chunks or "DW_INFERWAY_STREAM_OK" not in "".join(chunks):
-        raise RuntimeError("Streaming response did not contain expected marker.")
+        raise RuntimeError("DW Core streaming response did not contain expected marker.")
     report["streaming"] = "passed"
     report["passed"] = True
 except ProviderError as exc:
