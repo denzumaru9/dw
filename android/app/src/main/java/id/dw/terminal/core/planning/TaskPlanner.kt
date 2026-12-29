@@ -4,7 +4,7 @@ import id.dw.terminal.core.brain.BrainNaturalReplies
 import id.dw.terminal.core.contracts.TaskRisk
 import id.dw.terminal.core.brain.BrainConversationEngine
 
-enum class PlannedIntent { LEARNING_LIFECYCLE, STATUS, HELP, SUMMARIZE_AND_ACTIONS, MEMORY_SAVE, MEMORY_SEARCH, KNOWLEDGE_JOURNAL, DIAGNOSE_FAILURE, STRUCTURE_FEEDBACK, BRAIN_CONVERSATION, SOURCE_REVIEW, REPOSITORY_AUDIT, ARCHITECTURE_ANALYSIS, SQL_MIGRATION_REVIEW, CODE_EXTRACTION, KNOWLEDGE_IMPORT, ALGORITHM_VERIFICATION, PATCH_PROPOSAL_VALIDATION, CODING_WORKFLOW, SELF_MODEL, BRAIN_STATUS, CAPABILITY_INVENTORY, CAPABILITY_HEALTH, BRAIN_CONTROL_CYCLE, BRAIN_PROBLEM_ANALYSIS, BRAIN_PLAN, GITHUB_REPO_INSPECTION, GITHUB_FILE_READ, MEMORY_ENROLLMENT, MEMORY_REVOCATION, MEMORY_SYNC, UNSUPPORTED }
+enum class PlannedIntent { LEARNING_LIFECYCLE, STATUS, HELP, SUMMARIZE_AND_ACTIONS, MEMORY_SAVE, MEMORY_SEARCH, KNOWLEDGE_JOURNAL, DIAGNOSE_FAILURE, STRUCTURE_FEEDBACK, BRAIN_CONVERSATION, SOURCE_REVIEW, REPOSITORY_AUDIT, ARCHITECTURE_ANALYSIS, SQL_MIGRATION_REVIEW, CODE_EXTRACTION, KNOWLEDGE_IMPORT, ALGORITHM_VERIFICATION, PATCH_PROPOSAL_VALIDATION, CODING_WORKFLOW, SELF_MODEL, BRAIN_STATUS, CAPABILITY_INVENTORY, CAPABILITY_HEALTH, GOVERNANCE_AUDIT, GOVERNANCE_AUTHORIZE, BRAIN_CONTROL_CYCLE, BRAIN_PROBLEM_ANALYSIS, BRAIN_PLAN, GITHUB_REPO_INSPECTION, GITHUB_FILE_READ, MEMORY_ENROLLMENT, MEMORY_REVOCATION, MEMORY_SYNC, UNSUPPORTED }
 
 data class GoalStep(
     val stepId: String,
@@ -129,6 +129,18 @@ class TaskPlanner(
             )
         }
 
+        if (command == "/governance") {
+            return TaskPlan(
+                PlannedIntent.GOVERNANCE_AUDIT,
+                GoalGraph(listOf(GoalStep("governance-audit", "brain.governance", "audit_policy", TaskRisk.LOW, false)))
+            )
+        }
+        if (command.startsWith("/authorize-check")) {
+            return TaskPlan(
+                PlannedIntent.GOVERNANCE_AUTHORIZE,
+                GoalGraph(listOf(GoalStep("governance-authorize", "brain.governance", "authorize_operation", TaskRisk.LOW, false)))
+            )
+        }
         if (command == "/memory-devices") {
             return TaskPlan(PlannedIntent.MEMORY_SYNC, GoalGraph(listOf(GoalStep("memory-devices", "memory.sync", "list_installations", TaskRisk.LOW, false))))
         }
