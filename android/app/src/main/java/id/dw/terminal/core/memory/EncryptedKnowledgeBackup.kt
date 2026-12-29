@@ -157,7 +157,7 @@ object KnowledgeJournalRecovery {
         val prefix = mutableListOf<KnowledgeJournalRecord>()
         var previous = KnowledgeJournalIntegrity.GENESIS
         var sequence = 1L
-        for (record in records.sortedBy { it.sequence }) {
+        for (record in records) {
             if (record.sequence != sequence || record.previousHash != previous) break
             val expected = runCatching {
                 KnowledgeJournalIntegrity.digest(record.sequence, record.entryId, record.eventType,
