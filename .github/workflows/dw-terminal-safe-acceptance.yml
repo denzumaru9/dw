@@ -20,6 +20,7 @@ on:
       - "dw_engine/brain/**"
       - "tests/test_conversation.py"
       - "tests/test_terminal.py"
+      - "tests/test_terminal_greeting_intent.py"
       - "tests/test_terminal_runner.py"
       - "tests/test_terminal_runner_roundtrip.py"
       - "tests/test_brain_conversation_acceptance.py"
@@ -95,6 +96,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_conversation.py' -v
           python -m unittest discover -s tests -p 'test_brain_conversation_acceptance.py' -v
           python -m unittest discover -s tests -p 'test_terminal.py' -v
+          python -m unittest discover -s tests -p 'test_terminal_greeting_intent.py' -v
           python -m unittest discover -s tests -p 'test_terminal_runner.py' -v
           python -m unittest discover -s tests -p 'test_terminal_runner_roundtrip.py' -v
           python -m unittest discover -s tests -p 'test_cross_language_runtime_callers.py' -v
