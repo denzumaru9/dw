@@ -121,9 +121,17 @@ class NativeSandboxTests(unittest.TestCase):
                 "sys.path.insert(0, '/workspace'); import solution; "
                 "assert solution.VALUE == 42; print('sandbox-ok')"
             )
-            result = run_isolated_python(
-                ["python3", "-I", "-c", script], Path(directory),
-            )
+            try:
+                result = run_isolated_python(
+                    ["python3", "-I", "-c", script], Path(directory),
+                )
+            except SandboxUnavailable as exc:
+                # The dedicated native-engineering workflow preloads the image
+                # and must exercise this path. Other repository workflows may
+                # install bubblewrap but intentionally do not provision Docker.
+                if "No such image" in str(exc):
+                    self.skipTest("Docker sandbox image is not provisioned in this workflow")
+                raise
             stderr = result.stderr.decode("utf-8", errors="replace") if isinstance(result.stderr, bytes) else str(result.stderr)
             namespace_denied = (
                 "Creating new namespace failed: Resource temporarily unavailable" in stderr
