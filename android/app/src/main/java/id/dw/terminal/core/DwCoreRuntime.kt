@@ -1138,7 +1138,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     }
 
     @Synchronized
-    fun recordLearningEvaluation(candidateId: String, evidence: LearningEvaluationEvidence): LearningPromotionState {
+    internal fun recordLearningEvaluation(candidateId: String, evidence: LearningEvaluationEvidence): LearningPromotionState {
         check(!closed)
         ownerSession.requireAuthenticated()
         return store.recordLearningReview(candidateId, evidence, ownerApproved = false)
@@ -1148,6 +1148,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     fun approveLearningCandidate(candidateId: String): LearningPromotionState {
         check(!closed)
         ownerSession.requireAuthenticated()
+        PhoneCoreGovernance.requireAllowed("brain.learning", "approve_candidate")
         return store.recordLearningReview(candidateId, evidence = null, ownerApproved = true)
     }
 
@@ -1155,6 +1156,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     fun rollbackLearningCandidate(candidateId: String): LearningPromotionState {
         check(!closed)
         ownerSession.requireAuthenticated()
+        PhoneCoreGovernance.requireAllowed("brain.learning", "rollback_candidate")
         return store.recordLearningReview(candidateId, evidence = null, ownerApproved = false, rollbackRequested = true)
     }
 
@@ -1162,6 +1164,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     fun learningLifecycleStatus(): String {
         check(!closed)
         ownerSession.requireAuthenticated()
+        PhoneCoreGovernance.requireAllowed("brain.learning", "list_candidates")
         return store.learningLifecycleSummary()
     }
 
