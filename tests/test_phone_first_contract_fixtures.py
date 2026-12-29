@@ -308,9 +308,11 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
                 "export_encrypted": ("exportKnowledgeBackup", runtime),
                 "restore_encrypted": ("restoreKnowledgeBackup", runtime),
                 "quarantine_conflicts": ("quarantine_conflicts", runtime),
+                "list_quarantine": ("knowledgeQuarantineSummary", runtime),
             },
             "workspace.owner": {
                 "grant_exact_document": ("addExactReadGrant", (ROOT / "android/app/src/main/java/id/dw/terminal/core/workspace/OwnerWorkspaceGrantManager.kt").read_text(encoding="utf-8")),
+                "grant_repository_root": ("setRepositoryRootGrant", (ROOT / "android/app/src/main/java/id/dw/terminal/core/workspace/OwnerWorkspaceGrantManager.kt").read_text(encoding="utf-8")),
                 "recover_grants": ("recoverStatus", (ROOT / "android/app/src/main/java/id/dw/terminal/core/workspace/OwnerWorkspaceGrantManager.kt").read_text(encoding="utf-8")),
                 "read_exact_document": ("readExact", (ROOT / "android/app/src/main/java/id/dw/terminal/core/workspace/OwnerWorkspaceGrantManager.kt").read_text(encoding="utf-8")),
                 "read_repository_tree": ("listRepositoryFiles", (ROOT / "android/app/src/main/java/id/dw/terminal/core/workspace/OwnerWorkspaceGrantManager.kt").read_text(encoding="utf-8")),
