@@ -22,6 +22,14 @@ class TaskPlannerDynamicTest {
         assertFalse(plan.requiresInference)
     }
 
+    @Test fun knowledgeJournalVerificationRoutesThroughEncryptedLocalMemory() {
+        val plan = planner.plan("/knowledge-journal")
+        assertEquals(PlannedIntent.KNOWLEDGE_JOURNAL, plan.intent)
+        assertEquals("memory.local", plan.capability)
+        assertEquals("verify_journal", plan.operation)
+        assertFalse(plan.requiresInference)
+    }
+
     @Test fun deterministicPlanIsBoundedAndDoesNotRequireModelInference() {
         val plan = planner.buildDeterministicPlan("Bandingkan dua pendekatan dan jelaskan trade-off.")
         assertTrue(plan.length <= 2000)
