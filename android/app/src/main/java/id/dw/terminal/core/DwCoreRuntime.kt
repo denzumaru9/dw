@@ -27,6 +27,7 @@ import org.json.JSONObject
 import id.dw.terminal.core.brain.BrainEngineeringEngine
 import id.dw.terminal.core.brain.BrainReasoningEngine
 import id.dw.terminal.core.brain.BrainStateReconciler
+import id.dw.terminal.core.brain.BrainTextRelations
 import id.dw.terminal.core.brain.BrainSnapshotCodec
 import id.dw.terminal.core.brain.ObjectiveState
 import id.dw.terminal.core.brain.ReconciledBrainState
@@ -428,7 +429,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                     array.optString(index).also { require(it.isNotBlank()) }
                 }
             }
-            val requirements = (0 until requirementArray.length()).map { index ->
+            val declared = (0 until requirementArray.length()).map { index ->
                 val item = requirementArray.optJSONObject(index)
                     ?: throw IllegalArgumentException("Each requirement must be a JSON object.")
                 BrainRequirement(
@@ -438,6 +439,21 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                     conflictsWith = strings(item.optJSONArray("conflicts_with")).toSet(),
                     acceptance = strings(item.optJSONArray("acceptance")),
                     risk = item.optString("risk", "normal")
+                )
+            }
+            val statementArray = root.optJSONArray("statements")
+            require(!root.has("statements") || statementArray != null) { "statements must be a JSON array." }
+            val extraction = BrainTextRelations.extract(
+                declared.associate { it.id to it.title },
+                (0 until (statementArray?.length() ?: 0)).map { statementArray!!.getString(it) }
+            )
+            val requirements = declared.map { item ->
+                item.copy(
+                    dependsOn = item.dependsOn + extraction.relations
+                        .filter { it.kind == "depends" && it.left == item.id }.map { it.right },
+                    conflictsWith = item.conflictsWith + extraction.relations
+                        .filter { it.kind == "conflicts" && (it.left == item.id || it.right == item.id) }
+                        .map { if (it.left == item.id) it.right else it.left }
                 )
             }
             val completed = strings(root.optJSONArray("completed")).toSet()
@@ -458,6 +474,8 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 .put("dependency_cycles", cycles)
                 .put("blocked_by_dependencies", JSONArray(analysis.blockedByDependencies))
                 .put("execution_started", false)
+                .put("parsed_statements", JSONArray(extraction.parsed))
+                .put("unparsed_statements", JSONArray(extraction.unparsed))
                 .toString()
             if (isCancelled()) throw CancellationException("Structured Brain analysis was cancelled.")
             onOutputDelta(answer)

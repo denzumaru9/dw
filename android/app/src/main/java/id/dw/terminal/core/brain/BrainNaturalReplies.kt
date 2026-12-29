@@ -60,7 +60,27 @@ object BrainNaturalReplies {
         recentTurns: List<BrainConversationEngine.Turn> = emptyList(),
         now: LocalDateTime = LocalDateTime.now()
     ): String? {
-        var q = clean(input)
+        val q = BrainLanguage.normalize(clean(input))
+        // Reasoning needs the whole message; only afterwards may it be split between specialists.
+        BrainLogic.solve(q)?.let { return it }
+        single(q, recentTurns, now)?.let { return it }
+        return compound(q, recentTurns, now)
+    }
+
+    /** Routes each part of a multi-part request to its specialist (clock, calculator, definitions). */
+    private fun compound(q: String, recentTurns: List<BrainConversationEngine.Turn>, now: LocalDateTime): String? {
+        val parts = q.split(Regex("""\s*(?:\?|;| lalu | kemudian | terus | dan juga | serta |, dan | dan (?=berapa |jam berapa|hari |tanggal |apa itu |jelaskan ))\s*"""))
+            .map { it.trim().trim(',', '.').trim() }.filter { it.isNotEmpty() }
+        if (parts.size !in 2..6) return null
+        val answers = parts.map { single(BrainLanguage.normalize(it), recentTurns, now) }
+        if (answers.count { it != null } < 2) return null
+        return parts.indices.joinToString("\n") { i ->
+            "${i + 1}. " + (answers[i] ?: "Bagian \"${parts[i].take(80)}\" belum bisa saya jawab.")
+        }
+    }
+
+    private fun single(input: String, recentTurns: List<BrainConversationEngine.Turn>, now: LocalDateTime): String? {
+        var q = input
         // "Halo DW, apa itu SQLite?" must answer the question, not only greet back.
         val greeting = Regex("""^(hai|halo|hello|hi|hey)( dw)?[,.! ]+(?=\S)""").find(q)
         if (greeting != null && q.substring(greeting.range.last + 1) != "dw") q = q.substring(greeting.range.last + 1)
@@ -149,6 +169,7 @@ object BrainNaturalReplies {
             .replace(Regex("""\b(dikalikan|dikali|kali)\b"""), "*")
             .replace(Regex("""\b(dibagi|bagi)\b"""), "/")
             .replace('×', '*').replace('÷', '/')
+            .replace(Regex("""\s*(%|persen)\s*dari\s*"""), "/100*")
             .replace(Regex("""(?<=\d)\s*[x:]\s*(?=[\d(])"""), "*")
             .replace(Regex("""\d{1,3}(\.\d{3})+(?!\d)""")) { it.value.replace(".", "") }
             .replace(Regex("""(?<=\d),(?=\d)"""), ".")
