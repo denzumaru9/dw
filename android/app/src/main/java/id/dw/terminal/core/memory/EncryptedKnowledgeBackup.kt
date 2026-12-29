@@ -107,9 +107,12 @@ object EncryptedKnowledgeBackup {
             item.getString("id") to item.getString("content_sha256")
         }
         require(knowledgeDigests.size == knowledge.length()) { "Backup contains duplicate knowledge identifiers." }
-        journalRecords.filter { it.eventType == "knowledge_added" }.forEach { record ->
-            require(knowledgeDigests[record.entryId] == record.contentSha256) {
-                "Knowledge journal entry does not match its exported content."
+        val journalKnowledge = journalRecords
+            .filter { it.eventType == "knowledge_added" }
+            .associate { it.entryId to it.contentSha256 }
+        knowledgeDigests.forEach { (entryId, digest) ->
+            require(journalKnowledge[entryId] == digest) {
+                "Exported knowledge is not backed by a matching journal event."
             }
         }
         return canonical(root)
