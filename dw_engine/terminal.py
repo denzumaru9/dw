@@ -412,6 +412,10 @@ class TerminalResponder:
                 "inference_runtime": self._invoke_brain("provider_inference", "get_inference_status"),
                 "networking": networking,
                 "capabilities": capabilities,
+                "capability_operations": {
+                    str(item.get("name")): list(item.get("bound_operations", []))
+                    for item in health if isinstance(item, dict) and item.get("healthy") is True
+                },
                 "execution_started": False,
             }, ensure_ascii=False)
         if command in {"/self-modification status", "self-modification status"}:
