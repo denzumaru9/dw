@@ -402,3 +402,14 @@ The Phone-First Android runtime is now Core/Brain-only. This section supersedes 
 - Aligned Kotlin Brain journal reconciliation to Python GlobalStateReconciler's exact event mapping; Android-only queued/needs-input/cancel/checkpoint-written extensions no longer silently alter Python parity semantics.
 - Android workflow now triggers on relevant PR updates and cancels superseded emulator campaigns. It runs Kotlin unit tests, API 31 instrumentation, one debug APK package, and uploads diagnostics/artifact.
 - CI/build/instrumentation results are pending for the current integration head. No emulator/APK or Vivo Y16 acceptance is claimed until the workflow completes and its failures are repaired. Phase 7 remains IN_PROGRESS; PR #232 remains draft/unmerged.
+
+
+## 2026-12-29 — Existing Terminal now hosts the phone Core
+
+- Bound the existing MainActivity lifecycle to the non-exported DwCoreService; the service remains the sole owner of DwCoreRuntime.
+- Routed the existing Terminal composer through DwCoreRuntime.submit() after Owner authentication. Core replies and restored encrypted Core task history are projected into the existing Terminal transcript with a reserved negative local-message ID range; gateway inbox IDs remain positive and unchanged.
+- Kept the existing login, gateway inbox/real-time transport, and legacy outbox recovery. New foreground chat submissions no longer bypass the local Brain/Core through TerminalApi.send().
+- Removed both navigation entries that opened OfflineCoreActivity, so the app no longer presents a second chat interface. The legacy Activity source remains unreferenced; Core commands remain available through the one Terminal composer.
+- Reused the same BrainConversationEngine.Understanding, conversation turns, and relevant Owner knowledge between task planning and the conversation capability handler. The request context is scoped to the single serialized submission and cleared in finally.
+- Added unit coverage for stable mapping of local Core task history into the existing Terminal transcript.
+- Android CI remains manual-only during implementation to prevent repeated emulator/APK campaigns. Run the consolidated Kotlin/API 31/APK campaign once after Phase 7 implementation is complete. Physical Vivo Y16 acceptance remains required; this source update does not claim device acceptance.
