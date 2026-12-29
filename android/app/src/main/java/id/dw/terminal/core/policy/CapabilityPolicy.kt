@@ -54,7 +54,7 @@ class CapabilityRegistry(descriptors: List<CapabilityDescriptor>) {
                 CapabilityDescriptor("brain.knowledge", setOf("import_source_bundle"), true, TaskRisk.NORMAL),
                 CapabilityDescriptor("memory.local", setOf("append", "search", "verify_journal"), true, TaskRisk.NORMAL),
                 CapabilityDescriptor("memory.backup", setOf("export_encrypted", "restore_encrypted", "quarantine_conflicts"), true, TaskRisk.NORMAL),
-                CapabilityDescriptor("workspace.owner", setOf("grant_exact_document", "grant_repository_root", "recover_grants", "read_exact_document", "revoke_grants"), true, TaskRisk.NORMAL),
+                CapabilityDescriptor("workspace.owner", setOf("grant_exact_document", "grant_repository_root", "recover_grants", "read_exact_document", "read_repository_tree", "revoke_grants"), true, TaskRisk.NORMAL),
                 CapabilityDescriptor("media.offline_asr", setOf("transcribe_on_device"), true, TaskRisk.NORMAL),
                 CapabilityDescriptor("diagnostics.client", setOf("record_bug", "read_activity_log", "record_conversation_activity"), true, TaskRisk.LOW),
                 CapabilityDescriptor("github.readonly", setOf("inspect_public_repo", "read_public_file"), false, TaskRisk.LOW),
