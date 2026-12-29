@@ -1,0 +1,72 @@
+package id.dw.terminal.core.memory
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import java.security.MessageDigest
+
+class EncryptedKnowledgeBackupTest {
+    private fun digest(value: String) = MessageDigest.getInstance("SHA-256")
+        .digest(value.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+
+    private fun snapshot(): String {
+        val content = "verified owner note"
+        return JSONObject().put("schema_version", 1).put("owner_scope", "owner-local")
+            .put("created_at", 1_800_000_000L)
+            .put("knowledge", JSONArray().put(JSONObject().put("id", "note-1")
+                .put("content", content).put("content_sha256", digest(content))))
+            .put("journal", JSONArray().put(JSONObject().put("sequence", 1)
+                .put("previous_hash", KnowledgeJournalIntegrity.GENESIS)
+                .put("event_hash", "a".repeat(64)))).toString()
+    }
+
+    @Test fun encryptsAndRestoresCanonicalSnapshotAndClearsPassphraseBuffer() {
+        val secret = "a-long-test-passphrase".toCharArray()
+        val encrypted = EncryptedKnowledgeBackup.encrypt(snapshot(), secret)
+        assertTrue(secret.all { it == '\u0000' })
+        assertFalse(encrypted.contains("verified owner note"))
+        val restoreSecret = "a-long-test-passphrase".toCharArray()
+        val restored = EncryptedKnowledgeBackup.decrypt(encrypted, restoreSecret)
+        assertTrue(restoreSecret.all { it == '\u0000' })
+        assertTrue(restored.contains("verified owner note"))
+    }
+
+    @Test fun rejectsWrongPassphraseAndTamperedCiphertext() {
+        val encrypted = EncryptedKnowledgeBackup.encrypt(snapshot(), "a-long-test-passphrase".toCharArray())
+        assertFalse(runCatching { EncryptedKnowledgeBackup.decrypt(encrypted, "another-long-passphrase".toCharArray()) }.isSuccess)
+        val tampered = JSONObject(encrypted).put("ciphertext", JSONObject(encrypted).getString("ciphertext").dropLast(4) + "AAAA").toString()
+        assertFalse(runCatching { EncryptedKnowledgeBackup.decrypt(tampered, "a-long-test-passphrase".toCharArray()) }.isSuccess)
+    }
+
+    @Test fun rejectsContentDigestMismatchBeforeExport() {
+        val bad = JSONObject(snapshot())
+        bad.getJSONArray("knowledge").getJSONObject(0).put("content_sha256", "0".repeat(64))
+        assertFalse(runCatching { EncryptedKnowledgeBackup.encrypt(bad.toString(), "a-long-test-passphrase".toCharArray()) }.isSuccess)
+    }
+
+    @Test fun conflictResolverNeverSilentlyOverwritesDifferentLocalKnowledge() {
+        val same = "a".repeat(64)
+        val remote = "b".repeat(64)
+        assertEquals(KnowledgeConflictResolver.Decision.NO_CHANGE,
+            KnowledgeConflictResolver.decide(KnowledgeConflictResolver.Input(same, same, true, 10, 11)))
+        assertEquals(KnowledgeConflictResolver.Decision.IMPORT_UNTRUSTED,
+            KnowledgeConflictResolver.decide(KnowledgeConflictResolver.Input(null, remote, false, null, 11)))
+        assertEquals(KnowledgeConflictResolver.Decision.QUARANTINE_CONFLICT,
+            KnowledgeConflictResolver.decide(KnowledgeConflictResolver.Input(same, remote, true, 10, 11)))
+    }
+
+    @Test fun journalRecoveryReturnsOnlyContiguousVerifiedPrefix() {
+        val contentDigest = "b".repeat(64)
+        val firstHash = KnowledgeJournalIntegrity.digest(1, "e1", "knowledge_added", "owner", contentDigest,
+            KnowledgeJournalIntegrity.GENESIS, 100)
+        val first = KnowledgeJournalRecord(1, "e1", "knowledge_added", "owner", contentDigest,
+            KnowledgeJournalIntegrity.GENESIS, firstHash, 100)
+        val second = KnowledgeJournalRecord(2, "e2", "learning_candidate", "owner", contentDigest,
+            firstHash, "0".repeat(64), 101)
+        val recovered = KnowledgeJournalRecovery.recover(listOf(first, second))
+        assertEquals(listOf(first), recovered.verifiedPrefix)
+        assertEquals(1, recovered.rejectedTailCount)
+        assertEquals(firstHash, recovered.lastVerifiedHash)
+    }
+}

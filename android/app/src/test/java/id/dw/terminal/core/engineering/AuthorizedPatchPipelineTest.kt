@@ -1,0 +1,69 @@
+package id.dw.terminal.core.engineering
+
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.security.MessageDigest
+
+class AuthorizedPatchPipelineTest {
+    @get:Rule val temp = TemporaryFolder()
+    private fun digest(value: String) = MessageDigest.getInstance("SHA-256")
+        .digest(value.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    private fun validator(name: String, pass: Boolean = true) = object : PatchValidator {
+        override val id = name
+        override fun validate(relativePath: String, language: String, candidateSource: String) =
+            PatchValidationResult(id, pass && candidateSource.contains("accepted"), "fixture")
+    }
+    private fun validators(pass: Boolean = true) = listOf(validator("compiler", pass), validator("tests", pass))
+    private fun workspace(): File {
+        val root = temp.newFolder("workspace")
+        File(root, "src").mkdirs()
+        File(root, "src/Main.kt").writeText("old source")
+        return root
+    }
+    private fun patch() = AuthorizedPatch("src/Main.kt", digest("old source"), "accepted source", "kotlin", "owner-approval-1")
+
+    @Test fun appliesOnlyAfterOwnerApprovalCompilerAndTestsThenRollsBack() {
+        val root = workspace()
+        val pipeline = AuthorizedPatchPipeline(root, PatchOwnerApproval { _, _, ref -> ref == "owner-approval-1" }, validators())
+        val report = pipeline.apply(patch(), setOf("src/Main.kt"))
+        assertTrue(report.applied)
+        assertEquals("accepted source", File(root, "src/Main.kt").readText())
+        assertTrue(pipeline.rollback(report))
+        assertEquals("old source", File(root, "src/Main.kt").readText())
+    }
+
+    @Test fun rejectsMissingCompilerOrTestOrchestrator() {
+        val root = workspace()
+        assertFalse(runCatching {
+            AuthorizedPatchPipeline(root, PatchOwnerApproval { _, _, _ -> true }, listOf(validator("compiler")))
+        }.isSuccess)
+    }
+
+    @Test fun rejectsMissingGrantAndStaleSourceDigest() {
+        val root = workspace()
+        val pipeline = AuthorizedPatchPipeline(root, PatchOwnerApproval { _, _, _ -> true }, validators())
+        assertFalse(runCatching { pipeline.apply(patch(), emptySet()) }.isSuccess)
+        File(root, "src/Main.kt").writeText("changed")
+        assertFalse(runCatching { pipeline.apply(patch(), setOf("src/Main.kt")) }.isSuccess)
+    }
+
+    @Test fun failedCompilerOrTestsDoesNotMutateSource() {
+        val root = workspace()
+        val pipeline = AuthorizedPatchPipeline(root, PatchOwnerApproval { _, _, _ -> true }, validators(false))
+        val report = pipeline.apply(patch(), setOf("src/Main.kt"))
+        assertFalse(report.applied)
+        assertEquals("old source", File(root, "src/Main.kt").readText())
+    }
+
+    @Test fun rejectsSensitivePathEvenWhenOwnerGrantIsPresent() {
+        val root = workspace()
+        File(root, "src/secrets").mkdirs()
+        File(root, "src/secrets/Token.kt").writeText("old")
+        val pipeline = AuthorizedPatchPipeline(root, PatchOwnerApproval { _, _, _ -> true }, validators())
+        val bad = AuthorizedPatch("src/secrets/Token.kt", digest("old"), "accepted", "kotlin", "owner-approval-1")
+        assertFalse(runCatching { pipeline.apply(bad, setOf(bad.relativePath)) }.isSuccess)
+    }
+}
