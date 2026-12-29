@@ -42,8 +42,10 @@ class AuthorizedPatchPipeline(workspace: File, private val approval: PatchOwnerA
         require(patch.replacement.toByteArray(Charsets.UTF_8).size <= MAX_SOURCE_BYTES)
         require(patch.language in LANGUAGES && validPath(patch.relativePath))
         val target = File(root, patch.relativePath)
-        require(target.canonicalFile.path.startsWith(root.path + File.separator))
-        require(target.isFile && !Files.isSymbolicLink(target.toPath()) && target.length() <= MAX_SOURCE_BYTES)
+        require(isContainedWithoutSymlinks(target, allowMissingLeaf = false)) {
+            "Workspace path escapes the root or traverses a symbolic link."
+        }
+        require(target.isFile && target.length() <= MAX_SOURCE_BYTES)
         val original = target.readBytes()
         val before = sha256(original)
         require(MessageDigest.isEqual(before.toByteArray(), patch.expectedSha256.toByteArray())) {
@@ -60,12 +62,21 @@ class AuthorizedPatchPipeline(workspace: File, private val approval: PatchOwnerA
         if (results.any { !it.passed }) {
             return PatchApplyReport(false, patch.relativePath, before, before, null, results, "validation_failed")
         }
+        // Re-check after validators: source or parent topology may have changed.
+        require(isContainedWithoutSymlinks(target, allowMissingLeaf = false) &&
+            target.isFile && sha256(target.readBytes()) == before) {
+            "Workspace target changed while validators were running."
+        }
         val backup = File(target.parentFile, ".dw-rollback-${UUID.randomUUID()}.bak")
         val staged = File(target.parentFile, ".dw-stage-${UUID.randomUUID()}.tmp")
         try {
             backup.writeBytes(original)
             staged.writeText(patch.replacement, Charsets.UTF_8)
             require(sha256(staged.readBytes()) == sha256(patch.replacement.toByteArray(Charsets.UTF_8)))
+            require(isContainedWithoutSymlinks(target, allowMissingLeaf = false) &&
+                target.isFile && sha256(target.readBytes()) == before) {
+                "Workspace target changed before atomic replacement."
+            }
             Files.move(staged.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
             return PatchApplyReport(true, patch.relativePath, before, sha256(target.readBytes()), backup.name,
                 results, "applied_after_owner_approval_compiler_and_tests")
@@ -78,13 +89,36 @@ class AuthorizedPatchPipeline(workspace: File, private val approval: PatchOwnerA
 
     fun rollback(report: PatchApplyReport): Boolean {
         if (!report.applied || report.rollbackFile == null || !validPath(report.relativePath)) return false
-        val target = File(root, report.relativePath).canonicalFile
-        val backup = File(target.parentFile, report.rollbackFile)
-        if (!target.path.startsWith(root.path + File.separator) || !backup.isFile ||
-            !backup.name.matches(Regex("\\.dw-rollback-[0-9a-fA-F-]{36}\\.bak"))) return false
+        val target = File(root, report.relativePath)
+        if (!isContainedWithoutSymlinks(target, allowMissingLeaf = false)) return false
+        val backupName = report.rollbackFile
+        if (File(backupName).name != backupName ||
+            !backupName.matches(Regex("\\.dw-rollback-[0-9a-fA-F-]{36}\\.bak"))) return false
+        val backup = File(target.parentFile, backupName)
+        if (!isContainedWithoutSymlinks(backup, allowMissingLeaf = false) || !backup.isFile) return false
         if (sha256(target.readBytes()) != report.afterSha256) return false
         Files.move(backup.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         return sha256(target.readBytes()) == report.beforeSha256
+    }
+
+    /** Reject symlinks in every existing path component, not only the leaf. */
+    private fun isContainedWithoutSymlinks(candidate: File, allowMissingLeaf: Boolean): Boolean {
+        val rootPath = root.toPath().normalize()
+        val candidatePath = candidate.toPath().normalize()
+        if (!candidatePath.startsWith(rootPath) || candidatePath == rootPath) return false
+        var cursor = rootPath
+        val parts = rootPath.relativize(candidatePath)
+        for ((index, part) in parts.withIndex()) {
+            cursor = cursor.resolve(part)
+            val isLeaf = index == parts.nameCount - 1
+            if (!Files.exists(cursor, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                if (isLeaf && allowMissingLeaf) continue
+                return false
+            }
+            if (Files.isSymbolicLink(cursor)) return false
+            if (!isLeaf && !Files.isDirectory(cursor, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return false
+        }
+        return true
     }
 
     private fun validPath(path: String): Boolean {
