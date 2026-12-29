@@ -61,7 +61,7 @@ export class TerminalHub extends DurableObject<TerminalHubEnv> {
     const token = this.env.DW_TERMINAL_GITHUB_TOKEN;
     if (!token) {
       console.warn("[DW Terminal] Runner dispatch skipped: GitHub token binding is unavailable.");
-      return; // Scheduled processing remains the recovery path.
+      return; // The durable mailbox remains intact; a later owner event can trigger another run.
     }
 
     try {
