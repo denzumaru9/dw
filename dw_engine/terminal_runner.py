@@ -137,7 +137,9 @@ def _handle_stream_with_timeout(responder: TerminalResponder, message: str, time
     signal.signal(signal.SIGALRM, expired)
     signal.setitimer(signal.ITIMER_REAL, timeout_seconds)
     try:
-        stream_method = getattr(responder, "stream_handle", None)
+        stream_method = getattr(type(responder), "stream_handle", None)
+        if callable(stream_method):
+            stream_method = stream_method.__get__(responder, type(responder))
         if callable(stream_method):
             chunks = stream_method(message)
             output = []
