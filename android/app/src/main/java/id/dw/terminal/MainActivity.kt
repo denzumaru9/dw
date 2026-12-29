@@ -793,35 +793,35 @@ private fun TerminalScreen(
         }
     }
 
-    deviceReport?.let { report ->
-        if (coreActivityLogOpen) {
-            AlertDialog(
-                onDismissRequest = { coreActivityLogOpen = false },
-                title = { Text("Log aktivitas percakapan DW") },
-                text = {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        Text(
-                            if (coreActivityLog.isEmpty()) "Belum ada event task tersimpan pada Core lokal."
-                            else coreActivityLog.joinToString("\\n"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MatrixGreen
-                        )
-                    }
-                },
-                confirmButton = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = {
-                            scope.launch {
-                                coreActivityLog = runCatching {
-                                    withContext(Dispatchers.IO) { coreService?.runtime?.activityLog().orEmpty() }
-                                }.getOrDefault(coreActivityLog)
-                            }
-                        }) { Text("Muat ulang") }
-                        TextButton(onClick = { coreActivityLogOpen = false }) { Text("Tutup") }
-                    }
+    if (coreActivityLogOpen) {
+        AlertDialog(
+            onDismissRequest = { coreActivityLogOpen = false },
+            title = { Text("Log aktivitas percakapan DW") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        if (coreActivityLog.isEmpty()) "Belum ada event task tersimpan pada Core lokal."
+                        else coreActivityLog.joinToString("\\n"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MatrixGreen
+                    )
                 }
-            )
-        }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = {
+                        scope.launch {
+                            coreActivityLog = runCatching {
+                                withContext(Dispatchers.IO) { coreService?.runtime?.activityLog().orEmpty() }
+                            }.getOrDefault(coreActivityLog)
+                        }
+                    }) { Text("Muat ulang") }
+                    TextButton(onClick = { coreActivityLogOpen = false }) { Text("Tutup") }
+                }
+            }
+        )
+    }
+    deviceReport?.let { report ->
         AlertDialog(
             onDismissRequest = { deviceReport = null },
             title = { Text("Kemampuan Perangkat") },
@@ -834,4 +834,5 @@ private fun TerminalScreen(
             textContentColor = MatrixGreen
         )
     }
+}
 }
