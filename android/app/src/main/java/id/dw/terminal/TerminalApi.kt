@@ -31,12 +31,14 @@ internal data class TerminalMessage(
 internal class TerminalApi(
     baseUrl: String,
     private val token: String,
-    private val installationId: String = "dw-owner"
+    private val installationIdOverride: String? = null
 ) {
     private val webSocketClient = OkHttpClient.Builder()
         .pingInterval(25, TimeUnit.SECONDS)
         .build()
     private val origin: String
+    private val installationId = "dw-owner"
+    private val signingInstallationId = installationIdOverride ?: installationId
     private val keyId = "installation-v1"
 
     init {
@@ -53,7 +55,7 @@ internal class TerminalApi(
         }
         origin = parsed.toString().trimEnd('/')
         require(token.toByteArray(Charsets.UTF_8).size >= 32) { "Owner token is invalid." }
-        require(installationId.matches(Regex("[A-Za-z0-9_-]{1,96}"))) { "Installation id is invalid." }
+        require(signingInstallationId.matches(Regex("[A-Za-z0-9_-]{1,96}")) { "Installation id is invalid." }
     }
 
     /** Enrolls one additional device under the currently authenticated Owner identity. */
@@ -113,7 +115,7 @@ internal class TerminalApi(
         val timestamp = (System.currentTimeMillis() / 1000L).toString()
         val nonce = UUID.randomUUID().toString()
         val digest = sha256(ByteArray(0))
-        val canonical = listOf("GET", path, timestamp, nonce, digest, installationId, keyId)
+        val canonical = listOf("GET", path, timestamp, nonce, digest, signingInstallationId, keyId)
             .joinToString("\n")
         val signature = hmacSha256(
             token.toByteArray(Charsets.UTF_8),
@@ -124,7 +126,7 @@ internal class TerminalApi(
             .url(socketUrl)
             .header("Authorization", "Bearer $token")
             .header("Accept", "application/json")
-            .header("X-DW-Installation-Id", installationId)
+            .header("X-DW-Installation-Id", signingInstallationId)
             .header("X-DW-Gateway-Timestamp", timestamp)
             .header("X-DW-Gateway-Nonce", nonce)
             .header("X-DW-Body-Sha256", digest)
@@ -223,12 +225,13 @@ internal class TerminalApi(
         return messages
     }
 
+    // Canonical HMAC fields: method.uppercase(), path, timestamp, nonce, digest, installationId, keyId.
     private fun request(method: String, path: String, body: String? = null): JSONObject {
         val bytes = body?.toByteArray(Charsets.UTF_8) ?: ByteArray(0)
         val timestamp = (System.currentTimeMillis() / 1000L).toString()
         val nonce = UUID.randomUUID().toString()
         val digest = sha256(bytes)
-        val canonical = listOf(method.uppercase(), path, timestamp, nonce, digest, installationId, keyId).joinToString("\n")
+        val canonical = listOf(method.uppercase(), path, timestamp, nonce, digest, signingInstallationId, keyId).joinToString("\n")
         val signature = hmacSha256(token.toByteArray(Charsets.UTF_8), canonical.toByteArray(Charsets.UTF_8))
         val connection = (URL(origin + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
