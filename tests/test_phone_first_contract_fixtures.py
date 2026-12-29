@@ -103,19 +103,23 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         permissions = {item.get(android_ns + "name") for item in manifest.findall("uses-permission")}
         for unused in (
             "android.permission.CAMERA",
-            "android.permission.RECORD_AUDIO",
             "android.permission.ACCESS_FINE_LOCATION",
             "android.permission.ACCESS_COARSE_LOCATION",
             "android.permission.READ_EXTERNAL_STORAGE",
         ):
             self.assertNotIn(unused, permissions)
         self.assertIn("android.permission.POST_NOTIFICATIONS", permissions)
+        self.assertIn("android.permission.RECORD_AUDIO", permissions)
         device_access = (ROOT / "android/app/src/main/java/id/dw/terminal/DeviceAccessActivity.kt").read_text(encoding="utf-8")
         self.assertIn("RequestPermission()", device_access)
         self.assertIn("notificationPermission.launch", device_access)
         main_activity = (ROOT / "android/app/src/main/java/id/dw/terminal/MainActivity.kt").read_text(encoding="utf-8")
         self.assertNotIn("POST_NOTIFICATIONS", main_activity)
-        self.assertNotIn("RequestPermission()", main_activity)
+        self.assertIn("RequestPermission()", main_activity)
+        speech = (ROOT / "android/app/src/main/java/id/dw/terminal/core/media/OfflineSpeechCapture.kt").read_text(encoding="utf-8")
+        self.assertIn("createOnDeviceSpeechRecognizer", speech)
+        self.assertIn("EXTRA_PREFER_OFFLINE", speech)
+        self.assertNotIn("createSpeechRecognizer(", speech)
 
     def test_android_local_inference_treats_history_as_untrusted_context(self):
         memory = (ROOT / "android/app/src/main/java/id/dw/terminal/core/memory/LocalConversationMemory.kt").read_text(encoding="utf-8")
@@ -307,7 +311,7 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
 
     def test_android_technical_knowledge_has_consent_provenance_expiry_and_digest(self):
         runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
-        self.assertIn("private const val DATABASE_VERSION = 15", runtime)
+        self.assertIn("private const val DATABASE_VERSION = 17", runtime)
         self.assertIn("createKnowledgeJournalSchema(db)", runtime)
         self.assertIn("recordKnowledgeJournalEvent(db, id, metadata.sourceId, sha256(normalized))", runtime)
         self.assertIn("fun verifyKnowledgeJournal(): String", runtime)
