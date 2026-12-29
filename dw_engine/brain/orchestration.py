@@ -15,6 +15,7 @@ class CapabilityResult:
     success: bool
     output: Any = None
     reason: str = ""
+    priority: int = 0
 
 
 class CapabilityOrchestrator:
@@ -49,6 +50,39 @@ class CapabilityOrchestrator:
         if key in self._handlers:
             raise ValueError("Capability handler is already bound.")
         self._handlers[key] = handler
+
+    def invoke_owner_request(self, capability: str, operation: str, *,
+                             owner_authenticated: bool = False, risk: str = "normal",
+                             target_repository: str | None = None,
+                             estimated_cost: float = 0.0, **kwargs: Any) -> CapabilityResult:
+        """Run an authenticated Owner request at scheduling priority, never elevated privilege.
+
+        The verified identity flag must be supplied by the trusted Terminal adapter.
+        Research/learning/income capabilities still need registered handlers and pass
+        the same operation, risk, target, and zero-budget policy as every other request.
+        """
+        descriptor = self.registry.get(capability)
+        if not descriptor.available:
+            return CapabilityResult(capability, operation, False, reason="Capability unavailable.")
+        if operation not in descriptor.operations:
+            return CapabilityResult(capability, operation, False, reason="Undeclared operation.")
+        allowed, reason = self.policy.authorize_owner_task(
+            owner_authenticated=owner_authenticated, operation=operation,
+            target_repository=target_repository, risk=risk, estimated_cost=estimated_cost,
+        )
+        if not allowed:
+            return CapabilityResult(capability, operation, False, reason=reason)
+        handler = self._handlers.get((capability, operation))
+        if handler is None:
+            return CapabilityResult(capability, operation, False,
+                                    reason="No trusted handler is bound.")
+        try:
+            output = handler(**kwargs)
+        except Exception as exc:
+            return CapabilityResult(capability, operation, False,
+                                    reason=f"Handler failed: {type(exc).__name__}: {str(exc)[:300]}")
+        return CapabilityResult(capability, operation, True, output=output,
+                                reason="Completed as authenticated Owner-priority work.", priority=100)
 
     def invoke(self, capability: str, operation: str, *, risk: str = "normal",
                target_repository: str | None = None, estimated_cost: float = 0.0,
