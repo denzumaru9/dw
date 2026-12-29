@@ -616,4 +616,48 @@ describe("Gateway request and capacity bounds", () => {
     ).bind(`over-cap-${id}-%`).first<{ count: number }>();
     expect(Number(stored?.count || 0)).toBe(0);
   });
+  it("enrolls a new owner-scoped installation and returns its credential once", async () => {
+    const db = workerEnv.DB;
+    const suffix = crypto.randomUUID().replace(/-/g, "");
+    const rootInstallation = "enroll-root-" + suffix;
+    const ownerId = "owner-" + suffix;
+    const rootToken = "owner-root-token-" + suffix + "-secure";
+    await db.prepare("INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status) VALUES (?, ?, ?, 'active')")
+      .bind(rootInstallation, ownerId, await sha256Hex(rootToken)).run();
+    const payload = JSON.stringify({ purpose: "android_memory_sync_v1" });
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const nonce = crypto.randomUUID();
+    const bodyDigest = await sha256Hex(new TextEncoder().encode(payload));
+    const pathAndQuery = "/v1/installations/enroll";
+    const signature = await signGatewayRequest({ method: "POST", pathAndQuery, timestamp, nonce, bodyDigest, installationId: rootInstallation, keyId: "installation-v1", secret: rootToken });
+    const testEnv = { ...workerEnv, RATE_LIMITER: { limit: async () => ({ success: true }) } } as unknown as Env;
+    const response = await handleMemoryRequest(new Request("https://dw.example" + pathAndQuery, {
+      method: "POST",
+      headers: { authorization: "Bearer " + rootToken, "content-type": "application/json", "x-dw-installation-id": rootInstallation, "x-dw-gateway-key-id": "installation-v1", "x-dw-gateway-timestamp": timestamp, "x-dw-gateway-nonce": nonce, "x-dw-body-sha256": bodyDigest, "x-dw-gateway-signature": signature },
+      body: payload,
+    }), testEnv);
+    expect(response.status).toBe(201);
+    const issued = await response.json() as { installation_id: string; installation_token: string; key_id: string; credential_delivery: string };
+    expect(issued.installation_id).toMatch(/^dw-android-[0-9a-f-]{36}$/);
+    expect(issued.installation_token).toMatch(/^[A-Za-z0-9_-]{40,48}$/);
+    expect(issued.key_id).toBe("installation-v1");
+    expect(issued.credential_delivery).toBe("one_time");
+    const row = await db.prepare("SELECT owner_id,token_sha256,status FROM dw_installations WHERE installation_id=?")
+      .bind(issued.installation_id).first<{ owner_id: string; token_sha256: string; status: string }>();
+    expect(row?.owner_id).toBe(ownerId);
+    expect(row?.token_sha256).toBe(await sha256Hex(issued.installation_token));
+    expect(row?.status).toBe("active");
+    await db.prepare("DELETE FROM dw_gateway_nonces WHERE installation_id=?").bind(rootInstallation).run();
+    await db.prepare("DELETE FROM dw_security_audit WHERE installation_id=?").bind(issued.installation_id).run();
+    await db.prepare("DELETE FROM dw_installations WHERE installation_id IN (?, ?)").bind(rootInstallation, issued.installation_id).run();
+  });
+
+  it("rejects enrollment without a valid installation signature", async () => {
+    const response = await handleMemoryRequest(new Request("https://dw.example/v1/installations/enroll", {
+      method: "POST", headers: { "content-type": "application/json", "x-dw-installation-id": "unknown" },
+      body: JSON.stringify({ purpose: "android_memory_sync_v1" }),
+    }), { ...workerEnv, RATE_LIMITER: { limit: async () => ({ success: true }) } } as unknown as Env);
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "gateway_auth_invalid" });
+  });
 });

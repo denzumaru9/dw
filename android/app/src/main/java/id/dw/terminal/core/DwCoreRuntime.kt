@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import id.dw.terminal.OfflineOwnerSession
 import id.dw.terminal.TokenVault
+import id.dw.terminal.MemoryInstallationVault
 import id.dw.terminal.TerminalApi
 import id.dw.terminal.DW_TERMINAL_ORIGIN
 import id.dw.terminal.core.crypto.AndroidCoreCrypto
@@ -138,7 +139,24 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "LLM/provider inference: DISABLED; explicit /karang uses the bounded experimental on-device neural writer."
         }
         bind("core.help", "read") { _, _, _ ->
-            "DW Core/Brain satu engine. Perintah: /status, /brain-status, /capabilities, /capability-health, /brain-cycle, /brain-analyze, /self-model, /plan, /ask-local, /karang <topik>, /remember, /recall, /summarize-and-actions, /diagnose, /structure-feedback, /code-engine, /review, /repo-audit, /architecture, /sql-review, /extract-code, /validate-patch-proposal, /knowledge-import, /algorithm-verify, /github-repo <owner/repo>, /github-file <owner/repo> <path>. UI menyediakan OCR lokal untuk gambar, PDF dan video. Coding memakai rencana dan analisis deterministik; tidak ada generasi patch atau perubahan file otomatis. Audio ASR dan eksekusi algoritma arbitrary source masih diblokir sampai tersedia adapter pemrosesan audio dan sandbox eksekusi terisolasi."
+            "DW Core/Brain satu engine. Perintah: /status, /brain-status, /capabilities, /capability-health, /brain-cycle, /brain-analyze, /self-model, /plan, /ask-local, /karang <topik>, /remember, /recall, /summarize-and-actions, /diagnose, /structure-feedback, /code-engine, /review, /repo-audit, /architecture, /sql-review, /extract-code, /validate-patch-proposal, /knowledge-import, /algorithm-verify, /github-repo <owner/repo>, /github-file <owner/repo> <path>, /memory-enroll. UI menyediakan OCR lokal untuk gambar, PDF dan video. Coding memakai rencana dan analisis deterministik; tidak ada generasi patch atau perubahan file otomatis. Audio ASR dan eksekusi algoritma arbitrary source masih diblokir sampai tersedia adapter pemrosesan audio dan sandbox eksekusi terisolasi."
+        }
+        bind("memory.sync", "enroll_installation") { _, isCancelled, _ ->
+            if (isCancelled()) throw CancellationException("Memory enrollment was cancelled.")
+            val existing = MemoryInstallationVault.load(appContext)
+            if (existing != null) {
+                "Memory sync sudah terdaftar untuk instalasi ini: " + existing.installationId + ". Credential tersimpan di Android Keystore."
+            } else {
+                val ownerToken = TokenVault.load(appContext)
+                    ?: throw IllegalStateException("Sesi Owner perlu diverifikasi ulang sebelum enrollment.")
+                val credential = withContext(Dispatchers.IO) {
+                    TerminalApi(DW_TERMINAL_ORIGIN, ownerToken).enrollMemoryInstallation()
+                }
+                MemoryInstallationVault.save(appContext, credential)
+                "Enrollment memory sync berhasil. installation_id=" + credential.installationId +
+                    "; credential disimpan terenkripsi di Android Keystore dan hanya dikirim sekali oleh gateway. " +
+                    "Sinkronisasi data belum dijalankan sampai kontrak backup/restore lulus."
+            }
         }
         bind("brain.conversation", "reply") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Conversation was cancelled.")
@@ -864,7 +882,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                     operation = step.operation,
                     input = effectiveStepInput,
                     risk = step.risk,
-                    offline = step.capability != "github.readonly",
+                    offline = step.capability !in setOf("github.readonly", "memory.sync"),
                     cancellationRequested = { cancellationRequested.get() },
                     onOutputDelta = if (index == executionPlan.goalGraph.steps.lastIndex) onOutputDelta else { _: String -> Unit }
                 )

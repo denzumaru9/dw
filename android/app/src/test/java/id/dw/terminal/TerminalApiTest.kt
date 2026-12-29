@@ -56,4 +56,12 @@ class TerminalApiTest {
             TerminalApi(DW_TERMINAL_ORIGIN, "too-short")
         }
     }
+
+    @Test
+    fun acceptsOnlyBoundedInstallationIdentifiersForScopedCredentials() {
+        TerminalApi(DW_TERMINAL_ORIGIN, "x".repeat(32), "dw-android-00000000-0000-4000-8000-000000000001")
+        assertThrows(IllegalArgumentException::class.java) {
+            TerminalApi(DW_TERMINAL_ORIGIN, "x".repeat(32), "../other-owner")
+        }
+    }
 }

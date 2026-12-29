@@ -160,3 +160,12 @@ Do not repeat APK builds for every component. Do not mark physical acceptance co
 - `NativeCodingEngineTest`: added for source inventory, self-improvement graph, proposal validation, and missing-source rejection.
 - `TaskPlannerDynamicTest`: extended to assert explicit routing without model inference.
 - Remaining WP1-WP6 tasks above are open until code, tests, and evidence are committed. No Python `main` module is considered ported solely because its name appears in this document.
+
+
+### Owner approval applied — per-device memory credential enrollment
+
+- `/memory-enroll` uses the existing authenticated Owner session; it does not ask the Owner to paste a token into Terminal or chat.
+- The Worker issues a unique `dw-android-<UUID>` installation ID and 256-bit random bearer credential. The raw token is returned once over HTTPS; D1 stores only SHA-256.
+- Enrollment is owner-scoped to the currently authenticated installation, rate-limited, audited, and capped at eight active installations per owner.
+- Android encrypts the installation token using a distinct non-exportable Android Keystore AES-256-GCM key, with installation ID as AAD. The existing login/session credential and Terminal remain unchanged.
+- This branch contains implementation and acceptance tests only. No Worker deployment, production D1 mutation, credential creation, or migration was performed.

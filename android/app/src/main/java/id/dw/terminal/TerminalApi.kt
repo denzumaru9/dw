@@ -28,12 +28,15 @@ internal data class TerminalMessage(
     val createdAt: String
 )
 
-internal class TerminalApi(baseUrl: String, private val token: String) {
+internal class TerminalApi(
+    baseUrl: String,
+    private val token: String,
+    private val installationId: String = "dw-owner"
+) {
     private val webSocketClient = OkHttpClient.Builder()
         .pingInterval(25, TimeUnit.SECONDS)
         .build()
     private val origin: String
-    private val installationId = "dw-owner"
     private val keyId = "installation-v1"
 
     init {
@@ -50,6 +53,25 @@ internal class TerminalApi(baseUrl: String, private val token: String) {
         }
         origin = parsed.toString().trimEnd('/')
         require(token.toByteArray(Charsets.UTF_8).size >= 32) { "Owner token is invalid." }
+        require(installationId.matches(Regex("[A-Za-z0-9_-]{1,96}"))) { "Installation id is invalid." }
+    }
+
+    /** Enrolls one additional device under the currently authenticated Owner identity. */
+    fun enrollMemoryInstallation(): MemoryInstallationCredential {
+        val response = request(
+            "POST",
+            "/v1/installations/enroll",
+            JSONObject().put("purpose", "android_memory_sync_v1").toString()
+        )
+        val credential = MemoryInstallationCredential(
+            installationId = response.getString("installation_id"),
+            token = response.getString("installation_token")
+        )
+        require(credential.installationId.matches(Regex("dw-android-[0-9a-f-]{36}")))
+        require(credential.token.matches(Regex("[A-Za-z0-9_-]{40,48}")))
+        require(response.getString("key_id") == keyId)
+        require(response.getString("credential_delivery") == "one_time")
+        return credential
     }
 
     fun send(text: String, messageId: String = UUID.randomUUID().toString()): TerminalMessage {

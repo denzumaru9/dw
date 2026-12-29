@@ -127,4 +127,13 @@ class TaskPlannerDynamicTest {
         assertEquals("brain.engineering", plan.capability)
         assertEquals("verify_algorithm_sandbox", plan.operation)
     }
+
+    @Test
+    fun memoryEnrollmentUsesExplicitOnlineCapabilityWithoutInference() {
+        val plan = TaskPlanner().plan("/memory-enroll")
+        assertEquals(PlannedIntent.MEMORY_ENROLLMENT, plan.intent)
+        assertEquals("memory.sync", plan.goalGraph.steps.single().capability)
+        assertEquals("enroll_installation", plan.goalGraph.steps.single().operation)
+        assertFalse(plan.goalGraph.steps.single().requiresInference)
+    }
 }

@@ -117,3 +117,10 @@ Prerequisites: Python 3, authenticated GitHub CLI with Actions-secret write acce
 ## Pull-request acceptance boundary (no deployment)
 
 The gateway PR workflow performs D1 migration/schema checks, TypeScript type-checking, a Worker build, and Vitest execution in the local Workers test runtime. It does **not** run \`wrangler deploy\`, create Cloudflare resources, change secrets, or contact a production D1 database. A green run proves the checked-in Worker contract and local runtime tests only; it does not prove a deployed Worker, owner enrollment, live D1 round-trip, or Android-to-Worker end-to-end messaging. Those remain explicit final integration acceptance items.
+
+
+## Android per-device memory-sync enrollment
+
+The Android Terminal exposes `/memory-enroll`. It reuses the already authenticated Owner session to request a dedicated per-device installation credential from `POST /v1/installations/enroll`. The request is authenticated and signed with the existing installation. The Worker limits each owner to eight active installations, stores only the SHA-256 token digest, writes an immutable security audit record, and returns the raw credential once. Android stores that credential encrypted with a separate non-exportable Android Keystore AES-256-GCM key; it is never displayed in Terminal or sent through chat. Repeating the command on an already enrolled device reports the existing installation ID without rotating its credential.
+
+This enrollment endpoint is source-controlled and covered by tests on the Phase 7 branch. It is not active on the deployed Worker until a separately authorized deployment. Enrollment alone does not imply that knowledge, task snapshots, or the memory journal are being synchronized; those payload and recovery contracts must pass their own acceptance tests first.
