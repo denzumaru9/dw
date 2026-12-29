@@ -653,3 +653,18 @@ validasi Android/NDK/APK terpadu selesai, lalu uji fisik Vivo Y16.
 
 
 Audit integrasi Phase 7 2026-12-28: implementasi planner multi-langkah lokal dan Brain snapshot terenkripsi schema v10 telah hadir pada branch PR #232; status dokumentasi diperbarui agar membedakan implementasi source dari validasi runtime. Workflow Android manual diperketat untuk satu Gradle invocation yang menjalankan unit tests, memaketkan instrumentation-test APK, membangun target NDK/CMake arm64, dan memaketkan satu APK aplikasi. Run workflow masih pending; tidak ada perubahan accepted_phases. Phase 7 tetap IN_PROGRESS sampai workflow terpadu dan acceptance fisik Vivo Y16 lulus.
+
+## Android Core Parity & Self-Improvement Work Packages
+
+Implement Android parity against the existing Python `main` capabilities without duplicating modules already present in the Phone Core. Preserve the existing authenticated Terminal as the only conversation interface. All new operations must flow through `DwCoreRuntime -> TaskPlanner/GoalGraph -> CapabilityRegistry/PolicyGate -> BoundedExecutor -> EvidenceVerifier -> CoreStore`.
+
+Execution order and detailed source mapping, acceptance criteria, coding workflow, and learning lifecycle are maintained in [docs/ANDROID_CORE_PARITY_EXECUTION_PLAN.md](docs/ANDROID_CORE_PARITY_EXECUTION_PLAN.md).
+
+1. **Self-model and runtime diagnostics:** identity, capability descriptions, explicit limitations, actual handler health, runtime/database readiness, and safe bootstrap diagnostics.
+2. **Unified Brain parity:** registry, governance, orchestration, objective planning/reconciliation, state recovery, and problem analysis.
+3. **Memory and knowledge parity:** engineering journal, provenance-aware retrieval, encrypted backup/restore, recovery, sync contracts, and verified learning promotion.
+4. **Execution and engineering parity:** workflow contracts, task lifecycle, validation, repository intelligence, source-anchored coding proposals, and regression verification.
+5. **Operational integration:** read-only GitHub adapter first, memory sync, authenticated runner/workflow contracts, event idempotency, and release evidence.
+6. **Media and learning:** image/PDF/video/audio capability contracts, source provenance, learning dataset manifests, evaluation, versioning, rollback, and promotion.
+
+The Android coding workflow is introduced through the existing Terminal using `/code-engine`. It composes the existing source audit and proposal validator; it is not yet a general code generator or repository writer. Each work package remains open until its acceptance evidence is recorded. Learning scope may expand to new knowledge domains and skills, while provenance, privacy, evidence, rollback, and owner authorization remain mandatory.
