@@ -172,3 +172,8 @@ Do not repeat APK builds for every component. Do not mark physical acceptance co
 
 
 The authenticated revocation endpoint is `POST /v1/installations/revoke`; it cannot revoke the currently authenticated installation. Android exposes `/memory-revoke <installation_id>` and clears its local encrypted credential only after the gateway confirms revocation. No production D1 rows have been changed.
+
+
+### Android hosted-memory event contract slice
+
+Android now has a versioned metadata-only `MemorySyncContract` matching Python/Worker schema v1 event types and allowlists. It canonicalizes JSON, hashes envelopes, rejects unapproved fields, source/file paths, credential-like values, and oversized payloads. Unit tests cover deterministic digest generation, tamper rejection, prohibited fields, and verified-repair metadata. This is a contract implementation only; the transactional Android outbox, cursor, tombstone handling, event upload/download coordinator, and merge/quarantine lifecycle remain open.
