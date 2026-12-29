@@ -2,6 +2,7 @@ package id.dw.terminal.core.workspace
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import id.dw.terminal.core.crypto.AndroidCoreCrypto
 import id.dw.terminal.core.policy.PhoneCoreGovernance
 import org.json.JSONArray
@@ -11,9 +12,12 @@ import java.security.MessageDigest
 data class WorkspaceGrantStatus(
     val configuredCount: Int,
     val recoveredCount: Int,
-    val missingCount: Int
+    val missingCount: Int,
+    val rootConfigured: Boolean = false,
+    val rootRecovered: Boolean = false
 ) {
-    fun render(): String = "workspace_files=$configuredCount recovered=$recoveredCount missing=$missingCount"
+    fun render(): String = "workspace_files=$configuredCount recovered=$recoveredCount missing=$missingCount " +
+        "root_configured=$rootConfigured root_recovered=$rootRecovered"
 }
 
 /**
@@ -79,6 +83,40 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
     }
 
     @Synchronized
+    fun setRepositoryRootGrant(uri: Uri) {
+        PhoneCoreGovernance.requireAllowed("workspace.owner", "grant_repository_root")
+        require(uri.scheme == "content" && uri.toString().length <= 2048 && DocumentsContract.isTreeUri(uri)) {
+            "Workspace root must be an Owner-selected SAF tree URI."
+        }
+        val previous = loadRootUri()
+        val wasPersisted = resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+        // Commit the encrypted root intent before acquiring the Android grant so
+        // process death cannot leave an untracked directory permission.
+        saveRootUri(uri.toString())
+        try {
+            resolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            check(resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }) {
+                "Android did not persist the selected workspace root."
+            }
+        } catch (failure: Exception) {
+            runCatching { saveRootUri(previous?.toString()) }
+            if (!wasPersisted) runCatching {
+                resolver.releasePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            throw failure
+        }
+    }
+
+    @Synchronized
+    fun repositoryRootUri(): Uri? {
+        val configured = loadRootUri() ?: return null
+        val active = resolver.persistedUriPermissions.any {
+            it.uri == configured && it.isReadPermission
+        }
+        return configured.takeIf { active }
+    }
+
+    @Synchronized
     fun recoverStatus(): WorkspaceGrantStatus {
         PhoneCoreGovernance.requireAllowed("workspace.owner", "recover_grants")
         val configured = loadUris()
@@ -86,7 +124,12 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
             .filter { it.isReadPermission }
             .mapTo(mutableSetOf()) { it.uri.toString() }
         val recovered = configured.intersect(persisted)
-        return WorkspaceGrantStatus(configured.size, recovered.size, configured.size - recovered.size)
+        val root = loadRootUri()
+        return WorkspaceGrantStatus(
+            configured.size, recovered.size, configured.size - recovered.size,
+            rootConfigured = root != null,
+            rootRecovered = root != null && root.toString() in persisted
+        )
     }
 
     @Synchronized
@@ -138,10 +181,38 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
                 )
             }
         }
+        loadRootUri()?.let { root ->
+            runCatching {
+                resolver.releasePersistableUriPermission(
+                    root, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+        }
+        saveRootUri(null)
         saveUris(emptySet())
     }
 
+    private fun loadRootUri(): Uri? {
+        val encrypted = preferences.getString(KEY_ENCRYPTED_ROOT_URI, null) ?: return null
+        val raw = crypto.decrypt(encrypted, rootAad())
+        require(raw.startsWith("content://") && raw.length <= 2048)
+        val uri = Uri.parse(raw)
+        require(DocumentsContract.isTreeUri(uri))
+        return uri
+    }
+
+    private fun saveRootUri(raw: String?) {
+        val editor = preferences.edit()
+        if (raw == null) editor.remove(KEY_ENCRYPTED_ROOT_URI)
+        else {
+            require(raw.startsWith("content://") && raw.length <= 2048)
+            editor.putString(KEY_ENCRYPTED_ROOT_URI, crypto.encrypt(raw, rootAad()))
+        }
+        check(editor.commit()) { "Encrypted workspace root state could not be saved." }
+    }
+
     private fun aad() = AAD_PREFIX + ownerScopeId
+    private fun rootAad() = ROOT_AAD_PREFIX + ownerScopeId
 
     private fun loadUris(): Set<String> {
         val encrypted = preferences.getString(KEY_ENCRYPTED_URIS, null) ?: return emptySet()
@@ -167,7 +238,9 @@ class OwnerWorkspaceGrantManager(context: Context, ownerToken: String) {
     companion object {
         private const val PREFERENCES = "dw_owner_workspace_grants"
         private const val KEY_ENCRYPTED_URIS = "exact_read_grants_enc"
+        private const val KEY_ENCRYPTED_ROOT_URI = "repository_root_uri_enc"
         private const val AAD_PREFIX = "dw_owner_workspace:exact_read_grants:v1:"
+        private const val ROOT_AAD_PREFIX = "dw_owner_workspace:repository_root:v1:"
         private const val MAX_GRANTS = 128
         private const val MAX_SOURCE_BYTES = 512 * 1024
     }
