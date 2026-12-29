@@ -6,6 +6,14 @@ import org.junit.Test
 class TaskPlannerDynamicTest {
     private val planner = TaskPlanner()
 
+    @Test fun selfModelCommandRoutesToRuntimeIntrospection() {
+        val plan = planner.plan("/self-model")
+        assertEquals(PlannedIntent.SELF_MODEL, plan.intent)
+        assertEquals("brain.coordinator", plan.capability)
+        assertEquals("self_model_report", plan.operation)
+        assertFalse(plan.requiresInference)
+    }
+
     @Test fun explicitCodeEngineRequestUsesRegisteredEngineeringWorkflow() {
         val plan = planner.plan("/code-engine improve the supplied module")
         assertEquals(PlannedIntent.CODING_WORKFLOW, plan.intent)
