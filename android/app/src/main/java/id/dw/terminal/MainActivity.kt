@@ -513,8 +513,11 @@ private fun TerminalScreen(coreService: DwCoreService?, sharedText: String?) {
                                 menuOpen = false
                                 TerminalInboxSyncWorker.cancel(context)
                                 OutboxFlushWorker.cancel(context)
+                                coreService?.runtime?.cancelGeneration()
                                 TokenVault.clear(context)
                                 ownerToken = ""
+                                draft = ""
+                                coreStreamingText = ""
                                 authenticated = false
                                 messages.clear()
                                 cursor = 0L
