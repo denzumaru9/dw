@@ -532,6 +532,44 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             onOutputDelta(answer)
             answer
         }
+        bind("brain.governance", "audit_policy") { _, isCancelled, onOutputDelta ->
+            if (isCancelled()) throw CancellationException("Governance audit was cancelled.")
+            val answer = PhoneCoreGovernance.auditPolicy().joinToString("\\n") { descriptor ->
+                "${descriptor.name} v${descriptor.version} offline=${descriptor.availableOffline} " +
+                    "max_risk=${descriptor.maximumRisk.name.lowercase()} operations=${descriptor.operations.sorted().joinToString(",")}"
+            }
+            onOutputDelta(answer)
+            answer
+        }
+        bind("brain.governance", "authorize_operation") { input, isCancelled, onOutputDelta ->
+            if (isCancelled()) throw CancellationException("Authorization query was cancelled.")
+            val payload = input.removePrefix("/authorize-check").trim()
+            require(payload.length in 2..4_000) { "Sertakan JSON operasi yang akan diperiksa." }
+            val request = JSONObject(payload)
+            val capability = request.getString("capability")
+            val operation = request.getString("operation")
+            val risk = TaskRisk.valueOf(request.optString("risk", "normal").uppercase())
+            require(capability.matches(Regex("[a-z][a-z0-9_.-]{1,63}")))
+            require(operation.matches(Regex("[a-z][a-z0-9_.-]{0,63}")))
+            val decision = PhoneCoreGovernance.authorizeOperation(
+                capability = capability,
+                operation = operation,
+                risk = risk,
+                offline = request.optBoolean("offline", true),
+                estimatedCostMicros = request.optLong("estimated_cost_micros", 0L),
+                approvalReference = request.optString("approval_reference").takeIf { it.isNotBlank() }
+            )
+            val answer = JSONObject()
+                .put("allowed", decision.allowed)
+                .put("reason", decision.reason)
+                .put("capability", capability)
+                .put("operation", operation)
+                .put("risk", risk.name.lowercase())
+                .put("execution_started", false)
+                .toString()
+            onOutputDelta(answer)
+            answer
+        }
         bind("brain.learning", "list_candidates") { _, isCancelled, _ ->
             if (isCancelled()) throw CancellationException("Learning status was cancelled.")
             store.learningLifecycleSummary()
