@@ -21,7 +21,7 @@ RUN_ID = 12345
 PR = 118
 
 
-def make_fixture():
+def make_fixture(*, owner_opt_in=False):
     manifest = {
         "schema": "dw-native-ci-evidence-v1",
         "repository": REPO,
@@ -37,13 +37,14 @@ def make_fixture():
         "job_outcome": "success",
         "suite_id": "dw-native-coding-v1",
         "capability_probe_status": "not_run",
-        "coding_benchmark_status": "not_run",
+        "coding_benchmark_status": "completed" if owner_opt_in else "not_run",
         "coding_benchmark_blockers": [],
-        "coding_benchmark_is_score": False,
+        "coding_benchmark_is_score": owner_opt_in,
+        "coding_benchmark_score": ({"attempted": 12, "passed": 12, "failed": 0, "pass_rate": 1.0} if owner_opt_in else {}),
         "suite_sha256": "a" * 64,
         "steps": [
             {"step_id": step_id, "command": "python -m unittest",
-             "outcome": "skipped" if step_id in {"capability_probe", "coding_benchmark"} else "success"}
+             "outcome": ("skipped" if step_id == "capability_probe" or (step_id == "coding_benchmark" and not owner_opt_in) else "success")}
             for step_id in STEP_NAMES
         ],
     }
@@ -58,7 +59,7 @@ def make_fixture():
         "conclusion": "success", "event": "pull_request",
         "pull_requests": [{"number": PR}],
         "path": ".github/workflows/dw-native-engineering.yml",
-        "head_sha": HEAD, "run_attempt": 1,
+        "head_sha": HEAD, "head_branch": ("fix/native-coding-docker-sandbox-fixture" if owner_opt_in else "feature/ordinary"), "run_attempt": 1,
         "html_url": manifest["run_url"],
     }
     pr = {
@@ -70,10 +71,7 @@ def make_fixture():
         "status": "completed", "conclusion": "success",
         "steps": [
             {"name": name, "status": "completed",
-             "conclusion": "skipped" if name in {
-                 "Run deterministic capability probe (explicit opt-in)",
-                 "Run DW through production Brain and isolated coding benchmark",
-             } else "success"}
+             "conclusion": ("skipped" if name == "Run deterministic capability probe (explicit opt-in)" or (name == "Run DW through production Brain and isolated coding benchmark" and not owner_opt_in) else "success")}
             for name in STEP_NAMES.values()
         ],
     }]}
@@ -124,6 +122,13 @@ class GitHubActionsEvidenceTests(unittest.TestCase):
         self.assertEqual(len(result["verified_skipped_steps"]), 2)
 
 
+    def test_accepts_owner_opt_in_only_when_all_twelve_tasks_pass(self):
+        get_json, get_bytes, _, _ = make_fixture(owner_opt_in=True)
+        result = verify_github_actions_evidence(
+            REPO, RUN_ID, PR, get_json=get_json, get_bytes=get_bytes
+        )
+        self.assertIn('coding_benchmark', result['verified_steps'])
+        self.assertEqual(result['verified_skipped_steps'], ['capability_probe'])
     def test_rejects_benchmark_execution_on_pull_request(self):
         get_json, get_bytes, payloads, _ = make_fixture()
         jobs_url = f"https://api.github.com/repos/{REPO}/actions/runs/{RUN_ID}/jobs"
@@ -229,12 +234,15 @@ class NativeBenchmarkOptInWorkflowTests(unittest.TestCase):
             block,
         )
 
-    def test_coding_benchmark_requires_manual_dispatch_and_true_opt_in(self):
+    def test_coding_benchmark_requires_isolated_owner_opt_in_branch(self):
         block = self.step("Run DW through production Brain and isolated coding benchmark")
-        self.assertIn(
-            "if: github.event_name == 'workflow_dispatch' && inputs.run_capability_benchmark == true",
-            block,
-        )
+        self.assertIn("startsWith(github.head_ref, 'fix/native-coding-docker-sandbox-')", block)
+        self.assertIn('score.get("passed") != 12', block)
+
+    def test_docker_sandbox_image_is_preloaded_before_execution(self):
+        block = self.step("Prepare hardened Docker sandbox image")
+        self.assertIn("docker info", block)
+        self.assertIn("docker pull python:3.12.16-slim", block)
 
     def test_capability_probe_command_is_in_its_gated_step(self):
         block = self.step("Run deterministic capability probe (explicit opt-in)")
