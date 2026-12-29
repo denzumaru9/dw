@@ -46,7 +46,7 @@ class AndroidWorkerContractTests(unittest.TestCase):
             self.android,
         )
         worker_canonical = re.search(
-            r'\[method\.toUpperCase\(\),\s*path,\s*timestamp,\s*nonce,\s*digest,\s*installationId,\s*keyId\]\.join\("\\n"\)',
+            r'input\.method\.toUpperCase\(\),\s*input\.pathAndQuery,\s*input\.timestamp,\s*input\.nonce,\s*input\.bodyDigest,\s*input\.installationId,\s*input\.keyId',
             self.signing,
         )
         self.assertIsNotNone(android_canonical, "Android HMAC canonical fields/order changed.")
