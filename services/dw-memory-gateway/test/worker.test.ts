@@ -805,7 +805,8 @@ describe("Gateway request and capacity bounds", () => {
       .bind(ownerId, installationId, "web:feedback-" + suffix, new Uint8Array([1]), new Uint8Array(12), digest).run();
     const ownerRow = await db.prepare("SELECT id FROM dw_terminal_messages WHERE owner_id=? AND client_message_id=?")
       .bind(ownerId, "web:feedback-" + suffix).first<{id:number}>();
-    const actualMessageId = ownerRow?.id;
+    expect(ownerRow).toBeTruthy();
+    const actualMessageId = Number(ownerRow?.id);
     await db.prepare("INSERT INTO dw_terminal_messages (owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,status) VALUES (?,?, 'dw_to_owner', ?, ?, ?, 'test-v1', ?, 'delivered')")
       .bind(ownerId, installationId, "reply:" + actualMessageId, new Uint8Array([2]), new Uint8Array(12), digest).run();
     const body = JSON.stringify({ message_id: actualMessageId, rating: "too_long", response_sha256: digest, response_chars: 120 });
