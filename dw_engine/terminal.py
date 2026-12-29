@@ -473,12 +473,26 @@ class TerminalResponder:
             if not previous:
                 return "Belum ada balasan DW yang bisa dinilai."
             import hashlib
+            response_digest = hashlib.sha256(previous["text"].encode("utf-8")).hexdigest()
+            source = previous.get("client_message_id", "")
+            target = re.fullmatch(r"reply:([1-9][0-9]{0,15})", source)
+            if target and hasattr(self.runtime, "record_conversation_feedback"):
+                try:
+                    self.runtime.record_conversation_feedback(
+                        int(target.group(1)), rating, response_digest, len(previous["text"])
+                    )
+                    self.runtime.memory.append("conversation_feedback", {
+                        "rating": rating, "response_sha256": response_digest,
+                        "response_chars": len(previous["text"]), "persisted": True,
+                    })
+                    return "Feedback tersimpan. Saya akan menyesuaikan gaya dan memeriksa fakta dengan lebih cermat."
+                except (OSError, RuntimeError, ValueError, PermissionError):
+                    return "Feedback belum tersimpan ke memori bersama; gateway belum dapat dijangkau."
             self.runtime.memory.append("conversation_feedback", {
-                "rating": rating,
-                "response_sha256": hashlib.sha256(previous["text"].encode("utf-8")).hexdigest(),
-                "response_chars": len(previous["text"]),
+                "rating": rating, "response_sha256": response_digest,
+                "response_chars": len(previous["text"]), "persisted": False,
             })
-            return "Feedback dicatat. Saya akan menyesuaikan gaya dan memeriksa fakta dengan lebih cermat."
+            return "Feedback dicatat di memori lokal proses ini."
 
         if command.startswith("/forget "):
             item_id = text.strip()[len("/forget "):].strip()
