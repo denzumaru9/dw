@@ -362,6 +362,22 @@ private fun TerminalScreen(
         }
     }
 
+    fun recordConversationActivity(item: TerminalMessage) {
+        if (!authenticated) return
+        val incoming = item.direction == "dw_to_owner"
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    coreService?.runtime?.recordTerminalActivity(
+                        if (incoming) "dw_to_owner" else "owner_to_dw",
+                        if (incoming) "message_received" else "message_sent",
+                        item.id.toString()
+                    )
+                }
+            }
+        }
+    }
+
     LaunchedEffect(sharedText) {
         if (!sharedText.isNullOrBlank()) {
             val incoming = sharedText.take(96_000)
@@ -392,6 +408,7 @@ private fun TerminalScreen(
             if (messages.none { it.id == item.id }) {
                 messages.add(item)
                 if (messages.size > 500) messages.removeAt(0)
+                recordConversationActivity(item)
             }
             if (item.id > cursor) cursor = item.id
         }
