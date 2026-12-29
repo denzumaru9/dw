@@ -2,11 +2,6 @@ name: DW Terminal Android
 
 # One consolidated final Android campaign after Phase 7 implementation is complete.
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - "android/**"
-      - ".github/workflows/dw-terminal-android.yml"
   workflow_dispatch:
 
 permissions:
