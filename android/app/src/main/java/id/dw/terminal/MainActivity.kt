@@ -107,7 +107,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             DwTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MatrixBlack) {
-                    TerminalScreen(coreServiceState.value)
+                    TerminalScreen(coreServiceState.value, intent.getStringExtra(Intent.EXTRA_TEXT))
                 }
             }
         }
@@ -115,7 +115,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @androidx.compose.runtime.Composable
-private fun TerminalScreen(coreService: DwCoreService?) {
+private fun TerminalScreen(coreService: DwCoreService?, sharedText: String?) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var serverUrl by rememberSaveable { mutableStateOf(DW_TERMINAL_ORIGIN) }
@@ -139,8 +139,7 @@ private fun TerminalScreen(coreService: DwCoreService?) {
     var coreStatus by rememberSaveable { mutableStateOf("menyiapkan runtime lokal…") }
     var coreStreamingText by remember { mutableStateOf("") }
 
-    LaunchedEffect(Unit) {
-        val sharedText = (context as? ComponentActivity)?.intent?.getStringExtra(Intent.EXTRA_TEXT)
+    LaunchedEffect(sharedText) {
         if (!sharedText.isNullOrBlank()) draft = sharedText.take(96_000)
     }
 
