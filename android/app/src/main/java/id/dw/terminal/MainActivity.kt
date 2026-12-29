@@ -314,8 +314,11 @@ private fun TerminalScreen(
                     }
                     if (!authenticated || ownerToken != requestToken) return
                     withContext(Dispatchers.IO) { outbox.remove(item.id) }
+                    if (!authenticated || ownerToken != requestToken) return
                     pendingOutboxCount = pending.size - index - 1
                     mergeMessages(listOf(accepted))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (_: Exception) {
                     deliveryFailed = true
                     val remaining = withContext(Dispatchers.IO) { outbox.pending().size }
@@ -449,8 +452,10 @@ private fun TerminalScreen(
                 ) {
                     status = "Terhubung · " + messages.size + " pesan"
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
-                status = error.message ?: "Koneksi DW belum tersedia"
+                if (authenticated) status = error.message ?: "Koneksi DW belum tersedia"
             }
             delay(5000)
         }
