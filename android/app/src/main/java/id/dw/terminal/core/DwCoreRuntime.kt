@@ -534,7 +534,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         }
         bind("brain.governance", "audit_policy") { _, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Governance audit was cancelled.")
-            val answer = PhoneCoreGovernance.auditPolicy().joinToString("\\n") { descriptor ->
+            val answer = PhoneCoreGovernance.auditPolicy().joinToString("\n") { descriptor ->
                 "${descriptor.name} v${descriptor.version} offline=${descriptor.availableOffline} " +
                     "max_risk=${descriptor.maximumRisk.name.lowercase()} operations=${descriptor.operations.sorted().joinToString(",")}"
             }
