@@ -61,7 +61,7 @@ class TerminalTraceTests(unittest.TestCase):
     def test_conversation_defaults_bound_history_context_and_output(self):
         from dw_engine.conversation import ConversationConfig
         config = ConversationConfig()
-        self.assertEqual(8, config.max_history_messages)
+        self.assertEqual(12, config.max_history_messages)
         self.assertEqual(8000, config.max_context_chars)
         self.assertEqual(1800, config.max_output_chars)
 
