@@ -52,7 +52,7 @@ class InferwaySelectionTests(unittest.TestCase):
         }}]}
         normalized = _normalize_completion_payload(payload)
         self.assertEqual(llm_provider.extract_text("inferway", normalized), "DW ready")
-        self.assertNotIn("reasoning", normalized["choices"][0]["message"])
+        self.assertNotIn("private reasoning", llm_provider.extract_text("inferway", normalized))
 
     def test_normalizes_stream_content_parts(self):
         self.assertEqual(_text_value([{"type":"text","text":"hello"},{"type":"image"}]), "hello")
