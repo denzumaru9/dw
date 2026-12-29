@@ -126,3 +126,19 @@ class AuthorityPolicy:
         if operation in {"owner_override", "change_authority"} and approval_key not in self.owner_approvals:
             return False, "An operation-scoped owner approval is required."
         return True, "Allowed by current authority policy."
+
+    def authorize_owner_task(self, *, owner_authenticated: bool, operation: str,
+                             target_repository: str | None = None,
+                             target_paths: tuple[str, ...] | list[str] = (),
+                             risk: str = "normal", estimated_cost: float = 0.0) -> tuple[bool, str]:
+        """Give authenticated Owner work scheduling precedence without bypassing policy.
+
+        owner_authenticated must come from the trusted Terminal identity adapter; callers
+        must never derive it from request text, task metadata, or model output.
+        """
+        if owner_authenticated is not True:
+            return False, "Owner priority requires a verified Owner identity."
+        return self.authorize(
+            operation, target_repository=target_repository, target_paths=target_paths,
+            risk=risk, estimated_cost=estimated_cost,
+        )
