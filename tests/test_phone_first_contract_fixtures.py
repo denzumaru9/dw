@@ -490,7 +490,7 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
 
     def test_android_learning_review_history_is_persistent_append_only_and_owner_gated(self):
         runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
-        self.assertIn("private const val DATABASE_VERSION = 15", runtime)
+        self.assertIn("private const val DATABASE_VERSION = 17", runtime)
         self.assertIn("CREATE TABLE IF NOT EXISTS core_learning_reviews", runtime)
         self.assertIn("core_learning_reviews_no_update", runtime)
         self.assertIn("core_learning_reviews_no_delete", runtime)
