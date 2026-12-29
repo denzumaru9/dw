@@ -237,7 +237,7 @@ class BrainEngineeringEngine {
 
     private fun isProtectedEditPath(path: String): Boolean {
         val parts = path.split('/').map { it.lowercase() }
-        val blocked = setOf("auth", "authentication", "authorization", "security", "permission", "permissions", "identity", "session", "crypto", "cryptography", "secret", "secrets", "credential", "credentials", "private_keys", "billing", "payment", "deploy", "deployment", "production")
+        val blocked = setOf("auth", "authentication", "authorization", "security", "policy", "permission", "permissions", "identity", "session", "crypto", "cryptography", "secret", "secrets", "credential", "credentials", "private_keys", "billing", "payment", "deploy", "deployment", "production")
         val name = parts.lastOrNull().orEmpty()
         return parts.any { it in blocked } || path.startsWith(".github/workflows/") || path.startsWith(".github/actions/") || name == ".env" || name.startsWith(".env.") || listOf("token", "password", "api_key", "private_key").any { it in name } || name.endsWith(".pem") || name.endsWith(".p12") || name.endsWith(".pfx")
     }
