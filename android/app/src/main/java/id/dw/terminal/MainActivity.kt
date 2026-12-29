@@ -201,7 +201,10 @@ private fun TerminalScreen(
     var pendingBackupExport by remember { mutableStateOf<String?>(null) }
     var backupStatus by rememberSaveable { mutableStateOf("Backup terenkripsi disimpan lokal melalui penyimpanan perangkat.") }
     var workspaceStatus by rememberSaveable { mutableStateOf("workspace_files=0 recovered=0 missing=0") }
-    val workspaceGrantManager = remember(context) { OwnerWorkspaceGrantManager(context) }
+    val workspaceGrantManager = remember(context, ownerToken) {
+        ownerToken.takeIf { it.toByteArray(Charsets.UTF_8).size >= 32 }
+            ?.let { OwnerWorkspaceGrantManager(context, it) }
+    }
     val coreBugLog = remember { mutableStateListOf<String>() }
     var speechStatus by rememberSaveable { mutableStateOf("ASR offline belum dijalankan.") }
     var speechCapture by remember { mutableStateOf<OfflineSpeechCapture?>(null) }
@@ -302,8 +305,8 @@ private fun TerminalScreen(
             scope.launch {
                 try {
                     workspaceStatus = withContext(Dispatchers.IO) {
-                        workspaceGrantManager.addExactReadGrant(uri)
-                        workspaceGrantManager.recoverStatus().render()
+                        (workspaceGrantManager ?: error("Owner session is unavailable.")).addExactReadGrant(uri)
+                        workspaceGrantManager?.recoverStatus()?.render() ?: "workspace_grant=UNAVAILABLE"
                     }
                 } catch (error: Exception) {
                     recordBug("workspace-grant", error)
@@ -350,7 +353,7 @@ private fun TerminalScreen(
     LaunchedEffect(authenticated) {
         if (authenticated) {
             workspaceStatus = withContext(Dispatchers.IO) {
-                runCatching { workspaceGrantManager.recoverStatus().render() }
+                runCatching { workspaceGrantManager?.recoverStatus()?.render() ?: "workspace=NOT_CONFIGURED" }
                     .getOrElse { "workspace_recovery=FAILED type=${it.javaClass.simpleName}" }
             }
         }
@@ -787,8 +790,8 @@ private fun TerminalScreen(
                                 scope.launch {
                                     try {
                                         workspaceStatus = withContext(Dispatchers.IO) {
-                                            workspaceGrantManager.revokeAll()
-                                            workspaceGrantManager.recoverStatus().render()
+                                            (workspaceGrantManager ?: error("Owner session is unavailable.")).revokeAll()
+                                            workspaceGrantManager?.recoverStatus()?.render() ?: "workspace=NOT_CONFIGURED"
                                         }
                                     } catch (error: Exception) {
                                         recordBug("workspace-revoke", error)
