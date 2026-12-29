@@ -528,5 +528,19 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertIn('bind("brain.learning", "rollback_candidate")', runtime)
         self.assertIn("ownerSession.requireAuthenticated()", runtime)
 
+
+    def test_android_coding_workflow_reads_owner_selected_saf_workspace_snapshot(self):
+        runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
+        workspace = (ROOT / "android/app/src/main/java/id/dw/terminal/core/workspace/OwnerWorkspaceGrantManager.kt").read_text(encoding="utf-8")
+        self.assertIn("ownerWorkspaceSourceBundle()", runtime)
+        self.assertIn("manager.listRepositoryFiles", runtime)
+        self.assertIn("manager.readRepositoryFile", runtime)
+        self.assertIn('source=owner_selected_saf_workspace', runtime)
+        self.assertIn("fun listRepositoryFiles", workspace)
+        self.assertIn("DocumentsContract.buildChildDocumentsUriUsingTree", workspace)
+        self.assertIn("DocumentsContract.buildDocumentUriUsingTree", workspace)
+        self.assertIn("MAX_WORKSPACE_SOURCE_BUNDLE_BYTES", runtime)
+        self.assertIn("contentEquals(bytes)", runtime)
+
 if __name__ == "__main__":
     unittest.main()
