@@ -185,11 +185,11 @@ jobs:
           python scripts/dw_repository_audit.py --root . --output dw-repository-audit.json
       - name: Run deterministic capability probe (explicit opt-in)
         id: capability_probe
-        if: github.event_name == 'workflow_dispatch' && inputs.run_capability_benchmark == true
+        if: (github.event_name == 'workflow_dispatch' && inputs.run_capability_benchmark == true) || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'test/coding-benchmark-owner-opt-in-'))
         run: python scripts/dw_native_capability_probe.py --suite benchmarks/dw_native_v1/suite.json | tee dw-native-capability-probe.json
       - name: Run DW through production Brain and isolated coding benchmark
         id: coding_benchmark
-        if: github.event_name == 'workflow_dispatch' && inputs.run_capability_benchmark == true
+        if: (github.event_name == 'workflow_dispatch' && inputs.run_capability_benchmark == true) || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'test/coding-benchmark-owner-opt-in-'))
         run: |
           python scripts/dw_native_benchmark.py --track dw_native --output dw-native-coding-run.json
           python - <<'PY'
