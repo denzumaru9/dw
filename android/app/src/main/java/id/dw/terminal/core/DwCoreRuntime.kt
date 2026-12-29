@@ -39,6 +39,8 @@ import id.dw.terminal.core.execution.BoundedExecutor
 import id.dw.terminal.core.memory.ConversationTurn
 import id.dw.terminal.core.memory.LocalConversationMemory
 import id.dw.terminal.core.operational.GitHubReadOnlyAdapter
+import id.dw.terminal.core.operational.AndroidResourceMonitor
+import id.dw.terminal.core.operational.AndroidResourceSnapshot
 import id.dw.terminal.core.memory.KnowledgeJournalIntegrity
 import id.dw.terminal.core.memory.AndroidMemorySyncOutbox
 import id.dw.terminal.core.memory.MemorySyncCoordinator
@@ -511,6 +513,12 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             val answer = policyGate.availableOfflineOperations().joinToString("\n")
             onOutputDelta(answer)
             answer
+        }
+        bind("brain.coordinator", "resource_report") { _, isCancelled, _ ->
+            if (isCancelled()) throw CancellationException("Resource measurement was cancelled.")
+            val snapshot = AndroidResourceMonitor(appContext).capture()
+            store.recordResourceSnapshot(snapshot)
+            snapshot.render() + "\nHistory: up to 1000 metadata-only samples stored locally."
         }
         bind("brain.coordinator", "health_report") { _, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Capability health report was cancelled.")
@@ -1195,6 +1203,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             if (oldVersion < 11) ensureKnowledgeMetadataSchema(db)
             if (oldVersion < 12) createLearningCandidateSchema(db)
             if (oldVersion < 13) createKnowledgeJournalSchema(db)
+            if (oldVersion < 14) createResourceMetricSchema(db)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -1225,6 +1234,12 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         createBrainSnapshotSchema(db)
         createLearningCandidateSchema(db)
         createKnowledgeJournalSchema(db)
+        createResourceMetricSchema(db)
+    }
+
+    private fun createResourceMetricSchema(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS core_resource_metrics (metric_id INTEGER PRIMARY KEY AUTOINCREMENT, captured_at INTEGER NOT NULL, app_heap_used_bytes INTEGER NOT NULL, app_heap_max_bytes INTEGER NOT NULL, app_pss_kb INTEGER NOT NULL, available_device_memory_bytes INTEGER NOT NULL, total_device_memory_bytes INTEGER NOT NULL, low_memory INTEGER NOT NULL CHECK(low_memory IN (0,1)), thermal_status INTEGER NOT NULL, process_cpu_time_ms INTEGER NOT NULL)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_core_resource_metrics_captured ON core_resource_metrics(captured_at DESC)")
     }
 
     private fun createKnowledgeJournalSchema(db: SQLiteDatabase) {
@@ -1336,6 +1351,27 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             put("created_at", now)
         }
         db.insertOrThrow("core_knowledge_journal", null, values)
+    }
+
+    fun recordResourceSnapshot(snapshot: AndroidResourceSnapshot) {
+        val values = ContentValues().apply {
+            put("captured_at", snapshot.capturedAt)
+            put("app_heap_used_bytes", snapshot.appHeapUsedBytes)
+            put("app_heap_max_bytes", snapshot.appHeapMaxBytes)
+            put("app_pss_kb", snapshot.appPssKb)
+            put("available_device_memory_bytes", snapshot.availableDeviceMemoryBytes)
+            put("total_device_memory_bytes", snapshot.totalDeviceMemoryBytes)
+            put("low_memory", if (snapshot.lowMemory) 1 else 0)
+            put("thermal_status", snapshot.thermalStatus)
+            put("process_cpu_time_ms", snapshot.processCpuTimeMs)
+        }
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.insertOrThrow("core_resource_metrics", null, values)
+            db.execSQL("DELETE FROM core_resource_metrics WHERE metric_id NOT IN (SELECT metric_id FROM core_resource_metrics ORDER BY captured_at DESC,metric_id DESC LIMIT 1000)")
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
     }
 
     fun syncableTaskStatuses(): List<SyncableTaskStatus> {
@@ -2324,7 +2360,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
     private fun assistantTextAad(taskId: String) = "core_tasks:$taskId:assistant_text:v1"
 
     companion object {
-        private const val DATABASE_VERSION = 13
+        private const val DATABASE_VERSION = 14
         private const val MAX_CHECKPOINT_PAYLOAD_CHARS = 100_000
         private const val MAX_KNOWLEDGE_CHARS = 4000
         private const val MAX_RELEVANT_QUERY_CHARS = 3400

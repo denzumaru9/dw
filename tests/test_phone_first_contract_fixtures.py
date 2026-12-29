@@ -307,7 +307,7 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
 
     def test_android_technical_knowledge_has_consent_provenance_expiry_and_digest(self):
         runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
-        self.assertIn("private const val DATABASE_VERSION = 13", runtime)
+        self.assertIn("private const val DATABASE_VERSION = 14", runtime)
         self.assertIn("createKnowledgeJournalSchema(db)", runtime)
         self.assertIn("recordKnowledgeJournalEvent(db, id, metadata.sourceId, sha256(normalized))", runtime)
         self.assertIn("fun verifyKnowledgeJournal(): String", runtime)

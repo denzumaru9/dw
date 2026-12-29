@@ -232,6 +232,9 @@ class TaskPlanner(
             return TaskPlan(PlannedIntent.CAPABILITY_INVENTORY,
                 GoalGraph(listOf(GoalStep("capability-inventory", "brain.coordinator", "capability_inventory", TaskRisk.LOW, false))))
         }
+        if (command == "/resource-status") {
+            return TaskPlan(PlannedIntent.CAPABILITY_HEALTH, GoalGraph(listOf(GoalStep("resource-status", "brain.coordinator", "resource_report", TaskRisk.LOW, false))))
+        }
         if (command == "/capability-health") {
             return TaskPlan(PlannedIntent.CAPABILITY_HEALTH,
                 GoalGraph(listOf(GoalStep("capability-health", "brain.coordinator", "health_report", TaskRisk.LOW, false))))
