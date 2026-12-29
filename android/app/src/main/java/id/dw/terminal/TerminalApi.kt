@@ -55,7 +55,7 @@ internal class TerminalApi(
         }
         origin = parsed.toString().trimEnd('/')
         require(token.toByteArray(Charsets.UTF_8).size >= 32) { "Owner token is invalid." }
-        require(signingInstallationId.matches(Regex("[A-Za-z0-9_-]{1,96}")) { "Installation id is invalid." }
+        require(signingInstallationId.matches(Regex("[A-Za-z0-9_-]{1,96}"))) { "Installation id is invalid." }
     }
 
     /** Enrolls one additional device under the currently authenticated Owner identity. */
