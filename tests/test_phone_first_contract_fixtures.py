@@ -304,6 +304,9 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
         bindings = set(re.findall(r'bind\("([^"]+)",\s*"([^"]+)"\)', runtime))
         direct_adapters = {
+            "brain.learning": {
+                "evaluate_candidate": ("recordLearningEvaluation", runtime),
+            },
             "memory.backup": {
                 "export_encrypted": ("exportKnowledgeBackup", runtime),
                 "restore_encrypted": ("restoreKnowledgeBackup", runtime),
