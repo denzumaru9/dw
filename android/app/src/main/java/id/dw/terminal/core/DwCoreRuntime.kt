@@ -107,6 +107,13 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     private val policyGate = PolicyGate(CapabilityRegistry.phoneCoreDefaults())
     private val cancellationRequested = AtomicBoolean(false)
     @Volatile private var lifecycleEventSink: ((String) -> Unit)? = null
+    private data class ActiveConversationContext(
+        val input: String,
+        val turns: List<BrainConversationEngine.Turn>,
+        val knowledge: List<String>,
+        val understanding: BrainConversationEngine.Understanding
+    )
+    @Volatile private var activeConversationContext: ActiveConversationContext? = null
     private val submitMutex = Mutex()
     private val submissionPrepared = AtomicBoolean(false)
     private val pendingStoreClose = AtomicBoolean(false)
@@ -125,15 +132,17 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         }
         bind("brain.conversation", "reply") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Conversation was cancelled.")
-            val recentTurns = store.history()
+            val sharedContext = activeConversationContext?.takeIf { it.input == input }
+            val recentTurns = sharedContext?.turns ?: store.history()
                 .filter { it.state == "COMPLETED" }
                 .takeLast(LocalConversationMemory.DEFAULT_MAX_TURNS)
                 .map { ConversationTurn(it.userText, it.assistantText) }
                 .map { BrainConversationEngine.Turn(it.userText, it.assistantText) }
-            val savedKnowledge = runCatching {
+            val savedKnowledge = sharedContext?.knowledge ?: runCatching {
                 store.searchKnowledgeRelevant(input)
             }.getOrDefault(emptyList())
-            val understanding = brainConversation.understand(input, recentTurns, savedKnowledge)
+            val understanding = sharedContext?.understanding
+                ?: brainConversation.understand(input, recentTurns, savedKnowledge)
             lifecycleEventSink?.invoke(
                 "BRAIN_UNDERSTANDING intent=${understanding.intent.name} " +
                     "confidence_permille=${understanding.confidencePermille} " +
@@ -545,9 +554,11 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             cancellationRequested.set(false)
         }
         lifecycleEventSink = onLifecycleEvent
+        activeConversationContext = null
         return try {
             submitExclusive(text, onOutputDelta)
         } finally {
+            activeConversationContext = null
             submissionPrepared.set(false)
             submitMutex.unlock()
             lifecycleEventSink = null
@@ -587,6 +598,12 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             understandingInput,
             conversationContext,
             localKnowledge
+        )
+        activeConversationContext = ActiveConversationContext(
+            input = understandingInput,
+            turns = conversationContext,
+            knowledge = localKnowledge,
+            understanding = sharedUnderstanding
         )
         lifecycleEventSink?.invoke(
             "BRAIN_UNDERSTANDING intent=${sharedUnderstanding.intent.name} " +
