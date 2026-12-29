@@ -278,6 +278,16 @@ class UnifiedBrain:
         except (ValueError, OSError, RuntimeError):
             pass
         try:
+            shared_feedback = self.runtime.conversation_feedback_context()
+            if shared_feedback:
+                knowledge.append({
+                    "category": "feedback percakapan owner",
+                    "provenance": "30-day owner feedback summary from authenticated D1",
+                    "content": shared_feedback,
+                })
+        except (OSError, RuntimeError, ValueError, PermissionError):
+            pass
+        try:
             patterns = self.runtime.memory.search_verified_repair_patterns(message, limit=2, max_chars=600)
             if patterns:
                 knowledge.append({"category": "pola perbaikan terverifikasi", "provenance": "owner-scoped encrypted verified repair sync", "content": patterns})
