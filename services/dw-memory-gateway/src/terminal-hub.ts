@@ -64,11 +64,6 @@ export class TerminalHub extends DurableObject<TerminalHubEnv> {
       return; // Scheduled processing remains the recovery path.
     }
 
-    const now = Date.now();
-    const lastDispatch = await this.ctx.storage.get<number>("runner-dispatch-at");
-    if (typeof lastDispatch === "number" && now - lastDispatch < 10_000) return;
-
-    await this.ctx.storage.put("runner-dispatch-at", now);
     try {
       const result = await fetch(
         "https://api.github.com/repos/denzumaru9/dw/dispatches",
@@ -86,11 +81,9 @@ export class TerminalHub extends DurableObject<TerminalHubEnv> {
       );
       if (!result.ok) {
         console.warn("[DW Terminal] GitHub Runner dispatch rejected.", { status: result.status });
-        await this.ctx.storage.put("runner-dispatch-at", now - 10_000);
       }
     } catch {
       console.warn("[DW Terminal] GitHub Runner dispatch request failed before an HTTP response.");
-      await this.ctx.storage.put("runner-dispatch-at", now - 10_000);
     }
   }
 
