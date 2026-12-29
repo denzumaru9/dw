@@ -502,6 +502,7 @@ private fun TerminalScreen(coreService: DwCoreService?, sharedText: String?) {
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
                             text = { Text("Core Tools") },
+                            enabled = !coreBusy,
                             onClick = {
                                 menuOpen = false
                                 coreToolsLauncher.launch(
