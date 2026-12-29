@@ -218,7 +218,14 @@ private fun TerminalScreen(
     }
 
     fun recordBug(area: String, error: Throwable) {
-        val line = "BUG · ${System.currentTimeMillis()} · $area · ${error.javaClass.simpleName} · ${(error.message ?: "tanpa detail").take(180)}"
+        // Exception messages can contain request URLs, provider payloads, or other
+        // private data. Persist only bounded identifiers, never the raw message.
+        val safeArea = area.filter { it.isLetterOrDigit() || it in "-_." }.take(48).ifBlank { "client" }
+        val safeType = error.javaClass.simpleName
+            .filter { it.isLetterOrDigit() || it == '_' }
+            .take(64)
+            .ifBlank { "Exception" }
+        val line = "BUG · ${System.currentTimeMillis()} · $safeArea · $safeType"
         coreBugLog.add(line)
         while (coreBugLog.size > 200) coreBugLog.removeAt(0)
         if (coreActivityLogOpen) coreActivityLog = (coreActivityLog + line).takeLast(300)
@@ -226,7 +233,7 @@ private fun TerminalScreen(
             scope.launch {
                 withContext(Dispatchers.IO) {
                     runCatching {
-                        coreService?.runtime?.recordClientBug(area, error.javaClass.simpleName)
+                        coreService?.runtime?.recordClientBug(safeArea, safeType)
                     }
                 }
             }
