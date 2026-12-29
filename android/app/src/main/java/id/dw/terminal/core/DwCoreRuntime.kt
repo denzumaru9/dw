@@ -1165,6 +1165,13 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
 
     /** Returns sanitized, durable task lifecycle events; user message content is never included. */
     @Synchronized
+    fun recordClientBug(area: String, exceptionType: String) {
+        check(!closed) { "DW Core runtime is closed." }
+        ownerSession.requireAuthenticated()
+        store.recordClientBug(area, exceptionType)
+    }
+
+    @Synchronized
     fun activityLog(): List<String> {
         check(!closed) { "DW Core runtime is closed." }
         ownerSession.requireAuthenticated()
@@ -1281,6 +1288,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             if (oldVersion < 13) createKnowledgeJournalSchema(db)
             if (oldVersion < 14) createResourceMetricSchema(db)
             if (oldVersion < 15) createLearningReviewSchema(db)
+            if (oldVersion < 16) createClientDiagnosticsSchema(db)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -1313,6 +1321,17 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         createKnowledgeJournalSchema(db)
         createResourceMetricSchema(db)
         createLearningReviewSchema(db)
+        createClientDiagnosticsSchema(db)
+    }
+
+    private fun createClientDiagnosticsSchema(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS core_client_diagnostics (
+            diagnostic_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            area TEXT NOT NULL,
+            exception_type TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+        )""")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_core_client_diagnostics_created ON core_client_diagnostics(created_at DESC)")
     }
 
     private fun createLearningReviewSchema(db: SQLiteDatabase) {
@@ -2478,8 +2497,30 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
     private fun knowledgeMetadataAad(entryId: String) = "core_knowledge:$entryId:metadata:v1"
     private fun learningCandidateAad(candidateId: String) = "core_learning_candidates:$candidateId:content:v1"
 
+    fun recordClientBug(area: String, exceptionType: String) {
+        require(area.matches(Regex("[a-z][a-z0-9-]{1,48}")))
+        require(exceptionType.matches(Regex("[A-Za-z][A-Za-z0-9_]{0,80}")))
+        val values = ContentValues().apply {
+            put("area", area)
+            put("exception_type", exceptionType)
+            put("created_at", System.currentTimeMillis())
+        }
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.insertOrThrow("core_client_diagnostics", null, values)
+            db.execSQL(
+                "DELETE FROM core_client_diagnostics WHERE diagnostic_id NOT IN " +
+                    "(SELECT diagnostic_id FROM core_client_diagnostics ORDER BY diagnostic_id DESC LIMIT 500)"
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun activityLog(): List<String> {
-        val result = mutableListOf<String>()
+        val events = mutableListOf<Pair<Long, String>>()
         readableDatabase.rawQuery(
             "SELECT event_id, task_id, event_type, from_state, to_state, reason_code, created_at " +
                 "FROM core_task_events ORDER BY event_id DESC LIMIT 250",
@@ -2493,10 +2534,21 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                 val toState = cursor.getString(4) ?: "—"
                 val reason = cursor.getString(5)
                 val createdAt = cursor.getLong(6)
-                result += "#$eventId · $createdAt · $eventType · task=$taskId · $fromState → $toState · $reason"
+                events += createdAt to "#$eventId · $createdAt · $eventType · task=$taskId · $fromState → $toState · $reason"
             }
         }
-        return result.asReversed()
+        readableDatabase.rawQuery(
+            "SELECT area, exception_type, created_at FROM core_client_diagnostics ORDER BY diagnostic_id DESC LIMIT 250",
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val area = cursor.getString(0)
+                val type = cursor.getString(1)
+                val createdAt = cursor.getLong(2)
+                events += createdAt to "BUG · $createdAt · $area · $type"
+            }
+        }
+        return events.sortedBy { it.first }.takeLast(300).map { it.second }
     }
 
     fun history(): List<CoreReply> {
@@ -2543,7 +2595,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
     private fun assistantTextAad(taskId: String) = "core_tasks:$taskId:assistant_text:v1"
 
     companion object {
-        private const val DATABASE_VERSION = 15
+        private const val DATABASE_VERSION = 16
         private const val MAX_CHECKPOINT_PAYLOAD_CHARS = 100_000
         private const val MAX_KNOWLEDGE_CHARS = 4000
         private const val MAX_RELEVANT_QUERY_CHARS = 3400
