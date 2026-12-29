@@ -148,6 +148,15 @@ class TerminalMailbox:
             "text": row[3], "created_at": row[4], "status": row[5],
         }
 
+    def latest_reply(self) -> dict | None:
+        """Return the newest DW reply for feedback targeting without scanning history."""
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT id,direction,client_message_id,body,created_at,status "
+                "FROM terminal_messages WHERE direction='dw_to_owner' ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+        return self._as_message(row) if row else None
+
     def list_messages(self, direction: str, *, after: int = 0, limit: int = 50) -> list[dict]:
         if direction not in {"owner_to_dw", "dw_to_owner"}:
             raise ValueError("Invalid mailbox direction.")
@@ -357,6 +366,7 @@ class TerminalResponder:
                 "/self-modification status — status kemampuan rekayasa mandiri\\n"
                 "/memory verify — verifikasi integritas riwayat memori\\n"
                 "/remember kategori | sumber | isi — simpan memori atas instruksi eksplisit owner\\n"
+                "/feedback helpful|too_long|unclear|incorrect|irrelevant — beri feedback jawaban terakhir\\n"
                 "/recall kata kunci — cari memori\\n"
                 "/forget ID — hapus memori berdasarkan ID\\n"
                 "/brain cycle — jalankan siklus kontrol tanpa memulai eksekusi tugas\\n"
@@ -439,6 +449,22 @@ class TerminalResponder:
                 f"[{item['id']}] ({item['category']}; sumber: {item['provenance']})\n{item['content'][:1200]}"
                 for item in items
             )[:3500]
+        if command.startswith("/feedback "):
+            rating = command[len("/feedback "):].strip()
+            allowed_ratings = {"helpful", "too_long", "unclear", "incorrect", "irrelevant"}
+            if rating not in allowed_ratings:
+                return "Format: /feedback helpful|too_long|unclear|incorrect|irrelevant"
+            previous = self.mailbox.latest_reply()
+            if not previous:
+                return "Belum ada balasan DW yang bisa dinilai."
+            import hashlib
+            self.runtime.memory.append("conversation_feedback", {
+                "rating": rating,
+                "response_sha256": hashlib.sha256(previous["text"].encode("utf-8")).hexdigest(),
+                "response_chars": len(previous["text"]),
+            })
+            return "Feedback dicatat. Saya akan menyesuaikan gaya dan memeriksa fakta dengan lebih cermat."
+
         if command.startswith("/forget "):
             item_id = text.strip()[len("/forget "):].strip()
             try:
