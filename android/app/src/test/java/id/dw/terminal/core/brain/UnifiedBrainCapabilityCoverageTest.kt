@@ -9,8 +9,17 @@ class UnifiedBrainCapabilityCoverageTest {
         val findings = UnifiedBrainCapabilityCoverage.audit(CapabilityRegistry.phoneCoreDefaults().all())
         val mapped = findings.filter { it.state == PythonParityState.MAPPED }
         assertTrue(mapped.isNotEmpty())
-        assertTrue(findings.filter { it.missingCapability != null }.isNotEmpty())
-        assertTrue(findings.none { it.state == PythonParityState.MAPPED && it.missingOperations.isNotEmpty() })
+        assertTrue(findings.none { it.state == PythonParityState.MAPPED && (it.missingCapability != null || it.missingOperations.isNotEmpty()) })
+    }
+
+    @Test fun intentionallyUnmappedPythonModulesAreExplicit() {
+        assertTrue(UnifiedBrainCapabilityCoverage.contracts.any {
+            it.androidCapability == null && it.state in setOf(
+                PythonParityState.PARTIAL,
+                PythonParityState.PLATFORM_SPECIFIC,
+                PythonParityState.UNAVAILABLE
+            ) && it.gap.isNotBlank()
+        })
     }
 
     @Test fun oneAndroidOperationHasAtMostOnePythonModuleOwner() {
