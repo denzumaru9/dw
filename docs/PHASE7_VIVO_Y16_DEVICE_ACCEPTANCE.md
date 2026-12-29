@@ -59,3 +59,19 @@ The Android workflow must be dispatched only once after Phase 7 source implement
 The Core path passes only if offline conversation, deterministic planning, static engineering, knowledge retrieval, OCR text handoff, encrypted persistence, cancellation, and process-death/recovery checks pass on Vivo Y16 without a generative model or network fallback. A source-only build or GitHub Runner test is not device acceptance.
 
 The updater signed E2E is a separate blocked gate pending the Owner's release signing identity. Audio ASR, general visual-semantic understanding, microphone capture, and location reads remain outside the current Android implementation and must not be represented as available.
+
+
+## Unified Terminal → Core acceptance (added 2026-12-29)
+
+Run these checks on the final consolidated APK after the Android campaign is green:
+
+1. Install the recorded final APK on the Vivo Y16 and sign in using the existing Owner login.
+2. Confirm the existing Terminal screen remains the only conversation interface and reports DW Core: aktif.
+3. Send a simple supported local request (for example, /status) from the existing Terminal composer. Confirm the response is produced by the phone Core and appears in the same transcript.
+4. Send a second request that uses recent conversation context. Confirm the local task and reply remain visible after closing and reopening the app.
+5. Confirm gateway inbox messages still arrive in the same transcript while new foreground messages are processed by Core.
+6. Disable connectivity temporarily and send a supported offline request. Confirm local Brain/Core still responds without a hosted-model fallback. Restore connectivity afterwards.
+7. Use Android Sharesheet to share plain text to DW. Confirm the preview requires an explicit tap and then places the text into the existing Terminal composer; it must not send automatically.
+8. Confirm logout returns to the existing login screen and disables Core submission until Owner login succeeds again.
+9. Confirm no navigation entry or registered Activity opens a second Core chat screen.
+10. Record APK SHA-256, Android version, device model, test date, and pass/fail evidence. Do not mark Phase 7 accepted until all required device checks and remaining acceptance items pass.
