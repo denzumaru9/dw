@@ -52,12 +52,36 @@ class TerminalGreetingIntentTests(unittest.TestCase):
             [("conversation", "reply_to_message")],
         )
 
+    def test_stream_handle_routes_plain_text_through_unified_brain(self):
+        chunks = list(self.responder.stream_handle("Cari informasi tentang protokol HTTP."))
+        self.assertEqual(chunks, ["Siap, saya bantu."])
+        self.assertEqual(
+            self.runtime.calls,
+            [("conversation", "reply_to_message")],
+        )
+
+    def test_feedback_command_records_only_rating_and_reply_hash(self):
+        import hashlib
+        recorded = []
+        self.runtime.memory = SimpleNamespace(append=lambda kind, payload: recorded.append((kind, payload)))
+        self.mailbox.send_from_dw("reply:1", "Jawaban terakhir.")
+        self.assertIn("Feedback dicatat", self.responder.handle("/feedback too_long"))
+        self.assertEqual(recorded[0][0], "conversation_feedback")
+        self.assertEqual(recorded[0][1]["rating"], "too_long")
+        self.assertEqual(recorded[0][1]["response_sha256"], hashlib.sha256("Jawaban terakhir.".encode()).hexdigest())
+        self.assertNotIn("text", recorded[0][1])
+
+    def test_feedback_rejects_unknown_rating(self):
+        self.assertIn("Format:", self.responder.handle("/feedback make_it_long"))
+
     def test_conversation_prompt_forbids_unsolicited_operational_reports(self):
         engine = ConversationEngine(infer=lambda *_args, **_kwargs: ("ok", "mock", "test"))
         _text, prompt = engine._build_prompt(self.mailbox, "apa kabar?", None)
         self.assertIn("jangan membuat laporan status", prompt)
         self.assertIn("kecuali owner memintanya secara eksplisit", prompt)
         self.assertIn("Jangan menafsirkan sapaan atau obrolan biasa", prompt)
+        self.assertIn("pengujian aman", prompt)
+        self.assertIn("payload eksploitasi", prompt)
 
 
 if __name__ == "__main__":

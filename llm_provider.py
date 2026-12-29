@@ -234,6 +234,42 @@ def local_runtime_status(env=None):
     }
 
 
+
+def inference_runtime_status(env=None):
+    """Report the actually selected backend without disclosing endpoints or credentials."""
+    env = os.environ if env is None else env
+    selected = str(env.get("DW_CODING_PROVIDER", "local")).strip().lower() or "local"
+    if selected == "local":
+        return local_runtime_status(env)
+    if selected == "inferway":
+        model_configured = bool(str(env.get("DW_INFERWAY_MODEL", "qwen/qwen4-35b-a3b-uncensored")).strip())
+        configured = configured_providers(env) == ["inferway"]
+        try:
+            model = model_for("inferway", env) if configured else ""
+        except ProviderError:
+            configured, model = False, ""
+        return {
+            "backend": "inferway",
+            "configured": configured,
+            "model_configured": bool(model) or model_configured,
+            "endpoint_disclosed": False,
+            "external_fallback": False,
+            "detail": (
+                "Inferway configuration is valid; process health has not been probed."
+                if configured else
+                "Inferway credentials or endpoint are not configured."
+            ),
+        }
+    return {
+        "backend": "unsupported",
+        "configured": False,
+        "model_configured": False,
+        "endpoint_disclosed": False,
+        "external_fallback": False,
+        "detail": "The selected inference backend is unsupported; no provider fallback is enabled.",
+    }
+
+
 def generate_text(prompt, *, json_mode=False, review=False, env=None, sleep=time.sleep,
                   exclude_provider=None):
     env = os.environ if env is None else env

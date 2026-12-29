@@ -125,7 +125,7 @@ def _handle_with_timeout(responder: TerminalResponder, message: str, timeout_sec
 
 
 
-def _handle_stream_with_timeout(responder: TerminalResponder, message: str, timeout_seconds: int = 165) -> str:
+def _handle_stream_with_timeout(responder: TerminalResponder, message: str, timeout_seconds: int = 165, progress=None) -> str:
     """Consume the responder's streaming path under the same hard deadline."""
     if not hasattr(signal, "setitimer") or not hasattr(signal, "ITIMER_REAL"):
         raise RuntimeError("DW runner requires a platform with interruptible wall-clock timers.")
@@ -153,6 +153,8 @@ def _handle_stream_with_timeout(responder: TerminalResponder, message: str, time
                 part = chunk[:remaining]
                 output.append(part)
                 total += len(part)
+                if callable(progress):
+                    progress(len(output), total)
             return "".join(output)
         return responder.handle(message)
     finally:
@@ -163,6 +165,48 @@ def _handle_stream_with_timeout(responder: TerminalResponder, message: str, time
 def _log_timing(phase: str, started: float) -> None:
     # Emit timings only; never include message text, prompts, credentials, or paths.
     print(f"DW_TIMING phase={phase} duration_seconds={time.monotonic() - started:.3f}", flush=True)
+
+_TRACE_BUFFER: list[dict] = []
+
+
+def _trace(event: str, **fields) -> None:
+    """Emit structured, privacy-safe execution breadcrumbs with stable correlation IDs."""
+    allowed = {
+        "message_id", "reply_id", "run_id", "provider", "model", "duration_ms",
+        "chunk_count", "char_count", "processed_count", "status", "error_type", "runtime_kind",
+    }
+    safe = {}
+    for key, value in fields.items():
+        if key not in allowed:
+            continue
+        if isinstance(value, bool):
+            safe[key] = value
+        elif isinstance(value, int) and not isinstance(value, bool):
+            safe[key] = max(0, value)
+        elif isinstance(value, str):
+            value = value[:120]
+            if all(ch.isalnum() or ch in "._:/- " for ch in value):
+                safe[key] = value
+    safe_event = event if isinstance(event, str) and re.fullmatch(r"[a-z_]{1,48}", event) else "unknown"
+    payload = {"event": safe_event, **safe}
+    _TRACE_BUFFER.append(payload)
+    print("DW_TRACE " + json.dumps(payload, separators=(",", ":"), sort_keys=True), flush=True)
+
+
+def _flush_traces(base: str, installation: str, token: str) -> int:
+    """Persist bounded metadata batches to the authenticated D1 trace endpoint."""
+    if not _TRACE_BUFFER:
+        return 0
+    events = _TRACE_BUFFER[:40]
+    try:
+        _request(base, installation, token, "POST", "/v1/terminal/runner/traces", {"events": events})
+    except Exception as exc:
+        # Trace transport is diagnostic-only; never lose an already persisted reply
+        # or turn a successful conversation into a failed mailbox execution.
+        print(f"DW_TRACE_PERSIST_FAILED error_type={type(exc).__name__}", flush=True)
+        return 0
+    del _TRACE_BUFFER[:len(events)]
+    return len(events)
 
 
 def _bridge_conversation_id(client_message_id: str) -> str | None:
@@ -206,11 +250,15 @@ def main() -> int:
     claim_started = time.monotonic()
     batch = _request(base, installation, token, "POST", "/v1/terminal/runner/claim", {"limit": 3})
     _log_timing("mailbox_claim", claim_started)
+    run_id = os.getenv("GITHUB_RUN_ID", "local-run")
+    runtime_kind = "github_actions_ephemeral" if os.getenv("GITHUB_ACTIONS", "").lower() == "true" else "local"
+    _trace("runner_claimed", run_id=run_id, status="claim_complete", runtime_kind=runtime_kind)
     messages = batch.get("messages", [])
     if not isinstance(messages, list) or len(messages) > 3:
         raise SystemExit("Invalid queue batch.")
     # Never silently skip a claimed row: that would report a successful run
     # while leaving the message leased until the gateway claim timeout.
+    execution_failures = 0
     for claimed in messages:
         if not isinstance(claimed, dict):
             raise SystemExit("Invalid claimed message.")
@@ -224,7 +272,10 @@ def main() -> int:
                 or len(client_message_id) > 80):
             raise SystemExit("Invalid claimed message.")
         _bridge_conversation_id(client_message_id)
+        _trace("message_received", message_id=message_id, run_id=run_id, status="claimed")
     if not messages:
+        _trace("execution_completed", run_id=run_id, status="success", processed_count=0)
+        _flush_traces(base, installation, token)
         print("DW Terminal runner completed; processed=0")
         _log_timing("runner_total", run_started)
         return 0
@@ -344,6 +395,7 @@ def main() -> int:
                 scoped_mailbox, runtime, conversation=ConversationEngine()
             )
             context_message_ids[scope_key] = {row["id"] for row in scoped_rows}
+        _trace("context_loaded", message_id=message_id, run_id=run_id, status="ready")
 
         scoped_mailbox = context_mailboxes[scope_key]
         if message_id not in context_message_ids[scope_key]:
@@ -351,12 +403,26 @@ def main() -> int:
             context_message_ids[scope_key].add(message_id)
         responder = context_responders[scope_key]
         inference_started = time.monotonic()
+        provider = os.getenv("DW_CODING_PROVIDER", "local").strip().lower() or "local"
+        model = os.getenv("DW_INFERWAY_MODEL", "") if provider == "inferway" else os.getenv("DW_LOCAL_MODEL", "")
+        _trace("inference_started", message_id=message_id, run_id=run_id, provider=provider, model=model, runtime_kind="github_actions_ephemeral" if os.getenv("GITHUB_ACTIONS", "").lower() == "true" else "local")
+        stream_progress = {"chunks": 0, "chars": 0}
+        def record_chunk(chunk_count, char_count):
+            stream_progress["chunks"] = chunk_count
+            stream_progress["chars"] = char_count
+            _trace("inference_chunk", message_id=message_id, run_id=run_id, chunk_count=chunk_count, char_count=char_count, status="streaming")
+        inference_status = "success"
         try:
-            reply = _handle_stream_with_timeout(responder, message)
+            reply = _handle_stream_with_timeout(responder, message, progress=record_chunk)
         except _ResponderDeadlineExceeded:
+            _trace("execution_failed", message_id=message_id, run_id=run_id, error_type="ResponderDeadlineExceeded", status="deadline_exceeded")
+            _flush_traces(base, installation, token)
             # Abort the whole run without replying; the claim lease allows a later retry.
             raise SystemExit("DW responder exceeded the 45-second deadline; runner stopped safely.") from None
         except Exception as exc:
+            execution_failures += 1
+            inference_status = "safe_failure"
+            _trace("execution_failed", message_id=message_id, run_id=run_id, error_type=type(exc).__name__, status="safe_failure")
             # Keep the owner-visible failure actionable without echoing exception
             # contents, user text, paths, or provider/server response bodies.
             reply = (
@@ -368,14 +434,22 @@ def main() -> int:
                 runtime.task_ledger.export_snapshot(), expected_version=snapshot_version
             )
             snapshot_version = saved_snapshot["snapshot_version"]
+        inference_duration = int((time.monotonic() - inference_started) * 1000)
+        _trace("inference_completed", message_id=message_id, run_id=run_id, duration_ms=inference_duration, chunk_count=stream_progress["chunks"], char_count=len(reply), status=inference_status)
         _log_timing("message_inference_and_response_build", inference_started)
         reply_started = time.monotonic()
-        _request(base, installation, token, "POST", "/v1/terminal/runner/reply", {"message_id": message_id, "text": reply[:4000]})
+        persisted = _request(base, installation, token, "POST", "/v1/terminal/runner/reply", {"message_id": message_id, "text": reply[:4000]})
+        reply_item = persisted.get("message", {})
+        reply_id = reply_item.get("id") if isinstance(reply_item, dict) else None
+        _trace("reply_persisted", message_id=message_id, reply_id=reply_id, run_id=run_id, status="delivered")
         # Preserve this turn in the same in-memory conversation scope for any
         # subsequent claimed message from the same conversation in this batch.
         scoped_mailbox.send_from_dw(f"reply:{message_id}", reply[:4000])
         _log_timing("mailbox_reply_persist", reply_started)
+        _flush_traces(base, installation, token)
     print(f"DW Terminal runner completed; processed={len(messages)}")
+    _trace("execution_completed", run_id=run_id, status="completed_with_errors" if execution_failures else "success", processed_count=len(messages))
+    _flush_traces(base, installation, token)
     _log_timing("runner_total", run_started)
     return 0
 

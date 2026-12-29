@@ -83,6 +83,9 @@ class TerminalRunnerRoundTripTests(unittest.TestCase):
                     "messages": [],
                     "next_cursor": 9007199254740991,
                 })
+            if method == "POST" and path == "/v1/terminal/runner/traces":
+                self.assertIn("events", payload)
+                return _Response({"accepted": len(payload["events"])})
             if method == "POST" and path == "/v1/terminal/runner/reply":
                 self.assertIn(payload["message_id"], {73, 75, 77})
                 persisted_replies.append(payload)
@@ -118,6 +121,10 @@ class TerminalRunnerRoundTripTests(unittest.TestCase):
                 responder.return_value.handle.return_value = "DW: Pesan diterima dan diproses."
                 self.assertEqual(0, terminal_runner.main())
 
+        core_calls = [call for call in calls if call[1] != "/v1/terminal/runner/traces"]
+        trace_calls = [call for call in calls if call[1] == "/v1/terminal/runner/traces"]
+        self.assertGreaterEqual(len(trace_calls), 2)
+        self.assertTrue(all(call[2].get("events") for call in trace_calls))
         self.assertEqual(
             [
                 ("POST", "/v1/terminal/runner/claim", {"limit": 3}),
@@ -126,7 +133,7 @@ class TerminalRunnerRoundTripTests(unittest.TestCase):
                 ("POST", "/v1/terminal/runner/reply", {"message_id": 75, "text": "DW: Pesan diterima dan diproses."}),
                 ("POST", "/v1/terminal/runner/reply", {"message_id": 77, "text": "DW: Pesan diterima dan diproses."}),
             ],
-            calls,
+            core_calls,
         )
         self.assertEqual([
             {"message_id": 73, "text": "DW: Pesan diterima dan diproses."},

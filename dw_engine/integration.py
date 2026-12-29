@@ -21,6 +21,7 @@ class ComponentSpec:
     activation: str
     brain_capability: str | None = None
     description: str = ""
+    optional: bool = False
 
 
 COMPONENTS = (
@@ -28,6 +29,7 @@ COMPONENTS = (
     ComponentSpec("runtime_composition", "runtime", ("dw_engine/__init__.py", "dw_engine/runtime.py", "dw_engine/workflow.py", "dw_engine/cli.py", "dw_engine/__main__.py", "dw_engine/pipeline.py", "dw_engine/integration.py", "dw_engine/repository_audit.py"), "runtime", None, "Composition root and operator entry points."),
     ComponentSpec("conversation_sessions", "communication", ("dw_engine/conversation.py",), "runtime", "conversation", "Brain-mediated multi-turn sessions with durable mailbox history and bounded knowledge."),
     ComponentSpec("repository_intelligence", "understanding", ("dw_engine/repository.py", "dw_engine/graph.py", "dw_engine/search.py", "dw_engine/impact.py", "dw_context_engine.py"), "runtime", "repository_intelligence", "Inventory, graph, search, reverse-dependency impact analysis and context."),
+    ComponentSpec("internet_research", "networking", ("dw_engine/networking.py",), "conditional_runtime", "internet_research", "Owner-authenticated, bounded public research through the DW gateway.", optional=True),
     ComponentSpec("instruction_and_planning", "planning", ("dw_engine/goals.py", "dw_engine/planning.py", "dw_engine/problem_analysis.py", "dw_engine/contracts.py", "roadmap_dispatcher.py"), "runtime", "task_planning", "Task contracts, structured planning and conservative natural-language relation extraction."),
     ComponentSpec("native_engineering", "engineering", ("dw_engine/native_engine.py", "dw_engine/native_pipeline.py", "dw_engine/native_sandbox.py", "dw_engine/native_experiments.py", "scripts/dw_native_benchmark.py", "dw_engine/native_patch.py", "dw_engine/native_patch_impact.py", "dw_engine/native_patch_review.py", "dw_engine/native_patch_validation.py", "dw_engine/native_learning.py"), "runtime", "native_engineering", "Brain-routed typed-IR proposals, sandboxed debugging experiments, patch review and evidence-bound benchmark execution."),
     ComponentSpec("native_training", "model_training", ("dw_training/__init__.py", "dw_training/model.py", "dw_training/trainer.py", "dw_training/checkpoint.py", "dw_training/registry.py", "dw_training/service.py", "dw_training/transformer_lora.py", "dw_training/adapter_registry.py"), "runtime", "native_training", "Local statistical-model training plus optional offline PEFT LoRA adapter training, held-out evaluation, integrity-checked checkpoints, and explicit version promotion/rollback."),
@@ -150,7 +152,7 @@ def audit_repository_integration(repository: Path, *, capability_health: Iterabl
     unclassified = sorted(path for path, owner in file_owners.items() if owner is None)
     classified = len(source_paths) - len(unclassified)
     gaps = [item["name"] for item in components
-            if item["brain_capability"] and item["binding_status"] != "brain_bound"]
+            if item["brain_capability"] and not item["optional"] and item["binding_status"] != "brain_bound"]
     status = (
         "integration_gaps"
         if missing_runtime or gaps or unclassified or repository_audit["status"] != "inventory_complete"

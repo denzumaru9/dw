@@ -99,6 +99,8 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
                 return {"messages": [], "next_cursor": 901}
             if path == "/v1/terminal/runner/reply":
                 return {"message": {"id": 1002}}
+            if path == "/v1/terminal/runner/traces":
+                return {"accepted": len((payload or {}).get("events", []))}
             self.fail(f"Unexpected gateway path: {path}")
 
         with TemporaryDirectory() as temp:
@@ -160,6 +162,8 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
                 }
             if path == "/v1/terminal/runner/reply":
                 return {"message": {"id": 552}}
+            if path == "/v1/terminal/runner/traces":
+                return {"accepted": len((payload or {}).get("events", []))}
             self.fail(f"Unexpected gateway path: {path}")
 
         with TemporaryDirectory() as temp:
@@ -198,6 +202,8 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
                                   "client_message_id": "owner-1", "text": "hello"}],
                     "next_cursor": 9007199254740991,
                 }
+            if path == "/v1/terminal/runner/traces":
+                return {"accepted": len((payload or {}).get("events", []))}
             self.fail(f"Unexpected gateway path: {path}")
 
         with TemporaryDirectory() as temp:
@@ -235,7 +241,8 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
         ):
             self.assertEqual(0, terminal_runner.main())
 
-        request.assert_called_once()
+        self.assertEqual(2, request.call_count)
+        self.assertEqual("/v1/terminal/runner/traces", request.call_args_list[-1].args[4])
         runtime.assert_not_called()
         mailbox.assert_not_called()
 
@@ -279,6 +286,8 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
                 return {"messages": [{"id": 7, "client_message_id": "owner-7", "text": "hello"}]}
             if path == "/v1/terminal/history?before=9007199254740991&limit=50":
                 return {"messages": [], "next_cursor": 9007199254740991}
+            if path == "/v1/terminal/runner/traces":
+                return {"accepted": len((payload or {}).get("events", []))}
             self.fail(f"Unexpected gateway path: {path}")
 
         with TemporaryDirectory() as temp:
@@ -300,7 +309,8 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "runner stopped safely"):
                     terminal_runner.main()
 
-        self.assertEqual(2, request.call_count)
+        self.assertEqual(3, request.call_count)
+        self.assertEqual("/v1/terminal/runner/traces", request.call_args_list[-1].args[4])
         responder.return_value.handle.assert_not_called()
 
     def test_responder_is_interrupted_when_it_exceeds_deadline(self):
@@ -354,6 +364,8 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
                 return {"messages": [], "next_cursor": 50}
             if path == "/v1/terminal/runner/reply":
                 return {"message": {"id": 57}}
+            if path == "/v1/terminal/runner/traces":
+                return {"accepted": len((payload or {}).get("events", []))}
             self.fail(f"Unexpected gateway path: {path}")
 
         mailboxes = []

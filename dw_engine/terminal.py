@@ -9,6 +9,7 @@ import argparse
 import hmac
 import json
 import os
+import re
 import secrets
 import sqlite3
 import stat
@@ -147,6 +148,15 @@ class TerminalMailbox:
             "id": row[0], "direction": row[1], "client_message_id": row[2],
             "text": row[3], "created_at": row[4], "status": row[5],
         }
+
+    def latest_reply(self) -> dict | None:
+        """Return the newest DW reply for feedback targeting without scanning history."""
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT id,direction,client_message_id,body,created_at,status "
+                "FROM terminal_messages WHERE direction='dw_to_owner' ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+        return self._as_message(row) if row else None
 
     def list_messages(self, direction: str, *, after: int = 0, limit: int = 50) -> list[dict]:
         if direction not in {"owner_to_dw", "dw_to_owner"}:
@@ -336,7 +346,12 @@ class TerminalResponder:
         }:
             yield self.handle(text)
             return
-        yield from self.conversation.stream_reply(self.mailbox, text)
+        # All ordinary messages must pass through the Unified Brain capability boundary.
+        # Directly streaming ConversationEngine here bypassed Brain orchestration, knowledge
+        # retrieval, policy checks, and any future registered conversation tools.
+        # The current Terminal transport displays completed replies, so emit the Brain result
+        # as one chunk until a Brain-native streaming operation is available.
+        yield self.handle(text)
 
     def handle(self, text: str) -> str:
         command = text.strip().lower()
@@ -352,6 +367,7 @@ class TerminalResponder:
                 "/self-modification status — status kemampuan rekayasa mandiri\\n"
                 "/memory verify — verifikasi integritas riwayat memori\\n"
                 "/remember kategori | sumber | isi — simpan memori atas instruksi eksplisit owner\\n"
+                "/feedback helpful|too_long|unclear|incorrect|irrelevant — beri feedback jawaban terakhir\\n"
                 "/recall kata kunci — cari memori\\n"
                 "/forget ID — hapus memori berdasarkan ID\\n"
                 "/brain cycle — jalankan siklus kontrol tanpa memulai eksekusi tugas\\n"
@@ -375,12 +391,31 @@ class TerminalResponder:
                 return json.dumps({"overall_status": "degraded", "reason": type(exc).__name__}, ensure_ascii=False)
         if command in {"/status", "status"}:
             brain = self.runtime.brain
+            orchestrator = getattr(brain, "orchestrator", None)
+            health = orchestrator.health_report() if orchestrator else []
+            capabilities = sorted(
+                str(item.get("name")) for item in health
+                if isinstance(item, dict) and item.get("healthy") is True
+            )
+            networking = self.runtime.networking_status() if hasattr(self.runtime, "networking_status") else {
+                "research_available": False, "backend": "unavailable", "external_fallback": False,
+            }
             return json.dumps({
                 "worker": "DW",
                 "brain_status": brain.status.value,
                 "memory_events": self._invoke_brain("engineering_memory", "verify_history"),
                 "repository": self.runtime.config.repository.name,
+                "execution_runtime": {
+                    "kind": "github_actions_ephemeral" if os.getenv("GITHUB_ACTIONS", "").lower() == "true" else "local_process",
+                    "persistent_process": False,
+                },
                 "inference_runtime": self._invoke_brain("provider_inference", "get_inference_status"),
+                "networking": networking,
+                "capabilities": capabilities,
+                "capability_operations": {
+                    str(item.get("name")): list(item.get("bound_operations", []))
+                    for item in health if isinstance(item, dict) and item.get("healthy") is True
+                },
                 "execution_started": False,
             }, ensure_ascii=False)
         if command in {"/self-modification status", "self-modification status"}:
@@ -434,6 +469,37 @@ class TerminalResponder:
                 f"[{item['id']}] ({item['category']}; sumber: {item['provenance']})\n{item['content'][:1200]}"
                 for item in items
             )[:3500]
+        if command.startswith("/feedback "):
+            rating = command[len("/feedback "):].strip()
+            allowed_ratings = {"helpful", "too_long", "unclear", "incorrect", "irrelevant"}
+            if rating not in allowed_ratings:
+                return "Format: /feedback helpful|too_long|unclear|incorrect|irrelevant"
+            previous = self.mailbox.latest_reply()
+            if not previous:
+                return "Belum ada balasan DW yang bisa dinilai."
+            import hashlib
+            response_digest = hashlib.sha256(previous["text"].encode("utf-8")).hexdigest()
+            source = previous.get("client_message_id", "")
+            target = re.fullmatch(r"reply:([1-9][0-9]{0,15})", source) if isinstance(source, str) else None
+            gateway_ready = (hasattr(self.runtime, "networking_status") and self.runtime.networking_status().get("research_available") is True)
+            if target and gateway_ready and hasattr(self.runtime, "record_conversation_feedback"):
+                try:
+                    self.runtime.record_conversation_feedback(
+                        int(target.group(1)), rating, response_digest, len(previous["text"])
+                    )
+                    self.runtime.memory.append("conversation_feedback", {
+                        "rating": rating, "response_sha256": response_digest,
+                        "response_chars": len(previous["text"]), "persisted": True,
+                    })
+                    return "Feedback tersimpan. Saya akan menyesuaikan gaya dan memeriksa fakta dengan lebih cermat."
+                except (OSError, RuntimeError, ValueError, PermissionError):
+                    return "Feedback belum tersimpan ke memori bersama; gateway belum dapat dijangkau."
+            self.runtime.memory.append("conversation_feedback", {
+                "rating": rating, "response_sha256": response_digest,
+                "response_chars": len(previous["text"]), "persisted": False,
+            })
+            return "Feedback dicatat di memori lokal proses ini."
+
         if command.startswith("/forget "):
             item_id = text.strip()[len("/forget "):].strip()
             try:

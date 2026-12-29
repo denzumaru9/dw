@@ -262,6 +262,23 @@ class Runtime:
         return process_local_media_bytes(item,content)
     def search_code(self,query:str,*,path_prefix:str|None=None,limit:int=50):
         return search_repository(self.config.repository,query,path_prefix=path_prefix,max_results=limit)
+
+    def search_public_information(self, query: str, *, limit: int = 3):
+        """Use only the authenticated DW research gateway; never arbitrary URLs."""
+        from .networking import search_public_information
+        return search_public_information(query, limit=limit)
+
+    def networking_status(self):
+        from .networking import networking_status
+        return networking_status()
+
+    def conversation_feedback_context(self):
+        from .networking import conversation_feedback_context
+        return conversation_feedback_context()
+
+    def record_conversation_feedback(self, message_id: int, rating: str, response_sha256: str, response_chars: int):
+        from .networking import record_conversation_feedback
+        return record_conversation_feedback(message_id, rating, response_sha256, response_chars)
     def analyze_problem(self, requirements, *, completed: set[str] | None = None):
         """Run deterministic analysis over explicitly structured requirements."""
         from .problem_analysis import analyze_problem
