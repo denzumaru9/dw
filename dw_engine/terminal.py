@@ -29,6 +29,21 @@ MAX_BODY = 8192
 MAX_MESSAGE = 4000
 MAX_PAGE = 100
 
+_GREETING_MESSAGES = {
+    "halo", "hai", "hi", "hello", "hey", "pagi", "selamat pagi",
+    "siang", "selamat siang", "sore", "selamat sore", "malam",
+    "selamat malam", "assalamualaikum", "assalamu'alaikum", "salam",
+}
+
+
+def _is_standalone_greeting(text: str) -> bool:
+    """Recognize only a complete greeting; never swallow a task or question."""
+    normalized = " ".join(str(text or "").strip().lower().split())
+    normalized = normalized.strip(" .,!?;:")
+    return normalized in _GREETING_MESSAGES or normalized in {
+        f"{greeting} dw" for greeting in _GREETING_MESSAGES
+    }
+
 
 class TerminalConfigurationError(RuntimeError):
     pass
@@ -314,6 +329,8 @@ class TerminalResponder:
 
     def handle(self, text: str) -> str:
         command = text.strip().lower()
+        if _is_standalone_greeting(text):
+            return "Halo! Ada yang bisa saya bantu?"
         if command in {"/command", "/commands", "/help", "help"}:
             return (
                 "Daftar perintah sistem DW:\\n"

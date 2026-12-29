@@ -167,6 +167,9 @@ class ConversationEngine:
 
         prompt = (
             "Anda adalah DW. Jawab dalam bahasa Indonesia dengan jelas dan jujur. "
+            "Untuk sapaan singkat seperti halo/hai, balas secara alami dan singkat; jangan membuat laporan status, "
+            "ringkasan operasional, atau daftar kondisi sistem kecuali owner memintanya secara eksplisit. "
+            "Jangan menafsirkan sapaan atau obrolan biasa sebagai perintah status atau permintaan menjalankan tugas. "
             "Gunakan RIWAYAT PERCAKAPAN di bawah sebagai konteks. "
             "Untuk pertanyaan tentang pesan sebelumnya, cari jawabannya di riwayat dan salin nilai atau ID persis. "
             "Jangan mengatakan tidak punya akses jika jawabannya ada di riwayat. Jangan menebak. "
