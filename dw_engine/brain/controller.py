@@ -29,7 +29,7 @@ from ..clarification import normalize_request
 from ..code_extraction import extract_code
 from ..impact import analyze_change_impact
 import hashlib
-from llm_provider import local_runtime_status
+from llm_provider import inference_runtime_status
 from .state import GlobalStateReconciler, create_checkpoint, restore_checkpoint
 from .self_development import assess_self_development_request
 from .generative import BrainGenerativeEngineering
@@ -180,7 +180,7 @@ class UnifiedBrain:
             ),
             ("request_understanding", "classify_task_intent"): lambda task: classify_task_intent(task),
             ("request_understanding", "normalize_clarification_request"): lambda data, task="": normalize_request(data, task=task),
-            ("provider_inference", "get_inference_status"): lambda: local_runtime_status(),
+            ("provider_inference", "get_inference_status"): lambda: inference_runtime_status(),
             ("conversation", "reply_to_message"): self._reply_to_conversation,
             ("self_awareness", "describe_self"): lambda: self.runtime.describe_self(),
         }
