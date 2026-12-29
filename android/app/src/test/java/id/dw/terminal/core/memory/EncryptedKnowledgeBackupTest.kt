@@ -74,7 +74,13 @@ class EncryptedKnowledgeBackupTest {
 
     @Test fun rejectsJournalEntryThatDoesNotMatchExportedKnowledge() {
         val broken = JSONObject(snapshot())
-        broken.getJSONArray("journal").getJSONObject(0).put("content_sha256", "c".repeat(64))
+        val event = broken.getJSONArray("journal").getJSONObject(0)
+        val mismatchedDigest = "c".repeat(64)
+        event.put("content_sha256", mismatchedDigest)
+        event.put("event_hash", KnowledgeJournalIntegrity.digest(
+            1, "note-1", "knowledge_added", "owner", mismatchedDigest,
+            KnowledgeJournalIntegrity.GENESIS, 1_800_000_000L
+        ))
         assertFalse(runCatching {
             EncryptedKnowledgeBackup.encrypt(broken.toString(), "a-long-test-passphrase".toCharArray())
         }.isSuccess)
