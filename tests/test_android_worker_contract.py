@@ -12,6 +12,7 @@ ANDROID = ROOT / "android/app/src/main/java/id/dw/terminal/TerminalApi.kt"
 WORKER = ROOT / "services/dw-memory-gateway/src/worker.ts"
 SIGNING = ROOT / "services/dw-memory-gateway/src/signing.ts"
 MAIN_ACTIVITY = ROOT / "android/app/src/main/java/id/dw/terminal/MainActivity.kt"
+WORKSPACE_GRANTS = ROOT / "android/app/src/main/java/id/dw/terminal/core/workspace/OwnerWorkspaceGrantManager.kt"
 
 
 class AndroidWorkerContractTests(unittest.TestCase):
@@ -21,6 +22,7 @@ class AndroidWorkerContractTests(unittest.TestCase):
         cls.worker = WORKER.read_text(encoding="utf-8")
         cls.signing = SIGNING.read_text(encoding="utf-8")
         cls.main_activity = MAIN_ACTIVITY.read_text(encoding="utf-8")
+        cls.workspace_grants = WORKSPACE_GRANTS.read_text(encoding="utf-8")
 
     def test_every_android_terminal_route_is_present_in_worker(self):
         routes = {
@@ -63,6 +65,22 @@ class AndroidWorkerContractTests(unittest.TestCase):
         )
         self.assertIn('require(parsed.scheme == "https")', self.android)
 
+
+
+    def test_owner_logout_revokes_workspace_grants_before_clearing_session(self):
+        logout = self.main_activity.index('Text("Keluar")')
+        revoke = self.main_activity.index("workspaceGrantManager?.revokeAll()", logout)
+        clear_session = self.main_activity.index("TokenVault.clear(context)", logout)
+        self.assertLess(revoke, clear_session)
+
+    def test_workspace_grant_intent_is_durable_before_os_permission_is_taken(self):
+        start = self.workspace_grants.index("fun addExactReadGrant")
+        end = self.workspace_grants.index("\n    }", start) + len("\n    }")
+        grant = self.workspace_grants[start:end]
+        self.assertLess(grant.index("saveUris(grants)"), grant.index("takePersistableUriPermission"))
+        self.assertIn("exactGrantedUris()", grant)
+        self.assertIn("saveUris(previousGrants)", grant)
+        self.assertIn("fun revokeAll()", self.workspace_grants)
 
     def test_client_bug_diagnostics_never_persist_raw_exception_messages(self):
         start = self.main_activity.index("    fun recordBug(")
