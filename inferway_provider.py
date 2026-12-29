@@ -71,6 +71,48 @@ def _raise_http(status):
                         status in {408, 429, 500, 502, 503, 504})
 
 
+def _text_value(value):
+    """Normalize string and OpenAI multimodal text-part content without exposing reasoning."""
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, list):
+        parts = []
+        for part in value:
+            if isinstance(part, str):
+                if part.strip():
+                    parts.append(part.strip())
+            elif isinstance(part, dict) and part.get("type") in {"text", "output_text"}:
+                text = part.get("text")
+                if isinstance(text, str) and text.strip():
+                    parts.append(text.strip())
+        return "".join(parts).strip()
+    return ""
+
+
+def _normalize_completion_payload(payload):
+    """Normalize provider content-part arrays into the string form DW consumes."""
+    if not isinstance(payload, dict):
+        return payload
+    normalized = dict(payload)
+    choices = payload.get("choices")
+    if isinstance(choices, list):
+        normalized_choices = []
+        for choice in choices:
+            if not isinstance(choice, dict):
+                normalized_choices.append(choice)
+                continue
+            item = dict(choice)
+            message = choice.get("message")
+            if isinstance(message, dict):
+                message_copy = dict(message)
+                if "content" in message_copy:
+                    message_copy["content"] = _text_value(message_copy["content"])
+                item["message"] = message_copy
+            normalized_choices.append(item)
+        normalized["choices"] = normalized_choices
+    return normalized
+
+
 def generate(prompt, model, env, json_mode=False):
     request = Request(_inferway_endpoint(env),
                       data=_body(prompt, model, env, json_mode=json_mode),
@@ -102,7 +144,7 @@ def generate(prompt, model, env, json_mode=False):
             raise ProviderError("inferway", "free quota unavailable; paid requests are refused", 402)
         raise ProviderError("inferway", "API returned an inference error")
     from llm_provider import extract_text
-    return extract_text("inferway", payload)
+    return extract_text("inferway", _normalize_completion_payload(payload))
 
 
 def stream(prompt, model, env, json_mode=False, cancel_event=None, max_output_chars=100000):
@@ -167,8 +209,8 @@ def stream(prompt, model, env, json_mode=False, cancel_event=None, max_output_ch
             if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
                 continue
             delta = choices[0].get("delta")
-            chunk = delta.get("content") if isinstance(delta, dict) else None
-            if not isinstance(chunk, str) or not chunk:
+            chunk = _text_value(delta.get("content")) if isinstance(delta, dict) else ""
+            if not chunk:
                 continue
             remaining = max_output_chars - total_chars
             if remaining <= 0:
