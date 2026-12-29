@@ -10,7 +10,7 @@ import java.security.MessageDigest
  */
 internal fun CoreReply.toTerminalMessages(): List<TerminalMessage> {
     val digest = MessageDigest.getInstance("SHA-256").digest(taskId.toByteArray(Charsets.UTF_8))
-    val seed = ByteBuffer.wrap(digest).long and 0x3ffffffffffffffeL
+    val seed = ByteBuffer.wrap(digest).getLong() and 0x3ffffffffffffffeL
     val userId = -(seed * 2L + 1L)
     val assistantId = -(seed * 2L + 2L)
     return listOf(
