@@ -25,6 +25,11 @@ internal class TerminalHttpException(
     message: String
 ) : IllegalStateException(message)
 
+internal data class MemoryInstallationInfo(
+    val installationId: String, val status: String, val createdAt: Long?,
+    val lastSeenAt: Long?, val revokedAt: Long?, val isCurrent: Boolean
+)
+
 internal data class TerminalMessage(
     val id: Long,
     val direction: String,
@@ -158,6 +163,34 @@ internal class TerminalApi(
         require(if (events.length() == 0) nextCursorValue == after else nextCursorValue == previous)
         return response
     }
+    /** Owner-scoped inventory; response deliberately excludes credential hashes and tokens. */
+    fun listMemoryInstallations(): List<MemoryInstallationInfo> {
+        val response = request("GET", "/v1/installations")
+        val items = response.optJSONArray("installations") ?: throw IllegalStateException("Installation inventory is malformed.")
+        require(items.length() <= 8 && response.optInt("maximum_active", -1) == 8)
+        val seen = linkedSetOf<String>()
+        var currentCount = 0
+        val result = (0 until items.length()).map { index ->
+            val item = items.getJSONObject(index)
+            val id = item.getString("installation_id")
+            val status = item.getString("status")
+            require(id.matches(Regex("[A-Za-z0-9_-]{1,96}")) && seen.add(id))
+            require(status in setOf("active", "revoked"))
+            val current = item.opt("is_current") as? Boolean ?: throw IllegalStateException("Inventory current-device marker is invalid.")
+            if (current) currentCount += 1
+            fun optionalTimestamp(key: String): Long? {
+                val value = item.opt(key)
+                if (value == null || value == JSONObject.NULL) return null
+                require(value is Int || value is Long)
+                return (value as Number).toLong().also { require(it >= 0) }
+            }
+            MemoryInstallationInfo(id, status, optionalTimestamp("created_at"), optionalTimestamp("last_seen_at"),
+                optionalTimestamp("revoked_at"), current)
+        }
+        require(currentCount <= 1 && response.optInt("active_count", -1) == result.count { it.status == "active" })
+        return result
+    }
+
     /** Revoke a different per-device installation under the authenticated Owner identity. */
     fun revokeMemoryInstallation(installationId: String) {
         require(installationId.matches(Regex("dw-android-[0-9a-f-]{36}"))) {
@@ -335,7 +368,7 @@ internal class TerminalApi(
             instanceFollowRedirects = false
             setRequestProperty("Authorization", "Bearer $token")
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("X-DW-Installation-Id", installationId)
+            setRequestProperty("X-DW-Installation-Id", signingInstallationId)
             setRequestProperty("X-DW-Gateway-Timestamp", timestamp)
             setRequestProperty("X-DW-Gateway-Nonce", nonce)
             setRequestProperty("X-DW-Body-Sha256", digest)

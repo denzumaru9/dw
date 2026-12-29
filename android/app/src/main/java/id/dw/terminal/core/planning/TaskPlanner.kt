@@ -129,6 +129,9 @@ class TaskPlanner(
             )
         }
 
+        if (command == "/memory-devices") {
+            return TaskPlan(PlannedIntent.MEMORY_SYNC, GoalGraph(listOf(GoalStep("memory-devices", "memory.sync", "list_installations", TaskRisk.LOW, false))))
+        }
         if (command == "/memory-sync") {
             return TaskPlan(
                 PlannedIntent.MEMORY_SYNC,

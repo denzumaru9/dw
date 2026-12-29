@@ -305,7 +305,7 @@ async function authenticate(request: Request, body: Uint8Array, env: Env, reques
   if (reservation[0]?.results?.length !== 1) throw new ApiError(409, "gateway_nonce_replayed");
   return { installationId, ownerId: installation.owner_id, keyId };
 }
-function route(url: URL, method: string): "enroll" | "revoke" | "upload" | "download" | "state" | "snapshot_save" | "snapshot_load" | "health" | "ready" | "terminal_send" | "terminal_history" | "terminal_claim" | "terminal_reply" | "terminal_stream" | "research_search" | null {
+function route(url: URL, method: string): "installations" | "enroll" | "revoke" | "upload" | "download" | "state" | "snapshot_save" | "snapshot_load" | "health" | "ready" | "terminal_send" | "terminal_history" | "terminal_claim" | "terminal_reply" | "terminal_stream" | "research_search" | null {
   if (url.pathname === "/v1/health") {
     if (method !== "GET") throw new ApiError(405, "method_not_allowed");
     if (url.search) throw new ApiError(400, "unexpected_query");
@@ -315,6 +315,11 @@ function route(url: URL, method: string): "enroll" | "revoke" | "upload" | "down
     if (method !== "GET") throw new ApiError(405, "method_not_allowed");
     if (url.search) throw new ApiError(400, "unexpected_query");
     return "ready";
+  }
+  if (url.pathname === "/v1/installations") {
+    if (method !== "GET") throw new ApiError(405, "method_not_allowed");
+    if (url.search) throw new ApiError(400, "unexpected_query");
+    return "installations";
   }
   if (url.pathname === "/v1/installations/enroll") {
     if (method !== "POST") throw new ApiError(405, "method_not_allowed");
@@ -419,6 +424,25 @@ function route(url: URL, method: string): "enroll" | "revoke" | "upload" | "down
   }
   return null;
 }
+async function listInstallations(identity: Identity, env: Env, requestId: string): Promise<Response> {
+  const rows = await env.DB.prepare(
+    "SELECT installation_id,status,created_at,last_seen_at,revoked_at FROM dw_installations " +
+    "WHERE owner_id=? ORDER BY created_at DESC LIMIT 8"
+  ).bind(identity.ownerId).all<{
+    installation_id: string; status: string; created_at: number | null;
+    last_seen_at: number | null; revoked_at: number | null;
+  }>();
+  const installations = (rows.results || []).map((row) => ({
+    installation_id: row.installation_id, status: row.status,
+    created_at: row.created_at == null ? null : Number(row.created_at),
+    last_seen_at: row.last_seen_at == null ? null : Number(row.last_seen_at),
+    revoked_at: row.revoked_at == null ? null : Number(row.revoked_at),
+    is_current: row.installation_id === identity.installationId,
+  }));
+  return response({ installations, active_count: installations.filter((item) => item.status === "active").length,
+    maximum_active: 8 }, 200, requestId);
+}
+
 async function revokeInstallation(body: Uint8Array, identity: Identity, env: Env, requestId: string): Promise<Response> {
   let parsed: unknown;
   try { parsed = JSON.parse(new TextDecoder().decode(body)); }
@@ -1068,7 +1092,7 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
   if (routeName === "health") return response({ status: "ok", service: "dw-memory-worker" }, 200, requestId);
   const submittedInstallationId = request.headers.get("x-dw-installation-id") || "";
   const validSubmittedInstallationId = /^[A-Za-z0-9_-]{1,96}$/.test(submittedInstallationId);
-  if (routeName === "ready" || routeName === "enroll" || routeName === "revoke" || routeName === "upload" || routeName === "download" || routeName === "state" || routeName === "snapshot_save" || routeName === "snapshot_load" || routeName === "research_search" || routeName.startsWith("terminal_")) {
+  if (routeName === "ready" || routeName === "installations" || routeName === "enroll" || routeName === "revoke" || routeName === "upload" || routeName === "download" || routeName === "state" || routeName === "snapshot_save" || routeName === "snapshot_load" || routeName === "research_search" || routeName.startsWith("terminal_")) {
     if (!env.RATE_LIMITER || typeof env.RATE_LIMITER.limit !== "function") {
       return error(503, "rate_limiter_unavailable", requestId);
     }
@@ -1132,6 +1156,7 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
     if (!allowed.success) return error(429, "rate_limited", requestId);
   } catch { return error(503, "rate_limiter_unavailable", requestId); }
   try {
+    if (routeName === "installations") return await listInstallations(identity, env, requestId);
     if (routeName === "enroll") return await enrollInstallation(body, identity, env, requestId);
     if (routeName === "revoke") return await revokeInstallation(body, identity, env, requestId);
     if (routeName === "upload") return await upload(request, body, identity, env, requestId);

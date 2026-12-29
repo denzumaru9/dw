@@ -142,7 +142,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "LLM/provider inference: DISABLED; explicit /karang uses the bounded experimental on-device neural writer."
         }
         bind("core.help", "read") { _, _, _ ->
-            "DW Core/Brain satu engine. Perintah: /status, /brain-status, /capabilities, /capability-health, /brain-cycle, /brain-analyze, /self-model, /plan, /ask-local, /karang <topik>, /remember, /recall, /summarize-and-actions, /diagnose, /structure-feedback, /code-engine, /review, /repo-audit, /architecture, /sql-review, /extract-code, /validate-patch-proposal, /knowledge-import, /algorithm-verify, /github-repo <owner/repo>, /github-file <owner/repo> <path>, /memory-enroll, /memory-revoke <installation_id>, /memory-sync. UI menyediakan OCR lokal untuk gambar, PDF dan video. Coding memakai rencana dan analisis deterministik; tidak ada generasi patch atau perubahan file otomatis. Audio ASR dan eksekusi algoritma arbitrary source masih diblokir sampai tersedia adapter pemrosesan audio dan sandbox eksekusi terisolasi."
+            "DW Core/Brain satu engine. Perintah: /status, /brain-status, /capabilities, /capability-health, /brain-cycle, /brain-analyze, /self-model, /plan, /ask-local, /karang <topik>, /remember, /recall, /summarize-and-actions, /diagnose, /structure-feedback, /code-engine, /review, /repo-audit, /architecture, /sql-review, /extract-code, /validate-patch-proposal, /knowledge-import, /algorithm-verify, /github-repo <owner/repo>, /github-file <owner/repo> <path>, /memory-enroll, /memory-devices, /memory-revoke <installation_id>, /memory-sync. UI menyediakan OCR lokal untuk gambar, PDF dan video. Coding memakai rencana dan analisis deterministik; tidak ada generasi patch atau perubahan file otomatis. Audio ASR dan eksekusi algoritma arbitrary source masih diblokir sampai tersedia adapter pemrosesan audio dan sandbox eksekusi terisolasi."
         }
         bind("memory.sync", "enroll_installation") { _, isCancelled, _ ->
             if (isCancelled()) throw CancellationException("Memory enrollment was cancelled.")
@@ -176,6 +176,23 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             if (localCredential?.installationId == installationId) MemoryInstallationVault.clear(appContext)
             "Credential instalasi " + installationId + " berhasil dicabut pada gateway. " +
                 if (localCredential?.installationId == installationId) "Credential lokal juga dibersihkan." else "Credential lokal perangkat ini tidak berubah."
+        }
+        bind("memory.sync", "list_installations") { _, isCancelled, _ ->
+            if (isCancelled()) throw CancellationException("Installation inventory was cancelled.")
+            val ownerToken = TokenVault.load(appContext)
+                ?: throw IllegalStateException("Sesi Owner perlu diverifikasi ulang sebelum inventaris perangkat.")
+            val installations = withContext(Dispatchers.IO) {
+                TerminalApi(DW_TERMINAL_ORIGIN, ownerToken).listMemoryInstallations()
+            }
+            buildString {
+                append("Inventaris instalasi Owner (maksimum 8):\\n")
+                installations.forEach { item ->
+                    append("- ").append(item.installationId).append(" status=").append(item.status)
+                        .append(" current=").append(item.isCurrent)
+                        .append(" last_seen=").append(item.lastSeenAt ?: "unknown").append("\\n")
+                }
+                append("Aktif: ").append(installations.count { it.status == "active" }).append("/8")
+            }
         }
         bind("memory.sync", "sync_events") { _, isCancelled, _ ->
             if (isCancelled()) throw CancellationException("Memory synchronization was cancelled.")

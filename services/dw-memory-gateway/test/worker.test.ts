@@ -695,4 +695,44 @@ describe("Gateway request and capacity bounds", () => {
     await db.prepare("DELETE FROM dw_gateway_nonces WHERE installation_id=?").bind(rootInstallation).run();
     await db.prepare("DELETE FROM dw_installations WHERE installation_id IN (?, ?)").bind(rootInstallation, childInstallation).run();
   });
+  it("lists only installations belonging to the authenticated Owner without exposing credential hashes", async () => {
+    const db = workerEnv.DB;
+    const suffix = crypto.randomUUID().replace(/-/g, "");
+    const rootInstallation = "dw-android-" + crypto.randomUUID();
+    const childInstallation = "dw-android-" + crypto.randomUUID();
+    const otherInstallation = "dw-android-" + crypto.randomUUID();
+    const ownerId = "inventory-owner-" + suffix;
+    const rootToken = "inventory-root-token-" + suffix + "-secret";
+    await db.prepare("INSERT INTO dw_installations (installation_id,owner_id,token_sha256,status) VALUES (?,?,?,'active')")
+      .bind(rootInstallation, ownerId, await sha256Hex(rootToken)).run();
+    await db.prepare("INSERT INTO dw_installations (installation_id,owner_id,token_sha256,status) VALUES (?,?,?,'active')")
+      .bind(childInstallation, ownerId, await sha256Hex("child-" + suffix)).run();
+    await db.prepare("INSERT INTO dw_installations (installation_id,owner_id,token_sha256,status) VALUES (?,?,?,'active')")
+      .bind(otherInstallation, "other-owner-" + suffix, await sha256Hex("other-" + suffix)).run();
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const nonce = crypto.randomUUID();
+    const bodyDigest = await sha256Hex(new Uint8Array());
+    const path = "/v1/installations";
+    const signature = await signGatewayRequest({ method: "GET", pathAndQuery: path, timestamp, nonce,
+      bodyDigest, installationId: rootInstallation, keyId: "installation-v1", secret: rootToken });
+    const testEnv = { ...workerEnv, RATE_LIMITER: { limit: async () => ({ success: true }) } } as unknown as Env;
+    const result = await handleMemoryRequest(new Request("https://dw.example" + path, {
+      method: "GET",
+      headers: { authorization: "Bearer " + rootToken, "x-dw-installation-id": rootInstallation,
+        "x-dw-gateway-key-id": "installation-v1", "x-dw-gateway-timestamp": timestamp,
+        "x-dw-gateway-nonce": nonce, "x-dw-body-sha256": bodyDigest, "x-dw-gateway-signature": signature },
+    }), testEnv);
+    expect(result.status).toBe(200);
+    const payload = await result.json() as { installations: Array<Record<string, unknown>>; active_count: number; maximum_active: number };
+    expect(payload.installations).toHaveLength(2);
+    expect(payload.installations.map((item) => item.installation_id).sort()).toEqual([rootInstallation, childInstallation].sort());
+    expect(payload.installations.find((item) => item.installation_id === rootInstallation)?.is_current).toBe(true);
+    expect(payload.installations.every((item) => !("token_sha256" in item))).toBe(true);
+    expect(payload.active_count).toBe(2);
+    expect(payload.maximum_active).toBe(8);
+    await db.prepare("DELETE FROM dw_gateway_nonces WHERE installation_id=?").bind(rootInstallation).run();
+    await db.prepare("DELETE FROM dw_installations WHERE installation_id IN (?,?,?)")
+      .bind(rootInstallation, childInstallation, otherInstallation).run();
+  });
+
 });

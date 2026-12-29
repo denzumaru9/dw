@@ -147,6 +147,14 @@ class TaskPlannerDynamicTest {
     }
 
     @Test
+    fun memoryDeviceInventoryUsesOwnerScopedOnlineCapabilityWithoutInference() {
+        val plan = planner.plan("/memory-devices")
+        assertEquals("memory.sync", plan.capability)
+        assertEquals("list_installations", plan.operation)
+        assertFalse(plan.requiresInference)
+    }
+
+    @Test
     fun memorySyncRoutesToMetadataOnlyOnlineWorkflowWithoutInference() {
         val plan = planner.plan("/memory-sync")
         assertEquals(PlannedIntent.MEMORY_SYNC, plan.intent)
