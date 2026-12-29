@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+import uuid
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Sequence
@@ -90,7 +91,7 @@ def _decode_output(stream, maximum: int) -> str:
 
 
 def _execute(args: list[str], limits: SandboxLimits, *, env: dict[str, str], backend: str,
-             apply_host_limits: bool) -> SandboxResult:
+             apply_host_limits: bool, timeout_cleanup=None) -> SandboxResult:
     started = time.monotonic()
     timed_out = False
     with tempfile.TemporaryFile() as stdout_file, tempfile.TemporaryFile() as stderr_file:
@@ -107,6 +108,8 @@ def _execute(args: list[str], limits: SandboxLimits, *, env: dict[str, str], bac
         except subprocess.TimeoutExpired:
             timed_out = True
             exit_code = None
+            if timeout_cleanup is not None:
+                timeout_cleanup()
         except OSError as exc:
             raise SandboxUnavailable(f"{backend} could not start: {type(exc).__name__}") from exc
         duration = time.monotonic() - started
@@ -117,13 +120,15 @@ def _execute(args: list[str], limits: SandboxLimits, *, env: dict[str, str], bac
                          backend, asdict(limits))
 
 
-def _docker_args(docker: str, root: Path, command: Sequence[str], limits: SandboxLimits) -> list[str]:
+def _docker_args(docker: str, root: Path, command: Sequence[str], limits: SandboxLimits,
+                 container_name: str) -> list[str]:
     # The image is pulled by CI before tests; --pull=never prevents implicit
     # network access by the Docker client during a benchmark invocation.
     return [
-        docker, "run", "--rm", "--pull=never",
+        docker, "run", "--rm", "--pull=never", "--name", container_name,
         "--network=none", "--read-only",
         "--cap-drop=ALL", "--security-opt=no-new-privileges:true",
+        "--security-opt=seccomp=default",
         "--pids-limit", str(limits.process_count),
         "--memory", str(limits.memory_bytes),
         "--memory-swap", str(limits.memory_bytes),
@@ -226,10 +231,24 @@ def run_isolated_python(
         raise SandboxUnavailable(
             "bubblewrap namespaces are unavailable and no Docker isolation runtime is available."
         )
+    container_name = "dw-sandbox-" + uuid.uuid4().hex
+    def cleanup_timed_out_container():
+        for action in ("kill", "rm"):
+            try:
+                subprocess.run(
+                    [docker, action, "-f", container_name] if action == "rm"
+                    else [docker, action, container_name],
+                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL, env=env, timeout=5,
+                    check=False, close_fds=True,
+                )
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+
     docker_result = _execute(
-        _docker_args(docker, root, command, limits), limits, env=env,
+        _docker_args(docker, root, command, limits, container_name), limits, env=env,
         backend="docker_seccomp_network_none_readonly_nonroot",
-        apply_host_limits=False,
+        apply_host_limits=False, timeout_cleanup=cleanup_timed_out_container,
     )
     if docker_result.exit_code == 125:
         raise SandboxUnavailable("Docker sandbox could not start; verify daemon and preloaded image.")
