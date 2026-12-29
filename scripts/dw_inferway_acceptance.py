@@ -6,7 +6,8 @@ import sys
 
 # Running a script by path puts scripts/, not the repository root, on sys.path.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from dw_engine.conversation import ConversationEngine
+from dw_engine.conversation import ConversationEngine, ConversationUnavailable
+from llm_provider import ProviderError
 
 if not os.environ.get("DW_INFERWAY_API_KEY"):
     raise SystemExit("DW_INFERWAY_API_KEY is not configured; no API request was sent.")
@@ -35,6 +36,9 @@ try:
         raise RuntimeError("DW Core streaming response did not contain expected marker.")
     report["streaming"] = "passed"
     report["passed"] = True
+except ConversationUnavailable as exc:
+    cause = exc.__cause__
+    report["error"] = str(cause)[:180] if isinstance(cause, ProviderError) else type(exc).__name__
 except ProviderError as exc:
     report["error"] = str(exc)[:180]
 except Exception as exc:
