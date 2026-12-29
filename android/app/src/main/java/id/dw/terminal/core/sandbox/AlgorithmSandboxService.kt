@@ -4,16 +4,21 @@ import android.app.Service
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.IBinder
-import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import org.json.JSONObject
 
-/** Runs only under Android's isolated service UID; IPC is bounded JSON messages. */
+/**
+ * Executes candidate JavaScript away from the isolated process main looper.
+ * The service has no app permissions and is declared with isolatedProcess=true.
+ */
 class AlgorithmSandboxService : Service() {
-    private val messenger by lazy {
-        Messenger(Handler(Looper.getMainLooper()) { message ->
+    private lateinit var workerThread: HandlerThread
+
+    private val messenger: Messenger by lazy {
+        Messenger(Handler(workerThread.looper) { message ->
             val reply = message.replyTo
             val request = message.data
             val source = request.getString(KEY_SOURCE).orEmpty()
@@ -22,12 +27,14 @@ class AlgorithmSandboxService : Service() {
             val result = try {
                 RestrictedAlgorithmSandbox.verify(source, function, cases)
             } catch (error: Exception) {
-                JSONObject().put("status", "REJECTED")
+                JSONObject()
+                    .put("status", "REJECTED")
                     .put("reason", (error.message ?: error.javaClass.simpleName).take(300))
-                    .put("candidate_executed", false).toString()
+                    .put("candidate_executed", false)
+                    .toString()
             }
             runCatching {
-                reply.send(Message.obtain(null, MSG_RESULT).apply {
+                reply?.send(Message.obtain(null, MSG_RESULT).apply {
                     data = Bundle().apply { putString(KEY_RESULT, result) }
                 })
             }
@@ -35,7 +42,17 @@ class AlgorithmSandboxService : Service() {
         })
     }
 
+    override fun onCreate() {
+        super.onCreate()
+        workerThread = HandlerThread("dw-algorithm-sandbox-worker").apply { start() }
+    }
+
     override fun onBind(intent: Intent?): IBinder = messenger.binder
+
+    override fun onDestroy() {
+        if (::workerThread.isInitialized) workerThread.quitSafely()
+        super.onDestroy()
+    }
 
     companion object {
         const val MSG_VERIFY = 1

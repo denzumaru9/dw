@@ -17,7 +17,7 @@ object RestrictedAlgorithmSandbox {
     const val MAX_INSTRUCTIONS = 150_000
     const val MAX_OUTPUT_CHARS = 8_000
 
-    private class SandboxLimitException : RuntimeException("Algorithm instruction budget exceeded.")
+    private class SandboxLimitException(val reason: String) : RuntimeException(reason)
 
     private class BoundedContextFactory : ContextFactory() {
         override fun makeContext(): Context {
@@ -27,13 +27,20 @@ object RestrictedAlgorithmSandbox {
             context.instructionObserverThreshold = 1_000
             context.setClassShutter { false }
             context.putThreadLocal(INSTRUCTION_COUNTER, 0)
+            context.putThreadLocal(STARTED_AT_NANOS, System.nanoTime())
             return context
         }
 
         override fun observeInstructionCount(context: Context, instructionCount: Int) {
             val previous = (context.getThreadLocal(INSTRUCTION_COUNTER) as? Int) ?: 0
             val next = previous + instructionCount
-            if (next > MAX_INSTRUCTIONS) throw SandboxLimitException()
+            if (next > MAX_INSTRUCTIONS) {
+                throw SandboxLimitException("instruction_budget_exceeded")
+            }
+            val startedAt = (context.getThreadLocal(STARTED_AT_NANOS) as? Long) ?: System.nanoTime()
+            if (System.nanoTime() - startedAt > MAX_WALL_TIME_NANOS) {
+                throw SandboxLimitException("wall_time_budget_exceeded")
+            }
             context.putThreadLocal(INSTRUCTION_COUNTER, next)
         }
     }
@@ -139,7 +146,7 @@ object RestrictedAlgorithmSandbox {
             parsed.put("candidate_executed", true)
             parsed.toString()
         } catch (error: SandboxLimitException) {
-            JSONObject().put("status", "BLOCKED").put("reason", "instruction_budget_exceeded")
+            JSONObject().put("status", "BLOCKED").put("reason", error.reason)
                 .put("candidate_executed", false).toString()
         } catch (error: Exception) {
             JSONObject().put("status", "ERROR")
@@ -149,4 +156,6 @@ object RestrictedAlgorithmSandbox {
     }
 
     private const val INSTRUCTION_COUNTER = "dw.algorithm.sandbox.instructions"
+    private const val STARTED_AT_NANOS = "dw.algorithm.sandbox.started_at_nanos"
+    private const val MAX_WALL_TIME_NANOS = 3_500_000_000L
 }
