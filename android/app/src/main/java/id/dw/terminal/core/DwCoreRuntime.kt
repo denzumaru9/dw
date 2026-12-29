@@ -2440,6 +2440,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                     continue
                 }
                 if (localDigest != null) {
+                    PhoneCoreGovernance.requireAllowed("memory.backup", "quarantine_conflicts")
                     val quarantineId = UUID.randomUUID().toString()
                     val payload = crypto.encrypt(item.toString(), knowledgeQuarantineAad(quarantineId))
                     val values = ContentValues().apply {
@@ -2504,7 +2505,11 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         } finally {
             db.endTransaction()
         }
-        return "restore=PASS imported=$imported unchanged=$unchanged quarantined=$quarantined"
+        val pendingQuarantine = readableDatabase.rawQuery(
+            "SELECT COUNT(*) FROM core_knowledge_quarantine WHERE status='pending'",
+            null
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getInt(0) else 0 }
+        return "restore=PASS imported=$imported unchanged=$unchanged quarantined=$quarantined pending_quarantine=$pendingQuarantine"
     }
 
     private fun knowledgeQuarantineAad(quarantineId: String) = "core_knowledge_quarantine:$quarantineId:payload:v1"
