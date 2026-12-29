@@ -777,4 +777,53 @@ describe("Gateway request and capacity bounds", () => {
     await db.prepare("DELETE FROM dw_installations WHERE installation_id=?").bind(installationId).run();
   });
 
+  it("stores owner feedback only for a processed conversation reply", async () => {
+    const db = workerEnv.DB;
+    const suffix = crypto.randomUUID().replace(/-/g, "");
+    const installationId = "feedback-" + suffix;
+    const ownerId = "feedback-owner-" + suffix;
+    const token = "feedback-integration-token-" + suffix + "-secure";
+    await db.prepare("INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status) VALUES (?, ?, ?, 'active')")
+      .bind(installationId, ownerId, await sha256Hex(token)).run();
+    const testEnv = { ...workerEnv, RATE_LIMITER: { limit: async () => ({ success: true }) } } as unknown as Env;
+    const signed = async (method: "GET" | "POST", path: string, body?: string) => {
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      const nonce = crypto.randomUUID();
+      const bodyDigest = await sha256Hex(new TextEncoder().encode(body || ""));
+      const signature = await signGatewayRequest({ method, pathAndQuery: path, timestamp, nonce, bodyDigest,
+        installationId, keyId: "installation-v1", secret: token });
+      return handleMemoryRequest(new Request("https://dw.example" + path, {
+        method, headers: { authorization: "Bearer " + token, ...(body ? { "content-type": "application/json" } : {}),
+          "x-dw-installation-id": installationId, "x-dw-gateway-key-id": "installation-v1",
+          "x-dw-gateway-timestamp": timestamp, "x-dw-gateway-nonce": nonce,
+          "x-dw-body-sha256": bodyDigest, "x-dw-gateway-signature": signature },
+        body: body || undefined,
+      }), testEnv);
+    };
+    const messageId = 909;
+    const digest = "a".repeat(64);
+    await db.prepare("INSERT INTO dw_terminal_messages (owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,status) VALUES (?,?, 'owner_to_dw', ?, ?, ?, 'test-v1', ?, 'processed')")
+      .bind(ownerId, installationId, "web:feedback-" + suffix, new Uint8Array([1]), new Uint8Array(12), digest).run();
+    const ownerRow = await db.prepare("SELECT id FROM dw_terminal_messages WHERE owner_id=? AND client_message_id=?")
+      .bind(ownerId, "web:feedback-" + suffix).first<{id:number}>();
+    const actualMessageId = ownerRow?.id;
+    await db.prepare("INSERT INTO dw_terminal_messages (owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,status) VALUES (?,?, 'dw_to_owner', ?, ?, ?, 'test-v1', ?, 'delivered')")
+      .bind(ownerId, installationId, "reply:" + actualMessageId, new Uint8Array([2]), new Uint8Array(12), digest).run();
+    const body = JSON.stringify({ message_id: actualMessageId, rating: "too_long", response_sha256: digest, response_chars: 120 });
+    const write = await signed("POST", "/v1/terminal/feedback", body);
+    expect(write.status).toBe(201);
+    expect(await write.json()).toMatchObject({ recorded: true, rating: "too_long" });
+    const summary = await signed("GET", "/v1/terminal/feedback/summary");
+    expect(summary.status).toBe(200);
+    expect(await summary.json()).toMatchObject({ ratings: { too_long: 1 }, window_days: 30 });
+    const invalid = await signed("POST", "/v1/terminal/feedback", JSON.stringify({
+      message_id: 999999, rating: "helpful", response_sha256: digest, response_chars: 80,
+    }));
+    expect(invalid.status).toBe(404);
+    await db.prepare("DELETE FROM dw_terminal_feedback WHERE owner_id=?").bind(ownerId).run();
+    await db.prepare("DELETE FROM dw_terminal_messages WHERE owner_id=?").bind(ownerId).run();
+    await db.prepare("DELETE FROM dw_gateway_nonces WHERE installation_id=?").bind(installationId).run();
+    await db.prepare("DELETE FROM dw_installations WHERE installation_id=?").bind(installationId).run();
+  });
+
 });
