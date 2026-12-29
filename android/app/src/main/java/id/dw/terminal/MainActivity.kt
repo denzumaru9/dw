@@ -354,7 +354,10 @@ private fun TerminalScreen(
         if (authenticated) {
             workspaceStatus = withContext(Dispatchers.IO) {
                 runCatching { workspaceGrantManager?.recoverStatus()?.render() ?: "workspace=NOT_CONFIGURED" }
-                    .getOrElse { "workspace_recovery=FAILED type=${it.javaClass.simpleName}" }
+                    .getOrElse {
+                        recordBug("workspace-recovery", it)
+                        "workspace_recovery=FAILED type=${it.javaClass.simpleName}"
+                    }
             }
         }
     }
@@ -374,7 +377,8 @@ private fun TerminalScreen(
     LaunchedEffect(outbox) {
         try {
             pendingOutboxCount = withContext(Dispatchers.IO) { outbox.pending().size }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            recordBug("outbox-read", error)
             status = "Antrean offline terenkripsi perlu pemeriksaan penyimpanan."
         }
     }
@@ -501,7 +505,8 @@ private fun TerminalScreen(
                     mergeMessages(listOf(accepted))
                 } catch (cancelled: CancellationException) {
                     throw cancelled
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    recordBug("outbox-send", error)
                     deliveryFailed = true
                     val remaining = withContext(Dispatchers.IO) { outbox.pending().size }
                     if (authenticated && ownerToken == requestToken) {
@@ -536,7 +541,8 @@ private fun TerminalScreen(
                 )) { "Baseline notifikasi gagal disimpan." }
                 mergeMessages(inbox)
                 status = "Terhubung · ${inbox.size} pesan"
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                recordBug("saved-session-recovery", error)
                 status = "Offline · DW Core lokal tersedia; gateway belum terjangkau."
             }
         }
@@ -580,7 +586,8 @@ private fun TerminalScreen(
             try {
                 val fresh = fetchInbox(cursor, requestToken)
                 acceptInboxForSession(fresh, requestToken)
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                recordBug("terminal-inbox-refresh", error)
                 // HTTP polling remains the recovery path.
             }
         }
@@ -608,7 +615,10 @@ private fun TerminalScreen(
                 }
 
                 override fun onFailure(webSocket: WebSocket, error: Throwable, response: Response?) {
-                    scope.launch { status = "Real-time tidak tersedia · HTTP fallback aktif" }
+                    scope.launch {
+                        recordBug("terminal-websocket", error)
+                        status = "Real-time tidak tersedia · HTTP fallback aktif"
+                    }
                     disconnected.complete(Unit)
                 }
             })
@@ -833,7 +843,8 @@ private fun TerminalScreen(
                                 menuOpen = false
                                 deviceReport = try {
                                     DeviceCapabilities.capture(context).toDisplayText()
-                                } catch (_: Exception) {
+                                } catch (error: Exception) {
+                                    recordBug("device-capabilities", error)
                                     "Informasi kemampuan perangkat tidak dapat dibaca."
                                 }
                             }
