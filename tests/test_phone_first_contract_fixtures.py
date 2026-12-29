@@ -560,5 +560,16 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertIn("KnowledgeJournalRecovery.recover(journalRecords)", backup)
         self.assertIn("AES/GCM/NoPadding", backup)
 
+
+    def test_offline_asr_uses_android_on_device_recognizer_without_cloud_fallback(self):
+        asr = (ROOT / "android/app/src/main/java/id/dw/terminal/core/media/OfflineSpeechCapture.kt").read_text(encoding="utf-8")
+        ui = (ROOT / "android/app/src/main/java/id/dw/terminal/MainActivity.kt").read_text(encoding="utf-8")
+        self.assertIn("SpeechRecognizer.isOnDeviceRecognitionAvailable", asr)
+        self.assertIn("SpeechRecognizer.createOnDeviceSpeechRecognizer", asr)
+        self.assertIn("RecognizerIntent.EXTRA_PREFER_OFFLINE", asr)
+        self.assertNotIn("SpeechRecognizer.createSpeechRecognizer", asr)
+        self.assertIn("OfflineSpeechCapture", ui)
+        self.assertIn('PhoneCoreGovernance.requireAllowed("media.offline_asr", "transcribe_on_device")', asr)
+
 if __name__ == "__main__":
     unittest.main()
