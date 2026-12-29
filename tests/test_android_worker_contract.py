@@ -77,7 +77,7 @@ class AndroidWorkerContractTests(unittest.TestCase):
         start = self.workspace_grants.index("fun addExactReadGrant")
         end = self.workspace_grants.index("\n    }", start) + len("\n    }")
         grant = self.workspace_grants[start:end]
-        self.assertLess(grant.index("saveUris(grants)"), grant.index("takePersistableUriPermission"))
+        self.assertLess(grant.index("saveUris(grants)"), grant.index("resolver.takePersistableUriPermission"))
         self.assertIn("exactGrantedUris()", grant)
         self.assertIn("saveUris(previousGrants)", grant)
         self.assertIn("fun revokeAll()", self.workspace_grants)
