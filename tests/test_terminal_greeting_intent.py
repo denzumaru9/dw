@@ -80,6 +80,8 @@ class TerminalGreetingIntentTests(unittest.TestCase):
         self.assertIn("jangan membuat laporan status", prompt)
         self.assertIn("kecuali owner memintanya secara eksplisit", prompt)
         self.assertIn("Jangan menafsirkan sapaan atau obrolan biasa", prompt)
+        self.assertIn("pengujian aman", prompt)
+        self.assertIn("payload eksploitasi", prompt)
 
 
 if __name__ == "__main__":
