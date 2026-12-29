@@ -52,7 +52,7 @@ class ShareReceiverActivity : ComponentActivity() {
                             startActivity(
                                 Intent(this, MainActivity::class.java)
                                     .putExtra(Intent.EXTRA_TEXT, draft)
-                                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
                             )
                             finish()
                         },
