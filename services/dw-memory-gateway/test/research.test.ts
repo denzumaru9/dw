@@ -61,6 +61,31 @@ describe("authenticated D1-backed web research", () => {
     expect(await response.json()).toEqual({ error: "gateway_auth_invalid" });
   });
 
+  it("rejects oversized upstream research bodies while streaming", async () => {
+    const suffix = crypto.randomUUID().replace(/-/g, "");
+    const installationId = "research-large-" + suffix;
+    const ownerId = "owner-large-" + suffix;
+    const token = "research-large-" + suffix + "-credential";
+    await workerEnv.DB.prepare(
+      "INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status) VALUES (?, ?, ?, 'active')",
+    ).bind(installationId, ownerId, await sha256Hex(token)).run();
+
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("x".repeat(128_001), { status: 200 })));
+    try {
+      const response = await handleMemoryRequest(
+        await signedResearchRequest("Android operating system", token, installationId),
+        {
+          ...workerEnv,
+          RATE_LIMITER: { limit: async () => ({ success: true }) },
+        } as unknown as Env,
+      );
+      expect(response.status).toBe(502);
+      expect(await response.json()).toEqual({ error: "research_response_too_large" });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("retrieves public source extracts and serves the second request from D1 cache", async () => {
     const db = workerEnv.DB;
     const suffix = crypto.randomUUID().replace(/-/g, "");
