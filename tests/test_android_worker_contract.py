@@ -40,11 +40,11 @@ class AndroidWorkerContractTests(unittest.TestCase):
 
     def test_android_and_worker_use_the_same_hmac_canonical_field_order(self):
         android_canonical = re.search(
-            r'listOf\\(method\\.uppercase\\(\\),\\s*path,\\s*timestamp,\\s*nonce,\\s*digest,\\s*signingInstallationId,\\s*keyId\\)\\.joinToString\\("\\n"\\)',
+            r'listOf\(method\.uppercase\(\),\s*path,\s*timestamp,\s*nonce,\s*digest,\s*signingInstallationId,\s*keyId\)\.joinToString\("\\n"\)',
             self.android,
         )
         worker_canonical = re.search(
-            r'\\[method\\.toUpperCase\\(\\),\\s*path,\\s*timestamp,\\s*nonce,\\s*digest,\\s*installationId,\\s*keyId\\]\\.join\\("\\n"\\)',
+            r'\[method\.toUpperCase\(\),\s*path,\s*timestamp,\s*nonce,\s*digest,\s*installationId,\s*keyId\]\.join\("\\n"\)',
             self.worker,
         )
         self.assertIsNotNone(android_canonical, "Android HMAC canonical fields/order changed.")
