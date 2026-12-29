@@ -648,7 +648,6 @@ describe("Gateway request and capacity bounds", () => {
     expect(row?.token_sha256).toBe(await sha256Hex(issued.installation_token));
     expect(row?.status).toBe("active");
     await db.prepare("DELETE FROM dw_gateway_nonces WHERE installation_id=?").bind(rootInstallation).run();
-    await db.prepare("DELETE FROM dw_security_audit WHERE installation_id=?").bind(issued.installation_id).run();
     await db.prepare("DELETE FROM dw_installations WHERE installation_id IN (?, ?)").bind(rootInstallation, issued.installation_id).run();
   });
 
