@@ -32,6 +32,7 @@ class CapabilityRegistryParityTest {
             "workspace.owner" to "grant_exact_document",
             "workspace.owner" to "recover_grants",
             "workspace.owner" to "read_exact_document",
+            "workspace.owner" to "read_repository_tree",
             "workspace.owner" to "revoke_grants",
             "media.offline_asr" to "transcribe_on_device",
             "diagnostics.client" to "record_bug",
