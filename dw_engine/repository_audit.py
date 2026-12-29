@@ -65,7 +65,7 @@ def _owner(path: str) -> tuple[str, str, str]:
     if path.startswith("docs/") or p.suffix.lower() in {".md", ".txt"}:
         return "project_documentation", "documentation", "human_or_tool_reference"
     if path in {"deterministic_worker.py", "dw_context_engine.py", "engineering_memory.py",
-                "gemini_runner.py", "independent_reviewer.py", "llm_provider.py",
+                "gemini_runner.py", "independent_reviewer.py", "inferway_provider.py", "llm_provider.py",
                 "local_coding_engine.py", "recovery_agent.py", "roadmap_dispatcher.py"}:
         return "root_runtime_adapters", "runtime_adapter", "runtime_or_explicit_capability"
     if path in {"roadmap_execution.json", "roadmap_evidence.json", "deterministic_tasks.json"}:

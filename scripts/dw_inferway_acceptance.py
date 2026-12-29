@@ -46,8 +46,9 @@ try:
         chunk for chunk in engine.stream_reply(
             mailbox, "Reply briefly with a streaming confirmation."
         )
-        if isinstance(chunk, str) and chunk.strip()
+        if isinstance(chunk, str)
     ]
+    # Keep whitespace-only chunks: they may separate adjacent streamed words.
     streamed_text = "".join(chunks).strip()
     if not streamed_text:
         raise RuntimeError("DW Core streaming response was empty.")

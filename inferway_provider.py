@@ -72,20 +72,21 @@ def _raise_http(status):
 
 
 def _text_value(value):
-    """Normalize string and OpenAI multimodal text-part content without exposing reasoning."""
+    """Join OpenAI text parts without destroying meaningful token-boundary whitespace."""
     if isinstance(value, str):
-        return value.strip()
+        return value
     if isinstance(value, list):
         parts = []
         for part in value:
             if isinstance(part, str):
-                if part.strip():
-                    parts.append(part.strip())
+                # Whitespace-only chunks are meaningful in streamed output.
+                if part:
+                    parts.append(part)
             elif isinstance(part, dict) and part.get("type") in {"text", "output_text"}:
                 text = part.get("text")
-                if isinstance(text, str) and text.strip():
-                    parts.append(text.strip())
-        return "".join(parts).strip()
+                if isinstance(text, str) and text:
+                    parts.append(text)
+        return "".join(parts)
     return ""
 
 
