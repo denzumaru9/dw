@@ -16,6 +16,12 @@ object BrainNeuralWriter {
     private val ignored = setOf("yang", "dan", "atau", "di", "ke", "dari", "untuk", "itu", "ini", "tentang", "dengan", "dw")
     private var cached: Pair<List<String>, Network>? = null
 
+    // Keep on-device training and sampling suitable for low-memory Android phones.
+    internal const val MAX_TRAINING_STEPS = 4_000
+    internal const val MAX_VOCABULARY = 320
+    internal const val MAX_GENERATED_CANDIDATES = 12
+    internal const val MAX_GENERATED_TOKENS = 24
+
     /** The requested topic, or null when the input is not a writing request. */
     fun topic(input: String): String? = command.find(input.trim().lowercase(Locale.ROOT).trimEnd('.', '?', '!'))
         ?.let { it.groupValues[1].trim() }
@@ -36,7 +42,8 @@ object BrainNeuralWriter {
         val random = Random(seed)
         // Prefer sentences that open on the topic, then the best of several free samples.
         val openings = sentences.filter { s -> s.any { it in wanted } }.map { it.take(1) }.distinct().shuffled(random)
-        val candidates = (0 until 40).map { network.sample(openings[it % openings.size], random) }
+        val candidates = (0 until MAX_GENERATED_CANDIDATES)
+            .map { network.sample(openings[it % openings.size], random) }
             .filter { it.size >= 5 && it.last() == "." }.distinct()
             .sortedByDescending { s -> wanted.count { it in s } * 10 + if (s.joinToString(" ") in key) 0 else 1 }
         val chosen = candidates.filter { s -> s.any { it in wanted } }.take(3)
@@ -59,7 +66,7 @@ object BrainNeuralWriter {
     private class Network(sentences: List<List<String>>, cancelled: () -> Boolean) {
         // Index 0 is both sentence start and the slot for words outside the vocabulary.
         private val tokens = listOf("") + sentences.flatten().groupingBy { it }.eachCount()
-            .entries.sortedByDescending { it.value }.take(900).map { it.key }
+            .entries.sortedByDescending { it.value }.take(MAX_VOCABULARY).map { it.key }
         private val ids = tokens.withIndex().associate { it.value to it.index }
         private val init = Random(7)
         private fun matrix(rows: Int, columns: Int, scale: Float) =
@@ -75,15 +82,17 @@ object BrainNeuralWriter {
                 val s = sentence.map { ids[it] ?: 0 }
                 s.indices.map { i -> context(s.subList(0, i)) to s[i] }
             }
-            val epochs = (TRAINING_STEPS / examples.size.coerceAtLeast(1)).coerceIn(8, 80)
             val order = examples.indices.toMutableList()
-            for (epoch in 0 until epochs) {
-                order.shuffle(init)
-                val rate = 0.12f * (1f - 0.8f * epoch / epochs)
-                order.forEachIndexed { n, i ->
-                    if (n % 200 == 0 && cancelled()) throw java.util.concurrent.CancellationException("Training cancelled.")
-                    train(examples[i].first, examples[i].second, rate)
+            val totalSteps = minOf(MAX_TRAINING_STEPS, examples.size * 8).coerceAtLeast(1)
+            for (step in 0 until totalSteps) {
+                if (step % 100 == 0 && cancelled()) {
+                    throw java.util.concurrent.CancellationException("Training cancelled.")
                 }
+                if (step % order.size == 0) order.shuffle(init)
+                val progress = step.toFloat() / totalSteps
+                val rate = 0.12f * (1f - 0.8f * progress)
+                val example = examples[order[step % order.size]]
+                train(example.first, example.second, rate)
             }
         }
 
@@ -143,7 +152,7 @@ object BrainNeuralWriter {
             val history = opening.map { ids[it] ?: 0 }.toMutableList()
             val x = FloatArray(CONTEXT * EMBEDDING)
             val hidden = FloatArray(HIDDEN)
-            while (output.size < 36 && output.last() != ".") {
+            while (output.size < MAX_GENERATED_TOKENS && output.last() != ".") {
                 val p = forward(context(history), x, hidden)
                 // Temperature below 1 over the five likeliest words keeps sentences readable.
                 val top = (1 until p.size).sortedByDescending { p[it] }.take(5)
@@ -161,7 +170,6 @@ object BrainNeuralWriter {
             const val CONTEXT = 3
             const val EMBEDDING = 20
             const val HIDDEN = 48
-            const val TRAINING_STEPS = 120_000
         }
     }
 }
