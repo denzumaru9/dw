@@ -336,7 +336,12 @@ class TerminalResponder:
         }:
             yield self.handle(text)
             return
-        yield from self.conversation.stream_reply(self.mailbox, text)
+        # All ordinary messages must pass through the Unified Brain capability boundary.
+        # Directly streaming ConversationEngine here bypassed Brain orchestration, knowledge
+        # retrieval, policy checks, and any future registered conversation tools.
+        # The current Terminal transport displays completed replies, so emit the Brain result
+        # as one chunk until a Brain-native streaming operation is available.
+        yield self.handle(text)
 
     def handle(self, text: str) -> str:
         command = text.strip().lower()
