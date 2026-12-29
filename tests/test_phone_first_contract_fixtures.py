@@ -544,5 +544,20 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertIn("MAX_WORKSPACE_SOURCE_BUNDLE_BYTES", runtime)
         self.assertIn("contentEquals(bytes)", runtime)
 
+
+    def test_android_backup_conflicts_are_quarantined_and_visible_in_terminal(self):
+        runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
+        ui = (ROOT / "android/app/src/main/java/id/dw/terminal/MainActivity.kt").read_text(encoding="utf-8")
+        backup = (ROOT / "android/app/src/main/java/id/dw/terminal/core/memory/EncryptedKnowledgeBackup.kt").read_text(encoding="utf-8")
+        self.assertIn("db.beginTransaction()", runtime[runtime.index("fun restoreKnowledgeSnapshot"):runtime.index("private fun knowledgeQuarantineAad")])
+        self.assertIn("core_knowledge_quarantine", runtime)
+        self.assertIn("crypto.encrypt(item.toString(), knowledgeQuarantineAad(quarantineId))", runtime)
+        self.assertIn("fun pendingKnowledgeQuarantineSummary()", runtime)
+        self.assertIn("fun knowledgeQuarantineSummary()", runtime)
+        self.assertIn("Lihat konflik backup", ui)
+        self.assertIn("list_quarantine", ui)
+        self.assertIn("KnowledgeJournalRecovery.recover(journalRecords)", backup)
+        self.assertIn("AES/GCM/NoPadding", backup)
+
 if __name__ == "__main__":
     unittest.main()
