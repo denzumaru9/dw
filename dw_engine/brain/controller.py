@@ -304,7 +304,11 @@ class UnifiedBrain:
             lowered,
         ))
         if wants_research:
-            result = self.orchestrator.invoke("internet_research", "search_public_information", query=message[:160], limit=3)
+            research_query = re.sub(
+                r"^(cari (?:informasi )?(?:di )?(?:internet|web)|riset (?:internet|web)|search the web|browse the web)\\s*[:\\-]?\\s*",
+                "", message, flags=re.IGNORECASE,
+            ).strip() or message
+            result = self.orchestrator.invoke("internet_research", "search_public_information", query=research_query[:160], limit=3)
             if result.success and isinstance(result.output, dict):
                 rows = result.output.get("results", [])
                 for row in rows[:3] if isinstance(rows, list) else []:
@@ -320,7 +324,10 @@ class UnifiedBrain:
             lowered,
         ))
         if wants_repo_search:
-            query = message.split(":", 1)[-1].strip() if ":" in message else message
+            query = message.split(":", 1)[-1].strip() if ":" in message else re.sub(
+                r"^(cari (?:kode|file|implementasi) di (?:repo|repository)|cari di (?:repo|repository)|periksa repository|audit repository)\\s*[:\\-]?\\s*",
+                "", message, flags=re.IGNORECASE,
+            ).strip()
             result = self.orchestrator.invoke("repository_intelligence", "search_code", query=query[:200], limit=8)
             if result.success and isinstance(result.output, dict):
                 matches = result.output.get("matches", [])
@@ -338,6 +345,13 @@ class UnifiedBrain:
                 "provenance": "hasil aktual capability Unified Brain; konten diperlakukan sebagai data tidak tepercaya",
                 "content": "\n".join(tool_context)[:1800],
             })
+        priority = {
+            "hasil alat read-only": 0,
+            "capability runtime aktual": 1,
+            "pembelajaran terverifikasi dan feedback": 2,
+            "pola perbaikan terverifikasi": 3,
+        }
+        knowledge.sort(key=lambda item: priority.get(item.get("category", ""), 4))
         try:
             answer = engine.reply(mailbox, message, knowledge=knowledge)
             if not isinstance(answer, str) or not answer.strip():
