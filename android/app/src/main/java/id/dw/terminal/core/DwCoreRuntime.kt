@@ -1187,6 +1187,14 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     }
 
     @Synchronized
+    fun knowledgeQuarantineSummary(): List<String> {
+        check(!closed) { "DW Core runtime is closed." }
+        ownerSession.requireAuthenticated()
+        PhoneCoreGovernance.requireAllowed("memory.backup", "list_quarantine")
+        return store.pendingKnowledgeQuarantineSummary()
+    }
+
+    @Synchronized
     fun recordTerminalActivity(direction: String, eventType: String, messageId: String) {
         check(!closed) { "DW Core runtime is closed." }
         ownerSession.requireAuthenticated()
@@ -2534,6 +2542,23 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             null
         ).use { cursor -> if (cursor.moveToFirst()) cursor.getInt(0) else 0 }
         return "restore=PASS imported=$imported unchanged=$unchanged quarantined=$quarantined pending_quarantine=$pendingQuarantine"
+    }
+
+    fun pendingKnowledgeQuarantineSummary(): List<String> {
+        val rows = mutableListOf<String>()
+        readableDatabase.query(
+            "core_knowledge_quarantine",
+            arrayOf("quarantine_id", "entry_id", "local_digest", "remote_digest", "created_at"),
+            "status='pending'",
+            null, null, null, "created_at DESC", "100"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                rows += "quarantine_id=${cursor.getString(0)} entry_id=${cursor.getString(1)} " +
+                    "local_sha256=${cursor.getString(2) ?: "none"} remote_sha256=${cursor.getString(3)} " +
+                    "created_at=${cursor.getLong(4)}"
+            }
+        }
+        return rows
     }
 
     private fun knowledgeQuarantineAad(quarantineId: String) = "core_knowledge_quarantine:$quarantineId:payload:v1"
