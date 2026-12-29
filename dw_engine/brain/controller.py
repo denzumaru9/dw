@@ -307,7 +307,8 @@ class UnifiedBrain:
                 "Capability aktif: " + (", ".join(capability_names[:12]) or "tidak ada") +
                 ". Riset internet: " + ("tersedia melalui gateway DW" if network["research_available"] else "tidak tersedia") +
                 ". Repository search: " + ("tersedia secara read-only" if "repository_intelligence" in capability_names else "tidak tersedia") +
-                ". Capability hanya dapat digunakan jika handler terikat dan policy mengizinkan."
+                ". Perubahan repository memerlukan handler eksekusi, izin owner yang sesuai, allowlist path, dan validasi; ketersediaan model tidak memberi izin perubahan. " +
+                "Tidak ada akses secrets atau deployment yang diasumsikan."
             ),
         })
 
