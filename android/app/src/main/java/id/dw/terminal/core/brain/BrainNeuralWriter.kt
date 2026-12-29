@@ -66,7 +66,7 @@ object BrainNeuralWriter {
     private class Network(sentences: List<List<String>>, cancelled: () -> Boolean) {
         // Index 0 is both sentence start and the slot for words outside the vocabulary.
         private val tokens = listOf("") + sentences.flatten().groupingBy { it }.eachCount()
-            .entries.sortedByDescending { it.value }.take(MAX_VOCABULARY).map { it.key }
+            .entries.sortedByDescending { it.value }.take(BrainNeuralWriter.MAX_VOCABULARY).map { it.key }
         private val ids = tokens.withIndex().associate { it.value to it.index }
         private val init = Random(7)
         private fun matrix(rows: Int, columns: Int, scale: Float) =
@@ -83,7 +83,7 @@ object BrainNeuralWriter {
                 s.indices.map { i -> context(s.subList(0, i)) to s[i] }
             }
             val order = examples.indices.toMutableList()
-            val totalSteps = minOf(MAX_TRAINING_STEPS, examples.size * 8).coerceAtLeast(1)
+            val totalSteps = minOf(BrainNeuralWriter.MAX_TRAINING_STEPS, examples.size * 8).coerceAtLeast(1)
             for (step in 0 until totalSteps) {
                 if (step % 100 == 0 && cancelled()) {
                     throw java.util.concurrent.CancellationException("Training cancelled.")
@@ -152,7 +152,7 @@ object BrainNeuralWriter {
             val history = opening.map { ids[it] ?: 0 }.toMutableList()
             val x = FloatArray(CONTEXT * EMBEDDING)
             val hidden = FloatArray(HIDDEN)
-            while (output.size < MAX_GENERATED_TOKENS && output.last() != ".") {
+            while (output.size < BrainNeuralWriter.MAX_GENERATED_TOKENS && output.last() != ".") {
                 val p = forward(context(history), x, hidden)
                 // Temperature below 1 over the five likeliest words keeps sentences readable.
                 val top = (1 until p.size).sortedByDescending { p[it] }.take(5)
