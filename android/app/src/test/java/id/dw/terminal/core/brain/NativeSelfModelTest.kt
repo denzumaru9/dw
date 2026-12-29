@@ -62,6 +62,7 @@ class NativeSelfModelTest {
             handlerHealth = "",
             ownerSessionActive = true,
             databaseIntegrity = "ok",
+            knowledgeJournalIntegrity = "PASS",
             unresolvedTasks = 0,
             blockedTasks = 0,
             invalidSnapshots = 0,
