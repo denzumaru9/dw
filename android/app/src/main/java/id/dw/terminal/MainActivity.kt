@@ -855,14 +855,26 @@ private fun TerminalScreen(
                                             val manager = workspaceGrantManager ?: error("Owner session is unavailable.")
                                             val grants = manager.exactGrantedUris().sortedBy { it.toString() }
                                             val root = manager.repositoryRootUri()
-                                            val rootLine = root?.let { "repository_root=${it}" } ?: "repository_root=UNAVAILABLE"
-                                            if (grants.isEmpty()) rootLine + "\\nTidak ada file workspace dengan izin aktif."
-                                            else rootLine + "\\n" + grants.take(32).joinToString("\\n") { uri ->
-                                                val bytes = manager.readExact(uri)
-                                                val digest = java.security.MessageDigest.getInstance("SHA-256")
-                                                    .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
-                                                "URI=${uri.toString().take(160)} bytes=${bytes.size} sha256=$digest"
+                                            val rootLine = root?.let { "repository_root=RECOVERED" } ?: "repository_root=UNAVAILABLE"
+                                            val treeEntries = if (root != null) manager.listRepositoryFiles() else emptyList()
+                                            val treeLines = if (treeEntries.isEmpty()) {
+                                                "repository_source_files=0"
+                                            } else {
+                                                treeEntries.take(64).joinToString("\\n") { entry ->
+                                                    val bytes = manager.readRepositoryFile(entry.relativePath)
+                                                    val digest = java.security.MessageDigest.getInstance("SHA-256")
+                                                        .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                                                    "PATH=${entry.relativePath} bytes=${bytes.size} sha256=$digest"
+                                                }
                                             }
+                                            val exactLines = if (grants.isEmpty()) "exact_document_grants=0" else
+                                                grants.take(32).joinToString("\\n") { uri ->
+                                                    val bytes = manager.readExact(uri)
+                                                    val digest = java.security.MessageDigest.getInstance("SHA-256")
+                                                        .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                                                    "URI=${uri.toString().take(160)} bytes=${bytes.size} sha256=$digest"
+                                                }
+                                            rootLine + " root_source_files=${treeEntries.size}\\n" + treeLines + "\\n" + exactLines
                                         }
                                     } catch (error: Exception) {
                                         recordBug("workspace-audit", error)
