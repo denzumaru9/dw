@@ -68,9 +68,11 @@ class OfflineSpeechCapture(
     override fun close() {
         if (closed) return
         closed = true
-        recognizer?.runCatching {
-            cancel()
-            destroy()
+        recognizer?.let { service ->
+            runCatching {
+                service.cancel()
+                service.destroy()
+            }
         }
         recognizer = null
     }
