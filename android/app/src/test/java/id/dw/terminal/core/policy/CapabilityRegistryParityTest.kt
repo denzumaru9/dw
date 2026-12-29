@@ -66,4 +66,34 @@ class CapabilityRegistryParityTest {
             )))
         }.isSuccess)
     }
+    @Test
+    fun governanceAuditExposesPolicyAndAuthorizationQueriesWithoutExecutingOperations() {
+        val inventory = PhoneCoreGovernance.auditPolicy()
+        assertTrue(inventory.any { it.name == "brain.governance" &&
+            it.operations.containsAll(setOf("audit_policy", "authorize_operation")) })
+
+        val allowed = PhoneCoreGovernance.authorizeOperation(
+            capability = "brain.coordinator",
+            operation = "observe",
+            risk = id.dw.terminal.core.contracts.TaskRisk.LOW
+        )
+        assertTrue(allowed.allowed)
+
+        val elevated = PhoneCoreGovernance.authorizeOperation(
+            capability = "brain.engineering",
+            operation = "coding_workflow",
+            risk = id.dw.terminal.core.contracts.TaskRisk.HIGH,
+            approvalReference = "unverified-reference"
+        )
+        assertFalse(elevated.allowed)
+
+        val paid = PhoneCoreGovernance.authorizeOperation(
+            capability = "brain.coordinator",
+            operation = "observe",
+            risk = id.dw.terminal.core.contracts.TaskRisk.LOW,
+            estimatedCostMicros = 1
+        )
+        assertFalse(paid.allowed)
+    }
+
 }
