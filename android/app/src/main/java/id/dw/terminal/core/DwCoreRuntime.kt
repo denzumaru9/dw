@@ -22,6 +22,7 @@ import id.dw.terminal.core.brain.ObjectiveSnapshot
 import id.dw.terminal.core.brain.BrainConversationEngine
 import id.dw.terminal.core.brain.NativeCognitiveEngine
 import id.dw.terminal.core.brain.NativeCodingEngine
+import id.dw.terminal.core.brain.NativeSelfModel
 import id.dw.terminal.core.brain.BrainControlCycle
 import id.dw.terminal.core.brain.BrainRequirement
 import org.json.JSONArray
@@ -107,6 +108,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     private val localMemory = LocalConversationMemory()
     private val brainEngineering = BrainEngineeringEngine()
     private val nativeCoding = NativeCodingEngine(brainEngineering)
+    private val nativeSelfModel = NativeSelfModel()
     private val brainReasoning = BrainReasoningEngine()
     private val policyGate = PolicyGate(CapabilityRegistry.phoneCoreDefaults())
     private val cancellationRequested = AtomicBoolean(false)
@@ -393,28 +395,18 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         }
         bind("brain.coordinator", "self_model_report") { _, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Self-model inspection was cancelled.")
-            val capabilities = policyGate.availableOfflineOperations()
-            val cognitive = nativeCognition.think(
-                input = "apa kemampuan dw?",
-                recentTurns = emptyList(),
-                savedKnowledge = emptyList(),
-                availableCapabilities = capabilities
+            val state = diagnostics()
+            val report = nativeSelfModel.inspect(
+                descriptors = policyGate.capabilityDescriptors(),
+                handlerHealth = executor.healthReport(),
+                ownerSessionActive = state.ownerSessionActive,
+                databaseIntegrity = state.databaseIntegrity,
+                unresolvedTasks = state.brainUnresolvedTaskCount,
+                blockedTasks = state.brainBlockedTaskCount,
+                invalidSnapshots = state.brainSnapshotInvalidCount,
+                keystoreReady = store.isEncryptionKeyAvailable()
             )
-            val answer = buildString {
-                append("DW SELF-MODEL · PHONE CORE\n")
-                append("Identity: ").append(cognitive.selfModel.identity).append("\n")
-                append("External model required: ").append(cognitive.selfModel.externalModelRequired).append("\n")
-                append("Execution authority: ").append(cognitive.selfModel.executionAuthority).append("\n")
-                append("Registered offline operations: ").append(cognitive.selfModel.availableCapabilities.size).append("\n")
-                cognitive.selfModel.availableCapabilities.forEach { append("- ").append(it).append("\n") }
-                append("\nRuntime handler health\n").append(executor.healthReport()).append("\n")
-                append("\nKnown limits\n")
-                append("- Self-model reflects registered Android capabilities, not a complete introspection of all Python main modules.\n")
-                append("- Static coding analysis and proposal validation do not prove correctness or execute arbitrary code.\n")
-                append("- Safe bootstrap parity, full Python identity parity, and cross-device learning lifecycle remain incomplete.\n")
-                append("- Learning candidates require evidence and explicit promotion policy; unverified input is not trusted knowledge.\n")
-                append("- No subjective consciousness is claimed.\n")
-            }
+            val answer = report.render()
             if (isCancelled()) throw CancellationException("Self-model inspection was cancelled.")
             onOutputDelta(answer)
             answer
@@ -1806,6 +1798,8 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
     }
 
     private fun brainSnapshotAad(taskId: String) = "core_brain_snapshots:$taskId:snapshot:v1"
+
+    fun isEncryptionKeyAvailable(): Boolean = crypto.isKeyAvailable()
 
     fun diagnostics(evidenceVerifier: EvidenceVerifier): CoreStoreDiagnostics {
         val db = readableDatabase
