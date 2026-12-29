@@ -125,6 +125,11 @@ class AuthorizedPatchPipeline(workspace: File, private val approval: PatchOwnerA
         if (path.isBlank() || path.length > 240 || path.startsWith("/") || '\\' in path || '\u0000' in path) return false
         val parts = path.split('/')
         if (parts.any { it.isBlank() || it == "." || it == ".." }) return false
+        val allowedRoots = listOf(
+            "src/", "app/", "lib/", "scripts/", "tests/",
+            "android/app/src/main/java/", "android/app/src/test/java/"
+        )
+        if (allowedRoots.none(path::startsWith)) return false
         val blocked = setOf("auth", "authentication", "authorization", "security", "permissions", "identity",
             "session", "crypto", "cryptography", "secret", "secrets", "credential", "credentials",
             "private_keys", ".ssh", "billing", "payment", "deploy", "deployment", "production", "ci", "workflow", "workflows", "actions", ".github", "signing", "keystore", "certificate", "certificates", "release")
