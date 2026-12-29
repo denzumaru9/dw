@@ -51,7 +51,7 @@ class AndroidWorkerContractTests(unittest.TestCase):
         )
         self.assertIsNotNone(android_canonical, "Android HMAC canonical fields/order changed.")
         self.assertIsNotNone(worker_canonical, "Worker HMAC canonical fields/order changed.")
-        self.assertIn('private const val keyId = "installation-v1"', self.android)
+        self.assertIn('private val keyId = "installation-v1"', self.android)
         self.assertIn('const KEY_ID = "installation-v1"', self.worker)
 
     def test_android_client_targets_the_owner_dw_worker_over_https(self):
