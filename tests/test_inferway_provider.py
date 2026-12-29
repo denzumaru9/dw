@@ -6,7 +6,7 @@ class InferwaySelectionTests(unittest.TestCase):
     def env(self, **extra):
         return {
             "DW_CODING_PROVIDER": "inferway",
-            "DW_INFERWAY_API_KEY": "test-key-never-real",
+            "INFERWAY_API_KEY": "test-key-never-real",
             "DW_INFERWAY_BASE_URL": "https://api.inferway.ai/v1",
             "DW_INFERWAY_MODEL": "qwen/qwen4-35b-a3b-uncensored",
             **extra,
@@ -14,7 +14,7 @@ class InferwaySelectionTests(unittest.TestCase):
 
     def test_inferway_requires_explicit_selection_and_key(self):
         self.assertEqual(llm_provider.configured_providers({}), [])
-        self.assertEqual(llm_provider.configured_providers(self.env(DW_INFERWAY_API_KEY="")), [])
+        self.assertEqual(llm_provider.configured_providers(self.env(INFERWAY_API_KEY="")), [])
         self.assertEqual(llm_provider.configured_providers(self.env()), ["inferway"])
 
     def test_no_automatic_provider_rotation_or_fallback(self):
