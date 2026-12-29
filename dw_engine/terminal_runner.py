@@ -166,6 +166,9 @@ def _log_timing(phase: str, started: float) -> None:
     # Emit timings only; never include message text, prompts, credentials, or paths.
     print(f"DW_TIMING phase={phase} duration_seconds={time.monotonic() - started:.3f}", flush=True)
 
+_TRACE_BUFFER: list[dict] = []
+
+
 def _trace(event: str, **fields) -> None:
     """Emit structured, privacy-safe execution breadcrumbs with stable correlation IDs."""
     allowed = {
@@ -185,7 +188,19 @@ def _trace(event: str, **fields) -> None:
             if all(ch.isalnum() or ch in "._:/- " for ch in value):
                 safe[key] = value
     safe_event = event if isinstance(event, str) and re.fullmatch(r"[a-z_]{1,48}", event) else "unknown"
-    print("DW_TRACE " + json.dumps({"event": safe_event, **safe}, separators=(",", ":"), sort_keys=True), flush=True)
+    payload = {"event": safe_event, **safe}
+    _TRACE_BUFFER.append(payload)
+    print("DW_TRACE " + json.dumps(payload, separators=(",", ":"), sort_keys=True), flush=True)
+
+
+def _flush_traces(base: str, installation: str, token: str) -> int:
+    """Persist bounded metadata batches to the authenticated D1 trace endpoint."""
+    if not _TRACE_BUFFER:
+        return 0
+    events = _TRACE_BUFFER[:40]
+    _request(base, installation, token, "POST", "/v1/terminal/runner/traces", {"events": events})
+    del _TRACE_BUFFER[:len(events)]
+    return len(events)
 
 
 def _bridge_conversation_id(client_message_id: str) -> str | None:
@@ -251,6 +266,8 @@ def main() -> int:
         _bridge_conversation_id(client_message_id)
         _trace("message_received", message_id=message_id, run_id=run_id, status="claimed")
     if not messages:
+        _trace("execution_completed", run_id=run_id, status="success", processed_count=0)
+        _flush_traces(base, installation, token)
         print("DW Terminal runner completed; processed=0")
         _log_timing("runner_total", run_started)
         return 0
@@ -391,6 +408,7 @@ def main() -> int:
             reply = _handle_stream_with_timeout(responder, message, progress=record_chunk)
         except _ResponderDeadlineExceeded:
             _trace("execution_failed", message_id=message_id, run_id=run_id, error_type="ResponderDeadlineExceeded", status="deadline_exceeded")
+            _flush_traces(base, installation, token)
             # Abort the whole run without replying; the claim lease allows a later retry.
             raise SystemExit("DW responder exceeded the 45-second deadline; runner stopped safely.") from None
         except Exception as exc:
@@ -419,8 +437,10 @@ def main() -> int:
         # subsequent claimed message from the same conversation in this batch.
         scoped_mailbox.send_from_dw(f"reply:{message_id}", reply[:4000])
         _log_timing("mailbox_reply_persist", reply_started)
+        _flush_traces(base, installation, token)
     print(f"DW Terminal runner completed; processed={len(messages)}")
     _trace("execution_completed", run_id=run_id, status="success", processed_count=len(messages))
+    _flush_traces(base, installation, token)
     _log_timing("runner_total", run_started)
     return 0
 
