@@ -360,7 +360,7 @@ internal object MemorySyncCoordinator {
         repeat(MAX_DOWNLOAD_PAGES) { pageNumber ->
             val page = transport.fetchMemoryEvents(current, DOWNLOAD_PAGE_SIZE)
             if (page.getLong("tombstone_through_server_sequence") > current) {
-                return MemorySyncRunReport(uploaded, downloaded, outbox.status(installationId)["pending"] ?: 0,
+                return MemorySyncRunReport(uploaded, downloaded, outbox.status(installationId)["pending"] ?: 0L,
                     outbox.downloadCursor(installationId), false, true)
             }
             val events = page.getJSONArray("events")
@@ -368,19 +368,19 @@ internal object MemorySyncCoordinator {
             val hasMore = page.getBoolean("has_more")
             if (events.length() == 0) {
                 require(nextCursor == current && !hasMore) { "Memory sync pagination did not advance." }
-                return MemorySyncRunReport(uploaded, downloaded, outbox.status(installationId)["pending"] ?: 0,
+                return MemorySyncRunReport(uploaded, downloaded, outbox.status(installationId)["pending"] ?: 0L,
                     current, false, false)
             }
             require(nextCursor > current) { "Memory sync pagination did not advance." }
             if (outbox.applyDownloadedPage(installationId, events, current, nextCursor)) downloaded += events.length()
             current = nextCursor
             if (!hasMore) {
-                return MemorySyncRunReport(uploaded, downloaded, outbox.status(installationId)["pending"] ?: 0,
+                return MemorySyncRunReport(uploaded, downloaded, outbox.status(installationId)["pending"] ?: 0L,
                     current, false, false)
             }
             more = pageNumber + 1 == MAX_DOWNLOAD_PAGES
         }
-        return MemorySyncRunReport(uploaded, downloaded, outbox.status(installationId)["pending"] ?: 0,
+        return MemorySyncRunReport(uploaded, downloaded, outbox.status(installationId)["pending"] ?: 0L,
             current, more, false)
     }
 }
