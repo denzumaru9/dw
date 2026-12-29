@@ -15,13 +15,13 @@ class GitHubReadOnlyAdapter {
 
     fun inspectPublicRepository(raw: String): String {
         val ref = parseRepository(raw)
-        val root = getJson("https://api.github.com/repos/\${ref.owner}/\${ref.name}")
+        val root = getJson("https://api.github.com/repos/${ref.owner}/${ref.name}")
         require(!root.optBoolean("private", true)) { "Private repositories are not accessible through the public adapter." }
         return buildString {
             append("status=PASS mode=public_read_only\n")
             append("repository=").append(root.optString("full_name", ref.slug)).append('\n')
             append("default_branch=").append(root.optString("default_branch", "unknown")).append('\n')
-            append("html_url=").append(root.optString("html_url", "https://github.com/\${ref.slug}")).append('\n')
+            append("html_url=").append(root.optString("html_url", "https://github.com/${ref.slug}")).append('\n')
             append("private=false\n")
             append("permissions=GET_ONLY; no token; no write endpoints\n")
         }.take(MAX_OUTPUT_CHARS)
@@ -31,7 +31,7 @@ class GitHubReadOnlyAdapter {
         val ref = parseRepository(rawRepository)
         val path = validatePath(rawPath)
         val encodedPath = path.split('/').joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
-        val root = getJson("https://api.github.com/repos/\${ref.owner}/\${ref.name}/contents/$encodedPath")
+        val root = getJson("https://api.github.com/repos/${ref.owner}/${ref.name}/contents/$encodedPath")
         require(root.optString("type") == "file") { "Only individual repository files are supported." }
         val size = root.optLong("size", -1)
         require(size in 0..MAX_FILE_BYTES.toLong()) { "GitHub file exceeds the 64 KB read limit." }

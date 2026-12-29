@@ -1277,8 +1277,9 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             }
         }
         val valid = KnowledgeJournalIntegrity.verify(records)
-        return "status=\${if (valid) "PASS" else "FAILED"} records=\${records.size} " +
-            "head=\${records.lastOrNull()?.eventHash ?: KnowledgeJournalIntegrity.GENESIS}"
+        val status = if (valid) "PASS" else "FAILED"
+        val head = records.lastOrNull()?.eventHash ?: KnowledgeJournalIntegrity.GENESIS
+        return "status=$status records=${records.size} head=$head"
     }
 
     private fun createKnowledgeSchema(db: SQLiteDatabase) {
