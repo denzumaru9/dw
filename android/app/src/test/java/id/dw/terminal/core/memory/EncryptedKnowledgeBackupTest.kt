@@ -16,9 +16,18 @@ class EncryptedKnowledgeBackupTest {
             .put("created_at", 1_800_000_000L)
             .put("knowledge", JSONArray().put(JSONObject().put("id", "note-1")
                 .put("content", content).put("content_sha256", digest(content))))
-            .put("journal", JSONArray().put(JSONObject().put("sequence", 1)
+            .put("journal", JSONArray().put(JSONObject()
+                .put("sequence", 1)
+                .put("entry_id", "note-1")
+                .put("event_type", "knowledge_added")
+                .put("source_id", "owner")
+                .put("content_sha256", digest(content))
                 .put("previous_hash", KnowledgeJournalIntegrity.GENESIS)
-                .put("event_hash", "a".repeat(64)))).toString()
+                .put("event_hash", KnowledgeJournalIntegrity.digest(
+                    1, "note-1", "knowledge_added", "owner", digest(content),
+                    KnowledgeJournalIntegrity.GENESIS, 1_800_000_000L
+                ))
+                .put("created_at", 1_800_000_000L))).toString()
     }
 
     @Test fun encryptsAndRestoresCanonicalSnapshotAndClearsPassphraseBuffer() {
@@ -52,6 +61,23 @@ class EncryptedKnowledgeBackupTest {
         val bad = JSONObject(snapshot())
         bad.getJSONArray("knowledge").getJSONObject(0).put("content_sha256", "0".repeat(64))
         assertFalse(runCatching { EncryptedKnowledgeBackup.encrypt(bad.toString(), "a-long-test-passphrase".toCharArray()) }.isSuccess)
+    }
+
+    @Test fun rejectsBrokenJournalHashChainBeforeExportOrRestore() {
+        val broken = JSONObject(snapshot())
+        val event = broken.getJSONArray("journal").getJSONObject(0)
+        event.put("event_hash", "f".repeat(64))
+        assertFalse(runCatching {
+            EncryptedKnowledgeBackup.encrypt(broken.toString(), "a-long-test-passphrase".toCharArray())
+        }.isSuccess)
+    }
+
+    @Test fun rejectsJournalEntryThatDoesNotMatchExportedKnowledge() {
+        val broken = JSONObject(snapshot())
+        broken.getJSONArray("journal").getJSONObject(0).put("content_sha256", "c".repeat(64))
+        assertFalse(runCatching {
+            EncryptedKnowledgeBackup.encrypt(broken.toString(), "a-long-test-passphrase".toCharArray())
+        }.isSuccess)
     }
 
     @Test fun conflictResolverNeverSilentlyOverwritesDifferentLocalKnowledge() {
