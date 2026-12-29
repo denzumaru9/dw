@@ -262,6 +262,29 @@ class EngineeringMemory:
         except (OSError, ValueError, KeyError, TypeError):
             pass
 
+        # Owner feedback adjusts response style only; it never promotes facts or grants tools.
+        feedback_counts = {"helpful": 0, "too_long": 0, "unclear": 0, "incorrect": 0, "irrelevant": 0}
+        try:
+            for event in self.events_before(limit=500):
+                if event["kind"] != "conversation_feedback":
+                    continue
+                rating = event["payload"].get("rating")
+                if rating in feedback_counts:
+                    feedback_counts[rating] += 1
+            if any(feedback_counts.values()):
+                lines.append(json.dumps({
+                    "kind": "owner_conversation_feedback_summary",
+                    "ratings": feedback_counts,
+                    "guidance": {
+                        "too_long": "prefer shorter answers",
+                        "unclear": "use clearer wording and structure",
+                        "irrelevant": "stay closer to the requested question",
+                        "incorrect": "verify factual claims and express uncertainty",
+                    },
+                }, sort_keys=True, ensure_ascii=False))
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+
         # Hosted D1 sync stores only encrypted, allowlisted repair metadata. Once
         # downloaded into sync_inbox it becomes searchable local learning evidence.
         try:
