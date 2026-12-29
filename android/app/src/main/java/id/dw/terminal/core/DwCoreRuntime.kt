@@ -24,6 +24,7 @@ import id.dw.terminal.core.brain.BrainConversationEngine
 import id.dw.terminal.core.brain.NativeCognitiveEngine
 import id.dw.terminal.core.brain.NativeCodingEngine
 import id.dw.terminal.core.brain.NativeSelfModel
+import id.dw.terminal.core.brain.UnifiedBrainCapabilityCoverage
 import id.dw.terminal.core.brain.LearningEvaluationEvidence
 import id.dw.terminal.core.brain.LearningPromotionGate
 import id.dw.terminal.core.brain.LearningPromotionState
