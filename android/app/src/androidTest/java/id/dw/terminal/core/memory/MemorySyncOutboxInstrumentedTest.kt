@@ -79,7 +79,7 @@ class MemorySyncOutboxInstrumentedTest {
             assertFalse(report.tombstoneReconciliationRequired)
             val envelope = transport.uploaded.getJSONObject(0)
             val payload = envelope.getJSONObject("payload")
-            assertEquals(setOf("task_id", "status"), payload.keySet())
+            assertEquals(setOf("task_id", "status"), payload.keys().asSequence().toSet())
             assertTrue(payload.getString("task_id").startsWith("task-"))
             assertEquals("completed", payload.getString("status"))
             assertFalse(envelope.toString().contains("owner-private-task-reference"))

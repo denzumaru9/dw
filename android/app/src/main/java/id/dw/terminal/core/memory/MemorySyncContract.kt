@@ -65,7 +65,7 @@ object MemorySyncContract {
 
     fun validateEnvelope(envelope: JSONObject) {
         val required = setOf("schema_version", "event_id", "installation_id", "local_sequence", "event_type", "payload", "digest")
-        require(envelope.keySet() == required) { "Memory sync envelope shape is invalid." }
+        require(envelope.keys().asSequence().toSet() == required) { "Memory sync envelope shape is invalid." }
         require(envelope.opt("schema_version") is Int && envelope.getInt("schema_version") == SCHEMA_VERSION)
         require(envelope.opt("event_id") is String)
         require(envelope.opt("installation_id") is String)
