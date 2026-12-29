@@ -139,6 +139,11 @@ private fun TerminalScreen(coreService: DwCoreService?) {
     var coreStatus by rememberSaveable { mutableStateOf("menyiapkan runtime lokal…") }
     var coreStreamingText by remember { mutableStateOf("") }
 
+    LaunchedEffect(Unit) {
+        val sharedText = (context as? ComponentActivity)?.intent?.getStringExtra(Intent.EXTRA_TEXT)
+        if (!sharedText.isNullOrBlank()) draft = sharedText.take(96_000)
+    }
+
     LaunchedEffect(outbox) {
         try {
             pendingOutboxCount = withContext(Dispatchers.IO) { outbox.pending().size }
