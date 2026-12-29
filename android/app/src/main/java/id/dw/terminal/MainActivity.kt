@@ -179,6 +179,8 @@ private fun TerminalScreen(
     var coreBusy by remember { mutableStateOf(false) }
     var coreStatus by rememberSaveable { mutableStateOf("menyiapkan runtime lokal…") }
     var coreStreamingText by remember { mutableStateOf("") }
+    var coreActivityLogOpen by remember { mutableStateOf(false) }
+    var coreActivityLog by remember { mutableStateOf<List<String>>(emptyList()) }
     val coreToolsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             val prepared = result.data?.getStringExtra(Intent.EXTRA_TEXT)
@@ -588,6 +590,19 @@ private fun TerminalScreen(
                     TextButton(onClick = { menuOpen = true }) { Text("Menu ⋮") }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
+                            text = { Text("Log aktivitas percakapan") },
+                            enabled = authenticated && coreService?.runtime != null,
+                            onClick = {
+                                menuOpen = false
+                                scope.launch {
+                                    coreActivityLog = runCatching {
+                                        withContext(Dispatchers.IO) { coreService?.runtime?.activityLog().orEmpty() }
+                                    }.getOrDefault(emptyList())
+                                    coreActivityLogOpen = true
+                                }
+                            }
+                        )
+                        DropdownMenuItem(
                             text = { Text("Core Tools") },
                             enabled = !coreBusy,
                             onClick = {
@@ -779,6 +794,34 @@ private fun TerminalScreen(
     }
 
     deviceReport?.let { report ->
+        if (coreActivityLogOpen) {
+            AlertDialog(
+                onDismissRequest = { coreActivityLogOpen = false },
+                title = { Text("Log aktivitas percakapan DW") },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        Text(
+                            if (coreActivityLog.isEmpty()) "Belum ada event task tersimpan pada Core lokal."
+                            else coreActivityLog.joinToString("\\n"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MatrixGreen
+                        )
+                    }
+                },
+                confirmButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = {
+                            scope.launch {
+                                coreActivityLog = runCatching {
+                                    withContext(Dispatchers.IO) { coreService?.runtime?.activityLog().orEmpty() }
+                                }.getOrDefault(coreActivityLog)
+                            }
+                        }) { Text("Muat ulang") }
+                        TextButton(onClick = { coreActivityLogOpen = false }) { Text("Tutup") }
+                    }
+                }
+            )
+        }
         AlertDialog(
             onDismissRequest = { deviceReport = null },
             title = { Text("Kemampuan Perangkat") },
