@@ -59,6 +59,7 @@ import id.dw.terminal.core.recovery.RecoveryAction
 import id.dw.terminal.core.recovery.RecoveryCoordinator
 import id.dw.terminal.core.policy.CapabilityRegistry
 import id.dw.terminal.core.policy.PolicyGate
+import id.dw.terminal.core.policy.PhoneCoreGovernance
 import id.dw.terminal.core.validation.EvidenceVerifier
 import id.dw.terminal.core.validation.TaskEvidence
 import id.dw.terminal.core.sandbox.AlgorithmSandboxClient
@@ -1169,6 +1170,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     fun exportKnowledgeBackup(passphrase: CharArray): String {
         check(!closed) { "DW Core runtime is closed." }
         ownerSession.requireAuthenticated()
+        PhoneCoreGovernance.requireAllowed("memory.backup", "export_encrypted")
         return EncryptedKnowledgeBackup.encrypt(store.exportKnowledgeSnapshot("local-owner"), passphrase)
     }
 
@@ -1176,6 +1178,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     fun restoreKnowledgeBackup(envelopeJson: String, passphrase: CharArray): String {
         check(!closed) { "DW Core runtime is closed." }
         ownerSession.requireAuthenticated()
+        PhoneCoreGovernance.requireAllowed("memory.backup", "restore_encrypted")
         val snapshot = EncryptedKnowledgeBackup.decrypt(envelopeJson, passphrase)
         return store.restoreKnowledgeSnapshot(snapshot, "local-owner")
     }
@@ -1184,6 +1187,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     fun recordClientBug(area: String, exceptionType: String) {
         check(!closed) { "DW Core runtime is closed." }
         ownerSession.requireAuthenticated()
+        PhoneCoreGovernance.requireAllowed("diagnostics.client", "record_bug", TaskRisk.LOW)
         store.recordClientBug(area, exceptionType)
     }
 
@@ -1191,6 +1195,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     fun activityLog(): List<String> {
         check(!closed) { "DW Core runtime is closed." }
         ownerSession.requireAuthenticated()
+        PhoneCoreGovernance.requireAllowed("diagnostics.client", "read_activity_log", TaskRisk.LOW)
         return store.activityLog()
     }
 
