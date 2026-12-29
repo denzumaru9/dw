@@ -44,6 +44,11 @@ class NativeCognitiveEngineTest {
         assertTrue(result.cognitiveTrace.containsAll(listOf("observe", "understand", "reason", "learn_and_adapt", "metacognition", "language_generation", "evaluate_and_calibrate", "cycle_complete")))
     }
 
+    @Test fun correctionSignalCanBypassGenericUnknownClarification() {
+        assertTrue(engine.isOwnerCorrection("Jawaban salah, koreksi: konteks baru"))
+        assertFalse(engine.isOwnerCorrection("Saya ingin membahas topik baru"))
+    }
+
     @Test fun correctionIsNotPromotedToTrustedKnowledge() {
         val result = engine.think("Jawaban salah, koreksi: service masih hidup saat Activity berhenti", emptyList(), emptyList(), emptyList())
         assertNotNull(result.learningSignal)

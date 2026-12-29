@@ -338,6 +338,8 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertIn("NativeCognitiveEngine(brainConversation)", runtime)
         self.assertIn("nativeCognition.think(", runtime)
         self.assertIn("store.saveCognitiveLearningCandidate", runtime)
+        self.assertIn("nativeCognition.isOwnerCorrection(commandPayload)", runtime)
+        self.assertIn("MAX_LEARNING_CANDIDATES = 100", runtime)
         for stage in ("observe", "understand", "model_world", "reason", "learn_and_adapt",
                       "metacognition", "language_generation", "evaluate_and_calibrate", "cycle_complete"):
             self.assertIn(f'"{stage}"', engine)

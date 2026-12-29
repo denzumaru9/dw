@@ -707,8 +707,11 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         // Clarification is a task-lifecycle outcome, not a normal completed answer.
         // Reuse the existing Brain understanding, encrypted history and task ledger.
         if (plan.intent == PlannedIntent.BRAIN_CONVERSATION) {
-            val understanding = if (commandPayload == understandingInput) sharedUnderstanding
+            val parsedUnderstanding = if (commandPayload == understandingInput) sharedUnderstanding
                 else brainConversation.understand(commandPayload, conversationContext, localKnowledge)
+            val understanding = if (nativeCognition.isOwnerCorrection(commandPayload)) {
+                parsedUnderstanding.copy(needsClarification = false)
+            } else parsedUnderstanding
             if (understanding.needsClarification) {
                 lifecycleEventSink?.invoke(
                     "BRAIN_NEEDS_INPUT intent=${understanding.intent.name} reason=${understanding.requestReason}"
@@ -1645,7 +1648,19 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             put("status", "pending")
             put("created_at", System.currentTimeMillis())
         }
-        writableDatabase.insertOrThrow("core_learning_candidates", null, values)
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.insertOrThrow("core_learning_candidates", null, values)
+            db.execSQL(
+                "DELETE FROM core_learning_candidates WHERE candidate_id NOT IN " +
+                    "(SELECT candidate_id FROM core_learning_candidates ORDER BY created_at DESC LIMIT ?)",
+                arrayOf(MAX_LEARNING_CANDIDATES)
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     fun saveBrainSnapshot(taskId: String, snapshot: id.dw.terminal.core.brain.ObjectiveSnapshot) {
@@ -2093,6 +2108,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         private const val MAX_KNOWLEDGE_RESULTS = 5
         private const val MAX_KNOWLEDGE_OUTPUT_CHARS = 11000
         private const val MAX_BRAIN_SNAPSHOTS = 200
+        private const val MAX_LEARNING_CANDIDATES = 100
         private const val MAX_GLOBAL_OBJECTIVE_SNAPSHOTS = 28
         private const val MAX_GLOBAL_OBJECTIVES = 252
     }

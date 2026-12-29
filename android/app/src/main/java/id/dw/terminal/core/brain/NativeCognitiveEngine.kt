@@ -48,6 +48,8 @@ class NativeCognitiveEngine(
     private val nativeLanguageGenerationEngine = NativeLanguageGenerationEngine()
     private val cognitiveEvaluationEngine = CognitiveEvaluationAndCalibrationEngine()
 
+    fun isOwnerCorrection(input: String): Boolean = learningAndAdaptationEngine.inspectFeedback(input) != null
+
     fun think(
         input: String,
         recentTurns: List<BrainConversationEngine.Turn>,
