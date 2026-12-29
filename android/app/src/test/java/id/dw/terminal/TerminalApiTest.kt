@@ -64,4 +64,12 @@ class TerminalApiTest {
             TerminalApi(DW_TERMINAL_ORIGIN, "x".repeat(32), "../other-owner")
         }
     }
+
+    @Test
+    fun memorySyncClientRejectsUnboundedPagesAndEmptyUploadsBeforeNetwork() {
+        val api = TerminalApi(DW_TERMINAL_ORIGIN, "x".repeat(32), "dw-android-00000000-0000-4000-8000-000000000001")
+        assertThrows(IllegalArgumentException::class.java) { api.fetchMemoryEvents(-1) }
+        assertThrows(IllegalArgumentException::class.java) { api.fetchMemoryEvents(0, 51) }
+        assertThrows(IllegalArgumentException::class.java) { api.uploadMemoryEvents(org.json.JSONArray()) }
+    }
 }

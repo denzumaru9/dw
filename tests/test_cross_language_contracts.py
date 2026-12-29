@@ -94,6 +94,14 @@ class HostedMemoryContractParityTests(unittest.TestCase):
         self.assertLessEqual(android_paths, worker_paths)
         self.assertLessEqual(runner_paths, worker_paths)
 
+    def test_android_memory_sync_routes_match_gateway_and_python_client(self):
+        android = (ROOT / "android/app/src/main/java/id/dw/terminal/TerminalApi.kt").read_text(encoding="utf-8")
+        worker = (ROOT / "services/dw-memory-gateway/src/worker.ts").read_text(encoding="utf-8")
+        client = (ROOT / "dw_engine/memory_sync_client.py").read_text(encoding="utf-8")
+        for route in ("/v1/memory/sync-state", "/v1/memory/events:batch", "/v1/memory/events"):
+            self.assertIn(route, android)
+            self.assertIn(route, worker)
+            self.assertIn(route, client)
     def test_terminal_hmac_canonical_fields_and_owner_identity_match(self):
         android = (ROOT / "android/app/src/main/java/id/dw/terminal/TerminalApi.kt").read_text(encoding="utf-8")
         runner = (ROOT / "dw_engine/terminal_runner.py").read_text(encoding="utf-8")

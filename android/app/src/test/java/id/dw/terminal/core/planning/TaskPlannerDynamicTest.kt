@@ -145,4 +145,13 @@ class TaskPlannerDynamicTest {
         assertEquals("revoke_installation", plan.operation)
         assertFalse(plan.requiresInference)
     }
+
+    @Test
+    fun memorySyncRoutesToMetadataOnlyOnlineWorkflowWithoutInference() {
+        val plan = planner.plan("/memory-sync")
+        assertEquals(PlannedIntent.MEMORY_SYNC, plan.intent)
+        assertEquals("memory.sync", plan.capability)
+        assertEquals("sync_events", plan.operation)
+        assertFalse(plan.requiresInference)
+    }
 }

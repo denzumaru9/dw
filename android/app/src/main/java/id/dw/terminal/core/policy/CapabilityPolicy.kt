@@ -53,7 +53,7 @@ class CapabilityRegistry(descriptors: List<CapabilityDescriptor>) {
                 CapabilityDescriptor("brain.knowledge", setOf("import_source_bundle"), true, TaskRisk.NORMAL),
                 CapabilityDescriptor("memory.local", setOf("append", "search", "verify_journal"), true, TaskRisk.NORMAL),
                 CapabilityDescriptor("github.readonly", setOf("inspect_public_repo", "read_public_file"), false, TaskRisk.LOW),
-                CapabilityDescriptor("memory.sync", setOf("enroll_installation", "revoke_installation"), false, TaskRisk.LOW),
+                CapabilityDescriptor("memory.sync", setOf("enroll_installation", "revoke_installation", "sync_events"), false, TaskRisk.LOW),
             )
         )
     }

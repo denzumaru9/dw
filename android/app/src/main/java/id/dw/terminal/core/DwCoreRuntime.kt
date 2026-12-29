@@ -40,6 +40,9 @@ import id.dw.terminal.core.memory.ConversationTurn
 import id.dw.terminal.core.memory.LocalConversationMemory
 import id.dw.terminal.core.operational.GitHubReadOnlyAdapter
 import id.dw.terminal.core.memory.KnowledgeJournalIntegrity
+import id.dw.terminal.core.memory.AndroidMemorySyncOutbox
+import id.dw.terminal.core.memory.MemorySyncCoordinator
+import id.dw.terminal.core.memory.SyncableTaskStatus
 import id.dw.terminal.core.memory.KnowledgeJournalRecord
 import id.dw.terminal.core.planning.GoalGraph
 import id.dw.terminal.core.planning.GoalStep
@@ -139,7 +142,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 "LLM/provider inference: DISABLED; explicit /karang uses the bounded experimental on-device neural writer."
         }
         bind("core.help", "read") { _, _, _ ->
-            "DW Core/Brain satu engine. Perintah: /status, /brain-status, /capabilities, /capability-health, /brain-cycle, /brain-analyze, /self-model, /plan, /ask-local, /karang <topik>, /remember, /recall, /summarize-and-actions, /diagnose, /structure-feedback, /code-engine, /review, /repo-audit, /architecture, /sql-review, /extract-code, /validate-patch-proposal, /knowledge-import, /algorithm-verify, /github-repo <owner/repo>, /github-file <owner/repo> <path>, /memory-enroll, /memory-revoke <installation_id>. UI menyediakan OCR lokal untuk gambar, PDF dan video. Coding memakai rencana dan analisis deterministik; tidak ada generasi patch atau perubahan file otomatis. Audio ASR dan eksekusi algoritma arbitrary source masih diblokir sampai tersedia adapter pemrosesan audio dan sandbox eksekusi terisolasi."
+            "DW Core/Brain satu engine. Perintah: /status, /brain-status, /capabilities, /capability-health, /brain-cycle, /brain-analyze, /self-model, /plan, /ask-local, /karang <topik>, /remember, /recall, /summarize-and-actions, /diagnose, /structure-feedback, /code-engine, /review, /repo-audit, /architecture, /sql-review, /extract-code, /validate-patch-proposal, /knowledge-import, /algorithm-verify, /github-repo <owner/repo>, /github-file <owner/repo> <path>, /memory-enroll, /memory-revoke <installation_id>, /memory-sync. UI menyediakan OCR lokal untuk gambar, PDF dan video. Coding memakai rencana dan analisis deterministik; tidak ada generasi patch atau perubahan file otomatis. Audio ASR dan eksekusi algoritma arbitrary source masih diblokir sampai tersedia adapter pemrosesan audio dan sandbox eksekusi terisolasi."
         }
         bind("memory.sync", "enroll_installation") { _, isCancelled, _ ->
             if (isCancelled()) throw CancellationException("Memory enrollment was cancelled.")
@@ -173,6 +176,30 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             if (localCredential?.installationId == installationId) MemoryInstallationVault.clear(appContext)
             "Credential instalasi " + installationId + " berhasil dicabut pada gateway. " +
                 if (localCredential?.installationId == installationId) "Credential lokal juga dibersihkan." else "Credential lokal perangkat ini tidak berubah."
+        }
+        bind("memory.sync", "sync_events") { _, isCancelled, _ ->
+            if (isCancelled()) throw CancellationException("Memory synchronization was cancelled.")
+            val credential = MemoryInstallationVault.load(appContext) ?: run {
+                val ownerToken = TokenVault.load(appContext)
+                    ?: throw IllegalStateException("Sesi Owner perlu diverifikasi ulang sebelum enrollment.")
+                val created = withContext(Dispatchers.IO) { TerminalApi(DW_TERMINAL_ORIGIN, ownerToken).enrollMemoryInstallation() }
+                MemoryInstallationVault.save(appContext, created)
+                created
+            }
+            val outbox = AndroidMemorySyncOutbox(appContext)
+            try {
+                val report = withContext(Dispatchers.IO) {
+                    MemorySyncCoordinator.runOnce(
+                        TerminalApi(DW_TERMINAL_ORIGIN, credential.token, credential.installationId),
+                        outbox,
+                        credential.installationId,
+                        store.syncableTaskStatuses()
+                    )
+                }
+                report.render()
+            } finally {
+                outbox.close()
+            }
         }
         bind("brain.conversation", "reply") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Conversation was cancelled.")
@@ -1294,6 +1321,18 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         db.insertOrThrow("core_knowledge_journal", null, values)
     }
 
+    fun syncableTaskStatuses(): List<SyncableTaskStatus> {
+        val result = mutableListOf<SyncableTaskStatus>()
+        readableDatabase.query(
+            "core_tasks", arrayOf("task_id", "state", "updated_at"),
+            null, null, null, null, "updated_at ASC", "500"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                result += SyncableTaskStatus(cursor.getString(0), cursor.getString(1), cursor.getLong(2))
+            }
+        }
+        return result
+    }
     fun verifyKnowledgeJournal(): String {
         val records = mutableListOf<KnowledgeJournalRecord>()
         readableDatabase.query(
