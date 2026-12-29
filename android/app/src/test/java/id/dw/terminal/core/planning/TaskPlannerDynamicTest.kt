@@ -6,6 +6,14 @@ import org.junit.Test
 class TaskPlannerDynamicTest {
     private val planner = TaskPlanner()
 
+    @Test fun explicitCodeEngineRequestUsesRegisteredEngineeringWorkflow() {
+        val plan = planner.plan("/code-engine improve the supplied module")
+        assertEquals(PlannedIntent.CODING_WORKFLOW, plan.intent)
+        assertEquals("brain.engineering", plan.capability)
+        assertEquals("coding_workflow", plan.operation)
+        assertFalse(plan.requiresInference)
+    }
+
     @Test fun deterministicPlanIsBoundedAndDoesNotRequireModelInference() {
         val plan = planner.buildDeterministicPlan("Bandingkan dua pendekatan dan jelaskan trade-off.")
         assertTrue(plan.length <= 2000)
