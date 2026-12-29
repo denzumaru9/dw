@@ -51,6 +51,33 @@ class NativeCodingEngineTest {
         assertTrue(!report.output.contains("UNRESOLVED TARGET PATHS"))
     }
 
+    @Test
+    fun proposalRejectsProtectedPathsAndPathsOutsideStructuredTargetSet() {
+        val protectedPath = "android/app/src/main/java/id/dw/terminal/core/policy/CapabilityPolicy.kt"
+        val source = "=== FILE: $protectedPath ===\\nfun policy() = \\"safe\\""
+        val proposal = """{"status":"proposal_ready","summary":"Change policy","edits":[{"path":"$protectedPath","old":"safe","new":"unsafe"}]}"""
+        val protectedResult = BrainEngineeringEngine().validatePatchProposal(proposal, source, setOf(protectedPath))
+        assertTrue(protectedResult.startsWith("PROPOSAL_REJECTED"))
+        assertTrue(protectedResult.contains("protected path"))
+
+        val ordinarySource = "=== FILE: src/Main.kt ===\\nfun main() = \\"safe\\""
+        val ordinaryProposal = """{"status":"proposal_ready","summary":"Change main","edits":[{"path":"src/Main.kt","old":"safe","new":"hello"}]}"""
+        val outOfScope = BrainEngineeringEngine().validatePatchProposal(ordinaryProposal, ordinarySource, setOf("src/Other.kt"))
+        assertTrue(outOfScope.startsWith("PROPOSAL_REJECTED"))
+        assertTrue(outOfScope.contains("declared target set"))
+    }
+
+    @Test
+    fun structuredTaskWithMissingTargetBlocksProposalValidation() {
+        val task = """{"schema_version":1,"goal":"Change parser","language":"kotlin","target_paths":["src/Parser.kt"],"target_symbols":["Parser.parse"],"invariants":["Input bounded"],"constraints":["No writes"],"acceptance_cases":["Valid input passes"]}"""
+        val input = "/code-engine structured task\\n=== TASK ===\\n" + task +
+            "\\n=== FILE: src/Main.kt ===\\nfun main() = \\"hello\\"\\n" +
+            "=== PROPOSAL ===\\n" +
+            """{"status":"proposal_ready","summary":"Change main","edits":[{"path":"src/Main.kt","old":"hello","new":"hello DW"}]}"""
+        val report = engine.run(input)
+        assertTrue(report.output.contains("PROPOSAL_BLOCKED: declared target paths are absent"))
+        assertTrue(!report.output.contains("PROPOSAL_READY"))
+    }
     @Test(expected = IllegalArgumentException::class)
     fun rejectsRequestWithoutExplicitSourceBundle() {
         engine.run("/code-engine fix my repository")
