@@ -8,7 +8,7 @@ object AndroidSafeBootstrapPolicy {
     data class Result(val accepted: Set<String>, val errors: List<String>) {
         val authorized: Boolean get() = accepted.isNotEmpty() && errors.isEmpty()
     }
-    private val roots = listOf("src/", "app/", "lib/", "scripts/")
+    private val roots = listOf("src/", "app/", "lib/", "scripts/", "tests/", "android/app/src/main/java/", "android/app/src/test/java/")
     private val extensions = setOf("ts", "tsx", "js", "jsx", "mjs", "cjs", "py", "kt", "java", "xml",
         "css", "scss", "json", "md", "yml", "yaml", "toml", "txt", "sh", "sql", "html", "htm", "svg",
         "cpp", "cc", "cxx", "hpp", "hh", "hxx", "h")
