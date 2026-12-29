@@ -390,12 +390,27 @@ class TerminalResponder:
                 return json.dumps({"overall_status": "degraded", "reason": type(exc).__name__}, ensure_ascii=False)
         if command in {"/status", "status"}:
             brain = self.runtime.brain
+            orchestrator = getattr(brain, "orchestrator", None)
+            health = orchestrator.health_report() if orchestrator else []
+            capabilities = sorted(
+                str(item.get("name")) for item in health
+                if isinstance(item, dict) and item.get("healthy") is True
+            )
+            networking = self.runtime.networking_status() if hasattr(self.runtime, "networking_status") else {
+                "research_available": False, "backend": "unavailable", "external_fallback": False,
+            }
             return json.dumps({
                 "worker": "DW",
                 "brain_status": brain.status.value,
                 "memory_events": self._invoke_brain("engineering_memory", "verify_history"),
                 "repository": self.runtime.config.repository.name,
+                "execution_runtime": {
+                    "kind": "github_actions_ephemeral" if os.getenv("GITHUB_ACTIONS", "").lower() == "true" else "local",
+                    "persistent_process": os.getenv("GITHUB_ACTIONS", "").lower() != "true",
+                },
                 "inference_runtime": self._invoke_brain("provider_inference", "get_inference_status"),
+                "networking": networking,
+                "capabilities": capabilities,
                 "execution_started": False,
             }, ensure_ascii=False)
         if command in {"/self-modification status", "self-modification status"}:
