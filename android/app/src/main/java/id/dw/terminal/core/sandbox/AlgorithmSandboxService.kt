@@ -52,6 +52,10 @@ class AlgorithmSandboxService : Service() {
     override fun onDestroy() {
         if (::workerThread.isInitialized) workerThread.quitSafely()
         super.onDestroy()
+        // This process is declared isolatedProcess=true and owns no application
+        // permissions. Terminate it after the client unbinds so a native Rhino
+        // operation that outlives its instruction/time budget cannot linger.
+        android.os.Process.killProcess(android.os.Process.myPid())
     }
 
     companion object {
