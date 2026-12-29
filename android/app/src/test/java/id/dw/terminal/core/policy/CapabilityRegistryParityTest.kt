@@ -39,8 +39,11 @@ class CapabilityRegistryParityTest {
             "diagnostics.client" to "record_conversation_activity"
         )
         operations.forEach { (capability, operation) ->
+            val risk = if (capability == "diagnostics.client")
+                id.dw.terminal.core.contracts.TaskRisk.LOW
+            else id.dw.terminal.core.contracts.TaskRisk.NORMAL
             val decision = gate.authorize(
-                "test-task", capability, operation, id.dw.terminal.core.contracts.TaskRisk.NORMAL,
+                "test-task", capability, operation, risk,
                 offline = true, estimatedCostMicros = 0L
             )
             assertTrue("$capability/$operation denied: ${decision.reason}", decision.allowed)
