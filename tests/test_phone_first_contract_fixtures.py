@@ -313,6 +313,7 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
                 "grant_exact_document": ("addExactReadGrant", (ROOT / "android/app/src/main/java/id/dw/terminal/core/workspace/OwnerWorkspaceGrantManager.kt").read_text(encoding="utf-8")),
                 "recover_grants": ("recoverStatus", (ROOT / "android/app/src/main/java/id/dw/terminal/core/workspace/OwnerWorkspaceGrantManager.kt").read_text(encoding="utf-8")),
                 "read_exact_document": ("readExact", (ROOT / "android/app/src/main/java/id/dw/terminal/core/workspace/OwnerWorkspaceGrantManager.kt").read_text(encoding="utf-8")),
+                "read_repository_tree": ("listRepositoryFiles", (ROOT / "android/app/src/main/java/id/dw/terminal/core/workspace/OwnerWorkspaceGrantManager.kt").read_text(encoding="utf-8")),
                 "revoke_grants": ("revokeAll", (ROOT / "android/app/src/main/java/id/dw/terminal/core/workspace/OwnerWorkspaceGrantManager.kt").read_text(encoding="utf-8")),
             },
             "media.offline_asr": {
