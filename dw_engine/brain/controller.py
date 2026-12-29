@@ -305,7 +305,7 @@ class UnifiedBrain:
         ))
         if wants_research:
             research_query = re.sub(
-                r"^(cari (?:informasi )?(?:di )?(?:internet|web)|riset (?:internet|web)|search the web|browse the web)\\s*[:\\-]?\\s*",
+                r"^(cari (?:informasi )?(?:di )?(?:internet|web)|riset (?:internet|web)|search the web|browse the web)\s*[:\-]?\s*",
                 "", message, flags=re.IGNORECASE,
             ).strip() or message
             result = self.orchestrator.invoke("internet_research", "search_public_information", query=research_query[:160], limit=3)
@@ -325,7 +325,7 @@ class UnifiedBrain:
         ))
         if wants_repo_search:
             query = message.split(":", 1)[-1].strip() if ":" in message else re.sub(
-                r"^(cari (?:kode|file|implementasi) di (?:repo|repository)|cari di (?:repo|repository)|periksa repository|audit repository)\\s*[:\\-]?\\s*",
+                r"^(cari (?:kode|file|implementasi) di (?:repo|repository)|cari di (?:repo|repository)|periksa repository|audit repository)\s*[:\-]?\s*",
                 "", message, flags=re.IGNORECASE,
             ).strip()
             result = self.orchestrator.invoke("repository_intelligence", "search_code", query=query[:200], limit=8)
