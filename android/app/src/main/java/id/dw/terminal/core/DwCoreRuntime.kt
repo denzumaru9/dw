@@ -51,6 +51,7 @@ import id.dw.terminal.core.memory.MemorySyncCoordinator
 import id.dw.terminal.core.memory.SyncableTaskStatus
 import id.dw.terminal.core.memory.KnowledgeJournalRecord
 import id.dw.terminal.core.memory.EncryptedKnowledgeBackup
+import id.dw.terminal.core.workspace.OwnerWorkspaceGrantManager
 import id.dw.terminal.core.planning.GoalGraph
 import id.dw.terminal.core.planning.GoalStep
 import id.dw.terminal.core.planning.PlannedIntent
@@ -399,11 +400,16 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         }
         bind("brain.engineering", "coding_workflow") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Coding workflow was cancelled.")
-            val report = nativeCoding.run(input)
+            val codingInput = if ("=== FILE:" in input) input else {
+                val workspaceBundle = withContext(Dispatchers.IO) { ownerWorkspaceSourceBundle() }
+                input.trimEnd() + "\\n" + workspaceBundle
+            }
+            val report = nativeCoding.run(codingInput)
             if (isCancelled()) throw CancellationException("Coding workflow was cancelled.")
             lifecycleEventSink?.invoke(
                 "CODING_WORKFLOW mode=${report.mode} files=${report.sourceFiles} findings=${report.findings} " +
-                    "dependency_edges=${report.dependencyEdges} cycles=${report.dependencyCycles}"
+                    "dependency_edges=${report.dependencyEdges} cycles=${report.dependencyCycles} " +
+                    "source=owner_selected_saf_workspace"
             )
             onOutputDelta(report.output)
             report.output
@@ -1106,6 +1112,40 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         }
     }
 
+    /**
+     * Build a bounded source snapshot from the authenticated Owner-selected SAF tree.
+     * No write or patch is performed; unreadable, oversized, or non-UTF-8 files fail closed.
+     */
+    private fun ownerWorkspaceSourceBundle(): String {
+        val ownerToken = TokenVault.load(appContext)
+            ?: throw IllegalStateException("Owner session is unavailable for workspace access.")
+        val manager = OwnerWorkspaceGrantManager(appContext, ownerToken)
+        val entries = manager.listRepositoryFiles(maxFiles = MAX_WORKSPACE_SOURCE_FILES, maxDepth = 8)
+        require(entries.isNotEmpty()) { "Owner repository workspace contains no supported source files." }
+        val bundle = StringBuilder()
+        var totalBytes = 0
+        entries.forEach { entry ->
+            val bytes = manager.readRepositoryFile(entry.relativePath, MAX_WORKSPACE_SOURCE_FILE_BYTES)
+            totalBytes += bytes.size
+            require(totalBytes <= MAX_WORKSPACE_SOURCE_BUNDLE_BYTES) {
+                "Owner workspace source bundle exceeds its total byte bound."
+            }
+            val source = String(bytes, Charsets.UTF_8)
+            require(source.toByteArray(Charsets.UTF_8).contentEquals(bytes)) {
+                "Workspace source is not valid UTF-8: ${entry.relativePath}"
+            }
+            require(source.length <= MAX_WORKSPACE_SOURCE_FILE_CHARS) {
+                "Workspace source file exceeds its character bound: ${entry.relativePath}"
+            }
+            bundle.append("=== FILE: ").append(entry.relativePath).append(" ===\\n")
+                .append(source).append("\\n")
+            require(bundle.length <= MAX_WORKSPACE_SOURCE_BUNDLE_CHARS) {
+                "Owner workspace source bundle exceeds its character bound."
+            }
+        }
+        return bundle.toString()
+    }
+
     private fun ensureNotCancelled() {
         if (cancellationRequested.get()) throw CancellationException("Task cancellation was requested by Owner.")
     }
@@ -1244,6 +1284,11 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     companion object {
         private const val MAX_INPUT_CHARS = 3400
         private const val MAX_SOURCE_AUDIT_INPUT_CHARS = 100_000
+        private const val MAX_WORKSPACE_SOURCE_FILES = 64
+        private const val MAX_WORKSPACE_SOURCE_FILE_BYTES = 64 * 1024
+        private const val MAX_WORKSPACE_SOURCE_BUNDLE_BYTES = 512 * 1024
+        private const val MAX_WORKSPACE_SOURCE_FILE_CHARS = 32_000
+        private const val MAX_WORKSPACE_SOURCE_BUNDLE_CHARS = 90_000
         private const val MAX_GITHUB_INPUT_CHARS = 1200
         private const val KNOWLEDGE_RETENTION_DAYS = 365
         private const val MAX_ENGINEERING_INPUT_CHARS = 25_000
