@@ -2,6 +2,7 @@ package id.dw.terminal
 
 import id.dw.terminal.core.CoreReply
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -18,6 +19,13 @@ class CoreTerminalMessageMapperTest {
         assertEquals("Halo Owner.", rows[1].text)
         assertTrue(rows.all { it.id < 0L })
         assertEquals("Core · COMPLETED", rows[1].createdAt)
+    }
+
+    @Test
+    fun distinctTasksReceiveDistinctTranscriptIds() {
+        val first = CoreReply("task-one", "q1", "a1", "COMPLETED").toTerminalMessages()
+        val second = CoreReply("task-two", "q2", "a2", "COMPLETED").toTerminalMessages()
+        assertNotEquals(first.map { it.id }.toSet(), second.map { it.id }.toSet())
     }
 
     @Test
