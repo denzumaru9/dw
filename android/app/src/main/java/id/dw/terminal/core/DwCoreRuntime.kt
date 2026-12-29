@@ -37,6 +37,8 @@ import id.dw.terminal.core.brain.ReconciledBrainState
 import id.dw.terminal.core.execution.BoundedExecutor
 import id.dw.terminal.core.memory.ConversationTurn
 import id.dw.terminal.core.memory.LocalConversationMemory
+import id.dw.terminal.core.memory.KnowledgeJournalIntegrity
+import id.dw.terminal.core.memory.KnowledgeJournalRecord
 import id.dw.terminal.core.planning.GoalGraph
 import id.dw.terminal.core.planning.GoalStep
 import id.dw.terminal.core.planning.PlannedIntent
@@ -554,6 +556,13 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             val matches = store.searchKnowledge(input)
             if (matches.isEmpty()) "Tidak ada catatan lokal yang cocok."
             else matches.joinToString("\n\n")
+        }
+        bind("memory.local", "verify_journal") { _, isCancelled, onOutputDelta ->
+            if (isCancelled()) throw CancellationException("Knowledge journal verification was cancelled.")
+            val answer = store.verifyKnowledgeJournal()
+            if (isCancelled()) throw CancellationException("Knowledge journal verification was cancelled.")
+            onOutputDelta(answer)
+            answer
         }
             }
 
@@ -1082,6 +1091,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             if (oldVersion < 10) createBrainSnapshotSchema(db)
             if (oldVersion < 11) ensureKnowledgeMetadataSchema(db)
             if (oldVersion < 12) createLearningCandidateSchema(db)
+            if (oldVersion < 13) createKnowledgeJournalSchema(db)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -1111,6 +1121,23 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         createEventSchema(db)
         createBrainSnapshotSchema(db)
         createLearningCandidateSchema(db)
+        createKnowledgeJournalSchema(db)
+    }
+
+    private fun createKnowledgeJournalSchema(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS core_knowledge_journal (" +
+                "sequence INTEGER PRIMARY KEY NOT NULL," +
+                "entry_id TEXT NOT NULL," +
+                "event_type TEXT NOT NULL CHECK(event_type IN ('knowledge_added','knowledge_expired','learning_candidate'))," +
+                "source_id TEXT NOT NULL," +
+                "content_sha256 TEXT NOT NULL," +
+                "previous_hash TEXT NOT NULL," +
+                "event_hash TEXT NOT NULL UNIQUE," +
+                "created_at INTEGER NOT NULL)"
+        )
+        db.execSQL("CREATE TRIGGER IF NOT EXISTS core_knowledge_journal_no_update BEFORE UPDATE ON core_knowledge_journal BEGIN SELECT RAISE(ABORT,'knowledge journal is append-only'); END")
+        db.execSQL("CREATE TRIGGER IF NOT EXISTS core_knowledge_journal_no_delete BEFORE DELETE ON core_knowledge_journal BEGIN SELECT RAISE(ABORT,'knowledge journal is append-only'); END")
     }
 
     private fun createLearningCandidateSchema(db: SQLiteDatabase) {
@@ -1181,6 +1208,53 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             put("created_at", System.currentTimeMillis())
         }
         db.insertOrThrow("core_task_events", null, values)
+    }
+
+    private fun recordKnowledgeJournalEvent(db: SQLiteDatabase, entryId: String, sourceId: String, contentDigest: String) {
+        val previous = db.rawQuery(
+            "SELECT sequence,event_hash FROM core_knowledge_journal ORDER BY sequence DESC LIMIT 1", null
+        ).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getLong(0) to cursor.getString(1)
+            else 0L to KnowledgeJournalIntegrity.GENESIS
+        }
+        val sequence = previous.first + 1
+        val now = System.currentTimeMillis()
+        val eventHash = KnowledgeJournalIntegrity.digest(
+            sequence, entryId, "knowledge_added", sourceId, contentDigest, previous.second, now
+        )
+        val values = ContentValues().apply {
+            put("sequence", sequence)
+            put("entry_id", entryId)
+            put("event_type", "knowledge_added")
+            put("source_id", sourceId)
+            put("content_sha256", contentDigest)
+            put("previous_hash", previous.second)
+            put("event_hash", eventHash)
+            put("created_at", now)
+        }
+        db.insertOrThrow("core_knowledge_journal", null, values)
+    }
+
+    fun verifyKnowledgeJournal(): String {
+        val records = mutableListOf<KnowledgeJournalRecord>()
+        readableDatabase.query(
+            "core_knowledge_journal",
+            arrayOf("sequence", "entry_id", "event_type", "source_id", "content_sha256", "previous_hash", "event_hash", "created_at"),
+            null, null, null, null, "sequence ASC", (KnowledgeJournalIntegrity.MAX_RECORDS + 1).toString()
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                if (records.size >= KnowledgeJournalIntegrity.MAX_RECORDS) {
+                    return "status=FAILED reason=journal_limit_exceeded"
+                }
+                records += KnowledgeJournalRecord(
+                    cursor.getLong(0), cursor.getString(1), cursor.getString(2), cursor.getString(3),
+                    cursor.getString(4), cursor.getString(5), cursor.getString(6), cursor.getLong(7)
+                )
+            }
+        }
+        val valid = KnowledgeJournalIntegrity.verify(records)
+        return "status=\${if (valid) "PASS" else "FAILED"} records=\${records.size} " +
+            "head=\${records.lastOrNull()?.eventHash ?: KnowledgeJournalIntegrity.GENESIS}"
     }
 
     private fun createKnowledgeSchema(db: SQLiteDatabase) {
@@ -1912,6 +1986,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         db.beginTransaction()
         try {
             db.insertOrThrow("core_knowledge", null, values)
+            recordKnowledgeJournalEvent(db, id, metadata.sourceId, sha256(normalized))
             db.execSQL(
                 "DELETE FROM core_knowledge WHERE entry_id NOT IN " +
                     "(SELECT entry_id FROM core_knowledge ORDER BY created_at DESC LIMIT ?)",
@@ -2133,7 +2208,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
     private fun assistantTextAad(taskId: String) = "core_tasks:$taskId:assistant_text:v1"
 
     companion object {
-        private const val DATABASE_VERSION = 12
+        private const val DATABASE_VERSION = 13
         private const val MAX_CHECKPOINT_PAYLOAD_CHARS = 100_000
         private const val MAX_KNOWLEDGE_CHARS = 4000
         private const val MAX_RELEVANT_QUERY_CHARS = 3400
