@@ -801,7 +801,7 @@ private fun TerminalScreen(
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(
                         if (coreActivityLog.isEmpty()) "Belum ada event task tersimpan pada Core lokal."
-                        else coreActivityLog.joinToString("\\n"),
+                        else coreActivityLog.joinToString("\n"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MatrixGreen
                     )
@@ -834,5 +834,4 @@ private fun TerminalScreen(
             textContentColor = MatrixGreen
         )
     }
-}
 }
