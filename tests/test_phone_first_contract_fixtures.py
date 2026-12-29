@@ -526,6 +526,7 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         self.assertIn("core_learning_reviews_no_delete", runtime)
         self.assertIn("LearningPromotionGate.transition(current, effectiveEvidence, ownerApproved, rollbackRequested)", runtime)
         self.assertIn("fun recordLearningEvaluation", runtime)
+        self.assertIn('PhoneCoreGovernance.requireAllowed("brain.learning", "evaluate_candidate")', runtime)
         self.assertIn('bind("brain.learning", "approve_candidate")', runtime)
         self.assertIn('bind("brain.learning", "rollback_candidate")', runtime)
         self.assertIn("ownerSession.requireAuthenticated()", runtime)
