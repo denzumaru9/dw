@@ -6,7 +6,7 @@ import unittest
 import urllib.error
 from unittest.mock import patch
 
-from dw_engine.terminal_runner import _ResponderDeadlineExceeded, _handle_with_timeout, _request
+from dw_engine.terminal_runner import _ResponderDeadlineExceeded, _handle_stream_with_timeout, _handle_with_timeout, _request
 
 
 class TerminalRunnerDiagnosticTests(unittest.TestCase):
@@ -294,7 +294,7 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
                 patch("dw_engine.terminal_runner.Runtime"),
                 patch("dw_engine.terminal_runner.TerminalMailbox"),
                 patch("dw_engine.terminal_runner.TerminalResponder") as responder,
-                patch("dw_engine.terminal_runner._handle_with_timeout",
+                patch("dw_engine.terminal_runner._handle_stream_with_timeout",
                       side_effect=_ResponderDeadlineExceeded("deadline")),
             ):
                 with self.assertRaisesRegex(SystemExit, "runner stopped safely"):
@@ -409,3 +409,31 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TerminalRunnerStreamingTests(unittest.TestCase):
+    def test_streaming_responder_chunks_are_assembled_in_order(self):
+        class StreamResponder:
+            def stream_handle(self, _message):
+                yield "Halo"
+                yield ", "
+                yield "dunia"
+
+            def handle(self, _message):
+                raise AssertionError("stream path should be preferred")
+
+        self.assertEqual("Halo, dunia", _handle_stream_with_timeout(StreamResponder(), "test"))
+
+    def test_legacy_responder_keeps_compatible_handle_path(self):
+        class LegacyResponder:
+            def handle(self, _message):
+                return "legacy reply"
+
+        self.assertEqual("legacy reply", _handle_stream_with_timeout(LegacyResponder(), "test"))
+
+    def test_streaming_output_is_bounded_to_terminal_message_limit(self):
+        class LargeResponder:
+            def stream_handle(self, _message):
+                yield "x" * 5000
+
+        self.assertEqual(4000, len(_handle_stream_with_timeout(LargeResponder(), "test")))

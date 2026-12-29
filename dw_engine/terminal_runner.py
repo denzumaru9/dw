@@ -124,6 +124,42 @@ def _handle_with_timeout(responder: TerminalResponder, message: str, timeout_sec
         signal.signal(signal.SIGALRM, previous_handler)
 
 
+
+def _handle_stream_with_timeout(responder: TerminalResponder, message: str, timeout_seconds: int = 165) -> str:
+    """Consume the responder's streaming path under the same hard deadline."""
+    if not hasattr(signal, "setitimer") or not hasattr(signal, "ITIMER_REAL"):
+        raise RuntimeError("DW runner requires a platform with interruptible wall-clock timers.")
+    previous_handler = signal.getsignal(signal.SIGALRM)
+
+    def expired(_signum, _frame):
+        raise _ResponderDeadlineExceeded("DW responder exceeded its execution deadline.")
+
+    signal.signal(signal.SIGALRM, expired)
+    signal.setitimer(signal.ITIMER_REAL, timeout_seconds)
+    try:
+        stream_method = getattr(type(responder), "stream_handle", None)
+        if callable(stream_method):
+            stream_method = stream_method.__get__(responder, type(responder))
+        if callable(stream_method):
+            chunks = stream_method(message)
+            output = []
+            total = 0
+            for chunk in chunks:
+                if not isinstance(chunk, str):
+                    raise RuntimeError("DW responder returned an invalid stream chunk.")
+                remaining = 4000 - total
+                if remaining <= 0:
+                    break
+                part = chunk[:remaining]
+                output.append(part)
+                total += len(part)
+            return "".join(output)
+        return responder.handle(message)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous_handler)
+
+
 def _log_timing(phase: str, started: float) -> None:
     # Emit timings only; never include message text, prompts, credentials, or paths.
     print(f"DW_TIMING phase={phase} duration_seconds={time.monotonic() - started:.3f}", flush=True)
@@ -316,7 +352,7 @@ def main() -> int:
         responder = context_responders[scope_key]
         inference_started = time.monotonic()
         try:
-            reply = _handle_with_timeout(responder, message)
+            reply = _handle_stream_with_timeout(responder, message)
         except _ResponderDeadlineExceeded:
             # Abort the whole run without replying; the claim lease allows a later retry.
             raise SystemExit("DW responder exceeded the 45-second deadline; runner stopped safely.") from None
