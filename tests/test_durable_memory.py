@@ -5,6 +5,19 @@ from dw_engine.github_memory import _checkpoint,restore,save,DurableMemoryError
 from dw_engine.memory import EngineeringMemory
 
 class DurableMemoryTests(unittest.TestCase):
+    def test_conversation_feedback_is_summarized_without_storing_response_text(self):
+        with tempfile.TemporaryDirectory() as d:
+            memory = EngineeringMemory(Path(d) / "memory.sqlite")
+            memory.append("conversation_feedback", {
+                "rating": "too_long",
+                "response_sha256": "a" * 64,
+                "response_chars": 1800,
+            })
+            context = memory.learning_context(limit=3, max_chars=1200)
+            self.assertIn("owner_conversation_feedback_summary", context)
+            self.assertIn("prefer shorter answers", context)
+            self.assertNotIn("response text", context)
+
     def test_checkpoint_compresses_verified_hash_chain(self):
         with tempfile.TemporaryDirectory() as d:
             db=Path(d)/"memory.sqlite"; memory=EngineeringMemory(db); memory.append("event",{"n":1})
