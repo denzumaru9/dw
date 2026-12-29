@@ -180,3 +180,45 @@ Android now has a versioned metadata-only `MemorySyncContract` matching Python/W
 
 
 The latest Android sync pass is explicit (user-invoked), not background/periodic. It is deliberately metadata-only and does not transfer conversation text, code, file paths, or raw knowledge. Remote inbox entries are evidence for later reconciliation, not trusted memory or direct task-state updates.
+
+
+## Phase 7 continuation — implementation and audit status (2026-12-29)
+
+The following additive slices were implemented on the Phase 7 feature branch. They extend existing CoreStore, CapabilityRegistry, PolicyGate, TaskPlanner, TerminalApi and Worker contracts; they do not introduce another Terminal or a second task/memory owner.
+
+### WP1 — safe bootstrap and readiness
+- Added Android exact-path bootstrap grant validation with path normalization, root/extension allowlists, symlink/traversal rejection, sensitive-name blocking, immutable grant revalidation, and atomic rejection of invalid grant sets.
+- Added tests for traversal, wildcards, existing files, duplicate grants, package manifests/lockfiles, and root restrictions.
+- **Still open:** complete parity against every Python safe-bootstrap/readiness invariant, including startup integrity, database/Keystore readiness, and interrupted-task recovery acceptance.
+
+### WP2 — Unified Brain and governance
+- Added a Python-module-to-Android-operation coverage matrix with explicit MAPPED/PARTIAL/PLATFORM_SPECIFIC/UNAVAILABLE states and duplicate operation ownership detection.
+- Added a dedicated `brain.learning` capability for candidate status, Owner approval, and rollback. It reuses the existing authenticated Core runtime and policy path.
+- **Still open:** full source-to-operation mapping for every Python Unified Brain function and complete deterministic governance fixtures for all risk/approval/dependency combinations.
+
+### WP3 — encrypted backup, journal recovery, and conflicts
+- Added a portable AES-256-GCM backup envelope using PBKDF2-HMAC-SHA256 (210,000 iterations), random salt/nonce, authenticated format metadata, canonical JSON validation, content digest checks, and bounded payload sizes. Passphrase buffers are cleared after use.
+- Added verified contiguous journal-prefix recovery and a conflict resolver that never overwrites different local knowledge; conflicting imports are classified for quarantine.
+- **Still open:** wire snapshot export/import to CoreStore, persist quarantined conflict payloads, reconcile tombstone/cursor divergence, and run end-to-end restore/recovery tests on Android. The codec alone is not represented as a completed backup/restore workflow.
+
+### WP4 — authorized patch and validation pipeline
+- Added an app-private workspace patch pipeline requiring an exact Owner-granted path, expected source digest, an approval reference, and both registered `compiler` and `tests` validators before atomic replacement. A digest-guarded rollback file is retained.
+- Sensitive paths, CI/workflow, signing, keystore, certificate, release and production paths are denied.
+- **Still open:** implement trusted compiler/test adapters, connect the pipeline to the engineering task lifecycle and evidence ledger, and prove restart-safe patch/regression persistence. No arbitrary shell execution is added.
+
+### WP5 — device inventory and operational evidence
+- Added authenticated owner-scoped `GET /v1/installations`, returning at most 8 active plus 8 recent revoked installation records, without token hashes or bearer credentials.
+- Added Android `/memory-devices` command and strict response validation. The per-device request signer now uses the configured installation override consistently.
+- Added a Worker integration test for owner isolation and credential-hash non-disclosure.
+- **Still open:** execute the Worker test suite on this head, run a real Android ↔ deployed Worker E2E, and persist commit/workflow/artifact/test-report evidence in the task ledger. No Worker deployment or production D1 mutation was performed.
+
+### WP6 — learning lifecycle and resource measurement
+- Added append-only SQLite `core_learning_reviews` with schema migration 15, evidence fields, explicit Owner approval, and rollback transitions. Candidate review state is exposed through `/learning-status`, `/learning-approve`, and `/learning-rollback`.
+- Added local `/resource-status` sampling for heap, PSS, device RAM, low-memory signal, thermal status and process CPU time. Metadata-only samples are persisted with a 1,000-record cap.
+- **Still open:** connect a trusted reproducible evaluator to the persisted learning lifecycle, measure load/thermal behavior on Vivo Y16, and integrate a validated offline ASR model/engine. No ASR model is bundled or claimed operational.
+
+### Non-overlap and safety boundaries
+- CoreStore remains the sole Android task/knowledge/learning persistence owner; resource and learning-review tables are additive, with separate responsibilities.
+- Memory backup/restore codec and journal recovery do not mutate CoreStore yet; patch staging does not write to the GitHub repository.
+- The Worker inventory route is source/test only until a separately authorized deployment. No production Worker/D1, secrets, signing identity, CI privilege, deployment, paid infrastructure, or destructive action was changed.
+- Phase 7 remains IN_PROGRESS. PR #232 remains Draft/unmerged; `main` remains unchanged. No consolidated APK build or Vivo Y16 acceptance has been performed for this continuation.
