@@ -523,7 +523,6 @@ private fun TerminalScreen(
                                 menuOpen = false
                                 coreToolsLauncher.launch(
                                     Intent(context, OfflineCoreActivity::class.java)
-                                        .putExtra(EXTRA_CORE_TOOLS_ONLY, true)
                                 )
                             }
                         )
