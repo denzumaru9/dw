@@ -4,8 +4,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.layout.safeDrawingPadding
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
 import android.os.Bundle
+import android.os.IBinder
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -59,18 +63,36 @@ import kotlinx.coroutines.withContext
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import id.dw.terminal.core.CoreReply
 
 private val MatrixGreen = Color(0xFF00FF41)
 private val MatrixDarkGreen = Color(0xFF003B12)
 private val MatrixBlack = Color(0xFF000000)
 
 class MainActivity : ComponentActivity() {
+    private var coreBound = false
+    private val coreServiceState = mutableStateOf<DwCoreService?>(null)
+    private val coreConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            coreServiceState.value = (service as? DwCoreService.LocalBinder)?.service()
+        }
+        override fun onServiceDisconnected(name: ComponentName?) { coreServiceState.value = null }
+        override fun onBindingDied(name: ComponentName?) { coreServiceState.value = null }
+        override fun onNullBinding(name: ComponentName?) { coreServiceState.value = null }
+    }
+
     override fun onStart() {
         super.onStart()
         TerminalInboxSyncWorker.cancel(this)
+        coreBound = bindService(Intent(this, DwCoreService::class.java), coreConnection, Context.BIND_AUTO_CREATE)
     }
 
     override fun onStop() {
+        if (coreBound) {
+            runCatching { unbindService(coreConnection) }
+            coreBound = false
+            coreServiceState.value = null
+        }
         val token = TokenVault.load(this)
         if (token != null && token.toByteArray(Charsets.UTF_8).size >= 32) {
             TerminalInboxSyncWorker.enqueue(this)
@@ -85,7 +107,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             DwTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MatrixBlack) {
-                    TerminalScreen()
+                    TerminalScreen(coreServiceState.value)
                 }
             }
         }
@@ -93,7 +115,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @androidx.compose.runtime.Composable
-private fun TerminalScreen() {
+private fun TerminalScreen(coreService: DwCoreService?) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var serverUrl by rememberSaveable { mutableStateOf(DW_TERMINAL_ORIGIN) }
@@ -113,6 +135,9 @@ private fun TerminalScreen() {
     var updateStatus by rememberSaveable { mutableStateOf("Pembaruan aplikasi diperiksa secara manual.") }
     var updateBusy by remember { mutableStateOf(false) }
     var downloadedUpdate by remember { mutableStateOf<DownloadedUpdate?>(null) }
+    var coreBusy by remember { mutableStateOf(false) }
+    var coreStatus by rememberSaveable { mutableStateOf("menyiapkan runtime lokal…") }
+    var coreStreamingText by remember { mutableStateOf("") }
 
     LaunchedEffect(outbox) {
         try {
@@ -259,6 +284,24 @@ private fun TerminalScreen() {
         checkingSavedSession = false
     }
 
+    LaunchedEffect(authenticated, coreService) {
+        val runtime = coreService?.runtime
+        if (!authenticated || runtime == null) {
+            coreStatus = if (!authenticated) "menunggu login Owner" else
+                coreService?.initializationError?.let { "inisialisasi gagal: $it" } ?: "menghubungkan service…"
+            return@LaunchedEffect
+        }
+        try {
+            val restored = withContext(Dispatchers.IO) { runtime.history() }
+            restored.flatMap { it.toTerminalMessages() }.forEach { localMessage ->
+                if (messages.none { it.id == localMessage.id }) messages.add(localMessage)
+            }
+            coreStatus = "aktif · ${restored.size} task lokal"
+        } catch (error: Exception) {
+            coreStatus = error.message?.take(160) ?: "riwayat Core tidak dapat dipulihkan"
+        }
+    }
+
     fun refreshInbox() {
         if (!authenticated || serverUrl.isBlank() || ownerToken.length < 32) return
         scope.launch {
@@ -398,11 +441,6 @@ private fun TerminalScreen() {
                 ) { Text("Izin Perangkat & Aplikasi") }
                 Button(
                     modifier = Modifier.fillMaxWidth(),
-                    onClick = { context.startActivity(Intent(context, OfflineCoreActivity::class.java)) },
-                    colors = ButtonDefaults.buttonColors(containerColor = MatrixDarkGreen, contentColor = MatrixGreen)
-                ) { Text("Buka DW Core Lokal") }
-                Button(
-                    modifier = Modifier.fillMaxWidth(),
                     enabled = !updateBusy,
                     onClick = { checkForUpdates() },
                     colors = ButtonDefaults.buttonColors(
@@ -446,13 +484,6 @@ private fun TerminalScreen() {
                     TextButton(onClick = { menuOpen = true }) { Text("Menu ⋮") }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
-                            text = { Text("Core Lokal") },
-                            onClick = {
-                                menuOpen = false
-                                context.startActivity(Intent(context, OfflineCoreActivity::class.java))
-                            }
-                        )
-                        DropdownMenuItem(
                             text = { Text("Perangkat") },
                             onClick = {
                                 menuOpen = false
@@ -489,7 +520,8 @@ private fun TerminalScreen() {
                 }
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MatrixGreen)
-            Text("Antrean offline: $pendingOutboxCount", style = MaterialTheme.typography.labelSmall, color = MatrixGreen)
+            Text("DW Core: $coreStatus", style = MaterialTheme.typography.labelSmall, color = MatrixGreen)
+            Text("Antrean offline lama: $pendingOutboxCount", style = MaterialTheme.typography.labelSmall, color = MatrixGreen)
             downloadedUpdate?.let {
                 Button(onClick = { installDownloadedUpdate() }) { Text("Pasang ${it.versionName}") }
             }
@@ -522,38 +554,84 @@ private fun TerminalScreen() {
                     }
                 }
             }
+            if (coreBusy) {
+                Text(
+                    if (coreStreamingText.isBlank()) "DW Core sedang memproses…" else "DW: $coreStreamingText",
+                    color = MatrixGreen,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
             OutlinedTextField(
                 value = draft,
-                onValueChange = { draft = it.take(4000) },
+                onValueChange = { draft = it.take(96_000) },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Pesan untuk DW") },
-                minLines = 2
+                minLines = 2,
+                enabled = !coreBusy
             )
             Button(
-                enabled = serverUrl.isNotBlank() && ownerToken.length >= 32 && draft.isNotBlank(),
+                enabled = authenticated && coreService?.runtime != null && !coreBusy && draft.isNotBlank(),
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
-                    val textToSend = draft
-                    draft = ""
-                    status = "Mengirim pesan…"
-                    scope.launch {
-                        try {
-                            withContext(Dispatchers.IO) { outbox.enqueue(textToSend) }
-                            pendingOutboxCount = withContext(Dispatchers.IO) { outbox.pending().size }
-                            OutboxFlushWorker.enqueue(context)
-                            status = "Pesan disimpan di antrean · mengirim ke DW…"
-                            flushOutbox()
-                        } catch (error: Exception) {
-                            draft = textToSend
-                            status = error.message ?: "Pesan gagal disimpan"
+                    val textToSend = draft.trim()
+                    val runtime = coreService?.runtime
+                    if (runtime == null) {
+                        coreStatus = coreService?.initializationError?.let { "inisialisasi gagal: $it" }
+                            ?: "runtime lokal belum siap"
+                    } else if (textToSend.isNotEmpty()) {
+                        draft = ""
+                        coreBusy = true
+                        coreStreamingText = ""
+                        coreStatus = "menerima tugas lokal…"
+                        val pendingId = -System.nanoTime().coerceAtLeast(1L)
+                        messages.add(TerminalMessage(pendingId, "owner_to_dw", textToSend, "Core · menunggu"))
+                        scope.launch {
+                            try {
+                                val reply = withContext(Dispatchers.IO) {
+                                    runtime.submit(
+                                        text = textToSend,
+                                        onOutputDelta = { delta ->
+                                            scope.launch(Dispatchers.Main.immediate) { coreStreamingText += delta }
+                                        },
+                                        onLifecycleEvent = { event ->
+                                            scope.launch(Dispatchers.Main.immediate) { coreStatus = event.take(180) }
+                                        }
+                                    )
+                                }
+                                messages.removeAll { it.id == pendingId }
+                                reply.toTerminalMessages().forEach { localMessage ->
+                                    if (messages.none { it.id == localMessage.id }) messages.add(localMessage)
+                                }
+                                coreStatus = "task ${reply.state.lowercase()} · ${reply.taskId.take(8)}"
+                                status = "Diproses oleh DW Core lokal"
+                            } catch (cancelled: CancellationException) {
+                                coreStatus = "pengiriman dibatalkan oleh lifecycle aplikasi"
+                                throw cancelled
+                            } catch (error: Exception) {
+                                coreStatus = error.message?.take(180) ?: "permintaan Core gagal"
+                                messages.removeAll { it.id == pendingId }
+                                messages.add(
+                                    TerminalMessage(
+                                        -System.nanoTime().coerceAtLeast(1L),
+                                        "dw_to_owner",
+                                        "DW Core gagal memproses permintaan ini: ${error::class.java.simpleName}.",
+                                        "Core · gagal"
+                                    )
+                                )
+                            } finally {
+                                coreBusy = false
+                                coreStreamingText = ""
+                            }
                         }
                     }
                 },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MatrixGreen,
-                    contentColor = MatrixBlack
+                    contentColor = MatrixBlack,
+                    disabledContainerColor = MatrixDarkGreen,
+                    disabledContentColor = MatrixGreen
                 )
-            ) { Text("Kirim ke DW") }
+            ) { Text(if (coreBusy) "DW sedang bekerja…" else "Kirim ke DW") }
         }
     }
 
