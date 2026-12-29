@@ -1,5 +1,6 @@
 package id.dw.terminal.core.engineering
 
+import android.content.Context
 import id.dw.terminal.core.contracts.TaskRisk
 import id.dw.terminal.core.policy.PhoneCoreGovernance
 import java.io.File
@@ -147,6 +148,22 @@ class AuthorizedPatchPipeline(workspace: File, private val approval: PatchOwnerA
         .joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
     companion object {
+        /**
+         * Creates the only concrete on-device compiler/test combination currently supported.
+         * The source workspace remains app-private; SAF write-through is intentionally not implied.
+         */
+        fun forJavaScript(
+            workspace: File,
+            context: Context,
+            approval: PatchOwnerApproval,
+            functionName: String,
+            acceptanceCasesJson: String
+        ): AuthorizedPatchPipeline = AuthorizedPatchPipeline(
+            workspace,
+            approval,
+            PhoneFirstPatchValidatorFactory.javascript(context, functionName, acceptanceCasesJson)
+        )
+
         private const val MAX_SOURCE_BYTES = 1_000_000
         private val SHA256 = Regex("[0-9a-f]{64}")
         private val LANGUAGES = setOf("kotlin", "java", "python", "javascript", "typescript", "sql", "xml", "text")
