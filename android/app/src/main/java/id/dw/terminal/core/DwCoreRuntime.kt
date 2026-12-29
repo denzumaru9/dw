@@ -1405,6 +1405,35 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         )
         db.execSQL("CREATE TRIGGER IF NOT EXISTS core_knowledge_journal_no_update BEFORE UPDATE ON core_knowledge_journal BEGIN SELECT RAISE(ABORT,'knowledge journal is append-only'); END")
         db.execSQL("CREATE TRIGGER IF NOT EXISTS core_knowledge_journal_no_delete BEFORE DELETE ON core_knowledge_journal BEGIN SELECT RAISE(ABORT,'knowledge journal is append-only'); END")
+        backfillKnowledgeJournal(db)
+    }
+
+    /** Existing pre-journal knowledge rows receive verifiable genesis-chain events during migration. */
+    private fun backfillKnowledgeJournal(db: SQLiteDatabase) {
+        val hasKnowledge = db.rawQuery(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='core_knowledge'",
+            null
+        ).use { it.moveToFirst() }
+        if (!hasKnowledge) return
+        val missing = mutableListOf<Triple<String, String, String>>()
+        db.rawQuery(
+            "SELECT k.entry_id, k.source_id, k.content_sha256 FROM core_knowledge k " +
+                "LEFT JOIN core_knowledge_journal j ON j.entry_id=k.entry_id AND j.event_type='knowledge_added' " +
+                "WHERE j.entry_id IS NULL ORDER BY k.created_at ASC",
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val id = cursor.getString(0)
+                val source = cursor.getString(1)
+                val digest = cursor.getString(2)
+                if (id.isNotBlank() && source.isNotBlank() && digest.matches(Regex("[0-9a-f]{64}"))) {
+                    missing += Triple(id, source, digest)
+                }
+            }
+        }
+        missing.forEach { (id, source, digest) ->
+            recordKnowledgeJournalEvent(db, id, source, digest)
+        }
     }
 
     private fun createLearningCandidateSchema(db: SQLiteDatabase) {
