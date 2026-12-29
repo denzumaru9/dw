@@ -495,7 +495,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 keystoreReady = store.isEncryptionKeyAvailable()
             )
             val answer = report.render() + "\n" +
-                "Safe-bootstrap: \${if (appContext.filesDir.isDirectory) "policy_available" else "workspace_unavailable"}; " +
+                "Safe-bootstrap: ${if (appContext.filesDir.isDirectory) "policy_available" else "workspace_unavailable"}; " +
                 "repository_workspace=NOT_CONFIGURED; exact_path_grants=NONE; automatic_file_mutation=DISABLED. " +
                 "The Android policy validator is fail-closed and requires an explicit existing workspace and Owner-scoped grants."
             if (isCancelled()) throw CancellationException("Self-model inspection was cancelled.")
