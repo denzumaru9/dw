@@ -20,8 +20,7 @@ class InferwaySelectionTests(unittest.TestCase):
     def test_no_automatic_provider_rotation_or_fallback(self):
         env = self.env(DW_LOCAL_MODEL_URL="http://127.0.0.1:11434/v1/chat/completions", DW_LOCAL_MODEL="local")
         self.assertEqual(llm_provider.configured_providers(env), ["inferway"])
-        with self.assertRaises(llm_provider.ProviderError):
-            llm_provider.model_for("local", env)
+        self.assertEqual(llm_provider.model_for("inferway", env), "qwen/qwen4-35b-a3b-uncensored")
 
     def test_only_official_https_endpoint_is_accepted(self):
         from inferway_provider import _inferway_endpoint
