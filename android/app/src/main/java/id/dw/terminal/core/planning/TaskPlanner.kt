@@ -4,7 +4,7 @@ import id.dw.terminal.core.brain.BrainNaturalReplies
 import id.dw.terminal.core.contracts.TaskRisk
 import id.dw.terminal.core.brain.BrainConversationEngine
 
-enum class PlannedIntent { STATUS, HELP, SUMMARIZE_AND_ACTIONS, MEMORY_SAVE, MEMORY_SEARCH, DIAGNOSE_FAILURE, STRUCTURE_FEEDBACK, BRAIN_CONVERSATION, SOURCE_REVIEW, REPOSITORY_AUDIT, ARCHITECTURE_ANALYSIS, SQL_MIGRATION_REVIEW, CODE_EXTRACTION, KNOWLEDGE_IMPORT, ALGORITHM_VERIFICATION, PATCH_PROPOSAL_VALIDATION, BRAIN_STATUS, CAPABILITY_INVENTORY, CAPABILITY_HEALTH, BRAIN_CONTROL_CYCLE, BRAIN_PROBLEM_ANALYSIS, BRAIN_PLAN, UNSUPPORTED }
+enum class PlannedIntent { STATUS, HELP, SUMMARIZE_AND_ACTIONS, MEMORY_SAVE, MEMORY_SEARCH, DIAGNOSE_FAILURE, STRUCTURE_FEEDBACK, BRAIN_CONVERSATION, SOURCE_REVIEW, REPOSITORY_AUDIT, ARCHITECTURE_ANALYSIS, SQL_MIGRATION_REVIEW, CODE_EXTRACTION, KNOWLEDGE_IMPORT, ALGORITHM_VERIFICATION, PATCH_PROPOSAL_VALIDATION, CODING_WORKFLOW, BRAIN_STATUS, CAPABILITY_INVENTORY, CAPABILITY_HEALTH, BRAIN_CONTROL_CYCLE, BRAIN_PROBLEM_ANALYSIS, BRAIN_PLAN, UNSUPPORTED }
 
 data class GoalStep(
     val stepId: String,
@@ -123,6 +123,12 @@ class TaskPlanner(
             )
         }
 
+        if (command.startsWith("/code-engine")) {
+            return TaskPlan(
+                PlannedIntent.CODING_WORKFLOW,
+                GoalGraph(listOf(GoalStep("coding-workflow", "brain.engineering", "coding_workflow", TaskRisk.NORMAL, false)))
+            )
+        }
         if (command.startsWith("/review")) {
             return TaskPlan(
                 PlannedIntent.SOURCE_REVIEW,
