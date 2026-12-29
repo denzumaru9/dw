@@ -552,7 +552,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             val coverage = UnifiedBrainCapabilityCoverage.audit(policyGate.capabilityDescriptors())
             val mapped = coverage.count { it.state == id.dw.terminal.core.brain.PythonParityState.MAPPED }
             val partial = coverage.count { it.state == id.dw.terminal.core.brain.PythonParityState.PARTIAL }
-            val missing = coverage.filter { it.missingCapability != null || it.missingOperations.isNotEmpty() }
+            val missing = coverage.filter { it.state != id.dw.terminal.core.brain.PythonParityState.MAPPED || it.missingCapability != null || it.missingOperations.isNotEmpty() }
             val answer = buildString {
                 append(executor.healthReport()).append("\n\nUNIFIED BRAIN PARITY AUDIT\n")
                 append("contracts=").append(coverage.size)
@@ -566,7 +566,8 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                     finding.missingCapability?.let { append(" missing_capability=").append(it) }
                     if (finding.missingOperations.isNotEmpty()) append(" missing_operations=")
                         .append(finding.missingOperations.sorted().joinToString(","))
-                    append(" state=").append(finding.state.name.lowercase()).append('\n')
+                    append(" state=").append(finding.state.name.lowercase())
+                    append(" gap=").append(finding.gap.take(240)).append('\n')
                 }
                 append("Parity states are explicit; PARTIAL/PLATFORM_SPECIFIC/UNAVAILABLE are not counted as complete.")
             }
