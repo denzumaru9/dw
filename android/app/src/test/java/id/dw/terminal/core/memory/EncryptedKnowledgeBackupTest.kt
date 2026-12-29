@@ -32,6 +32,15 @@ class EncryptedKnowledgeBackupTest {
         assertTrue(restored.contains("verified owner note"))
     }
 
+    @Test fun clearsPassphraseWhenInitialValidationFails() {
+        val shortSecret = "too-short".toCharArray()
+        assertFalse(runCatching { EncryptedKnowledgeBackup.encrypt(snapshot(), shortSecret) }.isSuccess)
+        assertTrue(shortSecret.all { it == '\u0000' })
+        val decryptSecret = "bad".toCharArray()
+        assertFalse(runCatching { EncryptedKnowledgeBackup.decrypt("{}", decryptSecret) }.isSuccess)
+        assertTrue(decryptSecret.all { it == '\u0000' })
+    }
+
     @Test fun rejectsWrongPassphraseAndTamperedCiphertext() {
         val encrypted = EncryptedKnowledgeBackup.encrypt(snapshot(), "a-long-test-passphrase".toCharArray())
         assertFalse(runCatching { EncryptedKnowledgeBackup.decrypt(encrypted, "another-long-passphrase".toCharArray()) }.isSuccess)
