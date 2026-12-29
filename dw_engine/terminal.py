@@ -9,6 +9,7 @@ import argparse
 import hmac
 import json
 import os
+import re
 import secrets
 import sqlite3
 import stat
@@ -475,7 +476,7 @@ class TerminalResponder:
             import hashlib
             response_digest = hashlib.sha256(previous["text"].encode("utf-8")).hexdigest()
             source = previous.get("client_message_id", "")
-            target = re.fullmatch(r"reply:([1-9][0-9]{0,15})", source)
+            target = re.fullmatch(r"reply:([1-9][0-9]{0,15})", source) if isinstance(source, str) else None
             if target and hasattr(self.runtime, "record_conversation_feedback"):
                 try:
                     self.runtime.record_conversation_feedback(
