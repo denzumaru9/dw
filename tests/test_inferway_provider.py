@@ -34,6 +34,13 @@ class InferwaySelectionTests(unittest.TestCase):
         self.assertEqual(llm_provider.model_for("inferway", self.env()), "qwen/qwen4-35b-a3b-uncensored")
         self.assertEqual(llm_provider.provider_timeout_seconds("inferway", self.env(DW_INFERWAY_TIMEOUT_SECONDS="999")), 300)
 
+    def test_http_402_is_a_hard_stop_for_paid_requests(self):
+        from inferway_provider import _raise_http
+        with self.assertRaises(llm_provider.ProviderError) as caught:
+            _raise_http(402)
+        self.assertEqual(caught.exception.status, 402)
+        self.assertIn("paid requests are refused", str(caught.exception))
+
     def test_api_key_never_required_for_local_provider(self):
         local = {"DW_CODING_PROVIDER":"local","DW_LOCAL_MODEL":"coder","DW_LOCAL_MODEL_URL":"http://127.0.0.1:11434/v1/chat/completions"}
         self.assertEqual(llm_provider.configured_providers(local), ["local"])
