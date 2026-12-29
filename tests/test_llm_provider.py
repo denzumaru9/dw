@@ -108,6 +108,34 @@ class LocalProviderTests(unittest.TestCase):
         self.assertIn("health has not been probed", status["detail"])
 
 
+
+    def test_selected_inferway_runtime_status_reports_actual_backend_without_secrets(self):
+        env = {
+            "DW_CODING_PROVIDER": "inferway",
+            "DW_INFERWAY_MODEL": "qwen/test-model",
+            "INFERWAY_API_KEY": "test-credential-never-returned",
+        }
+        status = provider.inference_runtime_status(env)
+        self.assertEqual(status["backend"], "inferway")
+        self.assertTrue(status["configured"])
+        self.assertTrue(status["model_configured"])
+        self.assertFalse(status["endpoint_disclosed"])
+        self.assertFalse(status["external_fallback"])
+        self.assertIn("health has not been probed", status["detail"])
+        self.assertNotIn("test-credential", repr(status))
+
+    def test_selected_inferway_without_key_is_reported_unconfigured(self):
+        status = provider.inference_runtime_status({
+            "DW_CODING_PROVIDER": "inferway",
+            "DW_INFERWAY_MODEL": "qwen/test-model",
+            "INFERWAY_API_KEY": "",
+        })
+        self.assertEqual(status["backend"], "inferway")
+        self.assertFalse(status["configured"])
+        self.assertTrue(status["model_configured"])
+        self.assertFalse(status["endpoint_disclosed"])
+        self.assertFalse(status["external_fallback"])
+
     def test_cloud_provider_is_rejected(self):
         with self.assertRaises(provider.ProviderError):
             provider.model_for("gemini",{})
