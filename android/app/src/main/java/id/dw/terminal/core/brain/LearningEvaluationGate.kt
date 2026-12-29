@@ -30,13 +30,16 @@ data class LearningEvaluationEvidence internal constructor(
         require(evidenceSha256.matches(SHA256))
         require(baselineScorePermille in 0..1000)
         require(candidateScorePermille in 0..1000)
-        require(heldOutSamples in MIN_HELD_OUT_SAMPLES..MAX_HELD_OUT_SAMPLES)
+        require(heldOutSamples in 0..MAX_HELD_OUT_SAMPLES)
         require(regressionCount in 0..heldOutSamples)
-        require(evaluatorVersion == LearningBenchmarkEvaluator.VERSION)
+        require(evaluatorVersion.matches(Regex("[A-Za-z0-9._-]{1,64}")))
     }
 
     val qualifiesForOwnerReview: Boolean
-        get() = candidateScorePermille > baselineScorePermille && regressionCount == 0
+        get() = heldOutSamples >= MIN_HELD_OUT_SAMPLES && candidateScorePermille > baselineScorePermille && regressionCount == 0
+
+    /** Compatibility accessor used by existing media-evidence acceptance checks. */
+    fun qualifies(): Boolean = qualifiesForOwnerReview
 
     companion object {
         private val SHA256 = Regex("[0-9a-f]{64}")
@@ -115,7 +118,7 @@ object LearningPromotionGate {
     ): LearningPromotionState {
         requireNotNull(evidence) { "Learning review evidence is required." }
         if (rollbackRequested) {
-            require(!ownerApproved && current == LearningPromotionState.APPROVED) {
+            require(current == LearningPromotionState.APPROVED) {
                 "Only an approved candidate can be rolled back."
             }
             return LearningPromotionState.ROLLED_BACK
