@@ -198,7 +198,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 installations.forEach { item ->
                     append("- ").append(item.installationId).append(" status=").append(item.status)
                         .append(" current=").append(item.isCurrent)
-                        .append(" last_seen=").append(item.lastSeenAt ?: "unknown").append("\\n")
+                        .append(" last_seen=").append(item.lastSeenAt ?: "unknown").append("\n")
                 }
                 append("Aktif: ").append(installations.count { it.status == "active" }).append("/8")
             }
@@ -401,6 +401,9 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         bind("brain.engineering", "coding_workflow") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Coding workflow was cancelled.")
             val codingInput = if ("=== FILE:" in input) input else {
+                require(input.length <= MAX_WORKSPACE_CODING_GOAL_CHARS) {
+                    "Coding goal exceeds the bounded Owner-workspace mode input."
+                }
                 val workspaceBundle = withContext(Dispatchers.IO) { ownerWorkspaceSourceBundle() }
                 input.trimEnd() + "\n" + workspaceBundle
             }
@@ -1137,7 +1140,10 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
             require(source.length <= MAX_WORKSPACE_SOURCE_FILE_CHARS) {
                 "Workspace source file exceeds its character bound: ${entry.relativePath}"
             }
-            bundle.append("=== FILE: ").append(entry.relativePath).append(" ===\\n")
+            require("=== FILE:" !in source) {
+                "Workspace source contains a reserved bundle marker."
+            }
+            bundle.append("=== FILE: ").append(entry.relativePath).append(" ===\n")
                 .append(source).append("\\n")
             require(bundle.length <= MAX_WORKSPACE_SOURCE_BUNDLE_CHARS) {
                 "Owner workspace source bundle exceeds its character bound."
@@ -1284,6 +1290,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     companion object {
         private const val MAX_INPUT_CHARS = 3400
         private const val MAX_SOURCE_AUDIT_INPUT_CHARS = 100_000
+        private const val MAX_WORKSPACE_CODING_GOAL_CHARS = 8_000
         private const val MAX_WORKSPACE_SOURCE_FILES = 64
         private const val MAX_WORKSPACE_SOURCE_FILE_BYTES = 64 * 1024
         private const val MAX_WORKSPACE_SOURCE_BUNDLE_BYTES = 512 * 1024
