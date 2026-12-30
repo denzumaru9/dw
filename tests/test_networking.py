@@ -3,7 +3,7 @@ import unittest
 from io import BytesIO
 from unittest.mock import patch
 
-from dw_engine.networking import networking_status, search_public_information, record_conversation_feedback, conversation_feedback_context
+from dw_engine.networking import networking_status, search_public_information, read_public_source, record_conversation_feedback, conversation_feedback_context
 
 
 class _Response:
@@ -59,6 +59,32 @@ class NetworkingCapabilityTests(unittest.TestCase):
         self.assertEqual("GET", calls[1].get_method())
         self.assertNotIn("private-test-token", calls[0].full_url)
         self.assertNotIn(b"private-test-token", calls[0].data or b"")
+
+    def test_read_public_source_uses_authenticated_gateway(self):
+        env = {
+            "DW_TERMINAL_GATEWAY_URL": "https://dw.example",
+            "DW_TERMINAL_INSTALLATION_ID": "dw-owner",
+            "DW_TERMINAL_INSTALLATION_TOKEN": "private-test-token-value-which-is-long-enough",
+        }
+        payload = {
+            "url": "https://docs.example.org/reference",
+            "title": "Reference",
+            "text": "Full source page content " * 12,
+            "content_type": "text/html",
+        }
+        with patch("dw_engine.networking.build_opener") as opener:
+            opener.return_value.open.return_value = _Response(payload)
+            result = read_public_source("https://docs.example.org/reference", env=env)
+        self.assertEqual(result["title"], "Reference")
+        self.assertIn("Full source page", result["text"])
+        request = opener.return_value.open.call_args.args[0]
+        self.assertTrue(request.full_url.startswith("https://dw.example/v1/research/read?"))
+        self.assertEqual("GET", request.get_method())
+        self.assertNotIn("private-test-token", request.full_url)
+
+    def test_read_public_source_rejects_non_https_target(self):
+        with self.assertRaises(ValueError):
+            read_public_source("http://docs.example.org/reference", env={})
 
     def test_search_uses_gateway_and_filters_non_https_links(self):
         env = {
