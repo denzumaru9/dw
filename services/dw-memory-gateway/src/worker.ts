@@ -972,7 +972,7 @@ async function terminalSend(body: Uint8Array, identity: Identity, env: Env, requ
   if (typeof messageId !== "string" || !/^[A-Za-z0-9._:-]{1,80}$/.test(messageId)) throw new ApiError(400, "invalid_message_id");
   if (sessionId === undefined) {
     // Older Android clients omit session_id. Keep them in one installation-scoped legacy conversation.
-    const legacy = await env.DB.prepare("SELECT session_id FROM dw_terminal_sessions WHERE owner_id=? AND installation_id=? AND status='active' ORDER BY created_at ASC LIMIT 1")
+    const legacy = await env.DB.prepare("SELECT session_id FROM dw_terminal_sessions WHERE owner_id=? AND installation_id=? AND status='active' AND title='Terminal Android' ORDER BY created_at ASC LIMIT 1")
       .bind(identity.ownerId, identity.installationId).first<{session_id:string}>();
     sessionId = legacy?.session_id || crypto.randomUUID();
     if (!legacy) await env.DB.prepare("INSERT INTO dw_terminal_sessions (session_id,owner_id,installation_id,title,status) VALUES (?,?,?,'Terminal Android','active')")
