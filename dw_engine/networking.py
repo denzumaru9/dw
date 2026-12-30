@@ -206,7 +206,7 @@ def search_public_information(query: str, *, limit: int = 3, env=None) -> dict:
         if not isinstance(row, dict):
             continue
         title = row.get("title")
-        extract = row.get("extract")
+        extract = row.get("snippet", row.get("extract"))
         url = row.get("url")
         if not isinstance(title, str) or not isinstance(extract, str) or not isinstance(url, str):
             continue
