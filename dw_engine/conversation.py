@@ -118,20 +118,19 @@ class ConversationEngine:
 
     def _history(self, mailbox, current_text: str) -> list[dict[str, str]]:
         messages: list[dict[str, str]] = []
-        cursor = 0
-        # Read a bounded 500-message window in cursor pages. A single first
-        # page would make long-running conversations forget their newest turns.
-        for _ in range(5):
-            rows = mailbox.list_history(after=cursor, limit=100)
-            if not rows:
-                break
-            previous_cursor = cursor
+        latest_history = getattr(mailbox, "latest_history", None)
+        if callable(latest_history):
+            # Production mailboxes query the newest 500 rows directly. Paging
+            # forward from id=0 would permanently omit recent turns once the
+            # conversation grows beyond the first 500 messages.
+            rows = latest_history(limit=500)
+            previous_id = 0
             for row in rows:
                 row_id = row.get("id")
                 if (isinstance(row_id, bool) or not isinstance(row_id, int)
-                        or row_id <= cursor):
+                        or row_id <= previous_id):
                     raise RuntimeError("Local terminal history cursor is invalid.")
-                cursor = row_id
+                previous_id = row_id
                 direction = row.get("direction")
                 text = row.get("text")
                 if direction not in {"owner_to_dw", "dw_to_owner"} or not isinstance(text, str):
@@ -142,10 +141,34 @@ class ConversationEngine:
                     "role": "user" if direction == "owner_to_dw" else "assistant",
                     "content": text.strip()[: min(self.config.max_output_chars, 1800)],
                 })
-            if cursor <= previous_cursor:
-                raise RuntimeError("Local terminal history cursor did not advance.")
-            if len(rows) < 100:
-                break
+        else:
+            # Compatibility path for mailbox adapters that expose cursor paging only.
+            cursor = 0
+            for _ in range(5):
+                rows = mailbox.list_history(after=cursor, limit=100)
+                if not rows:
+                    break
+                previous_cursor = cursor
+                for row in rows:
+                    row_id = row.get("id")
+                    if (isinstance(row_id, bool) or not isinstance(row_id, int)
+                            or row_id <= cursor):
+                        raise RuntimeError("Local terminal history cursor is invalid.")
+                    cursor = row_id
+                    direction = row.get("direction")
+                    text = row.get("text")
+                    if direction not in {"owner_to_dw", "dw_to_owner"} or not isinstance(text, str):
+                        continue
+                    if direction == "owner_to_dw" and row.get("status") == "pending" and text == current_text:
+                        continue
+                    messages.append({
+                        "role": "user" if direction == "owner_to_dw" else "assistant",
+                        "content": text.strip()[: min(self.config.max_output_chars, 1800)],
+                    })
+                if cursor <= previous_cursor:
+                    raise RuntimeError("Local terminal history cursor did not advance.")
+                if len(rows) < 100:
+                    break
         return messages[-self.config.max_history_messages :]
 
     def _build_prompt(self, mailbox, user_text: str, knowledge: list[dict] | None):
