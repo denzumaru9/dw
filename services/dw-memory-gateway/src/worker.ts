@@ -1176,7 +1176,7 @@ function parseResearchResults(html: string, provider: "duckduckgo_html" | "bing_
   const add = (href: string, rawTitle: string, rawSnippet: string) => {
     let target: URL;
     try {
-      const link = new URL(href.replace(/&amp;/g, "&"), provider === "duckduckgo_html" ? "https://duckduckgo.com" : "https://www.bing.com");
+      const link = new URL(href.replace(/&amp;/g, "&"), provider === "duckduckgo_html" ? "https://duckduckgo.com" : provider === "bing_html" ? "https://www.bing.com" : "https://www.google.com");
       target = provider === "duckduckgo_html"
         ? new URL(link.searchParams.get("uddg") || link.toString())
         : link;
