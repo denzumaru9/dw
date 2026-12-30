@@ -362,7 +362,7 @@ function route(url: URL, method: string): "installations" | "enroll" | "revoke" 
     const limit = url.searchParams.get("limit") || "";
     if (query.length < 3 || query.length > 160 ||
       Array.from(query).some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)
-      || !["1", "2", "3"].includes(limit)) {
+      || !["1", "2", "3", "4", "5"].includes(limit)) {
       throw new ApiError(400, "invalid_query");
     }
     if (/\b(gun|firearm|ammunition|weapon|knife|vape|nicotine|alcohol|cannabis|marijuana|drug|casino|gambling|betting|porn|suicide|self[- ]harm)\b/i.test(query)) {
@@ -1067,7 +1067,7 @@ async function terminalFeedbackSummary(identity: Identity, env: Env, requestId: 
 const TRACE_EVENTS = new Set([
   "runner_claimed", "message_received", "context_loaded", "inference_started",
   "inference_chunk", "inference_completed", "reply_persisted",
-  "execution_failed", "execution_completed",
+  "execution_failed", "execution_completed", "tool_started", "tool_completed", "tool_failed",
 ]);
 function traceInteger(value: unknown, maximum: number): number | null {
   if (value === undefined || value === null) return null;
@@ -1092,19 +1092,35 @@ async function terminalTraceWrite(body: Uint8Array, identity: Identity, env: Env
   for (const raw of data.events) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new ApiError(400, "invalid_trace_event");
     const event = raw as Record<string, unknown>;
-    const allowed = new Set(["event","message_id","reply_id","run_id","provider","model","duration_ms","chunk_count","char_count","processed_count","status","error_type","runtime_kind"]);
+    const allowed = new Set(["event","message_id","reply_id","run_id","provider","model","duration_ms","chunk_count","char_count","processed_count","status","error_type","runtime_kind","capability","operation","source","outcome"]);
     if (Object.keys(event).some((key) => !allowed.has(key))) throw new ApiError(400, "invalid_trace_event");
     if (typeof event.event !== "string" || !TRACE_EVENTS.has(event.event)) throw new ApiError(400, "invalid_trace_event");
     const runId = traceLabel(event.run_id, /^[A-Za-z0-9._:-]{1,64}$/, 64);
     if (!runId) throw new ApiError(400, "invalid_trace_event");
+    const messageId = traceInteger(event.message_id, Number.MAX_SAFE_INTEGER);
+    const duration = traceInteger(event.duration_ms, 180000);
+    if (event.event.startsWith("tool_")) {
+      const capability = traceLabel(event.capability, /^(internet_research|github_public_read)$/, 32);
+      const operation = traceLabel(event.operation, /^(search_public_information|read_public_repository|read_public_file)$/, 48);
+      const source = traceLabel(event.source, /^(web_search|github_public)$/, 24);
+      const outcome = traceLabel(event.outcome, /^(success|NetworkingUnavailable|RuntimeError|ValueError|OSError)$/, 32);
+      const validPair = (capability === "internet_research" && operation === "search_public_information" && source === "web_search")
+        || (capability === "github_public_read" && ["read_public_repository","read_public_file"].includes(operation || "") && source === "github_public");
+      if (!validPair || (event.event === "tool_completed" && outcome !== "success")
+        || (event.event === "tool_started" && outcome !== null)
+        || (event.event === "tool_failed" && !outcome)) throw new ApiError(400, "invalid_trace_event");
+      statements.push(env.DB.prepare(
+        "INSERT INTO dw_terminal_tool_traces (owner_id,installation_id,message_id,run_id,event,capability,operation,source,outcome,duration_ms) VALUES (?,?,?,?,?,?,?,?,?,?)"
+      ).bind(identity.ownerId, identity.installationId, messageId, runId, event.event, capability, operation, source, outcome, duration));
+      continue;
+    }
+    if (["capability","operation","source","outcome"].some((key) => key in event)) throw new ApiError(400, "invalid_trace_event");
     const provider = traceLabel(event.provider, /^(local|inferway|unknown)$/, 16);
     const model = traceLabel(event.model, /^[A-Za-z0-9._:/-]{1,120}$/, 120);
     const status = traceLabel(event.status, /^[A-Za-z0-9._:-]{1,48}$/, 48);
     const errorType = traceLabel(event.error_type, /^[A-Za-z][A-Za-z0-9_]{0,63}$/, 64);
     const runtimeKind = traceLabel(event.runtime_kind, /^(github_actions_ephemeral|local)$/, 32);
-    const messageId = traceInteger(event.message_id, Number.MAX_SAFE_INTEGER);
     const replyId = traceInteger(event.reply_id, Number.MAX_SAFE_INTEGER);
-    const duration = traceInteger(event.duration_ms, 180000);
     const chunks = traceInteger(event.chunk_count, 1000);
     const chars = traceInteger(event.char_count, 4000);
     const processed = traceInteger(event.processed_count, 10);
@@ -1119,6 +1135,7 @@ async function terminalTraceWrite(body: Uint8Array, identity: Identity, env: Env
   if (inserted !== statements.length) throw new ApiError(503, "trace_persistence_failed");
   return response({ accepted: inserted }, 201, requestId);
 }
+
 async function terminalTraceHistory(url: URL, identity: Identity, env: Env, requestId: string): Promise<Response> {
   const after = Number(url.searchParams.get("after"));
   const limit = Number(url.searchParams.get("limit"));
@@ -1134,12 +1151,32 @@ async function terminalTraceHistory(url: URL, identity: Identity, env: Env, requ
     status: row.status, error_type: row.error_type, runtime_kind: row.runtime_kind,
     created_at: Number(row.created_at),
   }));
-  return response({ traces, next_cursor: traces.length ? traces[traces.length - 1].id : after }, 200, requestId);
+  const toolResult = await env.DB.prepare(
+    "SELECT id,message_id,run_id,event,capability,operation,source,outcome,duration_ms,created_at FROM dw_terminal_tool_traces WHERE owner_id=? AND id>? ORDER BY id ASC LIMIT ?"
+  ).bind(identity.ownerId, after, limit).all();
+  const toolTraces = (toolResult.results || []).map((row) => ({
+    id: Number(row.id), message_id: row.message_id == null ? null : Number(row.message_id),
+    run_id: row.run_id, event: row.event, capability: row.capability, operation: row.operation,
+    source: row.source, outcome: row.outcome, duration_ms: row.duration_ms,
+    created_at: Number(row.created_at),
+  }));
+  return response({ traces, tool_traces: toolTraces, next_cursor: traces.length ? traces[traces.length - 1].id : after,
+    next_tool_cursor: toolTraces.length ? toolTraces[toolTraces.length - 1].id : after }, 200, requestId);
+}
+
+function decodeResearchHtml(value: string): string {
+  return value.replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&nbsp;/g, " ").replace(/&#(\\d+);/g, (_match, code) => String.fromCharCode(Number(code)))
+    .replace(/\\s+/g, " ").trim();
 }
 
 async function researchSearch(url: URL, env: Env, requestId: string): Promise<Response> {
   const query = (url.searchParams.get("q") || "").trim();
-  const limit = Number(url.searchParams.get("limit") || "3");
+  const limit = Number(url.searchParams.get("limit") || "5");
+  if (query.length < 3 || query.length > 160 || !Number.isSafeInteger(limit) || limit < 1 || limit > 5) {
+    return error(400, "invalid_query", requestId);
+  }
   const queryHash = await sha256Hex(encoder.encode(query.toLocaleLowerCase("en-US")));
   const now = Math.floor(Date.now() / 1000);
   try {
@@ -1148,33 +1185,22 @@ async function researchSearch(url: URL, env: Env, requestId: string): Promise<Re
     ).bind(queryHash, now).first<{ results_json: string; retrieved_at: number; expires_at: number }>();
     if (cached) {
       const results = JSON.parse(cached.results_json) as unknown;
-      if (Array.isArray(results) && results.length <= 3) {
+      if (Array.isArray(results) && results.length <= 5) {
         return response({ query, source: "d1-cache", retrieved_at: cached.retrieved_at, expires_at: cached.expires_at, results }, 200, requestId);
       }
     }
   } catch {
     return error(503, "research_cache_unavailable", requestId);
   }
-
-  const endpoint = new URL("https://en.wikipedia.org/w/api.php");
-  endpoint.searchParams.set("action", "query");
-  endpoint.searchParams.set("generator", "search");
-  endpoint.searchParams.set("gsrsearch", query);
-  endpoint.searchParams.set("gsrlimit", String(limit));
-  endpoint.searchParams.set("prop", "extracts");
-  endpoint.searchParams.set("exintro", "1");
-  endpoint.searchParams.set("explaintext", "1");
-  endpoint.searchParams.set("exchars", "1200");
-  endpoint.searchParams.set("format", "json");
-  endpoint.searchParams.set("utf8", "1");
+  const endpoint = new URL("https://html.duckduckgo.com/html/");
+  endpoint.searchParams.set("q", query);
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 6_000);
+  const timeout = setTimeout(() => controller.abort(), 8_000);
   try {
     const upstream = await fetch(endpoint.toString(), {
       method: "GET",
-      headers: { accept: "application/json", "user-agent": "DW-Phone-Core/0.1 (public knowledge retrieval)" },
-      redirect: "manual",
-      signal: controller.signal,
+      headers: { accept: "text/html", "user-agent": "Mozilla/5.0 (compatible; DW-WebSearch/1.0)" },
+      redirect: "manual", signal: controller.signal,
     });
     if (upstream.status >= 300 && upstream.status < 400) {
       await upstream.body?.cancel();
@@ -1184,27 +1210,33 @@ async function researchSearch(url: URL, env: Env, requestId: string): Promise<Re
       await upstream.body?.cancel();
       return error(502, "research_source_unavailable", requestId);
     }
-    const raw = await readBoundedResponseText(upstream, 128_000);
-    const parsed = JSON.parse(raw) as { query?: { pages?: Record<string, { pageid?: number; title?: string; extract?: string }> } };
-    const pages = Object.values(parsed.query?.pages || {}).slice(0, limit);
-    const results = pages.map((page) => {
-      const pageId = Number(page.pageid);
-      const title = typeof page.title === "string" ? page.title.slice(0, 200) : "";
-      const extract = typeof page.extract === "string" ? page.extract.replace(/\s+/g, " ").trim().slice(0, 1200) : "";
-      return {
-        title,
-        extract,
-        url: Number.isSafeInteger(pageId) && pageId > 0 ? "https://en.wikipedia.org/?curid=" + pageId : "",
-        source: "Wikipedia",
-      };
-    }).filter((item) => item.title && item.extract && item.url);
-
-    const expiresAt = now + 21_600;
+    const html = await readBoundedResponseText(upstream, 128_000);
+    const anchors = Array.from(html.matchAll(/<a\\b[^>]*>([\\s\\S]*?)<\\/a>/gi));
+    const snippets = Array.from(html.matchAll(/<(?:a|div|td)[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\\s\\S]*?)<\\/(?:a|div|td)>/gi));
+    const results: Array<{title:string;snippet:string;url:string;source:string}> = [];
+    for (const match of anchors) {
+      const opening = match[0].slice(0, match[0].indexOf(">") + 1);
+      if (!/class="[^"]*result__a[^"]*"/i.test(opening)) continue;
+      const hrefMatch = opening.match(/href="([^"]+)"/i);
+      if (!hrefMatch) continue;
+      let target: URL;
+      try {
+        const link = new URL(hrefMatch[1].replace(/&amp;/g, "&"), "https://duckduckgo.com");
+        target = new URL(link.searchParams.get("uddg") || link.toString());
+      } catch { continue; }
+      if (target.protocol !== "https:" || !target.hostname || target.hostname === "duckduckgo.com" || target.hostname.endsWith(".duckduckgo.com")) continue;
+      const title = decodeResearchHtml(match[1]).slice(0, 200);
+      if (!title) continue;
+      const snippet = decodeResearchHtml(snippets[results.length]?.[1] || "").slice(0, 1200);
+      results.push({ title, snippet, url: target.toString().slice(0, 1000), source: "Web" });
+      if (results.length >= limit) break;
+    }
+    const expiresAt = now + 1800;
     await env.DB.prepare(
       "INSERT INTO dw_research_cache (query_hash, results_json, retrieved_at, expires_at) VALUES (?, ?, ?, ?) " +
       "ON CONFLICT(query_hash) DO UPDATE SET results_json=excluded.results_json, retrieved_at=excluded.retrieved_at, expires_at=excluded.expires_at"
     ).bind(queryHash, JSON.stringify(results), now, expiresAt).run();
-    return response({ query, source: "internet", retrieved_at: now, expires_at: expiresAt, results }, 200, requestId);
+    return response({ query, source: "duckduckgo_html", retrieved_at: now, expires_at: expiresAt, results }, 200, requestId);
   } catch (failure) {
     if (failure instanceof ApiError) return error(failure.status, failure.code, requestId);
     return error(502, "research_source_unavailable", requestId);
@@ -1253,7 +1285,7 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
         "'dw_memory_snapshots_immutable_update','dw_memory_snapshots_immutable_delete'," +
         "'dw_memory_snapshots_version_guard','dw_memory_tombstones_immutable_update'," +
         "'dw_memory_tombstones_immutable_delete','dw_research_cache','dw_integrity_checkpoints_immutable_update'," +
-        "'dw_integrity_checkpoints_immutable_delete','dw_security_audit_immutable_update','dw_security_audit_immutable_delete','dw_terminal_execution_traces','dw_terminal_feedback')"
+        "'dw_integrity_checkpoints_immutable_delete','dw_security_audit_immutable_update','dw_security_audit_immutable_delete','dw_terminal_execution_traces','dw_terminal_feedback','dw_terminal_tool_traces')"
       ).all<{ name: string }>();
       const names = new Set((objects.results || []).map((item) => item.name));
       const required = [
@@ -1264,7 +1296,7 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
         "dw_memory_snapshots_version_guard", "dw_memory_tombstones_immutable_update",
         "dw_memory_tombstones_immutable_delete", "dw_research_cache", "dw_integrity_checkpoints_immutable_update",
         "dw_integrity_checkpoints_immutable_delete", "dw_security_audit_immutable_update",
-        "dw_security_audit_immutable_delete", "dw_terminal_execution_traces", "dw_terminal_feedback",
+        "dw_security_audit_immutable_delete", "dw_terminal_execution_traces", "dw_terminal_feedback", "dw_terminal_tool_traces",
       ];
       if (!required.every((name) => names.has(name))) return error(503, "not_ready", requestId);
       const schema = await env.DB.prepare(
