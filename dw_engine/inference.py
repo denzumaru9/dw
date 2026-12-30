@@ -1,8 +1,8 @@
-"""DW-owned inference boundary with a strictly local loopback adapter.
+"""DW-owned inference boundary with explicit, deterministic provider adapters.
 
-No hosted inference provider, cloud fallback, API-key lookup, or provider
-rotation is available. If the local runtime is absent or fails, callers receive
-an explicit ProviderError and must not silently substitute another backend.
+Local loopback is the default. Inferway is available only when explicitly
+selected through DW_CODING_PROVIDER; no provider rotation or automatic fallback
+is permitted. A selected backend failure is returned to the caller.
 """
 from __future__ import annotations
 
