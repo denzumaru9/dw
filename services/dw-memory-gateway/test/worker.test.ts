@@ -162,8 +162,9 @@ describe("D1 memory Worker route boundary", () => {
     expect(await response.json()).toEqual({ error: "gateway_auth_invalid" });
   });
 
-  it("creates and lists only authenticated Owner terminal sessions", async () => {
+  it("keeps new Terminal sessions ephemeral until the first accepted message", async () => {
     const db = workerEnv.DB;
+    const testEnv = { ...workerEnv, TERMINAL_HUB: undefined };
     const id = crypto.randomUUID().replace(/-/g, "");
     const installationId = `sessions-${id}`;
     const ownerId = `owner-${id}`;
@@ -193,7 +194,7 @@ describe("D1 memory Worker route boundary", () => {
           "x-dw-gateway-signature": signature,
         },
         ...(method === "POST" ? { body: payload } : {}),
-      }), workerEnv);
+      }), testEnv);
     };
 
     const created = await invoke("POST", "/v1/terminal/sessions/new", "{}");
@@ -202,12 +203,36 @@ describe("D1 memory Worker route boundary", () => {
     expect(createdBody.session.session_id).toMatch(/^[0-9a-f-]{36}$/i);
     expect(createdBody.session.title).toBe("Percakapan baru");
 
-    const listed = await invoke("GET", "/v1/terminal/sessions");
-    expect(listed.status).toBe(200);
-    const listedBody = await listed.json() as { sessions: Array<{ session_id: string }> };
-    expect(listedBody.sessions.map((item) => item.session_id)).toContain(createdBody.session.session_id);
+    const listedBeforeMessage = await invoke("GET", "/v1/terminal/sessions");
+    expect(listedBeforeMessage.status).toBe(200);
+    const beforeBody = await listedBeforeMessage.json() as { sessions: Array<{ session_id: string }> };
+    expect(beforeBody.sessions.map((item) => item.session_id)).not.toContain(createdBody.session.session_id);
 
-    await db.prepare("DELETE FROM dw_terminal_sessions WHERE session_id=?").bind(createdBody.session.session_id).run();
+    const rejectedEmptyMessage = await invoke("POST", "/v1/terminal/messages", JSON.stringify({
+      message_id: `empty-message:${id}`,
+      session_id: createdBody.session.session_id,
+      text: "   ",
+    }));
+    expect(rejectedEmptyMessage.status).toBe(400);
+    const listedAfterRejectedMessage = await invoke("GET", "/v1/terminal/sessions");
+    const afterRejectedBody = await listedAfterRejectedMessage.json() as { sessions: Array<{ session_id: string }> };
+    expect(afterRejectedBody.sessions.map((item) => item.session_id)).not.toContain(createdBody.session.session_id);
+
+    const messageId = `first-message:${id}`;
+    const sent = await invoke("POST", "/v1/terminal/messages", JSON.stringify({
+      message_id: messageId,
+      session_id: createdBody.session.session_id,
+      text: "Percakapan pertama",
+    }));
+    expect(sent.status).toBe(202);
+
+    const listedAfterMessage = await invoke("GET", "/v1/terminal/sessions");
+    expect(listedAfterMessage.status).toBe(200);
+    const afterBody = await listedAfterMessage.json() as { sessions: Array<{ session_id: string }> };
+    expect(afterBody.sessions.map((item) => item.session_id)).toContain(createdBody.session.session_id);
+
+    await db.prepare("DELETE FROM dw_terminal_messages WHERE owner_id=? AND installation_id=?").bind(ownerId, installationId).run();
+    await db.prepare("DELETE FROM dw_terminal_sessions WHERE owner_id=? AND installation_id=?").bind(ownerId, installationId).run();
     await db.prepare("DELETE FROM dw_gateway_nonces WHERE installation_id=?").bind(installationId).run();
     await db.prepare("DELETE FROM dw_installations WHERE installation_id=?").bind(installationId).run();
   });
