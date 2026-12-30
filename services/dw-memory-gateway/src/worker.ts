@@ -1171,6 +1171,53 @@ function decodeResearchHtml(value: string): string {
     .replace(/\s+/g, " ").trim();
 }
 
+function parseResearchResults(html: string, provider: "duckduckgo_html" | "bing_html", limit: number): Array<{title:string;snippet:string;url:string;source:string}> {
+  const results: Array<{title:string;snippet:string;url:string;source:string}> = [];
+  const add = (href: string, rawTitle: string, rawSnippet: string) => {
+    let target: URL;
+    try {
+      const link = new URL(href.replace(/&amp;/g, "&"), provider === "duckduckgo_html" ? "https://duckduckgo.com" : "https://www.bing.com");
+      target = provider === "duckduckgo_html"
+        ? new URL(link.searchParams.get("uddg") || link.toString())
+        : link;
+    } catch { return; }
+    const host = target.hostname.toLowerCase();
+    if (target.protocol !== "https:" || !host || host === "duckduckgo.com" ||
+        host.endsWith(".duckduckgo.com") || host === "bing.com" || host.endsWith(".bing.com") ||
+        host === "localhost" || host.endsWith(".local")) return;
+    const title = decodeResearchHtml(rawTitle).slice(0, 200);
+    if (!title) return;
+    results.push({
+      title,
+      snippet: decodeResearchHtml(rawSnippet).slice(0, 1200),
+      url: target.toString().slice(0, 1000),
+      source: "Web",
+    });
+  };
+  if (provider === "duckduckgo_html") {
+    const anchors = Array.from(html.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi));
+    const snippets = Array.from(html.matchAll(/<(?:a|div|td)[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/(?:a|div|td)>/gi));
+    for (const match of anchors) {
+      const opening = match[0].slice(0, match[0].indexOf(">") + 1);
+      if (!/class="[^"]*result__a[^"]*"/i.test(opening)) continue;
+      const href = opening.match(/href="([^"]+)"/i)?.[1];
+      if (!href) continue;
+      add(href, match[1], snippets[results.length]?.[1] || "");
+      if (results.length >= limit) break;
+    }
+  } else {
+    const blocks = Array.from(html.matchAll(/<li\b[^>]*class="[^"]*b_algo[^"]*"[^>]*>([\s\S]*?)<\/li>/gi));
+    for (const block of blocks) {
+      const anchor = block[1].match(/<h2\b[^>]*>\s*<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
+      if (!anchor) continue;
+      const snippet = block[1].match(/<p\b[^>]*>([\s\S]*?)<\/p>/i)?.[1] || "";
+      add(anchor[1], anchor[2], snippet);
+      if (results.length >= limit) break;
+    }
+  }
+  return results;
+}
+
 async function researchSearch(url: URL, env: Env, requestId: string): Promise<Response> {
   const query = (url.searchParams.get("q") || "").trim();
   const limit = Number(url.searchParams.get("limit") || "5");
@@ -1192,57 +1239,59 @@ async function researchSearch(url: URL, env: Env, requestId: string): Promise<Re
   } catch {
     return error(503, "research_cache_unavailable", requestId);
   }
-  const endpoint = new URL("https://html.duckduckgo.com/html/");
-  endpoint.searchParams.set("q", query);
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8_000);
+
+  // DuckDuckGo is primary. Bing's public HTML results are a no-key fallback when
+  // DDG blocks Worker egress or changes its response. Never follow redirects.
+  const providers = [
+    { source: "duckduckgo_html" as const, endpoint: "https://html.duckduckgo.com/html/" },
+    { source: "bing_html" as const, endpoint: "https://www.bing.com/search" },
+  ];
+  let results: Array<{title:string;snippet:string;url:string;source:string}> = [];
+  let source = "";
+  for (const provider of providers) {
+    const endpoint = new URL(provider.endpoint);
+    endpoint.searchParams.set("q", query);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8_000);
+    try {
+      const upstream = await fetch(endpoint.toString(), {
+        method: "GET",
+        headers: {
+          accept: "text/html",
+          "user-agent": "Mozilla/5.0 (compatible; DW-WebSearch/1.0)",
+        },
+        redirect: "manual",
+        signal: controller.signal,
+      });
+      if (!upstream.ok || (upstream.status >= 300 && upstream.status < 400)) {
+        await upstream.body?.cancel();
+        continue;
+      }
+      const html = await readBoundedResponseText(upstream, 128_000);
+      const parsed = parseResearchResults(html, provider.source, limit);
+      if (parsed.length) {
+        results = parsed;
+        source = provider.source;
+        break;
+      }
+    } catch {
+      // Try the next public provider; no credentials or paid service are used.
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  if (!source) return error(502, "research_source_unavailable", requestId);
+
+  const expiresAt = now + 1800;
   try {
-    const upstream = await fetch(endpoint.toString(), {
-      method: "GET",
-      headers: { accept: "text/html", "user-agent": "Mozilla/5.0 (compatible; DW-WebSearch/1.0)" },
-      redirect: "manual", signal: controller.signal,
-    });
-    if (upstream.status >= 300 && upstream.status < 400) {
-      await upstream.body?.cancel();
-      return error(502, "research_redirect_blocked", requestId);
-    }
-    if (!upstream.ok) {
-      await upstream.body?.cancel();
-      return error(502, "research_source_unavailable", requestId);
-    }
-    const html = await readBoundedResponseText(upstream, 128_000);
-    const anchors = Array.from(html.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi));
-    const snippets = Array.from(html.matchAll(/<(?:a|div|td)[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/(?:a|div|td)>/gi));
-    const results: Array<{title:string;snippet:string;url:string;source:string}> = [];
-    for (const match of anchors) {
-      const opening = match[0].slice(0, match[0].indexOf(">") + 1);
-      if (!/class="[^"]*result__a[^"]*"/i.test(opening)) continue;
-      const hrefMatch = opening.match(/href="([^"]+)"/i);
-      if (!hrefMatch) continue;
-      let target: URL;
-      try {
-        const link = new URL(hrefMatch[1].replace(/&amp;/g, "&"), "https://duckduckgo.com");
-        target = new URL(link.searchParams.get("uddg") || link.toString());
-      } catch { continue; }
-      if (target.protocol !== "https:" || !target.hostname || target.hostname === "duckduckgo.com" || target.hostname.endsWith(".duckduckgo.com")) continue;
-      const title = decodeResearchHtml(match[1]).slice(0, 200);
-      if (!title) continue;
-      const snippet = decodeResearchHtml(snippets[results.length]?.[1] || "").slice(0, 1200);
-      results.push({ title, snippet, url: target.toString().slice(0, 1000), source: "Web" });
-      if (results.length >= limit) break;
-    }
-    const expiresAt = now + 1800;
     await env.DB.prepare(
       "INSERT INTO dw_research_cache (query_hash, results_json, retrieved_at, expires_at) VALUES (?, ?, ?, ?) " +
       "ON CONFLICT(query_hash) DO UPDATE SET results_json=excluded.results_json, retrieved_at=excluded.retrieved_at, expires_at=excluded.expires_at"
     ).bind(queryHash, JSON.stringify(results), now, expiresAt).run();
-    return response({ query, source: "duckduckgo_html", retrieved_at: now, expires_at: expiresAt, results }, 200, requestId);
-  } catch (failure) {
-    if (failure instanceof ApiError) return error(failure.status, failure.code, requestId);
-    return error(502, "research_source_unavailable", requestId);
-  } finally {
-    clearTimeout(timeout);
+  } catch {
+    return error(503, "research_cache_unavailable", requestId);
   }
+  return response({ query, source, retrieved_at: now, expires_at: expiresAt, results }, 200, requestId);
 }
 
 export async function handleMemoryRequest(request: Request, env: Env, executionCtx?: WaitUntilContext): Promise<Response> {
