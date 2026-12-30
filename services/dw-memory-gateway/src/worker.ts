@@ -960,7 +960,7 @@ async function terminalSessionsList(identity: Identity, env: Env, requestId: str
   ).bind(identity.ownerId, identity.installationId).all<{session_id:string;title:string;created_at:number;updated_at:number}>();
   return response({ sessions: result.results || [] }, 200, requestId);
 }
-async function terminalSessionCreate(body: Uint8Array, identity: Identity, _env: Env, requestId: string): Promise<Response> {
+async function terminalSessionCreate(body: Uint8Array, _identity: Identity, _env: Env, requestId: string): Promise<Response> {
   const data = await parseTerminalBody(body);
   if (Object.keys(data).length !== 0) throw new ApiError(400, "invalid_session_request");
   // Return an ephemeral ID only. The database row is created with the first accepted message.
