@@ -1223,7 +1223,7 @@ function parseResearchResults(html: string, provider: "duckduckgo_html" | "bing_
       add(href, match[1], snippets[results.length]?.[1] || "");
       if (results.length >= limit) break;
     }
-  } else if (provider === "bing_html") {
+  } else if (provider === "google_html") {
     const blocks = Array.from(html.matchAll(/<li\b[^>]*class="[^"]*b_algo[^"]*"[^>]*>([\s\S]*?)<\/li>/gi));
     for (const block of blocks) {
       const anchor = block[1].match(/<h2\b[^>]*>\s*<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
