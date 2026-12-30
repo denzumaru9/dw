@@ -1167,8 +1167,8 @@ async function terminalTraceHistory(url: URL, identity: Identity, env: Env, requ
 function decodeResearchHtml(value: string): string {
   return value.replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-    .replace(/&nbsp;/g, " ").replace(/&#(\\d+);/g, (_match, code) => String.fromCharCode(Number(code)))
-    .replace(/\\s+/g, " ").trim();
+    .replace(/&nbsp;/g, " ").replace(/&#(\d+);/g, (_match, code) => String.fromCharCode(Number(code)))
+    .replace(/\s+/g, " ").trim();
 }
 
 async function researchSearch(url: URL, env: Env, requestId: string): Promise<Response> {
@@ -1211,8 +1211,8 @@ async function researchSearch(url: URL, env: Env, requestId: string): Promise<Re
       return error(502, "research_source_unavailable", requestId);
     }
     const html = await readBoundedResponseText(upstream, 128_000);
-    const anchors = Array.from(html.matchAll(/<a\\b[^>]*>([\\s\\S]*?)<\\/a>/gi));
-    const snippets = Array.from(html.matchAll(/<(?:a|div|td)[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\\s\\S]*?)<\\/(?:a|div|td)>/gi));
+    const anchors = Array.from(html.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi));
+    const snippets = Array.from(html.matchAll(/<(?:a|div|td)[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/(?:a|div|td)>/gi));
     const results: Array<{title:string;snippet:string;url:string;source:string}> = [];
     for (const match of anchors) {
       const opening = match[0].slice(0, match[0].indexOf(">") + 1);
