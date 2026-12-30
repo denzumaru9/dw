@@ -980,9 +980,10 @@ async function terminalSend(body: Uint8Array, identity: Identity, env: Env, requ
     "INSERT OR IGNORE INTO dw_terminal_messages (owner_id,installation_id,session_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,status) VALUES (?,?,?,'owner_to_dw',?,?,?,?,?,'pending')"
   ).bind(identity.ownerId, identity.installationId, sessionId, messageId, encrypted.ciphertext, encrypted.nonce, encrypted.keyId, encrypted.payloadDigest).run();
   const row = await env.DB.prepare(
-    "SELECT id,owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND installation_id=? AND direction='owner_to_dw' AND client_message_id=?"
+    "SELECT id,owner_id,installation_id,session_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND installation_id=? AND direction='owner_to_dw' AND client_message_id=?"
   ).bind(identity.ownerId, identity.installationId, messageId).first<TerminalMessageRow>();
   if (!row) throw new ApiError(503, "terminal_message_unavailable");
+  if (row.session_id !== sessionId) throw new ApiError(409, "message_id_conflict");
   const decrypted = await decryptPayload(row.body_ciphertext, row.body_nonce, row.encryption_key_id,
     aad, row.body_digest, await resolveKeyring(env));
   if (decrypted.text !== text) throw new ApiError(409, "message_id_conflict");
