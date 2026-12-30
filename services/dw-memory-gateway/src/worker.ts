@@ -1177,9 +1177,15 @@ function parseResearchResults(html: string, provider: "duckduckgo_html" | "bing_
     let target: URL;
     try {
       const link = new URL(href.replace(/&amp;/g, "&"), provider === "duckduckgo_html" ? "https://duckduckgo.com" : provider === "bing_html" ? "https://www.bing.com" : "https://www.google.com");
-      target = provider === "duckduckgo_html"
-        ? new URL(link.searchParams.get("uddg") || link.toString())
-        : link;
+      if (provider === "duckduckgo_html") {
+        target = new URL(link.searchParams.get("uddg") || link.toString());
+      } else if (provider === "google_html" && (link.hostname === "google.com" || link.hostname.endsWith(".google.com"))) {
+        const redirected = link.searchParams.get("q") || link.searchParams.get("url");
+        if (!redirected) return;
+        target = new URL(redirected);
+      } else {
+        target = link;
+      }
     } catch { return; }
     const host = target.hostname.toLowerCase();
     if (target.protocol !== "https:" || !host || host === "duckduckgo.com" ||
