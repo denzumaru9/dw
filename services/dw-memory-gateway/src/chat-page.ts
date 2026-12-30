@@ -102,7 +102,14 @@ const PAGE = String.raw`<!doctype html>
     .icon-btn{flex:none;display:grid;place-items:center;width:48px;height:48px;border:1px solid var(--line);border-radius:10px;color:var(--red-soft)}
     .icon-btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
     .icon-btn[aria-pressed="true"]{background:var(--red);border-color:var(--red);color:#0a0002;box-shadow:0 0 14px rgba(255,23,68,.55)}
-    .head-actions{display:flex;align-items:center}
+    .head-actions{display:flex;align-items:center;gap:2px}
+    #session-drawer{display:none;position:absolute;z-index:5;top:48px;left:0;right:0;max-height:45%;overflow:auto;background:#100106;border-bottom:1px solid var(--line);box-shadow:0 12px 24px rgba(0,0,0,.55);padding:8px}
+    #session-drawer.open{display:block}
+    .session-row{display:flex;gap:8px;width:100%;align-items:center;text-align:left;padding:10px;border-radius:8px;color:var(--text);border:1px solid transparent}
+    .session-row[aria-current="true"]{border-color:var(--red);background:rgba(255,23,68,.12)}
+    .session-row small{display:block;color:var(--muted);font-size:10px}
+    .session-row span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #session-new{color:var(--red-soft);font-weight:700}
     .text-btn[aria-pressed="true"]{color:var(--red-soft);text-shadow:0 0 10px var(--red)}
     #voice-status{flex:none;padding:0 16px 6px;color:#ffb35c;font-size:11px}
     #voice-status:empty{display:none}
@@ -184,7 +191,8 @@ const PAGE = String.raw`<!doctype html>
       </div>
     </section>
     <section id="chat" aria-label="Percakapan DW">
-      <div class="panel-head"><h2>TERMINAL</h2><div class="head-actions"><button class="text-btn" id="speak-toggle" type="button" aria-pressed="false">Suara: mati</button><button class="text-btn" id="logout" type="button">Keluar</button></div></div>
+      <div class="panel-head"><h2>TERMINAL</h2><div class="head-actions"><button class="text-btn" id="session-toggle" type="button" aria-expanded="false" aria-controls="session-drawer">☰ Sesi</button><button class="text-btn" id="session-new" type="button" aria-label="Buat sesi baru">＋</button><button class="text-btn" id="speak-toggle" type="button" aria-pressed="false">Suara: mati</button><button class="text-btn" id="logout" type="button">Keluar</button></div></div>
+      <nav id="session-drawer" aria-label="Riwayat sesi percakapan"><div id="session-list"></div></nav>
       <div id="messages" role="log" aria-live="polite"><div class="empty">Belum ada pesan.</div></div>
       <div id="chat-status" role="status">Menunggu pesan.</div>
       <details id="trace-panel"><summary>Jejak eksekusi DW</summary><pre id="trace-log">Belum ada jejak.</pre></details>
@@ -214,6 +222,8 @@ const PAGE = String.raw`<!doctype html>
   const sendButton = $("send-button");
   const messageInput = $("message-input");
   let session = null;
+  let activeChatSessionId = null;
+  let savedSessions = [];
   let pollHandle = null;
   let cursor = 0;
   let traceCursor = 0;
@@ -425,6 +435,10 @@ const PAGE = String.raw`<!doctype html>
     if (pollHandle !== null) window.clearInterval(pollHandle);
     pollHandle = null;
     session = null;
+    activeChatSessionId = null;
+    savedSessions = [];
+    $("session-drawer").classList.remove("open");
+    $("session-toggle").setAttribute("aria-expanded", "false");
     cursor = 0;
     traceCursor = 0;
     refreshingTraces = false;
@@ -546,9 +560,11 @@ const PAGE = String.raw`<!doctype html>
   async function refreshHistory(initial) {
     if (!session || refreshing) return;
     refreshing = true;
+    if (!activeChatSessionId) return;
+    const scope = "&session_id=" + encodeURIComponent(activeChatSessionId);
     const path = initial
-      ? "/v1/terminal/history?before=9007199254740991&limit=50"
-      : "/v1/terminal/history?after=" + String(cursor) + "&limit=50";
+      ? "/v1/terminal/history?before=9007199254740991&limit=50" + scope
+      : "/v1/terminal/history?after=" + String(cursor) + "&limit=50" + scope;
     try {
       const data = await signedRequest("GET", path);
       const rows = Array.isArray(data.messages) ? data.messages : [];
@@ -593,13 +609,17 @@ const PAGE = String.raw`<!doctype html>
     session = { installationId, token };
     try {
       await signedRequest("GET", "/v1/terminal/history?after=0&limit=1");
+      const created = await signedRequest("POST", "/v1/terminal/sessions/new", {});
+      activeChatSessionId = created.session?.session_id;
+      if (!activeChatSessionId) throw new Error("Sesi percakapan tidak berhasil dibuat.");
       $("token").value = "";
       login.style.display = "none";
       chat.style.display = "flex";
       document.body.classList.remove("auth");
       connection.textContent = "● Terhubung";
+      await loadSavedSessions();
       await refreshHistory(true);
-      if (session) pollHandle = window.setInterval(() => refreshHistory(false), 3000);
+      if (session) pollHandle = window.setInterval(() => { refreshHistory(false); loadSavedSessions(); }, 3000);
     } catch (error) {
       session = null;
       loginError.textContent = error.status === 401 || error.status === 403
@@ -630,6 +650,7 @@ const PAGE = String.raw`<!doctype html>
     try {
       const data = await signedRequest("POST", "/v1/terminal/messages", {
         message_id: clientMessageId,
+        session_id: activeChatSessionId,
         text
       });
       if (data.message) appendMessage(data.message, true);
