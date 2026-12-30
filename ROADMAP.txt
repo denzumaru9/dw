@@ -45,7 +45,7 @@ diubah oleh amendemen ini.
 
 Status roadmap mengikuti `roadmap_execution.json`: active_phase=7,
 implementation_queue 1–9, implementation_completed_phases 1–6,
-authorized_phases 1–9, accepted_phases=[]. Phase 7 dibuka kembali pada sisi
+authorized_phases 1–9, accepted_phases=[0]. Fase 0 telah diterima COMPLETE oleh pemilik pada 2026-12-30 berdasarkan 19/19 checklist manual. Phase 7 dibuka kembali pada sisi
 implementasi untuk target Phone-First Android Core Host dan updater; ini tidak
 mengubah phase_status dan tidak menerima fase. Phase 10 tetap workstream bridge
 yang COMPLETE dan bukan host Core atau fase tambahan.
@@ -117,15 +117,15 @@ Urutan prioritas target saat ini:
 10. Capability/algorithm benchmark tetap menunggu perintah eksplisit "uji".
 
 Mode implementasi bertahap (otorisasi pemilik 2026-12-24): dispatcher boleh
-menjalankan antrean IMPLEMENTASI Fase 1–9 tanpa menandai Fase 0 accepted.
-Mode ini hanya menyelesaikan work items implementasi; ia TIDAK menjalankan
-phase-acceptance audit, TIDAK mengubah `accepted_phases`, dan TIDAK menyatakan
-fase COMPLETE. Fase 0 tetap IN PROGRESS dan acceptance-nya tetap menunggu bukti
-runtime non-device yang sah. Setelah antrean implementasi 1–9 selesai, status
-seluruh fase tetap menunggu acceptance campaign sesuai dependency dan bukti.
+menjalankan antrean IMPLEMENTASI Fase 1–9. Mode ini hanya menyelesaikan work
+items implementasi; ia TIDAK menjalankan phase-acceptance audit, TIDAK mengubah
+status acceptance Fase 1–9, dan TIDAK menyatakan fase-fase tersebut COMPLETE.
+Fase 0 telah diterima secara terpisah oleh pemilik pada 2026-12-30 dan tidak
+termasuk antrean implementasi. Setelah antrean implementasi 1–9 selesai, status
+fase-fase tersebut tetap menunggu acceptance campaign sesuai dependency dan bukti.
 Implementasi Fase 7 tetap menjadi tanggung jawab DW; acceptance perangkat tetap ditunda ke final campaign.
 
-Status fase harus evidence-based. Label historis "Status awal" pada uraian fase bukan bukti status saat ini. `roadmap_execution.json` schema 2 adalah metadata eksekusi saat ini: `roadmap_status=active`, `dispatch_mode=implementation_queue`, `active_phase=7`, `implementation_queue=[1,2,3,4,5,6,7,8,9]`, `implementation_completed_phases=[1,2,3,4,5,6]`, `authorized_phases=[1,2,3,4,5,6,7,8,9]`, dan `accepted_phases=[]`. Phase 7 dibuka kembali pada sisi implementasi berdasarkan arahan pemilik 2026-12-28 karena audit membuktikan target Android Core Host/Phone-First belum ada di source; implementasi Terminal gateway client terdahulu tetap merupakan bukti pekerjaan sebelumnya, bukan bukti Phone-First host. Semua phase_status 0–9 tetap `IN_PROGRESS`; tidak ada fase yang diterima. Fase 0 tetap `IN_PROGRESS` dan tidak masuk antrean implementasi ini. `roadmap_evidence.json` tetap tidak mencatat phase acceptance. Jangan menambah fase, menerima fase, atau memperluas scope tanpa persetujuan pemilik yang sesuai.
+Status fase harus evidence-based. Label historis "Status awal" pada uraian fase bukan bukti status saat ini. `roadmap_execution.json` schema 2 adalah metadata eksekusi saat ini: `roadmap_status=active`, `dispatch_mode=implementation_queue`, `active_phase=7`, `implementation_queue=[1,2,3,4,5,6,7,8,9]`, `implementation_completed_phases=[1,2,3,4,5,6]`, `authorized_phases=[1,2,3,4,5,6,7,8,9]`, dan `accepted_phases=[0]`. Fase 0 berstatus COMPLETE berdasarkan penerimaan manual pemilik 19/19 pada 2026-12-30. Phase 7 dibuka kembali pada sisi implementasi berdasarkan arahan pemilik 2026-12-28 karena audit membuktikan target Android Core Host/Phone-First belum ada di source; implementasi Terminal gateway client terdahulu tetap merupakan bukti pekerjaan sebelumnya, bukan bukti Phone-First host. Phase 0 berstatus `COMPLETE` dan tercatat pada `accepted_phases`; Phases 1–9 tetap `IN_PROGRESS` kecuali statusnya diperbarui melalui acceptance terpisah. Fase 0 tidak masuk antrean implementasi ini. `roadmap_evidence.json` mencatat acceptance Fase 0 beserta batas bukti manualnya. Jangan menambah fase, menerima fase, atau memperluas scope tanpa persetujuan pemilik yang sesuai.
 
 Status Terminal Runner (audit read-only 2026-12-27; kebijakan owner ditegaskan 2026-12-27): workflow `.github/workflows/dw-terminal-runner.yml` memiliki trigger `workflow_dispatch` dan tidak memiliki schedule. `TerminalHub` memanggil GitHub workflow-dispatch API saat pesan mailbox owner yang terautentikasi masuk; jalur operasional yang dipilih pemilik adalah tetap aktif secara event-driven. Cooldown dispatch 10 detik dan batas claim tiga pesan per invocation telah diverifikasi pada source. Tidak ada schedule/polling pemulihan; backlog dapat menunggu trigger berikutnya. Keputusan ini mempertahankan perilaku event-driven yang sudah ada dan tidak menambahkan trigger, schedule, atau jalur dispatch baru. Manual dispatch, perubahan hold/reaktivasi, schedule, batas claim, atau perubahan perilaku workflow lainnya tetap memerlukan persetujuan khusus. Tidak ada perubahan secrets, auth/authz, privilege CI, deployment, produksi, biaya, atau operasi destruktif.
 
@@ -175,13 +175,13 @@ Dependensi: tidak ada.
 Validasi: CI, contract/regression/security tests, serta bukti runtime/request-response di GitHub/Codespaces. Owner-device acceptance ditunda ke final campaign.
 Acceptance tahap ini: runtime dan kontrak komunikasi terbukti melalui bukti non-device yang diizinkan; pesan diproses tepat satu kali dengan korelasi ID dan kegagalan dapat ditindaklanjuti. Reply yang tampil di APK dan round-trip perangkat menjadi acceptance final-only.
 Risiko: perubahan produksi/DO/D1; perlu izin khusus.
-Status awal: IN PROGRESS — login berhasil, balasan belum terbukti.
+Status awal (historis): IN PROGRESS — login berhasil, balasan belum terbukti. Status acceptance terkini: COMPLETE, diterima pemilik pada 2026-12-30 berdasarkan checklist manual 19/19.
 Implementasi tambahan pada PR fase 0: responder lokal memulihkan balasan yang
 sudah tersimpan sebelum memproses ulang pesan sumber, sehingga crash setelah
 persist reply tidak memicu inference/balasan duplikat. Jalur lokal dan hosted
 memberikan diagnostik kegagalan yang aman dan actionable (hanya tipe exception
 serta langkah berikutnya; tanpa membocorkan exception text, isi pesan, path,
-atau response body). Audit statis 2026-12-23 menemukan mismatch kontrak: runner meminta history limit=100, sedangkan Worker membatasi maksimum 50; mismatch ini menghentikan runner sebelum pemrosesan pesan. Perbaikan limit=50 dan regresi ada pada branch Fase 0; CI lulus pada code/test commit `5b41a07705e9b0fda5508f9fc552a00c15432f22` (Android, Worker, Memory Service, dan Standalone validation). Perbaikan lanjutan memvalidasi ID baris dan next_cursor pada hosted runner serta cursor history lokal agar pagination yang tidak maju ditolak. Koreksi lanjutan pada PR Fase 0 mengambil 500 pesan terbaru melalui reverse cursor `before` (halaman tetap maksimal 50) dan memutar ulang pesan secara kronologis; validasi CI untuk perubahan ini menunggu hasil PR. Round-trip runtime non-device, bukti operasional reconnect, dan penerimaan perangkat pada kampanye final masih menunggu; independent review bukan gate fase.
+atau response body). Audit statis 2026-12-23 menemukan mismatch kontrak: runner meminta history limit=100, sedangkan Worker membatasi maksimum 50; mismatch ini menghentikan runner sebelum pemrosesan pesan. Perbaikan limit=50 dan regresi ada pada branch Fase 0; CI lulus pada code/test commit `5b41a07705e9b0fda5508f9fc552a00c15432f22` (Android, Worker, Memory Service, dan Standalone validation). Perbaikan lanjutan memvalidasi ID baris dan next_cursor pada hosted runner serta cursor history lokal agar pagination yang tidak maju ditolak. Koreksi lanjutan pada PR Fase 0 mengambil 500 pesan terbaru melalui reverse cursor `before` (halaman tetap maksimal 50) dan memutar ulang pesan secara kronologis; validasi CI untuk perubahan ini menunggu hasil PR. Catatan round-trip dan reconnect di atas merupakan riwayat implementasi. Acceptance manual Fase 0 telah dinyatakan COMPLETE oleh pemilik pada 2026-12-30 (19/19); acceptance perangkat/Vivo Y16 tetap terpisah dan tidak diklaim lulus oleh catatan ini. Independent review bukan gate fase.
 
 FASE 1 — INTELLIGENCE DAN CORE CONVERSATION
 -------------------------------------------
