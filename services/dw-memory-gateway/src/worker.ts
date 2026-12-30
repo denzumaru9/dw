@@ -1261,11 +1261,18 @@ async function researchSearch(url: URL, env: Env, requestId: string): Promise<Re
   ];
   let results: Array<{title:string;snippet:string;url:string;source:string}> = [];
   let source = "";
+  const providerDiagnostics: Array<{provider:string;status:string}> = [];
+  const deadline = Date.now() + 8_000;
   for (const provider of providers) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      providerDiagnostics.push({ provider: provider.source, status: "deadline_exceeded" });
+      break;
+    }
     const endpoint = new URL(provider.endpoint);
     endpoint.searchParams.set("q", query);
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8_000);
+    const timeout = setTimeout(() => controller.abort(), Math.min(2_700, remaining));
     try {
       const upstream = await fetch(endpoint.toString(), {
         method: "GET",
@@ -1277,6 +1284,7 @@ async function researchSearch(url: URL, env: Env, requestId: string): Promise<Re
         signal: controller.signal,
       });
       if (!upstream.ok || (upstream.status >= 300 && upstream.status < 400)) {
+        providerDiagnostics.push({ provider: provider.source, status: `http_${upstream.status}` });
         await upstream.body?.cancel();
         continue;
       }
@@ -1287,14 +1295,21 @@ async function researchSearch(url: URL, env: Env, requestId: string): Promise<Re
         source = provider.source;
         break;
       }
+      providerDiagnostics.push({ provider: provider.source, status: "no_parseable_results" });
     } catch (failure) {
       if (failure instanceof ApiError) return error(failure.status, failure.code, requestId);
-      // Try the next public provider; no credentials or paid service are used.
+      providerDiagnostics.push({
+        provider: provider.source,
+        status: failure instanceof Error && failure.name === "AbortError" ? "timeout" : "network_error",
+      });
+      // Continue within the shared deadline; never expose upstream body or request data.
     } finally {
       clearTimeout(timeout);
     }
   }
-  if (!source) return error(502, "research_source_unavailable", requestId);
+  if (!source) {
+    return response({ error: "research_source_unavailable", provider_diagnostics: providerDiagnostics }, 502, requestId);
+  }
 
   const expiresAt = now + 1800;
   try {
