@@ -61,7 +61,7 @@ describe("authenticated D1-backed web research", () => {
     expect(await response.json()).toEqual({ error: "gateway_auth_invalid" });
   });
 
-  it("falls back to Bing public HTML when DuckDuckGo is unavailable", async () => {
+  it("falls back to Bing RSS when DuckDuckGo is unavailable", async () => {
     const suffix = crypto.randomUUID().replace(/-/g, "");
     const installationId = "research-fallback-" + suffix;
     const ownerId = "owner-fallback-" + suffix;
