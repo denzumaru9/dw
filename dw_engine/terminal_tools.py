@@ -6,13 +6,13 @@ from .github_public import read_public_github
 
 
 _WEB_INTENT = re.compile(
-    r"\\b(?:web\\s*search|search\\s+(?:the\\s+)?web|cari\\s+(?:informasi|berita|sumber|di internet)|"
-    r"telusuri\\s+(?:internet|web)|brows(?:e|ing)\\s+(?:the\\s+)?web|"
-    r"latest\\s+(?:news|information|updates)|informasi\\s+terbaru)\\b",
+    r"\b(?:web\s*search|search\s+(?:the\s+)?web|cari\s+(?:informasi|berita|sumber|di internet)|"
+    r"telusuri\s+(?:internet|web)|brows(?:e|ing)\s+(?:the\s+)?web|"
+    r"latest\s+(?:news|information|updates)|informasi\s+terbaru)\b",
     re.IGNORECASE,
 )
 _GITHUB_INTENT = re.compile(
-    r"\\b(?:github|repo(?:sitory)?)\\b|^/github-(?:repo|file)\\b",
+    r"\b(?:github|repo(?:sitory)?)\b|^/github-(?:repo|file)\b",
     re.IGNORECASE,
 )
 _REPO = re.compile(r"(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100})(?![A-Za-z0-9_.-])")
@@ -20,10 +20,10 @@ _REPO = re.compile(r"(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,1
 
 def _search_query(message: str) -> str:
     query = message.strip()
-    query = re.sub(r"^\\s*(?:tolong\\s+)?(?:cari|carikan|telusuri|search|web\\s*search|browse)\\s*", "", query, flags=re.I)
-    query = re.sub(r"\\s+(?:di\\s+internet|di\\s+web|menggunakan\\s+web\\s*search|gunakan\\s+web\\s*search|search\\s+the\\s+web)\\s*[.!?]*$", "", query, flags=re.I)
-    query = re.sub(r"^informasi\\s+terbaru\\s+(?:tentang|mengenai)\\s+", "", query, flags=re.I)
-    return query.strip(" \\t\\r\\n.,!?")[:160]
+    query = re.sub(r"^\s*(?:tolong\s+)?(?:cari|carikan|telusuri|search|web\s*search|browse)\s*", "", query, flags=re.I)
+    query = re.sub(r"\s+(?:di\s+internet|di\s+web|menggunakan\s+web\s*search|gunakan\s+web\s*search|search\s+the\s+web)\s*[.!?]*$", "", query, flags=re.I)
+    query = re.sub(r"^informasi\s+terbaru\s+(?:tentang|mengenai)\s+", "", query, flags=re.I)
+    return query.strip(" \t\r\n.,!?")[:160]
 
 
 def _format_search(result: dict) -> str:
@@ -37,35 +37,45 @@ def _format_search(result: dict) -> str:
         title = str(row.get("title", "Tanpa judul"))[:180]
         snippet = str(row.get("snippet", row.get("extract", "")))[:700]
         url = str(row.get("url", ""))[:500]
-        lines.append(f"{index}. {title}\\n{snippet}\\nSumber: {url}")
+        lines.append(f"{index}. {title}\n{snippet}\nSumber: {url}")
     lines.append("Catatan: tanggal publikasi hanya dicantumkan jika tersedia dari sumber; relevansi dan tanggal perlu diperiksa pada halaman sumber.")
-    return "\\n\\n".join(lines)[:3900]
+    return "\n\n".join(lines)[:3900]
 
 
 def execute_terminal_tool(runtime, message: str) -> str | None:
     """Execute an explicitly requested read-only tool; None means normal chat."""
     text = str(message or "").strip()
     if _GITHUB_INTENT.search(text):
-        command = re.match(r"^/github-(repo|file)\\s+(\\S+)(?:\\s+(\\S+))?\\s*$", text, re.I)
+        command = re.match(r"^/github-(repo|file)\s+(\S+)(?:\s+(\S+))?\s*$", text, re.I)
         match = _REPO.search(text)
         if command:
             mode, repository, path = command.group(1).lower(), command.group(2), command.group(3)
         elif match:
             repository = match.group(1)
-            path_match = re.search(r"\\b(?:file|berkas)\\s+([A-Za-z0-9_./-]{1,240})", text, re.I)
+            path_match = re.search(r"\b(?:file|berkas)\s+([A-Za-z0-9_./-]{1,240})", text, re.I)
             path = path_match.group(1) if path_match else None
             mode = "file" if path else "repo"
         else:
             return "Format GitHub: /github-repo owner/repo atau /github-file owner/repo path/to/file."
+        from .networking import record_tool_execution_trace
+        capability = "github_public_read"
+        operation = "read_public_file" if path else "read_public_repository"
+        trace = {"capability": capability, "operation": operation, "source": "github_public"}
         try:
+            record_tool_execution_trace(event="tool_started", **trace)
             result = read_public_github(repository, path=path)
+            record_tool_execution_trace(event="tool_completed", outcome="success", **trace)
         except (ValueError, RuntimeError) as exc:
+            try:
+                record_tool_execution_trace(event="tool_failed", outcome=type(exc).__name__, **trace)
+            except Exception:
+                pass
             return f"Pembacaan GitHub publik gagal: {str(exc)[:180]}"
         if result["kind"] == "repository":
-            return (f"Repository publik: {result['full_name']}\\nDefault branch: {result.get('default_branch','unknown')}\\n"
-                    f"Deskripsi: {result.get('description') or '-'}\\nURL: {result['url']}")
-        return (f"File GitHub publik: {result['full_name']}/{result['path']}\\n"
-                f"Ref: {result['ref']}\\nURL: {result['url']}\\n\\n{result['content']}")[:3900]
+            return (f"Repository publik: {result['full_name']}\nDefault branch: {result.get('default_branch','unknown')}\n"
+                    f"Deskripsi: {result.get('description') or '-'}\nURL: {result['url']}")
+        return (f"File GitHub publik: {result['full_name']}/{result['path']}\n"
+                f"Ref: {result['ref']}\nURL: {result['url']}\n\n{result['content']}")[:3900]
     if _WEB_INTENT.search(text):
         query = _search_query(text)
         if len(query) < 3:
