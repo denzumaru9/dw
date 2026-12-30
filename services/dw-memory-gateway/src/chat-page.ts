@@ -103,9 +103,7 @@ const PAGE = String.raw`<!doctype html>
     .icon-btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
     .icon-btn[aria-pressed="true"]{background:var(--red);border-color:var(--red);color:#0a0002;box-shadow:0 0 14px rgba(255,23,68,.55)}
     .head-actions{display:flex;align-items:center;gap:2px}.icon-control{display:grid;place-items:center;width:40px;height:40px;flex:none;border:1px solid transparent;border-radius:9px;color:var(--muted)}.icon-control:hover{border-color:var(--line);color:var(--text)}.icon-control svg,.menu-icon{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.icon-control[aria-pressed="true"]{color:#20d879;border-color:rgba(32,216,121,.4);background:rgba(32,216,121,.1)}.icon-control[aria-pressed="false"]{color:#ff304f}.sidebar{display:none;position:absolute;z-index:8;inset:48px auto 0 0;width:min(290px,88%);overflow:auto;background:#100106;border-right:1px solid var(--line);box-shadow:12px 0 28px rgba(0,0,0,.65);padding:10px}.sidebar.open{display:block}.sidebar-group{padding:8px 0;border-bottom:1px solid var(--line)}.sidebar-heading{display:flex;align-items:center;gap:10px;padding:8px 10px;color:var(--red-soft);font-size:11px;letter-spacing:.12em}.sidebar-link{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:8px 12px;border-radius:8px;color:var(--text);text-align:left;font-size:12px}.sidebar-link:hover,.sidebar-link[aria-current="true"]{background:rgba(255,23,68,.12);color:var(--red-soft)}.sidebar-link svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.sidebar-sub{padding-left:12px}.sidebar-sub .session-row{font-size:11px}.login-log{max-height:120px;overflow:auto;padding:8px;color:var(--muted);font-size:10px;white-space:pre-wrap}.about-copy{padding:8px 12px;color:var(--muted);font-size:11px;line-height:1.6}
-    #session-drawer{display:none;position:absolute;z-index:5;top:48px;left:0;right:0;max-height:45%;overflow:auto;background:#100106;border-bottom:1px solid var(--line);box-shadow:0 12px 24px rgba(0,0,0,.55);padding:8px}
-    #session-drawer.open{display:block}
-    .session-row{display:flex;gap:8px;width:100%;align-items:center;text-align:left;padding:10px;border-radius:8px;color:var(--text);border:1px solid transparent}
+        .session-row{display:flex;gap:8px;width:100%;align-items:center;text-align:left;padding:10px;border-radius:8px;color:var(--text);border:1px solid transparent}
     .session-row[aria-current="true"]{border-color:var(--red);background:rgba(255,23,68,.12)}
     .session-row small{display:block;color:var(--muted);font-size:10px}
     .session-row span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -570,8 +568,7 @@ const PAGE = String.raw`<!doctype html>
         button.append(label);
         button.addEventListener("click", async () => {
           if (!item.session_id || item.session_id === activeChatSessionId) {
-            $("session-drawer").classList.remove("open");
-            $("session-toggle").setAttribute("aria-expanded", "false");
+            closeSidebar();
             return;
           }
           activeChatSessionId = item.session_id;
@@ -581,8 +578,7 @@ const PAGE = String.raw`<!doctype html>
           messages.replaceChildren();
           waitingSince = 0;
           broken = false;
-          $("session-drawer").classList.remove("open");
-          $("session-toggle").setAttribute("aria-expanded", "false");
+          closeSidebar();
           await refreshHistory(true);
           await loadSavedSessions();
         });
