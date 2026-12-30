@@ -35,6 +35,31 @@ class InternalResearchAgentTests(unittest.TestCase):
         self.assertEqual(report["research_status"], "evidence_collected")
         self.assertEqual(report["agent"], "dw_internal_research")
 
+    def test_reads_top_sources_and_marks_page_evidence(self):
+        read_urls = []
+
+        def search(query, limit):
+            return {
+                "source": "bing_rss",
+                "results": [
+                    {"title": "Source A", "snippet": "Short search snippet.", "url": "https://a.example.org/doc"},
+                    {"title": "Source B", "snippet": "Another short snippet.", "url": "https://b.example.net/doc"},
+                ],
+            }
+
+        def read(url):
+            read_urls.append(url)
+            return {
+                "url": url,
+                "title": "Full source title",
+                "text": "Full source content " * 20,
+            }
+
+        report = InternalResearchAgent(search, read=read).run("Research source reading workflow")
+        self.assertEqual(len(read_urls), 2)
+        self.assertTrue(all(item["page_read"] for item in report["sources"]))
+        self.assertIn("Full source content", report["sources"][0]["snippet"])
+
     def test_deduplicates_sources_across_queries(self):
         calls = 0
 
