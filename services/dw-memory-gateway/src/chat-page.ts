@@ -551,7 +551,7 @@ const PAGE = String.raw`<!doctype html>
       savedSessions = Array.isArray(data.sessions) ? data.sessions : [];
       if (!activeChatSessionId && savedSessions.length) {
         activeChatSessionId = savedSessions[0].session_id;
-          }
+      }
       const list = $("session-list");
       list.replaceChildren();
       if (!savedSessions.length) {
@@ -580,7 +580,7 @@ const PAGE = String.raw`<!doctype html>
             return;
           }
           activeChatSessionId = item.session_id;
-                cursor = 0;
+          cursor = 0;
           rendered.clear();
           optimistic.clear();
           messages.replaceChildren();
@@ -705,7 +705,7 @@ const PAGE = String.raw`<!doctype html>
     try {
       await signedRequest("GET", "/v1/terminal/history?after=0&limit=1");
       activeChatSessionId = null;
-        $("token").value = "";
+      $("token").value = "";
       login.style.display = "none";
       chat.style.display = "flex";
       document.body.classList.remove("auth");
@@ -735,7 +735,7 @@ const PAGE = String.raw`<!doctype html>
     voiceStatus.textContent = "";
     if (!activeChatSessionId) {
       activeChatSessionId = crypto.randomUUID();
-      }
+    }
     const clientMessageId = "web:" + crypto.randomUUID();
     messageInput.value = "";
     appendOptimisticMessage(text, clientMessageId);
@@ -752,7 +752,7 @@ const PAGE = String.raw`<!doctype html>
         text
       });
       if (data.message) appendMessage(data.message, true);
-        chatStatus.textContent = "Pesan terkirim ke mailbox. Menunggu DW membalas…";
+      chatStatus.textContent = "Pesan terkirim ke mailbox. Menunggu DW membalas…";
       await loadSavedSessions();
       await refreshHistory(false);
     } catch (error) {
