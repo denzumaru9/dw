@@ -16,6 +16,7 @@ def main() -> None:
     db.executescript(Path(__file__).with_name("0004_research_cache.sql").read_text(encoding="utf-8"))
     db.executescript(Path(__file__).with_name("0005_terminal_execution_traces.sql").read_text(encoding="utf-8"))
     db.executescript(Path(__file__).with_name("0006_terminal_feedback.sql").read_text(encoding="utf-8"))
+    db.executescript(Path(__file__).with_name("0007_terminal_tool_traces.sql").read_text(encoding="utf-8"))
 
     tables = {
         row[0]
@@ -34,6 +35,7 @@ def main() -> None:
         "dw_security_audit",
         "dw_terminal_execution_traces",
         "dw_terminal_feedback",
+        "dw_terminal_tool_traces",
     }
     assert required <= tables, required - tables
     assert "dw_terminal_messages" in tables
@@ -50,6 +52,12 @@ def main() -> None:
     )
     assert db.execute("SELECT COUNT(*) FROM dw_terminal_execution_traces WHERE owner_id=?", ("owner-01",)).fetchone()[0] == 1
     assert db.execute("SELECT COUNT(*) FROM dw_terminal_feedback WHERE owner_id=?", ("owner-01",)).fetchone()[0] == 1
+    db.execute(
+        "INSERT INTO dw_terminal_tool_traces (owner_id,installation_id,run_id,event,capability,operation,source,outcome) "
+        "VALUES (?,?,?,?,?,?,?,?)",
+        ("owner-01","install-01","run-1","tool_completed","internet_research","search_public_information","web_search","success"),
+    )
+    assert db.execute("SELECT COUNT(*) FROM dw_terminal_tool_traces WHERE owner_id=?", ("owner-01",)).fetchone()[0] == 1
     assert db.execute("SELECT version FROM dw_schema_migrations ORDER BY version").fetchall() == [("0001",), ("0002",), ("0003",)]
     assert db.execute("SELECT schema_fingerprint FROM dw_schema_migrations WHERE version=?", ("0003",)).fetchone() == ("40fabc96b010bab989ad6e92b6070bed48054f10b4d974e1cc87597778dc0e3c",)
     assert db.execute("SELECT schema_fingerprint FROM dw_schema_migrations WHERE version=?", ("0002",)).fetchone() == ("a0c60012ebf7c98887cde38b5c8760f79463d1db6cb289bef7d1853b32709d16",)
