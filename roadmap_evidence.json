@@ -2,5 +2,27 @@
   "schema": 2,
   "roadmap_status": "active",
   "verified_existing_tasks": [],
-  "phase_acceptance": []
+  "phase_acceptance": [
+    {
+      "phase": 0,
+      "status": "ACCEPTED",
+      "evidence_id": "phase-0-manual-acceptance-2026-12-30",
+      "accepted_date": "2026-12-30",
+      "acceptance_basis": "The repository owner explicitly declared Phase 0 complete after confirming the 19-item manual checklist as passed.",
+      "manual_checklist": {
+        "document": "docs/PHASE_0_MANUAL_ACCEPTANCE_2026-12-30.md",
+        "total": 19,
+        "passed": 19,
+        "failed": 0,
+        "not_run": 0,
+        "last_owner_confirmed_at": "2026-12-30T09:35:59+07:00"
+      },
+      "acceptance_scope": "Owner-confirmed manual Phase 0 checks covering login/connectivity, message round-trip, session/recovery, and Terminal/sidebar presentation.",
+      "limitations": [
+        "This documentation update does not claim that the checklist was re-executed during this commit.",
+        "This record does not claim final APK acceptance or physical Vivo Y16 device acceptance.",
+        "Phase 7 device acceptance remains governed by its separate final device-acceptance process."
+      ]
+    }
+  ]
 }
