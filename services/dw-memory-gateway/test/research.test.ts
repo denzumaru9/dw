@@ -111,7 +111,7 @@ describe("authenticated D1-backed web research", () => {
       .mockResolvedValueOnce(new Response("blocked", { status: 403 }))
       .mockResolvedValueOnce(new Response("blocked", { status: 503 }))
       .mockResolvedValueOnce(new Response(
-        '<html><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP"><h3>HTTP | MDN</h3></a><div class="VwiC3b">HTTP is an application protocol for distributed systems.</div></html>',
+        '<html><a href="/url?q=https%3A%2F%2Fdeveloper.mozilla.org%2Fen-US%2Fdocs%2FWeb%2FHTTP&amp;sa=U"><h3>HTTP | MDN</h3></a><div class="VwiC3b">HTTP is an application protocol for distributed systems.</div></html>',
         { status: 200, headers: { "content-type": "text/html" } },
       ));
     vi.stubGlobal("fetch", upstream);
