@@ -22,6 +22,26 @@ class UnifiedBrainCapabilityCoverageTest {
         })
     }
 
+    @Test fun everyPartialParityFindingCarriesAnExplicitGap() {
+        val findings = UnifiedBrainCapabilityCoverage.audit(CapabilityRegistry.phoneCoreDefaults().all())
+        assertTrue(findings.filter { it.state != PythonParityState.MAPPED }.all { it.gap.isNotBlank() })
+    }
+
+    @Test fun newPhoneFirstAdaptersHaveCompleteGovernanceOperationMappings() {
+        val findings = UnifiedBrainCapabilityCoverage.audit(CapabilityRegistry.phoneCoreDefaults().all())
+        val modules = findings.associateBy { it.module }
+        listOf(
+            "dw_engine.safe_bootstrap",
+            "dw_engine.knowledge_backup",
+            "dw_engine.media",
+            "dw_engine.diagnostics"
+        ).forEach { module ->
+            val finding = modules.getValue(module)
+            assertNull(finding.missingCapability)
+            assertTrue("Missing operations for $module: ${finding.missingOperations}", finding.missingOperations.isEmpty())
+        }
+    }
+
     @Test fun oneAndroidOperationHasAtMostOnePythonModuleOwner() {
         assertTrue(UnifiedBrainCapabilityCoverage.validateNoDuplicateOperationOwnership())
     }

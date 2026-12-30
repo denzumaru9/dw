@@ -102,4 +102,23 @@ class RestrictedAlgorithmSandboxTest {
             )
         }.isFailure)
     }
+
+    @Test
+    fun compilerParsesWithoutExecutingTopLevelCandidateCode() {
+        val compiled = org.json.JSONObject(RestrictedAlgorithmSandbox.compile(
+            "throw new Error('must not execute'); function solve(input) { return input + 1; }"
+        ))
+        assertEquals("COMPILED", compiled.getString("status"))
+        assertEquals(false, compiled.getBoolean("candidate_executed"))
+        assertEquals("Rhino", compiled.getString("compiler"))
+    }
+
+    @Test
+    fun compilerRejectsMalformedJavaScriptSyntax() {
+        val rejected = org.json.JSONObject(RestrictedAlgorithmSandbox.compile(
+            "function solve( { return 1; "
+        ))
+        assertEquals("SYNTAX_ERROR", rejected.getString("status"))
+        assertEquals(false, rejected.getBoolean("candidate_executed"))
+    }
 }

@@ -50,9 +50,14 @@ class CapabilityRegistry(descriptors: List<CapabilityDescriptor>) {
                 CapabilityDescriptor("brain.reasoning", setOf("diagnose_failure", "structure_feedback"), true, TaskRisk.NORMAL),
                 CapabilityDescriptor("brain.engineering", setOf("review_source", "audit_source_bundle", "review_sql_migration", "extract_code", "verify_algorithm_readiness", "validate_patch_proposal", "verify_algorithm_sandbox", "coding_workflow"), true, TaskRisk.NORMAL),
                 CapabilityDescriptor("brain.coordinator", setOf("observe", "capability_inventory", "deterministic_plan", "health_report", "resource_report", "run_control_cycle", "analyze_problem", "self_model_report"), true, TaskRisk.LOW),
-                CapabilityDescriptor("brain.learning", setOf("list_candidates", "approve_candidate", "rollback_candidate"), true, TaskRisk.NORMAL),
+                CapabilityDescriptor("brain.governance", setOf("audit_policy", "authorize_operation"), true, TaskRisk.LOW),
+                CapabilityDescriptor("brain.learning", setOf("list_candidates", "evaluate_candidate", "approve_candidate", "rollback_candidate"), true, TaskRisk.NORMAL),
                 CapabilityDescriptor("brain.knowledge", setOf("import_source_bundle"), true, TaskRisk.NORMAL),
                 CapabilityDescriptor("memory.local", setOf("append", "search", "verify_journal"), true, TaskRisk.NORMAL),
+                CapabilityDescriptor("memory.backup", setOf("export_encrypted", "restore_encrypted", "quarantine_conflicts", "list_quarantine"), true, TaskRisk.NORMAL),
+                CapabilityDescriptor("workspace.owner", setOf("grant_exact_document", "grant_repository_root", "recover_grants", "read_exact_document", "read_repository_tree", "revoke_grants"), true, TaskRisk.NORMAL),
+                CapabilityDescriptor("media.offline_asr", setOf("transcribe_on_device"), true, TaskRisk.NORMAL),
+                CapabilityDescriptor("diagnostics.client", setOf("record_bug", "read_activity_log", "record_conversation_activity"), true, TaskRisk.LOW),
                 CapabilityDescriptor("github.readonly", setOf("inspect_public_repo", "read_public_file"), false, TaskRisk.LOW),
                 CapabilityDescriptor("memory.sync", setOf("enroll_installation", "revoke_installation", "list_installations", "sync_events"), false, TaskRisk.LOW),
             )
@@ -94,5 +99,42 @@ class PolicyGate(
             if (!approved) return PolicyDecision(false, "Verified Owner approval is required.")
         }
         return PolicyDecision(true, "Allowed by explicit capability policy.")
+    }
+}
+
+
+/** One phone-first authorization entry point shared by Core, workspace and media adapters. */
+object PhoneCoreGovernance {
+    private val gate by lazy { PolicyGate(CapabilityRegistry.phoneCoreDefaults()) }
+
+    fun auditPolicy(): List<CapabilityDescriptor> = gate.capabilityDescriptors()
+
+    fun authorizeOperation(
+        capability: String,
+        operation: String,
+        risk: TaskRisk,
+        offline: Boolean = true,
+        estimatedCostMicros: Long = 0,
+        approvalReference: String? = null
+    ): PolicyDecision = gate.authorize(
+        taskId = "phone-core-governance-audit",
+        capability = capability,
+        operation = operation,
+        risk = risk,
+        offline = offline,
+        estimatedCostMicros = estimatedCostMicros,
+        approvalReference = approvalReference
+    )
+
+    fun requireAllowed(capability: String, operation: String, risk: TaskRisk = TaskRisk.NORMAL) {
+        val decision = gate.authorize(
+            taskId = "phone-core-local-operation",
+            capability = capability,
+            operation = operation,
+            risk = risk,
+            offline = true,
+            estimatedCostMicros = 0L
+        )
+        check(decision.allowed) { decision.reason }
     }
 }

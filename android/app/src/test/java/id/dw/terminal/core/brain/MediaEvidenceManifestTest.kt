@@ -24,9 +24,9 @@ class MediaEvidenceManifestTest {
         val evidence = LearningEvaluationEvidence(digest, 700, 760, 30, 0, "b".repeat(64), "eval-v1")
         assertTrue(evidence.qualifies())
         assertEquals(LearningPromotionState.EVALUATED,
-            LearningPromotionGate.transition(LearningPromotionState.PENDING, evidence, ownerApproved = false))
+            LearningPromotionGate.transition(LearningPromotionState.PENDING, evidence, ownerApproved = false, rollbackRequested = false))
         assertEquals(LearningPromotionState.APPROVED,
-            LearningPromotionGate.transition(LearningPromotionState.EVALUATED, evidence, ownerApproved = true))
+            LearningPromotionGate.transition(LearningPromotionState.EVALUATED, evidence, ownerApproved = true, rollbackRequested = false))
         assertEquals(LearningPromotionState.ROLLED_BACK,
             LearningPromotionGate.transition(LearningPromotionState.APPROVED, evidence, ownerApproved = true, rollbackRequested = true))
     }
@@ -38,6 +38,6 @@ class MediaEvidenceManifestTest {
         val regressed = LearningEvaluationEvidence(digest, 700, 760, 30, 1, "b".repeat(64), "eval-v1")
         assertFalse(regressed.qualifies())
         assertEquals(LearningPromotionState.REJECTED,
-            LearningPromotionGate.transition(LearningPromotionState.PENDING, regressed, ownerApproved = true))
+            LearningPromotionGate.transition(LearningPromotionState.PENDING, regressed, ownerApproved = false, rollbackRequested = false))
     }
 }

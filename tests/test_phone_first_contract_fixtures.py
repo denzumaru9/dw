@@ -103,19 +103,23 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         permissions = {item.get(android_ns + "name") for item in manifest.findall("uses-permission")}
         for unused in (
             "android.permission.CAMERA",
-            "android.permission.RECORD_AUDIO",
             "android.permission.ACCESS_FINE_LOCATION",
             "android.permission.ACCESS_COARSE_LOCATION",
             "android.permission.READ_EXTERNAL_STORAGE",
         ):
             self.assertNotIn(unused, permissions)
         self.assertIn("android.permission.POST_NOTIFICATIONS", permissions)
+        self.assertIn("android.permission.RECORD_AUDIO", permissions)
         device_access = (ROOT / "android/app/src/main/java/id/dw/terminal/DeviceAccessActivity.kt").read_text(encoding="utf-8")
         self.assertIn("RequestPermission()", device_access)
         self.assertIn("notificationPermission.launch", device_access)
         main_activity = (ROOT / "android/app/src/main/java/id/dw/terminal/MainActivity.kt").read_text(encoding="utf-8")
         self.assertNotIn("POST_NOTIFICATIONS", main_activity)
-        self.assertNotIn("RequestPermission()", main_activity)
+        self.assertIn("RequestPermission()", main_activity)
+        speech = (ROOT / "android/app/src/main/java/id/dw/terminal/core/media/OfflineSpeechCapture.kt").read_text(encoding="utf-8")
+        self.assertIn("createOnDeviceSpeechRecognizer", speech)
+        self.assertIn("EXTRA_PREFER_OFFLINE", speech)
+        self.assertNotIn("createSpeechRecognizer(", speech)
 
     def test_android_local_inference_treats_history_as_untrusted_context(self):
         memory = (ROOT / "android/app/src/main/java/id/dw/terminal/core/memory/LocalConversationMemory.kt").read_text(encoding="utf-8")
@@ -299,15 +303,48 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
         capabilities = self.fixture["capabilities"].split(",")
         runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
         bindings = set(re.findall(r'bind\("([^"]+)",\s*"([^"]+)"\)', runtime))
-        self.assertEqual(set(capabilities), {capability for capability, _ in bindings})
+        direct_adapters = {
+            "brain.learning": {
+                "evaluate_candidate": ("recordLearningEvaluation", runtime),
+            },
+            "memory.backup": {
+                "export_encrypted": ("exportKnowledgeBackup", runtime),
+                "restore_encrypted": ("restoreKnowledgeBackup", runtime),
+                "quarantine_conflicts": ("quarantine_conflicts", runtime),
+                "list_quarantine": ("knowledgeQuarantineSummary", runtime),
+            },
+            "workspace.owner": {
+                "grant_exact_document": ("addExactReadGrant", (ROOT / "android/app/src/main/java/id/dw/terminal/core/workspace/OwnerWorkspaceGrantManager.kt").read_text(encoding="utf-8")),
+                "grant_repository_root": ("setRepositoryRootGrant", (ROOT / "android/app/src/main/java/id/dw/terminal/core/workspace/OwnerWorkspaceGrantManager.kt").read_text(encoding="utf-8")),
+                "recover_grants": ("recoverStatus", (ROOT / "android/app/src/main/java/id/dw/terminal/core/workspace/OwnerWorkspaceGrantManager.kt").read_text(encoding="utf-8")),
+                "read_exact_document": ("readExact", (ROOT / "android/app/src/main/java/id/dw/terminal/core/workspace/OwnerWorkspaceGrantManager.kt").read_text(encoding="utf-8")),
+                "read_repository_tree": ("listRepositoryFiles", (ROOT / "android/app/src/main/java/id/dw/terminal/core/workspace/OwnerWorkspaceGrantManager.kt").read_text(encoding="utf-8")),
+                "revoke_grants": ("revokeAll", (ROOT / "android/app/src/main/java/id/dw/terminal/core/workspace/OwnerWorkspaceGrantManager.kt").read_text(encoding="utf-8")),
+            },
+            "media.offline_asr": {
+                "transcribe_on_device": ("createOnDeviceSpeechRecognizer", (ROOT / "android/app/src/main/java/id/dw/terminal/core/media/OfflineSpeechCapture.kt").read_text(encoding="utf-8")),
+            },
+            "diagnostics.client": {
+                "record_bug": ("recordClientBug", runtime),
+                "read_activity_log": ("activityLog", runtime),
+                "record_conversation_activity": ("recordTerminalActivity", runtime),
+            },
+        }
         for capability in capabilities:
             expected = set(self.fixture[f"capability.{capability}.operations"].split(","))
             actual = {operation for name, operation in bindings if name == capability}
+            for operation, (marker, source) in direct_adapters.get(capability, {}).items():
+                self.assertIn(marker, source, f"{capability}/{operation} adapter is not wired")
+                actual.add(operation)
             self.assertEqual(expected, actual, capability)
+        self.assertEqual(
+            set(capabilities),
+            {capability for capability, _ in bindings} | set(direct_adapters),
+        )
 
     def test_android_technical_knowledge_has_consent_provenance_expiry_and_digest(self):
         runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
-        self.assertIn("private const val DATABASE_VERSION = 15", runtime)
+        self.assertIn("private const val DATABASE_VERSION = 18", runtime)
         self.assertIn("createKnowledgeJournalSchema(db)", runtime)
         self.assertIn("recordKnowledgeJournalEvent(db, id, metadata.sourceId, sha256(normalized))", runtime)
         self.assertIn("fun verifyKnowledgeJournal(): String", runtime)
@@ -486,15 +523,69 @@ class PhoneFirstGoldenFixtureTests(unittest.TestCase):
 
     def test_android_learning_review_history_is_persistent_append_only_and_owner_gated(self):
         runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
-        self.assertIn("private const val DATABASE_VERSION = 15", runtime)
+        self.assertIn("private const val DATABASE_VERSION = 18", runtime)
         self.assertIn("CREATE TABLE IF NOT EXISTS core_learning_reviews", runtime)
         self.assertIn("core_learning_reviews_no_update", runtime)
         self.assertIn("core_learning_reviews_no_delete", runtime)
         self.assertIn("LearningPromotionGate.transition(current, effectiveEvidence, ownerApproved, rollbackRequested)", runtime)
         self.assertIn("fun recordLearningEvaluation", runtime)
+        self.assertIn('PhoneCoreGovernance.requireAllowed("brain.learning", "evaluate_candidate")', runtime)
         self.assertIn('bind("brain.learning", "approve_candidate")', runtime)
         self.assertIn('bind("brain.learning", "rollback_candidate")', runtime)
         self.assertIn("ownerSession.requireAuthenticated()", runtime)
+
+
+    def test_android_coding_workflow_reads_owner_selected_saf_workspace_snapshot(self):
+        runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
+        workspace = (ROOT / "android/app/src/main/java/id/dw/terminal/core/workspace/OwnerWorkspaceGrantManager.kt").read_text(encoding="utf-8")
+        self.assertIn("ownerWorkspaceSourceBundle()", runtime)
+        self.assertIn("manager.listRepositoryFiles", runtime)
+        self.assertIn("manager.readRepositoryFile", runtime)
+        self.assertIn('source=owner_selected_saf_workspace', runtime)
+        self.assertIn("fun listRepositoryFiles", workspace)
+        self.assertIn("DocumentsContract.buildChildDocumentsUriUsingTree", workspace)
+        self.assertIn("DocumentsContract.buildDocumentUriUsingTree", workspace)
+        self.assertIn("MAX_WORKSPACE_SOURCE_BUNDLE_BYTES", runtime)
+        self.assertIn("contentEquals(bytes)", runtime)
+
+
+    def test_android_backup_conflicts_are_quarantined_and_visible_in_terminal(self):
+        runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
+        ui = (ROOT / "android/app/src/main/java/id/dw/terminal/MainActivity.kt").read_text(encoding="utf-8")
+        backup = (ROOT / "android/app/src/main/java/id/dw/terminal/core/memory/EncryptedKnowledgeBackup.kt").read_text(encoding="utf-8")
+        self.assertIn("db.beginTransaction()", runtime[runtime.index("fun restoreKnowledgeSnapshot"):runtime.index("private fun knowledgeQuarantineAad")])
+        self.assertIn("core_knowledge_quarantine", runtime)
+        self.assertIn("crypto.encrypt(item.toString(), knowledgeQuarantineAad(quarantineId))", runtime)
+        self.assertIn("fun pendingKnowledgeQuarantineSummary()", runtime)
+        self.assertIn("fun knowledgeQuarantineSummary()", runtime)
+        self.assertIn("Lihat konflik backup", ui)
+        self.assertIn("knowledgeQuarantineSummary", ui)
+        self.assertIn("KnowledgeJournalRecovery.recover(journalRecords)", backup)
+        self.assertIn("AES/GCM/NoPadding", backup)
+
+
+    def test_offline_asr_uses_android_on_device_recognizer_without_cloud_fallback(self):
+        asr = (ROOT / "android/app/src/main/java/id/dw/terminal/core/media/OfflineSpeechCapture.kt").read_text(encoding="utf-8")
+        ui = (ROOT / "android/app/src/main/java/id/dw/terminal/MainActivity.kt").read_text(encoding="utf-8")
+        self.assertIn("SpeechRecognizer.isOnDeviceRecognitionAvailable", asr)
+        self.assertIn("SpeechRecognizer.createOnDeviceSpeechRecognizer", asr)
+        self.assertIn("RecognizerIntent.EXTRA_PREFER_OFFLINE", asr)
+        self.assertNotIn("SpeechRecognizer.createSpeechRecognizer", asr)
+        self.assertIn("OfflineSpeechCapture", ui)
+        self.assertIn('PhoneCoreGovernance.requireAllowed("media.offline_asr", "transcribe_on_device")', asr)
+
+
+    def test_governance_contract_is_reachable_from_existing_terminal_and_fails_closed(self):
+        planner = (ROOT / "android/app/src/main/java/id/dw/terminal/core/planning/TaskPlanner.kt").read_text(encoding="utf-8")
+        runtime = (ROOT / "android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt").read_text(encoding="utf-8")
+        policy = (ROOT / "android/app/src/main/java/id/dw/terminal/core/policy/CapabilityPolicy.kt").read_text(encoding="utf-8")
+        self.assertIn('if (command == "/governance")', planner)
+        self.assertIn('if (command.startsWith("/authorize-check"))', planner)
+        self.assertIn('bind("brain.governance", "audit_policy")', runtime)
+        self.assertIn('bind("brain.governance", "authorize_operation")', runtime)
+        self.assertIn("fun authorizeOperation(", policy)
+        self.assertIn("Verified Owner approval is required.", policy)
+        self.assertIn("Non-zero-cost operations are disabled.", policy)
 
 if __name__ == "__main__":
     unittest.main()

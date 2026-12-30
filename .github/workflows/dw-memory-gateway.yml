@@ -15,6 +15,8 @@ on:
       - "tests/test_memory_sync.py"
       - "tests/test_memory_sync_client.py"
       - "tests/test_verified_learning_sync.py"
+      - "android/app/src/main/java/id/dw/terminal/TerminalApi.kt"
+      - "tests/test_android_worker_contract.py"
       - ".github/workflows/dw-memory-gateway.yml"
   push:
     branches: [main]
@@ -45,6 +47,8 @@ jobs:
         run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
       - name: Validate D1 schema and atomic cursor guard
         run: python services/dw-memory-gateway/migrations/check_d1_schema.py
+      - name: Verify Android Terminal and Worker route/signature parity
+        run: python -m unittest discover -s tests -p "test_android_worker_contract.py" -v
       - name: Type-check memory Worker
         working-directory: services/dw-memory-gateway
         run: npm run typecheck

@@ -24,6 +24,7 @@ import id.dw.terminal.core.brain.BrainConversationEngine
 import id.dw.terminal.core.brain.NativeCognitiveEngine
 import id.dw.terminal.core.brain.NativeCodingEngine
 import id.dw.terminal.core.brain.NativeSelfModel
+import id.dw.terminal.core.brain.UnifiedBrainCapabilityCoverage
 import id.dw.terminal.core.brain.LearningEvaluationEvidence
 import id.dw.terminal.core.brain.LearningPromotionGate
 import id.dw.terminal.core.brain.LearningPromotionState
@@ -49,6 +50,8 @@ import id.dw.terminal.core.memory.AndroidMemorySyncOutbox
 import id.dw.terminal.core.memory.MemorySyncCoordinator
 import id.dw.terminal.core.memory.SyncableTaskStatus
 import id.dw.terminal.core.memory.KnowledgeJournalRecord
+import id.dw.terminal.core.memory.EncryptedKnowledgeBackup
+import id.dw.terminal.core.workspace.OwnerWorkspaceGrantManager
 import id.dw.terminal.core.planning.GoalGraph
 import id.dw.terminal.core.planning.GoalStep
 import id.dw.terminal.core.planning.PlannedIntent
@@ -57,6 +60,7 @@ import id.dw.terminal.core.recovery.RecoveryAction
 import id.dw.terminal.core.recovery.RecoveryCoordinator
 import id.dw.terminal.core.policy.CapabilityRegistry
 import id.dw.terminal.core.policy.PolicyGate
+import id.dw.terminal.core.policy.PhoneCoreGovernance
 import id.dw.terminal.core.validation.EvidenceVerifier
 import id.dw.terminal.core.validation.TaskEvidence
 import id.dw.terminal.core.sandbox.AlgorithmSandboxClient
@@ -194,7 +198,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 installations.forEach { item ->
                     append("- ").append(item.installationId).append(" status=").append(item.status)
                         .append(" current=").append(item.isCurrent)
-                        .append(" last_seen=").append(item.lastSeenAt ?: "unknown").append("\\n")
+                        .append(" last_seen=").append(item.lastSeenAt ?: "unknown").append("\n")
                 }
                 append("Aktif: ").append(installations.count { it.status == "active" }).append("/8")
             }
@@ -396,11 +400,19 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         }
         bind("brain.engineering", "coding_workflow") { input, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Coding workflow was cancelled.")
-            val report = nativeCoding.run(input)
+            val codingInput = if ("=== FILE:" in input) input else {
+                require(input.length <= MAX_WORKSPACE_CODING_GOAL_CHARS) {
+                    "Coding goal exceeds the bounded Owner-workspace mode input."
+                }
+                val workspaceBundle = withContext(Dispatchers.IO) { ownerWorkspaceSourceBundle() }
+                input.trimEnd() + "\n" + workspaceBundle
+            }
+            val report = nativeCoding.run(codingInput)
             if (isCancelled()) throw CancellationException("Coding workflow was cancelled.")
             lifecycleEventSink?.invoke(
                 "CODING_WORKFLOW mode=${report.mode} files=${report.sourceFiles} findings=${report.findings} " +
-                    "dependency_edges=${report.dependencyEdges} cycles=${report.dependencyCycles}"
+                    "dependency_edges=${report.dependencyEdges} cycles=${report.dependencyCycles} " +
+                    "source=owner_selected_saf_workspace"
             )
             onOutputDelta(report.output)
             report.output
@@ -494,7 +506,10 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
                 invalidSnapshots = state.brainSnapshotInvalidCount,
                 keystoreReady = store.isEncryptionKeyAvailable()
             )
-            val answer = report.render()
+            val answer = report.render() + "\n" +
+                "Safe-bootstrap: policy_available; " +
+                "repository_workspace=NOT_CONFIGURED; exact_path_grants=NONE; automatic_file_mutation=DISABLED. " +
+                "The Android policy validator is fail-closed and requires an explicit existing workspace and Owner-scoped grants."
             if (isCancelled()) throw CancellationException("Self-model inspection was cancelled.")
             onOutputDelta(answer)
             answer
@@ -514,6 +529,44 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         bind("brain.coordinator", "capability_inventory") { _, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Capability inventory was cancelled.")
             val answer = policyGate.availableOfflineOperations().joinToString("\n")
+            onOutputDelta(answer)
+            answer
+        }
+        bind("brain.governance", "audit_policy") { _, isCancelled, onOutputDelta ->
+            if (isCancelled()) throw CancellationException("Governance audit was cancelled.")
+            val answer = PhoneCoreGovernance.auditPolicy().joinToString("\n") { descriptor ->
+                "${descriptor.name} v${descriptor.version} offline=${descriptor.availableOffline} " +
+                    "max_risk=${descriptor.maximumRisk.name.lowercase()} operations=${descriptor.operations.sorted().joinToString(",")}"
+            }
+            onOutputDelta(answer)
+            answer
+        }
+        bind("brain.governance", "authorize_operation") { input, isCancelled, onOutputDelta ->
+            if (isCancelled()) throw CancellationException("Authorization query was cancelled.")
+            val payload = input.removePrefix("/authorize-check").trim()
+            require(payload.length in 2..4_000) { "Sertakan JSON operasi yang akan diperiksa." }
+            val request = JSONObject(payload)
+            val capability = request.getString("capability")
+            val operation = request.getString("operation")
+            val risk = TaskRisk.valueOf(request.optString("risk", "normal").uppercase())
+            require(capability.matches(Regex("[a-z][a-z0-9_.-]{1,63}")))
+            require(operation.matches(Regex("[a-z][a-z0-9_.-]{0,63}")))
+            val decision = PhoneCoreGovernance.authorizeOperation(
+                capability = capability,
+                operation = operation,
+                risk = risk,
+                offline = request.optBoolean("offline", true),
+                estimatedCostMicros = request.optLong("estimated_cost_micros", 0L),
+                approvalReference = request.optString("approval_reference").takeIf { it.isNotBlank() }
+            )
+            val answer = JSONObject()
+                .put("allowed", decision.allowed)
+                .put("reason", decision.reason)
+                .put("capability", capability)
+                .put("operation", operation)
+                .put("risk", risk.name.lowercase())
+                .put("execution_started", false)
+                .toString()
             onOutputDelta(answer)
             answer
         }
@@ -545,7 +598,28 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         }
         bind("brain.coordinator", "health_report") { _, isCancelled, onOutputDelta ->
             if (isCancelled()) throw CancellationException("Capability health report was cancelled.")
-            val answer = executor.healthReport()
+            val coverage = UnifiedBrainCapabilityCoverage.audit(policyGate.capabilityDescriptors())
+            val mapped = coverage.count { it.state == id.dw.terminal.core.brain.PythonParityState.MAPPED }
+            val partial = coverage.count { it.state == id.dw.terminal.core.brain.PythonParityState.PARTIAL }
+            val missing = coverage.filter { it.state != id.dw.terminal.core.brain.PythonParityState.MAPPED || it.missingCapability != null || it.missingOperations.isNotEmpty() }
+            val answer = buildString {
+                append(executor.healthReport()).append("\n\nUNIFIED BRAIN PARITY AUDIT\n")
+                append("contracts=").append(coverage.size)
+                    .append(" mapped=").append(mapped)
+                    .append(" partial=").append(partial)
+                    .append(" missing_or_unavailable=").append(missing.size).append('\n')
+                append("duplicate_operation_ownership=")
+                    .append(UnifiedBrainCapabilityCoverage.validateNoDuplicateOperationOwnership()).append('\n')
+                missing.forEach { finding ->
+                    append("- ").append(finding.module)
+                    finding.missingCapability?.let { append(" missing_capability=").append(it) }
+                    if (finding.missingOperations.isNotEmpty()) append(" missing_operations=")
+                        .append(finding.missingOperations.sorted().joinToString(","))
+                    append(" state=").append(finding.state.name.lowercase())
+                    append(" gap=").append(finding.gap.take(240)).append('\n')
+                }
+                append("Parity states are explicit; PARTIAL/PLATFORM_SPECIFIC/UNAVAILABLE are not counted as complete.")
+            }
             onOutputDelta(answer)
             answer
         }
@@ -1079,6 +1153,43 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
         }
     }
 
+    /**
+     * Build a bounded source snapshot from the authenticated Owner-selected SAF tree.
+     * No write or patch is performed; unreadable, oversized, or non-UTF-8 files fail closed.
+     */
+    private fun ownerWorkspaceSourceBundle(): String {
+        val ownerToken = TokenVault.load(appContext)
+            ?: throw IllegalStateException("Owner session is unavailable for workspace access.")
+        val manager = OwnerWorkspaceGrantManager(appContext, ownerToken)
+        val entries = manager.listRepositoryFiles(maxFiles = MAX_WORKSPACE_SOURCE_FILES, maxDepth = 8)
+        require(entries.isNotEmpty()) { "Owner repository workspace contains no supported source files." }
+        val bundle = StringBuilder()
+        var totalBytes = 0
+        entries.forEach { entry ->
+            val bytes = manager.readRepositoryFile(entry.relativePath, MAX_WORKSPACE_SOURCE_FILE_BYTES)
+            totalBytes += bytes.size
+            require(totalBytes <= MAX_WORKSPACE_SOURCE_BUNDLE_BYTES) {
+                "Owner workspace source bundle exceeds its total byte bound."
+            }
+            val source = String(bytes, Charsets.UTF_8)
+            require(source.toByteArray(Charsets.UTF_8).contentEquals(bytes)) {
+                "Workspace source is not valid UTF-8: ${entry.relativePath}"
+            }
+            require(source.length <= MAX_WORKSPACE_SOURCE_FILE_CHARS) {
+                "Workspace source file exceeds its character bound: ${entry.relativePath}"
+            }
+            require("=== FILE:" !in source) {
+                "Workspace source contains a reserved bundle marker."
+            }
+            bundle.append("=== FILE: ").append(entry.relativePath).append(" ===\n")
+                .append(source).append("\n")
+            require(bundle.length <= MAX_WORKSPACE_SOURCE_BUNDLE_CHARS) {
+                "Owner workspace source bundle exceeds its character bound."
+            }
+        }
+        return bundle.toString()
+    }
+
     private fun ensureNotCancelled() {
         if (cancellationRequested.get()) throw CancellationException("Task cancellation was requested by Owner.")
     }
@@ -1111,9 +1222,10 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     }
 
     @Synchronized
-    fun recordLearningEvaluation(candidateId: String, evidence: LearningEvaluationEvidence): LearningPromotionState {
+    internal fun recordLearningEvaluation(candidateId: String, evidence: LearningEvaluationEvidence): LearningPromotionState {
         check(!closed)
         ownerSession.requireAuthenticated()
+        PhoneCoreGovernance.requireAllowed("brain.learning", "evaluate_candidate")
         return store.recordLearningReview(candidateId, evidence, ownerApproved = false)
     }
 
@@ -1121,6 +1233,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     fun approveLearningCandidate(candidateId: String): LearningPromotionState {
         check(!closed)
         ownerSession.requireAuthenticated()
+        PhoneCoreGovernance.requireAllowed("brain.learning", "approve_candidate")
         return store.recordLearningReview(candidateId, evidence = null, ownerApproved = true)
     }
 
@@ -1128,6 +1241,7 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     fun rollbackLearningCandidate(candidateId: String): LearningPromotionState {
         check(!closed)
         ownerSession.requireAuthenticated()
+        PhoneCoreGovernance.requireAllowed("brain.learning", "rollback_candidate")
         return store.recordLearningReview(candidateId, evidence = null, ownerApproved = false, rollbackRequested = true)
     }
 
@@ -1135,14 +1249,57 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     fun learningLifecycleStatus(): String {
         check(!closed)
         ownerSession.requireAuthenticated()
+        PhoneCoreGovernance.requireAllowed("brain.learning", "list_candidates")
         return store.learningLifecycleSummary()
     }
 
     /** Returns sanitized, durable task lifecycle events; user message content is never included. */
     @Synchronized
+    fun exportKnowledgeBackup(passphrase: CharArray): String {
+        check(!closed) { "DW Core runtime is closed." }
+        ownerSession.requireAuthenticated()
+        PhoneCoreGovernance.requireAllowed("memory.backup", "export_encrypted")
+        return EncryptedKnowledgeBackup.encrypt(store.exportKnowledgeSnapshot("local-owner"), passphrase)
+    }
+
+    @Synchronized
+    fun restoreKnowledgeBackup(envelopeJson: String, passphrase: CharArray): String {
+        check(!closed) { "DW Core runtime is closed." }
+        ownerSession.requireAuthenticated()
+        PhoneCoreGovernance.requireAllowed("memory.backup", "restore_encrypted")
+        val snapshot = EncryptedKnowledgeBackup.decrypt(envelopeJson, passphrase)
+        return store.restoreKnowledgeSnapshot(snapshot, "local-owner")
+    }
+
+    @Synchronized
+    fun knowledgeQuarantineSummary(): List<String> {
+        check(!closed) { "DW Core runtime is closed." }
+        ownerSession.requireAuthenticated()
+        PhoneCoreGovernance.requireAllowed("memory.backup", "list_quarantine")
+        return store.pendingKnowledgeQuarantineSummary()
+    }
+
+    @Synchronized
+    fun recordTerminalActivity(direction: String, eventType: String, messageId: String) {
+        check(!closed) { "DW Core runtime is closed." }
+        ownerSession.requireAuthenticated()
+        PhoneCoreGovernance.requireAllowed("diagnostics.client", "record_conversation_activity", TaskRisk.LOW)
+        store.recordTerminalActivity(direction, eventType, messageId)
+    }
+
+    @Synchronized
+    fun recordClientBug(area: String, exceptionType: String) {
+        check(!closed) { "DW Core runtime is closed." }
+        ownerSession.requireAuthenticated()
+        PhoneCoreGovernance.requireAllowed("diagnostics.client", "record_bug", TaskRisk.LOW)
+        store.recordClientBug(area, exceptionType)
+    }
+
+    @Synchronized
     fun activityLog(): List<String> {
         check(!closed) { "DW Core runtime is closed." }
         ownerSession.requireAuthenticated()
+        PhoneCoreGovernance.requireAllowed("diagnostics.client", "read_activity_log", TaskRisk.LOW)
         return store.activityLog()
     }
 
@@ -1172,6 +1329,12 @@ class DwCoreRuntime(context: Context) : AutoCloseable {
     companion object {
         private const val MAX_INPUT_CHARS = 3400
         private const val MAX_SOURCE_AUDIT_INPUT_CHARS = 100_000
+        private const val MAX_WORKSPACE_CODING_GOAL_CHARS = 8_000
+        private const val MAX_WORKSPACE_SOURCE_FILES = 64
+        private const val MAX_WORKSPACE_SOURCE_FILE_BYTES = 64 * 1024
+        private const val MAX_WORKSPACE_SOURCE_BUNDLE_BYTES = 512 * 1024
+        private const val MAX_WORKSPACE_SOURCE_FILE_CHARS = 32_000
+        private const val MAX_WORKSPACE_SOURCE_BUNDLE_CHARS = 90_000
         private const val MAX_GITHUB_INPUT_CHARS = 1200
         private const val KNOWLEDGE_RETENTION_DAYS = 365
         private const val MAX_ENGINEERING_INPUT_CHARS = 25_000
@@ -1256,6 +1419,9 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
             if (oldVersion < 13) createKnowledgeJournalSchema(db)
             if (oldVersion < 14) createResourceMetricSchema(db)
             if (oldVersion < 15) createLearningReviewSchema(db)
+            if (oldVersion < 16) createClientDiagnosticsSchema(db)
+            if (oldVersion < 17) createKnowledgeQuarantineSchema(db)
+            if (oldVersion < 18) createTerminalActivitySchema(db)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -1288,6 +1454,43 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         createKnowledgeJournalSchema(db)
         createResourceMetricSchema(db)
         createLearningReviewSchema(db)
+        createClientDiagnosticsSchema(db)
+        createKnowledgeQuarantineSchema(db)
+        createTerminalActivitySchema(db)
+    }
+
+    private fun createTerminalActivitySchema(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS core_terminal_activity (
+            activity_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            direction TEXT NOT NULL CHECK(direction IN ('owner_to_dw','dw_to_owner')),
+            event_type TEXT NOT NULL CHECK(event_type IN ('message_sent','message_received')),
+            message_id TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+        )""")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_core_terminal_activity_created ON core_terminal_activity(created_at DESC)")
+    }
+
+    private fun createKnowledgeQuarantineSchema(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS core_knowledge_quarantine (
+            quarantine_id TEXT PRIMARY KEY NOT NULL,
+            entry_id TEXT NOT NULL,
+            local_digest TEXT,
+            remote_digest TEXT NOT NULL,
+            payload_enc TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','resolved','rejected'))
+        )""")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_core_knowledge_quarantine_status ON core_knowledge_quarantine(status,created_at DESC)")
+    }
+
+    private fun createClientDiagnosticsSchema(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS core_client_diagnostics (
+            diagnostic_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            area TEXT NOT NULL,
+            exception_type TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+        )""")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_core_client_diagnostics_created ON core_client_diagnostics(created_at DESC)")
     }
 
     private fun createLearningReviewSchema(db: SQLiteDatabase) {
@@ -1330,6 +1533,35 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         )
         db.execSQL("CREATE TRIGGER IF NOT EXISTS core_knowledge_journal_no_update BEFORE UPDATE ON core_knowledge_journal BEGIN SELECT RAISE(ABORT,'knowledge journal is append-only'); END")
         db.execSQL("CREATE TRIGGER IF NOT EXISTS core_knowledge_journal_no_delete BEFORE DELETE ON core_knowledge_journal BEGIN SELECT RAISE(ABORT,'knowledge journal is append-only'); END")
+        backfillKnowledgeJournal(db)
+    }
+
+    /** Existing pre-journal knowledge rows receive verifiable genesis-chain events during migration. */
+    private fun backfillKnowledgeJournal(db: SQLiteDatabase) {
+        val hasKnowledge = db.rawQuery(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='core_knowledge'",
+            null
+        ).use { it.moveToFirst() }
+        if (!hasKnowledge) return
+        val missing = mutableListOf<Triple<String, String, String>>()
+        db.rawQuery(
+            "SELECT k.entry_id, k.source_id, k.content_sha256 FROM core_knowledge k " +
+                "LEFT JOIN core_knowledge_journal j ON j.entry_id=k.entry_id AND j.event_type='knowledge_added' " +
+                "WHERE j.entry_id IS NULL ORDER BY k.created_at ASC",
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val id = cursor.getString(0)
+                val source = cursor.getString(1)
+                val digest = cursor.getString(2)
+                if (id.isNotBlank() && source.isNotBlank() && digest.matches(Regex("[0-9a-f]{64}"))) {
+                    missing += Triple(id, source, digest)
+                }
+            }
+        }
+        missing.forEach { (id, source, digest) ->
+            recordKnowledgeJournalEvent(db, id, source, digest)
+        }
     }
 
     private fun createLearningCandidateSchema(db: SQLiteDatabase) {
@@ -2242,6 +2474,186 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
         return BrainStateReconciler().reconcile(events)
     }
 
+    fun exportKnowledgeSnapshot(ownerScope: String): String {
+        require(ownerScope.matches(Regex("[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")))
+        val knowledge = JSONArray()
+        readableDatabase.query(
+            "core_knowledge",
+            arrayOf("entry_id", "content", "created_at", "category", "tags_json", "provenance",
+                "content_sha256", "expires_at", "source_id", "source_version", "confidence", "metadata_enc"),
+            "owner_scope=? AND owner_consented=1 AND (expires_at IS NULL OR expires_at>?)",
+            arrayOf(ownerScope, System.currentTimeMillis().toString()),
+            null, null, "created_at ASC", MAX_KNOWLEDGE_ENTRIES.toString()
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val id = cursor.getString(0)
+                val content = crypto.decrypt(cursor.getString(1), knowledgeAad(id))
+                val digest = sha256(content)
+                require(digest == cursor.getString(6)) { "Stored knowledge digest verification failed." }
+                val metadata = JSONObject(crypto.decrypt(cursor.getString(11), knowledgeMetadataAad(id)))
+                val item = JSONObject()
+                    .put("id", id)
+                    .put("content", content)
+                    .put("content_sha256", digest)
+                    .put("created_at", cursor.getLong(2))
+                    .put("category", cursor.getString(3))
+                    .put("tags", JSONArray(cursor.getString(4)))
+                    .put("provenance", cursor.getString(5))
+                    .put("source_id", cursor.getString(8))
+                    .put("source_version", cursor.getString(9))
+                    .put("confidence", cursor.getDouble(10))
+                    .put("metadata", metadata)
+                if (cursor.isNull(7)) item.put("expires_at", JSONObject.NULL) else item.put("expires_at", cursor.getLong(7))
+                knowledge.put(item)
+            }
+        }
+        val journal = JSONArray()
+        readableDatabase.query(
+            "core_knowledge_journal",
+            arrayOf("sequence", "entry_id", "event_type", "source_id", "content_sha256",
+                "previous_hash", "event_hash", "created_at"),
+            null, null, null, null, "sequence ASC", KnowledgeJournalIntegrity.MAX_RECORDS.toString()
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                journal.put(JSONObject()
+                    .put("sequence", cursor.getLong(0))
+                    .put("entry_id", cursor.getString(1))
+                    .put("event_type", cursor.getString(2))
+                    .put("source_id", cursor.getString(3))
+                    .put("content_sha256", cursor.getString(4))
+                    .put("previous_hash", cursor.getString(5))
+                    .put("event_hash", cursor.getString(6))
+                    .put("created_at", cursor.getLong(7)))
+            }
+        }
+        require(journal.length() <= 10_000) { "Knowledge journal exceeds portable backup limit." }
+        return JSONObject()
+            .put("schema_version", 1)
+            .put("owner_scope", ownerScope)
+            .put("created_at", System.currentTimeMillis())
+            .put("knowledge", knowledge)
+            .put("journal", journal)
+            .toString()
+    }
+
+    fun restoreKnowledgeSnapshot(snapshotJson: String, ownerScope: String): String {
+        val root = JSONObject(snapshotJson)
+        require(root.optString("owner_scope") == ownerScope) { "Backup Owner scope does not match this device session." }
+        val items = root.getJSONArray("knowledge")
+        var imported = 0
+        var unchanged = 0
+        var quarantined = 0
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (index in 0 until items.length()) {
+                val item = items.getJSONObject(index)
+                val id = item.getString("id")
+                val content = item.getString("content").trim()
+                val digest = item.getString("content_sha256")
+                require(id.matches(Regex("[A-Za-z0-9._:-]{1,96}")))
+                require(content.isNotEmpty() && content.length <= MAX_KNOWLEDGE_CHARS)
+                require(digest == sha256(content)) { "Backup knowledge digest does not match its content." }
+                val localDigest = db.rawQuery(
+                    "SELECT content_sha256 FROM core_knowledge WHERE entry_id=?",
+                    arrayOf(id)
+                ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                if (localDigest == digest) {
+                    unchanged++
+                    continue
+                }
+                if (localDigest != null) {
+                    PhoneCoreGovernance.requireAllowed("memory.backup", "quarantine_conflicts")
+                    val quarantineId = UUID.randomUUID().toString()
+                    val payload = crypto.encrypt(item.toString(), knowledgeQuarantineAad(quarantineId))
+                    val values = ContentValues().apply {
+                        put("quarantine_id", quarantineId)
+                        put("entry_id", id)
+                        put("local_digest", localDigest)
+                        put("remote_digest", digest)
+                        put("payload_enc", payload)
+                        put("created_at", System.currentTimeMillis())
+                        put("status", "pending")
+                    }
+                    db.insertOrThrow("core_knowledge_quarantine", null, values)
+                    quarantined++
+                    continue
+                }
+                val category = item.optString("category", "owner-note")
+                val tags = item.optJSONArray("tags") ?: JSONArray()
+                require(category.matches(Regex("[a-z][a-z0-9_.-]{0,63}")))
+                require(tags.length() <= 32)
+                val tagList = (0 until tags.length()).map { tags.getString(it) }
+                require(tagList.all { it.isNotBlank() && it.length <= 80 })
+                val provenance = item.optString("provenance", "encrypted-backup-import")
+                val sourceId = item.optString("source_id", "encrypted-backup")
+                val sourceVersion = item.optString("source_version", "1")
+                val confidence = item.optDouble("confidence", 0.5)
+                require(provenance.isNotBlank() && provenance.length <= 500)
+                require(sourceId.isNotBlank() && sourceId.length <= 200)
+                require(sourceVersion.isNotBlank() && sourceVersion.length <= 80)
+                require(confidence.isFinite() && confidence in 0.0..1.0)
+                val createdAt = item.optLong("created_at", 0L)
+                require(createdAt > 0)
+                val expiresAt = if (item.isNull("expires_at")) null else item.optLong("expires_at")
+                require(expiresAt == null || expiresAt > System.currentTimeMillis())
+                val metadataJson = JSONObject()
+                    .put("category", category)
+                    .put("tags", JSONArray(tagList))
+                    .put("provenance", provenance)
+                    .put("source_id", sourceId)
+                    .put("source_version", sourceVersion)
+                    .put("confidence", confidence)
+                val values = ContentValues().apply {
+                    put("entry_id", id)
+                    put("content", crypto.encrypt(content, knowledgeAad(id)))
+                    put("created_at", createdAt)
+                    put("category", category)
+                    put("tags_json", JSONArray(tagList).toString())
+                    put("provenance", provenance)
+                    put("content_sha256", digest)
+                    if (expiresAt == null) putNull("expires_at") else put("expires_at", expiresAt)
+                    put("source_id", sourceId)
+                    put("source_version", sourceVersion)
+                    put("confidence", confidence)
+                    put("owner_scope", ownerScope)
+                    put("owner_consented", 1)
+                    put("metadata_enc", crypto.encrypt(metadataJson.toString(), knowledgeMetadataAad(id)))
+                }
+                db.insertOrThrow("core_knowledge", null, values)
+                recordKnowledgeJournalEvent(db, id, sourceId, digest)
+                imported++
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        val pendingQuarantine = readableDatabase.rawQuery(
+            "SELECT COUNT(*) FROM core_knowledge_quarantine WHERE status='pending'",
+            null
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getInt(0) else 0 }
+        return "restore=PASS imported=$imported unchanged=$unchanged quarantined=$quarantined pending_quarantine=$pendingQuarantine"
+    }
+
+    fun pendingKnowledgeQuarantineSummary(): List<String> {
+        val rows = mutableListOf<String>()
+        readableDatabase.query(
+            "core_knowledge_quarantine",
+            arrayOf("quarantine_id", "entry_id", "local_digest", "remote_digest", "created_at"),
+            "status='pending'",
+            null, null, null, "created_at DESC", "100"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                rows += "quarantine_id=${cursor.getString(0)} entry_id=${cursor.getString(1)} " +
+                    "local_sha256=${cursor.getString(2) ?: "none"} remote_sha256=${cursor.getString(3)} " +
+                    "created_at=${cursor.getLong(4)}"
+            }
+        }
+        return rows
+    }
+
+    private fun knowledgeQuarantineAad(quarantineId: String) = "core_knowledge_quarantine:$quarantineId:payload:v1"
+
     fun saveKnowledge(content: String) {
         saveTechnicalKnowledge(
             content,
@@ -2453,8 +2865,54 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
     private fun knowledgeMetadataAad(entryId: String) = "core_knowledge:$entryId:metadata:v1"
     private fun learningCandidateAad(candidateId: String) = "core_learning_candidates:$candidateId:content:v1"
 
+    fun recordTerminalActivity(direction: String, eventType: String, messageId: String) {
+        require(direction in setOf("owner_to_dw", "dw_to_owner"))
+        require(eventType in setOf("message_sent", "message_received"))
+        require(messageId.matches(Regex("[A-Za-z0-9._:-]{1,96}")))
+        val values = ContentValues().apply {
+            put("direction", direction)
+            put("event_type", eventType)
+            put("message_id", messageId)
+            put("created_at", System.currentTimeMillis())
+        }
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.insertOrThrow("core_terminal_activity", null, values)
+            db.execSQL(
+                "DELETE FROM core_terminal_activity WHERE activity_id NOT IN " +
+                    "(SELECT activity_id FROM core_terminal_activity ORDER BY activity_id DESC LIMIT 500)"
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun recordClientBug(area: String, exceptionType: String) {
+        require(area.matches(Regex("[a-z][a-z0-9-]{1,48}")))
+        require(exceptionType.matches(Regex("[A-Za-z][A-Za-z0-9_]{0,80}")))
+        val values = ContentValues().apply {
+            put("area", area)
+            put("exception_type", exceptionType)
+            put("created_at", System.currentTimeMillis())
+        }
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.insertOrThrow("core_client_diagnostics", null, values)
+            db.execSQL(
+                "DELETE FROM core_client_diagnostics WHERE diagnostic_id NOT IN " +
+                    "(SELECT diagnostic_id FROM core_client_diagnostics ORDER BY diagnostic_id DESC LIMIT 500)"
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun activityLog(): List<String> {
-        val result = mutableListOf<String>()
+        val events = mutableListOf<Pair<Long, String>>()
         readableDatabase.rawQuery(
             "SELECT event_id, task_id, event_type, from_state, to_state, reason_code, created_at " +
                 "FROM core_task_events ORDER BY event_id DESC LIMIT 250",
@@ -2468,10 +2926,33 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
                 val toState = cursor.getString(4) ?: "—"
                 val reason = cursor.getString(5)
                 val createdAt = cursor.getLong(6)
-                result += "#$eventId · $createdAt · $eventType · task=$taskId · $fromState → $toState · $reason"
+                events += createdAt to "#$eventId · $createdAt · $eventType · task=$taskId · $fromState → $toState · $reason"
             }
         }
-        return result.asReversed()
+        readableDatabase.rawQuery(
+            "SELECT area, exception_type, created_at FROM core_client_diagnostics ORDER BY diagnostic_id DESC LIMIT 250",
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val area = cursor.getString(0)
+                val type = cursor.getString(1)
+                val createdAt = cursor.getLong(2)
+                events += createdAt to "BUG · $createdAt · $area · $type"
+            }
+        }
+        readableDatabase.rawQuery(
+            "SELECT direction, event_type, message_id, created_at FROM core_terminal_activity ORDER BY activity_id DESC LIMIT 250",
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val direction = cursor.getString(0)
+                val eventType = cursor.getString(1)
+                val messageId = cursor.getString(2)
+                val createdAt = cursor.getLong(3)
+                events += createdAt to "CHAT · $createdAt · $direction · $eventType · message=$messageId"
+            }
+        }
+        return events.sortedBy { it.first }.takeLast(300).map { it.second }
     }
 
     fun history(): List<CoreReply> {
@@ -2518,7 +2999,7 @@ private class CoreStore(context: Context) : SQLiteOpenHelper(context, "dw_core.d
     private fun assistantTextAad(taskId: String) = "core_tasks:$taskId:assistant_text:v1"
 
     companion object {
-        private const val DATABASE_VERSION = 15
+        private const val DATABASE_VERSION = 18
         private const val MAX_CHECKPOINT_PAYLOAD_CHARS = 100_000
         private const val MAX_KNOWLEDGE_CHARS = 4000
         private const val MAX_RELEVANT_QUERY_CHARS = 3400

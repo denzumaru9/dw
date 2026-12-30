@@ -36,4 +36,14 @@ class AndroidSafeBootstrapPolicyTest {
         assertFalse(AndroidSafeBootstrapPolicy.validate(listOf("lib/A.kt", "lib/A.kt"), root).authorized)
         assertFalse(AndroidSafeBootstrapPolicy.validate((1..9).map { "lib/F$it.kt" }, root).authorized)
     }
+    @Test fun acceptsSafeFilesUnderTheActualDwAndroidRepositoryRoots() {
+        val root = temp.newFolder("dw-repo")
+        val javaRoot = File(root, "android/app/src/main/java/id/dw/terminal/core/brain")
+        javaRoot.mkdirs()
+        val accepted = "android/app/src/main/java/id/dw/terminal/core/brain/NewCapability.kt"
+        assertTrue(AndroidSafeBootstrapPolicy.validate(listOf(accepted), root).authorized)
+        assertFalse(AndroidSafeBootstrapPolicy.validate(listOf("android/app/build.gradle"), root).authorized)
+        assertFalse(AndroidSafeBootstrapPolicy.validate(listOf("android/app/src/main/AndroidManifest.xml"), root).authorized)
+    }
+
 }

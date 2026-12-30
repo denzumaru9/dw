@@ -45,6 +45,37 @@ object RestrictedAlgorithmSandbox {
         }
     }
 
+    /** Parse/compile only: candidate top-level code is never evaluated. */
+    fun compile(source: String): String {
+        require(source.isNotBlank() && source.length <= MAX_SOURCE_CHARS) {
+            "Candidate source must contain 1..$MAX_SOURCE_CHARS characters."
+        }
+        return try {
+            BoundedContextFactory().call { context ->
+                val scope: Scriptable = context.initSafeStandardObjects(null, false)
+                listOf("ArrayBuffer", "SharedArrayBuffer", "DataView", "Int8Array", "Uint8Array",
+                    "Uint8ClampedArray", "Int16Array", "Uint16Array", "Int32Array", "Uint32Array",
+                    "Float32Array", "Float64Array", "BigInt64Array", "BigUint64Array")
+                    .forEach { scope.delete(it) }
+                context.compileString(source, "owner-candidate.js", 1, null)
+                JSONObject()
+                    .put("status", "COMPILED")
+                    .put("language", "javascript_es6")
+                    .put("compiler", "Rhino")
+                    .put("candidate_executed", false)
+                    .put("host_access", "denied")
+                    .toString()
+            }
+        } catch (error: SandboxLimitException) {
+            JSONObject().put("status", "BLOCKED").put("reason", error.reason)
+                .put("candidate_executed", false).toString()
+        } catch (error: Exception) {
+            JSONObject().put("status", "SYNTAX_ERROR")
+                .put("reason", error.javaClass.simpleName.take(120))
+                .put("candidate_executed", false).toString()
+        }
+    }
+
     fun verify(source: String, functionName: String, casesJson: String): String {
         require(source.isNotBlank() && source.length <= MAX_SOURCE_CHARS) {
             "Candidate source must contain 1..$MAX_SOURCE_CHARS characters."

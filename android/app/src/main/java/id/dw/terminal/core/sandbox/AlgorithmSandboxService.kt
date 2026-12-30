@@ -11,7 +11,7 @@ import android.os.Messenger
 import org.json.JSONObject
 
 /**
- * Executes candidate JavaScript away from the isolated process main looper.
+ * Compiles and tests candidate JavaScript away from the isolated process main looper.
  * The service has no app permissions and is declared with isolatedProcess=true.
  */
 class AlgorithmSandboxService : Service() {
@@ -25,11 +25,17 @@ class AlgorithmSandboxService : Service() {
             val function = request.getString(KEY_FUNCTION).orEmpty()
             val cases = request.getString(KEY_CASES).orEmpty()
             val result = try {
-                RestrictedAlgorithmSandbox.verify(source, function, cases)
+                when (message.what) {
+                    MSG_COMPILE -> RestrictedAlgorithmSandbox.compile(source)
+                    MSG_VERIFY -> RestrictedAlgorithmSandbox.verify(source, function, cases)
+                    else -> JSONObject().put("status", "REJECTED")
+                        .put("reason", "unknown_sandbox_operation")
+                        .put("candidate_executed", false).toString()
+                }
             } catch (error: Exception) {
                 JSONObject()
                     .put("status", "REJECTED")
-                    .put("reason", (error.message ?: error.javaClass.simpleName).take(300))
+                    .put("reason", error.javaClass.simpleName.take(80))
                     .put("candidate_executed", false)
                     .toString()
             }
@@ -53,12 +59,13 @@ class AlgorithmSandboxService : Service() {
         if (::workerThread.isInitialized) workerThread.quitSafely()
         super.onDestroy()
         // This process is declared isolatedProcess=true and owns no application
-        // permissions. Terminate it after the client unbinds so a native Rhino
-        // operation that outlives its instruction/time budget cannot linger.
+        // permissions. Terminate it after the client unbinds so native operations
+        // that outlive their budget cannot linger.
         android.os.Process.killProcess(android.os.Process.myPid())
     }
 
     companion object {
+        const val MSG_COMPILE = 0
         const val MSG_VERIFY = 1
         const val MSG_RESULT = 2
         const val KEY_SOURCE = "source"

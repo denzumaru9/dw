@@ -83,11 +83,37 @@ object EncryptedKnowledgeBackup {
             require(item.optString("id").matches(Regex("[A-Za-z0-9._:-]{1,96}")))
             require(item.optString("content_sha256") == sha256(content))
         }
+        val journalRecords = mutableListOf<KnowledgeJournalRecord>()
         for (i in 0 until journal.length()) {
             val item = journal.getJSONObject(i)
-            require(item.optLong("sequence", 0L) > 0)
-            require(item.optString("event_hash").matches(Regex("[0-9a-f]{64}")))
-            require(item.optString("previous_hash").matches(Regex("[0-9a-f]{64}")))
+            require(item.length() == 8)
+            journalRecords += KnowledgeJournalRecord(
+                sequence = item.getLong("sequence"),
+                entryId = item.getString("entry_id"),
+                eventType = item.getString("event_type"),
+                sourceId = item.getString("source_id"),
+                contentSha256 = item.getString("content_sha256"),
+                previousHash = item.getString("previous_hash"),
+                eventHash = item.getString("event_hash"),
+                createdAt = item.getLong("created_at")
+            )
+        }
+        val recovery = KnowledgeJournalRecovery.recover(journalRecords)
+        require(recovery.rejectedTailCount == 0 && recovery.verifiedPrefix.size == journalRecords.size) {
+            "Backup knowledge journal is not a complete verified hash chain."
+        }
+        val knowledgeDigests = (0 until knowledge.length()).associate { index ->
+            val item = knowledge.getJSONObject(index)
+            item.getString("id") to item.getString("content_sha256")
+        }
+        require(knowledgeDigests.size == knowledge.length()) { "Backup contains duplicate knowledge identifiers." }
+        val journalKnowledge = journalRecords
+            .filter { it.eventType == "knowledge_added" }
+            .associate { it.entryId to it.contentSha256 }
+        knowledgeDigests.forEach { (entryId, digest) ->
+            require(journalKnowledge[entryId] == digest) {
+                "Exported knowledge is not backed by a matching journal event."
+            }
         }
         return canonical(root)
     }
@@ -134,7 +160,7 @@ object KnowledgeJournalRecovery {
         val prefix = mutableListOf<KnowledgeJournalRecord>()
         var previous = KnowledgeJournalIntegrity.GENESIS
         var sequence = 1L
-        for (record in records.sortedBy { it.sequence }) {
+        for (record in records) {
             if (record.sequence != sequence || record.previousHash != previous) break
             val expected = runCatching {
                 KnowledgeJournalIntegrity.digest(record.sequence, record.entryId, record.eventType,
