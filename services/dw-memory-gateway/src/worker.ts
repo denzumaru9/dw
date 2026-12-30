@@ -1171,12 +1171,12 @@ function decodeResearchHtml(value: string): string {
     .replace(/\s+/g, " ").trim();
 }
 
-function parseResearchResults(html: string, provider: "duckduckgo_html" | "bing_html", limit: number): Array<{title:string;snippet:string;url:string;source:string}> {
+function parseResearchResults(html: string, provider: "duckduckgo_html" | "bing_html" | "google_html", limit: number): Array<{title:string;snippet:string;url:string;source:string}> {
   const results: Array<{title:string;snippet:string;url:string;source:string}> = [];
   const add = (href: string, rawTitle: string, rawSnippet: string) => {
     let target: URL;
     try {
-      const link = new URL(href.replace(/&amp;/g, "&"), provider === "duckduckgo_html" ? "https://duckduckgo.com" : "https://www.bing.com");
+      const link = new URL(href.replace(/&amp;/g, "&"), provider === "duckduckgo_html" ? "https://duckduckgo.com" : provider === "bing_html" ? "https://www.bing.com" : "https://www.google.com");
       target = provider === "duckduckgo_html"
         ? new URL(link.searchParams.get("uddg") || link.toString())
         : link;
@@ -1184,6 +1184,7 @@ function parseResearchResults(html: string, provider: "duckduckgo_html" | "bing_
     const host = target.hostname.toLowerCase();
     if (target.protocol !== "https:" || !host || host === "duckduckgo.com" ||
         host.endsWith(".duckduckgo.com") || host === "bing.com" || host.endsWith(".bing.com") ||
+        host === "google.com" || host.endsWith(".google.com") ||
         host === "localhost" || host.endsWith(".local")) return;
     const title = decodeResearchHtml(rawTitle).slice(0, 200);
     if (!title) return;
@@ -1205,13 +1206,24 @@ function parseResearchResults(html: string, provider: "duckduckgo_html" | "bing_
       add(href, match[1], snippets[results.length]?.[1] || "");
       if (results.length >= limit) break;
     }
-  } else {
+  } else if (provider === "bing_html") {
     const blocks = Array.from(html.matchAll(/<li\b[^>]*class="[^"]*b_algo[^"]*"[^>]*>([\s\S]*?)<\/li>/gi));
     for (const block of blocks) {
       const anchor = block[1].match(/<h2\b[^>]*>\s*<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
       if (!anchor) continue;
       const snippet = block[1].match(/<p\b[^>]*>([\s\S]*?)<\/p>/i)?.[1] || "";
       add(anchor[1], anchor[2], snippet);
+      if (results.length >= limit) break;
+    }
+  } else {
+    const anchors = Array.from(html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi));
+    for (const anchor of anchors) {
+      const title = anchor[2].match(/<h3\b[^>]*>([\s\S]*?)<\/h3>/i)?.[1];
+      if (!title) continue;
+      const position = anchor.index ?? 0;
+      const nearby = html.slice(position, position + 5000);
+      const snippet = nearby.match(/class="[^"]*(?:VwiC3b|aCOpRe)[^"]*"[^>]*>([\s\S]*?)<\/div>/i)?.[1] || "";
+      add(anchor[1], title, snippet);
       if (results.length >= limit) break;
     }
   }
@@ -1245,6 +1257,7 @@ async function researchSearch(url: URL, env: Env, requestId: string): Promise<Re
   const providers = [
     { source: "duckduckgo_html" as const, endpoint: "https://html.duckduckgo.com/html/" },
     { source: "bing_html" as const, endpoint: "https://www.bing.com/search" },
+    { source: "google_html" as const, endpoint: "https://www.google.com/search" },
   ];
   let results: Array<{title:string;snippet:string;url:string;source:string}> = [];
   let source = "";
