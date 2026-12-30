@@ -126,10 +126,10 @@ const PAGE = String.raw`<!doctype html>
       .status{font-size:11px}
       #messages{padding:12px}
       body.auth .core{width:min(52vw,22vh)}
-      .send{min-width:64px}
+      .send{min-width:48px}
     }
     /* Layar pendek (keyboard HP terbuka): percakapan diutamakan. */
-    @media(max-width:759px) and (max-height:620px){.core{width:min(46vw,20vh)}#trace-panel{display:none}}
+    @media(max-width:759px) and (max-height:620px){.core{width:min(46vw,20vh)}}
     @media(max-width:759px) and (max-height:460px){.core-col{display:none}main{grid-template-rows:minmax(0,1fr)}}
     @media(min-width:760px) and (max-height:520px){.topbar{padding:8px 24px}.core{width:min(100%,calc(100vh - 130px))}}
     @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
