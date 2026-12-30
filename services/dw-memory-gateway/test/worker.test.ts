@@ -164,6 +164,7 @@ describe("D1 memory Worker route boundary", () => {
 
   it("keeps new Terminal sessions ephemeral until the first accepted message", async () => {
     const db = workerEnv.DB;
+    const testEnv = { ...workerEnv, TERMINAL_HUB: undefined };
     const id = crypto.randomUUID().replace(/-/g, "");
     const installationId = `sessions-${id}`;
     const ownerId = `owner-${id}`;
@@ -193,7 +194,7 @@ describe("D1 memory Worker route boundary", () => {
           "x-dw-gateway-signature": signature,
         },
         ...(method === "POST" ? { body: payload } : {}),
-      }), workerEnv);
+      }), testEnv);
     };
 
     const created = await invoke("POST", "/v1/terminal/sessions/new", "{}");
