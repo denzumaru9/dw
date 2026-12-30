@@ -54,6 +54,30 @@ class TerminalToolRoutingTests(unittest.TestCase):
         self.assertEqual("octocat/hello-world", calls[0][2]["repository"])
         self.assertEqual("README.md", calls[0][2]["path"])
 
+    def test_terminal_responder_executes_websearch_before_conversation_inference(self):
+        from pathlib import Path
+        import tempfile
+        from dw_engine.terminal import TerminalMailbox, TerminalResponder
+
+        calls = []
+        def invoke(capability, operation, **kwargs):
+            calls.append((capability, operation, kwargs))
+            return SimpleNamespace(success=True, output={"results": [{
+                "title": "Agent memory", "snippet": "Public source result.",
+                "url": "https://example.org/agent-memory",
+            }]}, reason="ok")
+        with tempfile.TemporaryDirectory() as temp:
+            mailbox = TerminalMailbox(Path(temp) / "terminal.sqlite3")
+            runtime = SimpleNamespace(brain=SimpleNamespace(invoke=invoke))
+            responder = TerminalResponder(mailbox, runtime)
+            with patch("dw_engine.networking.record_tool_execution_trace", return_value={"accepted": 1}):
+                answer = responder.handle(
+                    "Cari informasi terbaru di internet tentang teknologi AI Agent Memory menggunakan web search."
+                )
+        self.assertIn("https://example.org/agent-memory", answer)
+        self.assertEqual("internet_research", calls[0][0])
+        self.assertEqual("search_public_information", calls[0][1])
+
     def test_ordinary_conversation_does_not_call_a_tool(self):
         runtime = SimpleNamespace()
         self.assertIsNone(execute_terminal_tool(runtime, "Jelaskan konsep memori agen AI."))
