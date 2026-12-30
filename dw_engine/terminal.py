@@ -329,6 +329,7 @@ class TerminalResponder:
             raise TerminalConfigurationError(
                 f"DW conversation startup dependency check failed: {type(exc).__name__}{detail}."
             ) from exc
+        self._current_message_id: int | None = None
         self._stop = threading.Event()
 
     def _invoke_brain(self, capability: str, operation: str, **kwargs):
@@ -513,7 +514,7 @@ class TerminalResponder:
         # Explicit public read-only tools run inside the same TerminalResponder used by
         # the ephemeral GitHub Actions runner. Tool requests never fall through as claims.
         from .terminal_tools import execute_terminal_tool
-        tool_reply = execute_terminal_tool(self.runtime, text)
+        tool_reply = execute_terminal_tool(self.runtime, text, message_id=self._current_message_id)
         if tool_reply is not None:
             return tool_reply
         if command.startswith("/"):
