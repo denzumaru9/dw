@@ -44,9 +44,6 @@ jobs:
           - phase: 6
             name: Multimodal intake
             patterns: "test_media.py test_dw_context_engine.py test_cross_language_contracts.py"
-          - phase: 7
-            name: Android integration contracts
-            patterns: "test_terminal.py test_terminal_runner_roundtrip.py test_runtime_graph_integration.py"
           - phase: 8
             name: Security reliability and operations
             patterns: "test_safe_bootstrap.py test_runtime_health.py test_health.py test_knowledge_paths.py test_owner_enrollment.py test_recovery_agent.py test_github_actions_evidence.py test_sql_migration_review.py"
@@ -118,31 +115,6 @@ jobs:
           done
           exit "${failed}"
 
-  android-build:
-    name: Phase 7 — Android unit tests (no APK packaging)
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v5.0.0
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
-        with:
-          packages: platform-tools
-          accept-android-sdk-licenses: true
-      - name: Install Android SDK components
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
-        with:
-          gradle-version: "8.9"
-      - name: Run Android unit tests only
-        run: gradle -p android :app:testDebugUnitTest --no-daemon --max-workers=2
-
   full-regression:
     name: Full Python regression
     runs-on: ubuntu-latest
@@ -185,14 +157,13 @@ jobs:
   summary:
     name: Diagnostic result summary
     if: always()
-    needs: [phase-tests, capability-tests, android-build, full-regression, cloudflare-smoke]
+    needs: [phase-tests, capability-tests, full-regression, cloudflare-smoke]
     runs-on: ubuntu-latest
     steps:
       - name: Publish aggregate result and evidence boundaries
         env:
           PHASE_RESULT: ${{ needs.phase-tests.result }}
           CAPABILITY_RESULT: ${{ needs.capability-tests.result }}
-          ANDROID_RESULT: ${{ needs.android-build.result }}
           REGRESSION_RESULT: ${{ needs.full-regression.result }}
           CLOUDFLARE_RESULT: ${{ needs.cloudflare-smoke.result }}
         run: |
@@ -200,13 +171,12 @@ jobs:
             echo "## DW phase and capability diagnostic"
             echo "| Campaign | Result |"
             echo "|---|---|"
-            echo "| Phase 0–9 mapped suites | ${PHASE_RESULT} |"
+            echo "| Phase 0–6 and 8–9 mapped suites (Phase 7 excluded) | ${PHASE_RESULT} |"
             echo "| DW-native capability suites | ${CAPABILITY_RESULT} |"
-            echo "| Android unit tests (no APK packaging) | ${ANDROID_RESULT} |"
             echo "| Full Python regression | ${REGRESSION_RESULT} |"
             echo "| Cloudflare Worker readiness | ${CLOUDFLARE_RESULT} |"
             echo
-            echo "This campaign deliberately uses matrix fail-fast=false. A failing phase does not cancel other phase jobs; every mapped test suite in a phase is attempted before that phase reports failure."
+            echo "Phase 7 is intentionally excluded from this campaign by owner direction. This campaign deliberately uses matrix fail-fast=false. A failing phase does not cancel other phase jobs; every mapped test suite in a phase is attempted before that phase reports failure."
             echo
             echo "CI suite results are not phase acceptance. Live Codespaces request/response, real local-model quality, hosted service integration beyond isolated contracts, and owner-device acceptance require their own evidence. No phase is auto-marked COMPLETE or accepted."
           } >> "$GITHUB_STEP_SUMMARY"
