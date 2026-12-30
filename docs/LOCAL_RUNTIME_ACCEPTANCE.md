@@ -1,8 +1,19 @@
 # DW Local Runtime Acceptance
 
+> **Phase 0 status (2026-12-30): COMPLETE / owner-accepted.** The owner accepted
+> Phase 0 based on the 19/19 manual checklist recorded in
+> [Phase 0 Manual Acceptance](PHASE_0_MANUAL_ACCEPTANCE_2026-12-30.md).
+> This runbook remains a separate technical procedure for validating the
+> local-model inference path and its persistence/recovery behavior. Its
+> historical test instructions or results are not additional pending Phase 0
+> checklist items, and the owner acceptance does not claim a fresh execution
+> of this runbook.
+
 This procedure proves one real Python conversation request/response against an
 already-installed local model and checks persistence/recovery using isolated
-SQLite databases. It is designed for Phase 0/1 integration evidence.
+SQLite databases. It remains a technical integration procedure for local
+inference and recovery; it is not a prerequisite that reopens the owner-accepted
+Phase 0 manual checklist.
 
 ## Hard boundaries
 
@@ -20,11 +31,12 @@ SQLite databases. It is designed for Phase 0/1 integration evidence.
 
 ## Architecture decision: Python/Codespaces versus Android-local inference
 
-Phase 0 requires real inference in the GitHub/Codespaces runtime. The supported
-path for that gate is the Python local adapter in `llm_provider.py`, using an
-already-running OpenAI-compatible chat-completions server bound to loopback.
-Ollama's local OpenAI-compatible endpoint is the documented reference
-configuration. The Python adapter rejects non-loopback URLs and redirects,
+The Python/Codespaces local-inference path is a separate technical capability
+that can be verified with this procedure. It uses the Python local adapter in
+`llm_provider.py`, with an already-running OpenAI-compatible chat-completions
+server bound to loopback. Ollama's local OpenAI-compatible endpoint is the
+documented reference configuration. Phase 0's owner acceptance is recorded
+separately and does not claim that this runbook was freshly executed. The Python adapter rejects non-loopback URLs and redirects,
 does not send an Authorization header, and has no hosted-provider fallback.
 
 The endpoint is local to the Python process environment. In Codespaces,
@@ -49,7 +61,7 @@ bounds, and offline operation on the physical Vivo Y16. A GitHub/Codespaces
 local model test does not prove Android inference, and an isolated model demo
 would not prove integration with the DW Brain.
 
-**Phase 0 configuration decision:** use an already-installed model exposed by
+**Local inference test configuration:** use an already-installed model exposed by
 a loopback OpenAI-compatible endpoint in the same Codespaces runtime. Keep the
 Android GGUF path separate until the final device integration campaign. Do not
 open a phone inference server to the public internet or weaken the Python
@@ -59,7 +71,7 @@ contract/recovery tests; it is not implemented by the current mailbox.
 
 ## One-time Codespaces model preparation
 
-For the Phase 0 smoke test, the selected starter model is
+For the local-inference smoke test, the selected starter model is
 `qwen2.5-coder:1.5b-instruct-q5_0` (about 1.1 GB, Apache-2.0). It is a small
 coding-focused model chosen to limit the initial download and memory footprint;
 it is a transport smoke-test model, not a claim of production coding quality.
@@ -167,6 +179,8 @@ Android inference, or production mailbox operation.
   it is not a backup/restore or power-loss drill.
 - The one prompt is a transport/runtime smoke test, not a model-quality
   benchmark.
-- Full operational acceptance still requires process-level restart testing,
-  owner-approved live Codespaces runtime evidence, and the later Android/device
-  acceptance campaign.
+- This runbook's technical inference/recovery checks remain separate evidence
+  for the local-model capability; their status must be reported independently
+  and must not be used to revoke or silently expand the owner's 19/19 Phase 0
+  manual acceptance.
+- Final APK and physical Android/device acceptance remain separate gates.
