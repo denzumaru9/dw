@@ -5,9 +5,21 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from dw_engine.terminal_tools import _search_query, execute_terminal_tool
+from dw_engine.networking import networking_status
 
 
 class TerminalToolRoutingTests(unittest.TestCase):
+
+    def test_offline_inference_flag_does_not_disable_explicit_public_research_gateway(self):
+        status = networking_status({
+            "DW_EXTERNAL_AI_ENABLED": "false",
+            "DW_TERMINAL_GATEWAY_URL": "https://dw-memory-worker.example.workers.dev",
+            "DW_TERMINAL_INSTALLATION_ID": "test-installation",
+            "DW_TERMINAL_INSTALLATION_TOKEN": "x" * 40,
+        })
+        self.assertTrue(status["research_available"])
+        self.assertEqual("dw_memory_gateway", status["backend"])
+
     def test_indonesian_websearch_phrase_extracts_actual_topic(self):
         message = "Cari informasi terbaru di internet tentang teknologi AI Agent Memory menggunakan web search."
         self.assertEqual("teknologi AI Agent Memory", _search_query(message))
