@@ -19,6 +19,11 @@ def read_public_github(repository: str, *, path: str | None = None, ref: str = "
         raise ValueError("Repository harus menggunakan format owner/repo.")
     if not isinstance(ref, str) or not re.fullmatch(r"[A-Za-z0-9._/-]{1,120}", ref) or ".." in ref.split("/"):
         raise ValueError("Git ref tidak valid.")
+    if path is not None:
+        if (not isinstance(path, str) or not 1 <= len(path) <= 240
+                or path.startswith("/") or "\\" in path
+                or any(part in {"", ".", ".."} for part in path.split("/"))):
+            raise ValueError("Path file tidak valid.")
     effective_ref = ref
     if path is not None and ref == "HEAD":
         metadata_request = Request("https://api.github.com/repos/" + repository, method="GET", headers={
@@ -41,11 +46,6 @@ def read_public_github(repository: str, *, path: str | None = None, ref: str = "
         effective_ref = metadata.get("default_branch")
         if not isinstance(effective_ref, str) or not re.fullmatch(r"[A-Za-z0-9._/-]{1,120}", effective_ref):
             raise RuntimeError("Default branch repository tidak valid.")
-    if path is not None:
-        if (not isinstance(path, str) or not 1 <= len(path) <= 240
-                or path.startswith("/") or "\\" in path
-                or any(part in {"", ".", ".."} for part in path.split("/"))):
-            raise ValueError("Path file tidak valid.")
         endpoint = "https://api.github.com/repos/" + repository + "/contents/" + quote(path, safe="/") + "?ref=" + quote(effective_ref, safe="")
     else:
         endpoint = "https://api.github.com/repos/" + repository
