@@ -273,6 +273,11 @@ class Runtime:
         from .networking import search_public_information
         return search_public_information(query, limit=limit)
 
+    def read_public_source(self, url: str):
+        """Read one bounded public source through the authenticated research gateway."""
+        from .networking import read_public_source
+        return read_public_source(url)
+
     def networking_status(self):
         from .networking import networking_status
         return networking_status()
