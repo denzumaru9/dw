@@ -40,7 +40,7 @@ export interface Env {
 }
 interface Installation { installation_id: string; owner_id: string; status: string; token_sha256: string; }
 interface Identity { installationId: string; ownerId: string; keyId: string; }
-interface TerminalMessageRow { id: number; owner_id: string; installation_id: string; direction: string; client_message_id: string; body_ciphertext: unknown; body_nonce: unknown; encryption_key_id: string; body_digest: string; created_at: number; status: string; }
+interface TerminalMessageRow { id: number; owner_id: string; installation_id: string; session_id: string | null; direction: string; client_message_id: string; body_ciphertext: unknown; body_nonce: unknown; encryption_key_id: string; body_digest: string; created_at: number; status: string; }
 export interface Keyring { keys: Map<string, CryptoKey>; activeKeyId: string; }
 
 const MAX_REQUEST_BYTES = 1_048_576;
@@ -305,7 +305,7 @@ async function authenticate(request: Request, body: Uint8Array, env: Env, reques
   if (reservation[0]?.results?.length !== 1) throw new ApiError(409, "gateway_nonce_replayed");
   return { installationId, ownerId: installation.owner_id, keyId };
 }
-function route(url: URL, method: string): "installations" | "enroll" | "revoke" | "upload" | "download" | "state" | "snapshot_save" | "snapshot_load" | "health" | "ready" | "terminal_send" | "terminal_history" | "terminal_claim" | "terminal_reply" | "terminal_stream" | "terminal_trace_write" | "terminal_trace_history" | "terminal_feedback_write" | "terminal_feedback_summary" | "research_search" | "research_read" | null {
+function route(url: URL, method: string): "installations" | "enroll" | "revoke" | "upload" | "download" | "state" | "snapshot_save" | "snapshot_load" | "health" | "ready" | "terminal_send" | "terminal_history" | "terminal_sessions_list" | "terminal_session_create" | "terminal_claim" | "terminal_reply" | "terminal_stream" | "terminal_trace_write" | "terminal_trace_history" | "terminal_feedback_write" | "terminal_feedback_summary" | "research_search" | "research_read" | null {
   if (url.pathname === "/v1/health") {
     if (method !== "GET") throw new ApiError(405, "method_not_allowed");
     if (url.search) throw new ApiError(400, "unexpected_query");
@@ -381,6 +381,16 @@ function route(url: URL, method: string): "installations" | "enroll" | "revoke" 
       throw new ApiError(403, "research_topic_restricted");
     }
     return "research_search";
+  }
+  if (url.pathname === "/v1/terminal/sessions") {
+    if (method !== "GET") throw new ApiError(405, "method_not_allowed");
+    if (url.search) throw new ApiError(400, "unexpected_query");
+    return "terminal_sessions_list";
+  }
+  if (url.pathname === "/v1/terminal/sessions/new") {
+    if (method !== "POST") throw new ApiError(405, "method_not_allowed");
+    if (url.search) throw new ApiError(400, "unexpected_query");
+    return "terminal_session_create";
   }
   if (url.pathname === "/v1/terminal/messages") {
     if (method !== "POST") throw new ApiError(405, "method_not_allowed");
@@ -938,6 +948,20 @@ function terminalText(value: unknown): string {
 }
 function terminalAad(ownerId: string, installationId: string, direction: string, messageId: string): Record<string, unknown> {
   return { owner_id: ownerId, installation_id: installationId, direction, client_message_id: messageId, purpose: "dw-terminal-message-v1" };
+}
+async function terminalSessionsList(identity: Identity, env: Env, requestId: string): Promise<Response> {
+  const result = await env.DB.prepare("SELECT session_id,title,created_at,updated_at FROM dw_terminal_sessions WHERE owner_id=? AND installation_id=? AND status='active' ORDER BY updated_at DESC LIMIT 100")
+    .bind(identity.ownerId, identity.installationId).all<{session_id:string;title:string;created_at:number;updated_at:number}>();
+  return response({ sessions: result.results || [] }, 200, requestId);
+}
+async function terminalSessionCreate(body: Uint8Array, identity: Identity, env: Env, requestId: string): Promise<Response> {
+  const data = await parseTerminalBody(body);
+  if (Object.keys(data).length !== 0) throw new ApiError(400, "invalid_session_request");
+  const sessionId = crypto.randomUUID();
+  await env.DB.prepare("INSERT INTO dw_terminal_sessions (session_id,owner_id,installation_id,title,status) VALUES (?,?,?,'Percakapan baru','active')")
+    .bind(sessionId, identity.ownerId, identity.installationId).run();
+  const now = Math.floor(Date.now()/1000);
+  return response({ session: { session_id: sessionId, title: "Percakapan baru", created_at: now, updated_at: now } }, 201, requestId);
 }
 async function terminalSend(body: Uint8Array, identity: Identity, env: Env, requestId: string, executionCtx?: WaitUntilContext): Promise<Response> {
   const data = await parseTerminalBody(body);
@@ -1524,6 +1548,8 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
     if (routeName === "snapshot_save") return await saveTaskLedgerSnapshot(body, identity, env, requestId);
     if (routeName === "snapshot_load") return await loadTaskLedgerSnapshot(identity, env, requestId);
     if (routeName === "terminal_send") return await terminalSend(body, identity, env, requestId, executionCtx);
+    if (routeName === "terminal_sessions_list") return await terminalSessionsList(identity, env, requestId);
+    if (routeName === "terminal_session_create") return await terminalSessionCreate(body, identity, env, requestId);
     if (routeName === "terminal_history") return await terminalHistory(url, identity, env, requestId);
     if (routeName === "terminal_claim") return await terminalClaim(body, identity, env, requestId);
     if (routeName === "terminal_reply") return await terminalReply(body, identity, env, requestId, executionCtx);
