@@ -161,7 +161,7 @@ def search_public_information(query: str, *, limit: int = 3, env=None) -> dict:
     env = os.environ if env is None else env
     if not isinstance(query, str) or not 3 <= len(query.strip()) <= 160:
         raise ValueError("Research query must contain 3..160 characters.")
-    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 3:
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 5:
         raise ValueError("Research limit must be between 1 and 3.")
     status = networking_status(env)
     if not status["research_available"]:
