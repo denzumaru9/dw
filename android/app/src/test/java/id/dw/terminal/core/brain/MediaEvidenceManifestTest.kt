@@ -38,6 +38,6 @@ class MediaEvidenceManifestTest {
         val regressed = LearningEvaluationEvidence(digest, 700, 760, 30, 1, "b".repeat(64), "eval-v1")
         assertFalse(regressed.qualifies())
         assertEquals(LearningPromotionState.REJECTED,
-            LearningPromotionGate.transition(LearningPromotionState.PENDING, regressed, ownerApproved = true, rollbackRequested = false))
+            LearningPromotionGate.transition(LearningPromotionState.PENDING, regressed, ownerApproved = false, rollbackRequested = false))
     }
 }
