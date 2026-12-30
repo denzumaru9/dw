@@ -336,7 +336,10 @@ class UnifiedBrain:
                 "", message, flags=re.IGNORECASE,
             ).strip() or message
             try:
-                agent = InternalResearchAgent(search=lambda query, limit=5: self._run_research_search(query, limit))
+                agent = InternalResearchAgent(
+                    search=lambda query, limit=5: self._run_research_search(query, limit),
+                    read=self.runtime.read_public_source,
+                )
                 research = agent.run(research_topic[:400])
                 self.runtime.memory.append("research_run_completed", {
                     "topic_sha256": hashlib.sha256(research_topic.encode("utf-8")).hexdigest(),
