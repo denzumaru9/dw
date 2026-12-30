@@ -62,12 +62,10 @@ const PAGE = String.raw`<!doctype html>
     body[data-state="error"] .status{color:#ff961e}
 
     #login{display:flex;flex-direction:column;flex:1;min-height:0}
-    .tag{font-size:10px;letter-spacing:.14em;color:var(--muted);padding-right:8px}
     .login-body{flex:1;min-height:0;overflow-y:auto;padding:16px;display:flex;flex-direction:column}
     .login-body>*{flex:none}
     #login-form{padding-top:18px}
-    #login p,.hint{color:var(--muted);font-size:12px}
-    #login p b{color:var(--red);letter-spacing:.18em;font-size:11px;display:block}
+    .hint{color:var(--muted);font-size:12px}
     label{display:block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
     .field{display:flex;align-items:center;gap:8px;padding:0 12px;margin-bottom:14px;border:1px solid var(--line);border-radius:10px;background:rgba(0,0,0,.55)}
     .field:focus-within{border-color:var(--red);box-shadow:0 0 12px rgba(255,23,68,.4)}
@@ -180,9 +178,8 @@ const PAGE = String.raw`<!doctype html>
 
   <section class="panel terminal">
     <section id="login" aria-label="Login owner">
-      <div class="panel-head"><h2>AKSES OWNER</h2><span class="tag">HMAC · HTTPS</span></div>
+      <div class="panel-head"><h2>AKSES OWNER</h2></div>
       <div class="login-body">
-        <p><b>SISTEM</b>Masuk ke DW dengan kredensial owner yang sudah terdaftar. Token tidak disimpan di browser.</p>
         <form id="login-form" autocomplete="off">
           <label for="installation">Installation ID</label>
           <div class="field"><span aria-hidden="true">›</span><input id="installation" name="installation" value="dw-owner" required maxlength="96" spellcheck="false" autocapitalize="none"></div>
