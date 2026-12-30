@@ -62,9 +62,9 @@ const PAGE = String.raw`<!doctype html>
     body[data-state="error"] .status{color:#ff961e}
 
     #login{display:flex;flex-direction:column;flex:1;min-height:0}
-    .login-body{flex:1;min-height:0;overflow-y:auto;padding:16px;display:flex;flex-direction:column}
+    .login-body{flex:1;min-height:0;overflow-y:auto;padding:16px;display:flex;flex-direction:column;justify-content:center}
     .login-body>*{flex:none}
-    #login-form{padding-top:18px}
+    #login-form{width:min(100%,340px);margin:auto;padding-top:0}
     .hint{color:var(--muted);font-size:12px}
     label{display:block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
     .field{display:flex;align-items:center;gap:8px;padding:0 12px;margin-bottom:14px;border:1px solid var(--line);border-radius:10px;background:rgba(0,0,0,.55)}
@@ -76,7 +76,7 @@ const PAGE = String.raw`<!doctype html>
     textarea::placeholder{color:var(--muted);font-size:14px}
     .primary{background:var(--red);border-radius:10px;color:#0a0002;font-weight:700;box-shadow:0 0 14px rgba(255,23,68,.55)}
     .wide{width:100%;min-height:48px;margin-top:4px}
-    .hint{margin-top:auto;padding-top:12px}
+    .hint{width:min(100%,340px);margin:0 auto 8px;padding-top:16px}
     #login-error{color:#ffb35c;min-height:20px;font-size:12px;margin-top:8px}
 
     #chat{display:none;flex:1;min-height:0;flex-direction:column}
@@ -105,8 +105,8 @@ const PAGE = String.raw`<!doctype html>
     .mic-control svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
     .mic-control[aria-pressed="true"]{color:#20d879}
     .mic-control[aria-pressed="false"]{color:var(--muted)}
-    .send{position:absolute;right:8px;top:50%;transform:translateY(-50%);flex:none;width:32px;height:32px;min-width:32px;min-height:32px;padding:0;display:grid;place-items:center;border-radius:8px}
-    .send svg{width:18px!important;height:18px!important}
+    .send{position:absolute;right:8px;top:50%;transform:translateY(-50%);flex:none;width:36px;height:36px;min-width:36px;min-height:36px;padding:0;display:grid;place-items:center;border:0;border-radius:0;background:transparent;color:var(--red-soft);box-shadow:none} .send:hover{color:#fff;filter:drop-shadow(0 0 7px var(--red))}
+    .send svg{width:20px!important;height:20px!important;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
     .head-actions{display:flex;align-items:center;gap:2px}.icon-control{display:grid;place-items:center;width:40px;height:40px;flex:none;border:1px solid transparent;border-radius:9px;color:var(--muted)}.icon-control:hover{border-color:var(--line);color:var(--text)}.icon-control svg,.menu-icon{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.icon-control[aria-pressed="true"]{color:#20d879;border-color:rgba(32,216,121,.4);background:rgba(32,216,121,.1)}.icon-control[aria-pressed="false"]{color:#ff304f}.sidebar{display:none;position:absolute;z-index:8;inset:48px auto 0 0;width:min(290px,88%);overflow:auto;background:#100106;border-right:1px solid var(--line);box-shadow:12px 0 28px rgba(0,0,0,.65);padding:10px}.sidebar.open{display:block}.sidebar-group{padding:8px 0;border-bottom:1px solid var(--line)}.sidebar-heading{display:flex;align-items:center;gap:10px;padding:8px 10px;color:var(--red-soft);font-size:11px;letter-spacing:.12em}.sidebar-link{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:8px 12px;border-radius:8px;color:var(--text);text-align:left;font-size:12px}.sidebar-link:hover,.sidebar-link[aria-current="true"]{background:rgba(255,23,68,.12);color:var(--red-soft)}.sidebar-link svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.sidebar-sub{padding-left:12px}.sidebar-sub .session-row{font-size:11px}.login-log{max-height:120px;overflow:auto;padding:8px;color:var(--muted);font-size:10px;white-space:pre-wrap}.about-copy{padding:8px 12px;color:var(--muted);font-size:11px;line-height:1.6}
         .session-row{display:flex;gap:8px;width:100%;align-items:center;text-align:left;padding:10px;border-radius:8px;color:var(--text);border:1px solid transparent}
     .session-row[aria-current="true"]{border-color:var(--red);background:rgba(255,23,68,.12)}
@@ -209,7 +209,7 @@ const PAGE = String.raw`<!doctype html>
           <button class="mic-control" id="mic" type="button" aria-label="Bicara" aria-pressed="false" title="Input suara">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg>
           </button>
-          <button class="primary send" id="send-button" type="submit" aria-label="Kirim pesan" title="Kirim pesan"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg></button>
+          <button class="send" id="send-button" type="submit" aria-label="Kirim pesan" title="Kirim pesan"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg></button>
         </div>
       </form>
     </section>
@@ -237,6 +237,8 @@ const PAGE = String.raw`<!doctype html>
   let cursor = 0;
   let traceCursor = 0;
   let refreshingTraces = false;
+  let traceRows = [];
+  const activeMessageIds = new Set();
   const rendered = new Set();
   const optimistic = new Map();
   let refreshing = false;
@@ -468,10 +470,14 @@ const PAGE = String.raw`<!doctype html>
     cursor = 0;
     traceCursor = 0;
     refreshingTraces = false;
+    traceRows = [];
+    activeMessageIds.clear();
     $("trace-log").textContent = "Belum ada jejak.";
     rendered.clear();
+    activeMessageIds.clear();
     optimistic.clear();
     messages.replaceChildren();
+    renderTraceLog();
     chat.style.display = "none";
     login.style.display = "flex";
     document.body.classList.add("auth");
@@ -511,9 +517,12 @@ const PAGE = String.raw`<!doctype html>
       optimistic.delete(message.client_message_id);
       rendered.add(message.id);
       if (message.id > cursor) cursor = message.id;
+      activeMessageIds.add(message.id);
+      renderTraceLog();
       return;
     }
     rendered.add(message.id);
+    activeMessageIds.add(message.id);
     if (messages.querySelector(".empty")) messages.replaceChildren();
     const owner = message.direction === "owner_to_dw";
     const text = typeof message.text === "string" ? message.text : "";
@@ -523,6 +532,7 @@ const PAGE = String.raw`<!doctype html>
     messages.append(item.article);
     messages.scrollTop = messages.scrollHeight;
     if (message.id > cursor) cursor = message.id;
+    renderTraceLog();
     if (!owner) {
       waitingSince = 0;
       if (live) {
@@ -586,8 +596,10 @@ const PAGE = String.raw`<!doctype html>
           activeChatSessionIsNew = false;
           cursor = 0;
           rendered.clear();
+          activeMessageIds.clear();
           optimistic.clear();
           messages.replaceChildren();
+          renderTraceLog();
           waitingSince = 0;
           broken = false;
           closeSidebar();
@@ -607,8 +619,10 @@ const PAGE = String.raw`<!doctype html>
     activeChatSessionIsNew = true;
     cursor = 0;
     rendered.clear();
+    activeMessageIds.clear();
     optimistic.clear();
     messages.replaceChildren();
+    renderTraceLog();
     waitingSince = 0;
     broken = false;
     const empty = document.createElement("div");
@@ -619,26 +633,35 @@ const PAGE = String.raw`<!doctype html>
     await loadSavedSessions();
   }
 
+  function renderTraceLog() {
+    const rows = traceRows
+      .slice()
+      .sort((a, b) => Number(b.created_at || 0) - Number(a.created_at || 0) || Number(b.id || 0) - Number(a.id || 0))
+      .slice(0, 80);
+    $("trace-log").textContent = rows.length ? rows.map((row) => {
+      const stamp = Number.isFinite(Number(row.created_at))
+        ? new Date(Number(row.created_at) * 1000).toLocaleString("id-ID") : "";
+      return stamp + " · " + String(row.event || "event")
+        + " · msg=" + String(row.message_id ?? "-")
+        + " · run=" + String(row.run_id || "-")
+        + " · " + String(row.status || "-")
+        + " · " + String(row.provider || "-") + "/" + String(row.model || "-")
+        + " · " + String(row.duration_ms ?? "-") + "ms";
+    }).join("\n") : "Belum ada log eksekusi untuk sesi ini.";
+  }
+
   async function refreshTraces() {
     if (!session || refreshingTraces) return;
     refreshingTraces = true;
     try {
-      const data = await signedRequest("GET", "/v1/terminal/traces?after=" + String(traceCursor) + "&limit=50");
+      if (!activeChatSessionId || activeChatSessionIsNew) { traceRows = []; renderTraceLog(); return; }
+      const data = await signedRequest("GET", "/v1/terminal/traces?after=0&limit=50&session_id=" + encodeURIComponent(activeChatSessionId));
       const rows = Array.isArray(data.traces) ? data.traces : [];
+      const toolRows = Array.isArray(data.tool_traces) ? data.tool_traces.map((row) => ({
+        ...row, status: row.outcome || "-", provider: row.source, model: row.operation,
+      })) : [];
+      traceRows = [...rows, ...toolRows];
       if (rows.length) {
-        const log = $("trace-log");
-        const existing = log.textContent === "Belum ada jejak." ? "" : log.textContent + "\n";
-        const renderedRows = rows.map((row) => {
-          const stamp = Number.isFinite(Number(row.created_at))
-            ? new Date(Number(row.created_at) * 1000).toLocaleTimeString() : "";
-          return stamp + " · " + String(row.event || "event")
-            + " · msg=" + String(row.message_id ?? "-")
-            + " · run=" + String(row.run_id || "-")
-            + " · " + String(row.status || "-")
-            + " · " + String(row.provider || "-") + "/" + String(row.model || "-")
-            + " · " + String(row.duration_ms ?? "-") + "ms";
-        });
-        log.textContent = (existing + renderedRows.join("\n")).split("\n").slice(-80).join("\n");
         rows.forEach((row) => {
           if (row.model) $("info-model").textContent = String(row.model);
           if (row.provider) $("info-provider").textContent = String(row.provider);
@@ -647,8 +670,8 @@ const PAGE = String.raw`<!doctype html>
           }
           if (row.event) $("info-event").textContent = String(row.event);
         });
-        traceCursor = Number(data.next_cursor) || traceCursor;
       }
+      renderTraceLog();
     } catch (_) {
       // Trace display is diagnostic-only; it must not interrupt chat delivery.
     } finally {
