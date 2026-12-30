@@ -1,9 +1,694 @@
-const PAGE = "<!doctype html>\n<html lang=\"id\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content\">\n  <meta name=\"referrer\" content=\"no-referrer\">\n  <meta name=\"theme-color\" content=\"#080b10\">\n  <title>DW Terminal</title>\n  <style nonce=\"__CSP_NONCE__\">\n    :root{color-scheme:dark;--bg:#080b10;--panel:#101720;--line:#243142;--muted:#9aa9bb;--text:#edf4fc;--accent:#8dd5c4;--owner:#173a35;--dw:#172435}\n    *{box-sizing:border-box}\n    html,body{width:100%;height:100%;overflow:hidden}\n    body{margin:0;min-height:0;background:radial-gradient(ellipse at 50% -20%,#18302f 0,transparent 48%),var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif}\n    main{width:min(760px,100%);height:100vh;height:100dvh;min-height:0;margin:0 auto;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);display:flex;flex-direction:column;overflow:hidden}\n    header{height:68px;min-height:68px;flex:0 0 68px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);gap:12px}\n    .brand{display:flex;align-items:center;gap:11px;font-weight:700;letter-spacing:.04em}\n    .mark{width:34px;height:34px;border:1px solid #4e8b80;border-radius:11px;display:grid;place-items:center;color:var(--accent);font-size:19px}\n    .sub{font-size:12px;color:var(--muted);font-weight:400;letter-spacing:0}\n    #connection{font-size:12px;color:var(--muted);text-align:right}\n    section{width:100%}\n    #login{margin:auto 0;padding:28px 0}\n    .card{background:rgba(16,23,32,.94);border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:0 18px 70px #0005}\n    h1{font-size:22px;margin:0 0 6px}\n    p{color:var(--muted);margin:0 0 22px;font-size:14px}\n    label{display:block;font-size:13px;color:#c4d0dd;margin:15px 0 7px}\n    input,textarea{width:100%;border:1px solid #334456;border-radius:11px;background:#0a1017;color:var(--text);padding:13px 14px;font:inherit;outline:none}\n    input:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px #8dd5c422}\n    button{border:0;border-radius:11px;background:var(--accent);color:#09201b;font:700 14px system-ui,sans-serif;padding:13px 17px;cursor:pointer}\n    button:disabled{opacity:.55;cursor:wait}\n    .wide{width:100%;margin-top:20px}\n    .hint{font-size:12px;color:var(--muted);margin-top:15px}\n    #login-error{color:#ffb5a8;min-height:20px;font-size:13px;margin-top:10px}\n    #chat{display:none;flex:1;min-height:0;flex-direction:column}\n    .chat-head{padding:14px 0;color:var(--muted);font-size:12px;border-bottom:1px solid var(--line)}\n    #messages{flex:1 1 0;min-height:0;overflow-x:hidden;overflow-y:auto;padding:18px 2px 24px;display:flex;flex-direction:column;gap:13px;overscroll-behavior:contain}\n    .message{max-width:min(88%,620px);padding:12px 14px;border:1px solid #2c3b4b;border-radius:15px;white-space:pre-wrap;overflow-wrap:anywhere}\n    .message.owner{align-self:flex-end;background:var(--owner);border-color:#28584e;border-bottom-right-radius:5px}\n    .message.dw{align-self:flex-start;background:var(--dw);border-bottom-left-radius:5px}\n    .who{font-size:11px;font-weight:700;color:var(--accent);margin-bottom:5px}\n    .body{font-size:14px}\n    time{display:block;color:#9aabba;font-size:10px;margin-top:7px;text-align:right}\n    .empty{margin:auto;text-align:center;color:var(--muted);font-size:14px;padding:28px}\n    .composer{flex:0 0 auto;padding:12px 0 max(14px,env(safe-area-inset-bottom));border-top:1px solid var(--line);display:flex;gap:9px;align-items:flex-end;background:var(--bg)}\n    textarea{flex:1 1 auto;min-width:0;min-height:48px;max-height:150px;resize:vertical}\n    .send{min-width:76px;height:48px}\n    .actions{display:flex;gap:8px}.spacer{flex:1}\n    .quiet{background:transparent;border:1px solid var(--line);color:#c3d0dc;padding:8px 11px;font-size:12px}\n    #trace-panel{flex:0 0 auto;margin:0 0 8px;color:var(--muted);font-size:12px}\n    #trace-panel summary{cursor:pointer;padding:6px 0}\n    #trace-log{max-height:130px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#0a1017;border:1px solid var(--line);border-radius:9px;padding:9px;color:#c4d0dd;font:11px/1.45 ui-monospace,monospace}\n    #chat-status{min-height:19px;padding:0 0 8px;color:var(--muted);font-size:12px}\n    @media(max-width:480px){main{padding-left:12px;padding-right:12px}.card{padding:20px}.message{max-width:94%}.send{min-width:66px;padding:12px}}\n    @media(max-height:520px){header{height:54px;min-height:54px;flex-basis:54px}#messages{padding-top:8px;padding-bottom:8px}.chat-head{padding:7px 0}.composer{padding-top:7px}}\n  </style>\n</head>\n<body>\n<main>\n  <header>\n    <div class=\"brand\"><div class=\"mark\" aria-hidden=\"true\">D</div><div>DW TERMINAL<div class=\"sub\">direct owner channel</div></div></div>\n    <div id=\"connection\">Belum terhubung</div>\n  </header>\n  <section id=\"login\">\n    <div class=\"card\">\n      <h1>Masuk ke DW</h1>\n      <p>Gunakan kredensial owner DW yang sudah terdaftar. Token tidak disimpan di browser.</p>\n      <form id=\"login-form\" autocomplete=\"off\">\n        <label for=\"installation\">Installation ID</label>\n        <input id=\"installation\" name=\"installation\" value=\"dw-owner\" required maxlength=\"96\" spellcheck=\"false\" autocapitalize=\"none\">\n        <label for=\"token\">Owner token</label>\n        <input id=\"token\" name=\"token\" type=\"password\" required minlength=\"32\" autocomplete=\"off\" spellcheck=\"false\">\n        <button class=\"wide\" id=\"login-button\" type=\"submit\">Hubungkan</button>\n        <div id=\"login-error\" role=\"alert\"></div>\n      </form>\n      <div class=\"hint\">Koneksi memakai HTTPS dan autentikasi HMAC. Jangan masukkan token pada perangkat bersama.</div>\n    </div>\n  </section>\n  <section id=\"chat\" aria-label=\"Percakapan DW\">\n    <div class=\"chat-head\">\n      <div class=\"actions\"><span>Percakapan owner ↔ DW</span><span class=\"spacer\"></span><button class=\"quiet\" id=\"logout\" type=\"button\">Keluar</button></div>\n    </div>\n    <div id=\"messages\" aria-live=\"polite\"><div class=\"empty\">Belum ada pesan.</div></div>\n    <div id=\"chat-status\" role=\"status\">Menunggu pesan.</div>\n    <details id=\"trace-panel\"><summary>Jejak eksekusi DW</summary><pre id=\"trace-log\">Belum ada jejak.</pre></details>\n    <form class=\"composer\" id=\"send-form\">\n      <textarea id=\"message-input\" maxlength=\"4000\" rows=\"1\" placeholder=\"Tulis pesan untuk DW…\" required></textarea>\n      <button class=\"send\" id=\"send-button\" type=\"submit\">Kirim</button>\n    </form>\n  </section>\n</main>\n<script nonce=\"__CSP_NONCE__\">\n(() => {\n  \"use strict\";\n  const $ = (id) => document.getElementById(id);\n  const login = $(\"login\");\n  const chat = $(\"chat\");\n  const connection = $(\"connection\");\n  const messages = $(\"messages\");\n  const chatStatus = $(\"chat-status\");\n  const loginError = $(\"login-error\");\n  const loginButton = $(\"login-button\");\n  const sendButton = $(\"send-button\");\n  let session = null;\n  let pollHandle = null;\n  let cursor = 0;\n  let traceCursor = 0;\n  let refreshingTraces = false;\n  const rendered = new Set();\n  const optimistic = new Map();\n  let refreshing = false;\n\n  function hex(bytes) {\n    return Array.from(new Uint8Array(bytes), (value) => value.toString(16).padStart(2, \"0\")).join(\"\");\n  }\n\n  async function signedRequest(method, path, payload) {\n    if (!session) throw new Error(\"Sesi telah berakhir. Silakan masuk kembali.\");\n    const body = method === \"POST\" ? JSON.stringify(payload) : \"\";\n    const digest = hex(await crypto.subtle.digest(\"SHA-256\", new TextEncoder().encode(body)));\n    const timestamp = String(Math.floor(Date.now() / 1000));\n    const nonce = crypto.randomUUID();\n    const key = await crypto.subtle.importKey(\n      \"raw\",\n      new TextEncoder().encode(session.token),\n      { name: \"HMAC\", hash: \"SHA-256\" },\n      false,\n      [\"sign\"]\n    );\n    const canonical = [method, path, timestamp, nonce, digest, session.installationId, \"installation-v1\"].join(\"\\n\");\n    const signature = hex(await crypto.subtle.sign(\"HMAC\", key, new TextEncoder().encode(canonical)));\n    const headers = {\n      \"Authorization\": \"Bearer \" + session.token,\n      \"X-DW-Installation-ID\": session.installationId,\n      \"X-DW-Gateway-Key-ID\": \"installation-v1\",\n      \"X-DW-Gateway-Timestamp\": timestamp,\n      \"X-DW-Gateway-Nonce\": nonce,\n      \"X-DW-Body-SHA256\": digest,\n      \"X-DW-Gateway-Signature\": signature\n    };\n    if (method === \"POST\") headers[\"Content-Type\"] = \"application/json\";\n    const response = await fetch(path, {\n      method,\n      headers,\n      body: method === \"POST\" ? body : undefined,\n      cache: \"no-store\",\n      credentials: \"omit\",\n      redirect: \"error\",\n      referrerPolicy: \"no-referrer\"\n    });\n    let data = {};\n    try { data = await response.json(); } catch (_) {}\n    if (!response.ok) {\n      const error = new Error(data.error || (\"HTTP \" + response.status));\n      error.status = response.status;\n      throw error;\n    }\n    return data;\n  }\n\n  function showLogin(errorText) {\n    if (pollHandle !== null) window.clearInterval(pollHandle);\n    pollHandle = null;\n    session = null;\n    cursor = 0;\n    traceCursor = 0;\n    refreshingTraces = false;\n    $(\"trace-log\").textContent = \"Belum ada jejak.\";\n    rendered.clear();\n    optimistic.clear();\n    messages.replaceChildren();\n    chat.style.display = \"none\";\n    login.style.display = \"block\";\n    connection.textContent = \"Belum terhubung\";\n    $(\"token\").value = \"\";\n    loginError.textContent = errorText || \"\";\n  }\n\n  function appendMessage(message) {\n    if (!message || !Number.isSafeInteger(message.id) || rendered.has(message.id)) return;\n    const pending = optimistic.get(message.client_message_id);\n    if (pending) {\n      pending.time.textContent = Number.isFinite(Number(message.created_at))\n        ? new Date(Number(message.created_at) * 1000).toLocaleString()\n        : \"\";\n      pending.status.textContent = \"Terkirim\";\n      optimistic.delete(message.client_message_id);\n      rendered.add(message.id);\n      if (message.id > cursor) cursor = message.id;\n      return;\n    }\n    rendered.add(message.id);\n    if (messages.querySelector(\".empty\")) messages.replaceChildren();\n    const owner = message.direction === \"owner_to_dw\";\n    const article = document.createElement(\"article\");\n    article.className = \"message \" + (owner ? \"owner\" : \"dw\");\n    const who = document.createElement(\"div\");\n    who.className = \"who\";\n    who.textContent = owner ? \"KAMU\" : \"DW\";\n    const body = document.createElement(\"div\");\n    body.className = \"body\";\n    body.textContent = typeof message.text === \"string\" ? message.text : \"\";\n    const time = document.createElement(\"time\");\n    const created = Number(message.created_at);\n    time.textContent = Number.isFinite(created) ? new Date(created * 1000).toLocaleString() : \"\";\n    article.append(who, body, time);\n    messages.append(article);\n    messages.scrollTop = messages.scrollHeight;\n    if (message.id > cursor) cursor = message.id;\n  }\n\n  function appendOptimisticMessage(text, clientMessageId) {\n    if (messages.querySelector(\".empty\")) messages.replaceChildren();\n    const article = document.createElement(\"article\");\n    article.className = \"message owner\";\n    const who = document.createElement(\"div\");\n    who.className = \"who\";\n    who.textContent = \"KAMU\";\n    const body = document.createElement(\"div\");\n    body.className = \"body\";\n    body.textContent = text;\n    const time = document.createElement(\"time\");\n    time.textContent = new Date().toLocaleString();\n    const status = document.createElement(\"time\");\n    status.textContent = \"Mengirim…\";\n    article.append(who, body, time, status);\n    messages.append(article);\n    messages.scrollTop = messages.scrollHeight;\n    optimistic.set(clientMessageId, { article, time, status });\n  }\n\n  async function refreshTraces() {\n    if (!session || refreshingTraces) return;\n    refreshingTraces = true;\n    try {\n      const data = await signedRequest(\"GET\", \"/v1/terminal/traces?after=\" + String(traceCursor) + \"&limit=50\");\n      const rows = Array.isArray(data.traces) ? data.traces : [];\n      if (rows.length) {\n        const log = $(\"trace-log\");\n        const existing = log.textContent === \"Belum ada jejak.\" ? \"\" : log.textContent + \"\\n\";\n        const renderedRows = rows.map((row) => {\n          const stamp = Number.isFinite(Number(row.created_at))\n            ? new Date(Number(row.created_at) * 1000).toLocaleTimeString() : \"\";\n          return stamp + \" · \" + String(row.event || \"event\")\n            + \" · msg=\" + String(row.message_id ?? \"-\")\n            + \" · run=\" + String(row.run_id || \"-\")\n            + \" · \" + String(row.status || \"-\")\n            + \" · \" + String(row.provider || \"-\") + \"/\" + String(row.model || \"-\")\n            + \" · \" + String(row.duration_ms ?? \"-\") + \"ms\";\n        });\n        log.textContent = (existing + renderedRows.join(\"\\n\")).split(\"\\n\").slice(-80).join(\"\\n\");\n        traceCursor = Number(data.next_cursor) || traceCursor;\n      }\n    } catch (_) {\n      // Trace display is diagnostic-only; it must not interrupt chat delivery.\n    } finally {\n      refreshingTraces = false;\n    }\n  }\n  async function refreshHistory(initial) {\n    if (!session || refreshing) return;\n    refreshing = true;\n    const path = initial\n      ? \"/v1/terminal/history?before=9007199254740991&limit=50\"\n      : \"/v1/terminal/history?after=\" + String(cursor) + \"&limit=50\";\n    try {\n      const data = await signedRequest(\"GET\", path);\n      const rows = Array.isArray(data.messages) ? data.messages : [];\n      rows.forEach(appendMessage);\n      if (!rows.length && initial && messages.childElementCount === 0) {\n        const empty = document.createElement(\"div\");\n        empty.className = \"empty\";\n        empty.textContent = \"Belum ada percakapan. Kirim pesan pertama ke DW.\";\n        messages.replaceChildren(empty);\n      }\n      chatStatus.textContent = \"Terhubung · sinkron otomatis setiap 3 detik\";\n      connection.textContent = \"● Terhubung\";\n      await refreshTraces();\n    } catch (error) {\n      if (error.status === 401 || error.status === 403) {\n        showLogin(\"Kredensial tidak valid atau akses owner sudah dicabut.\");\n        return;\n      }\n      chatStatus.textContent = \"Koneksi terganggu: \" + error.message;\n      connection.textContent = \"Gangguan koneksi\";\n    } finally {\n      refreshing = false;\n    }\n  }\n\n  $(\"login-form\").addEventListener(\"submit\", async (event) => {\n    event.preventDefault();\n    if (!event.currentTarget.reportValidity()) return;\n    const installationId = $(\"installation\").value.trim();\n    const token = $(\"token\").value;\n    if (!/^[A-Za-z0-9_-]{1,96}$/.test(installationId) || new TextEncoder().encode(token).length < 32) {\n      loginError.textContent = \"Installation ID atau token tidak valid.\";\n      return;\n    }\n    loginButton.disabled = true;\n    loginError.textContent = \"Memeriksa kredensial…\";\n    session = { installationId, token };\n    try {\n      await signedRequest(\"GET\", \"/v1/terminal/history?after=0&limit=1\");\n      $(\"token\").value = \"\";\n      login.style.display = \"none\";\n      chat.style.display = \"flex\";\n      connection.textContent = \"● Terhubung\";\n      await refreshHistory(true);\n      if (session) pollHandle = window.setInterval(() => refreshHistory(false), 3000);\n    } catch (error) {\n      session = null;\n      loginError.textContent = error.status === 401 || error.status === 403\n        ? \"Kredensial tidak cocok atau instalasi tidak aktif.\"\n        : \"Tidak dapat menghubungkan: \" + error.message;\n      connection.textContent = \"Belum terhubung\";\n      $(\"token\").value = \"\";\n    } finally {\n      loginButton.disabled = false;\n    }\n  });\n\n  $(\"send-form\").addEventListener(\"submit\", async (event) => {\n    event.preventDefault();\n    const input = $(\"message-input\");\n    const text = input.value.trim();\n    if (!text || !session) return;\n    const clientMessageId = \"web:\" + crypto.randomUUID();\n    input.value = \"\";\n    appendOptimisticMessage(text, clientMessageId);\n    sendButton.disabled = true;\n    chatStatus.textContent = \"Mengirim pesan ke mailbox DW…\";\n    try {\n      const data = await signedRequest(\"POST\", \"/v1/terminal/messages\", {\n        message_id: clientMessageId,\n        text\n      });\n      if (data.message) appendMessage(data.message);\n      chatStatus.textContent = \"Pesan terkirim ke mailbox. Menunggu DW membalas…\";\n      await refreshHistory(false);\n    } catch (error) {\n      const pending = optimistic.get(clientMessageId);\n      if (pending) {\n        pending.status.textContent = \"Gagal dikirim\";\n        optimistic.delete(clientMessageId);\n      }\n      if (error.status === 401 || error.status === 403) {\n        showLogin(\"Sesi owner tidak berlaku. Silakan masuk kembali.\");\n      } else {\n        input.value = text;\n        chatStatus.textContent = \"Pesan belum terkirim: \" + error.message + \" · teks dikembalikan ke kolom pesan.\";\n      }\n    } finally {\n      sendButton.disabled = false;\n    }\n  });\n\n  $(\"logout\").addEventListener(\"click\", () => showLogin(\"\"));\n})();\n</script>\n</body>\n</html>";
+import { ORB_SCRIPT } from "./chat-orb";
+
+// Halaman web DW Terminal (tema neon merah & hitam, orb neuron).
+// Semua CSS/JS inline dengan nonce CSP; jangan memakai backtick di dalam PAGE.
+const PAGE = String.raw`<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#050001">
+  <title>DW Terminal</title>
+  <style nonce="__CSP_NONCE__">
+    :root{color-scheme:dark;--red:#ff1744;--red-soft:#ff6b84;--bg:#050001;--panel:rgba(18,2,7,.72);--line:rgba(255,23,68,.3);--text:#fff;--muted:#b08a90;--mono:"JetBrains Mono","Cascadia Mono","SF Mono",Menlo,Consolas,"Roboto Mono",monospace}
+    *{box-sizing:border-box;margin:0;padding:0}
+    html,body{width:100%;height:100%;overflow:hidden}
+    body{height:100vh;height:100dvh;display:flex;flex-direction:column;color:var(--text);background:radial-gradient(ellipse at 45% 45%,#220309 0%,var(--bg) 60%,#000 100%);font:14px/1.5 var(--mono);-webkit-font-smoothing:antialiased}
+    .grid-bg{position:fixed;inset:0;pointer-events:none;background-image:linear-gradient(rgba(255,23,68,.08) 1px,transparent 1px),linear-gradient(90deg,rgba(255,23,68,.08) 1px,transparent 1px);background-size:48px 48px;-webkit-mask-image:radial-gradient(ellipse at center,#000 20%,transparent 75%);mask-image:radial-gradient(ellipse at center,#000 20%,transparent 75%)}
+    button,input,textarea{font:inherit;color:inherit}
+    button{cursor:pointer;background:none;border:0}
+    button:disabled{opacity:.45;cursor:wait}
+    button:focus-visible,summary:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+
+    .topbar{position:relative;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 24px;padding-top:max(16px,env(safe-area-inset-top))}
+    .brand-name{font-size:22px;font-weight:700;letter-spacing:.42em;color:var(--red);text-shadow:0 0 14px rgba(255,23,68,.85)}
+    .brand-sub{font-size:11px;letter-spacing:.3em;color:var(--muted)}
+    .top-right{display:flex;align-items:center;gap:16px}
+    #connection{padding:6px 12px;border:1px solid var(--line);border-radius:999px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--red-soft);white-space:nowrap}
+    .clock{display:flex;flex-direction:column;align-items:flex-end}
+    .clock span{font-size:20px;letter-spacing:.08em}
+    .clock small{font-size:11px;color:var(--muted);text-transform:uppercase}
+
+    main{position:relative;flex:1;min-height:0;display:grid;grid-template-columns:250px minmax(0,1fr) 420px;grid-template-rows:minmax(0,1fr);gap:16px;padding:0 24px max(24px,env(safe-area-inset-bottom))}
+    .panel{position:relative;display:flex;flex-direction:column;min-height:0;min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 0 24px rgba(255,23,68,.12),inset 0 0 32px rgba(255,23,68,.05)}
+    .panel::before,.panel::after{content:"";position:absolute;width:16px;height:16px;border:0 solid var(--red);pointer-events:none}
+    .panel::before{top:-1px;left:-1px;border-width:2px 0 0 2px;border-top-left-radius:12px}
+    .panel::after{bottom:-1px;right:-1px;border-width:0 2px 2px 0;border-bottom-right-radius:12px}
+    .panel-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:0 8px 0 16px;min-height:48px;flex:none;border-bottom:1px solid var(--line)}
+    h2{font-size:12px;letter-spacing:.3em;color:var(--red)}
+
+    .system{align-self:start;max-height:100%;overflow-y:auto}
+    .info{display:grid;grid-template-columns:auto 1fr;gap:12px;padding:16px;font-size:12px}
+    .info dt{color:var(--muted);letter-spacing:.14em;font-size:11px}
+    .info dd{text-align:right;overflow-wrap:anywhere}
+
+    .core-col{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;min-height:0;min-width:0}
+    .core{position:relative;width:min(100%,calc(100vh - 190px),620px);aspect-ratio:1;flex:none}
+    .core canvas,.rings{position:absolute;inset:0;width:100%;height:100%}
+    .rings{fill:none;stroke:var(--red);opacity:.38;filter:drop-shadow(0 0 5px var(--red));transition:opacity .4s}
+    .ring{transform-origin:200px 200px}
+    .r1{animation:rot 140s linear infinite}
+    .r2{animation:rot 46s linear infinite reverse}
+    .r3{animation:rot 24s linear infinite}
+    .spin{opacity:0;animation:rot 1.4s linear infinite}
+    body[data-state="thinking"] .spin{opacity:1}
+    body[data-state="thinking"] .r2{animation-duration:8s}
+    body:not([data-state="idle"]) .rings{opacity:.75}
+    body[data-state="error"] .rings{stroke:#ff961e}
+    .status{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:700;letter-spacing:.32em;color:var(--red)}
+    .dot{width:8px;height:8px;border-radius:50%;background:var(--red);box-shadow:0 0 10px var(--red)}
+    body:not([data-state="idle"]) .dot{animation:blink 1s ease-in-out infinite}
+    body[data-state="error"] .status{color:#ff961e}
+
+    #login{display:flex;flex-direction:column;flex:1;min-height:0}
+    .tag{font-size:10px;letter-spacing:.14em;color:var(--muted);padding-right:8px}
+    .login-body{flex:1;min-height:0;overflow-y:auto;padding:16px;display:flex;flex-direction:column}
+    .login-body>*{flex:none}
+    #login-form{padding-top:18px}
+    #login p,.hint{color:var(--muted);font-size:12px}
+    #login p b{color:var(--red);letter-spacing:.18em;font-size:11px;display:block}
+    label{display:block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+    .field{display:flex;align-items:center;gap:8px;padding:0 12px;margin-bottom:14px;border:1px solid var(--line);border-radius:10px;background:rgba(0,0,0,.55)}
+    .field:focus-within{border-color:var(--red);box-shadow:0 0 12px rgba(255,23,68,.4)}
+    .field span{color:var(--red);font-size:18px}
+    .field input{flex:1;min-width:0;height:46px;border:0;outline:0;background:transparent;color:var(--text);font-size:16px}
+    textarea{width:100%;border:1px solid var(--line);border-radius:10px;background:rgba(0,0,0,.55);color:var(--text);padding:12px;font-size:16px;outline:0}
+    textarea:focus{border-color:var(--red);box-shadow:0 0 12px rgba(255,23,68,.4)}
+    textarea::placeholder{color:var(--muted);font-size:14px}
+    .primary{background:var(--red);border-radius:10px;color:#0a0002;font-weight:700;box-shadow:0 0 14px rgba(255,23,68,.55)}
+    .wide{width:100%;min-height:48px;margin-top:4px}
+    .hint{margin-top:auto;padding-top:12px}
+    #login-error{color:#ffb35c;min-height:20px;font-size:12px;margin-top:8px}
+
+    #chat{display:none;flex:1;min-height:0;flex-direction:column}
+    .text-btn{min-height:44px;min-width:44px;padding:0 10px;font-size:12px;color:var(--muted)}
+    .text-btn:hover{color:var(--red-soft)}
+    #messages{flex:1 1 0;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;padding:16px;display:flex;flex-direction:column;gap:14px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+    .message{flex:none}
+    .message.owner{padding-left:10px;border-left:2px solid var(--red)}
+    .who{font-size:11px;font-weight:700;letter-spacing:.18em;color:var(--red)}
+    .message.owner .who{color:var(--red-soft)}
+    .body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+    time{display:block;color:var(--muted);font-size:10px;margin-top:4px}
+    .empty{margin:auto;text-align:center;color:var(--muted);font-size:13px;padding:24px}
+    #chat-status{flex:none;min-height:26px;padding:4px 16px;color:var(--muted);font-size:11px}
+    #trace-panel{flex:none;margin:0 10px;color:var(--muted);font-size:11px}
+    #trace-panel summary{cursor:pointer;padding:6px}
+    #trace-log{max-height:130px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:rgba(0,0,0,.55);border:1px solid var(--line);border-radius:10px;padding:9px;font:11px/1.45 var(--mono)}
+    .composer{display:flex;gap:8px;align-items:flex-end;padding:10px;border-top:1px solid var(--line);flex:none}
+    .composer textarea{flex:1 1 auto;min-width:0;height:48px;min-height:48px;max-height:150px;resize:vertical}
+    .send{flex:none;min-width:76px;height:48px}
+    .icon-btn{flex:none;display:grid;place-items:center;width:48px;height:48px;border:1px solid var(--line);border-radius:10px;color:var(--red-soft)}
+    .icon-btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+    .icon-btn[aria-pressed="true"]{background:var(--red);border-color:var(--red);color:#0a0002;box-shadow:0 0 14px rgba(255,23,68,.55)}
+    .head-actions{display:flex;align-items:center}
+    .text-btn[aria-pressed="true"]{color:var(--red-soft);text-shadow:0 0 10px var(--red)}
+    #voice-status{flex:none;padding:0 16px 6px;color:#ffb35c;font-size:11px}
+    #voice-status:empty{display:none}
+
+    @keyframes rot{to{transform:rotate(360deg)}}
+    @keyframes blink{50%{opacity:.3}}
+    @media(max-width:1199px){main{grid-template-columns:minmax(0,1fr) 390px}.system{display:none}}
+    @media(max-width:759px){
+      .topbar{padding:10px 16px;padding-top:max(10px,env(safe-area-inset-top))}
+      .brand-name{font-size:17px;letter-spacing:.3em}
+      .brand-sub{font-size:9px}
+      .clock{display:none}
+      main{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:8px;padding:0 10px max(10px,env(safe-area-inset-bottom))}
+      .core-col{gap:4px}
+      .core{width:min(70vw,30vh)}
+      .status{font-size:11px}
+      #messages{padding:12px}
+      body.auth .core{width:min(52vw,22vh)}
+      .send{min-width:64px}
+    }
+    /* Layar pendek (keyboard HP terbuka): percakapan diutamakan. */
+    @media(max-width:759px) and (max-height:620px){.core{width:min(46vw,20vh)}#trace-panel{display:none}}
+    @media(max-width:759px) and (max-height:460px){.core-col{display:none}main{grid-template-rows:minmax(0,1fr)}}
+    @media(min-width:760px) and (max-height:520px){.topbar{padding:8px 24px}.core{width:min(100%,calc(100vh - 130px))}}
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+  </style>
+</head>
+<body data-state="idle" class="auth">
+<div class="grid-bg" aria-hidden="true"></div>
+<header class="topbar">
+  <div>
+    <div class="brand-name" aria-label="DW Terminal">DW</div>
+    <div class="brand-sub">DIRECT OWNER CHANNEL</div>
+  </div>
+  <div class="top-right">
+    <span id="connection">Belum terhubung</span>
+    <div class="clock"><span id="clock">00:00</span><small id="date"></small></div>
+  </div>
+</header>
+<main>
+  <aside class="panel system" aria-label="Status sistem">
+    <div class="panel-head"><h2>SISTEM</h2></div>
+    <dl class="info">
+      <dt>MODEL</dt><dd id="info-model">-</dd>
+      <dt>PROVIDER</dt><dd id="info-provider">-</dd>
+      <dt>DURASI</dt><dd id="info-duration">-</dd>
+      <dt>KEJADIAN</dt><dd id="info-event">-</dd>
+      <dt>SINKRON</dt><dd id="info-sync">-</dd>
+    </dl>
+  </aside>
+
+  <section class="core-col" aria-label="Orb neuron">
+    <div class="core">
+      <svg class="rings" viewBox="0 0 400 400" aria-hidden="true">
+        <g class="ring r1"><circle cx="200" cy="200" r="192" stroke-width="6" stroke-dasharray="1 11"></circle></g>
+        <g class="ring r2"><circle cx="200" cy="200" r="180" stroke-width="1.5" stroke-dasharray="220 80 40 80 300 120"></circle></g>
+        <g class="ring r3"><circle cx="200" cy="200" r="168" stroke-width="3" stroke-dasharray="60 468"></circle></g>
+        <g class="ring spin"><circle cx="200" cy="200" r="156" stroke-width="2" stroke-dasharray="120 860"></circle></g>
+      </svg>
+      <canvas id="orb" aria-hidden="true"></canvas>
+    </div>
+    <div class="status" role="status"><span class="dot"></span><span id="status-text">SIAGA</span></div>
+  </section>
+
+  <section class="panel terminal">
+    <section id="login" aria-label="Login owner">
+      <div class="panel-head"><h2>AKSES OWNER</h2><span class="tag">HMAC · HTTPS</span></div>
+      <div class="login-body">
+        <p><b>SISTEM</b>Masuk ke DW dengan kredensial owner yang sudah terdaftar. Token tidak disimpan di browser.</p>
+        <form id="login-form" autocomplete="off">
+          <label for="installation">Installation ID</label>
+          <div class="field"><span aria-hidden="true">›</span><input id="installation" name="installation" value="dw-owner" required maxlength="96" spellcheck="false" autocapitalize="none"></div>
+          <label for="token">Owner token</label>
+          <div class="field"><span aria-hidden="true">›</span><input id="token" name="token" type="password" required minlength="32" autocomplete="off" spellcheck="false"></div>
+          <button class="primary wide" id="login-button" type="submit">Hubungkan</button>
+          <div id="login-error" role="alert"></div>
+        </form>
+        <div class="hint">Jangan masukkan token pada perangkat bersama.</div>
+      </div>
+    </section>
+    <section id="chat" aria-label="Percakapan DW">
+      <div class="panel-head"><h2>TERMINAL</h2><div class="head-actions"><button class="text-btn" id="speak-toggle" type="button" aria-pressed="false">Suara: mati</button><button class="text-btn" id="logout" type="button">Keluar</button></div></div>
+      <div id="messages" role="log" aria-live="polite"><div class="empty">Belum ada pesan.</div></div>
+      <div id="chat-status" role="status">Menunggu pesan.</div>
+      <details id="trace-panel"><summary>Jejak eksekusi DW</summary><pre id="trace-log">Belum ada jejak.</pre></details>
+      <div id="voice-status" role="status"></div>
+      <form class="composer" id="send-form">
+        <button class="icon-btn" id="mic" type="button" aria-label="Bicara" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg>
+        </button>
+        <textarea id="message-input" maxlength="4000" rows="1" placeholder="Tulis pesan…" aria-label="Pesan untuk DW" required></textarea>
+        <button class="primary send" id="send-button" type="submit">Kirim</button>
+      </form>
+    </section>
+  </section>
+</main>
+<script nonce="__CSP_NONCE__">__ORB_SCRIPT__</script>
+<script nonce="__CSP_NONCE__">
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const login = $("login");
+  const chat = $("chat");
+  const connection = $("connection");
+  const messages = $("messages");
+  const chatStatus = $("chat-status");
+  const loginError = $("login-error");
+  const loginButton = $("login-button");
+  const sendButton = $("send-button");
+  const messageInput = $("message-input");
+  let session = null;
+  let pollHandle = null;
+  let cursor = 0;
+  let traceCursor = 0;
+  let refreshingTraces = false;
+  const rendered = new Set();
+  const optimistic = new Map();
+  let refreshing = false;
+
+  // ---------- Orb neuron: statusnya mengikuti percakapan asli ----------
+  const orb = window.createNeuronOrb($("orb"));
+  const LABELS = { idle: "SIAGA", listening: "MENYIMAK", thinking: "BERPIKIR", speaking: "MENJAWAB", error: "GALAT" };
+  const REPLY_WAIT_MS = 180000;
+  let waitingSince = 0;
+  let speakingUntil = 0;
+  let speakingTimer = null;
+  let broken = false;
+
+  function renderState() {
+    const now = Date.now();
+    let state = "idle";
+    if (recognition) state = "listening";
+    else if (broken) state = "error";
+    else if (now < speakingUntil) state = "speaking";
+    else if (waitingSince && now - waitingSince < REPLY_WAIT_MS) state = "thinking";
+    else if (session && document.activeElement === messageInput && messageInput.value.trim()) state = "listening";
+    if (document.body.dataset.state === state) return;
+    document.body.dataset.state = state;
+    orb.setState(state);
+    $("status-text").textContent = LABELS[state];
+  }
+
+  function speak(text) {
+    const duration = Math.min(6000, 1500 + text.length * 15);
+    speakingUntil = Math.max(speakingUntil, Date.now() + duration);
+    window.clearTimeout(speakingTimer);
+    speakingTimer = window.setTimeout(renderState, duration + 50);
+  }
+
+  // ---------- Suara: dikte (mikrofon) dan bacakan balasan ----------
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const synth = window.speechSynthesis;
+  const micButton = $("mic");
+  const speakToggle = $("speak-toggle");
+  const voiceStatus = $("voice-status");
+  let recognition = null;
+  let micConsent = false;
+  let readAloud = false;
+
+  function stopListening() {
+    const active = recognition;
+    recognition = null;
+    micButton.setAttribute("aria-pressed", "false");
+    if (active) active.abort();
+    renderState();
+  }
+
+  function startListening() {
+    if (!Recognition) {
+      voiceStatus.textContent = "Browser ini belum mendukung input suara. Coba Chrome atau Edge.";
+      return;
+    }
+    if (!micConsent) {
+      micConsent = true;
+      voiceStatus.textContent = "Perhatian: pengenalan suara dijalankan browser dan audio dapat dikirim ke server pembuat browser. Ketuk mikrofon sekali lagi jika setuju.";
+      return;
+    }
+    stopSpeaking();
+    const base = messageInput.value.trim();
+    const current = new Recognition();
+    current.lang = "id-ID";
+    current.interimResults = true;
+    current.continuous = false;
+    current.onresult = (event) => {
+      if (recognition !== current) return;
+      const heard = Array.from(event.results, (result) => result[0].transcript).join(" ").trim();
+      messageInput.value = (base ? base + " " : "") + heard;
+      if (messageInput.value.length > 4000) messageInput.value = messageInput.value.slice(0, 4000);
+    };
+    current.onerror = (event) => {
+      if (recognition !== current) return;
+      voiceStatus.textContent = event.error === "not-allowed" || event.error === "service-not-allowed"
+        ? "Izin mikrofon ditolak. Izinkan mikrofon di pengaturan browser."
+        : "Input suara gagal: " + String(event.error || "tidak diketahui");
+    };
+    current.onend = () => {
+      if (recognition !== current) return;
+      recognition = null;
+      micButton.setAttribute("aria-pressed", "false");
+      if (voiceStatus.textContent === "Mendengarkan…") {
+        voiceStatus.textContent = messageInput.value.trim() ? "Periksa teksnya, lalu tekan Kirim." : "";
+      }
+      renderState();
+    };
+    try {
+      current.start();
+    } catch (_) {
+      voiceStatus.textContent = "Mikrofon tidak bisa dimulai.";
+      return;
+    }
+    recognition = current;
+    broken = false;
+    micButton.setAttribute("aria-pressed", "true");
+    voiceStatus.textContent = "Mendengarkan…";
+    renderState();
+  }
+
+  // Hanya suara yang tersimpan di perangkat, agar teks balasan tidak dikirim ke layanan luar.
+  function localVoice() {
+    const voices = synth ? synth.getVoices().filter((voice) => voice.localService) : [];
+    return voices.find((voice) => /^(id|in)([-_]|$)/i.test(voice.lang)) || null;
+  }
+
+  function stopSpeaking() {
+    if (synth) synth.cancel();
+    speakingUntil = 0;
+    renderState();
+  }
+
+  function setReadAloud(on) {
+    readAloud = on;
+    speakToggle.setAttribute("aria-pressed", String(on));
+    speakToggle.textContent = on ? "Suara: aktif" : "Suara: mati";
+    if (!on) stopSpeaking();
+  }
+
+  function readReply(text) {
+    const voice = localVoice();
+    if (!voice) return;
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.voice = voice;
+    utterance.lang = voice.lang;
+    const done = () => {
+      if (synth.speaking || synth.pending) return;
+      speakingUntil = 0;
+      renderState();
+    };
+    utterance.onend = done;
+    utterance.onerror = done;
+    speakingUntil = Date.now() + Math.min(120000, 2000 + text.length * 100);
+    synth.speak(utterance);
+  }
+
+  function resetSystem() {
+    waitingSince = 0;
+    speakingUntil = 0;
+    broken = false;
+    ["info-model", "info-provider", "info-duration", "info-event", "info-sync"].forEach((id) => {
+      $(id).textContent = "-";
+    });
+    renderState();
+  }
+
+  function tick() {
+    const now = new Date();
+    $("clock").textContent = now.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }).replace(".", ":");
+    $("date").textContent = now.toLocaleDateString("id-ID", { weekday: "short", day: "numeric", month: "short" });
+    renderState();
+  }
+
+  function hex(bytes) {
+    return Array.from(new Uint8Array(bytes), (value) => value.toString(16).padStart(2, "0")).join("");
+  }
+
+  async function signedRequest(method, path, payload) {
+    if (!session) throw new Error("Sesi telah berakhir. Silakan masuk kembali.");
+    const body = method === "POST" ? JSON.stringify(payload) : "";
+    const digest = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)));
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const nonce = crypto.randomUUID();
+    const key = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(session.token),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"]
+    );
+    const canonical = [method, path, timestamp, nonce, digest, session.installationId, "installation-v1"].join("\n");
+    const signature = hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(canonical)));
+    const headers = {
+      "Authorization": "Bearer " + session.token,
+      "X-DW-Installation-ID": session.installationId,
+      "X-DW-Gateway-Key-ID": "installation-v1",
+      "X-DW-Gateway-Timestamp": timestamp,
+      "X-DW-Gateway-Nonce": nonce,
+      "X-DW-Body-SHA256": digest,
+      "X-DW-Gateway-Signature": signature
+    };
+    if (method === "POST") headers["Content-Type"] = "application/json";
+    const response = await fetch(path, {
+      method,
+      headers,
+      body: method === "POST" ? body : undefined,
+      cache: "no-store",
+      credentials: "omit",
+      redirect: "error",
+      referrerPolicy: "no-referrer"
+    });
+    let data = {};
+    try { data = await response.json(); } catch (_) {}
+    if (!response.ok) {
+      const error = new Error(data.error || ("HTTP " + response.status));
+      error.status = response.status;
+      throw error;
+    }
+    return data;
+  }
+
+  function showLogin(errorText) {
+    if (pollHandle !== null) window.clearInterval(pollHandle);
+    pollHandle = null;
+    session = null;
+    cursor = 0;
+    traceCursor = 0;
+    refreshingTraces = false;
+    $("trace-log").textContent = "Belum ada jejak.";
+    rendered.clear();
+    optimistic.clear();
+    messages.replaceChildren();
+    chat.style.display = "none";
+    login.style.display = "flex";
+    document.body.classList.add("auth");
+    stopListening();
+    setReadAloud(false);
+    micConsent = false;
+    voiceStatus.textContent = "";
+    connection.textContent = "Belum terhubung";
+    $("token").value = "";
+    messageInput.value = "";
+    loginError.textContent = errorText || "";
+    resetSystem();
+  }
+
+  function messageArticle(owner, text) {
+    const article = document.createElement("article");
+    article.className = "message " + (owner ? "owner" : "dw");
+    const who = document.createElement("div");
+    who.className = "who";
+    who.textContent = owner ? "KAMU" : "DW";
+    const body = document.createElement("div");
+    body.className = "body";
+    body.textContent = text;
+    const time = document.createElement("time");
+    article.append(who, body, time);
+    return { article, time };
+  }
+
+  function appendMessage(message, live) {
+    if (!message || !Number.isSafeInteger(message.id) || rendered.has(message.id)) return;
+    const pending = optimistic.get(message.client_message_id);
+    if (pending) {
+      pending.time.textContent = Number.isFinite(Number(message.created_at))
+        ? new Date(Number(message.created_at) * 1000).toLocaleString()
+        : "";
+      pending.status.textContent = "Terkirim";
+      optimistic.delete(message.client_message_id);
+      rendered.add(message.id);
+      if (message.id > cursor) cursor = message.id;
+      return;
+    }
+    rendered.add(message.id);
+    if (messages.querySelector(".empty")) messages.replaceChildren();
+    const owner = message.direction === "owner_to_dw";
+    const text = typeof message.text === "string" ? message.text : "";
+    const item = messageArticle(owner, text);
+    const created = Number(message.created_at);
+    item.time.textContent = Number.isFinite(created) ? new Date(created * 1000).toLocaleString() : "";
+    messages.append(item.article);
+    messages.scrollTop = messages.scrollHeight;
+    if (message.id > cursor) cursor = message.id;
+    if (!owner) {
+      waitingSince = 0;
+      if (live) {
+        speak(text);
+        if (readAloud) readReply(text);
+      }
+    } else if (message.status === "pending" || message.status === "claimed") {
+      waitingSince = Number.isFinite(created) ? created * 1000 : Date.now();
+    }
+  }
+
+  function appendOptimisticMessage(text, clientMessageId) {
+    if (messages.querySelector(".empty")) messages.replaceChildren();
+    const item = messageArticle(true, text);
+    item.time.textContent = new Date().toLocaleString();
+    const status = document.createElement("time");
+    status.textContent = "Mengirim…";
+    item.article.append(status);
+    messages.append(item.article);
+    messages.scrollTop = messages.scrollHeight;
+    optimistic.set(clientMessageId, { article: item.article, time: item.time, status });
+  }
+
+  async function refreshTraces() {
+    if (!session || refreshingTraces) return;
+    refreshingTraces = true;
+    try {
+      const data = await signedRequest("GET", "/v1/terminal/traces?after=" + String(traceCursor) + "&limit=50");
+      const rows = Array.isArray(data.traces) ? data.traces : [];
+      if (rows.length) {
+        const log = $("trace-log");
+        const existing = log.textContent === "Belum ada jejak." ? "" : log.textContent + "\n";
+        const renderedRows = rows.map((row) => {
+          const stamp = Number.isFinite(Number(row.created_at))
+            ? new Date(Number(row.created_at) * 1000).toLocaleTimeString() : "";
+          return stamp + " · " + String(row.event || "event")
+            + " · msg=" + String(row.message_id ?? "-")
+            + " · run=" + String(row.run_id || "-")
+            + " · " + String(row.status || "-")
+            + " · " + String(row.provider || "-") + "/" + String(row.model || "-")
+            + " · " + String(row.duration_ms ?? "-") + "ms";
+        });
+        log.textContent = (existing + renderedRows.join("\n")).split("\n").slice(-80).join("\n");
+        rows.forEach((row) => {
+          if (row.model) $("info-model").textContent = String(row.model);
+          if (row.provider) $("info-provider").textContent = String(row.provider);
+          if (row.duration_ms !== null && row.duration_ms !== undefined) {
+            $("info-duration").textContent = String(row.duration_ms) + " ms";
+          }
+          if (row.event) $("info-event").textContent = String(row.event);
+        });
+        traceCursor = Number(data.next_cursor) || traceCursor;
+      }
+    } catch (_) {
+      // Trace display is diagnostic-only; it must not interrupt chat delivery.
+    } finally {
+      refreshingTraces = false;
+    }
+  }
+
+  async function refreshHistory(initial) {
+    if (!session || refreshing) return;
+    refreshing = true;
+    const path = initial
+      ? "/v1/terminal/history?before=9007199254740991&limit=50"
+      : "/v1/terminal/history?after=" + String(cursor) + "&limit=50";
+    try {
+      const data = await signedRequest("GET", path);
+      const rows = Array.isArray(data.messages) ? data.messages : [];
+      rows.forEach((row) => appendMessage(row, !initial));
+      if (!rows.length && initial && messages.childElementCount === 0) {
+        const empty = document.createElement("div");
+        empty.className = "empty";
+        empty.textContent = "Belum ada percakapan. Kirim pesan pertama ke DW.";
+        messages.replaceChildren(empty);
+      }
+      chatStatus.textContent = "Terhubung · sinkron otomatis setiap 3 detik";
+      connection.textContent = "● Terhubung";
+      $("info-sync").textContent = new Date().toLocaleTimeString("id-ID");
+      broken = false;
+      renderState();
+      await refreshTraces();
+    } catch (error) {
+      if (error.status === 401 || error.status === 403) {
+        showLogin("Kredensial tidak valid atau akses owner sudah dicabut.");
+        return;
+      }
+      chatStatus.textContent = "Koneksi terganggu: " + error.message;
+      connection.textContent = "Gangguan koneksi";
+      broken = true;
+      renderState();
+    } finally {
+      refreshing = false;
+    }
+  }
+
+  $("login-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!event.currentTarget.reportValidity()) return;
+    const installationId = $("installation").value.trim();
+    const token = $("token").value;
+    if (!/^[A-Za-z0-9_-]{1,96}$/.test(installationId) || new TextEncoder().encode(token).length < 32) {
+      loginError.textContent = "Installation ID atau token tidak valid.";
+      return;
+    }
+    loginButton.disabled = true;
+    loginError.textContent = "Memeriksa kredensial…";
+    session = { installationId, token };
+    try {
+      await signedRequest("GET", "/v1/terminal/history?after=0&limit=1");
+      $("token").value = "";
+      login.style.display = "none";
+      chat.style.display = "flex";
+      document.body.classList.remove("auth");
+      connection.textContent = "● Terhubung";
+      await refreshHistory(true);
+      if (session) pollHandle = window.setInterval(() => refreshHistory(false), 3000);
+    } catch (error) {
+      session = null;
+      loginError.textContent = error.status === 401 || error.status === 403
+        ? "Kredensial tidak cocok atau instalasi tidak aktif."
+        : "Tidak dapat menghubungkan: " + error.message;
+      connection.textContent = "Belum terhubung";
+      $("token").value = "";
+    } finally {
+      loginButton.disabled = false;
+    }
+  });
+
+  $("send-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    stopListening();
+    const text = messageInput.value.trim();
+    if (!text || !session) return;
+    voiceStatus.textContent = "";
+    const clientMessageId = "web:" + crypto.randomUUID();
+    messageInput.value = "";
+    appendOptimisticMessage(text, clientMessageId);
+    sendButton.disabled = true;
+    chatStatus.textContent = "Mengirim pesan ke mailbox DW…";
+    broken = false;
+    speakingUntil = 0;
+    waitingSince = Date.now();
+    renderState();
+    try {
+      const data = await signedRequest("POST", "/v1/terminal/messages", {
+        message_id: clientMessageId,
+        text
+      });
+      if (data.message) appendMessage(data.message, true);
+      chatStatus.textContent = "Pesan terkirim ke mailbox. Menunggu DW membalas…";
+      await refreshHistory(false);
+    } catch (error) {
+      const pending = optimistic.get(clientMessageId);
+      if (pending) {
+        pending.status.textContent = "Gagal dikirim";
+        optimistic.delete(clientMessageId);
+      }
+      if (error.status === 401 || error.status === 403) {
+        showLogin("Sesi owner tidak berlaku. Silakan masuk kembali.");
+      } else {
+        messageInput.value = text;
+        chatStatus.textContent = "Pesan belum terkirim: " + error.message + " · teks dikembalikan ke kolom pesan.";
+        waitingSince = 0;
+        broken = true;
+        renderState();
+      }
+    } finally {
+      sendButton.disabled = false;
+    }
+  });
+
+  messageInput.addEventListener("input", () => {
+    broken = false;
+    renderState();
+  });
+  messageInput.addEventListener("blur", renderState);
+  $("logout").addEventListener("click", () => showLogin(""));
+  micButton.addEventListener("click", () => {
+    if (!recognition) {
+      startListening();
+      return;
+    }
+    recognition.stop();
+  });
+  speakToggle.addEventListener("click", () => {
+    if (!readAloud && !localVoice()) {
+      voiceStatus.textContent = "Perangkat ini tidak punya suara bahasa Indonesia lokal untuk membacakan balasan.";
+      return;
+    }
+    voiceStatus.textContent = "";
+    setReadAloud(!readAloud);
+  });
+  // Sebagian browser baru memuat daftar suara setelah diminta sekali.
+  if (synth) synth.getVoices();
+  tick();
+  window.setInterval(tick, 1000);
+})();
+</script>
+</body>
+</html>`;
 
 export function createChatPageResponse(): Response {
   const random = crypto.getRandomValues(new Uint8Array(18));
   const nonce = btoa(String.fromCharCode(...random));
-  const page = PAGE.replaceAll("__CSP_NONCE__", nonce);
+  const page = PAGE.replace("__ORB_SCRIPT__", () => ORB_SCRIPT).replaceAll("__CSP_NONCE__", nonce);
   const policy = [
     "default-src 'none'",
     "base-uri 'none'",
@@ -26,7 +711,7 @@ export function createChatPageResponse(): Response {
       "x-content-type-options": "nosniff",
       "referrer-policy": "no-referrer",
       "x-frame-options": "DENY",
-      "permissions-policy": "camera=(), microphone=(), geolocation=()",
+      "permissions-policy": "camera=(), microphone=(self), geolocation=()",
     },
   });
 }

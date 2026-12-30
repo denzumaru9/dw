@@ -394,6 +394,16 @@ it("uses the existing signed terminal APIs without browser credential persistenc
     expect(html).not.toContain("<script src=");
   });
 
+  it("allows the microphone for this origin only and asks before first use", async () => {
+    const response = await handleMemoryRequest(new Request("https://dw.example/chat"), env);
+    expect(response.headers.get("permissions-policy")).toBe("camera=(), microphone=(self), geolocation=()");
+    const html = await response.text();
+    expect(html).toContain('id="mic"');
+    expect(html).toContain("if (!micConsent)");
+    expect(html).toContain("voice.localService");
+    expect(html).not.toContain("__ORB_SCRIPT__");
+  });
+
   it("serves the browser chat page when a browser or wrapper appends harmless query strings", async () => {
     const response = await handleMemoryRequest(new Request("https://dw.example/chat?utm_source=app&ref=home"), env);
     expect(response.status).toBe(200);
