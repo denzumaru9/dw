@@ -347,6 +347,13 @@ class UnifiedBrain:
                 agent = InternalResearchAgent(
                     search=lambda query, limit=5: self._run_research_search(query, limit),
                     read=self._run_research_read,
+                    planner=lambda topic: engine.reply_structured(
+                        mailbox,
+                        "Buat rencana riset untuk topik berikut: " + topic + ". "
+                        "Jangan menjawab topiknya. Keluarkan JSON objek saja dengan field queries berupa 2 sampai 3 string query pencarian yang saling melengkapi. "
+                        "Query pertama untuk gambaran umum, query kedua mengutamakan dokumentasi/sumber primer, query ketiga mencari bukti independen, batasan, atau perbedaan temuan. "
+                        "Setiap query harus spesifik, ringkas, dan tidak lebih dari 160 karakter.",
+                    ),
                 )
                 research = agent.run(research_topic[:400])
                 self.runtime.memory.append("research_run_completed", {
