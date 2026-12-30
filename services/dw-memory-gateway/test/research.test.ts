@@ -61,6 +61,43 @@ describe("authenticated D1-backed web research", () => {
     expect(await response.json()).toEqual({ error: "gateway_auth_invalid" });
   });
 
+  it("falls back to Bing public HTML when DuckDuckGo is unavailable", async () => {
+    const suffix = crypto.randomUUID().replace(/-/g, "");
+    const installationId = "research-fallback-" + suffix;
+    const ownerId = "owner-fallback-" + suffix;
+    const token = "research-fallback-" + suffix + "-credential";
+    await workerEnv.DB.prepare(
+      "INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status) VALUES (?, ?, ?, 'active')",
+    ).bind(installationId, ownerId, await sha256Hex(token)).run();
+
+    const upstream = vi.fn()
+      .mockResolvedValueOnce(new Response("blocked", { status: 403 }))
+      .mockResolvedValueOnce(new Response(
+        '<html><li class="b_algo"><h2><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP">HTTP | MDN</a></h2><p>HTTP is an application protocol for distributed systems.</p></li></html>',
+        { status: 200, headers: { "content-type": "text/html" } },
+      ));
+    vi.stubGlobal("fetch", upstream);
+    try {
+      const response = await handleMemoryRequest(
+        await signedResearchRequest("HTTP protocol overview", token, installationId),
+        {
+          ...workerEnv,
+          RATE_LIMITER: { limit: async () => ({ success: true }) },
+        } as unknown as Env,
+      );
+      expect(response.status).toBe(200);
+      const body = await response.json() as { source: string; results: Array<{title:string;snippet:string;url:string}> };
+      expect(body.source).toBe("bing_html");
+      expect(body.results).toHaveLength(1);
+      expect(body.results[0].title).toContain("HTTP");
+      expect(body.results[0].snippet).toContain("application protocol");
+      expect(body.results[0].url).toBe("https://developer.mozilla.org/en-US/docs/Web/HTTP");
+      expect(upstream).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("rejects oversized upstream research bodies while streaming", async () => {
     const suffix = crypto.randomUUID().replace(/-/g, "");
     const installationId = "research-large-" + suffix;
