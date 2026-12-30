@@ -282,6 +282,30 @@ describe("D1 memory Worker route boundary", () => {
       "SELECT status, direction FROM dw_terminal_messages WHERE owner_id = ? AND client_message_id = ?",
     ).bind(ownerId, messageId).first<{ status: string; direction: string }>();
     expect(stored).toEqual({ status: "pending", direction: "owner_to_dw" });
+    const historyPath = `/v1/terminal/history?after=0&limit=50&session_id=${sessionId}`;
+    const historyTimestamp = String(Math.floor(Date.now() / 1000));
+    const historyNonce = crypto.randomUUID();
+    const emptyDigest = await sha256Hex(new Uint8Array());
+    const historySignature = await signGatewayRequest({
+      method: "GET", pathAndQuery: historyPath, timestamp: historyTimestamp,
+      nonce: historyNonce, bodyDigest: emptyDigest, installationId,
+      keyId: "installation-v1", secret: token,
+    });
+    const historyResponse = await handleMemoryRequest(new Request("https://dw.example" + historyPath, {
+      headers: {
+        authorization: `Bearer ${token}`,
+        "x-dw-installation-id": installationId,
+        "x-dw-gateway-key-id": "installation-v1",
+        "x-dw-gateway-timestamp": historyTimestamp,
+        "x-dw-gateway-nonce": historyNonce,
+        "x-dw-body-sha256": emptyDigest,
+        "x-dw-gateway-signature": historySignature,
+      },
+    }), legacyEnv);
+    expect(historyResponse.status).toBe(200);
+    const historyBody = await historyResponse.json() as { messages: Array<{ session_id: string; client_message_id: string }> };
+    expect(historyBody.messages).toHaveLength(1);
+    expect(historyBody.messages[0]).toMatchObject({ session_id: sessionId, client_message_id: messageId });
   });
 
 
