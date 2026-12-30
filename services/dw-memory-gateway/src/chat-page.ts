@@ -520,6 +520,83 @@ const PAGE = String.raw`<!doctype html>
     optimistic.set(clientMessageId, { article: item.article, time: item.time, status });
   }
 
+  async function loadSavedSessions() {
+    if (!session) return;
+    try {
+      const data = await signedRequest("GET", "/v1/terminal/sessions");
+      savedSessions = Array.isArray(data.sessions) ? data.sessions : [];
+      const list = $("session-list");
+      list.replaceChildren();
+      if (!savedSessions.length) {
+        const empty = document.createElement("div");
+        empty.className = "empty";
+        empty.textContent = "Belum ada sesi tersimpan.";
+        list.append(empty);
+        return;
+      }
+      for (const item of savedSessions) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "session-row";
+        button.setAttribute("aria-current", String(item.session_id === activeChatSessionId));
+        const label = document.createElement("span");
+        label.textContent = String(item.title || "Percakapan");
+        const meta = document.createElement("small");
+        meta.textContent = Number.isFinite(Number(item.updated_at))
+          ? new Date(Number(item.updated_at) * 1000).toLocaleString("id-ID")
+          : "";
+        label.append(meta);
+        button.append(label);
+        button.addEventListener("click", async () => {
+          if (!item.session_id || item.session_id === activeChatSessionId) {
+            $("session-drawer").classList.remove("open");
+            $("session-toggle").setAttribute("aria-expanded", "false");
+            return;
+          }
+          activeChatSessionId = item.session_id;
+          cursor = 0;
+          rendered.clear();
+          optimistic.clear();
+          messages.replaceChildren();
+          waitingSince = 0;
+          broken = false;
+          $("session-drawer").classList.remove("open");
+          $("session-toggle").setAttribute("aria-expanded", "false");
+          await refreshHistory(true);
+          await loadSavedSessions();
+        });
+        list.append(button);
+      }
+    } catch (_) {
+      // Session list is auxiliary; the active conversation remains usable.
+    }
+  }
+
+  async function createNewChatSession() {
+    if (!session) return;
+    const button = $("session-new");
+    button.disabled = true;
+    try {
+      const data = await signedRequest("POST", "/v1/terminal/sessions/new", {});
+      const id = data.session?.session_id;
+      if (!id) throw new Error("Sesi baru tidak dapat dibuat.");
+      activeChatSessionId = id;
+      cursor = 0;
+      rendered.clear();
+      optimistic.clear();
+      messages.replaceChildren();
+      waitingSince = 0;
+      broken = false;
+      chatStatus.textContent = "Sesi percakapan baru siap.";
+      await loadSavedSessions();
+      await refreshHistory(true);
+    } catch (error) {
+      chatStatus.textContent = "Gagal membuat sesi baru: " + error.message;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   async function refreshTraces() {
     if (!session || refreshingTraces) return;
     refreshingTraces = true;
@@ -681,6 +758,14 @@ const PAGE = String.raw`<!doctype html>
     renderState();
   });
   messageInput.addEventListener("blur", renderState);
+  $("session-toggle").addEventListener("click", async () => {
+    const drawer = $("session-drawer");
+    const open = !drawer.classList.contains("open");
+    drawer.classList.toggle("open", open);
+    $("session-toggle").setAttribute("aria-expanded", String(open));
+    if (open) await loadSavedSessions();
+  });
+  $("session-new").addEventListener("click", createNewChatSession);
   $("logout").addEventListener("click", () => showLogin(""));
   micButton.addEventListener("click", () => {
     if (!recognition) {
