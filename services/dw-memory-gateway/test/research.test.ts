@@ -73,8 +73,8 @@ describe("authenticated D1-backed web research", () => {
     const upstream = vi.fn()
       .mockResolvedValueOnce(new Response("blocked", { status: 403 }))
       .mockResolvedValueOnce(new Response(
-        '<html><li class="b_algo"><h2><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP">HTTP | MDN</a></h2><p>HTTP is an application protocol for distributed systems.</p></li></html>',
-        { status: 200, headers: { "content-type": "text/html" } },
+        '<?xml version="1.0"?><rss><channel><item><title>HTTP | MDN</title><link>https://developer.mozilla.org/en-US/docs/Web/HTTP</link><description>HTTP is an application protocol for distributed systems.</description></item></channel></rss>',
+        { status: 200, headers: { "content-type": "application/rss+xml" } },
       ));
     vi.stubGlobal("fetch", upstream);
     try {
@@ -87,12 +87,13 @@ describe("authenticated D1-backed web research", () => {
       );
       expect(response.status).toBe(200);
       const body = await response.json() as { source: string; results: Array<{title:string;snippet:string;url:string}> };
-      expect(body.source).toBe("bing_html");
+      expect(body.source).toBe("bing_rss");
       expect(body.results).toHaveLength(1);
       expect(body.results[0].title).toContain("HTTP");
       expect(body.results[0].snippet).toContain("application protocol");
       expect(body.results[0].url).toBe("https://developer.mozilla.org/en-US/docs/Web/HTTP");
       expect(upstream).toHaveBeenCalledTimes(2);
+      expect(String(upstream.mock.calls[1][0])).toContain("format=rss");
     } finally {
       vi.unstubAllGlobals();
     }
@@ -163,7 +164,7 @@ describe("authenticated D1-backed web research", () => {
       expect(body.error).toBe("research_source_unavailable");
       expect(body.provider_diagnostics).toEqual([
         { provider: "duckduckgo_html", status: "http_403" },
-        { provider: "bing_html", status: "http_503" },
+        { provider: "bing_rss", status: "http_503" },
         { provider: "google_html", status: "network_error" },
       ]);
       expect(JSON.stringify(body)).not.toContain("network detail");
