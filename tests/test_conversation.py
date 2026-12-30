@@ -212,5 +212,38 @@ class ConversationHistoryPaginationTests(unittest.TestCase):
                     ConversationEngine()._history(MalformedMailbox(row_id), "current message")
 
 
+    def test_repository_phase_heading_question_returns_exact_source_evidence(self):
+        expected = "FASE 7 — ANDROID PRODUCT DAN PHONE-FIRST CORE HOST"
+
+        def inference_must_not_run(_prompt, *, json_mode=False):
+            self.fail("Exact canonical phase headings must use extractive evidence.")
+
+        engine = ConversationEngine(infer=inference_must_not_run)
+        knowledge = [{
+            "category": "hasil riset internal DW",
+            "provenance": "ROADMAP.txt",
+            "content": f"FAKTA RESMI ROADMAP DW: {expected}",
+        }]
+
+        answer = engine.reply(
+            FakeMailbox(),
+            "Tuliskan judul resmi FASE 7 berdasarkan fakta repository.",
+            knowledge=knowledge,
+        )
+
+        self.assertEqual(answer, expected)
+
+    def test_phase_heading_extraction_requires_title_intent_and_matching_evidence(self):
+        from dw_engine.conversation import _extract_phase_heading_answer
+
+        evidence = "FASE 7 — ANDROID PRODUCT DAN PHONE-FIRST CORE HOST"
+        self.assertIsNone(_extract_phase_heading_answer("Jelaskan FASE 7", evidence))
+        self.assertIsNone(_extract_phase_heading_answer("Apa judul FASE 8?", evidence))
+        self.assertEqual(
+            _extract_phase_heading_answer("Apa judul FASE 7?", evidence),
+            evidence,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
