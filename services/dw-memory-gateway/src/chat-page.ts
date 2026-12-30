@@ -635,7 +635,7 @@ const PAGE = String.raw`<!doctype html>
 
   function renderTraceLog() {
     const rows = traceRows
-      .filter((row) => row.message_id !== null && row.message_id !== undefined && activeMessageIds.has(Number(row.message_id)))
+      .slice()
       .sort((a, b) => Number(b.created_at || 0) - Number(a.created_at || 0) || Number(b.id || 0) - Number(a.id || 0))
       .slice(0, 80);
     $("trace-log").textContent = rows.length ? rows.map((row) => {
@@ -657,8 +657,11 @@ const PAGE = String.raw`<!doctype html>
       if (!activeChatSessionId || activeChatSessionIsNew) { traceRows = []; renderTraceLog(); return; }
       const data = await signedRequest("GET", "/v1/terminal/traces?after=0&limit=50&session_id=" + encodeURIComponent(activeChatSessionId));
       const rows = Array.isArray(data.traces) ? data.traces : [];
+      const toolRows = Array.isArray(data.tool_traces) ? data.tool_traces.map((row) => ({
+        ...row, status: row.outcome || "-", provider: row.source, model: row.operation,
+      })) : [];
+      traceRows = [...rows, ...toolRows];
       if (rows.length) {
-        traceRows = rows;
         rows.forEach((row) => {
           if (row.model) $("info-model").textContent = String(row.model);
           if (row.provider) $("info-provider").textContent = String(row.provider);
