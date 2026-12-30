@@ -242,3 +242,62 @@ def search_public_information(query: str, *, limit: int = 3, env=None) -> dict:
             snippet = extract
         results.append({"title": title[:200], "snippet": snippet[:1200], "url": url, "source": "Web"})
     return {"query": query.strip(), "source": payload.get("source", "public_research"), "results": results}
+
+
+def read_public_source(url: str, *, env=None) -> dict:
+    """Read a bounded public HTTPS source through the authenticated DW gateway."""
+    env = os.environ if env is None else env
+    if not isinstance(url, str) or not 12 <= len(url) <= 1800:
+        raise ValueError("Research source URL is invalid.")
+    parsed = urlparse(url)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("Research source URL must be public HTTPS.")
+    status = networking_status(env)
+    if not status["research_available"]:
+        raise NetworkingUnavailable(status["detail"])
+    base = str(env["DW_TERMINAL_GATEWAY_URL"]).strip().rstrip("/")
+    installation = str(env["DW_TERMINAL_INSTALLATION_ID"]).strip()
+    token = str(env["DW_TERMINAL_INSTALLATION_TOKEN"])
+    path = "/v1/research/read?" + urlencode({"url": url})
+    timestamp, nonce, key_id = str(int(time.time())), str(uuid.uuid4()), "installation-v1"
+    digest = hashlib.sha256(b"").hexdigest()
+    canonical = "\\n".join(("GET", path, timestamp, nonce, digest, installation, key_id))
+    signature = hmac.new(token.encode("utf-8"), canonical.encode("utf-8"), hashlib.sha256).hexdigest()
+    request = Request(base + path, method="GET", headers={
+        "Authorization": "Bearer " + token,
+        "Accept": "application/json",
+        "User-Agent": "DW-Terminal-ResearchReader/1.0",
+        "X-DW-Installation-ID": installation,
+        "X-DW-Gateway-Timestamp": timestamp,
+        "X-DW-Gateway-Nonce": nonce,
+        "X-DW-Body-SHA256": digest,
+        "X-DW-Gateway-Key-ID": key_id,
+        "X-DW-Gateway-Signature": signature,
+    })
+    try:
+        with build_opener(_NoRedirect()).open(request, timeout=10) as response:
+            raw = response.read(32_001)
+            if len(raw) > 32_000:
+                raise NetworkingUnavailable("Research source response exceeded its size limit.")
+    except HTTPError as exc:
+        raise NetworkingUnavailable(f"Research source gateway returned HTTP {exc.code}.") from None
+    except (URLError, TimeoutError, OSError) as exc:
+        raise NetworkingUnavailable(f"Research source gateway unavailable ({type(exc).__name__}).") from None
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise NetworkingUnavailable("Research source gateway returned invalid JSON.") from None
+    if not isinstance(payload, dict):
+        raise NetworkingUnavailable("Research source gateway returned an invalid source.")
+    final_url, title, content = payload.get("url"), payload.get("title"), payload.get("text")
+    if not all(isinstance(value, str) and value.strip() for value in (final_url, title, content)):
+        raise NetworkingUnavailable("Research source gateway returned incomplete source content.")
+    final = urlparse(final_url)
+    if final.scheme != "https" or not final.hostname or final.username or final.password:
+        raise NetworkingUnavailable("Research source gateway returned an unsafe final URL.")
+    return {
+        "url": final_url[:1800],
+        "title": title[:240],
+        "text": content[:10_000],
+        "content_type": str(payload.get("content_type", "text/html"))[:64],
+    }
