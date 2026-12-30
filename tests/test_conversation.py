@@ -65,6 +65,21 @@ class ConversationContextBudgetTests(unittest.TestCase):
         self.assertLessEqual(len(sections[0]), (1000 - len(current)) // 3)
         self.assertLessEqual(sum(map(len, sections)), 1000)
 
+    def test_research_context_reserves_more_space_for_source_evidence(self):
+        engine, captured = self.capture_engine(ConversationConfig(max_context_chars=6000))
+        evidence = {
+            "category": "hasil riset internal DW",
+            "provenance": "DW Research Agent",
+            "content": "source-evidence " * 500,
+        }
+
+        engine.reply(FakeMailbox(), "Teliti topik ini", knowledge=[evidence])
+
+        knowledge, _history, current = self.dynamic_sections(captured["prompt"])
+        self.assertEqual(current, "Teliti topik ini")
+        self.assertGreater(len(knowledge), 700)
+        self.assertLessEqual(len(knowledge), (6000 - len(current)) // 2)
+
     def test_history_uses_remaining_budget_when_no_knowledge_is_available(self):
         rows = [
             {"id": 1, "direction": "dw_to_owner", "text": "OLD-" + "x" * 500, "status": "delivered"},
