@@ -619,8 +619,10 @@ const PAGE = String.raw`<!doctype html>
     activeChatSessionIsNew = true;
     cursor = 0;
     rendered.clear();
+    activeMessageIds.clear();
     optimistic.clear();
     messages.replaceChildren();
+    renderTraceLog();
     waitingSince = 0;
     broken = false;
     const empty = document.createElement("div");
@@ -645,7 +647,7 @@ const PAGE = String.raw`<!doctype html>
         + " · " + String(row.status || "-")
         + " · " + String(row.provider || "-") + "/" + String(row.model || "-")
         + " · " + String(row.duration_ms ?? "-") + "ms";
-    }).join("\\n") : "Belum ada log eksekusi untuk sesi ini.";
+    }).join("\n") : "Belum ada log eksekusi untuk sesi ini.";
   }
 
   async function refreshTraces() {
@@ -838,23 +840,3 @@ const PAGE = String.raw`<!doctype html>
     if (!readAloud && !localVoice()) {
       voiceStatus.textContent = "Perangkat ini tidak punya suara bahasa Indonesia lokal untuk membacakan balasan.";
       return;
-    }
-    voiceStatus.textContent = "";
-    setReadAloud(!readAloud);
-  });
-  // Sebagian browser baru memuat daftar suara setelah diminta sekali.
-  if (synth) synth.getVoices();
-  tick();
-  window.setInterval(tick, 1000);
-})();
-</script>
-</body>
-</html>`;
-
-export function createChatPageResponse(): Response {
-  const random = crypto.getRandomValues(new Uint8Array(18));
-  const nonce = btoa(String.fromCharCode(...random));
-  const page = PAGE.replace("__ORB_SCRIPT__", () => ORB_SCRIPT).replaceAll("__CSP_NONCE__", nonce);
-  const policy = [
-    "default-src 'none'",
-    "base-uri 'none'",
