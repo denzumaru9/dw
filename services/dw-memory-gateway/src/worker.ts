@@ -443,7 +443,10 @@ function route(url: URL, method: string): "installations" | "enroll" | "revoke" 
     const keys = Array.from(url.searchParams.keys());
     const after = url.searchParams.get("after") || "";
     const limit = url.searchParams.get("limit") || "";
-    if (keys.length !== 2 || new Set(keys).size !== 2 || !keys.includes("after") || !keys.includes("limit")
+    const sessionId = url.searchParams.get("session_id");
+    if ((keys.length !== 2 && keys.length !== 3) || new Set(keys).size !== keys.length
+      || !keys.includes("after") || !keys.includes("limit")
+      || (sessionId !== null && (!keys.includes("session_id") || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId)))
       || !/^\d{1,16}$/.test(after) || !Number.isSafeInteger(Number(after))
       || !/^\d{1,3}$/.test(limit) || Number(limit) < 1 || Number(limit) > 100) {
       throw new ApiError(400, "invalid_query");
@@ -1241,10 +1244,21 @@ async function terminalTraceWrite(body: Uint8Array, identity: Identity, env: Env
 async function terminalTraceHistory(url: URL, identity: Identity, env: Env, requestId: string): Promise<Response> {
   const after = Number(url.searchParams.get("after"));
   const limit = Number(url.searchParams.get("limit"));
-  const result = await env.DB.prepare(
-    "SELECT id,message_id,reply_id,run_id,event,provider,model,duration_ms,chunk_count,char_count,processed_count,status,error_type,runtime_kind,created_at " +
-    "FROM dw_terminal_execution_traces WHERE owner_id=? AND id>? ORDER BY id ASC LIMIT ?"
-  ).bind(identity.ownerId, after, limit).all();
+  const sessionId = url.searchParams.get("session_id");
+  if (sessionId) {
+    const owned = await env.DB.prepare(
+      "SELECT session_id FROM dw_terminal_sessions WHERE session_id=? AND owner_id=? AND installation_id=? AND status='active'"
+    ).bind(sessionId, identity.ownerId, identity.installationId).first<{session_id:string}>();
+    if (!owned) throw new ApiError(404, "session_not_found");
+  }
+  const executionSql = sessionId
+    ? "SELECT t.id,t.message_id,t.reply_id,t.run_id,t.event,t.provider,t.model,t.duration_ms,t.chunk_count,t.char_count,t.processed_count,t.status,t.error_type,t.runtime_kind,t.created_at " +
+      "FROM dw_terminal_execution_traces t WHERE t.owner_id=? AND t.id>? AND EXISTS (SELECT 1 FROM dw_terminal_messages m WHERE m.id=t.message_id AND m.owner_id=t.owner_id AND m.installation_id=t.installation_id AND m.session_id=?) ORDER BY t.id DESC LIMIT ?"
+    : "SELECT id,message_id,reply_id,run_id,event,provider,model,duration_ms,chunk_count,char_count,processed_count,status,error_type,runtime_kind,created_at FROM dw_terminal_execution_traces WHERE owner_id=? AND id>? ORDER BY id ASC LIMIT ?";
+  const executionQuery = sessionId
+    ? env.DB.prepare(executionSql).bind(identity.ownerId, after, sessionId, limit)
+    : env.DB.prepare(executionSql).bind(identity.ownerId, after, limit);
+  const result = await executionQuery.all();
   const traces = (result.results || []).map((row) => ({
     id: Number(row.id), message_id: row.message_id == null ? null : Number(row.message_id),
     reply_id: row.reply_id == null ? null : Number(row.reply_id), run_id: row.run_id,
@@ -1253,17 +1267,22 @@ async function terminalTraceHistory(url: URL, identity: Identity, env: Env, requ
     status: row.status, error_type: row.error_type, runtime_kind: row.runtime_kind,
     created_at: Number(row.created_at),
   }));
-  const toolResult = await env.DB.prepare(
-    "SELECT id,message_id,run_id,event,capability,operation,source,outcome,duration_ms,created_at FROM dw_terminal_tool_traces WHERE owner_id=? AND id>? ORDER BY id ASC LIMIT ?"
-  ).bind(identity.ownerId, after, limit).all();
+  const toolSql = sessionId
+    ? "SELECT t.id,t.message_id,t.run_id,t.event,t.capability,t.operation,t.source,t.outcome,t.duration_ms,t.created_at FROM dw_terminal_tool_traces t WHERE t.owner_id=? AND t.id>? AND EXISTS (SELECT 1 FROM dw_terminal_messages m WHERE m.id=t.message_id AND m.owner_id=t.owner_id AND m.installation_id=t.installation_id AND m.session_id=?) ORDER BY t.id DESC LIMIT ?"
+    : "SELECT id,message_id,run_id,event,capability,operation,source,outcome,duration_ms,created_at FROM dw_terminal_tool_traces WHERE owner_id=? AND id>? ORDER BY id ASC LIMIT ?";
+  const toolQuery = sessionId
+    ? env.DB.prepare(toolSql).bind(identity.ownerId, after, sessionId, limit)
+    : env.DB.prepare(toolSql).bind(identity.ownerId, after, limit);
+  const toolResult = await toolQuery.all();
   const toolTraces = (toolResult.results || []).map((row) => ({
     id: Number(row.id), message_id: row.message_id == null ? null : Number(row.message_id),
     run_id: row.run_id, event: row.event, capability: row.capability, operation: row.operation,
     source: row.source, outcome: row.outcome, duration_ms: row.duration_ms,
     created_at: Number(row.created_at),
   }));
-  return response({ traces, tool_traces: toolTraces, next_cursor: traces.length ? traces[traces.length - 1].id : after,
-    next_tool_cursor: toolTraces.length ? toolTraces[toolTraces.length - 1].id : after }, 200, requestId);
+  return response({ traces, tool_traces: toolTraces,
+    next_cursor: traces.reduce((max, row) => Math.max(max, row.id), after),
+    next_tool_cursor: toolTraces.reduce((max, row) => Math.max(max, row.id), after) }, 200, requestId);
 }
 
 function decodeResearchHtml(value: string): string {
