@@ -231,6 +231,7 @@ const PAGE = String.raw`<!doctype html>
   const messageInput = $("message-input");
   let session = null;
   let activeChatSessionId = null;
+  let activeChatSessionIsNew = false;
   let savedSessions = [];
   let pollHandle = null;
   let cursor = 0;
@@ -461,6 +462,7 @@ const PAGE = String.raw`<!doctype html>
     pollHandle = null;
     session = null;
     activeChatSessionId = null;
+    activeChatSessionIsNew = false;
     savedSessions = [];
     closeSidebar();
     cursor = 0;
@@ -551,6 +553,7 @@ const PAGE = String.raw`<!doctype html>
       savedSessions = Array.isArray(data.sessions) ? data.sessions : [];
       if (!activeChatSessionId && savedSessions.length) {
         activeChatSessionId = savedSessions[0].session_id;
+        activeChatSessionIsNew = false;
       }
       const list = $("session-list");
       list.replaceChildren();
@@ -580,6 +583,7 @@ const PAGE = String.raw`<!doctype html>
             return;
           }
           activeChatSessionId = item.session_id;
+          activeChatSessionIsNew = false;
           cursor = 0;
           rendered.clear();
           optimistic.clear();
@@ -600,6 +604,7 @@ const PAGE = String.raw`<!doctype html>
   async function createNewChatSession() {
     if (!session) return;
     activeChatSessionId = crypto.randomUUID();
+    activeChatSessionIsNew = true;
     cursor = 0;
     rendered.clear();
     optimistic.clear();
@@ -652,7 +657,7 @@ const PAGE = String.raw`<!doctype html>
   }
 
   async function refreshHistory(initial) {
-    if (!session || refreshing) return;
+    if (!session || refreshing || activeChatSessionIsNew) return;
     if (!activeChatSessionId) return;
     refreshing = true;
     const scope = "&session_id=" + encodeURIComponent(activeChatSessionId);
@@ -705,6 +710,7 @@ const PAGE = String.raw`<!doctype html>
     try {
       await signedRequest("GET", "/v1/terminal/history?after=0&limit=1");
       activeChatSessionId = null;
+      activeChatSessionIsNew = false;
       $("token").value = "";
       login.style.display = "none";
       chat.style.display = "flex";
@@ -735,6 +741,7 @@ const PAGE = String.raw`<!doctype html>
     voiceStatus.textContent = "";
     if (!activeChatSessionId) {
       activeChatSessionId = crypto.randomUUID();
+      activeChatSessionIsNew = true;
     }
     const clientMessageId = "web:" + crypto.randomUUID();
     messageInput.value = "";
@@ -752,6 +759,7 @@ const PAGE = String.raw`<!doctype html>
         text
       });
       if (data.message) appendMessage(data.message, true);
+      activeChatSessionIsNew = false;
       chatStatus.textContent = "Pesan terkirim ke mailbox. Menunggu DW membalas…";
       await loadSavedSessions();
       await refreshHistory(false);
