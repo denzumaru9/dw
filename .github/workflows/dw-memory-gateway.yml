@@ -58,20 +58,68 @@ jobs:
       - name: Test memory Worker in Workers runtime
         working-directory: services/dw-memory-gateway
         run: npm test
-      - name: Verify deployed DW Worker health and D1 readiness (read only)
+      - name: Verify deployed DW Worker liveness (read only)
+        if: github.event_name == 'push'
         shell: bash
         run: |
           set -Eeuo pipefail
           BASE_URL="https://dw-memory-worker.denzumaru.workers.dev"
           curl --fail --silent --show-error --connect-timeout 5 --max-time 15 --retry 3 --retry-delay 2 \
             "$BASE_URL/v1/health" -o "$RUNNER_TEMP/dw-worker-health.json"
-          curl --fail --silent --show-error --connect-timeout 5 --max-time 15 --retry 3 --retry-delay 2 \
-            "$BASE_URL/v1/ready" -o "$RUNNER_TEMP/dw-worker-ready.json"
-          python - "$RUNNER_TEMP/dw-worker-health.json" "$RUNNER_TEMP/dw-worker-ready.json" <<'PY'
+          python - "$RUNNER_TEMP/dw-worker-health.json" <<'PY'
           import json, sys
           health = json.load(open(sys.argv[1], encoding="utf-8"))
-          ready = json.load(open(sys.argv[2], encoding="utf-8"))
           assert health == {"status": "ok", "service": "dw-memory-worker"}, health
+          print("Deployed Worker liveness verified; no writes performed.")
+          PY
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+      - name: Install memory Worker dependencies
+        working-directory: services/dw-memory-gateway
+        run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+      - name: Apply additive D1 migrations
+        working-directory: services/dw-memory-gateway
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: "96aa37250c3734e558fcc90bbb0511c5"
+        run: |
+          set -Eeuo pipefail
+          npx cf d1 migrations apply 19ca4701-b985-45b0-81da-f2870e9a88c4 --dir ./migrations
+      - name: Deploy existing DW Memory Worker
+        working-directory: services/dw-memory-gateway
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: "96aa37250c3734e558fcc90bbb0511c5"
+        run: |
+          set -Eeuo pipefail
+          if [[ -z "${CLOUDFLARE_API_TOKEN:-}" ]]; then
+            echo "::error::CLOUDFLARE_API_TOKEN repository secret is not configured."
+            exit 1
+          fi
+          npx cf deploy --no-provision --message "DW Memory Worker deployment ${GITHUB_SHA}"
+      - name: Verify deployed D1 readiness after migration and deploy
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          BASE_URL="https://dw-memory-worker.denzumaru.workers.dev"
+          curl --fail --silent --show-error --connect-timeout 5 --max-time 15 --retry 3 --retry-delay 2 \
+            "$BASE_URL/v1/ready" -o "$RUNNER_TEMP/dw-worker-ready.json"
+          python - "$RUNNER_TEMP/dw-worker-ready.json" <<'PY'
+          import json, sys
+          ready = json.load(open(sys.argv[1], encoding="utf-8"))
           assert ready == {"status": "ready", "service": "dw-memory-worker"}, ready
-          print("Deployed Worker health and D1 readiness verified; no writes performed.")
+          print("Deployed Worker and additive D1 schema readiness verified.")
           PY
