@@ -111,5 +111,6 @@ def execute_terminal_tool(runtime, message: str, *, message_id: int | None = Non
                 record_tool_execution_trace(event="tool_failed", outcome=type(exc).__name__, duration_ms=min(180000, int((time.monotonic() - started) * 1000)), **trace)
             except Exception:
                 pass
-            return f"Web search tidak tersedia saat ini: {type(exc).__name__}. Tidak ada jawaban yang diklaim berasal dari internet."
+            detail = re.sub(r"\\s+", " ", str(exc)).strip()[:160]
+            return f"Web search tidak tersedia saat ini ({type(exc).__name__}): {detail or 'tanpa detail gateway'}. Tidak ada jawaban yang diklaim berasal dari internet."
     return None
