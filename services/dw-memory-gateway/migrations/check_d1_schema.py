@@ -17,6 +17,7 @@ def main() -> None:
     db.executescript(Path(__file__).with_name("0005_terminal_execution_traces.sql").read_text(encoding="utf-8"))
     db.executescript(Path(__file__).with_name("0006_terminal_feedback.sql").read_text(encoding="utf-8"))
     db.executescript(Path(__file__).with_name("0007_terminal_tool_traces.sql").read_text(encoding="utf-8"))
+    db.executescript(Path(__file__).with_name("0008_terminal_sessions.sql").read_text(encoding="utf-8"))
 
     tables = {
         row[0]
@@ -36,9 +37,12 @@ def main() -> None:
         "dw_terminal_execution_traces",
         "dw_terminal_feedback",
         "dw_terminal_tool_traces",
+        "dw_terminal_sessions",
     }
     assert required <= tables, required - tables
     assert "dw_terminal_messages" in tables
+    message_columns = {row[1] for row in db.execute("PRAGMA table_info(dw_terminal_messages)")}
+    assert "session_id" in message_columns
     assert "dw_research_cache" in tables
     db.execute(
         "INSERT INTO dw_terminal_execution_traces (owner_id,installation_id,run_id,event,provider,model,runtime_kind) "
@@ -71,6 +75,11 @@ def main() -> None:
         "VALUES (?, ?, ?, 'active')",
         ("install-01", "owner-01", "a" * 64),
     )
+    db.execute(
+        "INSERT INTO dw_terminal_sessions (session_id,owner_id,installation_id,title,status) VALUES (?,?,?,?,'active')",
+        ("00000000-0000-4000-8000-000000000001", "owner-01", "install-01", "Phase 0 session"),
+    )
+    assert db.execute("SELECT COUNT(*) FROM dw_terminal_sessions WHERE owner_id=?", ("owner-01",)).fetchone()[0] == 1
     db.execute(
         "INSERT INTO dw_sync_cursors (installation_id, owner_id) VALUES (?, ?)",
         ("install-01", "owner-01"),
