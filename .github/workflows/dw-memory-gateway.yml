@@ -93,7 +93,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: "96aa37250c3734e558fcc90bbb0511c5"
         run: |
           set -Eeuo pipefail
-          npx wrangler d1 migrations apply dw-memory-db --remote
+          npx cf d1 migrations apply 19ca4701-b985-45b0-81da-f2870e9a88c4 --dir ./migrations
       - name: Deploy existing DW Memory Worker
         working-directory: services/dw-memory-gateway
         env:
