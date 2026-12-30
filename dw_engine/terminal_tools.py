@@ -6,11 +6,11 @@ from .github_public import read_public_github
 
 
 _WEB_INTENT = re.compile(
-    r"\\b(?:web\\s*search|search\\s+(?:the\\s+)?web|"
-    r"cari\\s+(?:informasi|berita|sumber)\\s+.{0,60}\\b(?:di\\s+internet|di\\s+web)|"
-    r"cari\\s+(?:di\\s+internet|di\\s+web)|"
-    r"telusuri\\s+(?:internet|web)|brows(?:e|ing)\\s+(?:the\\s+)?web|"
-    r"latest\\s+(?:news|information|updates)|informasi\\s+terbaru\\s+di\\s+internet)\\b",
+    r"\b(?:web\s*search|search\s+(?:the\s+)?web|"
+    r"cari\s+(?:informasi|berita|sumber)\s+.{0,60}\b(?:di\s+internet|di\s+web)|"
+    r"cari\s+(?:di\s+internet|di\s+web)|"
+    r"telusuri\s+(?:internet|web)|brows(?:e|ing)\s+(?:the\s+)?web|"
+    r"latest\s+(?:news|information|updates)|informasi\s+terbaru\s+di\s+internet)\b",
     re.IGNORECASE,
 )
 _GITHUB_INTENT = re.compile(
