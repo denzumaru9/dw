@@ -968,8 +968,16 @@ async function terminalSessionCreate(body: Uint8Array, identity: Identity, env: 
 async function terminalSend(body: Uint8Array, identity: Identity, env: Env, requestId: string, executionCtx?: WaitUntilContext): Promise<Response> {
   const data = await parseTerminalBody(body);
   const messageId = data.message_id;
-  const sessionId = data.session_id;
+  let sessionId = data.session_id;
   if (typeof messageId !== "string" || !/^[A-Za-z0-9._:-]{1,80}$/.test(messageId)) throw new ApiError(400, "invalid_message_id");
+  if (sessionId === undefined) {
+    // Older Android clients omit session_id. Keep them in one installation-scoped legacy conversation.
+    const legacy = await env.DB.prepare("SELECT session_id FROM dw_terminal_sessions WHERE owner_id=? AND installation_id=? AND status='active' ORDER BY created_at ASC LIMIT 1")
+      .bind(identity.ownerId, identity.installationId).first<{session_id:string}>();
+    sessionId = legacy?.session_id || crypto.randomUUID();
+    if (!legacy) await env.DB.prepare("INSERT INTO dw_terminal_sessions (session_id,owner_id,installation_id,title,status) VALUES (?,?,?,'Terminal Android','active')")
+      .bind(sessionId, identity.ownerId, identity.installationId).run();
+  }
   if (typeof sessionId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId)) throw new ApiError(400, "invalid_session_id");
   const ownedSession = await env.DB.prepare("SELECT session_id FROM dw_terminal_sessions WHERE session_id=? AND owner_id=? AND installation_id=? AND status='active'").bind(sessionId, identity.ownerId, identity.installationId).first<{session_id:string}>();
   if (!ownedSession) throw new ApiError(404, "terminal_session_not_found");
