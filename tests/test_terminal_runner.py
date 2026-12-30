@@ -407,6 +407,21 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
         reply_call = next(call for call in calls if call[1] == "/v1/terminal/runner/reply")
         self.assertEqual({"message_id": 55, "text": "reply for session B"}, reply_call[2])
 
+    def test_terminal_session_context_isolated_from_other_sessions(self):
+        from dw_engine.terminal_runner import _conversation_context_rows
+
+        session_a = "b5d2d5b3-8c87-4a3b-8b5d-0c1d8f73d4a2"
+        session_b = "c6e3e6c4-9d98-4b4c-9c6e-1d2e9f84e5b3"
+        history = [
+            {"id": 10, "session_id": session_a, "direction": "owner_to_dw", "client_message_id": "web-a", "text": "A1"},
+            {"id": 11, "session_id": session_a, "direction": "dw_to_owner", "client_message_id": "reply:10", "text": "A1 reply"},
+            {"id": 12, "session_id": session_b, "direction": "owner_to_dw", "client_message_id": "web-b", "text": "B1"},
+            {"id": 13, "session_id": session_b, "direction": "dw_to_owner", "client_message_id": "reply:12", "text": "B1 reply"},
+        ]
+        scoped = _conversation_context_rows(history, None, session_a)
+        self.assertEqual([10, 11], [row["id"] for row in scoped])
+        self.assertFalse(any(row["session_id"] == session_b for row in scoped))
+
     def test_bridge_message_id_rejects_malformed_conversation_uuid(self):
         from dw_engine.terminal_runner import _bridge_conversation_id
         self.assertIsNone(_bridge_conversation_id("android-message-123"))
