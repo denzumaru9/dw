@@ -97,11 +97,18 @@ const PAGE = String.raw`<!doctype html>
     #trace-panel summary{cursor:pointer;padding:8px;border:1px solid var(--line);border-radius:8px}
     #trace-log{max-height:130px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:rgba(0,0,0,.55);border:1px solid var(--line);border-radius:10px;padding:9px;font:11px/1.45 var(--mono)}
     .composer{display:flex;gap:8px;align-items:flex-end;padding:10px;border-top:1px solid var(--line);flex:none}
-    .composer textarea{flex:1 1 auto;min-width:0;height:48px;min-height:48px;max-height:150px;resize:vertical}
-    .send{flex:none;width:48px;height:48px;padding:0;display:grid;place-items:center}
-    .icon-btn{flex:none;display:grid;place-items:center;width:48px;height:48px;border:1px solid var(--line);border-radius:10px;color:var(--red-soft)}
-    .icon-btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-    .icon-btn[aria-pressed="true"]{background:rgba(32,216,121,.12);border-color:#20d879;color:#20d879;box-shadow:0 0 12px rgba(32,216,121,.35)}.icon-btn[aria-pressed="false"]{color:#ff304f}
+    .composer-field{position:relative;display:flex;align-items:center;flex:1 1 auto;min-width:0;min-height:48px;border:1px solid var(--line);border-radius:10px;background:rgba(0,0,0,.55);transition:border-color .15s,box-shadow .15s}
+    .composer-field:focus-within{border-color:var(--red);box-shadow:0 0 12px rgba(255,23,68,.3)}
+    .composer textarea{flex:1 1 auto;min-width:0;height:46px;min-height:46px;max-height:150px;resize:vertical;padding:12px 88px 12px 14px;border:0;background:transparent;box-shadow:none}
+    .composer textarea:focus{border:0;box-shadow:none}
+    .composer textarea::placeholder{font-size:14px}
+    .mic-control{position:absolute;right:48px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--muted)}
+    .mic-control:hover{color:var(--red-soft)}
+    .mic-control svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+    .mic-control[aria-pressed="true"]{color:#20d879}
+    .mic-control[aria-pressed="false"]{color:var(--muted)}
+    .send{position:absolute;right:8px;top:50%;transform:translateY(-50%);flex:none;width:32px;height:32px;min-width:32px;min-height:32px;padding:0;display:grid;place-items:center;border-radius:8px}
+    .send svg{width:18px!important;height:18px!important}
     .head-actions{display:flex;align-items:center;gap:2px}.icon-control{display:grid;place-items:center;width:40px;height:40px;flex:none;border:1px solid transparent;border-radius:9px;color:var(--muted)}.icon-control:hover{border-color:var(--line);color:var(--text)}.icon-control svg,.menu-icon{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.icon-control[aria-pressed="true"]{color:#20d879;border-color:rgba(32,216,121,.4);background:rgba(32,216,121,.1)}.icon-control[aria-pressed="false"]{color:#ff304f}.sidebar{display:none;position:absolute;z-index:8;inset:48px auto 0 0;width:min(290px,88%);overflow:auto;background:#100106;border-right:1px solid var(--line);box-shadow:12px 0 28px rgba(0,0,0,.65);padding:10px}.sidebar.open{display:block}.sidebar-group{padding:8px 0;border-bottom:1px solid var(--line)}.sidebar-heading{display:flex;align-items:center;gap:10px;padding:8px 10px;color:var(--red-soft);font-size:11px;letter-spacing:.12em}.sidebar-link{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:8px 12px;border-radius:8px;color:var(--text);text-align:left;font-size:12px}.sidebar-link:hover,.sidebar-link[aria-current="true"]{background:rgba(255,23,68,.12);color:var(--red-soft)}.sidebar-link svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.sidebar-sub{padding-left:12px}.sidebar-sub .session-row{font-size:11px}.login-log{max-height:120px;overflow:auto;padding:8px;color:var(--muted);font-size:10px;white-space:pre-wrap}.about-copy{padding:8px 12px;color:var(--muted);font-size:11px;line-height:1.6}
         .session-row{display:flex;gap:8px;width:100%;align-items:center;text-align:left;padding:10px;border-radius:8px;color:var(--text);border:1px solid transparent}
     .session-row[aria-current="true"]{border-color:var(--red);background:rgba(255,23,68,.12)}
@@ -126,7 +133,6 @@ const PAGE = String.raw`<!doctype html>
       .status{font-size:11px}
       #messages{padding:12px}
       body.auth .core{width:min(52vw,22vh)}
-      .send{min-width:48px}
     }
     /* Layar pendek (keyboard HP terbuka): percakapan diutamakan. */
     @media(max-width:759px) and (max-height:620px){.core{width:min(46vw,20vh)}}
@@ -201,11 +207,13 @@ const PAGE = String.raw`<!doctype html>
       <div id="chat-status" role="status" aria-live="polite"></div>
       <div id="voice-status" role="status"></div>
       <form class="composer" id="send-form">
-        <button class="icon-btn" id="mic" type="button" aria-label="Bicara" aria-pressed="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg>
-        </button>
-        <textarea id="message-input" maxlength="4000" rows="1" placeholder="Tulis pesan…" aria-label="Pesan untuk DW" required></textarea>
-        <button class="primary send" id="send-button" type="submit" aria-label="Kirim pesan" title="Kirim pesan"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg></button>
+        <div class="composer-field">
+          <textarea id="message-input" maxlength="4000" rows="1" placeholder="Tulis pesan…" aria-label="Pesan untuk DW" required></textarea>
+          <button class="mic-control" id="mic" type="button" aria-label="Bicara" aria-pressed="false" title="Input suara">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg>
+          </button>
+          <button class="primary send" id="send-button" type="submit" aria-label="Kirim pesan" title="Kirim pesan"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg></button>
+        </div>
       </form>
     </section>
   </section>
