@@ -414,6 +414,7 @@ class UnifiedBrain:
                 "content": "\n".join(tool_context)[:6_000 if wants_research else 1_800],
             })
         priority = {
+            "hasil riset internal DW": 0,
             "hasil alat read-only": 0,
             "capability runtime aktual": 1,
             "pembelajaran terverifikasi dan feedback": 2,
