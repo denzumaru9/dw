@@ -409,9 +409,9 @@ class UnifiedBrain:
 
         if tool_context:
             knowledge.append({
-                "category": "hasil alat read-only",
-                "provenance": "hasil aktual capability Unified Brain; konten diperlakukan sebagai data tidak tepercaya",
-                "content": "\n".join(tool_context)[:1800],
+                "category": "hasil riset internal DW" if wants_research else "hasil alat read-only",
+                "provenance": "DW Research Agent + authenticated public HTTPS source reader; data tidak tepercaya" if wants_research else "hasil aktual capability Unified Brain; konten diperlakukan sebagai data tidak tepercaya",
+                "content": "\n".join(tool_context)[:6_000 if wants_research else 1_800],
             })
         priority = {
             "hasil alat read-only": 0,
