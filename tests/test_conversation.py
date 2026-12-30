@@ -80,6 +80,30 @@ class ConversationContextBudgetTests(unittest.TestCase):
         self.assertGreater(len(knowledge), 700)
         self.assertLessEqual(len(knowledge), (6000 - len(current)) // 2)
 
+    def test_research_prompt_requires_indonesian_translation_of_foreign_web_sources(self):
+        engine, captured = self.capture_engine(ConversationConfig(max_context_chars=6000))
+        evidence = {
+            "category": "hasil riset internal DW",
+            "provenance": "Website Search",
+            "content": "English source snippet: The system is designed for reliability.",
+        }
+
+        engine.reply(FakeMailbox(), "Cari informasi tentang sistem ini", knowledge=[evidence])
+
+        prompt = captured["prompt"]
+        self.assertIn("HASIL RISET/WEB", prompt)
+        self.assertIn("diterjemahkan serta dirangkum dalam Bahasa Indonesia", prompt)
+        self.assertIn("Jangan menyalin paragraf bahasa Inggris mentah", prompt)
+
+    def test_non_research_prompt_does_not_add_web_translation_directive(self):
+        engine, captured = self.capture_engine(ConversationConfig(max_context_chars=6000))
+
+        engine.reply(FakeMailbox(), "Jelaskan konsep ini", knowledge=[
+            {"category": "umum", "provenance": "fixture", "content": "general reference"}
+        ])
+
+        self.assertNotIn("HASIL RISET/WEB", captured["prompt"])
+
     def test_history_uses_remaining_budget_when_no_knowledge_is_available(self):
         rows = [
             {"id": 1, "direction": "dw_to_owner", "text": "OLD-" + "x" * 500, "status": "delivered"},
