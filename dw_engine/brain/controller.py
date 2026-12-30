@@ -184,6 +184,8 @@ class UnifiedBrain:
             ("request_understanding", "normalize_clarification_request"): lambda data, task="": normalize_request(data, task=task),
             ("provider_inference", "get_inference_status"): lambda: inference_runtime_status(),
             ("internet_research", "search_public_information"): lambda query, limit=3: self.runtime.search_public_information(query, limit=limit),
+            ("github_public_read", "read_public_repository"): lambda repository: self.runtime.read_public_github(repository),
+            ("github_public_read", "read_public_file"): lambda repository, path, ref="HEAD": self.runtime.read_public_github(repository, path=path, ref=ref),
             ("conversation", "reply_to_message"): self._reply_to_conversation,
             ("self_awareness", "describe_self"): lambda: self.runtime.describe_self(),
         }
@@ -471,6 +473,7 @@ class UnifiedBrain:
         capabilities = (
             CapabilityDescriptor("repository_intelligence", "awareness", ("discover_repository", "search_code")),
             CapabilityDescriptor("internet_research", "networking", ("search_public_information",), available=networking_status()["research_available"], metadata={"provider": "DW memory gateway", "arbitrary_urls": False, "external_fallback": False}),
+            CapabilityDescriptor("github_public_read", "integration", ("read_public_repository", "read_public_file"), metadata={"access": "public_only", "methods": ["GET"], "writes": False, "redirects": False}),
             CapabilityDescriptor("task_lifecycle", "execution_governance", ("register_task", "start_task", "complete_task", "fail_task", "retry_task", "cancel_task", "get_task")),
             CapabilityDescriptor("media_processing", "multimodal", ("validate_media_input", "process_local_media_bytes")),
             CapabilityDescriptor("operations_readiness", "operations", ("get_local_health",)),
