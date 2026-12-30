@@ -147,7 +147,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_official_phases("A. GRAFIK ROADMAP RESMI\nFase 0 — Zero\nFase 2 — Gap\nSTATUS ROADMAP")
 
-    def test_real_repository_does_not_inherit_external_completion_evidence(self):
+    def test_real_repository_records_owner_accepted_phase_zero_without_completing_queue(self):
         root = Path(__file__).resolve().parents[1]
         roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
         execution = json.loads((root / "roadmap_execution.json").read_text(encoding="utf-8"))
@@ -159,9 +159,13 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual(list(range(1, 10)), execution["implementation_queue"])
         self.assertEqual([1, 2, 3, 4, 5, 6], execution["implementation_completed_phases"])
         self.assertEqual(list(range(1, 10)), execution["authorized_phases"])
-        self.assertEqual([], execution["accepted_phases"])
+        self.assertEqual([0], execution["accepted_phases"])
         self.assertEqual([], evidence["verified_existing_tasks"])
-        self.assertEqual([], evidence["phase_acceptance"])
+        self.assertEqual(1, len(evidence["phase_acceptance"]))
+        self.assertEqual(0, evidence["phase_acceptance"][0]["phase"])
+        self.assertEqual("ACCEPTED", evidence["phase_acceptance"][0]["status"])
+        self.assertEqual(19, evidence["phase_acceptance"][0]["manual_checklist"]["passed"])
+        self.assertEqual("COMPLETE", next(p["status"] for p in execution["phase_status"] if p["phase"] == 0))
         result = select_next_task(roadmap, execution, {"records": []}, evidence, root)
         self.assertEqual("task_assigned", result["status"])
         self.assertEqual(7, result["phase"])
