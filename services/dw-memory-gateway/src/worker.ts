@@ -1007,14 +1007,17 @@ async function terminalSend(body: Uint8Array, identity: Identity, env: Env, requ
     "INSERT OR IGNORE INTO dw_terminal_messages (owner_id,installation_id,session_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,status) VALUES (?,?,?,'owner_to_dw',?,?,?,?,?,'pending')"
   ).bind(identity.ownerId, identity.installationId, sessionId, messageId, encrypted.ciphertext, encrypted.nonce, encrypted.keyId, encrypted.payloadDigest);
 
+  let insertedChanges = 0;
   if (createSession) {
-    await env.DB.batch([
-      env.DB.prepare("INSERT INTO dw_terminal_sessions (session_id,owner_id,installation_id,title,status) VALUES (?,?,?,?, 'active')")
+    const results = await env.DB.batch([
+      env.DB.prepare("INSERT OR IGNORE INTO dw_terminal_sessions (session_id,owner_id,installation_id,title,status) VALUES (?,?,?,?, 'active')")
         .bind(sessionId, identity.ownerId, identity.installationId, sessionTitle),
       insertMessage,
     ]);
+    insertedChanges = results[1]?.meta.changes || 0;
   } else {
-    await insertMessage.run();
+    const inserted = await insertMessage.run();
+    insertedChanges = inserted.meta.changes;
   }
 
   const row = await env.DB.prepare(
@@ -1041,7 +1044,7 @@ async function terminalSend(body: Uint8Array, identity: Identity, env: Env, requ
   notifyTerminal(env, identity.ownerId, {
     type: "message_available",
     cursor: row.id,
-    dispatchRunner: true,
+    dispatchRunner: insertedChanges > 0,
   }, executionCtx);
   return response({ message: { id: row.id, session_id: sessionId, direction: row.direction, client_message_id: row.client_message_id, text, created_at: row.created_at, status: row.status } }, 202, requestId);
 }
