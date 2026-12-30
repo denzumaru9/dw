@@ -236,13 +236,13 @@ class ConversationHistoryPaginationTests(unittest.TestCase):
     def test_phase_heading_extraction_requires_title_intent_and_matching_evidence(self):
         from dw_engine.conversation import _extract_phase_heading_answer
 
-        evidence = "FASE 7 — ANDROID PRODUCT DAN PHONE-FIRST CORE HOST"
+        evidence = "ROADMAP.txt: FASE 7 — ANDROID PRODUCT DAN PHONE-FIRST CORE HOST"
         self.assertIsNone(_extract_phase_heading_answer("Jelaskan FASE 7", evidence))
         self.assertIsNone(_extract_phase_heading_answer("Apa judul FASE 8?", evidence))
         self.assertIsNone(_extract_phase_heading_answer("Apa judul FASE 7?", "FASE 7 — heading without roadmap provenance"))
         self.assertEqual(
             _extract_phase_heading_answer("Apa judul FASE 7?", evidence),
-            evidence,
+            "FASE 7 — ANDROID PRODUCT DAN PHONE-FIRST CORE HOST",
         )
 
 
