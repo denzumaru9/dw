@@ -305,7 +305,7 @@ async function authenticate(request: Request, body: Uint8Array, env: Env, reques
   if (reservation[0]?.results?.length !== 1) throw new ApiError(409, "gateway_nonce_replayed");
   return { installationId, ownerId: installation.owner_id, keyId };
 }
-function route(url: URL, method: string): "installations" | "enroll" | "revoke" | "upload" | "download" | "state" | "snapshot_save" | "snapshot_load" | "health" | "ready" | "terminal_send" | "terminal_history" | "terminal_claim" | "terminal_reply" | "terminal_stream" | "terminal_trace_write" | "terminal_trace_history" | "terminal_feedback_write" | "terminal_feedback_summary" | "research_search" | null {
+function route(url: URL, method: string): "installations" | "enroll" | "revoke" | "upload" | "download" | "state" | "snapshot_save" | "snapshot_load" | "health" | "ready" | "terminal_send" | "terminal_history" | "terminal_claim" | "terminal_reply" | "terminal_stream" | "terminal_trace_write" | "terminal_trace_history" | "terminal_feedback_write" | "terminal_feedback_summary" | "research_search" | "research_read" | null {
   if (url.pathname === "/v1/health") {
     if (method !== "GET") throw new ApiError(405, "method_not_allowed");
     if (url.search) throw new ApiError(400, "unexpected_query");
@@ -350,6 +350,18 @@ function route(url: URL, method: string): "installations" | "enroll" | "revoke" 
     if (method !== "GET") throw new ApiError(405, "method_not_allowed");
     if (url.search) throw new ApiError(400, "unexpected_query");
     return "state";
+  }
+  if (url.pathname === "/v1/research/read") {
+    if (method !== "GET") throw new ApiError(405, "method_not_allowed");
+    if (encoder.encode(url.search).byteLength > MAX_QUERY_BYTES) throw new ApiError(400, "query_too_large");
+    const keys = Array.from(url.searchParams.keys());
+    const raw = url.searchParams.get("url") || "";
+    if (keys.length !== 1 || keys[0] !== "url" || raw.length < 12 || raw.length > 1_800) {
+      throw new ApiError(400, "invalid_source_url");
+    }
+    try { validateResearchSourceUrl(raw); }
+    catch { throw new ApiError(400, "invalid_source_url"); }
+    return "research_read";
   }
   if (url.pathname === "/v1/research/search") {
     if (method !== "GET") throw new ApiError(405, "method_not_allowed");
@@ -1238,6 +1250,100 @@ function parseResearchResults(html: string, provider: "duckduckgo_html" | "bing_
   return results;
 }
 
+function validateResearchSourceUrl(raw: string): URL {
+  let target: URL;
+  try { target = new URL(raw); } catch { throw new ApiError(400, "invalid_source_url"); }
+  const host = target.hostname.toLowerCase().replace(/\.$/, "");
+  const ipv4 = /^(?:\d{1,3}\.){3}\d{1,3}$/.test(host);
+  if (target.protocol !== "https:" || target.username || target.password
+    || (target.port !== "" && target.port !== "443")
+    || !host.includes(".") || host.includes(":") || ipv4
+    || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")
+    || host.endsWith(".internal") || host.endsWith(".test")
+    || host === "metadata.google.internal" || host === "169.254.169.254"
+    || host === "dw-memory-worker.denzumaru.workers.dev") {
+    throw new ApiError(400, "invalid_source_url");
+  }
+  return target;
+}
+
+function extractResearchPage(html: string): { title: string; text: string } {
+  const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "")
+    .replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 240);
+  const text = html
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(script|style|noscript|svg|nav|footer|header)[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<(br|\/p|\/div|\/li|\/h[1-6])\s*[^>]*>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&amp;/gi, "&").replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
+    .replace(/&#(\d+);/g, (_match, code: string) => String.fromCodePoint(Math.min(Number(code), 0x10ffff)))
+    .replace(/&#x([0-9a-f]+);/gi, (_match, code: string) => String.fromCodePoint(Math.min(parseInt(code, 16), 0x10ffff)))
+    .replace(/[ \t]+/g, " ").replace(/\n\s+/g, "\n").replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return { title, text };
+}
+
+async function researchRead(url: URL, requestId: string): Promise<Response> {
+  const raw = url.searchParams.get("url") || "";
+  if (raw.length < 12 || raw.length > 1_800) return error(400, "invalid_source_url", requestId);
+  let target: URL;
+  try { target = validateResearchSourceUrl(raw); }
+  catch (failure) { return error(failure instanceof ApiError ? failure.status : 400, "invalid_source_url", requestId); }
+
+  for (let redirects = 0; redirects <= 2; redirects += 1) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 4_000);
+    try {
+      const upstream = await fetch(target.toString(), {
+        method: "GET",
+        headers: {
+          accept: "text/html, application/xhtml+xml, text/plain;q=0.9",
+          "user-agent": "Mozilla/5.0 (compatible; DW-ResearchReader/1.0)",
+        },
+        redirect: "manual",
+        signal: controller.signal,
+      });
+      if (upstream.status >= 300 && upstream.status < 400) {
+        const location = upstream.headers.get("location");
+        await upstream.body?.cancel();
+        if (!location || redirects === 2) return error(502, "source_redirect_unavailable", requestId);
+        try { target = validateResearchSourceUrl(new URL(location, target).toString()); }
+        catch { return error(502, "source_redirect_blocked", requestId); }
+        continue;
+      }
+      if (!upstream.ok) {
+        await upstream.body?.cancel();
+        return error(502, "source_unavailable", requestId);
+      }
+      const contentType = (upstream.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+      if (!["text/html", "application/xhtml+xml", "text/plain"].includes(contentType)) {
+        await upstream.body?.cancel();
+        return error(415, "unsupported_source_type", requestId);
+      }
+      const body = await readBoundedResponseText(upstream, 128_000);
+      const extracted = contentType === "text/plain"
+        ? { title: target.hostname, text: body.replace(/\s+/g, " ").trim() }
+        : extractResearchPage(body);
+      if (extracted.text.length < 80) return error(422, "source_text_unavailable", requestId);
+      return response({
+        url: target.toString(),
+        title: extracted.title || target.hostname,
+        text: extracted.text.slice(0, 10_000),
+        content_type: contentType,
+        extracted_chars: Math.min(extracted.text.length, 10_000),
+      }, 200, requestId);
+    } catch (failure) {
+      if (failure instanceof ApiError) return error(failure.status, failure.code, requestId);
+      return error(502, failure instanceof Error && failure.name === "AbortError" ? "source_timeout" : "source_unavailable", requestId);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  return error(502, "source_unavailable", requestId);
+}
+
 async function researchSearch(url: URL, env: Env, requestId: string): Promise<Response> {
   const query = (url.searchParams.get("q") || "").trim();
   const limit = Number(url.searchParams.get("limit") || "5");
@@ -1347,7 +1453,7 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
   if (routeName === "health") return response({ status: "ok", service: "dw-memory-worker" }, 200, requestId);
   const submittedInstallationId = request.headers.get("x-dw-installation-id") || "";
   const validSubmittedInstallationId = /^[A-Za-z0-9_-]{1,96}$/.test(submittedInstallationId);
-  if (routeName === "ready" || routeName === "installations" || routeName === "enroll" || routeName === "revoke" || routeName === "upload" || routeName === "download" || routeName === "state" || routeName === "snapshot_save" || routeName === "snapshot_load" || routeName === "research_search" || routeName.startsWith("terminal_")) {
+  if (routeName === "ready" || routeName === "installations" || routeName === "enroll" || routeName === "revoke" || routeName === "upload" || routeName === "download" || routeName === "state" || routeName === "snapshot_save" || routeName === "snapshot_load" || routeName === "research_search" || routeName === "research_read" || routeName.startsWith("terminal_")) {
     if (!env.RATE_LIMITER || typeof env.RATE_LIMITER.limit !== "function") {
       return error(503, "rate_limiter_unavailable", requestId);
     }
@@ -1427,6 +1533,7 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
     if (routeName === "terminal_trace_history") return await terminalTraceHistory(url, identity, env, requestId);
     if (routeName === "terminal_stream") return await terminalStream(request, identity, env);
     if (routeName === "research_search") return await researchSearch(url, env, requestId);
+    if (routeName === "research_read") return await researchRead(url, requestId);
     if (routeName === "download") return await download(url, identity, env, requestId);
     return await syncState(identity, env, requestId);
   } catch (e) {

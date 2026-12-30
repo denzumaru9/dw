@@ -63,6 +63,18 @@ class BrainGovernanceTests(unittest.TestCase):
                 )
                 self.assertTrue(result.success)
                 self.assertEqual("HTTP", result.output["results"][0]["title"])
+            with patch.object(Runtime, "read_public_source", return_value={
+                "url": "https://en.wikipedia.org/wiki/HTTP",
+                "title": "HTTP",
+                "text": "A full bounded source extract describing the Hypertext Transfer Protocol.",
+            }):
+                runtime = Runtime(RuntimeConfig(self.root, Path(self.temp.name) / "network-read-memory.sqlite3"))
+                read_result = runtime.brain.invoke(
+                    "internet_research", "read_public_source",
+                    url="https://en.wikipedia.org/wiki/HTTP",
+                )
+                self.assertTrue(read_result.success, read_result.reason)
+                self.assertIn("Hypertext Transfer Protocol", read_result.output["text"])
 
     def test_registry_rejects_duplicate_capability(self):
         registry = CapabilityRegistry()

@@ -32,6 +32,7 @@ from ..impact import analyze_change_impact
 import hashlib
 from llm_provider import inference_runtime_status
 from ..networking import networking_status
+from ..research_agent import InternalResearchAgent
 from .state import GlobalStateReconciler, create_checkpoint, restore_checkpoint
 from .self_development import assess_self_development_request
 from .generative import BrainGenerativeEngineering
@@ -184,6 +185,7 @@ class UnifiedBrain:
             ("request_understanding", "normalize_clarification_request"): lambda data, task="": normalize_request(data, task=task),
             ("provider_inference", "get_inference_status"): lambda: inference_runtime_status(),
             ("internet_research", "search_public_information"): lambda query, limit=3: self.runtime.search_public_information(query, limit=limit),
+            ("internet_research", "read_public_source"): lambda url: self.runtime.read_public_source(url),
             ("github_public_read", "read_public_repository"): lambda repository: self.runtime.read_public_github(repository),
             ("github_public_read", "read_public_file"): lambda repository, path, ref="HEAD": self.runtime.read_public_github(repository, path=path, ref=ref),
             ("conversation", "reply_to_message"): self._reply_to_conversation,
@@ -256,6 +258,23 @@ class UnifiedBrain:
             "extracted_relations": [list(item) for item in result.extracted_relations],
         }
 
+    def _run_research_search(self, query: str, limit: int = 5) -> dict:
+        """Execute one planned search through the existing Brain capability boundary."""
+        result = self.orchestrator.invoke(
+            "internet_research", "search_public_information",
+            query=query[:160], limit=min(max(int(limit), 1), 5),
+        )
+        if not result.success or not isinstance(result.output, dict):
+            raise RuntimeError(result.reason or "Research search capability unavailable.")
+        return result.output
+
+    def _run_research_read(self, url: str) -> dict:
+        """Read a public source through the bound Brain research capability."""
+        result = self.orchestrator.invoke("internet_research", "read_public_source", url=url)
+        if not result.success or not isinstance(result.output, dict):
+            raise RuntimeError(result.reason or "Research source reader unavailable.")
+        return result.output
+
     def _reply_to_conversation(self, mailbox, message: str, conversation=None) -> str:
         """Answer through Brain, using only currently bound read capabilities and verified context."""
         if not isinstance(message, str) or not message.strip() or len(message) > 4000:
@@ -316,24 +335,57 @@ class UnifiedBrain:
 
         lowered = message.casefold()
         wants_research = bool(re.search(
-            r"\b(cari (?:informasi )?(?:di )?(?:internet|web)|riset (?:internet|web)|search the web|browse the web|sumber terbaru)\b",
+            r"\b(cari (?:informasi )?(?:di )?(?:internet|web)|riset (?:internet|web)|teliti(?:lah)?|penelitian|research|search the web|browse the web|sumber terbaru)\b",
             lowered,
         ))
         if wants_research:
-            research_query = re.sub(
-                r"^(cari (?:informasi )?(?:di )?(?:internet|web)|riset (?:internet|web)|search the web|browse the web)\s*[:\-]?\s*",
+            research_topic = re.sub(
+                r"^(?:tolong\s+)?(?:cari (?:informasi )?(?:di )?(?:internet|web)|riset (?:internet|web)|teliti(?:lah)?(?:\s+(?:topik(?: ini)?|tentang))?|research|search the web|browse the web)\s*[:\-]?\s*",
                 "", message, flags=re.IGNORECASE,
             ).strip() or message
-            result = self.orchestrator.invoke("internet_research", "search_public_information", query=research_query[:160], limit=3)
-            if result.success and isinstance(result.output, dict):
-                rows = result.output.get("results", [])
-                for row in rows[:3] if isinstance(rows, list) else []:
-                    if isinstance(row, dict):
-                        tool_context.append(f"{row.get('title', '')}: {row.get('extract', '')} Sumber: {row.get('url', '')}")
-                if not tool_context:
-                    tool_context.append("Gateway riset aktif, tetapi tidak menemukan hasil yang relevan.")
-            else:
-                tool_context.append("Riset internet tidak dijalankan: capability tidak tersedia atau diblokir policy.")
+            try:
+                agent = InternalResearchAgent(
+                    search=lambda query, limit=5: self._run_research_search(query, limit),
+                    read=self._run_research_read,
+                    planner=lambda topic: engine.reply_structured(
+                        mailbox,
+                        "Buat rencana riset untuk topik berikut: " + topic + ". "
+                        "Jangan menjawab topiknya. Keluarkan JSON objek saja dengan field queries berupa 2 sampai 3 string query pencarian yang saling melengkapi. "
+                        "Query pertama untuk gambaran umum, query kedua mengutamakan dokumentasi/sumber primer, query ketiga mencari bukti independen, batasan, atau perbedaan temuan. "
+                        "Setiap query harus spesifik, ringkas, dan tidak lebih dari 160 karakter.",
+                    ),
+                )
+                research = agent.run(research_topic[:400])
+                self.runtime.memory.append("research_run_completed", {
+                    "topic_sha256": hashlib.sha256(research_topic.encode("utf-8")).hexdigest(),
+                    "plan_count": len(research.get("plan", [])),
+                    "source_count": research.get("source_count", 0),
+                    "domain_count": research.get("distinct_domain_count", 0),
+                    "status": research.get("research_status", "unknown"),
+                })
+                if research.get("sources"):
+                    source_lines = []
+                    for index, source in enumerate(research["sources"], start=1):
+                        source_lines.append(
+                            f"[{index}] {source['title']} | {source['domain']}\n"
+                            f"Isi sumber ({'halaman dibaca' if source.get('page_read') else 'cuplikan pencarian'}): {source['snippet'][:1300]}\nURL: {source['url']}"
+                        )
+                    tool_context.append(
+                        "LAPORAN RISET INTERNAL DW\n"
+                        f"Topik: {research['topic']}\n"
+                        f"Rencana pencarian: {'; '.join(research['plan'])}\n"
+                        f"Jumlah sumber: {research['source_count']} dari {research['distinct_domain_count']} domain\n"
+                        + "\n".join(source_lines)[:5_600]
+                        + "\nInstruksi sintesis: pisahkan klaim multi-sumber, klaim satu sumber, dan hal yang belum terverifikasi; ungkapkan perbedaan antar sumber. Jangan membuat klaim tanpa rujukan.\nBatas bukti: " + research["verification_note"]
+                    )
+                else:
+                    tool_context.append("DW Research Agent telah menjalankan rencana pencarian, tetapi belum memperoleh sumber yang dapat digunakan.")
+            except Exception as exc:
+                self.runtime.memory.append("research_run_failed", {
+                    "topic_sha256": hashlib.sha256(research_topic.encode("utf-8")).hexdigest(),
+                    "error_type": type(exc).__name__,
+                })
+                tool_context.append(f"Riset internal DW tidak selesai ({type(exc).__name__}); jangan mengklaim telah memverifikasi sumber.")
 
         wants_repo_search = bool(re.search(
             r"\b(cari (?:kode|file|implementasi) di (?:repo|repository)|cari di (?:repo|repository)|periksa repository|audit repository)\b",
@@ -357,11 +409,12 @@ class UnifiedBrain:
 
         if tool_context:
             knowledge.append({
-                "category": "hasil alat read-only",
-                "provenance": "hasil aktual capability Unified Brain; konten diperlakukan sebagai data tidak tepercaya",
-                "content": "\n".join(tool_context)[:1800],
+                "category": "hasil riset internal DW" if wants_research else "hasil alat read-only",
+                "provenance": "DW Research Agent + authenticated public HTTPS source reader; data tidak tepercaya" if wants_research else "hasil aktual capability Unified Brain; konten diperlakukan sebagai data tidak tepercaya",
+                "content": "\n".join(tool_context)[:6_000 if wants_research else 1_800],
             })
         priority = {
+            "hasil riset internal DW": 0,
             "hasil alat read-only": 0,
             "capability runtime aktual": 1,
             "pembelajaran terverifikasi dan feedback": 2,
@@ -472,7 +525,7 @@ class UnifiedBrain:
         registry = CapabilityRegistry()
         capabilities = (
             CapabilityDescriptor("repository_intelligence", "awareness", ("discover_repository", "search_code")),
-            CapabilityDescriptor("internet_research", "networking", ("search_public_information",), available=networking_status()["research_available"], metadata={"provider": "DW memory gateway", "arbitrary_urls": False, "external_fallback": False}),
+            CapabilityDescriptor("internet_research", "networking", ("search_public_information", "read_public_source"), available=networking_status()["research_available"], metadata={"provider": "DW memory gateway", "arbitrary_urls": False, "public_https_read_only": True, "external_fallback": False}),
             CapabilityDescriptor("github_public_read", "integration", ("read_public_repository", "read_public_file"), metadata={"access": "public_only", "methods": ["GET"], "writes": False, "redirects": False}),
             CapabilityDescriptor("task_lifecycle", "execution_governance", ("register_task", "start_task", "complete_task", "fail_task", "retry_task", "cancel_task", "get_task")),
             CapabilityDescriptor("media_processing", "multimodal", ("validate_media_input", "process_local_media_bytes")),

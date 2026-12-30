@@ -143,21 +143,28 @@ class ConversationEngine:
             f"{'User' if item['role'] == 'user' else 'Assistant'}: {item['content']}"
             for item in history
         ]
+        research_context = any(
+            isinstance(item, dict) and item.get("category") == "hasil riset internal DW"
+            for item in (knowledge or [])
+        )
         knowledge_items = []
         for item in (knowledge or [])[:4]:
             if not isinstance(item, dict) or not isinstance(item.get("content"), str):
                 continue
+            item_limit = 5_000 if item.get("category") == "hasil riset internal DW" else 700
             knowledge_items.append(
                 f"[Kategori: {str(item.get('category', 'umum'))[:64]}; "
                 f"Sumber: {str(item.get('provenance', 'tidak diketahui'))[:120]}] "
-                f"{item['content'][:700]}"
+                f"{item['content'][:item_limit]}"
             )
 
-        # Count the rendered labels and line separators as dynamic context too.
-        # Reserve the current request first, then allocate at most one third of
-        # the remainder to knowledge and give the rest to the newest history.
+        # Reserve more of the bounded context for source evidence during research;
+        # ordinary conversation keeps its smaller knowledge allocation.
         remaining_budget = self.config.max_context_chars - len(text)
-        knowledge_budget = min(1400, remaining_budget // 4)
+        knowledge_budget = (
+            min(4_000, remaining_budget // 2)
+            if research_context else min(1_400, remaining_budget // 4)
+        )
         knowledge_text = _bounded_lines(
             knowledge_items, knowledge_budget, preserve_newest=False
         )
