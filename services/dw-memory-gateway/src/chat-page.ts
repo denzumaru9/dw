@@ -654,13 +654,11 @@ const PAGE = String.raw`<!doctype html>
     if (!session || refreshingTraces) return;
     refreshingTraces = true;
     try {
-      const data = await signedRequest("GET", "/v1/terminal/traces?after=" + String(traceCursor) + "&limit=50");
+      if (!activeChatSessionId || activeChatSessionIsNew) { traceRows = []; renderTraceLog(); return; }
+      const data = await signedRequest("GET", "/v1/terminal/traces?after=0&limit=50&session_id=" + encodeURIComponent(activeChatSessionId));
       const rows = Array.isArray(data.traces) ? data.traces : [];
       if (rows.length) {
-        const known = new Set(traceRows.map((row) => Number(row.id)));
-        rows.forEach((row) => { if (!known.has(Number(row.id))) traceRows.push(row); });
-        traceRows = traceRows.slice(-300);
-        traceCursor = Number(data.next_cursor) || traceCursor;
+        traceRows = rows;
         rows.forEach((row) => {
           if (row.model) $("info-model").textContent = String(row.model);
           if (row.provider) $("info-provider").textContent = String(row.provider);
