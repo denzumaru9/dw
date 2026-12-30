@@ -66,3 +66,16 @@ CI success, a configured endpoint, a model load event, a source file, or an enab
 
 ## I. Android/device acceptance is final-only
 Android build/unit CI may be used as implementation checks where relevant, but no owner-device, GGUF import, APK install, offline/reconnect, notification, or end-to-end device acceptance is performed during the GitHub-first stage. Run one consolidated device acceptance campaign only after the required roadmap foundations are complete and the owner authorizes it. Do not request interim APK installation.
+
+
+## J. Phase 0 owner acceptance record — 2026-12-30
+
+**Status: ACCEPTED / COMPLETE.** The repository owner explicitly declared Phase 0 complete after confirming all 19 manual checklist items as passed. The checklist is versioned at [Phase 0 Manual Acceptance](docs/PHASE_0_MANUAL_ACCEPTANCE_2026-12-30.md), and the structured record is in `roadmap_evidence.json`.
+
+- Login and connectivity: 4/4 passed.
+- Message communication: 5/5 passed.
+- Session and recovery: 4/4 passed.
+- Sidebar and presentation: 6/6 passed.
+- Total: **19/19 passed**.
+
+This is an owner-confirmed manual acceptance record, not a claim that tests were re-run during the documentation commit. It does not assert final APK acceptance or physical Vivo Y16 acceptance. Phase 7 device acceptance remains a separate final-only gate.
