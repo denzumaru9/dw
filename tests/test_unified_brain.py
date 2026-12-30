@@ -374,5 +374,58 @@ class BrainGovernanceTests(unittest.TestCase):
 
         self.assertEqual(configured_db, captured["db_path"])
 
+
+    def test_owner_priority_requires_verified_identity_and_preserves_policy_gates(self):
+        policy = AuthorityPolicy("denzumaru9/dw")
+        self.assertFalse(policy.authorize_owner_task(
+            owner_authenticated=False, operation="read",
+        )[0])
+        self.assertFalse(policy.authorize_owner_task(
+            owner_authenticated=1, operation="read",
+        )[0])
+        self.assertTrue(policy.authorize_owner_task(
+            owner_authenticated=True, operation="read",
+        )[0])
+        self.assertFalse(policy.authorize_owner_task(
+            owner_authenticated=True, operation="paid_resource", estimated_cost=1,
+        )[0])
+        self.assertFalse(policy.authorize_owner_task(
+            owner_authenticated=True, operation="read", risk="critical",
+        )[0])
+        self.assertFalse(policy.authorize_owner_task(
+            owner_authenticated=True, operation="read_secret",
+        )[0])
+
+    def test_owner_orchestration_sets_priority_only_after_trusted_policy_and_handler(self):
+        registry = CapabilityRegistry()
+        registry.register(CapabilityDescriptor("sample", "test", ("read",)))
+        orchestrator = CapabilityOrchestrator(registry, AuthorityPolicy("dw/repo"))
+        unauthenticated = orchestrator.invoke_owner_request(
+            "sample", "read", owner_authenticated=False, value="blocked",
+        )
+        self.assertFalse(unauthenticated.success)
+        self.assertEqual(unauthenticated.priority, 0)
+        orchestrator.bind("sample", "read", lambda value: value)
+        accepted = orchestrator.invoke_owner_request(
+            "sample", "read", owner_authenticated=True, value="owner-task",
+        )
+        self.assertTrue(accepted.success, accepted.reason)
+        self.assertEqual(accepted.output, "owner-task")
+        self.assertEqual(accepted.priority, 100)
+        critical = orchestrator.invoke_owner_request(
+            "sample", "read", owner_authenticated=True, risk="critical", value="blocked",
+        )
+        self.assertFalse(critical.success)
+        self.assertEqual(critical.priority, 0)
+        paid = orchestrator.invoke_owner_request(
+            "sample", "read", owner_authenticated=True, estimated_cost=0.01, value="blocked",
+        )
+        self.assertFalse(paid.success)
+        self.assertEqual(paid.priority, 0)
+        unbound = CapabilityOrchestrator(registry, AuthorityPolicy("dw/repo"))
+        self.assertFalse(unbound.invoke_owner_request(
+            "sample", "read", owner_authenticated=True, value="blocked",
+        ).success)
+
 if __name__ == "__main__":
     unittest.main()
