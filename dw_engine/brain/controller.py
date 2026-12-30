@@ -340,7 +340,7 @@ class UnifiedBrain:
         ))
         if wants_research:
             research_topic = re.sub(
-                r"^(?:tolong\\s+)?(?:cari (?:informasi )?(?:di )?(?:internet|web)|riset (?:internet|web)|teliti(?:lah)?|research|search the web|browse the web)\\s*[:\\-]?\\s*",
+                r"^(?:tolong\\s+)?(?:cari (?:informasi )?(?:di )?(?:internet|web)|riset (?:internet|web)|teliti(?:lah)?(?:\\s+(?:topik(?: ini)?|tentang))?|research|search the web|browse the web)\\s*[:\\-]?\\s*",
                 "", message, flags=re.IGNORECASE,
             ).strip() or message
             try:
