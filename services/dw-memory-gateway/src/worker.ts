@@ -445,7 +445,7 @@ function route(url: URL, method: string): "installations" | "enroll" | "revoke" 
     const limit = url.searchParams.get("limit") || "";
     const sessionId = url.searchParams.get("session_id");
     if ((keys.length !== 2 && keys.length !== 3) || new Set(keys).size !== keys.length
-      || !keys.includes("after") || !keys.includes("limit")
+      || !keys.includes("after") || !keys.includes("limit") || (keys.length === 3 && sessionId === null)
       || (sessionId !== null && (!keys.includes("session_id") || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId)))
       || !/^\d{1,16}$/.test(after) || !Number.isSafeInteger(Number(after))
       || !/^\d{1,3}$/.test(limit) || Number(limit) < 1 || Number(limit) > 100) {
