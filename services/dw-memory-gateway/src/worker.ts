@@ -1171,12 +1171,12 @@ function decodeResearchHtml(value: string): string {
     .replace(/\s+/g, " ").trim();
 }
 
-function parseResearchResults(html: string, provider: "duckduckgo_html" | "bing_html" | "google_html", limit: number): Array<{title:string;snippet:string;url:string;source:string}> {
+function parseResearchResults(html: string, provider: "duckduckgo_html" | "bing_rss" | "google_html", limit: number): Array<{title:string;snippet:string;url:string;source:string}> {
   const results: Array<{title:string;snippet:string;url:string;source:string}> = [];
   const add = (href: string, rawTitle: string, rawSnippet: string) => {
     let target: URL;
     try {
-      const link = new URL(href.replace(/&amp;/g, "&"), provider === "duckduckgo_html" ? "https://duckduckgo.com" : provider === "bing_html" ? "https://www.bing.com" : "https://www.google.com");
+      const link = new URL(href.replace(/&amp;/g, "&"), provider === "duckduckgo_html" ? "https://duckduckgo.com" : provider === "bing_rss" ? "https://www.bing.com" : "https://www.google.com");
       if (provider === "duckduckgo_html") {
         target = new URL(link.searchParams.get("uddg") || link.toString());
       } else if (provider === "google_html" && (link.hostname === "google.com" || link.hostname.endsWith(".google.com"))) {
@@ -1201,7 +1201,18 @@ function parseResearchResults(html: string, provider: "duckduckgo_html" | "bing_
       source: "Web",
     });
   };
-  if (provider === "duckduckgo_html") {
+  if (provider === "bing_rss") {
+    const items = Array.from(html.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi));
+    for (const item of items) {
+      const block = item[1];
+      const title = block.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "";
+      const link = block.match(/<link[^>]*>([\s\S]*?)<\/link>/i)?.[1] || "";
+      const description = block.match(/<description[^>]*>([\s\S]*?)<\/description>/i)?.[1] || "";
+      if (!title || !link) continue;
+      add(link.replace(/^<!\[CDATA\[|\]\]>$/g, "").trim(), title.replace(/^<!\[CDATA\[|\]\]>$/g, ""), description);
+      if (results.length >= limit) break;
+    }
+  } else if (provider === "duckduckgo_html") {
     const anchors = Array.from(html.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi));
     const snippets = Array.from(html.matchAll(/<(?:a|div|td)[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/(?:a|div|td)>/gi));
     for (const match of anchors) {
@@ -1210,15 +1221,6 @@ function parseResearchResults(html: string, provider: "duckduckgo_html" | "bing_
       const href = opening.match(/href="([^"]+)"/i)?.[1];
       if (!href) continue;
       add(href, match[1], snippets[results.length]?.[1] || "");
-      if (results.length >= limit) break;
-    }
-  } else if (provider === "bing_html") {
-    const blocks = Array.from(html.matchAll(/<li\b[^>]*class="[^"]*b_algo[^"]*"[^>]*>([\s\S]*?)<\/li>/gi));
-    for (const block of blocks) {
-      const anchor = block[1].match(/<h2\b[^>]*>\s*<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
-      if (!anchor) continue;
-      const snippet = block[1].match(/<p\b[^>]*>([\s\S]*?)<\/p>/i)?.[1] || "";
-      add(anchor[1], anchor[2], snippet);
       if (results.length >= limit) break;
     }
   } else {
@@ -1262,7 +1264,7 @@ async function researchSearch(url: URL, env: Env, requestId: string): Promise<Re
   // DDG blocks Worker egress or changes its response. Never follow redirects.
   const providers = [
     { source: "duckduckgo_html" as const, endpoint: "https://html.duckduckgo.com/html/" },
-    { source: "bing_html" as const, endpoint: "https://www.bing.com/search" },
+    { source: "bing_rss" as const, endpoint: "https://www.bing.com/search" },
     { source: "google_html" as const, endpoint: "https://www.google.com/search" },
   ];
   let results: Array<{title:string;snippet:string;url:string;source:string}> = [];
@@ -1277,6 +1279,7 @@ async function researchSearch(url: URL, env: Env, requestId: string): Promise<Re
     }
     const endpoint = new URL(provider.endpoint);
     endpoint.searchParams.set("q", query);
+    if (provider.source === "bing_rss") endpoint.searchParams.set("format", "rss");
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), Math.min(2_700, remaining));
     try {
