@@ -32,6 +32,7 @@ from ..impact import analyze_change_impact
 import hashlib
 from llm_provider import inference_runtime_status
 from ..networking import networking_status
+from ..research_agent import InternalResearchAgent
 from .state import GlobalStateReconciler, create_checkpoint, restore_checkpoint
 from .self_development import assess_self_development_request
 from .generative import BrainGenerativeEngineering
@@ -256,6 +257,16 @@ class UnifiedBrain:
             "extracted_relations": [list(item) for item in result.extracted_relations],
         }
 
+    def _run_research_search(self, query: str, limit: int = 5) -> dict:
+        """Execute one planned search through the existing Brain capability boundary."""
+        result = self.orchestrator.invoke(
+            "internet_research", "search_public_information",
+            query=query[:160], limit=min(max(int(limit), 1), 5),
+        )
+        if not result.success or not isinstance(result.output, dict):
+            raise RuntimeError(result.reason or "Research search capability unavailable.")
+        return result.output
+
     def _reply_to_conversation(self, mailbox, message: str, conversation=None) -> str:
         """Answer through Brain, using only currently bound read capabilities and verified context."""
         if not isinstance(message, str) or not message.strip() or len(message) > 4000:
@@ -316,24 +327,47 @@ class UnifiedBrain:
 
         lowered = message.casefold()
         wants_research = bool(re.search(
-            r"\b(cari (?:informasi )?(?:di )?(?:internet|web)|riset (?:internet|web)|search the web|browse the web|sumber terbaru)\b",
+            r"\\b(cari (?:informasi )?(?:di )?(?:internet|web)|riset (?:internet|web)|teliti(?:lah)?|penelitian|research|search the web|browse the web|sumber terbaru)\\b",
             lowered,
         ))
         if wants_research:
-            research_query = re.sub(
-                r"^(cari (?:informasi )?(?:di )?(?:internet|web)|riset (?:internet|web)|search the web|browse the web)\s*[:\-]?\s*",
+            research_topic = re.sub(
+                r"^(?:tolong\\s+)?(?:cari (?:informasi )?(?:di )?(?:internet|web)|riset (?:internet|web)|teliti(?:lah)?|research|search the web|browse the web)\\s*[:\\-]?\\s*",
                 "", message, flags=re.IGNORECASE,
             ).strip() or message
-            result = self.orchestrator.invoke("internet_research", "search_public_information", query=research_query[:160], limit=3)
-            if result.success and isinstance(result.output, dict):
-                rows = result.output.get("results", [])
-                for row in rows[:3] if isinstance(rows, list) else []:
-                    if isinstance(row, dict):
-                        tool_context.append(f"{row.get('title', '')}: {row.get('extract', '')} Sumber: {row.get('url', '')}")
-                if not tool_context:
-                    tool_context.append("Gateway riset aktif, tetapi tidak menemukan hasil yang relevan.")
-            else:
-                tool_context.append("Riset internet tidak dijalankan: capability tidak tersedia atau diblokir policy.")
+            try:
+                agent = InternalResearchAgent(search=lambda query, limit=5: self._run_research_search(query, limit))
+                research = agent.run(research_topic[:400])
+                self.runtime.memory.append("research_run_completed", {
+                    "topic_sha256": hashlib.sha256(research_topic.encode("utf-8")).hexdigest(),
+                    "plan_count": len(research.get("plan", [])),
+                    "source_count": research.get("source_count", 0),
+                    "domain_count": research.get("distinct_domain_count", 0),
+                    "status": research.get("research_status", "unknown"),
+                })
+                if research.get("sources"):
+                    source_lines = []
+                    for index, source in enumerate(research["sources"], start=1):
+                        source_lines.append(
+                            f"[{index}] {source['title']} | {source['domain']}\\n"
+                            f"Cuplikan: {source['snippet']}\\nURL: {source['url']}"
+                        )
+                    tool_context.append(
+                        "LAPORAN RISET INTERNAL DW\\n"
+                        f"Topik: {research['topic']}\\n"
+                        f"Rencana pencarian: {'; '.join(research['plan'])}\\n"
+                        f"Jumlah sumber: {research['source_count']} dari {research['distinct_domain_count']} domain\\n"
+                        + "\\n".join(source_lines)
+                        + "\\nBatas bukti: " + research["verification_note"]
+                    )
+                else:
+                    tool_context.append("DW Research Agent telah menjalankan rencana pencarian, tetapi belum memperoleh sumber yang dapat digunakan.")
+            except Exception as exc:
+                self.runtime.memory.append("research_run_failed", {
+                    "topic_sha256": hashlib.sha256(research_topic.encode("utf-8")).hexdigest(),
+                    "error_type": type(exc).__name__,
+                })
+                tool_context.append(f"Riset internal DW tidak selesai ({type(exc).__name__}); jangan mengklaim telah memverifikasi sumber.")
 
         wants_repo_search = bool(re.search(
             r"\b(cari (?:kode|file|implementasi) di (?:repo|repository)|cari di (?:repo|repository)|periksa repository|audit repository)\b",
