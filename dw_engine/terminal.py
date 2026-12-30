@@ -510,15 +510,15 @@ class TerminalResponder:
             except (ValueError, PermissionError, OSError, RuntimeError) as exc:
                 return f"Penghapusan memori gagal: {str(exc)[:240]}"
             return "Memori dihapus dari penyimpanan aktif." if deleted else "ID memori tidak ditemukan."
-        if command.startswith("/"):
-            name = command.split(maxsplit=1)[0]
-            return f"Perintah tidak dikenal: {name}. Kirim /command untuk melihat daftar perintah yang tersedia."
         # Explicit public read-only tools run inside the same TerminalResponder used by
         # the ephemeral GitHub Actions runner. Tool requests never fall through as claims.
         from .terminal_tools import execute_terminal_tool
         tool_reply = execute_terminal_tool(self.runtime, text)
         if tool_reply is not None:
             return tool_reply
+        if command.startswith("/"):
+            name = command.split(maxsplit=1)[0]
+            return f"Perintah tidak dikenal: {name}. Kirim /command untuk melihat daftar perintah yang tersedia."
         # Route free-form conversation through the Brain capability boundary.
         # The mailbox owns durable turn history; the engineering journal stores hashes only.
         result = self.runtime.brain.invoke(
