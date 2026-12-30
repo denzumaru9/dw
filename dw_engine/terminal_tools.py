@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import time
 from .github_public import read_public_github
 
 
@@ -45,7 +46,7 @@ def _format_search(result: dict) -> str:
     return "\n\n".join(lines)[:3900]
 
 
-def execute_terminal_tool(runtime, message: str) -> str | None:
+def execute_terminal_tool(runtime, message: str, *, message_id: int | None = None) -> str | None:
     """Execute an explicitly requested read-only tool; None means normal chat."""
     text = str(message or "").strip()
     if _GITHUB_INTENT.search(text):
@@ -64,6 +65,9 @@ def execute_terminal_tool(runtime, message: str) -> str | None:
         capability = "github_public_read"
         operation = "read_public_file" if path else "read_public_repository"
         trace = {"capability": capability, "operation": operation, "source": "github_public"}
+        if message_id is not None:
+            trace["message_id"] = message_id
+        started = time.monotonic()
         try:
             record_tool_execution_trace(event="tool_started", **trace)
             brain_result = runtime.brain.invoke(
@@ -73,10 +77,10 @@ def execute_terminal_tool(runtime, message: str) -> str | None:
             if not brain_result.success:
                 raise RuntimeError(brain_result.reason or "Brain blocked the GitHub read.")
             result = brain_result.output
-            record_tool_execution_trace(event="tool_completed", outcome="success", **trace)
+            record_tool_execution_trace(event="tool_completed", outcome="success", duration_ms=min(180000, int((time.monotonic() - started) * 1000)), **trace)
         except (ValueError, RuntimeError) as exc:
             try:
-                record_tool_execution_trace(event="tool_failed", outcome=type(exc).__name__, **trace)
+                record_tool_execution_trace(event="tool_failed", outcome=type(exc).__name__, duration_ms=min(180000, int((time.monotonic() - started) * 1000)), **trace)
             except Exception:
                 pass
             return f"Pembacaan GitHub publik gagal: {str(exc)[:180]}"
@@ -91,17 +95,20 @@ def execute_terminal_tool(runtime, message: str) -> str | None:
             return "Permintaan web search belum memiliki kata kunci yang cukup."
         from .networking import NetworkingUnavailable, record_tool_execution_trace
         trace = {"capability": "internet_research", "operation": "search_public_information", "source": "web_search"}
+        if message_id is not None:
+            trace["message_id"] = message_id
+        started = time.monotonic()
         try:
             record_tool_execution_trace(event="tool_started", **trace)
             brain_result = runtime.brain.invoke("internet_research", "search_public_information", query=query, limit=5)
             if not brain_result.success:
                 raise NetworkingUnavailable(brain_result.reason or "Brain blocked the research request.")
             result = brain_result.output
-            record_tool_execution_trace(event="tool_completed", outcome="success", **trace)
+            record_tool_execution_trace(event="tool_completed", outcome="success", duration_ms=min(180000, int((time.monotonic() - started) * 1000)), **trace)
             return _format_search(result)
         except (NetworkingUnavailable, OSError, RuntimeError, ValueError) as exc:
             try:
-                record_tool_execution_trace(event="tool_failed", outcome=type(exc).__name__, **trace)
+                record_tool_execution_trace(event="tool_failed", outcome=type(exc).__name__, duration_ms=min(180000, int((time.monotonic() - started) * 1000)), **trace)
             except Exception:
                 pass
             return f"Web search tidak tersedia saat ini: {type(exc).__name__}. Tidak ada jawaban yang diklaim berasal dari internet."
