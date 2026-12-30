@@ -353,7 +353,7 @@ class UnifiedBrain:
                     for index, source in enumerate(research["sources"], start=1):
                         source_lines.append(
                             f"[{index}] {source['title']} | {source['domain']}\\n"
-                            f"Cuplikan: {source['snippet']}\\nURL: {source['url']}"
+                            f"Isi sumber ({'halaman dibaca' if source.get('page_read') else 'cuplikan pencarian'}): {source['snippet']}\\nURL: {source['url']}"
                         )
                     tool_context.append(
                         "LAPORAN RISET INTERNAL DW\\n"
@@ -361,7 +361,7 @@ class UnifiedBrain:
                         f"Rencana pencarian: {'; '.join(research['plan'])}\\n"
                         f"Jumlah sumber: {research['source_count']} dari {research['distinct_domain_count']} domain\\n"
                         + "\\n".join(source_lines)
-                        + "\\nBatas bukti: " + research["verification_note"]
+                        + "\\nInstruksi sintesis: pisahkan klaim multi-sumber, klaim satu sumber, dan hal yang belum terverifikasi; ungkapkan perbedaan antar sumber. Jangan membuat klaim tanpa rujukan.\\nBatas bukti: " + research["verification_note"]
                     )
                 else:
                     tool_context.append("DW Research Agent telah menjalankan rencana pencarian, tetapi belum memperoleh sumber yang dapat digunakan.")
