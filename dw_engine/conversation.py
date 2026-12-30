@@ -229,7 +229,7 @@ class ConversationEngine:
             f"STATUS RUNTIME AKTUAL:\n{runtime_context}\n\n"
             f"KNOWLEDGE RELEVAN:\n{knowledge_text or '(tidak ada)'}\n\n"
             f"RIWAYAT PERCAKAPAN:\n{history_text or '(belum ada)'}\n\n"
-            f"PERTANYAAN PENGGUNA:\n{text}\n\nJAWABAN:"
+            f"PESAN PENGGUNA SAAT INI:\n{text}\n\nBALASAN DW:"
         )
         return text, prompt
 
