@@ -15,6 +15,9 @@ class SystemIntegrationTests(unittest.TestCase):
         self.assertIn("android/app/src/main/AndroidManifest.xml",paths)
         self.assertIn("dw_engine/github_public.py",paths)
         self.assertIn("dw_engine/terminal_tools.py",paths)
+        component_by_name = {item.name: item for item in COMPONENTS}
+        self.assertIn("dw_engine/github_public.py", component_by_name["github_coordination"].modules)
+        self.assertIn("dw_engine/terminal_tools.py", component_by_name["terminal_and_android"].modules)
 
     def test_complete_fixture_reports_brain_bindings_and_gated_lanes(self):
         with tempfile.TemporaryDirectory() as d:
