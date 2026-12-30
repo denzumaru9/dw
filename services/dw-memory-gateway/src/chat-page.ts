@@ -840,3 +840,46 @@ const PAGE = String.raw`<!doctype html>
     if (!readAloud && !localVoice()) {
       voiceStatus.textContent = "Perangkat ini tidak punya suara bahasa Indonesia lokal untuk membacakan balasan.";
       return;
+    }
+    voiceStatus.textContent = "";
+    setReadAloud(!readAloud);
+  });
+  // Sebagian browser baru memuat daftar suara setelah diminta sekali.
+  if (synth) synth.getVoices();
+  tick();
+  window.setInterval(tick, 1000);
+})();
+</script>
+</body>
+</html>`;
+
+export function createChatPageResponse(): Response {
+  const random = crypto.getRandomValues(new Uint8Array(18));
+  const nonce = btoa(String.fromCharCode(...random));
+  const page = PAGE.replace("__ORB_SCRIPT__", () => ORB_SCRIPT).replaceAll("__CSP_NONCE__", nonce);
+  const policy = [
+    "default-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "script-src 'nonce-" + nonce + "'",
+    "style-src 'nonce-" + nonce + "'",
+    "connect-src 'self'",
+    "img-src 'none'",
+    "font-src 'none'",
+    "upgrade-insecure-requests",
+  ].join("; ");
+  return new Response(page, {
+    status: 200,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "content-security-policy": policy,
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "no-referrer",
+      "x-frame-options": "DENY",
+      "permissions-policy": "camera=(), microphone=(self), geolocation=()",
+    },
+  });
+}
