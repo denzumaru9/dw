@@ -114,6 +114,11 @@ def verify_github_actions_evidence(
 
     root = f"{API}/repos/{repository}"
     run = get_json(f"{root}/actions/runs/{run_id}")
+    owner_opt_in_coding = (
+        run.get("event") == "pull_request"
+        and isinstance(run.get("head_branch"), str)
+        and run["head_branch"].startswith("fix/native-coding-docker-sandbox-")
+    )
     _require(run.get("id") == run_id, "run ID mismatch")
     _require(run.get("repository", {}).get("full_name", repository) == repository,
              "run repository mismatch")
@@ -156,7 +161,12 @@ def verify_github_actions_evidence(
     for step_id, name in STEP_NAMES.items():
         step = job_steps.get(name)
         _require(step is not None, "required workflow step is missing: " + name)
-        expected_conclusion = "skipped" if step_id in OPTIONAL_BENCHMARK_STEP_IDS else "success"
+        expected_conclusion = (
+            "skipped" if step_id == "capability_probe"
+            else "success" if step_id == "coding_benchmark" and owner_opt_in_coding
+            else "skipped" if step_id == "coding_benchmark"
+            else "success"
+        )
         _require(
             step.get("status") == "completed" and step.get("conclusion") == expected_conclusion,
             "workflow step has unexpected outcome: " + step_id,
@@ -228,15 +238,21 @@ def verify_github_actions_evidence(
              "coding benchmark blockers must be a list")
     _require(manifest.get("coding_benchmark_is_score") is (benchmark_status == "completed"),
              "coding benchmark score flag contradicts run status")
-    if benchmark_status == "not_run":
-        _require(not manifest["coding_benchmark_blockers"],
-                 "not-run benchmark cannot contain environment blockers")
-    if benchmark_status == "blocked":
-        _require(bool(manifest["coding_benchmark_blockers"]),
-                 "blocked benchmark must record its environment blocker")
-    if benchmark_status == "completed":
+    if owner_opt_in_coding:
+        _require(benchmark_status == "completed",
+                 "owner-opt-in coding benchmark must complete before evidence is accepted")
         _require(not manifest["coding_benchmark_blockers"],
                  "completed benchmark cannot contain blockers")
+        score = manifest.get("coding_benchmark_score")
+        _require(isinstance(score, dict), "coding benchmark score is missing")
+        _require(score.get("attempted") == 12 and score.get("passed") == 12
+                 and score.get("failed") == 0 and score.get("pass_rate") == 1.0,
+                 "coding benchmark must prove 12/12 passing tasks")
+    else:
+        _require(benchmark_status == "not_run",
+                 "coding benchmark may run only on the explicit owner-opt-in branch")
+        _require(not manifest["coding_benchmark_blockers"],
+                 "not-run benchmark cannot contain environment blockers")
 
     steps = manifest.get("steps")
     _require(isinstance(steps, list), "manifest steps must be a list")
@@ -244,7 +260,12 @@ def verify_github_actions_evidence(
     _require(set(by_id) == set(STEP_NAMES), "manifest step IDs do not match required set")
     for step_id, expected_name in STEP_NAMES.items():
         item = by_id[step_id]
-        expected_outcome = "skipped" if step_id in OPTIONAL_BENCHMARK_STEP_IDS else "success"
+        expected_outcome = (
+            "skipped" if step_id == "capability_probe"
+            else "success" if step_id == "coding_benchmark" and owner_opt_in_coding
+            else "skipped" if step_id == "coding_benchmark"
+            else "success"
+        )
         _require(item.get("outcome") == expected_outcome,
                  "manifest reports an unexpected outcome: " + step_id)
         _require(isinstance(item.get("command"), str) and bool(item["command"].strip()),
@@ -266,8 +287,8 @@ def verify_github_actions_evidence(
         "artifact_sha256": actual_digest,
         "suite_id": manifest["suite_id"],
         "suite_sha256": manifest["suite_sha256"],
-        "verified_steps": sorted(set(STEP_NAMES) - OPTIONAL_BENCHMARK_STEP_IDS),
-        "verified_skipped_steps": sorted(OPTIONAL_BENCHMARK_STEP_IDS),
+        "verified_steps": sorted((set(STEP_NAMES) - OPTIONAL_BENCHMARK_STEP_IDS) | ({"coding_benchmark"} if owner_opt_in_coding else set())),
+        "verified_skipped_steps": sorted({"capability_probe"} | (set() if owner_opt_in_coding else {"coding_benchmark"})),
         "limitations": [
             "This verifies consistency with live GitHub API metadata and the artifact digest at retrieval time.",
             "It is not a cryptographic workflow attestation and does not prove semantic correctness.",
