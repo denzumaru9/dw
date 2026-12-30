@@ -966,13 +966,17 @@ async function terminalSessionCreate(body: Uint8Array, identity: Identity, env: 
 async function terminalSend(body: Uint8Array, identity: Identity, env: Env, requestId: string, executionCtx?: WaitUntilContext): Promise<Response> {
   const data = await parseTerminalBody(body);
   const messageId = data.message_id;
+  const sessionId = data.session_id;
   if (typeof messageId !== "string" || !/^[A-Za-z0-9._:-]{1,80}$/.test(messageId)) throw new ApiError(400, "invalid_message_id");
+  if (typeof sessionId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId)) throw new ApiError(400, "invalid_session_id");
+  const ownedSession = await env.DB.prepare("SELECT session_id FROM dw_terminal_sessions WHERE session_id=? AND owner_id=? AND installation_id=? AND status='active'").bind(sessionId, identity.ownerId, identity.installationId).first<{session_id:string}>();
+  if (!ownedSession) throw new ApiError(404, "terminal_session_not_found");
   const text = terminalText(data.text);
   const aad = terminalAad(identity.ownerId, identity.installationId, "owner_to_dw", messageId);
   const encrypted = await encryptPayload({ text }, aad, await resolveKeyring(env));
   const inserted = await env.DB.prepare(
-    "INSERT OR IGNORE INTO dw_terminal_messages (owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,status) VALUES (?,?,'owner_to_dw',?,?,?,?,?,'pending')"
-  ).bind(identity.ownerId, identity.installationId, messageId, encrypted.ciphertext, encrypted.nonce, encrypted.keyId, encrypted.payloadDigest).run();
+    "INSERT OR IGNORE INTO dw_terminal_messages (owner_id,installation_id,session_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,status) VALUES (?,?,?,'owner_to_dw',?,?,?,?,?,'pending')"
+  ).bind(identity.ownerId, identity.installationId, sessionId, messageId, encrypted.ciphertext, encrypted.nonce, encrypted.keyId, encrypted.payloadDigest).run();
   const row = await env.DB.prepare(
     "SELECT id,owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND installation_id=? AND direction='owner_to_dw' AND client_message_id=?"
   ).bind(identity.ownerId, identity.installationId, messageId).first<TerminalMessageRow>();
@@ -980,12 +984,13 @@ async function terminalSend(body: Uint8Array, identity: Identity, env: Env, requ
   const decrypted = await decryptPayload(row.body_ciphertext, row.body_nonce, row.encryption_key_id,
     aad, row.body_digest, await resolveKeyring(env));
   if (decrypted.text !== text) throw new ApiError(409, "message_id_conflict");
+  await env.DB.prepare("UPDATE dw_terminal_sessions SET updated_at=unixepoch(),title=CASE WHEN title='Percakapan baru' THEN substr(?,1,96) ELSE title END WHERE session_id=? AND owner_id=?").bind(text,sessionId,identity.ownerId).run();
   notifyTerminal(env, identity.ownerId, {
     type: "message_available",
     cursor: row.id,
     dispatchRunner: inserted.meta.changes > 0,
   }, executionCtx);
-  return response({ message: { id: row.id, direction: row.direction, client_message_id: row.client_message_id, text, created_at: row.created_at, status: row.status } }, 202, requestId);
+  return response({ message: { id: row.id, session_id: sessionId, direction: row.direction, client_message_id: row.client_message_id, text, created_at: row.created_at, status: row.status } }, 202, requestId);
 }
 async function terminalHistory(url: URL, identity: Identity, env: Env, requestId: string): Promise<Response> {
   const beforeMode = url.searchParams.has("before");
@@ -1528,8 +1533,8 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
   let body: Uint8Array;
   try { body = await readBody(request); }
   catch (e) { return error(e instanceof ApiError ? e.status : 400, e instanceof ApiError ? e.code : "invalid_request", requestId); }
-  if (routeName !== "enroll" && routeName !== "revoke" && routeName !== "upload" && routeName !== "snapshot_save" && routeName !== "terminal_send" && routeName !== "terminal_claim" && routeName !== "terminal_reply" && routeName !== "terminal_trace_write" && routeName !== "terminal_feedback_write" && body.byteLength > 0) return error(400, "unexpected_request_body", requestId);
-  if ((routeName === "enroll" || routeName === "revoke" || routeName === "upload" || routeName === "snapshot_save" || routeName === "terminal_send" || routeName === "terminal_claim" || routeName === "terminal_reply" || (routeName === "terminal_trace_write" || routeName === "terminal_feedback_write")) && request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+  if (routeName !== "enroll" && routeName !== "revoke" && routeName !== "upload" && routeName !== "snapshot_save" && routeName !== "terminal_send" && routeName !== "terminal_session_create" && routeName !== "terminal_claim" && routeName !== "terminal_reply" && routeName !== "terminal_trace_write" && routeName !== "terminal_feedback_write" && body.byteLength > 0) return error(400, "unexpected_request_body", requestId);
+  if ((routeName === "enroll" || routeName === "revoke" || routeName === "upload" || routeName === "snapshot_save" || routeName === "terminal_send" || routeName === "terminal_session_create" || routeName === "terminal_claim" || routeName === "terminal_reply" || (routeName === "terminal_trace_write" || routeName === "terminal_feedback_write")) && request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     return error(415, "invalid_content_type", requestId);
   }
   let identity: Identity;
