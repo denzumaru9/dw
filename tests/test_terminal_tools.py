@@ -78,6 +78,10 @@ class TerminalToolRoutingTests(unittest.TestCase):
         self.assertEqual("internet_research", calls[0][0])
         self.assertEqual("search_public_information", calls[0][1])
 
+    def test_search_wording_without_explicit_internet_intent_stays_in_chat(self):
+        runtime = SimpleNamespace()
+        self.assertIsNone(execute_terminal_tool(runtime, "Cari informasi tentang protokol HTTP."))
+
     def test_ordinary_conversation_does_not_call_a_tool(self):
         runtime = SimpleNamespace()
         self.assertIsNone(execute_terminal_tool(runtime, "Jelaskan konsep memori agen AI."))
