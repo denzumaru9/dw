@@ -20,6 +20,7 @@ class ResearchSource:
     domain: str
     query: str
     score: int
+    page_read: bool = False
 
 
 class InternalResearchAgent:
@@ -29,10 +30,13 @@ class InternalResearchAgent:
     RESULTS_PER_QUERY = 5
     MAX_SOURCES = 10
 
-    def __init__(self, search: Callable[..., dict]) -> None:
+    def __init__(self, search: Callable[..., dict], read: Callable[..., dict] | None = None) -> None:
         if not callable(search):
             raise TypeError("Research search adapter must be callable.")
+        if read is not None and not callable(read):
+            raise TypeError("Research source reader must be callable.")
         self._search = search
+        self._read = read
 
     @staticmethod
     def _clean_topic(topic: str) -> str:
@@ -119,6 +123,29 @@ class InternalResearchAgent:
 
         ranked = sorted(sources.values(), key=lambda item: (-item.score, item.domain, item.url))
         ranked = ranked[:self.MAX_SOURCES]
+        if self._read is not None:
+            enriched: list[ResearchSource] = []
+            for source in ranked[:4]:
+                try:
+                    page = self._read(source.url)
+                    page_text = page.get("text") if isinstance(page, dict) else None
+                    page_title = page.get("title") if isinstance(page, dict) else None
+                    final_url = page.get("url") if isinstance(page, dict) else None
+                    if isinstance(page_text, str) and len(page_text.strip()) >= 80:
+                        enriched.append(ResearchSource(
+                            title=(page_title if isinstance(page_title, str) and page_title.strip() else source.title)[:200],
+                            snippet=page_text.strip()[:10_000],
+                            url=(final_url if isinstance(final_url, str) and final_url.startswith("https://") else source.url),
+                            domain=source.domain,
+                            query=source.query,
+                            score=source.score + 2,
+                            page_read=True,
+                        ))
+                    else:
+                        enriched.append(source)
+                except (OSError, RuntimeError, ValueError, TimeoutError):
+                    enriched.append(source)
+            ranked = enriched + ranked[4:]
         domains: dict[str, int] = defaultdict(int)
         for source in ranked:
             domains[source.domain] += 1
@@ -134,6 +161,7 @@ class InternalResearchAgent:
                 "domain": source.domain,
                 "query": source.query,
                 "source_quality_score": source.score,
+                "page_read": source.page_read,
                 "independent_domains_in_research_set": independent_domains,
             })
 
@@ -147,8 +175,8 @@ class InternalResearchAgent:
             "source_count": len(evidence),
             "distinct_domain_count": len(domains),
             "verification_note": (
-                "Hasil telah dibandingkan lintas domain bila tersedia. "
-                "Ini bukan verifikasi penuh isi halaman; transport saat ini hanya menyediakan cuplikan hasil pencarian."
+                "DW Core menyusun rencana dan membandingkan bukti lintas domain. Isi halaman yang berhasil dibaca ditandai page_read. "
+                "Klaim harus dibedakan antara didukung beberapa sumber, didukung satu sumber, dan belum terverifikasi; sumber yang bertentangan harus diungkapkan."
             ),
             "research_status": "evidence_collected" if evidence else "no_evidence",
         }
