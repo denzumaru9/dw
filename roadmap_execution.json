@@ -1,7 +1,9 @@
 {
   "schema": 2,
   "roadmap_status": "active",
-  "accepted_phases": [],
+  "accepted_phases": [
+    0
+  ],
   "active_phase": 7,
   "authorized_phases": [
     1,
@@ -18,7 +20,7 @@
     {
       "phase": 0,
       "name": "Baseline, integrasi, dan komunikasi terbukti",
-      "status": "IN_PROGRESS"
+      "status": "COMPLETE"
     },
     {
       "phase": 1,
@@ -68,9 +70,9 @@
   ],
   "authorization": {
     "granted": true,
-    "scope": "Owner-authorized DW repository self-implementation for the bounded roadmap implementation queue phases 1-9. Phase 0 remains IN_PROGRESS and is not accepted or re-dispatched in this implementation queue. DW may modify only existing tracked paths already permitted by the current self-modification allowlist; critical security/authentication/authorization/privilege, secrets, credentials, cryptography, CI privilege, deployment, production, paid services, and external repository changes remain specifically approval-gated. Implementation completion is not phase acceptance. No Android device acceptance until the final campaign. Owner additionally authorizes reopening Phase 7 implementation work for the bounded Phone-First Android Core host and in-app updater target documented in PR #231. This does not authorize production signing, secrets, branch-protection changes, deployment, production, paid services, or other critical security/privilege changes.",
+    "scope": "Owner-authorized DW repository self-implementation for the bounded roadmap implementation queue phases 1-9. Phase 0 was separately owner-accepted as COMPLETE on 2026-12-30 based on the 19/19 manual acceptance checklist recorded in docs/PHASE_0_MANUAL_ACCEPTANCE_2026-12-30.md. Phase 0 is not part of the implementation queue and must not be re-dispatched as implementation work. DW may modify only existing tracked paths already permitted by the current self-modification allowlist; critical security/authentication/authorization/privilege, secrets, credentials, cryptography, CI privilege, deployment, production, paid services, and external repository changes remain specifically approval-gated. Implementation completion for phases 1-9 is not phase acceptance. No Android device acceptance until the final campaign.",
     "merge_permission": "Phone-First implementation is consolidated in draft PR #232. Keep it open as one Phase 7 implementation PR; do not merge until the final consolidated validation and required gates pass. APK packaging is manual-dispatch only after implementation and validation. No deployment, production release, signing-secret integration, or other separately gated action is authorized.",
-    "acceptance_policy": "This queue records implementation task completion only. It must not append accepted_phases, mark any phase COMPLETE, or bypass phase dependencies/acceptance evidence. Phase acceptance requires a separate evidence-backed acceptance campaign.",
+    "acceptance_policy": "The implementation queue records implementation task completion only. It must not alter accepted_phases or mark phases 1-9 COMPLETE, and must not bypass phase dependencies or acceptance evidence. Phase 0 acceptance is recorded separately from this queue in roadmap_evidence.json following the owner's explicit completion declaration and 19/19 manual checklist. Each remaining phase requires its own separate evidence-backed acceptance campaign.",
     "security_scope_authorized_phases": [],
     "security_scope": "No blanket authorization for critical security/authentication/authorization/privilege changes, branch-protection policy changes, secret access or rotation, credential changes, dependency lockfile changes, CI privilege expansion, production deployment, paid services, or external repository access."
   },

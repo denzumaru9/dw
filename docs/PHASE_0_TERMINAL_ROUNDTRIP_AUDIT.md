@@ -1,6 +1,6 @@
 # Phase 0 — Terminal Round-trip Audit
 
-**Status:** Phase 0 remains **IN PROGRESS**. Source-level contract fixes and regression coverage are included in the active Phase 0 PR; live runtime/request-response evidence is still NOT RUN. The hosted Terminal Runner remains intentionally disabled and must not be dispatched or enabled without separate owner approval.
+> **Current status (2026-12-30): COMPLETE / ACCEPTED by the repository owner.** The owner confirmed the 19/19 manual Phase 0 checklist and explicitly declared the phase complete. See [Phase 0 Manual Acceptance](PHASE_0_MANUAL_ACCEPTANCE_2026-12-30.md) and `roadmap_evidence.json`. The audit text below is retained as a historical snapshot; its earlier pending-acceptance and Runner-state statements are not the current status. This acceptance record does not claim final APK or physical Vivo Y16 acceptance.
 
 ## Intended message path
 
@@ -71,3 +71,15 @@ These tests are CI evidence only. They do not prove that the deployed Worker, D1
 4. Record observations against the exact tested commit and keep NOT RUN / BLOCKED / IN PROGRESS distinct from PASS.
 
 No production deployment, Worker/D1 configuration change, secret access or rotation, runner activation, paid service, or ENCEP change is included. Independent review is not a mandatory Phase 0 merge gate; required CI, scope, security, and acceptance evidence remain mandatory for the specific PR.
+
+
+## Superseding acceptance record — 2026-12-30
+
+The historical acceptance gap described above was superseded by the owner's manual acceptance declaration on 2026-12-30. All 19 items in the Phase 0 manual checklist were owner-confirmed as passed:
+
+- Login and connectivity: 4/4.
+- Message communication: 5/5.
+- Session and recovery: 4/4.
+- Sidebar and presentation: 6/6.
+
+Phase 0 is therefore recorded as `COMPLETE` in `roadmap_execution.json` and `accepted_phases=[0]`; the structured evidence and explicit limitations are recorded in `roadmap_evidence.json`. No claim is made here that the checklist was re-executed during this documentation update, or that final APK/Vivo Y16 device acceptance has passed.
