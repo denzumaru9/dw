@@ -368,14 +368,14 @@ class UnifiedBrain:
                     for index, source in enumerate(research["sources"], start=1):
                         source_lines.append(
                             f"[{index}] {source['title']} | {source['domain']}\n"
-                            f"Isi sumber ({'halaman dibaca' if source.get('page_read') else 'cuplikan pencarian'}): {source['snippet']}\nURL: {source['url']}"
+                            f"Isi sumber ({'halaman dibaca' if source.get('page_read') else 'cuplikan pencarian'}): {source['snippet'][:1300]}\nURL: {source['url']}"
                         )
                     tool_context.append(
                         "LAPORAN RISET INTERNAL DW\n"
                         f"Topik: {research['topic']}\n"
                         f"Rencana pencarian: {'; '.join(research['plan'])}\n"
                         f"Jumlah sumber: {research['source_count']} dari {research['distinct_domain_count']} domain\n"
-                        + "\n".join(source_lines)
+                        + "\n".join(source_lines)[:5_600]
                         + "\nInstruksi sintesis: pisahkan klaim multi-sumber, klaim satu sumber, dan hal yang belum terverifikasi; ungkapkan perbedaan antar sumber. Jangan membuat klaim tanpa rujukan.\nBatas bukti: " + research["verification_note"]
                     )
                 else:
