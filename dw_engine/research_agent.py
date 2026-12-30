@@ -30,13 +30,16 @@ class InternalResearchAgent:
     RESULTS_PER_QUERY = 5
     MAX_SOURCES = 10
 
-    def __init__(self, search: Callable[..., dict], read: Callable[..., dict] | None = None) -> None:
+    def __init__(self, search: Callable[..., dict], read: Callable[..., dict] | None = None, planner: Callable[[str], object] | None = None) -> None:
         if not callable(search):
             raise TypeError("Research search adapter must be callable.")
         if read is not None and not callable(read):
             raise TypeError("Research source reader must be callable.")
+        if planner is not None and not callable(planner):
+            raise TypeError("Research planner must be callable.")
         self._search = search
         self._read = read
+        self._planner = planner
 
     @staticmethod
     def _clean_topic(topic: str) -> str:
@@ -66,6 +69,29 @@ class InternalResearchAgent:
                 planned.append(query)
         return tuple(planned[:cls.MAX_QUERIES])
 
+    def _build_plan(self, topic: str) -> tuple[str, ...]:
+        """Prefer a structured plan from DW's local inference; fail back to bounded rules."""
+        if self._planner is not None:
+            try:
+                proposal = self._planner(topic)
+                raw_queries = proposal.get("queries") if isinstance(proposal, dict) else proposal
+                if isinstance(raw_queries, list):
+                    accepted = []
+                    seen = set()
+                    for item in raw_queries[:self.MAX_QUERIES]:
+                        if not isinstance(item, str):
+                            continue
+                        query = re.sub(r"\s+", " ", item).strip()[:160]
+                        if len(query) < 3 or query.casefold() in seen:
+                            continue
+                        seen.add(query.casefold())
+                        accepted.append(query)
+                    if accepted:
+                        return tuple(accepted)
+            except (OSError, RuntimeError, ValueError, TimeoutError):
+                pass
+        return self.plan(topic)
+
     @staticmethod
     def _source(row: dict, query: str) -> ResearchSource | None:
         title = row.get("title")
@@ -92,7 +118,7 @@ class InternalResearchAgent:
 
     def run(self, topic: str) -> dict:
         topic = self._clean_topic(topic)
-        plan = self.plan(topic)
+        plan = self._build_plan(topic)
         sources: dict[str, ResearchSource] = {}
         provider_names: set[str] = set()
         query_outcomes: list[dict] = []
