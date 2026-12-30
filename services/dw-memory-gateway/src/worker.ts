@@ -401,9 +401,11 @@ function route(url: URL, method: string): "installations" | "enroll" | "revoke" 
     if (method !== "GET") throw new ApiError(405, "method_not_allowed");
     if (encoder.encode(url.search).byteLength > MAX_QUERY_BYTES) throw new ApiError(400, "query_too_large");
     const keys = Array.from(url.searchParams.keys());
+    const sessionId = url.searchParams.get("session_id");
+    if (sessionId !== null && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId)) throw new ApiError(400, "invalid_session_id");
     const hasAfter = url.searchParams.has("after");
     const hasBefore = url.searchParams.has("before");
-    if (keys.length !== 2 || new Set(keys).size !== 2 || hasAfter === hasBefore || !keys.includes("limit")) {
+    if (keys.length !== (sessionId === null ? 2 : 3) || new Set(keys).size !== keys.length || hasAfter === hasBefore || !keys.includes("limit")) {
       throw new ApiError(400, "invalid_query");
     }
     const cursor = url.searchParams.get(hasBefore ? "before" : "after") || "";
@@ -996,13 +998,18 @@ async function terminalHistory(url: URL, identity: Identity, env: Env, requestId
   const beforeMode = url.searchParams.has("before");
   const cursor = Number(url.searchParams.get(beforeMode ? "before" : "after"));
   const limit = Number(url.searchParams.get("limit"));
+  const sessionId = url.searchParams.get("session_id");
+  if (sessionId !== null) {
+    const owned = await env.DB.prepare("SELECT session_id FROM dw_terminal_sessions WHERE session_id=? AND owner_id=? AND installation_id=?").bind(sessionId,identity.ownerId,identity.installationId).first<{session_id:string}>();
+    if (!owned) throw new ApiError(404, "terminal_session_not_found");
+  }
   const result = beforeMode
     ? await env.DB.prepare(
-      "SELECT id,owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND id<? ORDER BY id DESC LIMIT ?"
-    ).bind(identity.ownerId, cursor, limit).all<TerminalMessageRow>()
+      "SELECT id,owner_id,installation_id,session_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND id<? AND (? IS NULL OR session_id=?) ORDER BY id DESC LIMIT ?"
+    ).bind(identity.ownerId, cursor, sessionId, sessionId, limit).all<TerminalMessageRow>()
     : await env.DB.prepare(
-      "SELECT id,owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND id>? ORDER BY id ASC LIMIT ?"
-    ).bind(identity.ownerId, cursor, limit).all<TerminalMessageRow>();
+      "SELECT id,owner_id,installation_id,session_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND id>? AND (? IS NULL OR session_id=?) ORDER BY id ASC LIMIT ?"
+    ).bind(identity.ownerId, cursor, sessionId, sessionId, limit).all<TerminalMessageRow>();
   const rows = result.results || [];
   if (beforeMode) rows.reverse();
   const keyring = await resolveKeyring(env);
@@ -1010,7 +1017,7 @@ async function terminalHistory(url: URL, identity: Identity, env: Env, requestId
     const aad = terminalAad(identity.ownerId, row.installation_id, row.direction, row.client_message_id);
     const decrypted = await decryptPayload(row.body_ciphertext, row.body_nonce, row.encryption_key_id, aad, row.body_digest, keyring);
     if (typeof decrypted.text !== "string") throw new ApiError(503, "terminal_message_integrity_failure");
-    return { id: row.id, direction: row.direction, client_message_id: row.client_message_id, text: decrypted.text, created_at: row.created_at, status: row.status };
+    return { id: row.id, session_id: row.session_id, direction: row.direction, client_message_id: row.client_message_id, text: decrypted.text, created_at: row.created_at, status: row.status };
   }));
   const nextCursor = messages.length
     ? (beforeMode ? messages[0].id : messages[messages.length - 1].id)
