@@ -222,14 +222,20 @@ def _bridge_conversation_id(client_message_id: str) -> str | None:
     return match.group(1).lower()
 
 
-def _conversation_context_rows(history_rows: list[dict], conversation_id: str | None) -> list[dict]:
-    """Keep one bridge conversation together and never mix it with other bridge sessions."""
+def _conversation_context_rows(
+    history_rows: list[dict],
+    conversation_id: str | None,
+    session_id: str | None = None,
+) -> list[dict]:
+    """Keep each Terminal session isolated; retain the legacy bridge UUID fallback."""
     owner_rows = []
     for row in history_rows:
         if row["direction"] != "owner_to_dw":
             continue
-        row_conversation = _bridge_conversation_id(row["client_message_id"])
-        if row_conversation == conversation_id:
+        if session_id is not None:
+            if row.get("session_id") == session_id:
+                owner_rows.append(row)
+        elif _bridge_conversation_id(row["client_message_id"]) == conversation_id:
             owner_rows.append(row)
     owner_ids = {row["id"] for row in owner_rows}
     reply_ids = {f"reply:{message_id}" for message_id in owner_ids}
@@ -363,9 +369,15 @@ def main() -> int:
         if not isinstance(client_message_id, str) or not client_message_id:
             raise SystemExit("Claimed message is missing its client message identifier.")
         conversation_id = _bridge_conversation_id(client_message_id)
-        scope_key = f"bridge:{conversation_id}" if conversation_id else "local"
+        session_id = item.get("session_id")
+        if session_id is not None and (
+            not isinstance(session_id, str)
+            or not re.fullmatch(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89ab][0-9a-fA-F]{3}-[0-9a-fA-F]{12}", session_id)
+        ):
+            raise SystemExit("Invalid Terminal session identifier.")
+        scope_key = f"session:{session_id}" if session_id else (f"bridge:{conversation_id}" if conversation_id else "local")
         if scope_key not in context_mailboxes:
-            scoped_rows = _conversation_context_rows(history_rows, conversation_id)
+            scoped_rows = _conversation_context_rows(history_rows, conversation_id, session_id)
             current_row = next((row for row in scoped_rows if row["id"] == message_id), None)
             if current_row is not None and (
                 current_row["client_message_id"] != client_message_id or current_row["text"] != message
@@ -381,9 +393,8 @@ def main() -> int:
                     "status": "claimed",
                 })
                 scoped_rows.sort(key=lambda row: row["id"])
-            mailbox_name = "dw-terminal-mailbox-" + (
-                conversation_id if conversation_id else "local"
-            ) + ".sqlite3"
+            mailbox_scope = session_id if session_id else (conversation_id if conversation_id else "local")
+            mailbox_name = "dw-terminal-mailbox-" + mailbox_scope + ".sqlite3"
             scoped_mailbox = TerminalMailbox(temp / mailbox_name)
             for prior in scoped_rows:
                 if prior["direction"] == "owner_to_dw":

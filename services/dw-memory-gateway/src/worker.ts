@@ -40,7 +40,7 @@ export interface Env {
 }
 interface Installation { installation_id: string; owner_id: string; status: string; token_sha256: string; }
 interface Identity { installationId: string; ownerId: string; keyId: string; }
-interface TerminalMessageRow { id: number; owner_id: string; installation_id: string; direction: string; client_message_id: string; body_ciphertext: unknown; body_nonce: unknown; encryption_key_id: string; body_digest: string; created_at: number; status: string; }
+interface TerminalMessageRow { id: number; owner_id: string; installation_id: string; session_id: string | null; direction: string; client_message_id: string; body_ciphertext: unknown; body_nonce: unknown; encryption_key_id: string; body_digest: string; created_at: number; status: string; }
 export interface Keyring { keys: Map<string, CryptoKey>; activeKeyId: string; }
 
 const MAX_REQUEST_BYTES = 1_048_576;
@@ -305,7 +305,7 @@ async function authenticate(request: Request, body: Uint8Array, env: Env, reques
   if (reservation[0]?.results?.length !== 1) throw new ApiError(409, "gateway_nonce_replayed");
   return { installationId, ownerId: installation.owner_id, keyId };
 }
-function route(url: URL, method: string): "installations" | "enroll" | "revoke" | "upload" | "download" | "state" | "snapshot_save" | "snapshot_load" | "health" | "ready" | "terminal_send" | "terminal_history" | "terminal_claim" | "terminal_reply" | "terminal_stream" | "terminal_trace_write" | "terminal_trace_history" | "terminal_feedback_write" | "terminal_feedback_summary" | "research_search" | "research_read" | null {
+function route(url: URL, method: string): "installations" | "enroll" | "revoke" | "upload" | "download" | "state" | "snapshot_save" | "snapshot_load" | "health" | "ready" | "terminal_send" | "terminal_history" | "terminal_sessions_list" | "terminal_session_create" | "terminal_claim" | "terminal_reply" | "terminal_stream" | "terminal_trace_write" | "terminal_trace_history" | "terminal_feedback_write" | "terminal_feedback_summary" | "research_search" | "research_read" | null {
   if (url.pathname === "/v1/health") {
     if (method !== "GET") throw new ApiError(405, "method_not_allowed");
     if (url.search) throw new ApiError(400, "unexpected_query");
@@ -382,6 +382,16 @@ function route(url: URL, method: string): "installations" | "enroll" | "revoke" 
     }
     return "research_search";
   }
+  if (url.pathname === "/v1/terminal/sessions") {
+    if (method !== "GET") throw new ApiError(405, "method_not_allowed");
+    if (url.search) throw new ApiError(400, "unexpected_query");
+    return "terminal_sessions_list";
+  }
+  if (url.pathname === "/v1/terminal/sessions/new") {
+    if (method !== "POST") throw new ApiError(405, "method_not_allowed");
+    if (url.search) throw new ApiError(400, "unexpected_query");
+    return "terminal_session_create";
+  }
   if (url.pathname === "/v1/terminal/messages") {
     if (method !== "POST") throw new ApiError(405, "method_not_allowed");
     if (url.search) throw new ApiError(400, "unexpected_query");
@@ -391,9 +401,11 @@ function route(url: URL, method: string): "installations" | "enroll" | "revoke" 
     if (method !== "GET") throw new ApiError(405, "method_not_allowed");
     if (encoder.encode(url.search).byteLength > MAX_QUERY_BYTES) throw new ApiError(400, "query_too_large");
     const keys = Array.from(url.searchParams.keys());
+    const sessionId = url.searchParams.get("session_id");
+    if (sessionId !== null && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId)) throw new ApiError(400, "invalid_session_id");
     const hasAfter = url.searchParams.has("after");
     const hasBefore = url.searchParams.has("before");
-    if (keys.length !== 2 || new Set(keys).size !== 2 || hasAfter === hasBefore || !keys.includes("limit")) {
+    if (keys.length !== (sessionId === null ? 2 : 3) || new Set(keys).size !== keys.length || hasAfter === hasBefore || !keys.includes("limit")) {
       throw new ApiError(400, "invalid_query");
     }
     const cursor = url.searchParams.get(hasBefore ? "before" : "after") || "";
@@ -939,41 +951,74 @@ function terminalText(value: unknown): string {
 function terminalAad(ownerId: string, installationId: string, direction: string, messageId: string): Record<string, unknown> {
   return { owner_id: ownerId, installation_id: installationId, direction, client_message_id: messageId, purpose: "dw-terminal-message-v1" };
 }
+async function terminalSessionsList(identity: Identity, env: Env, requestId: string): Promise<Response> {
+  const result = await env.DB.prepare("SELECT session_id,title,created_at,updated_at FROM dw_terminal_sessions WHERE owner_id=? AND installation_id=? AND status='active' ORDER BY updated_at DESC LIMIT 100")
+    .bind(identity.ownerId, identity.installationId).all<{session_id:string;title:string;created_at:number;updated_at:number}>();
+  return response({ sessions: result.results || [] }, 200, requestId);
+}
+async function terminalSessionCreate(body: Uint8Array, identity: Identity, env: Env, requestId: string): Promise<Response> {
+  const data = await parseTerminalBody(body);
+  if (Object.keys(data).length !== 0) throw new ApiError(400, "invalid_session_request");
+  const sessionId = crypto.randomUUID();
+  await env.DB.prepare("INSERT INTO dw_terminal_sessions (session_id,owner_id,installation_id,title,status) VALUES (?,?,?,'Percakapan baru','active')")
+    .bind(sessionId, identity.ownerId, identity.installationId).run();
+  const now = Math.floor(Date.now()/1000);
+  return response({ session: { session_id: sessionId, title: "Percakapan baru", created_at: now, updated_at: now } }, 201, requestId);
+}
 async function terminalSend(body: Uint8Array, identity: Identity, env: Env, requestId: string, executionCtx?: WaitUntilContext): Promise<Response> {
   const data = await parseTerminalBody(body);
   const messageId = data.message_id;
+  let sessionId = data.session_id;
   if (typeof messageId !== "string" || !/^[A-Za-z0-9._:-]{1,80}$/.test(messageId)) throw new ApiError(400, "invalid_message_id");
+  if (sessionId === undefined) {
+    // Older Android clients omit session_id. Keep them in one installation-scoped legacy conversation.
+    const legacy = await env.DB.prepare("SELECT session_id FROM dw_terminal_sessions WHERE owner_id=? AND installation_id=? AND status='active' AND title='Terminal Android' ORDER BY created_at ASC LIMIT 1")
+      .bind(identity.ownerId, identity.installationId).first<{session_id:string}>();
+    sessionId = legacy?.session_id || crypto.randomUUID();
+    if (!legacy) await env.DB.prepare("INSERT INTO dw_terminal_sessions (session_id,owner_id,installation_id,title,status) VALUES (?,?,?,'Terminal Android','active')")
+      .bind(sessionId, identity.ownerId, identity.installationId).run();
+  }
+  if (typeof sessionId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId)) throw new ApiError(400, "invalid_session_id");
+  const ownedSession = await env.DB.prepare("SELECT session_id FROM dw_terminal_sessions WHERE session_id=? AND owner_id=? AND installation_id=? AND status='active'").bind(sessionId, identity.ownerId, identity.installationId).first<{session_id:string}>();
+  if (!ownedSession) throw new ApiError(404, "terminal_session_not_found");
   const text = terminalText(data.text);
   const aad = terminalAad(identity.ownerId, identity.installationId, "owner_to_dw", messageId);
   const encrypted = await encryptPayload({ text }, aad, await resolveKeyring(env));
   const inserted = await env.DB.prepare(
-    "INSERT OR IGNORE INTO dw_terminal_messages (owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,status) VALUES (?,?,'owner_to_dw',?,?,?,?,?,'pending')"
-  ).bind(identity.ownerId, identity.installationId, messageId, encrypted.ciphertext, encrypted.nonce, encrypted.keyId, encrypted.payloadDigest).run();
+    "INSERT OR IGNORE INTO dw_terminal_messages (owner_id,installation_id,session_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,status) VALUES (?,?,?,'owner_to_dw',?,?,?,?,?,'pending')"
+  ).bind(identity.ownerId, identity.installationId, sessionId, messageId, encrypted.ciphertext, encrypted.nonce, encrypted.keyId, encrypted.payloadDigest).run();
   const row = await env.DB.prepare(
-    "SELECT id,owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND installation_id=? AND direction='owner_to_dw' AND client_message_id=?"
+    "SELECT id,owner_id,installation_id,session_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND installation_id=? AND direction='owner_to_dw' AND client_message_id=?"
   ).bind(identity.ownerId, identity.installationId, messageId).first<TerminalMessageRow>();
   if (!row) throw new ApiError(503, "terminal_message_unavailable");
+  if (row.session_id !== sessionId) throw new ApiError(409, "message_id_conflict");
   const decrypted = await decryptPayload(row.body_ciphertext, row.body_nonce, row.encryption_key_id,
     aad, row.body_digest, await resolveKeyring(env));
   if (decrypted.text !== text) throw new ApiError(409, "message_id_conflict");
+  await env.DB.prepare("UPDATE dw_terminal_sessions SET updated_at=unixepoch(),title=CASE WHEN title='Percakapan baru' THEN substr(?,1,96) ELSE title END WHERE session_id=? AND owner_id=?").bind(text,sessionId,identity.ownerId).run();
   notifyTerminal(env, identity.ownerId, {
     type: "message_available",
     cursor: row.id,
     dispatchRunner: inserted.meta.changes > 0,
   }, executionCtx);
-  return response({ message: { id: row.id, direction: row.direction, client_message_id: row.client_message_id, text, created_at: row.created_at, status: row.status } }, 202, requestId);
+  return response({ message: { id: row.id, session_id: sessionId, direction: row.direction, client_message_id: row.client_message_id, text, created_at: row.created_at, status: row.status } }, 202, requestId);
 }
 async function terminalHistory(url: URL, identity: Identity, env: Env, requestId: string): Promise<Response> {
   const beforeMode = url.searchParams.has("before");
   const cursor = Number(url.searchParams.get(beforeMode ? "before" : "after"));
   const limit = Number(url.searchParams.get("limit"));
+  const sessionId = url.searchParams.get("session_id");
+  if (sessionId !== null) {
+    const owned = await env.DB.prepare("SELECT session_id FROM dw_terminal_sessions WHERE session_id=? AND owner_id=? AND installation_id=?").bind(sessionId,identity.ownerId,identity.installationId).first<{session_id:string}>();
+    if (!owned) throw new ApiError(404, "terminal_session_not_found");
+  }
   const result = beforeMode
     ? await env.DB.prepare(
-      "SELECT id,owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND id<? ORDER BY id DESC LIMIT ?"
-    ).bind(identity.ownerId, cursor, limit).all<TerminalMessageRow>()
+      "SELECT id,owner_id,installation_id,session_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND id<? AND (? IS NULL OR session_id=?) ORDER BY id DESC LIMIT ?"
+    ).bind(identity.ownerId, cursor, sessionId, sessionId, limit).all<TerminalMessageRow>()
     : await env.DB.prepare(
-      "SELECT id,owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND id>? ORDER BY id ASC LIMIT ?"
-    ).bind(identity.ownerId, cursor, limit).all<TerminalMessageRow>();
+      "SELECT id,owner_id,installation_id,session_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND id>? AND (? IS NULL OR session_id=?) ORDER BY id ASC LIMIT ?"
+    ).bind(identity.ownerId, cursor, sessionId, sessionId, limit).all<TerminalMessageRow>();
   const rows = result.results || [];
   if (beforeMode) rows.reverse();
   const keyring = await resolveKeyring(env);
@@ -981,7 +1026,7 @@ async function terminalHistory(url: URL, identity: Identity, env: Env, requestId
     const aad = terminalAad(identity.ownerId, row.installation_id, row.direction, row.client_message_id);
     const decrypted = await decryptPayload(row.body_ciphertext, row.body_nonce, row.encryption_key_id, aad, row.body_digest, keyring);
     if (typeof decrypted.text !== "string") throw new ApiError(503, "terminal_message_integrity_failure");
-    return { id: row.id, direction: row.direction, client_message_id: row.client_message_id, text: decrypted.text, created_at: row.created_at, status: row.status };
+    return { id: row.id, session_id: row.session_id, direction: row.direction, client_message_id: row.client_message_id, text: decrypted.text, created_at: row.created_at, status: row.status };
   }));
   const nextCursor = messages.length
     ? (beforeMode ? messages[0].id : messages[messages.length - 1].id)
@@ -996,14 +1041,14 @@ async function terminalClaim(body: Uint8Array, identity: Identity, env: Env, req
     "UPDATE dw_terminal_messages SET status='claimed', claimed_by=?, claimed_at=unixepoch(), updated_at=unixepoch() " +
     "WHERE id IN (SELECT id FROM dw_terminal_messages WHERE owner_id=? AND installation_id=? AND direction='owner_to_dw' " +
     "AND (status='pending' OR (status='claimed' AND claimed_at < unixepoch()-600)) ORDER BY id ASC LIMIT ?) " +
-    "RETURNING id,owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status"
+    "RETURNING id,owner_id,installation_id,session_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status"
   ).bind(identity.installationId, identity.ownerId, identity.installationId, limit).all<TerminalMessageRow>();
   const keyring = await resolveKeyring(env);
   const messages = await Promise.all((rows.results || []).map(async (row) => {
     const aad = terminalAad(identity.ownerId, identity.installationId, "owner_to_dw", row.client_message_id);
     const decrypted = await decryptPayload(row.body_ciphertext, row.body_nonce, row.encryption_key_id, aad, row.body_digest, keyring);
     if (typeof decrypted.text !== "string") throw new ApiError(503, "terminal_message_integrity_failure");
-    return { id: row.id, direction: row.direction, client_message_id: row.client_message_id, text: decrypted.text, created_at: row.created_at, status: row.status };
+    return { id: row.id, session_id: row.session_id, direction: row.direction, client_message_id: row.client_message_id, text: decrypted.text, created_at: row.created_at, status: row.status };
   }));
   return response({ messages }, 200, requestId);
 }
@@ -1013,7 +1058,7 @@ async function terminalReply(body: Uint8Array, identity: Identity, env: Env, req
   if (typeof messageId !== "number" || !Number.isSafeInteger(messageId) || messageId < 1) throw new ApiError(400, "invalid_message_id");
   const text = terminalText(data.text);
   const original = await env.DB.prepare(
-    "SELECT id,status,claimed_by FROM dw_terminal_messages WHERE id=? AND owner_id=? AND installation_id=? AND direction='owner_to_dw'"
+    "SELECT id,status,claimed_by,session_id FROM dw_terminal_messages WHERE id=? AND owner_id=? AND installation_id=? AND direction='owner_to_dw'"
   ).bind(messageId, identity.ownerId, identity.installationId).first<{id:number;status:string;claimed_by:string|null}>();
   if (!original) throw new ApiError(404, "message_not_found");
   if (original.status !== "claimed" && original.status !== "processed") throw new ApiError(409, "message_not_claimed");
@@ -1022,8 +1067,8 @@ async function terminalReply(body: Uint8Array, identity: Identity, env: Env, req
   const encrypted = await encryptPayload({ text }, terminalAad(identity.ownerId, identity.installationId, "dw_to_owner", replyId), await resolveKeyring(env));
   await env.DB.batch([
     env.DB.prepare(
-      "INSERT OR IGNORE INTO dw_terminal_messages (owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,status) " +
-      "SELECT owner_id,installation_id,'dw_to_owner',?,?,?,?,?,'delivered' FROM dw_terminal_messages WHERE id=? AND status IN ('claimed','processed') AND (claimed_by=? OR claimed_by IS NULL)"
+      "INSERT OR IGNORE INTO dw_terminal_messages (owner_id,installation_id,session_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,status) " +
+      "SELECT owner_id,installation_id,session_id,'dw_to_owner',?,?,?,?,?,'delivered' FROM dw_terminal_messages WHERE id=? AND status IN ('claimed','processed') AND (claimed_by=? OR claimed_by IS NULL)"
     ).bind(replyId, encrypted.ciphertext, encrypted.nonce, encrypted.keyId, encrypted.payloadDigest, messageId, identity.installationId),
     env.DB.prepare(
       "UPDATE dw_terminal_messages SET status='processed',claimed_by=NULL,claimed_at=NULL,updated_at=unixepoch() " +
@@ -1031,7 +1076,7 @@ async function terminalReply(body: Uint8Array, identity: Identity, env: Env, req
     ).bind(messageId, identity.ownerId, identity.installationId, identity.installationId),
   ]);
   const reply = await env.DB.prepare(
-    "SELECT id,owner_id,installation_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND installation_id=? AND direction='dw_to_owner' AND client_message_id=?"
+    "SELECT id,owner_id,installation_id,session_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND installation_id=? AND direction='dw_to_owner' AND client_message_id=?"
   ).bind(identity.ownerId, identity.installationId, replyId).first<TerminalMessageRow>();
   if (!reply) throw new ApiError(409, "reply_conflict");
   const decrypted = await decryptPayload(reply.body_ciphertext, reply.body_nonce, reply.encryption_key_id,
@@ -1477,7 +1522,7 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
         "'dw_memory_events_immutable_update','dw_memory_events_immutable_delete'," +
         "'dw_memory_snapshots_immutable_update','dw_memory_snapshots_immutable_delete'," +
         "'dw_memory_snapshots_version_guard','dw_memory_tombstones_immutable_update'," +
-        "'dw_memory_tombstones_immutable_delete','dw_research_cache','dw_integrity_checkpoints_immutable_update'," +
+        "'dw_memory_tombstones_immutable_delete','dw_research_cache','dw_terminal_sessions','dw_integrity_checkpoints_immutable_update'," +
         "'dw_integrity_checkpoints_immutable_delete','dw_security_audit_immutable_update','dw_security_audit_immutable_delete','dw_terminal_execution_traces','dw_terminal_feedback','dw_terminal_tool_traces')"
       ).all<{ name: string }>();
       const names = new Set((objects.results || []).map((item) => item.name));
@@ -1487,7 +1532,7 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
         "dw_security_audit", "dw_terminal_messages", "dw_memory_events_immutable_update", "dw_memory_events_immutable_delete",
         "dw_memory_snapshots_immutable_update", "dw_memory_snapshots_immutable_delete",
         "dw_memory_snapshots_version_guard", "dw_memory_tombstones_immutable_update",
-        "dw_memory_tombstones_immutable_delete", "dw_research_cache", "dw_integrity_checkpoints_immutable_update",
+        "dw_memory_tombstones_immutable_delete", "dw_research_cache", "dw_terminal_sessions", "dw_integrity_checkpoints_immutable_update",
         "dw_integrity_checkpoints_immutable_delete", "dw_security_audit_immutable_update",
         "dw_security_audit_immutable_delete", "dw_terminal_execution_traces", "dw_terminal_feedback", "dw_terminal_tool_traces",
       ];
@@ -1504,8 +1549,8 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
   let body: Uint8Array;
   try { body = await readBody(request); }
   catch (e) { return error(e instanceof ApiError ? e.status : 400, e instanceof ApiError ? e.code : "invalid_request", requestId); }
-  if (routeName !== "enroll" && routeName !== "revoke" && routeName !== "upload" && routeName !== "snapshot_save" && routeName !== "terminal_send" && routeName !== "terminal_claim" && routeName !== "terminal_reply" && routeName !== "terminal_trace_write" && routeName !== "terminal_feedback_write" && body.byteLength > 0) return error(400, "unexpected_request_body", requestId);
-  if ((routeName === "enroll" || routeName === "revoke" || routeName === "upload" || routeName === "snapshot_save" || routeName === "terminal_send" || routeName === "terminal_claim" || routeName === "terminal_reply" || (routeName === "terminal_trace_write" || routeName === "terminal_feedback_write")) && request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+  if (routeName !== "enroll" && routeName !== "revoke" && routeName !== "upload" && routeName !== "snapshot_save" && routeName !== "terminal_send" && routeName !== "terminal_session_create" && routeName !== "terminal_claim" && routeName !== "terminal_reply" && routeName !== "terminal_trace_write" && routeName !== "terminal_feedback_write" && body.byteLength > 0) return error(400, "unexpected_request_body", requestId);
+  if ((routeName === "enroll" || routeName === "revoke" || routeName === "upload" || routeName === "snapshot_save" || routeName === "terminal_send" || routeName === "terminal_session_create" || routeName === "terminal_claim" || routeName === "terminal_reply" || (routeName === "terminal_trace_write" || routeName === "terminal_feedback_write")) && request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     return error(415, "invalid_content_type", requestId);
   }
   let identity: Identity;
@@ -1524,6 +1569,8 @@ export async function handleMemoryRequest(request: Request, env: Env, executionC
     if (routeName === "snapshot_save") return await saveTaskLedgerSnapshot(body, identity, env, requestId);
     if (routeName === "snapshot_load") return await loadTaskLedgerSnapshot(identity, env, requestId);
     if (routeName === "terminal_send") return await terminalSend(body, identity, env, requestId, executionCtx);
+    if (routeName === "terminal_sessions_list") return await terminalSessionsList(identity, env, requestId);
+    if (routeName === "terminal_session_create") return await terminalSessionCreate(body, identity, env, requestId);
     if (routeName === "terminal_history") return await terminalHistory(url, identity, env, requestId);
     if (routeName === "terminal_claim") return await terminalClaim(body, identity, env, requestId);
     if (routeName === "terminal_reply") return await terminalReply(body, identity, env, requestId, executionCtx);

@@ -162,6 +162,56 @@ describe("D1 memory Worker route boundary", () => {
     expect(await response.json()).toEqual({ error: "gateway_auth_invalid" });
   });
 
+  it("creates and lists only authenticated Owner terminal sessions", async () => {
+    const db = workerEnv.DB;
+    const id = crypto.randomUUID().replace(/-/g, "");
+    const installationId = `sessions-${id}`;
+    const ownerId = `owner-${id}`;
+    const token = `terminal-sessions-${id}-credential`;
+    await db.prepare(
+      "INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status) VALUES (?, ?, ?, 'active')",
+    ).bind(installationId, ownerId, await sha256Hex(token)).run();
+
+    const invoke = async (method: string, path: string, payload = "") => {
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      const nonce = crypto.randomUUID();
+      const bodyDigest = await sha256Hex(new TextEncoder().encode(payload));
+      const signature = await signGatewayRequest({
+        method, pathAndQuery: path, timestamp, nonce, bodyDigest,
+        installationId, keyId: "installation-v1", secret: token,
+      });
+      return handleMemoryRequest(new Request("https://dw.example" + path, {
+        method,
+        headers: {
+          authorization: `Bearer ${token}`,
+          ...(method === "POST" ? { "content-type": "application/json" } : {}),
+          "x-dw-installation-id": installationId,
+          "x-dw-gateway-key-id": "installation-v1",
+          "x-dw-gateway-timestamp": timestamp,
+          "x-dw-gateway-nonce": nonce,
+          "x-dw-body-sha256": bodyDigest,
+          "x-dw-gateway-signature": signature,
+        },
+        ...(method === "POST" ? { body: payload } : {}),
+      }), workerEnv);
+    };
+
+    const created = await invoke("POST", "/v1/terminal/sessions/new", "{}");
+    expect(created.status).toBe(201);
+    const createdBody = await created.json() as { session: { session_id: string; title: string } };
+    expect(createdBody.session.session_id).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(createdBody.session.title).toBe("Percakapan baru");
+
+    const listed = await invoke("GET", "/v1/terminal/sessions");
+    expect(listed.status).toBe(200);
+    const listedBody = await listed.json() as { sessions: Array<{ session_id: string }> };
+    expect(listedBody.sessions.map((item) => item.session_id)).toContain(createdBody.session.session_id);
+
+    await db.prepare("DELETE FROM dw_terminal_sessions WHERE session_id=?").bind(createdBody.session.session_id).run();
+    await db.prepare("DELETE FROM dw_gateway_nonces WHERE installation_id=?").bind(installationId).run();
+    await db.prepare("DELETE FROM dw_installations WHERE installation_id=?").bind(installationId).run();
+  });
+
   it("stores an authenticated owner message and dispatches the DW runner event", async () => {
     const db = workerEnv.DB;
     const id = crypto.randomUUID().replace(/-/g, "");
@@ -169,12 +219,17 @@ describe("D1 memory Worker route boundary", () => {
     const ownerId = `owner-${id}`;
     const token = `terminal-integration-${id}-credential`;
     const messageId = `integration:${id}`;
+    const sessionId = crypto.randomUUID();
     await db.prepare(
       "INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status) VALUES (?, ?, ?, 'active')",
     ).bind(installationId, ownerId, await sha256Hex(token)).run();
+    await db.prepare(
+      "INSERT INTO dw_terminal_sessions (session_id,owner_id,installation_id,title,status) VALUES (?,?,?,'Integration test','active')",
+    ).bind(sessionId, ownerId, installationId).run();
 
     const payload = JSON.stringify({
       message_id: messageId,
+      session_id: sessionId,
       text: "synthetic dispatch integration test",
     });
     const timestamp = String(Math.floor(Date.now() / 1000));
@@ -227,6 +282,30 @@ describe("D1 memory Worker route boundary", () => {
       "SELECT status, direction FROM dw_terminal_messages WHERE owner_id = ? AND client_message_id = ?",
     ).bind(ownerId, messageId).first<{ status: string; direction: string }>();
     expect(stored).toEqual({ status: "pending", direction: "owner_to_dw" });
+    const historyPath = `/v1/terminal/history?after=0&limit=50&session_id=${sessionId}`;
+    const historyTimestamp = String(Math.floor(Date.now() / 1000));
+    const historyNonce = crypto.randomUUID();
+    const emptyDigest = await sha256Hex(new Uint8Array());
+    const historySignature = await signGatewayRequest({
+      method: "GET", pathAndQuery: historyPath, timestamp: historyTimestamp,
+      nonce: historyNonce, bodyDigest: emptyDigest, installationId,
+      keyId: "installation-v1", secret: token,
+    });
+    const historyResponse = await handleMemoryRequest(new Request("https://dw.example" + historyPath, {
+      headers: {
+        authorization: `Bearer ${token}`,
+        "x-dw-installation-id": installationId,
+        "x-dw-gateway-key-id": "installation-v1",
+        "x-dw-gateway-timestamp": historyTimestamp,
+        "x-dw-gateway-nonce": historyNonce,
+        "x-dw-body-sha256": emptyDigest,
+        "x-dw-gateway-signature": historySignature,
+      },
+    }), legacyEnv);
+    expect(historyResponse.status).toBe(200);
+    const historyBody = await historyResponse.json() as { messages: Array<{ session_id: string; client_message_id: string }> };
+    expect(historyBody.messages).toHaveLength(1);
+    expect(historyBody.messages[0]).toMatchObject({ session_id: sessionId, client_message_id: messageId });
   });
 
 
