@@ -170,7 +170,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual("task_assigned", result["status"])
         self.assertEqual(7, result["phase"])
         self.assertEqual("phase-07-task-01", result["task_id"])
-        self.assertEqual([], execution["accepted_phases"])
+        self.assertEqual([0], execution["accepted_phases"])
 
     def test_real_repository_roadmap_dispatches_next_uncompleted_implementation_phase(self):
         from pathlib import Path
@@ -186,7 +186,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual("task_assigned", result["status"])
         self.assertEqual(7, result["phase"])
         self.assertEqual("phase-07-task-01", result["task_id"])
-        self.assertEqual([], execution["accepted_phases"])
+        self.assertEqual([0], execution["accepted_phases"])
 
     def test_does_not_skip_blocker_without_explicit_independence(self):
         memory = {
@@ -327,7 +327,7 @@ Acceptance: exact behavior.
         self.assertEqual("task_assigned", result["status"])
         self.assertEqual(1, result["phase"])
         self.assertEqual("phase-01-task-01", result["task_id"])
-        self.assertEqual([], execution["accepted_phases"])
+        self.assertEqual([0], execution["accepted_phases"])
         self.assertIn("implementation-only", result["task"])
 
     def test_implementation_completed_phases_are_skipped_without_accepting_them(self):
@@ -346,7 +346,7 @@ Acceptance: exact behavior.
         self.assertEqual("task_assigned", result["status"])
         self.assertEqual(3, result["phase"])
         self.assertEqual("phase-03-task-01", result["task_id"])
-        self.assertEqual([], execution["accepted_phases"])
+        self.assertEqual([0], execution["accepted_phases"])
 
     def test_implementation_completed_phase_list_must_be_sorted_unique_and_authorized(self):
         execution = {
@@ -387,7 +387,7 @@ Acceptance: exact behavior.
         result = select_next_task(roadmap, execution, memory)
         self.assertEqual("task_assigned", result["status"])
         self.assertEqual(4, result["phase"])
-        self.assertEqual([], execution["accepted_phases"])
+        self.assertEqual([0], execution["accepted_phases"])
 
 if __name__ == "__main__":
     unittest.main()
