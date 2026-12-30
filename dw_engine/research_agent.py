@@ -1,0 +1,154 @@
+"""DW-owned, bounded research orchestration over the authenticated public-search transport.
+
+The Brain owns the plan, query sequencing, source deduplication, evidence scoring,
+and research record. The gateway only returns public search result metadata/snippets.
+"""
+from __future__ import annotations
+
+from collections import defaultdict
+from dataclasses import dataclass
+import re
+from typing import Callable
+from urllib.parse import urlparse
+
+
+@dataclass(frozen=True)
+class ResearchSource:
+    title: str
+    snippet: str
+    url: str
+    domain: str
+    query: str
+    score: int
+
+
+class InternalResearchAgent:
+    """Plan and coordinate multi-query research inside the DW runtime."""
+
+    MAX_QUERIES = 3
+    RESULTS_PER_QUERY = 5
+    MAX_SOURCES = 10
+
+    def __init__(self, search: Callable[..., dict]) -> None:
+        if not callable(search):
+            raise TypeError("Research search adapter must be callable.")
+        self._search = search
+
+    @staticmethod
+    def _clean_topic(topic: str) -> str:
+        if not isinstance(topic, str):
+            raise ValueError("Research topic must be text.")
+        value = re.sub(r"\s+", " ", topic).strip()
+        if not 3 <= len(value) <= 400:
+            raise ValueError("Research topic must contain 3..400 characters.")
+        return value
+
+    @classmethod
+    def plan(cls, topic: str) -> tuple[str, ...]:
+        """Create bounded complementary queries; strategy stays inside Brain."""
+        topic = cls._clean_topic(topic)
+        candidates = (
+            topic,
+            f"{topic} official documentation primary sources",
+            f"{topic} evidence limitations independent analysis",
+        )
+        planned: list[str] = []
+        seen: set[str] = set()
+        for candidate in candidates:
+            query = re.sub(r"\s+", " ", candidate).strip()[:160]
+            key = query.casefold()
+            if key not in seen:
+                seen.add(key)
+                planned.append(query)
+        return tuple(planned[:cls.MAX_QUERIES])
+
+    @staticmethod
+    def _source(row: dict, query: str) -> ResearchSource | None:
+        title = row.get("title")
+        snippet = row.get("snippet", row.get("extract"))
+        url = row.get("url")
+        if not all(isinstance(value, str) and value.strip() for value in (title, snippet, url)):
+            return None
+        try:
+            parsed = urlparse(url)
+            domain = (parsed.hostname or "").lower().rstrip(".")
+            if parsed.scheme != "https" or not domain or parsed.username or parsed.password:
+                return None
+            if domain in {"localhost", "127.0.0.1", "::1"} or domain.endswith(".local"):
+                return None
+        except (TypeError, ValueError):
+            return None
+        title, snippet = title.strip()[:200], snippet.strip()[:1600]
+        score = 1
+        if any(token in domain for token in ("gov", "edu", "docs", "developer")):
+            score += 2
+        if len(snippet) >= 240:
+            score += 1
+        return ResearchSource(title, snippet, url, domain, query, score)
+
+    def run(self, topic: str) -> dict:
+        topic = self._clean_topic(topic)
+        plan = self.plan(topic)
+        sources: dict[str, ResearchSource] = {}
+        provider_names: set[str] = set()
+        query_outcomes: list[dict] = []
+
+        for query in plan:
+            result = self._search(query=query, limit=self.RESULTS_PER_QUERY)
+            if not isinstance(result, dict):
+                query_outcomes.append({"query": query, "status": "invalid_response", "results": 0})
+                continue
+            provider = result.get("source")
+            if isinstance(provider, str):
+                provider_names.add(provider[:40])
+            rows = result.get("results", [])
+            accepted = 0
+            if isinstance(rows, list):
+                for row in rows[:self.RESULTS_PER_QUERY]:
+                    if not isinstance(row, dict):
+                        continue
+                    source = self._source(row, query)
+                    if source is None:
+                        continue
+                    key = source.url.split("#", 1)[0]
+                    previous = sources.get(key)
+                    if previous is None or source.score > previous.score or len(source.snippet) > len(previous.snippet):
+                        sources[key] = source
+                    accepted += 1
+            query_outcomes.append({"query": query, "status": "completed", "results": accepted})
+
+        ranked = sorted(sources.values(), key=lambda item: (-item.score, item.domain, item.url))
+        ranked = ranked[:self.MAX_SOURCES]
+        domains: dict[str, int] = defaultdict(int)
+        for source in ranked:
+            domains[source.domain] += 1
+
+        # Corroboration is source diversity, not proof of factual correctness.
+        evidence = []
+        for source in ranked:
+            independent_domains = len({item.domain for item in ranked if item.domain != source.domain})
+            evidence.append({
+                "title": source.title,
+                "snippet": source.snippet,
+                "url": source.url,
+                "domain": source.domain,
+                "query": source.query,
+                "source_quality_score": source.score,
+                "independent_domains_in_research_set": independent_domains,
+            })
+
+        return {
+            "agent": "dw_internal_research",
+            "topic": topic,
+            "plan": list(plan),
+            "query_outcomes": query_outcomes,
+            "provider_transport": sorted(provider_names),
+            "sources": evidence,
+            "source_count": len(evidence),
+            "distinct_domain_count": len(domains),
+            "verification_note": (
+                "Hasil telah dibandingkan lintas domain bila tersedia. "
+                "Ini bukan verifikasi penuh isi halaman; transport saat ini hanya menyediakan cuplikan hasil pencarian."
+            ),
+            "research_status": "evidence_collected" if evidence else "no_evidence",
+        }
