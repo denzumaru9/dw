@@ -25,7 +25,7 @@ class CrossLanguageRuntimeCallerTests(unittest.TestCase):
         self.assertIn("ConversationEngine(", runner)
         self.assertIn("TerminalResponder(", runner)
         self.assertIn("scoped_mailbox, runtime, conversation=ConversationEngine()", runner)
-        self.assertIn("_conversation_context_rows(history_rows, conversation_id)", runner)
+        self.assertIn("_conversation_context_rows(history_rows, conversation_id, session_id)", runner)
         self.assertIn('self.runtime.brain.invoke(', terminal)
         self.assertIn('"conversation"', terminal)
         self.assertIn('"reply_to_message"', terminal)
