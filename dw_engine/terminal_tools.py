@@ -23,6 +23,7 @@ def _search_query(message: str) -> str:
     query = re.sub(r"^\s*(?:tolong\s+)?(?:cari|carikan|telusuri|search|web\s*search|browse)\s*", "", query, flags=re.I)
     query = re.sub(r"\s+(?:di\s+internet|di\s+web|menggunakan\s+web\s*search|gunakan\s+web\s*search|search\s+the\s+web)\s*[.!?]*$", "", query, flags=re.I)
     query = re.sub(r"^informasi\s+terbaru\s+(?:tentang|mengenai)\s+", "", query, flags=re.I)
+    query = re.sub(r"^informasi\s+terbaru\s+di\s+internet\s+(?:tentang|mengenai)\s+", "", query, flags=re.I)
     return query.strip(" \t\r\n.,!?")[:160]
 
 
