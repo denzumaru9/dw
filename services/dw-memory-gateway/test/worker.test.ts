@@ -207,6 +207,16 @@ describe("D1 memory Worker route boundary", () => {
     const beforeBody = await listedBeforeMessage.json() as { sessions: Array<{ session_id: string }> };
     expect(beforeBody.sessions.map((item) => item.session_id)).not.toContain(createdBody.session.session_id);
 
+    const rejectedEmptyMessage = await invoke("POST", "/v1/terminal/messages", JSON.stringify({
+      message_id: `empty-message:${id}`,
+      session_id: createdBody.session.session_id,
+      text: "   ",
+    }));
+    expect(rejectedEmptyMessage.status).toBe(400);
+    const listedAfterRejectedMessage = await invoke("GET", "/v1/terminal/sessions");
+    const afterRejectedBody = await listedAfterRejectedMessage.json() as { sessions: Array<{ session_id: string }> };
+    expect(afterRejectedBody.sessions.map((item) => item.session_id)).not.toContain(createdBody.session.session_id);
+
     const messageId = `first-message:${id}`;
     const sent = await invoke("POST", "/v1/terminal/messages", JSON.stringify({
       message_id: messageId,
