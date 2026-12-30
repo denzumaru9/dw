@@ -17,7 +17,7 @@ on:
       - "tests/test_verified_learning_sync.py"
       - ".github/workflows/dw-memory-gateway.yml"
   push:
-    branches: [main, fix/terminal-websearch-tools-20261230]
+    branches: [main]
     paths:
       - "services/dw-memory-gateway/**"
       - ".github/workflows/dw-memory-gateway.yml"
