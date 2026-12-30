@@ -335,12 +335,12 @@ class UnifiedBrain:
 
         lowered = message.casefold()
         wants_research = bool(re.search(
-            r"\\b(cari (?:informasi )?(?:di )?(?:internet|web)|riset (?:internet|web)|teliti(?:lah)?|penelitian|research|search the web|browse the web|sumber terbaru)\\b",
+            r"\b(cari (?:informasi )?(?:di )?(?:internet|web)|riset (?:internet|web)|teliti(?:lah)?|penelitian|research|search the web|browse the web|sumber terbaru)\b",
             lowered,
         ))
         if wants_research:
             research_topic = re.sub(
-                r"^(?:tolong\\s+)?(?:cari (?:informasi )?(?:di )?(?:internet|web)|riset (?:internet|web)|teliti(?:lah)?(?:\\s+(?:topik(?: ini)?|tentang))?|research|search the web|browse the web)\\s*[:\\-]?\\s*",
+                r"^(?:tolong\s+)?(?:cari (?:informasi )?(?:di )?(?:internet|web)|riset (?:internet|web)|teliti(?:lah)?(?:\s+(?:topik(?: ini)?|tentang))?|research|search the web|browse the web)\s*[:\-]?\s*",
                 "", message, flags=re.IGNORECASE,
             ).strip() or message
             try:
@@ -360,16 +360,16 @@ class UnifiedBrain:
                     source_lines = []
                     for index, source in enumerate(research["sources"], start=1):
                         source_lines.append(
-                            f"[{index}] {source['title']} | {source['domain']}\\n"
-                            f"Isi sumber ({'halaman dibaca' if source.get('page_read') else 'cuplikan pencarian'}): {source['snippet']}\\nURL: {source['url']}"
+                            f"[{index}] {source['title']} | {source['domain']}\n"
+                            f"Isi sumber ({'halaman dibaca' if source.get('page_read') else 'cuplikan pencarian'}): {source['snippet']}\nURL: {source['url']}"
                         )
                     tool_context.append(
-                        "LAPORAN RISET INTERNAL DW\\n"
-                        f"Topik: {research['topic']}\\n"
-                        f"Rencana pencarian: {'; '.join(research['plan'])}\\n"
-                        f"Jumlah sumber: {research['source_count']} dari {research['distinct_domain_count']} domain\\n"
-                        + "\\n".join(source_lines)
-                        + "\\nInstruksi sintesis: pisahkan klaim multi-sumber, klaim satu sumber, dan hal yang belum terverifikasi; ungkapkan perbedaan antar sumber. Jangan membuat klaim tanpa rujukan.\\nBatas bukti: " + research["verification_note"]
+                        "LAPORAN RISET INTERNAL DW\n"
+                        f"Topik: {research['topic']}\n"
+                        f"Rencana pencarian: {'; '.join(research['plan'])}\n"
+                        f"Jumlah sumber: {research['source_count']} dari {research['distinct_domain_count']} domain\n"
+                        + "\n".join(source_lines)
+                        + "\nInstruksi sintesis: pisahkan klaim multi-sumber, klaim satu sumber, dan hal yang belum terverifikasi; ungkapkan perbedaan antar sumber. Jangan membuat klaim tanpa rujukan.\nBatas bukti: " + research["verification_note"]
                     )
                 else:
                     tool_context.append("DW Research Agent telah menjalankan rencana pencarian, tetapi belum memperoleh sumber yang dapat digunakan.")
