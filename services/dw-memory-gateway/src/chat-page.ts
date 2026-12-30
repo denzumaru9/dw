@@ -192,7 +192,7 @@ const PAGE = String.raw`<!doctype html>
       <div class="panel-head"><h2>TERMINAL</h2><div class="head-actions"><button class="icon-control" id="sidebar-toggle" type="button" aria-label="Buka menu" title="Menu" aria-expanded="false" aria-controls="terminal-sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><button class="icon-control" id="speak-toggle" type="button" aria-label="Suara tidak aktif" title="Suara tidak aktif" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button></div></div>
       <nav id="terminal-sidebar" class="sidebar" aria-label="Menu Terminal DW">
         <div class="sidebar-group"><div class="sidebar-heading"><svg class="menu-icon" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM8 9h8M8 13h8"/></svg>Sesi chat</div><div id="session-list" class="sidebar-sub"></div><button class="sidebar-link" id="session-new" type="button"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Mulai percakapan baru</button></div>
-        <div class="sidebar-group"><div class="sidebar-heading"><svg class="menu-icon" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h5"/></svg>Log</div><button class="sidebar-link" id="execution-log-toggle" type="button" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16M8 3v4M16 10v4M11 17v4"/></svg>Log eksekusi</button><details id="trace-panel"><summary>Jejak eksekusi DW</summary><pre id="trace-log">Belum ada jejak.</pre></details><div class="sidebar-heading">Status login</div><div id="login-log" class="login-log">Belum ada aktivitas login.</div></div>
+        <div class="sidebar-group"><div class="sidebar-heading"><svg class="menu-icon" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h5"/></svg>Log</div><button class="sidebar-link" id="execution-log-toggle" type="button" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16M8 3v4M16 10v4M11 17v4"/></svg>Log eksekusi</button><div id="trace-panel" hidden><pre id="trace-log">Belum ada jejak.</pre></div><div class="sidebar-heading">Status login</div><div id="login-log" class="login-log">Belum ada aktivitas login.</div></div>
         <div class="sidebar-group"><div class="sidebar-heading"><svg class="menu-icon" viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4 13v-2l2-.7.7-1.7-1-1.8 1.4-1.4 1.8 1L11 5l.7-2h2l.7 2 1.7.7 1.8-1 1.4 1.4-1 1.8.7 1.7 2 .7v2l-2 .7-.7 1.7 1 1.8-1.4 1.4-1.8-1-1.7.7-.7 2h-2l-.7-2-1.7-.7-1.8 1-1.4-1.4 1-1.8-.7-1.7z"/></svg>Pengaturan</div><button class="sidebar-link" id="account-settings" type="button"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Pengaturan akun</button></div>
         <div class="sidebar-group"><div class="sidebar-heading"><svg class="menu-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7h.01"/></svg>Tentang DW</div><div class="about-copy">DW Terminal · Kanal komunikasi Owner dengan DW Core.</div></div>
         <button class="sidebar-link" id="logout" type="button"><svg viewBox="0 0 24 24"><path d="M10 17l5-5-5-5M15 12H3M21 4v16"/></svg>Logout</button>
@@ -787,8 +787,8 @@ const PAGE = String.raw`<!doctype html>
   $("session-new").addEventListener("click", createNewChatSession);
   $("execution-log-toggle").addEventListener("click", () => {
     const panel = $("trace-panel");
-    panel.open = !panel.open;
-    $("execution-log-toggle").setAttribute("aria-expanded", String(panel.open));
+    panel.hidden = !panel.hidden;
+    $("execution-log-toggle").setAttribute("aria-expanded", String(!panel.hidden));
   });
   $("account-settings").addEventListener("click", () => {
     voiceStatus.textContent = "Pengaturan akun akan tersedia pada tahap pengembangan berikutnya.";
