@@ -636,8 +636,8 @@ const PAGE = String.raw`<!doctype html>
 
   async function refreshHistory(initial) {
     if (!session || refreshing) return;
-    refreshing = true;
     if (!activeChatSessionId) return;
+    refreshing = true;
     const scope = "&session_id=" + encodeURIComponent(activeChatSessionId);
     const path = initial
       ? "/v1/terminal/history?before=9007199254740991&limit=50" + scope
