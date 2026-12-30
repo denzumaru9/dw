@@ -696,7 +696,7 @@ const PAGE = String.raw`<!doctype html>
       connection.textContent = "● Terhubung";
       await loadSavedSessions();
       await refreshHistory(true);
-      if (session) pollHandle = window.setInterval(() => { refreshHistory(false); loadSavedSessions(); }, 3000);
+      if (session) pollHandle = window.setInterval(() => refreshHistory(false), 3000);
     } catch (error) {
       session = null;
       loginError.textContent = error.status === 401 || error.status === 403
