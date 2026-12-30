@@ -186,12 +186,29 @@ def search_public_information(query: str, *, limit: int = 3, env=None) -> dict:
         "X-DW-Gateway-Signature": signature,
     })
     try:
-        with build_opener(_NoRedirect()).open(request, timeout=10) as response:
+        with build_opener(_NoRedirect()).open(request, timeout=12) as response:
             raw = response.read(128_001)
             if len(raw) > 128_000:
                 raise NetworkingUnavailable("Research response exceeded its size limit.")
     except HTTPError as exc:
-        raise NetworkingUnavailable(f"Research gateway returned HTTP {exc.code}.") from None
+        detail = ""
+        try:
+            diagnostic = json.loads(exc.read(8_192).decode("utf-8"))
+            providers = diagnostic.get("provider_diagnostics", []) if isinstance(diagnostic, dict) else []
+            safe_items = []
+            if isinstance(providers, list):
+                for item in providers[:3]:
+                    if not isinstance(item, dict):
+                        continue
+                    provider = item.get("provider")
+                    status = item.get("status")
+                    if provider in {"duckduckgo_html", "bing_html", "google_html"} and isinstance(status, str) and re.fullmatch(r"[a-z0-9_]{1,32}", status):
+                        safe_items.append(f"{provider}={status}")
+            if safe_items:
+                detail = " (" + ", ".join(safe_items) + ")"
+        except (UnicodeDecodeError, json.JSONDecodeError, OSError):
+            pass
+        raise NetworkingUnavailable(f"Research gateway returned HTTP {exc.code}{detail}.") from None
     except (URLError, TimeoutError, OSError) as exc:
         raise NetworkingUnavailable(f"Research gateway unavailable ({type(exc).__name__}).") from None
     try:

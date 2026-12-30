@@ -136,6 +136,42 @@ describe("authenticated D1-backed web research", () => {
     }
   });
 
+  it("returns bounded per-provider diagnostics when all public providers fail", async () => {
+    const suffix = crypto.randomUUID().replace(/-/g, "");
+    const installationId = "research-diagnostics-" + suffix;
+    const ownerId = "owner-diagnostics-" + suffix;
+    const token = "research-diagnostics-" + suffix + "-credential";
+    await workerEnv.DB.prepare(
+      "INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status) VALUES (?, ?, ?, 'active')",
+    ).bind(installationId, ownerId, await sha256Hex(token)).run();
+
+    const upstream = vi.fn()
+      .mockResolvedValueOnce(new Response("blocked", { status: 403 }))
+      .mockResolvedValueOnce(new Response("unavailable", { status: 503 }))
+      .mockRejectedValueOnce(new TypeError("network detail must not escape"));
+    vi.stubGlobal("fetch", upstream);
+    try {
+      const response = await handleMemoryRequest(
+        await signedResearchRequest("public research diagnostic test", token, installationId),
+        { ...workerEnv, RATE_LIMITER: { limit: async () => ({ success: true }) } } as unknown as Env,
+      );
+      expect(response.status).toBe(502);
+      const body = await response.json() as {
+        error: string;
+        provider_diagnostics: Array<{ provider: string; status: string }>;
+      };
+      expect(body.error).toBe("research_source_unavailable");
+      expect(body.provider_diagnostics).toEqual([
+        { provider: "duckduckgo_html", status: "http_403" },
+        { provider: "bing_html", status: "http_503" },
+        { provider: "google_html", status: "network_error" },
+      ]);
+      expect(JSON.stringify(body)).not.toContain("network detail");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("rejects oversized upstream research bodies while streaming", async () => {
     const suffix = crypto.randomUUID().replace(/-/g, "");
     const installationId = "research-large-" + suffix;
