@@ -193,6 +193,31 @@ class ConversationHistoryPaginationTests(unittest.TestCase):
         self.assertEqual(history[0]["content"], "message-239")
         self.assertEqual(history[-1]["content"], "message-250")
 
+    def test_history_uses_newest_500_messages_after_long_conversation(self):
+        rows = [
+            {"id": index, "direction": "dw_to_owner", "text": f"message-{index}", "status": "delivered"}
+            for index in range(1, 701)
+        ]
+
+        class LatestMailbox(FakeMailbox):
+            def __init__(self, items):
+                super().__init__(items)
+                self.requested_limit = None
+
+            def latest_history(self, *, limit=500):
+                self.requested_limit = limit
+                return self.rows[-limit:]
+
+        mailbox = LatestMailbox(rows)
+        engine = ConversationEngine(config=ConversationConfig(max_history_messages=12))
+
+        history = engine._history(mailbox, "current message")
+
+        self.assertEqual(mailbox.requested_limit, 500)
+        self.assertEqual(len(history), 12)
+        self.assertEqual(history[0]["content"], "message-689")
+        self.assertEqual(history[-1]["content"], "message-700")
+
     def test_history_rejects_non_integer_or_non_advancing_cursor(self):
         class MalformedMailbox:
             def __init__(self, row_id):
