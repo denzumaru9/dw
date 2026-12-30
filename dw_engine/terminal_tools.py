@@ -63,7 +63,13 @@ def execute_terminal_tool(runtime, message: str) -> str | None:
         trace = {"capability": capability, "operation": operation, "source": "github_public"}
         try:
             record_tool_execution_trace(event="tool_started", **trace)
-            result = read_public_github(repository, path=path)
+            brain_result = runtime.brain.invoke(
+                "github_public_read", "read_public_file" if path else "read_public_repository",
+                repository=repository, **({"path": path} if path else {}),
+            )
+            if not brain_result.success:
+                raise RuntimeError(brain_result.reason or "Brain blocked the GitHub read.")
+            result = brain_result.output
             record_tool_execution_trace(event="tool_completed", outcome="success", **trace)
         except (ValueError, RuntimeError) as exc:
             try:
@@ -84,7 +90,10 @@ def execute_terminal_tool(runtime, message: str) -> str | None:
         trace = {"capability": "internet_research", "operation": "search_public_information", "source": "web_search"}
         try:
             record_tool_execution_trace(event="tool_started", **trace)
-            result = runtime.search_public_information(query, limit=5)
+            brain_result = runtime.brain.invoke("internet_research", "search_public_information", query=query, limit=5)
+            if not brain_result.success:
+                raise NetworkingUnavailable(brain_result.reason or "Brain blocked the research request.")
+            result = brain_result.output
             record_tool_execution_trace(event="tool_completed", outcome="success", **trace)
             return _format_search(result)
         except (NetworkingUnavailable, OSError, RuntimeError, ValueError) as exc:
