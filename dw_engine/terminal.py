@@ -329,6 +329,7 @@ class TerminalResponder:
             raise TerminalConfigurationError(
                 f"DW conversation startup dependency check failed: {type(exc).__name__}{detail}."
             ) from exc
+        self._current_message_id: int | None = None
         self._stop = threading.Event()
 
     def _invoke_brain(self, capability: str, operation: str, **kwargs):
@@ -371,6 +372,9 @@ class TerminalResponder:
                 "/recall kata kunci — cari memori\\n"
                 "/forget ID — hapus memori berdasarkan ID\\n"
                 "/brain cycle — jalankan siklus kontrol tanpa memulai eksekusi tugas\\n"
+                "/github-repo owner/repo — baca metadata repository publik\\n"
+                "/github-file owner/repo path/to/file — baca file publik\\n"
+                "Pesan seperti \"cari informasi terbaru ... menggunakan web search\" menjalankan web search publik\\n"
                 "Pesan tanpa awalan '/' diproses sebagai percakapan. Perintah '/' yang tidak dikenal ditolak; tidak diteruskan ke model."
             )
         if command in {"/evolution status", "evolution status"}:
@@ -507,6 +511,12 @@ class TerminalResponder:
             except (ValueError, PermissionError, OSError, RuntimeError) as exc:
                 return f"Penghapusan memori gagal: {str(exc)[:240]}"
             return "Memori dihapus dari penyimpanan aktif." if deleted else "ID memori tidak ditemukan."
+        # Explicit public read-only tools run inside the same TerminalResponder used by
+        # the ephemeral GitHub Actions runner. Tool requests never fall through as claims.
+        from .terminal_tools import execute_terminal_tool
+        tool_reply = execute_terminal_tool(self.runtime, text, message_id=self._current_message_id)
+        if tool_reply is not None:
+            return tool_reply
         if command.startswith("/"):
             name = command.split(maxsplit=1)[0]
             return f"Perintah tidak dikenal: {name}. Kirim /command untuk melihat daftar perintah yang tersedia."

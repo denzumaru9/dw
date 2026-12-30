@@ -96,11 +96,10 @@ describe("authenticated D1-backed web research", () => {
       "INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status) VALUES (?, ?, ?, 'active')",
     ).bind(installationId, ownerId, await sha256Hex(token)).run();
 
-    const upstream = vi.fn(async () => new Response(JSON.stringify({
-      query: { pages: {
-        "123": { pageid: 123, title: "Android (operating system)", extract: "Android is a mobile\n operating system." },
-      } },
-    }), { status: 200, headers: { "content-type": "application/json" } }));
+    const upstream = vi.fn(async () => new Response(
+      '<html><a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fdeveloper.mozilla.org%2Fen-US%2Fdocs%2FWeb%2FHTTP">HTTP | MDN</a><a class="result__snippet">HTTP is an application protocol for distributed systems.</a></html>',
+      { status: 200, headers: { "content-type": "text/html" } },
+    ));
     vi.stubGlobal("fetch", upstream);
     try {
       const env = {
@@ -111,11 +110,11 @@ describe("authenticated D1-backed web research", () => {
         await signedResearchRequest("Android operating system", token, installationId), env,
       );
       expect(first.status).toBe(200);
-      const firstBody = await first.json() as { source: string; results: Array<{ title: string; extract: string; url: string }> };
-      expect(firstBody.source).toBe("internet");
-      expect(firstBody.results[0].title).toContain("Android");
-      expect(firstBody.results[0].extract).toBe("Android is a mobile operating system.");
-      expect(firstBody.results[0].url).toBe("https://en.wikipedia.org/?curid=123");
+      const firstBody = await first.json() as { source: string; results: Array<{ title: string; snippet: string; url: string }> };
+      expect(firstBody.source).toBe("duckduckgo_html");
+      expect(firstBody.results[0].title).toContain("HTTP");
+      expect(firstBody.results[0].snippet).toBe("HTTP is an application protocol for distributed systems.");
+      expect(firstBody.results[0].url).toBe("https://developer.mozilla.org/en-US/docs/Web/HTTP");
 
       const second = await handleMemoryRequest(
         await signedResearchRequest("Android operating system", token, installationId), env,

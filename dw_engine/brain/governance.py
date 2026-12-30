@@ -11,7 +11,7 @@ import os
 # be explicitly recognized here and still pass its target/risk/approval gates.
 _KNOWN_OPERATIONS = frozenset({
     "read", "inspect", "discover", "plan", "validate", "review",
-    "verify_history", "append_evidence", "discover_repository", "search_code", "search_public_information", "order_tasks", "analyze_problem", "analyze_problem_text",
+    "verify_history", "append_evidence", "discover_repository", "search_code", "search_public_information", "read_public_repository", "read_public_file", "order_tasks", "analyze_problem", "analyze_problem_text",
     "assess_changes", "classify_failure", "evaluate_transition",
     "sum", "execute_objective", "transition", "reconcile_state",
     "create_checkpoint", "restore_checkpoint", "decide_next_objective",

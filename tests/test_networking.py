@@ -60,15 +60,15 @@ class NetworkingCapabilityTests(unittest.TestCase):
         self.assertNotIn("private-test-token", calls[0].full_url)
         self.assertNotIn(b"private-test-token", calls[0].data or b"")
 
-    def test_search_uses_gateway_and_filters_non_wikipedia_links(self):
+    def test_search_uses_gateway_and_filters_non_https_links(self):
         env = {
             "DW_TERMINAL_GATEWAY_URL": "https://dw.example",
             "DW_TERMINAL_INSTALLATION_ID": "dw-owner",
             "DW_TERMINAL_INSTALLATION_TOKEN": "private-test-token-value-which-is-long-enough",
         }
-        payload = {"source": "Wikipedia", "results": [
-            {"title": "HTTP", "extract": "Hypertext Transfer Protocol", "url": "https://en.wikipedia.org/?curid=1"},
-            {"title": "bad", "extract": "bad", "url": "https://attacker.example/"},
+        payload = {"source": "duckduckgo_html", "results": [
+            {"title": "HTTP", "snippet": "Hypertext Transfer Protocol", "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP"},
+            {"title": "bad", "snippet": "bad", "url": "http://attacker.example/"},
         ]}
         with patch("dw_engine.networking.build_opener") as opener:
             opener.return_value.open.return_value = _Response(payload)

@@ -126,12 +126,43 @@ def conversation_feedback_context(env=None) -> str:
     return "Feedback 30 hari: " + ", ".join(f"{key}={counts.get(key, 0)}" for key in allowed) + ". " + "; ".join(hints)
 
 
+
+def record_tool_execution_trace(*, event: str, capability: str, operation: str, source: str,
+                                outcome: str | None = None, message_id: int | None = None,
+                                run_id: str | None = None, duration_ms: int | None = None, env=None) -> dict:
+    """Persist only allowlisted tool metadata through the authenticated runner trace route."""
+    allowed = {
+        "tool_started": {"internet_research": {"search_public_information"}, "github_public_read": {"read_public_repository", "read_public_file"}},
+        "tool_completed": {"internet_research": {"search_public_information"}, "github_public_read": {"read_public_repository", "read_public_file"}},
+        "tool_failed": {"internet_research": {"search_public_information"}, "github_public_read": {"read_public_repository", "read_public_file"}},
+    }
+    if event not in allowed or operation not in allowed[event].get(capability, set()):
+        raise ValueError("Tool trace event is not allowlisted.")
+    if source not in {"web_search", "github_public"}:
+        raise ValueError("Tool trace source is invalid.")
+    if outcome is not None and outcome not in {"success", "NetworkingUnavailable", "RuntimeError", "ValueError", "OSError"}:
+        raise ValueError("Tool trace outcome is invalid.")
+    payload = {
+        "event": event, "capability": capability, "operation": operation, "source": source,
+        "outcome": outcome, "run_id": (run_id or os.getenv("GITHUB_RUN_ID") or "local-run")[:64],
+    }
+    if message_id is not None:
+        if isinstance(message_id, bool) or not isinstance(message_id, int) or message_id < 1:
+            raise ValueError("Tool trace message id is invalid.")
+        payload["message_id"] = message_id
+    if duration_ms is not None:
+        if isinstance(duration_ms, bool) or not isinstance(duration_ms, int) or not 0 <= duration_ms <= 180000:
+            raise ValueError("Tool trace duration is invalid.")
+        payload["duration_ms"] = duration_ms
+    return _signed_request("POST", "/v1/terminal/runner/traces", {"events": [payload]}, env=env)
+
+
 def search_public_information(query: str, *, limit: int = 3, env=None) -> dict:
     env = os.environ if env is None else env
     if not isinstance(query, str) or not 3 <= len(query.strip()) <= 160:
         raise ValueError("Research query must contain 3..160 characters.")
-    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 3:
-        raise ValueError("Research limit must be between 1 and 3.")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 5:
+        raise ValueError("Research limit must be between 1 and 5.")
     status = networking_status(env)
     if not status["research_available"]:
         raise NetworkingUnavailable(status["detail"])
@@ -175,11 +206,22 @@ def search_public_information(query: str, *, limit: int = 3, env=None) -> dict:
         if not isinstance(row, dict):
             continue
         title = row.get("title")
-        extract = row.get("extract")
+        extract = row.get("snippet", row.get("extract"))
         url = row.get("url")
         if not isinstance(title, str) or not isinstance(extract, str) or not isinstance(url, str):
             continue
-        if not url.startswith("https://en.wikipedia.org/"):
+        try:
+            from urllib.parse import urlparse
+            parsed_url = urlparse(url)
+            host = (parsed_url.hostname or "").lower()
+            if parsed_url.scheme != "https" or not host or host in {"duckduckgo.com", "www.duckduckgo.com"}:
+                continue
+            if host in {"localhost", "127.0.0.1", "::1"} or host.endswith(".local"):
+                continue
+        except (TypeError, ValueError):
             continue
-        results.append({"title": title[:200], "extract": extract[:1200], "url": url, "source": "Wikipedia"})
+        snippet = row.get("snippet", extract)
+        if not isinstance(snippet, str):
+            snippet = extract
+        results.append({"title": title[:200], "snippet": snippet[:1200], "url": url, "source": "Web"})
     return {"query": query.strip(), "source": payload.get("source", "public_research"), "results": results}

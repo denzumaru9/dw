@@ -16,6 +16,12 @@ on:
       - "benchmarks/dw_native_qwen_heldout_v3.json"
       - "benchmarks/dw_native_qwen_heldout_v4.json"
       - "dw_engine/terminal.py"
+      - "dw_engine/terminal_tools.py"
+      - "dw_engine/github_public.py"
+      - "dw_engine/networking.py"
+      - "tests/test_terminal_tools.py"
+      - "tests/test_github_public.py"
+      - "tests/test_networking.py"
       - "dw_engine/terminal_runner.py"
       - "dw_engine/brain/**"
       - "tests/test_conversation.py"
@@ -44,6 +50,12 @@ on:
       - "benchmarks/dw_native_qwen_v2.json"
       - "benchmarks/dw_native_qwen_heldout_v3.json"
       - "dw_engine/terminal.py"
+      - "dw_engine/terminal_tools.py"
+      - "dw_engine/github_public.py"
+      - "dw_engine/networking.py"
+      - "tests/test_terminal_tools.py"
+      - "tests/test_github_public.py"
+      - "tests/test_networking.py"
       - "dw_engine/terminal_runner.py"
       - "dw_engine/brain/**"
       - "tests/test_conversation.py"
@@ -96,6 +108,9 @@ jobs:
           python -m unittest discover -s tests -p 'test_conversation.py' -v
           python -m unittest discover -s tests -p 'test_brain_conversation_acceptance.py' -v
           python -m unittest discover -s tests -p 'test_terminal.py' -v
+          python -m unittest discover -s tests -p 'test_terminal_tools.py' -v
+          python -m unittest discover -s tests -p 'test_github_public.py' -v
+          python -m unittest discover -s tests -p 'test_networking.py' -v
           python -m unittest discover -s tests -p 'test_terminal_greeting_intent.py' -v
           python -m unittest discover -s tests -p 'test_terminal_runner.py' -v
           python -m unittest discover -s tests -p 'test_terminal_runner_roundtrip.py' -v

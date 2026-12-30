@@ -263,6 +263,11 @@ class Runtime:
     def search_code(self,query:str,*,path_prefix:str|None=None,limit:int=50):
         return search_repository(self.config.repository,query,path_prefix=path_prefix,max_results=limit)
 
+    def read_public_github(self, repository: str, *, path: str | None = None, ref: str = "HEAD"):
+        """Read public GitHub repository metadata or one bounded UTF-8 file."""
+        from .github_public import read_public_github
+        return read_public_github(repository, path=path, ref=ref)
+
     def search_public_information(self, query: str, *, limit: int = 3):
         """Use only the authenticated DW research gateway; never arbitrary URLs."""
         from .networking import search_public_information

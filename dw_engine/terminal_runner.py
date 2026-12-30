@@ -402,6 +402,7 @@ def main() -> int:
             scoped_mailbox.send_from_owner(client_message_id, message)
             context_message_ids[scope_key].add(message_id)
         responder = context_responders[scope_key]
+        responder._current_message_id = message_id
         inference_started = time.monotonic()
         provider = os.getenv("DW_CODING_PROVIDER", "local").strip().lower() or "local"
         model = os.getenv("DW_INFERWAY_MODEL", "") if provider == "inferway" else os.getenv("DW_LOCAL_MODEL", "")
