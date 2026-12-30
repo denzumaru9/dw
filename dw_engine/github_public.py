@@ -21,7 +21,7 @@ def read_public_github(repository: str, *, path: str | None = None, ref: str = "
         raise ValueError("Git ref tidak valid.")
     if path is not None:
         if (not isinstance(path, str) or not 1 <= len(path) <= 240
-                or path.startswith("/") or "\\\\" in path
+                or path.startswith("/") or "\\" in path
                 or any(part in {"", ".", ".."} for part in path.split("/"))):
             raise ValueError("Path file tidak valid.")
         endpoint = "https://api.github.com/repos/" + repository + "/contents/" + quote(path, safe="/") + "?ref=" + quote(ref, safe="")
