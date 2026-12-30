@@ -1274,7 +1274,8 @@ async function researchSearch(url: URL, env: Env, requestId: string): Promise<Re
         source = provider.source;
         break;
       }
-    } catch {
+    } catch (failure) {
+      if (failure instanceof ApiError) return error(failure.status, failure.code, requestId);
       // Try the next public provider; no credentials or paid service are used.
     } finally {
       clearTimeout(timeout);
