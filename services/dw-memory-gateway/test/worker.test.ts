@@ -169,12 +169,17 @@ describe("D1 memory Worker route boundary", () => {
     const ownerId = `owner-${id}`;
     const token = `terminal-integration-${id}-credential`;
     const messageId = `integration:${id}`;
+    const sessionId = crypto.randomUUID();
     await db.prepare(
       "INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status) VALUES (?, ?, ?, 'active')",
     ).bind(installationId, ownerId, await sha256Hex(token)).run();
+    await db.prepare(
+      "INSERT INTO dw_terminal_sessions (session_id,owner_id,installation_id,title,status) VALUES (?,?,?,'Integration test','active')",
+    ).bind(sessionId, ownerId, installationId).run();
 
     const payload = JSON.stringify({
       message_id: messageId,
+      session_id: sessionId,
       text: "synthetic dispatch integration test",
     });
     const timestamp = String(Math.floor(Date.now() / 1000));
