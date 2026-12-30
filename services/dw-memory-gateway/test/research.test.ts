@@ -98,6 +98,44 @@ describe("authenticated D1-backed web research", () => {
     }
   });
 
+  it("falls back to Google public HTML when DuckDuckGo and Bing are unavailable", async () => {
+    const suffix = crypto.randomUUID().replace(/-/g, "");
+    const installationId = "research-google-" + suffix;
+    const ownerId = "owner-google-" + suffix;
+    const token = "research-google-" + suffix + "-credential";
+    await workerEnv.DB.prepare(
+      "INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status) VALUES (?, ?, ?, 'active')",
+    ).bind(installationId, ownerId, await sha256Hex(token)).run();
+
+    const upstream = vi.fn()
+      .mockResolvedValueOnce(new Response("blocked", { status: 403 }))
+      .mockResolvedValueOnce(new Response("blocked", { status: 503 }))
+      .mockResolvedValueOnce(new Response(
+        '<html><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP"><h3>HTTP | MDN</h3></a><div class="VwiC3b">HTTP is an application protocol for distributed systems.</div></html>',
+        { status: 200, headers: { "content-type": "text/html" } },
+      ));
+    vi.stubGlobal("fetch", upstream);
+    try {
+      const response = await handleMemoryRequest(
+        await signedResearchRequest("HTTP protocol overview Google fallback", token, installationId),
+        {
+          ...workerEnv,
+          RATE_LIMITER: { limit: async () => ({ success: true }) },
+        } as unknown as Env,
+      );
+      expect(response.status).toBe(200);
+      const body = await response.json() as { source: string; results: Array<{title:string;snippet:string;url:string}> };
+      expect(body.source).toBe("google_html");
+      expect(body.results).toHaveLength(1);
+      expect(body.results[0].title).toContain("HTTP");
+      expect(body.results[0].snippet).toContain("application protocol");
+      expect(body.results[0].url).toBe("https://developer.mozilla.org/en-US/docs/Web/HTTP");
+      expect(upstream).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("rejects oversized upstream research bodies while streaming", async () => {
     const suffix = crypto.randomUUID().replace(/-/g, "");
     const installationId = "research-large-" + suffix;
