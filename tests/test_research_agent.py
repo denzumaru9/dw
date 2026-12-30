@@ -35,6 +35,29 @@ class InternalResearchAgentTests(unittest.TestCase):
         self.assertEqual(report["research_status"], "evidence_collected")
         self.assertEqual(report["agent"], "dw_internal_research")
 
+    def test_prefers_structured_internal_model_plan(self):
+        calls = []
+
+        def search(query, limit):
+            calls.append(query)
+            return {"source": "test", "results": []}
+
+        def planner(topic):
+            self.assertEqual(topic, "Research planning topic")
+            return {"queries": ["primary source overview", "independent evidence review"]}
+
+        report = InternalResearchAgent(search, planner=planner).run("Research planning topic")
+        self.assertEqual(report["plan"], ["primary source overview", "independent evidence review"])
+        self.assertEqual(calls, report["plan"])
+
+    def test_invalid_model_plan_falls_back_to_internal_bounded_plan(self):
+        report = InternalResearchAgent(
+            lambda query, limit: {"results": []},
+            planner=lambda _topic: {"queries": ["x", 123]},
+        ).run("A valid research topic")
+        self.assertEqual(len(report["plan"]), 3)
+        self.assertEqual(report["plan"][0], "A valid research topic")
+
     def test_reads_top_sources_and_marks_page_evidence(self):
         read_urls = []
 
