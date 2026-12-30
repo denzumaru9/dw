@@ -187,6 +187,18 @@ class TerminalMailbox:
             ).fetchall()
         return [self._as_message(row) for row in rows]
 
+    def latest_history(self, *, limit: int = 500) -> list[dict]:
+        """Return the newest bounded conversation window in chronological order."""
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise ValueError("History window must be 1..500.")
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT id,direction,client_message_id,body,created_at,status "
+                "FROM terminal_messages ORDER BY id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [self._as_message(row) for row in reversed(rows)]
+
     def pending(self, limit: int = 25) -> list[dict]:
         if not 1 <= limit <= MAX_PAGE:
             raise ValueError("Pending limit must be 1..100.")
