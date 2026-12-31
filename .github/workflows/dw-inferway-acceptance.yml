@@ -11,6 +11,7 @@ on:
       - "dw_engine/conversation.py"
       - "tests/test_inferway_provider.py"
       - "scripts/dw_inferway_acceptance.py"
+      - "requirements.txt"
       - ".github/workflows/dw-inferway-acceptance.yml"
       - ".github/workflows/dw-terminal-runner.yml"
   pull_request:
@@ -68,6 +69,8 @@ jobs:
             echo "INFERWAY_API_KEY is missing; no model request was sent."
             exit 1
           fi
+      - name: Install DW runtime dependencies for lifecycle acceptance
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
       - name: Run live Inferway auth, completion, streaming, and DW self-coding lifecycle
         run: python scripts/dw_inferway_acceptance.py
       - name: Upload Inferway self-coding evidence
