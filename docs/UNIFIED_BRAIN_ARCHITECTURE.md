@@ -15,8 +15,9 @@ belongs to `DwCoreRuntime.kt`. Phase 7 is Python engine integration, not Android
 The existing `ObjectiveEngine` in `dw_engine/brain/objectives.py` is the
 Python objective-state owner. Brain coordinates it; lifecycle persistence must
 use that same injected instance and must not create a competing objective store.
-The current PR #277 revision has been changed to follow this invariant; exact-head
-identity, restart and integration validation remain required before merge.
+The PR #277 revision follows this invariant; shared-engine identity, restart and
+integration tests passed in the validation bundle. Formal phase acceptance
+remains separate from implementation completion.
 
 One owner per state domain, one composition root per platform, and one
 request-to-evidence lifecycle are mandatory. Independent review is optional,
