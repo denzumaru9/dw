@@ -94,3 +94,18 @@ The three acceptance pillars are:
    binding status, and representative operations are invoked through Brain.
 3. Lifecycle integrity: task state, journal/checkpoint state, validation
    evidence, and recovery remain consistent across restart.
+
+
+## Brain capability routing and startup recovery
+
+Terminal natural-language requests may select only explicitly recognized,
+read-only specialist routes. The Brain verifies registry availability, declared
+operation, live handler binding, and operation policy before invocation.
+Unrecognized requests remain ordinary conversation; write, training, GitHub
+mutation, deployment, and other owner-gated operations are never inferred as
+automatic actions from free-form text.
+
+TerminalResponder performs fail-closed stale-task recovery when a runtime-backed
+Terminal session starts. Hosted one-shot execution restores the durable task
+snapshot first, then uses the same Runtime recovery contract. Recovery marks
+interrupted work failed/blocked; it never silently replays it.
