@@ -56,6 +56,10 @@ def _run_local_generator_adapter(runtime:Runtime,task:str|None=None,validation_f
         [sys.executable,str(script)],cwd=runtime.config.repository,env=env,
         capture_output=True,text=True,check=False,
     )
+    if completed.stdout:
+        print(completed.stdout,end="")
+    if completed.stderr:
+        print(completed.stderr,file=sys.stderr,end="")
     if completed.returncode:
         detail=" ".join((completed.stderr or completed.stdout or "").split())[:1200]
         raise RuntimeError(
