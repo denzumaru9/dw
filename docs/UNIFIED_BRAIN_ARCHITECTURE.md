@@ -13,9 +13,10 @@ Python composition belongs to `dw_engine/runtime.py`; Android composition
 belongs to `DwCoreRuntime.kt`. Phase 7 is Python engine integration, not Android.
 
 The existing `ObjectiveEngine` in `dw_engine/brain/objectives.py` is the
-Python objective-state owner. Brain coordinates it; lifecycle additions must
-not instantiate a second ObjectiveEngine or maintain a competing objective
-store. PR #277 must be consolidated to preserve this invariant.
+Python objective-state owner. Brain coordinates it; lifecycle persistence must
+use that same injected instance and must not create a competing objective store.
+The current PR #277 revision has been changed to follow this invariant; exact-head
+identity, restart and integration validation remain required before merge.
 
 One owner per state domain, one composition root per platform, and one
 request-to-evidence lifecycle are mandatory. Independent review is optional,
