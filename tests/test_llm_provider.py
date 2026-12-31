@@ -109,6 +109,49 @@ class LocalProviderTests(unittest.TestCase):
 
 
 
+    def test_generate_text_retries_transient_429_once_with_bounded_retry_after(self):
+        env = self.env(DW_CODING_PROVIDER="local", DW_INFERENCE_MAX_RETRIES="1")
+        waits = []
+        with patch.object(provider, "configured_providers", return_value=["local"]), patch.object(
+            provider, "model_for", return_value="coder-a"
+        ), patch.object(
+            provider, "_openai_request",
+            side_effect=[
+                provider.ProviderError("local", "HTTP 429", 429, True, retry_after_seconds=30),
+                "recovered answer",
+            ],
+        ) as request:
+            result = provider.generate_text("prompt", env=env, sleep=waits.append)
+        self.assertEqual(result, ("recovered answer", "local", "coder-a"))
+        self.assertEqual(request.call_count, 2)
+        self.assertEqual(waits, [3.0])
+
+    def test_generate_text_does_not_retry_payment_or_zero_retry_configuration(self):
+        env = self.env(DW_CODING_PROVIDER="local", DW_INFERENCE_MAX_RETRIES="2")
+        waits = []
+        with patch.object(provider, "configured_providers", return_value=["local"]), patch.object(
+            provider, "model_for", return_value="coder-a"
+        ), patch.object(
+            provider, "_openai_request",
+            side_effect=provider.ProviderError("local", "HTTP 402", 402, False),
+        ) as request:
+            with self.assertRaises(provider.ProviderError):
+                provider.generate_text("prompt", env=env, sleep=waits.append)
+        self.assertEqual(request.call_count, 1)
+        self.assertEqual(waits, [])
+
+        env["DW_INFERENCE_MAX_RETRIES"] = "0"
+        with patch.object(provider, "configured_providers", return_value=["local"]), patch.object(
+            provider, "model_for", return_value="coder-a"
+        ), patch.object(
+            provider, "_openai_request",
+            side_effect=provider.ProviderError("local", "HTTP 429", 429, True),
+        ) as request:
+            with self.assertRaises(provider.ProviderError):
+                provider.generate_text("prompt", env=env, sleep=waits.append)
+        self.assertEqual(request.call_count, 1)
+        self.assertEqual(waits, [])
+
     def test_selected_inferway_runtime_status_reports_actual_backend_without_secrets(self):
         env = {
             "DW_CODING_PROVIDER": "inferway",

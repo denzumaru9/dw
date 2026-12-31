@@ -6,6 +6,7 @@ provider substitution is permitted.
 import ipaddress
 import json
 import os
+import re
 import time
 from http.client import HTTPConnection, HTTPException
 from socket import timeout as SocketTimeout
@@ -15,11 +16,22 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
 class ProviderError(RuntimeError):
-    def __init__(self, provider, message, status=None, retryable=False):
+    def __init__(self, provider, message, status=None, retryable=False, retry_after_seconds=None):
         super().__init__(f"{provider}: {message}")
         self.provider = provider
         self.status = status
         self.retryable = retryable
+        self.retry_after_seconds = retry_after_seconds
+
+
+def _retry_after_seconds(headers) -> int | None:
+    """Accept only numeric Retry-After values and cap the wait at 30 seconds."""
+    if headers is None:
+        return None
+    value = str(headers.get("Retry-After", "")).strip()
+    if not re.fullmatch(r"\d{1,8}", value):
+        return None
+    return min(int(value), 30)
 
 
 class InferenceCancelled(RuntimeError):
@@ -185,8 +197,11 @@ def _openai_request(provider, prompt, model, env, json_mode):
             exc.close()
         except OSError:
             pass
-        raise ProviderError(provider, f"HTTP {exc.code}", exc.code,
-                            exc.code in {408, 429, 500, 502, 503, 504}) from None
+        raise ProviderError(
+            provider, f"HTTP {exc.code}", exc.code,
+            exc.code in {408, 429, 500, 502, 503, 504},
+            retry_after_seconds=_retry_after_seconds(exc.headers),
+        ) from None
     except (URLError, TimeoutError, OSError) as exc:
         detail = f"loopback request failed: {type(exc).__name__}"
         raise ProviderError(provider, detail, retryable=True) from None
@@ -272,16 +287,42 @@ def inference_runtime_status(env=None):
 
 def generate_text(prompt, *, json_mode=False, review=False, env=None, sleep=time.sleep,
                   exclude_provider=None):
+    """Generate from the single selected provider with bounded transient retries.
+
+    Retry never changes provider, model, endpoint, or billing tier. HTTP 402 is
+    always terminal; retry waits honor only bounded numeric Retry-After values.
+    """
     env = os.environ if env is None else env
     providers = configured_providers(env, review=review, exclude_provider=exclude_provider)
     if len(providers) != 1:
         selected = str(env.get("DW_CODING_PROVIDER", "local")).strip().lower()
         role = "reviewer" if review else "coder"
         raise ProviderError(selected, f"explicitly selected backend is not configured for {role}")
+    raw_retries = env.get("DW_INFERENCE_MAX_RETRIES", "1")
+    if isinstance(raw_retries, bool):
+        raise ProviderError(providers[0], "DW_INFERENCE_MAX_RETRIES must be an integer")
+    try:
+        retries = int(raw_retries)
+    except (TypeError, ValueError):
+        raise ProviderError(providers[0], "DW_INFERENCE_MAX_RETRIES must be an integer") from None
+    retries = max(0, min(retries, 2))
     backend = providers[0]
     model = model_for(backend, env, review=review)
     started = time.monotonic()
-    result = _openai_request(backend, prompt, model, env, json_mode)
+    for attempt in range(retries + 1):
+        try:
+            result = _openai_request(backend, prompt, model, env, json_mode)
+            break
+        except ProviderError as exc:
+            if not exc.retryable or attempt >= retries or exc.status == 402:
+                raise
+            if exc.retry_after_seconds is not None:
+                delay = float(exc.retry_after_seconds)
+            elif exc.status == 429:
+                delay = 1.0
+            else:
+                delay = 0.5 * (2 ** attempt)
+            sleep(min(3.0, max(0.25, delay)))
     print(f"LLM backend={backend} model={model} elapsed={time.monotonic()-started:.1f}s", flush=True)
     return result, backend, model
 
