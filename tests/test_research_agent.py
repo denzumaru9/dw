@@ -128,6 +128,24 @@ class InternalResearchAgentTests(unittest.TestCase):
         self.assertEqual(report["source_count"], 1)
         self.assertEqual(report["sources"][0]["url"], "https://docs.python.org/3.14/")
 
+    def test_continues_query_plan_after_one_gateway_failure(self):
+        calls = []
+
+        def search(query, limit):
+            calls.append(query)
+            if len(calls) == 1:
+                raise RuntimeError("gateway transient failure")
+            return {"source": "test", "results": [{
+                "title": "A sufficiently clear research topic source",
+                "snippet": "Evidence for a sufficiently clear research topic.",
+                "url": "https://evidence.example.org/page",
+            }]}
+
+        report = InternalResearchAgent(search).run("A sufficiently clear research topic")
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(report["failed_query_count"], 1)
+        self.assertEqual(report["source_count"], 1)
+        self.assertEqual(report["query_outcomes"][0]["status"], "gateway_error")
     def test_rejects_invalid_topic(self):
         with self.assertRaises(ValueError):
             InternalResearchAgent(lambda **_: {}).run("x")
