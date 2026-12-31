@@ -201,12 +201,15 @@ class WorkflowRuntimeTests(unittest.TestCase):
             root=Path(d)/"repo";root.mkdir()
             state=Path(d)/"state";state.mkdir(mode=0o700)
             memory=state/"memory.sqlite"
-            task_text="[DW_TASK_ID=phase-02-task-06] [ROADMAP_PHASE=2]\\nAssigned work item: add bounded feature"
+            task_text="\n".join([
+                "[DW_TASK_ID=phase-02-task-06] [ROADMAP_PHASE=2]",
+                "Assigned work item: add bounded feature",
+            ])
             dispatched={"status":"task_assigned","phase":2,"task_id":"phase-02-task-06","task":task_text}
-            with patch("dw_engine.workflow.dispatch",return_value=dispatched), \\
-                 patch("dw_engine.workflow.generate",side_effect=RuntimeError("validation failed: missing assertion")), \\
-                 patch("dw_engine.terminal.notify_owner") as notify:
-                result=run_lifecycle(root,memory)
+            with patch("dw_engine.workflow.dispatch",return_value=dispatched):
+                with patch("dw_engine.workflow.generate",side_effect=RuntimeError("validation failed: missing assertion")):
+                    with patch("dw_engine.terminal.notify_owner") as notify:
+                        result=run_lifecycle(root,memory)
             self.assertEqual("failed",result["status"])
             self.assertIn("missing assertion",result["error_message"])
             self.assertTrue(result["failure_evidence_ref"].startswith("sha256:"))
