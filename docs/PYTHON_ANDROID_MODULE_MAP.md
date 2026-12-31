@@ -16,7 +16,7 @@ start Android implementation before its phase is authorized.
 | Policy | `dw_engine/brain/governance.py`, `dw_engine/identity.py` | `core/policy/CapabilityPolicy.kt`, `AndroidSafeBootstrapPolicy.kt` | Fail-closed parity |
 | Execution | `dw_engine/execution.py`, `dw_engine/pipeline.py`, `dw_engine/runner.py`, `dw_engine/worker.py` | `core/execution/BoundedExecutor.kt` | Bounds, authorization, cancellation |
 | Validation/evidence | `dw_engine/validation.py`, `dw_engine/quality.py` | `core/validation/EvidenceVerifier.kt`, `LearningEvaluationGate.kt` | Same evidence/terminal state contract |
-| Recovery | `dw_engine/recovery.py`, `dw_engine/task_ledger.py`, `memory.py` | `core/recovery/RecoveryCoordinator.kt`, `BrainSnapshotCodec.kt` | Restart and replay rules |
+| Recovery | `dw_engine/recovery.py`, `dw_engine/task_ledger.py`, `dw_engine/memory.py` | `core/recovery/RecoveryCoordinator.kt`, `BrainSnapshotCodec.kt` | Restart and replay rules |
 | Memory/knowledge | `dw_engine/memory.py`, `dw_engine/knowledge.py`, `dw_engine/knowledge_retrieval.py`, `dw_engine/knowledge_backup.py`, `memory_sync*.py` | `core/memory/LocalConversationMemory.kt`, `AndroidMemorySyncOutbox.kt`, `EncryptedKnowledgeBackup.kt`, `KnowledgeJournalIntegrity.kt`, `core/knowledge/BuiltinDomainKnowledge.kt` | Consent, provenance, integrity, retention, sync |
 | Repository/coding | `dw_engine/repository_audit.py`, `dw_engine/graph.py`, `local_coding_engine.py`, `dw_engine/native_pipeline.py` | `BrainEngineeringEngine.kt`, `core/engineering/AuthorizedPatchPipeline.kt` | Proposal vs execution boundaries |
 | Reasoning | `dw_engine/reasoning.py` | `core/brain/BrainReasoningEngine.kt` | Shared diagnosis fixtures |
