@@ -196,6 +196,8 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertIn("dw_engine/runtime.py", result["task"])
         self.assertIn("tests/test_runtime_graph_integration.py", result["task"])
         self.assertIn("Do not edit documentation or runbooks.", result["task"])
+        self.assertIn("Use the read-only supporting API context", result["task"])
+        self.assertIn("Do not invent module-level APIs or duplicate Runtime methods.", result["task"])
 
     def test_real_repository_roadmap_dispatches_next_uncompleted_implementation_phase(self):
         from pathlib import Path
