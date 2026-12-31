@@ -93,8 +93,16 @@ def _raise_http(status, headers=None):
             details.append("rate_limit_reset=" + reset)
 
     diagnostic = " (" + ", ".join(details) + ")" if details else ""
-    raise ProviderError("inferway", f"HTTP {status}{diagnostic}", status,
-                        status in {408, 429, 500, 502, 503, 504})
+    retry_after_seconds = None
+    if headers is not None:
+        raw_retry_after = str(headers.get("Retry-After", "")).strip()
+        if re.fullmatch(r"\d{1,8}", raw_retry_after):
+            retry_after_seconds = min(int(raw_retry_after), 30)
+    raise ProviderError(
+        "inferway", f"HTTP {status}{diagnostic}", status,
+        status in {408, 429, 500, 502, 503, 504},
+        retry_after_seconds=retry_after_seconds,
+    )
 
 
 def _text_value(value):
