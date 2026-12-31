@@ -174,6 +174,16 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual("phase-07-task-01", result["task_id"])
         self.assertEqual([0], execution["accepted_phases"])
 
+    def test_real_repository_roadmap_task_is_explicit_code_intent(self):
+        from dw_engine.intent import classify_task_intent
+        root = Path(__file__).resolve().parents[1]
+        roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
+        execution = json.loads((root / "roadmap_execution.json").read_text(encoding="utf-8"))
+        evidence = json.loads((root / "roadmap_evidence.json").read_text(encoding="utf-8"))
+        result = select_next_task(roadmap, execution, {"records": []}, evidence, root)
+        self.assertEqual("task_assigned", result["status"])
+        self.assertEqual("code", classify_task_intent(result["task"])["intent"])
+
     def test_real_repository_roadmap_dispatches_next_uncompleted_implementation_phase(self):
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
