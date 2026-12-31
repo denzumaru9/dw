@@ -33,6 +33,7 @@ import hashlib
 from llm_provider import inference_runtime_status
 from ..networking import networking_status
 from ..research_agent import InternalResearchAgent
+from ..research_verifier import verify_research_claims
 from .state import GlobalStateReconciler, create_checkpoint, restore_checkpoint
 from .self_development import assess_self_development_request
 from .generative import BrainGenerativeEngineering
@@ -338,6 +339,7 @@ class UnifiedBrain:
             r"\b(cari (?:informasi )?(?:di )?(?:internet|web)|riset (?:internet|web)|teliti(?:lah)?|penelitian|research|search the web|browse the web|sumber terbaru)\b",
             lowered,
         ))
+        research = None
         if wants_research:
             research_topic = re.sub(
                 r"^(?:tolong\s+)?(?:cari (?:informasi )?(?:di )?(?:internet|web)|riset (?:internet|web)|teliti(?:lah)?(?:\s+(?:topik(?: ini)?|tentang))?|research|search the web|browse the web)\s*[:\-]?\s*",
@@ -425,6 +427,54 @@ class UnifiedBrain:
             answer = engine.reply(mailbox, message, knowledge=knowledge)
             if not isinstance(answer, str) or not answer.strip():
                 raise ValueError("Conversation engine returned an empty response.")
+            if wants_research and isinstance(research, dict) and research.get("sources"):
+                source_bundle = [
+                    {"title": item.get("title", ""), "snippet": item.get("snippet", ""),
+                     "url": item.get("url", ""), "domain": item.get("domain", "")}
+                    for item in research["sources"][:10] if isinstance(item, dict)
+                ]
+                verification_prompt = (
+                    "Audit factual claims in this DW research answer using only the provided source evidence. "
+                    "Do not invent sources. Split the answer into at most 12 atomic factual claims. "
+                    "For each claim return claim, source_ids (1-based IDs from the evidence list), verdict "
+                    "(corroborated, single_source, contradicted, or unverified), and a short rationale. "
+                    "Use corroborated only when at least two distinct cited domains directly support the claim. "
+                    "If evidence is insufficient, mark unverified. Return JSON object with claims array only.\\n"
+                    "ANSWER:\\n" + answer[:6000] + "\\nEVIDENCE:\\n" + json.dumps(
+                        [{"id": i + 1, **item} for i, item in enumerate(source_bundle)],
+                        ensure_ascii=False,
+                    )[:18000]
+                )
+                try:
+                    model_assessment = engine.reply_structured(mailbox, verification_prompt)
+                    verification = verify_research_claims(answer, source_bundle, assessor=lambda _answer, _sources: model_assessment)
+                    if verification.get("claims"):
+                        labels = {
+                            "corroborated": "didukung ≥2 domain",
+                            "single_source": "satu sumber",
+                            "contradicted": "indikasi bertentangan",
+                            "unverified": "belum terverifikasi",
+                        }
+                        audit_lines = [
+                            f"- {item['claim']} — {labels[item['verdict']]} (sumber: {', '.join(str(i) for i in item['source_ids']) or 'tidak ada'})"
+                            for item in verification["claims"][:12]
+                        ]
+                        answer += (
+                            "\\n\\n**Audit bukti otomatis DW**\\n"
+                            + "\\n".join(audit_lines)
+                            + f"\\n\\nStatus: {verification['status']}; klaim corroborated: {verification['verified_claim_count']}. "
+                            + verification["policy"]
+                        )
+                    else:
+                        answer += "\\n\\n**Audit bukti otomatis DW:** belum dapat menilai klaim secara terstruktur; jawaban tidak dinyatakan terverifikasi."
+                except Exception as verification_error:
+                    answer += f"\\n\\n**Audit bukti otomatis DW:** gagal ({type(verification_error).__name__}); klaim tidak dinyatakan terverifikasi."
+                self.runtime.memory.append("research_fact_verification", {
+                    "topic_sha256": hashlib.sha256(research.get("topic", "").encode("utf-8")).hexdigest(),
+                    "status": verification.get("status", "assessment_failed") if "verification" in locals() else "assessment_failed",
+                    "claim_count": len(verification.get("claims", [])) if "verification" in locals() else 0,
+                    "corroborated_count": verification.get("verified_claim_count", 0) if "verification" in locals() else 0,
+                })
             self.runtime.memory.append("conversation_turn_completed", {
                 "input_sha256": hashlib.sha256(message.encode("utf-8")).hexdigest(),
                 "output_sha256": hashlib.sha256(answer.encode("utf-8")).hexdigest(),
