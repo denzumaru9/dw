@@ -146,7 +146,7 @@ def build_local_health_report(repository: Path, memory, *, inference_status: dic
             "configured_capabilities": configured_count,
             "blocked_capabilities": sum(value == "BLOCKED" for value in states),
             "capabilities": capabilities,
-            "note": "Runtime availability/configuration only; each modality still requires its own execution acceptance.",
+            "note": "Runtime availability/configuration only; modality-specific acceptance must be executed separately.",
         }
     else:
         checks["media_processing"] = {
