@@ -1,36 +1,47 @@
-# DW Workers AI Inference — Historical Record
+# Cloudflare Workers AI Inference — historical removal and current provider contract
 
-> **Current status: removed from the DW runtime.** The current implementation does not expose Cloudflare Workers AI as an inference provider, fallback, or mailbox processor. The memory gateway is not an inference host.
+**Current status:** Cloudflare Workers AI is removed from the DW runtime. Cloudflare remains a gateway, mailbox, memory-sync, persistence, rate-limit, audit, and event-dispatch layer; it is not the current model inference host.
 
-## Historical implementation
+## Historical implementation (removed)
 
 The repository previously contained:
-- A Cloudflare Workers AI binding and a `@cf/zai-org/glm-4.7-flash` model selection.
+- A Cloudflare Workers AI binding and `@cf/zai-org/glm-4.7-flash` model selection.
 - An authenticated `POST /v1/terminal/inference` route.
-- An optional mailbox fast path controlled by `DW_TERMINAL_INFERENCE_MODE=workers_ai`.
+- A mailbox fast path controlled by `DW_TERMINAL_INFERENCE_MODE=workers_ai`.
 - A Python `CloudflareWorkersAIEngine` fallback controlled by `DW_WORKERS_AI_FALLBACK_ENABLED=true`.
-- A `MemorySyncClient.terminal_inference()` method that called the hosted route.
 
-These paths conflicted with the owner requirement that DW inference use only a local, same-host model runtime with no external AI fallback or paid inference dependency.
+Those Workers AI paths are not part of the current runtime. Legacy environment variables do not reactivate them.
 
-## Current runtime contract
+## Current Python inference contract
 
-- `DWInferenceEngine` remains the transport-independent interface.
-- `LocalLoopbackInferenceEngine` is the only concrete Python inference adapter.
-- `HybridInferenceEngine` remains only as a backwards-compatible import alias to the local-only adapter; it has no fallback object or provider rotation.
-- The legacy `DW_WORKERS_AI_FALLBACK_ENABLED` and `DW_TERMINAL_INFERENCE_MODE` variables do not enable any remote inference.
-- The Cloudflare Worker has no AI binding, AI model invocation, terminal inference route, or background AI mailbox processor.
-- New mailbox messages are dispatched to the owner-controlled Terminal Runner path. That runner is currently held by owner instruction; do not reactivate it without explicit reauthorization.
-- If local inference is absent or fails, DW reports an explicit unavailable/error state. It must not silently substitute a canned acknowledgement or a hosted model.
+The current Python provider boundary is implemented by `dw_engine/inference.py`, `llm_provider.py`, and `inferway_provider.py`.
 
-Cloudflare remains responsible for owner-authenticated gateway, encrypted mailbox, D1 persistence, rate limiting, audit, and notification/dispatch only.
+- **Local loopback** is the default. It requires an explicit `DW_LOCAL_MODEL_URL` and `DW_LOCAL_MODEL` configured in the same host/process environment.
+- **Inferway** is an optional external provider only when explicitly selected with `DW_CODING_PROVIDER=inferway` and a valid `INFERWAY_API_KEY`. The configured model is `qwen/qwen4-35b-a3b-uncensored` unless overridden.
+- Provider selection is deterministic: one provider per request. There is no provider rotation or automatic fallback.
+- HTTP 402 is a hard stop; transient retry is bounded. Provider errors remain explicit.
+- `gemini_runner.py` is a legacy runner filename, not a Google Gemini model adapter.
+- `HybridInferenceEngine` is a backwards-compatible alias to the local-only adapter; it does not restore Workers AI or a fallback chain.
 
-## Validation requirements
+The last recorded live Inferway acceptance returned HTTP 429 before the request lifecycle completed. Treat the adapter as integrated but live model acceptance as unproven until a successful current run completes authentication, generation, streaming, and DW lifecycle checks.
 
-Automated tests must prove that:
-- The old inference route returns `404 not_found`.
-- Legacy Workers AI configuration cannot suppress runner dispatch or invoke an AI binding.
-- The Python adapter never falls back when the old environment variable is set.
-- Local provider failures remain explicit and no remote retry occurs.
+## Terminal Runner
 
-No source-level removal authorizes deployment or changes to the currently deployed Worker. Any production deployment remains a separate, explicitly approved action.
+The current `.github/workflows/dw-terminal-runner.yml` is event-driven through `repository_dispatch` with type `dw-terminal-mailbox-message`; it does not declare `workflow_dispatch` or a schedule. The authenticated TerminalHub can dispatch after a mailbox insert. The workflow selects local Qwen2.5-Coder 1.5B Q5_0 on an ephemeral GitHub Actions runner and disables external inference fallback.
+
+This workflow configuration is not an always-on inference server and does not guarantee every mailbox request completes. There is no scheduled backlog recovery path. Do not infer live production availability from source configuration alone.
+
+## Cloudflare responsibilities
+
+Cloudflare services are used for owner-authenticated gateway and mailbox operations, D1 persistence, encrypted memory events, rate limiting, audit, and notification/dispatch. A mailbox event may trigger the GitHub runner, but the model inference itself runs on the ephemeral runner using its local loopback server.
+
+## Validation and deployment boundary
+
+Tests should prove that:
+- Legacy Workers AI configuration cannot invoke an AI binding or old terminal inference route.
+- The Python local provider never falls back remotely.
+- Inferway can only be used when explicitly selected and correctly configured.
+- Missing credentials, HTTP 402, and provider failures remain fail-closed.
+- Terminal event dispatch remains authenticated and does not imply model readiness.
+
+No source-level change authorizes a Cloudflare Worker deployment or a production configuration change. See [DW Model Catalog](DW_MODEL_CATALOG.md) for model identities and acceptance status.
