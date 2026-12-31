@@ -11,7 +11,7 @@ from ..contracts import Task
 from ..runtime import Runtime
 from .contracts import BrainDecision, BrainStatus, CapabilityDescriptor, DecisionAction, EvidenceRecord, Objective
 from .governance import AuthorityPolicy
-from .objectives import ObjectiveEngine
+from .objectives import ObjectiveEngine\nfrom .lifecycle import ObjectiveLifecycle
 from .orchestration import CapabilityOrchestrator, CapabilityResult
 from .registry import CapabilityRegistry
 from ..review import verify_review_coverage
@@ -118,7 +118,7 @@ class UnifiedBrain:
             ("objective_management", "decide_next_objective"): self.decide_next_objective,
             ("objective_management", "activate_objective"): self.activate_objective,
             ("objective_management", "plan_objective_tasks"): self.plan_objective_tasks,
-            ("objective_management", "accept_objective"): self.accept_objective,
+            ("objective_management", "accept_objective"): self.accept_objective,\n            ("objective_management", "lifecycle_register"): lambda objective, operation_id: self.objective_lifecycle.register(objective, operation_id=operation_id),\n            ("objective_management", "lifecycle_activate"): lambda objective_id, operation_id: self.objective_lifecycle.activate(objective_id, operation_id=operation_id),\n            ("objective_management", "lifecycle_accept"): lambda objective_id, evidence, operation_id: self.objective_lifecycle.accept(objective_id, evidence, operation_id=operation_id),\n            ("objective_management", "lifecycle_status"): self.objective_lifecycle.status,
             ("control_cycle", "run_control_cycle"): self.run_cycle,
             ("review_coverage", "verify_review_coverage"): verify_review_coverage,
             ("generative_engineering", "generate_natural_language"): self.generative.generate_natural_language,
