@@ -33,7 +33,7 @@ class CapabilityExpansionRuntimeTests(unittest.TestCase):
             runtime = Runtime(RuntimeConfig(root, root / ".dw" / "memory.sqlite"))
             mechanical = runtime.brain.invoke(
                 "mechanical_engineering", "calculate_mechanical",
-                operation="kinetic_energy", mass_kg=2, velocity_m_s=3,
+                calculation="kinetic_energy", mass_kg=2, velocity_m_s=3,
             )
             self.assertTrue(mechanical.success, mechanical.reason)
             self.assertAlmostEqual(mechanical.output["value"], 9.0)
