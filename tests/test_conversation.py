@@ -71,6 +71,7 @@ class ConversationContextBudgetTests(unittest.TestCase):
             "\n\nPESAN PENGGUNA SAAT INI:", 1
         )[0]
         self.assertEqual(1, len(calls))
+        self.assertLessEqual(len(calls[0]), 1000)
         self.assertIn("RIWAYAT LAMA (data)", calls[0])
         self.assertIn("turn-1", history)
         self.assertIn("SUMMARY_KEEP_OWNER_CONSTRAINTS_AND_DECISIONS", history)
