@@ -75,7 +75,7 @@ class InternalResearchAgentTests(unittest.TestCase):
             return {
                 "url": url,
                 "title": "Research source reading workflow full source",
-                "text": "Research source reading workflow full source content " * 20,
+                "text": "Research source reading workflow. Full source content " * 20,
             }
 
         report = InternalResearchAgent(search, read=read).run("Research source reading workflow")
