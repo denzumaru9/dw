@@ -26,8 +26,6 @@ TASK_TARGET_HINTS = {
     # generator's immutable pre-generation target set inside its official files.
     "phase-07-task-01": (
         "dw_engine/runtime.py",
-        "dw_engine/integration.py",
-        "dw_engine/health.py",
         "tests/test_runtime_graph_integration.py",
     ),
 }
@@ -553,6 +551,23 @@ def validate_generated_source(changes, task, root=ROOT):
     return None
 
 
+def bounded_source_excerpt(source, limit):
+    """Preserve both the beginning and end of a primary source file within context budget."""
+    if not isinstance(source, str) or len(source) <= limit:
+        return source
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 200:
+        raise ValueError("source excerpt limit must be an integer of at least 200")
+    head_budget = (limit * 2) // 3
+    tail_budget = limit - head_budget
+    head = source[:head_budget]
+    if "\n" in head:
+        head = head.rsplit("\n", 1)[0]
+    tail = source[-tail_budget:]
+    if "\n" in tail:
+        tail = tail.split("\n", 1)[1]
+    return head + "\n[Middle of current source omitted; exact tail follows.]\n" + tail
+
+
 def bounded_env_int(name, default, minimum=1, maximum=100000):
     """Read a bounded integer tuning value without allowing unsafe/unbounded budgets."""
     try:
@@ -591,7 +606,7 @@ def rejection_with_source_context(rejection, candidate, root=ROOT):
             source = resolved.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
-        source_limit = bounded_env_int("DW_LOCAL_REJECTION_SOURCE_CHARS", 6000, 2000, 50000)
+        source_limit = bounded_env_int("DW_LOCAL_REJECTION_SOURCE_CHARS", 12000, 2000, 50000)
         if len(source) > source_limit:
             half = source_limit // 2
             source = source[:half] + "\n[Middle of current source omitted for local inference budget.]\n" + source[-half:]
@@ -735,11 +750,11 @@ def main():
     for _, name, full_body in ranked:
         body = full_body
         # Bound CPU inference prefill while preserving task-specific source anchors.
-        limit = 8000 if name == "roadmap_execution.json" or name in primary_targets else (3600 if name == "WORK_LOG.md" else (2500 if name in context_names or name.startswith("docs/") else 3500))
+        limit = 12000 if name in primary_targets else (8000 if name == "roadmap_execution.json" else (3600 if name == "WORK_LOG.md" else (2500 if name in context_names or name.startswith("docs/") else 3500)))
         if len(body) > limit:
-            body = body[:limit] + "\n[truncated]"
+            body = bounded_source_excerpt(body, limit)
         block = "\n--- FILE: " + name + " ---\n" + body + "\n"
-        context_budget = bounded_env_int("DW_LOCAL_CONTEXT_CHARS", 18000, 6000, 30000)
+        context_budget = bounded_env_int("DW_LOCAL_CONTEXT_CHARS", 30000, 6000, 30000)
         if size + len(block) > context_budget:
             continue
         chunks.append(block)
