@@ -647,6 +647,8 @@ class UnifiedBrain:
 
     def add_objectives(self, objectives: Iterable[Objective]) -> None:
         pending = tuple(objectives)
+        if not pending:
+            return
         fingerprints = [objective_fingerprint(item) for item in pending]
         batch_fingerprint = hashlib.sha256(
             json.dumps(fingerprints, separators=(",", ":")).encode("utf-8")
