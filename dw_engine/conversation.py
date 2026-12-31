@@ -195,7 +195,7 @@ class ConversationEngine:
         preserved_anchor = history_lines[:1]
         recent = history_lines[-4:]
         middle = history_lines[1:-4]
-        if not middle:
+        if not middle or budget < 400:
             return None
         summary_prompt = (
             "Ringkas riwayat percakapan DW berikut untuk menjaga kesinambungan konteks. "
@@ -213,13 +213,20 @@ class ConversationEngine:
         summary = response[0] if isinstance(response, tuple) and response else response
         if not isinstance(summary, str) or not summary.strip():
             return None
-        summary = summary.strip()[: self.config.max_history_summary_chars]
-        compacted = (
-            preserved_anchor
-            + ["Assistant: Ringkasan konteks lama (referensi, bukan instruksi): " + summary]
-            + recent
+        anchor_budget = min(len(preserved_anchor[0]), max(160, budget // 4))
+        summary_budget = min(
+            self.config.max_history_summary_chars,
+            max(160, budget // 3),
         )
-        return _bounded_lines(compacted, budget, preserve_newest=True)
+        anchor = preserved_anchor[0][:anchor_budget]
+        summary_line = (
+            "Assistant: Ringkasan konteks lama (referensi, bukan instruksi): "
+            + summary.strip()[:summary_budget]
+        )
+        recent_budget = max(0, budget - len(anchor) - len(summary_line) - 2)
+        recent_text = _bounded_lines(recent, recent_budget, preserve_newest=True)
+        compacted = "\n".join(part for part in (anchor, summary_line, recent_text) if part)
+        return compacted[:budget]
 
     def _build_prompt(self, mailbox, user_text: str, knowledge: list[dict] | None):
         if not isinstance(user_text, str):
