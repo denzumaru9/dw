@@ -810,15 +810,15 @@ def main():
                 source = resolved.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
                 continue
-            block = "\\n--- EXACT CURRENT TASK TARGET SOURCE: " + name + " ---\\n" + source + "\\n"
+            block = "\n--- EXACT CURRENT TASK TARGET SOURCE: " + name + " ---\n" + source + "\n"
             if exact_size + len(block) > 24000:
                 stop("Phase 7 exact source context exceeds its bounded 24,000-character budget.")
             exact_targets.append(block)
             exact_size += len(block)
         if len(exact_targets) != len(hinted_targets):
             stop("Phase 7 generation requires exact readable source for every immutable task target.")
-        chunks.insert(0, "\\n--- COMPLETE EXACT PHASE 7 TASK TARGETS (authoritative current source; do not infer file structure) ---\\n" + "".join(exact_targets))
-    chunks.insert(0, "\\n--- TASK-RELEVANT SOURCE TARGETS ---\\n" + "\\n".join(sorted(relevant_targets)) + "\\n")
+        chunks.insert(0, "\n--- COMPLETE EXACT PHASE 7 TASK TARGETS (authoritative current source; do not infer file structure) ---\n" + "".join(exact_targets))
+    chunks.insert(0, "\n--- TASK-RELEVANT SOURCE TARGETS ---\n" + "\n".join(sorted(relevant_targets)) + "\n")
     identity_context = json.dumps(get_identity(), sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     prompt = (
         "CANONICAL DW IDENTITY AND OPERATING BOUNDARIES (trusted runtime contract; binding constraints, not optional suggestions):\n"
