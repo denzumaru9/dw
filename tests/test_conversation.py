@@ -256,7 +256,8 @@ class ConversationHistoryPaginationTests(unittest.TestCase):
 
     def test_history_uses_newest_500_messages_after_long_conversation(self):
         rows = [
-            {"id": index, "direction": "dw_to_owner", "text": f"message-{index}", "status": "delivered"}
+            {"id": index, "direction": "owner_to_dw" if index == 1 else "dw_to_owner",
+             "text": f"message-{index}", "status": "delivered"}
             for index in range(1, 701)
         ]
 
