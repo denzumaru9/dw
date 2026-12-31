@@ -179,3 +179,7 @@ The ObjectiveLifecycle facade is now integrated into UnifiedBrain as a separate,
 - Recovery rejects malformed operation records, conflicting idempotency keys, invalid checkpoint schema, or unverified accepted evidence. It does not claim cross-host recovery or durability beyond the configured memory store.
 
 Focused tests cover idempotency, deterministic dependency ordering, transition guards, authorization fail-closed behavior, evidence verification, checkpoint creation, restart recovery, and conflicting journal replay. The implementation remains IN_PROGRESS until the unified final validation and phase acceptance campaign are completed.
+
+## Current scoped Terminal coding authorization — 2026-12-31
+
+The Owner has authorized implementation of one explicit coding-request route from an authenticated Owner Terminal session to the existing `Runtime.execute_request()` through the existing `OwnerPolicy`, with results persisted through a pull request. The route is not yet implemented or accepted. This scope does not authorize arbitrary free-text writes, bypassing OwnerPolicy, automatic merge, deployment, or changes to authentication/authorization privileges. Until the route is implemented and validated, Terminal free text remains on the existing read-only/conversation path.
