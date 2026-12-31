@@ -17,7 +17,7 @@ from .execution import _CORE_SECURITY_PATHS, dw_self_modification_paths, is_dw_r
 from .patches import FilePatch
 
 _REPO = "denzumaru9/dw"
-_COMMAND = re.compile(r"^/code\\s+--paths\\s+([A-Za-z0-9_./,-]{1,600})\\s+--\\s+(.{1,3000})$", re.DOTALL)
+_COMMAND = re.compile(r"^/code\s+--paths\s+([A-Za-z0-9_./,-]{1,600})\s+--\s+(.{1,3000})$", re.DOTALL)
 _SESSION = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89ab][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 _TASK_PREFIX = "[DW_TASK_ID=phase-07-task-01] [ROADMAP_PHASE=7] "
 _MAX_PATHS = 4
