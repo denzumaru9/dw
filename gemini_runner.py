@@ -841,7 +841,12 @@ def main():
     ranked, target_scores = [], []
     hinted_targets = task_target_hints(task, tracked)
     context_hinted_targets = task_context_hints(task, tracked)
-    context_names.update(context_hinted_targets)
+    graph_context_targets = [
+        item["path"] for item in context_result.get("graph_related_targets", [])
+        if item.get("path") in tracked
+    ]
+    context_names.update(context_hinted_targets + graph_context_targets)
+    context_files = sorted(set(context_files).union(graph_context_targets))
     score_by_path = {item["path"]: item["score"] for item in context_result["ranked_targets"]}
     for name in context_files:
         path = ROOT / name
@@ -935,6 +940,7 @@ def main():
         + ("OWNER-APPROVED DW SELF-MODIFICATION: The owner authorized implementation work across the bounded roadmap queue phases 1-9. Edit only existing tracked files matching these owner-approved path scopes: " + ", ".join(sorted(self_modification_paths)) + ". Keep task-specific target and patch-size limits. Do not add, delete, or rename files. Preserve fail-closed behavior. Secrets, credentials, private keys, environment files, cryptographic primitives, paid services, deployment, production infrastructure, and external repositories remain prohibited.\n" if self_modification_mode else ("Edit only existing tracked application files under src/, app/, lib/, or scripts/. DW's own implementation, policy, tests, docs, CI, and runtime state are immutable to the worker.\n" + ("A trusted pre-generation dispatcher has authorized creation of these exact new paths only: " + ", ".join(sorted(authorized_new_paths)) + ". Create only a path listed here, using the changes array; do not infer or expand permission.\n" if authorized_new_paths else "No new files are authorized.\n")))
         + ("IMMUTABLE TASK-SPECIFIC PATCH TARGETS: Modify only these existing tracked paths: " + target_constraint + ". Do not edit any other path, even if it appears in a broader owner-approved scope.\n" if self_modification_mode else "")
         + ("READ-ONLY SUPPORTING API CONTEXT: " + ", ".join(context_hinted_targets) + ". These files are reference-only and are not authorized edit targets. Reuse their actual function signatures.\n" if self_modification_mode else "")
+        + ("READ-ONLY GRAPH-RELATED DEPENDENCY CONTEXT: " + ", ".join(graph_context_targets) + ". These tracked files explain AST dependencies only and are not authorized patch targets.\n" if graph_context_targets else "")
         + "Allowed extensions: " + ", ".join(sorted(ALLOWED_EXT)) + ".\n"
         + "Never edit dependency manifests/lockfiles, environment files, crypto primitive implementations, secret-value files, billing, or payment.\n"
         + (
