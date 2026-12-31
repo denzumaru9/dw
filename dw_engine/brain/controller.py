@@ -25,6 +25,8 @@ from ..problem_analysis import ProblemRequirement
 from ..reasoning import diagnose_validation_failure, structure_validation_feedback, engineering_reasoning_protocol
 from ..algorithm_verification import verify_algorithm
 from ..architecture_analysis import analyze_python_architecture
+from ..market_analysis import analyze_historical_prices
+from ..mechanical_calculations import calculate_mechanical
 from ..sql_migration_review import review_postgres_migration, review_migration_directory
 from ..knowledge_retrieval import retrieve_technical_knowledge
 from ..intent import classify_task_intent
@@ -81,6 +83,8 @@ class UnifiedBrain:
                 changed_paths=changed_paths, max_results=max_results,
             ),
             ("operations_readiness", "get_local_health"): lambda: self.runtime.health_report(),
+            ("mechanical_engineering", "calculate_mechanical"): lambda operation, **values: calculate_mechanical(operation, **values),
+            ("historical_market_analysis", "analyze_historical_prices"): lambda rows, close_key="close", window=5: analyze_historical_prices(rows, close_key=close_key, window=window),
             ("continuous_evolution", "evaluate_release_gate"): lambda expected_commit_sha: self.runtime.evaluate_release_gate(expected_commit_sha=expected_commit_sha),
             ("media_processing", "validate_media_input"): lambda item: self.runtime.validate_media(item),
             ("media_processing", "process_local_media_bytes"): lambda item, content: self.runtime.process_media(item, content),
@@ -682,6 +686,8 @@ class UnifiedBrain:
             CapabilityDescriptor("task_lifecycle", "execution_governance", ("register_task", "start_task", "complete_task", "fail_task", "retry_task", "cancel_task", "get_task")),
             CapabilityDescriptor("media_processing", "multimodal", ("validate_media_input", "process_local_media_bytes")),
             CapabilityDescriptor("operations_readiness", "operations", ("get_local_health",)),
+            CapabilityDescriptor("mechanical_engineering", "engineering", ("calculate_mechanical",), metadata={"mode": "deterministic_si_calculations", "certified_design": False}),
+            CapabilityDescriptor("historical_market_analysis", "analytics", ("analyze_historical_prices",), metadata={"mode": "read_only_historical_data", "trading": False, "investment_advice": False}),
             CapabilityDescriptor("continuous_evolution", "assurance", ("evaluate_release_gate",)),
             CapabilityDescriptor("knowledge_memory", "continuity", (
                 "remember_knowledge", "recall_knowledge", "recall_relevant_knowledge",
