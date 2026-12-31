@@ -7,6 +7,7 @@ import unittest
 
 from dw_engine.brain.contracts import EvidenceRecord, Objective
 from dw_engine.brain.lifecycle import ObjectiveLifecycle
+from dw_engine.brain.objectives import ObjectiveEngine
 
 
 class MemoryFixture:
@@ -39,8 +40,8 @@ def evidence():
 class ObjectiveLifecycleTests(unittest.TestCase):
     def make_lifecycle(self, memory=None, *, authorize=None):
         memory = memory or MemoryFixture()
-        return ObjectiveLifecycle(memory, evidence_verifier=lambda item: True,
-                                  authorize=authorize, objectives=()), memory
+        engine = ObjectiveEngine(evidence_verifier=lambda item: True)
+        return ObjectiveLifecycle(memory, engine=engine, authorize=authorize), memory
 
     def test_registration_is_idempotent_and_checkpoints(self):
         brain, memory = self.make_lifecycle()
@@ -76,7 +77,7 @@ class ObjectiveLifecycleTests(unittest.TestCase):
 
     def test_acceptance_requires_verifier_and_evidence(self):
         memory = MemoryFixture()
-        brain = ObjectiveLifecycle(memory, authorize=lambda op, risk: True)
+        brain = ObjectiveLifecycle(memory, engine=ObjectiveEngine(), authorize=lambda op, risk: True)
         brain.register(objective(), operation_id="reg")
         brain.activate("goal", operation_id="act")
         with self.assertRaisesRegex(ValueError, "No trusted evidence verifier"):
@@ -86,12 +87,34 @@ class ObjectiveLifecycleTests(unittest.TestCase):
         brain, memory = self.make_lifecycle()
         brain.register(objective(), operation_id="reg")
         brain.activate("goal", operation_id="act")
-        restarted = ObjectiveLifecycle(memory, evidence_verifier=lambda item: True)
+        restarted = ObjectiveLifecycle(memory, engine=ObjectiveEngine(evidence_verifier=lambda item: True))
         self.assertEqual(restarted.status()["active"], ["goal"])
         self.assertEqual(restarted.activate("goal", operation_id="act"), {
             "objective_id": "goal", "state": "active",
         })
         self.assertEqual(restarted.status()["operation_count"], 2)
+
+
+    def test_adapter_uses_the_existing_engine_instance(self):
+        memory = MemoryFixture()
+        engine = ObjectiveEngine(evidence_verifier=lambda item: True)
+        lifecycle = ObjectiveLifecycle(memory, engine=engine)
+        self.assertIs(lifecycle.engine, engine)
+
+    def test_checkpoint_recovers_operation_if_marker_append_was_interrupted(self):
+        lifecycle, memory = self.make_lifecycle()
+        expected = lifecycle.register(objective(), operation_id="reg-crash-window")
+        # Simulate interruption after the snapshot checkpoint, before the
+        # corresponding operation marker is appended.
+        memory.events = [
+            event for event in memory.events
+            if event["kind"] != "objective_lifecycle_operation"
+        ]
+        restarted = ObjectiveLifecycle(
+            memory, engine=ObjectiveEngine(evidence_verifier=lambda item: True),
+        )
+        self.assertEqual(restarted.register(objective(), operation_id="reg-crash-window"), expected)
+        self.assertEqual(restarted.status()["operation_count"], 1)
 
     def test_conflicting_replay_in_journal_fails_closed(self):
         memory = MemoryFixture()
