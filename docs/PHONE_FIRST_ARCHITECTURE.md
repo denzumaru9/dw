@@ -39,7 +39,7 @@ The audited tree already contains Kotlin Core source:
   `BoundedExecutor.kt`, `EvidenceVerifier.kt`, `RecoveryCoordinator.kt`.
 - Persistence/inference: `AndroidCoreCrypto.kt`, `LocalConversationMemory.kt`,
   `AndroidMemorySyncOutbox.kt`, `EncryptedKnowledgeBackup.kt`,
-  `KnowledgeJournalIntegrity.kt`, `LocalInferenceProvider.kt`,
+  `KnowledgeJournalIntegrity.kt`, `MemorySyncContract.kt`, `LocalInferenceProvider.kt`,
   `LlamaCppInferenceProvider.kt`, `LocalModelManager.kt`.
 - Knowledge/media: `BuiltinDomainKnowledge.kt`, `OfflineSpeechCapture.kt`.
 - Engineering/sandbox: `AuthorizedPatchPipeline.kt`,
