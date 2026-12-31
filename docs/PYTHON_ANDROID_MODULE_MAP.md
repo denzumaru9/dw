@@ -1,5 +1,8 @@
 # Python DW ↔ Android/Kotlin Module Map — Phase 13
 
+Kotlin paths in the table are relative to
+`android/app/src/main/java/id/dw/terminal/` unless a full path is shown.
+
 This is a cross-platform source/contract map for Phase 13, not permission to
 start Android implementation before its phase is authorized.
 
