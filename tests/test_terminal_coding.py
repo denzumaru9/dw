@@ -31,6 +31,33 @@ class TerminalCodingCommandTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _parse_command("/code --paths dw_engine/*.py -- change files")
 
+    def test_owner_allowlist_accepts_exact_files_within_granted_dirs(self):
+        from dw_engine.execution import dw_self_modification_paths
+        with patch.dict("os.environ", {
+            "DW_SELF_MODIFICATION_APPROVAL": "OWNER_APPROVED",
+            "DW_SELF_MODIFICATION_PATHS": "dw_engine/terminal_coding.py,tests/test_terminal_coding.py",
+        }):
+            self.assertEqual(
+                frozenset({"dw_engine/terminal_coding.py", "tests/test_terminal_coding.py"}),
+                dw_self_modification_paths(),
+            )
+
+    def test_owner_allowlist_rejects_exact_protected_or_pattern_paths(self):
+        from dw_engine.execution import dw_self_modification_paths
+        denied = (
+            "dw_engine/execution.py",
+            ".github/workflows/autonomous-dev.yml",
+            "dw_engine/*.py",
+            "../outside.py",
+            "dw_engine/secrets/token.txt",
+        )
+        for path in denied:
+            with self.subTest(path=path), patch.dict("os.environ", {
+                "DW_SELF_MODIFICATION_APPROVAL": "OWNER_APPROVED",
+                "DW_SELF_MODIFICATION_PATHS": path,
+            }):
+                self.assertEqual(frozenset(), dw_self_modification_paths())
+
     def test_prepare_requires_authenticated_terminal_session(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
