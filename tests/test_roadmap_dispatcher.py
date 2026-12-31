@@ -155,9 +155,9 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual("active", execution["roadmap_status"])
         self.assertEqual(2, execution["schema"])
         self.assertEqual("implementation_queue", execution["dispatch_mode"])
-        self.assertEqual(2, execution["active_phase"])
+        self.assertEqual(7, execution["active_phase"])
         self.assertEqual(list(range(1, 10)), execution["implementation_queue"])
-        self.assertEqual([1, 3, 4, 5, 6], execution["implementation_completed_phases"])
+        self.assertEqual([1, 2, 3, 4, 5, 6], execution["implementation_completed_phases"])
         self.assertEqual(list(range(1, 10)), execution["authorized_phases"])
         self.assertEqual([0], execution["accepted_phases"])
         self.assertEqual([], evidence["verified_existing_tasks"])
@@ -168,8 +168,8 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual("COMPLETE", next(p["status"] for p in execution["phase_status"] if p["phase"] == 0))
         result = select_next_task(roadmap, execution, {"records": []}, evidence, root)
         self.assertEqual("task_assigned", result["status"])
-        self.assertEqual(2, result["phase"])
-        self.assertEqual("phase-02-task-01", result["task_id"])
+        self.assertEqual(7, result["phase"])
+        self.assertEqual("phase-07-task-01", result["task_id"])
         self.assertEqual([0], execution["accepted_phases"])
 
     def test_real_repository_roadmap_dispatches_next_uncompleted_implementation_phase(self):
@@ -179,13 +179,13 @@ class RoadmapDispatcherTests(unittest.TestCase):
         execution = json.loads((root / "roadmap_execution.json").read_text(encoding="utf-8"))
         self.assertEqual("active", execution["roadmap_status"])
         self.assertEqual("implementation_queue", execution["dispatch_mode"])
-        self.assertEqual(2, execution["active_phase"])
+        self.assertEqual(7, execution["active_phase"])
         self.assertEqual(list(range(1, 10)), execution["authorized_phases"])
-        self.assertEqual([1, 3, 4, 5, 6], execution["implementation_completed_phases"])
+        self.assertEqual([1, 2, 3, 4, 5, 6], execution["implementation_completed_phases"])
         result = select_next_task(roadmap, execution, {"records": []})
         self.assertEqual("task_assigned", result["status"])
-        self.assertEqual(2, result["phase"])
-        self.assertEqual("phase-02-task-01", result["task_id"])
+        self.assertEqual(7, result["phase"])
+        self.assertEqual("phase-07-task-01", result["task_id"])
         self.assertEqual([0], execution["accepted_phases"])
 
     def test_does_not_skip_blocker_without_explicit_independence(self):
@@ -367,7 +367,7 @@ Acceptance: exact behavior.
         }
         result = select_next_task(sample_roadmap(), execution, {"records": []})
         self.assertEqual("waiting_authorization", result["status"])
-        self.assertEqual(2, result["phase"])
+        self.assertEqual(7, result["phase"])
 
     def test_implementation_queue_skips_only_merged_tasks_and_never_accepts_phases(self):
         roadmap = sample_roadmap()
