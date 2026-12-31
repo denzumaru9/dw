@@ -464,6 +464,26 @@ class ConversationCodingSeparationTests(unittest.TestCase):
             ),
         )
 
+    def test_phase_seven_support_context_is_read_only_and_separate_from_patch_targets(self):
+        from unittest.mock import patch
+        tracked={
+            "dw_engine/runtime.py",
+            "tests/test_runtime_graph_integration.py",
+            "dw_engine/contracts.py",
+            "dw_engine/planning.py",
+            "dw_engine/execution.py",
+            "dw_engine/quality.py",
+        }
+        with patch("gemini_runner.allowed",side_effect=lambda name: name in tracked):
+            targets=gemini_runner.task_target_hints("[DW_TASK_ID=phase-07-task-01] implement runtime graph",tracked)
+            context=gemini_runner.task_context_hints("[DW_TASK_ID=phase-07-task-01] implement runtime graph",tracked)
+        self.assertEqual(["dw_engine/runtime.py","tests/test_runtime_graph_integration.py"],targets)
+        self.assertEqual([
+            "dw_engine/contracts.py","dw_engine/planning.py",
+            "dw_engine/execution.py","dw_engine/quality.py",
+        ],context)
+        self.assertFalse(set(targets)&set(context))
+
     def test_phase_seven_task_hints_limit_primary_targets_to_official_runtime_scope(self):
         from unittest.mock import patch
         tracked={
