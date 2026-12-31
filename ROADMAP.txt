@@ -115,9 +115,10 @@ Deliverable: objective, state, policy, evidence, checkpoint/recovery terhubung
 ke Brain yang ada.
 Validasi: state transition, DAG ordering, idempotency, authorization,
 evidence verification, restart recovery, integration path.
-Acceptance: IN_PROGRESS; PR #277 aktif. `dw_engine/brain/objectives.py` sudah
-memiliki ObjectiveEngine. `dw_engine/brain/lifecycle.py` pada PR #277 saat ini
-membuat ObjectiveEngine kedua. Konsolidasikan ke satu pemilik sebelum merge.
+Acceptance: IN_PROGRESS; PR #277 aktif. `dw_engine/brain/objectives.py` adalah
+satu-satunya pemilik ObjectiveEngine. Adapter `dw_engine/brain/lifecycle.py`
+pada revisi branch saat ini menerima instance engine yang sama dari UnifiedBrain;
+identity, checkpoint recovery, dan integrasi wajib lulus pada exact head sebelum merge.
 
 FASE 3 — REPOSITORY DAN CODING INTELLIGENCE PYTHON
 --------------------------------------------------
