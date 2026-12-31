@@ -306,7 +306,8 @@ File utama yang telah ada: `android/app/src/main/java/id/dw/terminal/core/DwCore
 `core/engineering/AuthorizedPatchPipeline.kt`.
 Tes: `android/app/src/test/java/id/dw/terminal/core/`,
 `android/app/src/androidTest/java/id/dw/terminal/core/DwCoreRuntimeRecoveryTest.kt`,
-dan shared fixtures `tests/test_cross_language_runtime_callers.py`.
+`docs/PHASE13_VIVO_Y16_DEVICE_ACCEPTANCE.md`, dan shared fixtures
+`tests/test_cross_language_runtime_callers.py`.
 Dependensi: Phase 0–12.
 Deliverable: satu Android composition root, satu alur offline, state owner tunggal,
 kontrak parity, dan Terminal sebagai satu-satunya interface komunikasi.
