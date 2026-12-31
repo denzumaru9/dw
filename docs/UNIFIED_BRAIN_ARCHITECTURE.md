@@ -1,7 +1,25 @@
 # DW Unified Brain — Control-Plane Architecture
 
-Status: initial implementation specification  
-Baseline: `main` at `f6865434d42ace421829b2c76c3d496ddbf37c0e`
+Status: canonical Brain architecture aligned to the engine roadmap (2026-12-31)  
+Python composition root: `dw_engine/runtime.py`  
+Roadmap: `ROADMAP.txt`  
+Source map: `docs/DW_ENGINE_ROADMAP_MAP.md`
+
+## Runtime ownership amendment
+
+Python and Android are separate platform runtimes. Python is the active
+implementation path through Phase 12; Android is scheduled for Phase 13.
+Python composition belongs to `dw_engine/runtime.py`; Android composition
+belongs to `DwCoreRuntime.kt`. Phase 7 is Python engine integration, not Android.
+
+The existing `ObjectiveEngine` in `dw_engine/brain/objectives.py` is the
+Python objective-state owner. Brain coordinates it; lifecycle additions must
+not instantiate a second ObjectiveEngine or maintain a competing objective
+store. PR #277 must be consolidated to preserve this invariant.
+
+One owner per state domain, one composition root per platform, and one
+request-to-evidence lifecycle are mandatory. Independent review is optional,
+not a required phase gate. Validation and acceptance evidence remain required.
 
 ## Architectural distinction
 
@@ -31,7 +49,7 @@ The loop may continue automatically only when the next action is within existing
 - `Runtime`: current composition root and deterministic subsystem facade.
 - `workflow`: current workflow coordination and specialist adapters.
 - `runner`: isolated external-repository worktree and patch artifact lifecycle.
-- `pipeline`: validation, quality, and independent-review gates.
+- `pipeline`: validation and quality gates; independent review is optional.
 - `roadmap_dispatcher`: roadmap task selection.
 - `dw_context_engine`: context and source understanding.
 - `gemini_runner` / `llm_provider`: code-generation and inference adapters.
@@ -71,7 +89,7 @@ These are adapters/capabilities, not competing brains. The first integration mil
 6. Add operational monitoring and measured evolution proposals.
 7. Prove a full isolated lifecycle before enabling unattended operation.
 
-The roadmap file remains unchanged until the owner explicitly accepts a new phase plan.
+The authoritative phase sequence and ownership are now defined in `ROADMAP.txt` and `docs/DW_ENGINE_ROADMAP_MAP.md`. The former Phone-First Phase 7 placement is superseded; Android belongs to Phase 13.
 
 
 ## Integrated implementation status (2026-12-22)
