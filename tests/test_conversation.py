@@ -2,6 +2,7 @@ import unittest
 
 from dw_engine.conversation import ConversationConfig, ConversationEngine, ConversationUnavailable
 from dw_engine.inference import LocalLoopbackInferenceEngine
+from llm_provider import ProviderError
 
 
 class FakeMailbox:
@@ -66,8 +67,8 @@ class ConversationContextBudgetTests(unittest.TestCase):
             infer=infer,
         )
         _text, prompt = engine._build_prompt(FakeMailbox(rows), "current request", None)
-        history = prompt.split("RIWAYAT PERCAKAPAN:\\n", 1)[1].split(
-            "\\n\\nPESAN PENGGUNA SAAT INI:", 1
+        history = prompt.split("RIWAYAT PERCAKAPAN:\n", 1)[1].split(
+            "\n\nPESAN PENGGUNA SAAT INI:", 1
         )[0]
         self.assertEqual(1, len(calls))
         self.assertIn("RIWAYAT LAMA (data)", calls[0])
@@ -92,8 +93,8 @@ class ConversationContextBudgetTests(unittest.TestCase):
             infer=unavailable,
         )
         _text, prompt = engine._build_prompt(FakeMailbox(rows), "current request", None)
-        history = prompt.split("RIWAYAT PERCAKAPAN:\\n", 1)[1].split(
-            "\\n\\nPESAN PENGGUNA SAAT INI:", 1
+        history = prompt.split("RIWAYAT PERCAKAPAN:\n", 1)[1].split(
+            "\n\nPESAN PENGGUNA SAAT INI:", 1
         )[0]
         self.assertIn("turn-12", history)
         self.assertNotIn("Ringkasan konteks lama", history)
