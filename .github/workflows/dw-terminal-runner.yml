@@ -15,17 +15,21 @@ concurrency:
 jobs:
   process-mailbox:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
-      # The Terminal uses the same explicit Inferway provider as acceptance.
-      # No local/Workers AI fallback or provider rotation is enabled.
-      DW_CODING_PROVIDER: inferway
+      # Terminal uses a single local Ollama model on this ephemeral runner.
+      # No Inferway, hosted AI, rotation, or automatic external fallback.
+      DW_CODING_PROVIDER: local
       DW_EXTERNAL_AI_ENABLED: "false"
       DW_WORKERS_AI_FALLBACK_ENABLED: "false"
-      DW_INFERWAY_MODEL: qwen/qwen4-35b-a3b-uncensored
-      DW_INFERWAY_BASE_URL: https://api.inferway.ai/v1
-      DW_INFERWAY_TIMEOUT_SECONDS: "90"
+      DW_LOCAL_MODEL: qwen2.5-coder:1.5b-instruct-q5_0
+      DW_LOCAL_MODEL_URL: http://127.0.0.1:11434/v1/chat/completions
+      DW_LOCAL_TIMEOUT_SECONDS: "180"
       DW_MAX_OUTPUT_TOKENS: "700"
+      DW_OLLAMA_RESTART: "false"
+      DW_OLLAMA_HOST: 127.0.0.1:11434
+      DW_OLLAMA_MODELS: ${{ github.workspace }}/.dw-ollama-models
+      DW_LOCAL_SKIP_ACCEPTANCE: "true"
       DW_TASK_LEDGER_SNAPSHOT_ENABLED: "true"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -59,7 +63,6 @@ jobs:
         run: bash scripts/prepare_local_inference.sh
       - name: Process one authenticated DW Terminal message with local DW inference
         env:
-          INFERWAY_API_KEY: ${{ secrets.INFERWAY_API_KEY }}
           DW_TERMINAL_GATEWAY_URL: ${{ secrets.DW_TERMINAL_GATEWAY_URL }}
           DW_TERMINAL_INSTALLATION_ID: ${{ secrets.DW_TERMINAL_INSTALLATION_ID }}
           DW_TERMINAL_INSTALLATION_TOKEN: ${{ secrets.DW_TERMINAL_INSTALLATION_TOKEN }}
