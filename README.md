@@ -40,9 +40,9 @@ DW (Deterministic Worker) is an independent, repository-agnostic engineering eng
 
 When Codespaces cannot resolve Ollama Registry or Hugging Face, use the manual official model relay and pinned llama.cpp bootstrap in [GGUF local inference bootstrap](docs/GGUF_LOCAL_INFERENCE.md). Inference remains on the Codespaces host. Terminal Runner is event-driven through authenticated mailbox events using `repository_dispatch`; its workflow has no manual `workflow_dispatch` or scheduled polling trigger.
 
-## Deployed Terminal local inference and research acceptance
+## Terminal local inference workflow and research acceptance
 
-The event-driven Terminal Runner uses local Qwen 1.5B inference on an ephemeral GitHub Actions runner; Inferway is not required and external fallback is disabled. DW Research Agent filters off-topic sources and adds a source-ID constrained automatic claim evidence assessment. The live internet research test is a separate manual workflow and must be run after deployment. See [Research Runtime and Acceptance](docs/RESEARCH_RUNTIME_ACCEPTANCE.md) for the exact runtime, evidence boundaries, and test sequence.
+The event-driven Terminal Runner workflow is configured for local Qwen2.5-Coder 1.5B Q5_0 inference on an ephemeral GitHub Actions runner; Inferway is not required and external fallback is disabled. This is an event-triggered job, not an always-on inference endpoint. DW Research Agent filters off-topic sources and adds a source-ID constrained automatic claim evidence assessment. The live internet research test is a separate manual workflow and must be run after deployment. See [Research Runtime and Acceptance](docs/RESEARCH_RUNTIME_ACCEPTANCE.md) for the exact runtime, evidence boundaries, and test sequence.
 
 ## Quick start
 
@@ -174,7 +174,7 @@ python -m dw_engine.workflow generate --root . --task "Describe one bounded engi
 
 For an already-existing, clean external Git checkout, use `python -m dw_engine.workflow run --root /absolute/path/to/project --task "..."`. DW produces a reviewed patch artifact and does not apply, commit, push, merge, or deploy it.
 
-If local inference is not configured or unavailable, generation stops rather than switching to a paid/cloud provider or returning a mock result. GitHub Actions validates repository changes; run generation locally beside the model.
+When the local provider is selected but not configured or unavailable, generation stops; DW does not silently switch to Inferway or another provider and does not return a mock result. Inferway is available only through explicit provider selection. GitHub Actions validates repository changes; local generation runs beside the configured model server.
 
 
 ## External target runner
