@@ -110,6 +110,9 @@ Source: `dw_engine/evolution.py`, `dw_engine/quality.py`,
 `dw_engine/research_verifier.py`, `dw_engine/native_learning.py`,
 `dw_engine/native_patch_validation.py`, `roadmap_dispatcher.py`,
 `roadmap_execution.json`, `roadmap_evidence.json`.
+Roadmap integrity: `dw_engine/roadmap_integrity.py` and
+`scripts/validate_roadmap_integrity.py`; read-only validator registered in the
+runtime component catalog and executed by CI.
 Tests: `tests/test_validation_evidence.py`,
 `tests/test_repository_audit_callers.py`, `tests/test_dw_native_engine.py`,
 `tests/test_workflow_runtime.py`.
