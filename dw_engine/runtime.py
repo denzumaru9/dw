@@ -410,7 +410,7 @@ class Runtime:
                     "ledger_status": record["status"],
                     "skip_reason": "task_ledger_not_queued",
                 })
-                if record["status"] in {"running", "needs_input", "blocked"}:
+                if record["status"] in {"running", "needs_input", "failed", "blocked", "cancelled"}:
                     failure = failure or {
                         "task_id": task.id,
                         "error_kind": record.get("last_error_kind") or record["status"],
@@ -434,6 +434,11 @@ class Runtime:
                     "ledger_status": cancelled["status"],
                     "skip_reason": "no_patches",
                 })
+                failure = {
+                    "task_id": task.id,
+                    "error_kind": "no_patches",
+                    "ledger_status": cancelled["status"],
+                }
                 continue
 
             started = ledger.start(task.id)
@@ -498,16 +503,27 @@ class Runtime:
                 "ledger_status": "running",
             })
 
-        quality = (
-            self.quality(changed_paths)
-            if changed_paths
-            else {
+        if changed_paths:
+            try:
+                quality = self.quality(changed_paths)
+            except Exception as exc:
+                quality = {
+                    "passed": False,
+                    "status": "error",
+                    "changed_paths": list(changed_paths),
+                    "findings": [{
+                        "rule": "quality-gate-execution",
+                        "severity": "blocker",
+                        "detail": type(exc).__name__,
+                    }],
+                }
+        else:
+            quality = {
                 "passed": True,
                 "status": "no_changes",
                 "changed_paths": [],
                 "findings": [],
             }
-        )
         quality_passed = quality.get("passed") is True
 
         for task, task_paths in active_tasks:
