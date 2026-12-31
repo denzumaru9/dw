@@ -104,6 +104,36 @@ class RuntimeGraphIntegrationTests(unittest.TestCase):
             )
             self.assertEqual(event["payload"]["evidence"], result["evidence"])
 
+            ledger_record = runtime.task_ledger.get("task-1")
+            self.assertEqual(ledger_record["status"], "completed")
+            self.assertEqual(ledger_record["attempts"], 1)
+            self.assertEqual(
+                ledger_record["evidence_ref"],
+                result["execution_nodes"][0]["evidence_ref"],
+            )
+
+            # A duplicate request must reuse the terminal ledger result, not replay patches.
+            repeated = runtime.execute_request(
+                "Update work and its regression test",
+                [task],
+                {
+                    task.id: [
+                        FilePatch(
+                            path="module.py",
+                            expected_sha256=sha256_text(MODULE_CONTENT),
+                            content=replacement,
+                        ),
+                        FilePatch(
+                            path="tests/test_module.py",
+                            expected_sha256=sha256_text(baseline_test),
+                            content=replacement_test,
+                        ),
+                    ]
+                },
+            )
+            self.assertEqual(repeated["execution_nodes"][0]["status"], "already_completed")
+            self.assertEqual(runtime.task_ledger.get("task-1")["attempts"], 1)
+
     def test_execute_request_records_explicit_no_change_result(self):
         from dw_engine.contracts import Task
 
@@ -124,6 +154,47 @@ class RuntimeGraphIntegrationTests(unittest.TestCase):
                 result["evidence"],
                 {"total_changed_paths": 0, "quality_passed": True},
             )
+            self.assertEqual(runtime.task_ledger.get("task-noop")["status"], "cancelled")
+
+
+    def test_execute_request_blocks_failed_patch_in_task_ledger(self):
+        import subprocess
+        from dw_engine.contracts import Task
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            (root / "module.py").write_text(MODULE_CONTENT, encoding="utf-8")
+            runtime = Runtime(RuntimeConfig(root, root / ".dw" / "memory.sqlite"))
+            task = Task(
+                id="task-stale",
+                title="Reject stale patch",
+                allowed_paths=("module.py",),
+            )
+
+            result = runtime.execute_request(
+                "Reject stale patch",
+                [task],
+                {
+                    task.id: [
+                        FilePatch(
+                            path="module.py",
+                            expected_sha256="0" * 64,
+                            content="def work(): return 2\\n",
+                        )
+                    ]
+                },
+            )
+
+            self.assertEqual(result["execution_nodes"][0]["status"], "failed")
+            record = runtime.task_ledger.get(task.id)
+            self.assertEqual(record["status"], "blocked")
+            self.assertEqual(record["attempts"], 1)
+            self.assertEqual(record["last_error_kind"], "execution_error")
+            self.assertTrue(
+                any(event["kind"] == "recovery_decision" for event in runtime.memory.events(100))
+            )
+            self.assertEqual((root / "module.py").read_text(encoding="utf-8"), MODULE_CONTENT)
 
     def test_file_patch_rejects_stale_sha256_without_mutating_source(self):
         with tempfile.TemporaryDirectory() as directory:
