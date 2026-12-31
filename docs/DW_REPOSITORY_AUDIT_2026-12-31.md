@@ -21,6 +21,44 @@ The principal documentation risk is **status conflation**: a model profile or na
 - Mechanical calculations are bounded educational SI calculations, not certified engineering design. Historical market analysis is descriptive/read-only; no exchange access, trading, wallet, or investment advice is added.
 - No duplicate memory database or parallel orchestration framework was added for the capability expansion.
 
+## Capability inventory from `dw_engine/integration.py`
+
+The following is the repository's declared component inventory. Activation describes the boundary required to use a component; it is not a blanket claim that optional executables, remote services, credentials, model files, or device runtimes are currently available.
+
+| Component | Current responsibility | Activation / boundary |
+|---|---|---|
+| `control_plane` | Unified Brain policy, objectives, orchestration, state | Runtime |
+| `runtime_composition` | Python Runtime composition and CLI/workflow entry points | Runtime |
+| `conversation_sessions` | Brain-mediated multi-turn conversation and mailbox history | Runtime |
+| `repository_intelligence` | Repository inventory, graph, search, impact, context ranking | Runtime |
+| `internet_research` | Source discovery, research planning, claim/source verification | Conditional runtime; authenticated search transport |
+| `instruction_and_planning` | Goal contracts, problem analysis, structured task planning | Runtime |
+| `native_engineering` | Typed-IR proposals, bounded experiments, patch review and evidence-bound benchmarks | Runtime; execution remains gated |
+| `native_training` | Local statistical training and optional PEFT/LoRA adapter training | Runtime code; training dependencies/checkpoints are optional |
+| `provider_inference` | Local loopback and explicit Inferway provider adapters | Explicit provider selection |
+| `coding_engine` | Offline indexing, static source analysis, code extraction | Runtime |
+| `mechanical_engineering` | Deterministic SI force/stress/energy/pressure/power calculations | Runtime; educational, not certified design |
+| `historical_market_analysis` | Descriptive historical price-series statistics | Runtime; read-only, no trading |
+| `reasoning_engine` | Evidence-first diagnosis and structured engineering reasoning | Runtime |
+| `algorithm_verification` | Bounded differential/property checks for trusted callables | Runtime; not a security sandbox |
+| `architecture_analysis` | Python import graph, cycles, fan-in/fan-out, layer checks | Runtime |
+| `sql_migration_review` | Read-only heuristic PostgreSQL migration risk review | Runtime; not database execution |
+| `knowledge_retrieval` | Curated technical and Owner-approved local knowledge retrieval | Runtime |
+| `request_understanding` | Intent classification and structured clarification | Runtime |
+| `execution_and_toolchains` | Confined patch execution and isolated worktrees | Explicit authorization |
+| `validation_and_assurance` | Language validation, quality gates, evidence/review coverage | Runtime |
+| `memory_and_knowledge` | Hash-chained journal, task ledger, encrypted knowledge, backup and opt-in sync | Runtime plus explicit sync |
+| `recovery_and_evolution` | Bounded recovery and evidence-gated evolution | Runtime |
+| `github_coordination` | PR planning and GitHub operations | Explicit GitHub action |
+| `terminal_and_android` | Authenticated mailbox, Terminal runner and Android client transport | Device or manual/event workflow |
+| `hosted_memory_services` | Cloudflare gateway and memory service | External service; not model inference |
+| `operations_and_identity` | Local health, diagnostics, identity | Runtime |
+| `media_processing` | Consent/digest-gated PDF, image, audio and video intake | Runtime; model/executable readiness is modality-specific |
+| `roadmap_integrity` | Read-only roadmap, queue, authorization and acceptance consistency checks | Runtime |
+| `self_model_introspection` | Read-only self-description from identity and capability contracts | Runtime |
+
+The capability registry and component inventory are separate evidence surfaces: a declared component, Brain descriptor, bound handler, healthy local prerequisite, and successful end-to-end operation are different states. For example, a provider adapter may be implemented while its selected model is rate-limited; multimodal source may exist while the model files are absent; and Android JNI source may exist while Gradle/Core composition is missing.
+
 ## Provider and model findings
 
 1. Python local inference is the default and requires an explicit local loopback URL and model identifier. The model is not bundled with the source tree.
