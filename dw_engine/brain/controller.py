@@ -288,6 +288,73 @@ class UnifiedBrain:
             raise RuntimeError(result.reason or "Research source reader unavailable.")
         return result.output
 
+    def select_capability_route(self, message: str) -> dict:
+        """Select a safe, explicit read-only specialist route from a Terminal request.
+
+        This is a Brain routing decision, not an authorization grant. Every selected
+        operation is rechecked against registry availability, live handler binding,
+        and the immutable operation policy before it can be invoked.
+        """
+        if not isinstance(message, str) or not message.strip() or len(message) > 4000:
+            return {"status": "invalid_request", "reason": "message_must_contain_1_to_4000_characters"}
+        text = message.strip()
+        routes = (
+            (r"\b(?:cek|check|periksa|lihat|show)\b.*\b(?:inference|model|provider)\b.*\b(?:status|kondisi)\b",
+             "provider_inference", "get_inference_status", {}),
+            (r"\b(?:cek|check|periksa|lihat)\b.*\b(?:runtime|kesehatan sistem|system health)\b",
+             "operations_readiness", "get_local_health", {}),
+            (r"\b(?:inspect|periksa|audit|pindai|scan)\b.*\b(?:codebase|kodebase|basis kode)\b",
+             "coding_engine", "inspect_codebase", {}),
+            (r"\b(?:analy[sz]e|analisis|tinjau|review|audit)\b.*\b(?:python )?architecture\b|\b(?:analisis|tinjau|audit)\b.*\barsitektur\b",
+             "architecture_analysis", "analyze_python_architecture", {}),
+            (r"\b(?:diagnose|diagnosis|diagnosa)\b.*\b(?:error|failure|exception|kegagalan)\b",
+             "reasoning_engine", "diagnose_validation_failure", {"feedback": text}),
+            (r"\b(?:cari|search|find)\b.*\b(?:technical knowledge|pengetahuan teknis|referensi teknis)\b",
+             "knowledge_retrieval", "retrieve_technical_knowledge", {"task": text}),
+            (r"\b(?:verify|verifikasi|cek|check|periksa)\b.*\b(?:integritas )?(?:memory|memori|riwayat)\b",
+             "engineering_memory", "verify_history", {}),
+            (r"\b(?:apa kemampuan(?:mu)?|what can you do|daftar kemampuan|capabilities)\b",
+             "self_awareness", "describe_self", {}),
+            (r"\b(?:classify|klasifikasikan)\b.*\b(?:intent|maksud|tugas|task)\b",
+             "request_understanding", "classify_task_intent", {"task": text}),
+            (r"\b(?:review|tinjau|periksa)\b.*\b(?:sql migration|migrasi sql|migrasi database)\b",
+             "sql_migration_review", "review_migration_directory", {}),
+        )
+        selected = next(
+            ((capability, operation, arguments) for pattern, capability, operation, arguments in routes
+             if re.search(pattern, text, re.IGNORECASE)),
+            None,
+        )
+        if selected is None:
+            return {"status": "no_route", "reason": "no_explicit_safe_specialist_intent"}
+        capability, operation, arguments = selected
+        try:
+            descriptor = self.registry.get(capability)
+        except KeyError:
+            return {"status": "unavailable", "capability": capability, "operation": operation,
+                    "reason": "capability_not_registered"}
+        if not descriptor.available:
+            return {"status": "unavailable", "capability": capability, "operation": operation,
+                    "reason": "capability_not_available"}
+        if operation not in descriptor.operations:
+            return {"status": "unavailable", "capability": capability, "operation": operation,
+                    "reason": "operation_not_declared"}
+        health = next(
+            (item for item in self.orchestrator.health_report() if item.get("name") == capability),
+            None,
+        )
+        if not isinstance(health, dict) or operation not in health.get("bound_operations", ()):
+            return {"status": "unbound", "capability": capability, "operation": operation,
+                    "reason": "operation_handler_not_bound"}
+        allowed, reason = self.policy.authorize(operation)
+        if not allowed:
+            return {"status": "blocked", "capability": capability, "operation": operation,
+                    "reason": reason}
+        return {
+            "status": "selected", "capability": capability, "operation": operation,
+            "arguments": dict(arguments), "reason": "explicit_read_only_intent",
+        }
+
     def _reply_to_conversation(self, mailbox, message: str, conversation=None) -> str:
         """Answer through Brain, using only currently bound read capabilities and verified context."""
         if not isinstance(message, str) or not message.strip() or len(message) > 4000:
@@ -420,6 +487,29 @@ class UnifiedBrain:
                     tool_context.append("Pencarian repository tidak menemukan kecocokan.")
             else:
                 tool_context.append("Pencarian repository tidak tersedia atau diblokir policy.")
+
+        if not wants_research and not wants_repo_search:
+            route = self.select_capability_route(message)
+            if route.get("status") == "selected":
+                routed = self.invoke(
+                    route["capability"], route["operation"], **route.get("arguments", {})
+                )
+                if routed.success:
+                    routed_output = json.dumps(routed.output, ensure_ascii=False, default=str)[:2400]
+                    tool_context.append(
+                        f"Brain memilih capability {route['capability']} / {route['operation']} "
+                        f"berdasarkan intent eksplisit. Hasil aktual: {routed_output}"
+                    )
+                else:
+                    tool_context.append(
+                        f"Brain memilih {route['capability']} / {route['operation']}, "
+                        f"tetapi policy/handler menolak eksekusi: {routed.reason[:300]}"
+                    )
+            elif route.get("status") in {"unavailable", "unbound", "blocked"}:
+                tool_context.append(
+                    f"Rute specialist {route.get('capability', 'unknown')} tidak dijalankan: "
+                    f"{route.get('reason', 'unavailable')}."
+                )
 
         if tool_context:
             knowledge.append({
