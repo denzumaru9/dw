@@ -283,7 +283,7 @@ FASE 13 — ANDROID PRODUCT DAN NATIVE KOTLIN RUNTIME
 ---------------------------------------------------
 Tujuan: integrasikan Android sebagai implementasi runtime Kotlin berdasarkan
 kontrak DW, bukan membangun ulang engine yang sudah ada.
-File utama yang telah ada: `android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt`,
+File utama yang telah ada: `android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt`. Semua path `core/...` berikut relatif terhadap `android/app/src/main/java/id/dw/terminal/`:
 `core/brain/BrainConversationEngine.kt`, `BrainObjectiveEngine.kt`,
 `BrainStateReconciler.kt`, `BrainControlCycle.kt`,
 `BrainEngineeringEngine.kt`, `BrainReasoningEngine.kt`,
