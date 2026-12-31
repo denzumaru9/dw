@@ -62,7 +62,7 @@ recovery, local model inference, or Vivo Y16 acceptance.
 6. Prove offline deterministic request-to-response and restart recovery.
 7. Integrate local inference only if its existing adapter is actually bound
    and passes device resource/cancellation constraints.
-8. Run final Vivo Y16 device acceptance.
+8. Run the prepared campaign in `docs/PHASE13_VIVO_Y16_DEVICE_ACCEPTANCE.md` on the final Vivo Y16 candidate.
 9. Validate signed updater only with Owner signing identity and explicit release
    authorization.
 
