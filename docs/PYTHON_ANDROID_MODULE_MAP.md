@@ -45,7 +45,11 @@ Composition/Brain:
 `DwCoreRuntime.kt`, `BrainConversationEngine.kt`, `BrainObjectiveEngine.kt`,
 `BrainStateReconciler.kt`, `BrainControlCycle.kt`,
 `BrainEngineeringEngine.kt`, `BrainReasoningEngine.kt`,
-`BrainMediaProcessor.kt`, `BrainSnapshotCodec.kt`,
+`BrainMediaProcessor.kt`, `BrainSnapshotCodec.kt`, `BrainLanguage.kt`,
+`BrainLogic.kt`, `BrainNaturalReplies.kt`, `BrainNeuralWriter.kt`,
+`BrainTextRelations.kt`, `AndroidSafeBootstrapPolicy.kt`,
+`CodeTaskContract.kt`, `LearningEvaluationGate.kt`, `MediaEvidenceManifest.kt`,
+`NativeCodingEngine.kt`, `NativeCognitiveEngine.kt`, `NativeSelfModel.kt`,
 `UnifiedBrainCapabilityCoverage.kt`.
 
 Contracts/policy/planning/execution/evidence/recovery:
