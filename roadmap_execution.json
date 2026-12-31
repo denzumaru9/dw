@@ -4,7 +4,7 @@
   "accepted_phases": [
     0
   ],
-  "active_phase": 7,
+  "active_phase": 2,
   "authorized_phases": [
     1,
     2,
@@ -19,42 +19,42 @@
   "phase_status": [
     {
       "phase": 0,
-      "name": "Baseline, integrasi, dan komunikasi terbukti",
+      "name": "Fondasi komunikasi dan runtime",
       "status": "COMPLETE"
     },
     {
       "phase": 1,
-      "name": "Intelligence dan core conversation",
+      "name": "Inference dan core conversation Python",
       "status": "IN_PROGRESS"
     },
     {
       "phase": 2,
-      "name": "Unified Brain dan orkestrasi tujuan",
+      "name": "Unified Brain dan objective control Python",
       "status": "IN_PROGRESS"
     },
     {
       "phase": 3,
-      "name": "Universal coding intelligence",
+      "name": "Repository dan coding intelligence Python",
       "status": "IN_PROGRESS"
     },
     {
       "phase": 4,
-      "name": "Autonomous task execution terkendali",
+      "name": "Task planning, execution, dan validation Python",
       "status": "IN_PROGRESS"
     },
     {
       "phase": 5,
-      "name": "Knowledge dan long-term memory",
+      "name": "Memory dan knowledge continuity Python",
       "status": "IN_PROGRESS"
     },
     {
       "phase": 6,
-      "name": "Multimodal intelligence",
+      "name": "Multimodal processing Python",
       "status": "IN_PROGRESS"
     },
     {
       "phase": 7,
-      "name": "Android product dan device integration",
+      "name": "Python engine integration dan composition root",
       "status": "IN_PROGRESS"
     },
     {
@@ -66,15 +66,35 @@
       "phase": 9,
       "name": "Continuous evolution dan quality assurance",
       "status": "IN_PROGRESS"
+    },
+    {
+      "phase": 10,
+      "name": "ChatGPT-DW bridge",
+      "status": "WORKSTREAM_COMPLETE"
+    },
+    {
+      "phase": 11,
+      "name": "Public research dan source verification",
+      "status": "PLANNED"
+    },
+    {
+      "phase": 12,
+      "name": "Cross-runtime contract freeze dan system acceptance",
+      "status": "PLANNED"
+    },
+    {
+      "phase": 13,
+      "name": "Android product dan native Kotlin runtime",
+      "status": "PLANNED"
     }
   ],
   "authorization": {
     "granted": true,
-    "scope": "Owner-authorized DW repository self-implementation for the bounded roadmap implementation queue phases 1-9. Phase 0 was separately owner-accepted as COMPLETE on 2026-12-30 based on the 19/19 manual acceptance checklist recorded in docs/PHASE_0_MANUAL_ACCEPTANCE_2026-12-30.md. Phase 0 is not part of the implementation queue and must not be re-dispatched as implementation work. DW may modify only existing tracked paths already permitted by the current self-modification allowlist; critical security/authentication/authorization/privilege, secrets, credentials, cryptography, CI privilege, deployment, production, paid services, and external repository changes remain specifically approval-gated. Implementation completion for phases 1-9 is not phase acceptance. No Android device acceptance until the final campaign.",
-    "merge_permission": "Phone-First implementation is consolidated in draft PR #232. Keep it open as one Phase 7 implementation PR; do not merge until the final consolidated validation and required gates pass. APK packaging is manual-dispatch only after implementation and validation. No deployment, production release, signing-secret integration, or other separately gated action is authorized.",
-    "acceptance_policy": "The implementation queue records implementation task completion only. It must not alter accepted_phases or mark phases 1-9 COMPLETE, and must not bypass phase dependencies or acceptance evidence. Phase 0 acceptance is recorded separately from this queue in roadmap_evidence.json following the owner's explicit completion declaration and 19/19 manual checklist. Each remaining phase requires its own separate evidence-backed acceptance campaign.",
+    "scope": "Current owner-authorized implementation queue is phases 1-9 only. Phase 0 was accepted COMPLETE by Owner on 2026-12-30 based on the 19/19 manual checklist. Phase 2 is active on PR #277. Android has moved from Phase 7 to planned Phase 13; the roadmap placement is approved, but Phase 13 implementation is not in the current queue and requires a later explicit implementation authorization. Existing path allowlist and all critical security/auth/authz, secrets, credentials, cryptography, CI privilege, production, deployment, destructive-operation, paid-infrastructure and external-repository boundaries remain unchanged.",
+    "merge_permission": "PR #277 is the only active PR. Do not create another PR while it remains open. Do not merge until Phase 2 has one ObjectiveEngine owner, exact-head integration validation passes, and all phase gates are met. No deployment or production action is authorized.",
+    "acceptance_policy": "Implementation completion does not mark a phase accepted. accepted_phases remains [0] until separate evidence-backed Owner acceptance. Phase 1 implementation is merged but manual acceptance remains pending. Phase 10 is a completed optional bridge workstream, not an accepted phase in the current queue. Phases 11-13 are planned and not dispatchable under the current queue.",
     "security_scope_authorized_phases": [],
-    "security_scope": "No blanket authorization for critical security/authentication/authorization/privilege changes, branch-protection policy changes, secret access or rotation, credential changes, dependency lockfile changes, CI privilege expansion, production deployment, paid services, or external repository access."
+    "security_scope": "No blanket authorization for critical security/authentication/authorization/privilege changes, branch-protection policy changes, secret access or rotation, credential changes, cryptography changes, dependency lockfile changes, CI privilege expansion, production deployment, paid services, or external repository access."
   },
   "dispatch_mode": "implementation_queue",
   "implementation_queue": [
@@ -90,7 +110,6 @@
   ],
   "implementation_completed_phases": [
     1,
-    2,
     3,
     4,
     5,
