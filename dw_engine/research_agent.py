@@ -144,7 +144,11 @@ class InternalResearchAgent:
         query_outcomes: list[dict] = []
 
         for query in plan:
-            result = self._search(query=query, limit=self.RESULTS_PER_QUERY)
+            try:
+                result = self._search(query=query, limit=self.RESULTS_PER_QUERY)
+            except (OSError, RuntimeError, ValueError, TimeoutError) as exc:
+                query_outcomes.append({"query": query, "status": "gateway_error", "error_type": type(exc).__name__, "results": 0})
+                continue
             if not isinstance(result, dict):
                 query_outcomes.append({"query": query, "status": "invalid_response", "results": 0})
                 continue
@@ -225,4 +229,5 @@ class InternalResearchAgent:
                 "Klaim harus dibedakan antara didukung beberapa sumber, didukung satu sumber, dan belum terverifikasi; sumber yang bertentangan harus diungkapkan."
             ),
             "research_status": "evidence_collected" if evidence else "no_evidence",
+            "failed_query_count": sum(1 for item in query_outcomes if item.get("status") == "gateway_error"),
         }
