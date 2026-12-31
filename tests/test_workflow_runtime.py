@@ -246,6 +246,31 @@ class WorkflowRuntimeTests(unittest.TestCase):
             self.assertIn("missing assertion",notify.call_args.args[0])
             self.assertIn(result["failure_evidence_ref"],notify.call_args.args[0])
 
+    def test_lifecycle_risk_ignores_generic_security_guardrail_instructions(self):
+        from unittest.mock import patch
+        from dw_engine.workflow import run_lifecycle
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/"repo";root.mkdir()
+            state=Path(d)/"state";state.mkdir(mode=0o700)
+            memory=state/"memory.sqlite"
+            task_text="\n".join([
+                "[DW_TASK_ID=phase-07-task-01] [ROADMAP_PHASE=7]",
+                "DW implementation queue phase 7 — Python engine integration.",
+                "Assigned bounded work item: add safe runtime integration evidence.",
+                "Critical security/auth/privilege/secrets/crypto/CI privilege/production changes remain blocked without specific approval.",
+            ])
+            dispatched={"status":"task_assigned","phase":7,"task_id":"phase-07-task-01","task":task_text}
+            generated={
+                "status":"generated","changed_paths":["dw_engine/integration.py"],
+                "diff_sha256":"a"*64,"reviewed_paths":["dw_engine/integration.py"],
+                "validation":{"passed":True},"quality":{"passed":True},
+            }
+            with patch("dw_engine.workflow.dispatch",return_value=dispatched):
+                with patch("dw_engine.workflow.generate",return_value=generated) as generator:
+                    result=run_lifecycle(root,memory)
+            self.assertEqual("completed",result["status"])
+            generator.assert_called_once()
+
     def test_lifecycle_blocks_high_risk_task_before_generator(self):
         from unittest.mock import patch
         from dw_engine.workflow import run_lifecycle
