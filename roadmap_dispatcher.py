@@ -384,6 +384,7 @@ def select_next_task(roadmap_text, execution_state, memory, existing_evidence=No
                     "Inspect the listed production modules and tests first. Identify one concrete, reproducible code defect "
                     "or missing integration directly related to this work item; implement the smallest safe source fix and "
                     "focused regression test. Keep edits within the listed phase files. Do not edit documentation or runbooks. "
+                    "Use the read-only supporting API context to call real existing signatures. Do not invent module-level APIs or duplicate Runtime methods. "
                     "Do not edit authentication, security, authorization, privilege, secrets, cryptography, CI, deployment, "
                     "or production files. If no safe code issue is supported by evidence, stop and report it rather than inventing one.\n\n"
                     "Implement this one small work item only. Read ROADMAP.txt and the relevant WORK_LOG.md context first. "
