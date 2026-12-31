@@ -9,19 +9,19 @@ start Android implementation before its phase is authorized.
 | Domain | Python source | Existing Kotlin source | Phase 13 requirement |
 |---|---|---|---|
 | Runtime | `dw_engine/runtime.py` | `core/DwCoreRuntime.kt` | One composition root per platform |
-| Brain | `dw_engine/brain/controller.py`, `orchestration.py`, `registry.py`, `state.py` | `core/brain/BrainControlCycle.kt`, `BrainStateReconciler.kt` | Same capability and state contracts |
+| Brain | `dw_engine/brain/controller.py`, `dw_engine/brain/orchestration.py`, `dw_engine/brain/registry.py`, `dw_engine/brain/state.py` | `core/brain/BrainControlCycle.kt`, `BrainStateReconciler.kt` | Same capability and state contracts |
 | Objective | `dw_engine/brain/objectives.py` | `core/brain/BrainObjectiveEngine.kt` | One owner per runtime |
-| Conversation/inference | `dw_engine/conversation.py`, `inference.py`, root `llm_provider.py` | `BrainConversationEngine.kt`, `LocalConversationMemory.kt`, `LocalInferenceProvider.kt`, `LlamaCppInferenceProvider.kt`, `LocalModelManager.kt` | Explicit inference boundary and context parity |
-| Planning | `dw_engine/planning.py`, `goals.py`, `problem_analysis.py` | `core/planning/TaskPlanner.kt` | Same DAG and ordering semantics |
-| Policy | `dw_engine/brain/governance.py`, `identity.py` | `core/policy/CapabilityPolicy.kt`, `AndroidSafeBootstrapPolicy.kt` | Fail-closed parity |
-| Execution | `dw_engine/execution.py`, `pipeline.py`, `runner.py`, `worker.py` | `core/execution/BoundedExecutor.kt` | Bounds, authorization, cancellation |
-| Validation/evidence | `dw_engine/validation.py`, `quality.py` | `core/validation/EvidenceVerifier.kt`, `LearningEvaluationGate.kt` | Same evidence/terminal state contract |
-| Recovery | `dw_engine/recovery.py`, `task_ledger.py`, `memory.py` | `core/recovery/RecoveryCoordinator.kt`, `BrainSnapshotCodec.kt` | Restart and replay rules |
-| Memory/knowledge | `dw_engine/memory.py`, `knowledge.py`, `knowledge_retrieval.py`, `knowledge_backup.py`, `memory_sync*.py` | `core/memory/LocalConversationMemory.kt`, `AndroidMemorySyncOutbox.kt`, `EncryptedKnowledgeBackup.kt`, `KnowledgeJournalIntegrity.kt`, `core/knowledge/BuiltinDomainKnowledge.kt` | Consent, provenance, integrity, retention, sync |
-| Repository/coding | `dw_engine/repository_audit.py`, `graph.py`, `local_coding_engine.py`, `native_pipeline.py` | `BrainEngineeringEngine.kt`, `core/engineering/AuthorizedPatchPipeline.kt` | Proposal vs execution boundaries |
+| Conversation/inference | `dw_engine/conversation.py`, `dw_engine/inference.py`, root `llm_provider.py` | `BrainConversationEngine.kt`, `LocalConversationMemory.kt`, `LocalInferenceProvider.kt`, `LlamaCppInferenceProvider.kt`, `LocalModelManager.kt` | Explicit inference boundary and context parity |
+| Planning | `dw_engine/planning.py`, `dw_engine/goals.py`, `dw_engine/problem_analysis.py` | `core/planning/TaskPlanner.kt` | Same DAG and ordering semantics |
+| Policy | `dw_engine/brain/governance.py`, `dw_engine/identity.py` | `core/policy/CapabilityPolicy.kt`, `AndroidSafeBootstrapPolicy.kt` | Fail-closed parity |
+| Execution | `dw_engine/execution.py`, `dw_engine/pipeline.py`, `dw_engine/runner.py`, `dw_engine/worker.py` | `core/execution/BoundedExecutor.kt` | Bounds, authorization, cancellation |
+| Validation/evidence | `dw_engine/validation.py`, `dw_engine/quality.py` | `core/validation/EvidenceVerifier.kt`, `LearningEvaluationGate.kt` | Same evidence/terminal state contract |
+| Recovery | `dw_engine/recovery.py`, `dw_engine/task_ledger.py`, `memory.py` | `core/recovery/RecoveryCoordinator.kt`, `BrainSnapshotCodec.kt` | Restart and replay rules |
+| Memory/knowledge | `dw_engine/memory.py`, `dw_engine/knowledge.py`, `dw_engine/knowledge_retrieval.py`, `dw_engine/knowledge_backup.py`, `memory_sync*.py` | `core/memory/LocalConversationMemory.kt`, `AndroidMemorySyncOutbox.kt`, `EncryptedKnowledgeBackup.kt`, `KnowledgeJournalIntegrity.kt`, `core/knowledge/BuiltinDomainKnowledge.kt` | Consent, provenance, integrity, retention, sync |
+| Repository/coding | `dw_engine/repository_audit.py`, `dw_engine/graph.py`, `local_coding_engine.py`, `dw_engine/native_pipeline.py` | `BrainEngineeringEngine.kt`, `core/engineering/AuthorizedPatchPipeline.kt` | Proposal vs execution boundaries |
 | Reasoning | `dw_engine/reasoning.py` | `core/brain/BrainReasoningEngine.kt` | Shared diagnosis fixtures |
 | Multimodal | `dw_engine/media.py` | `core/brain/BrainMediaProcessor.kt`, `core/media/OfflineSpeechCapture.kt` | Per-modality support and limits |
-| Operations | `dw_engine/health.py`, `safe_bootstrap.py` | `core/operational/AndroidResourceMonitor.kt` | Readiness/resource parity |
+| Operations | `dw_engine/health.py`, `dw_engine/safe_bootstrap.py` | `core/operational/AndroidResourceMonitor.kt` | Readiness/resource parity |
 
 Kotlin paths are relative to
 `android/app/src/main/java/id/dw/terminal/`.
