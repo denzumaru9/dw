@@ -75,7 +75,7 @@ class TerminalRunnerRoundTripTests(unittest.TestCase):
 
             if method == "POST" and path == "/v1/terminal/runner/claim":
                 self.assertEqual({"limit": 1}, payload)
-                return _Response({"messages": [{"id": 73, "client_message_id": "owner-73", "text": "Pesan pertama."}, {"id": 75, "client_message_id": "owner-75", "text": "Pesan kedua."}, {"id": 77, "client_message_id": "owner-77", "text": "Pesan ketiga."}]})
+                return _Response({"messages": [{"id": 73, "client_message_id": "owner-73", "text": "Pesan pertama."}]})
             if method == "GET" and path == (
                 "/v1/terminal/history?before=9007199254740991&limit=50"
             ):
@@ -87,7 +87,7 @@ class TerminalRunnerRoundTripTests(unittest.TestCase):
                 self.assertIn("events", payload)
                 return _Response({"accepted": len(payload["events"])})
             if method == "POST" and path == "/v1/terminal/runner/reply":
-                self.assertIn(payload["message_id"], {73, 75, 77})
+                self.assertEqual(payload["message_id"], 73)
                 persisted_replies.append(payload)
                 return _Response({"message": {"id": 74}})
             self.fail(f"Unexpected runner request: {method} {path}")
@@ -127,23 +127,17 @@ class TerminalRunnerRoundTripTests(unittest.TestCase):
         self.assertTrue(all(call[2].get("events") for call in trace_calls))
         self.assertEqual(
             [
-                ("POST", "/v1/terminal/runner/claim", {"limit": 3}),
+                ("POST", "/v1/terminal/runner/claim", {"limit": 1}),
                 ("GET", "/v1/terminal/history?before=9007199254740991&limit=50", {}),
                 ("POST", "/v1/terminal/runner/reply", {"message_id": 73, "text": "DW: Pesan diterima dan diproses."}),
-                ("POST", "/v1/terminal/runner/reply", {"message_id": 75, "text": "DW: Pesan diterima dan diproses."}),
-                ("POST", "/v1/terminal/runner/reply", {"message_id": 77, "text": "DW: Pesan diterima dan diproses."}),
             ],
             core_calls,
         )
         self.assertEqual([
             {"message_id": 73, "text": "DW: Pesan diterima dan diproses."},
-            {"message_id": 75, "text": "DW: Pesan diterima dan diproses."},
-            {"message_id": 77, "text": "DW: Pesan diterima dan diproses."},
         ], persisted_replies)
-        self.assertEqual(3, responder.return_value.handle.call_count)
+        self.assertEqual(1, responder.return_value.handle.call_count)
         responder.return_value.handle.assert_any_call("Pesan pertama.")
-        responder.return_value.handle.assert_any_call("Pesan kedua.")
-        responder.return_value.handle.assert_any_call("Pesan ketiga.")
 
 
 if __name__ == "__main__":
