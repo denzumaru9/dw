@@ -21,7 +21,7 @@ engine, facade, ledger, planner, executor, memory, atau recovery kedua untuk
 fungsi yang sudah ada. File presence bukan bukti integrasi atau acceptance.
 
 PETA FILE PER FASE: `docs/DW_ENGINE_ROADMAP_MAP.md`
-PETA INTEGRASI: `docs/DW_SYSTEM_INTEGRATION_MAP.md`
+PETA INTEGRASI: `docs/DW_SYSTEM_INTEGRATION_MAP.md`\nKATALOG MODEL: `docs/DW_MODEL_CATALOG.md`\nAUDIT REPOSITORY: `docs/DW_REPOSITORY_AUDIT_2026-12-31.md`
 ARSITEKTUR ANDROID PHASE 13: `docs/PHONE_FIRST_ARCHITECTURE.md`
 KONTRAK PYTHON–ANDROID: `docs/PYTHON_ANDROID_MODULE_MAP.md`
 
@@ -41,7 +41,7 @@ PRINSIP PENGERJAAN
 10. Anggaran Rp0/USD0; tidak ada hidden external inference fallback.
 11. Phase 0 tetap COMPLETE berdasarkan deklarasi Owner 19/19 pada 2026-12-30.
 12. Phase 1 implementasinya merged, tetapi manual acceptance masih pending.
-13. PR #277 telah di-merge ke main pada 2026-12-31 (commit 6792c091514ba8e2c70a697c97cd09a277e470fd); pemeriksaan 2026-12-31 tidak menemukan PR terbuka. Tetap pertahankan satu PR aktif untuk pekerjaan berikutnya.
+13. PR #277 dan PR #309 telah di-merge ke main. PR #309 (commit c8ac0c41eebfdeb1ffdd8044b92f1066b94b14f5) menambahkan mechanical_engineering dan historical_market_analysis melalui Unified Brain.\n14. Audit source dan katalog model terbaru: `docs/DW_REPOSITORY_AUDIT_2026-12-31.md` dan `docs/DW_MODEL_CATALOG.md`.
 
 STATUS DAN QUEUE
 ----------------
@@ -49,7 +49,7 @@ STATUS DAN QUEUE
 - Phase 1 implementation merged; manual acceptance pending.
 - Phase 2 implementation complete dan telah di-merge melalui PR #277 pada 2026-12-31; formal phase acceptance tetap terpisah.
 - Phase 3–6: implementation-complete pada metadata; acceptance tetap pending dan tidak otomatis accepted.
-- Phase 7–9: jalur Python, bukan Android.
+- Phase 7–9: jalur Python, bukan Android. PR #309 menambahkan dua capability deterministik ke Unified Brain; Phase 7 tetap IN_PROGRESS karena integrasi Terminal coding-request end-to-end dan bukti lainnya belum selesai.
 - Phase 10: ChatGPT ↔ DW bridge adalah workstream opsional yang telah selesai.
 - Phase 11–12: direncanakan, belum masuk implementation queue.
 - Phase 13: Android native product/runtime, direncanakan setelah kontrak dan
