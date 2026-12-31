@@ -46,7 +46,7 @@ TASK_IMPLEMENTATION_GUIDANCE = {
         "If Runtime.execute_request is absent, add exactly that method to the existing Runtime class; do not create execute_and_validate or another parallel API. "
         "Use this contract: execute_request(self, request: str, tasks: list[Task], patches_by_task: dict[str, list[FilePatch]], *, completed: set[str] | None = None, high_risk_authorized: bool = False, self_modification_authorized: bool = False, security_scope_authorized: bool = False) -> dict. "
         "Compose the existing Runtime.plan, Runtime.execute, and Runtime.quality methods. Plan tasks in dependency order; for each task, execute only patches from patches_by_task[task.id], pass through all authorization flags unchanged, and record an execution node with task_id, status (executed or skipped), and changed_paths. Aggregate changed paths, run quality once on the aggregate when non-empty, otherwise return an explicit no-change quality result. Persist the complete graph in the existing EngineeringMemory journal as execution_graph and return request, planned_task_ids, execution_nodes, quality, and evidence (total_changed_paths and quality_passed). Do not bypass FilePatch SHA-256 preconditions, task path allowlists, policy checks, or recovery safeguards. "
-        "Add focused tests to tests/test_runtime_graph_integration.py for a real patch with expected_sha256=sha256_text(original_content), graph/journal evidence, and a task with no patches. Use exact current imports and source anchors; do not re-add existing imports. "
+        "Add focused tests to the existing RuntimeGraphIntegrationTests class in tests/test_runtime_graph_integration.py. Preserve the file's current imports, MODULE_CONTENT constant, helper methods, and existing tests; do not replace the file with a fabricated skeleton or add a second test class. Use FilePatch(path=..., expected_sha256=sha256_text(original_text), content=replacement_text) — the constructor fields are path, expected_sha256, and content (not original_content/new_content). Use Task(id=..., title=..., allowed_paths=(...)). Use the existing RuntimeConfig and memory journal APIs shown in the exact source. "
         "Only implement missing integration behavior; do not rename, duplicate, or replace existing Runtime APIs."
     ),
 }
@@ -782,6 +782,10 @@ def main():
     target_constraint = ", ".join(sorted(authorized_targets))
     chunks, size = [], 0
     for _, name, full_body in ranked:
+        # Phase 7 source anchors are inserted as a dedicated exact bundle below;
+        # do not let general context ranking or budget silently omit/truncate them.
+        if task_id == "phase-07-task-01" and name in hinted_targets:
+            continue
         body = full_body
         # Bound CPU inference prefill while preserving task-specific source anchors.
         limit = 12000 if name in primary_targets else (4500 if name in context_hinted_targets else (8000 if name == "roadmap_execution.json" else (3600 if name == "WORK_LOG.md" else (2500 if name in context_names or name.startswith("docs/") else 3500))))
@@ -793,6 +797,27 @@ def main():
             continue
         chunks.append(block)
         size += len(block)
+    if task_id == "phase-07-task-01":
+        exact_targets = []
+        exact_size = 0
+        for name in hinted_targets:
+            path = ROOT / name
+            resolved = path.resolve()
+            if (not allowed(name) or ROOT.resolve() not in resolved.parents
+                    or path.is_symlink() or not resolved.is_file()):
+                continue
+            try:
+                source = resolved.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            block = "\n--- EXACT CURRENT TASK TARGET SOURCE: " + name + " ---\n" + source + "\n"
+            if exact_size + len(block) > 24000:
+                stop("Phase 7 exact source context exceeds its bounded 24,000-character budget.")
+            exact_targets.append(block)
+            exact_size += len(block)
+        if len(exact_targets) != len(hinted_targets):
+            stop("Phase 7 generation requires exact readable source for every immutable task target.")
+        chunks.insert(0, "\n--- COMPLETE EXACT PHASE 7 TASK TARGETS (authoritative current source; do not infer file structure) ---\n" + "".join(exact_targets))
     chunks.insert(0, "\n--- TASK-RELEVANT SOURCE TARGETS ---\n" + "\n".join(sorted(relevant_targets)) + "\n")
     identity_context = json.dumps(get_identity(), sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     prompt = (
