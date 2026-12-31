@@ -15,7 +15,7 @@ from .recovery import classify_recovery
 from .graph import build_repository_graph
 from .identity import get_identity, record_identity
 from .search import search_repository
-from .media import MediaInput, MediaIntakeResult, MediaProcessingResult, process_local_media_bytes, validate_media_input
+from .media import MediaInput, MediaIntakeResult, MediaProcessingResult, multimodal_runtime_status, process_local_media_bytes, validate_media_input
 from .health import build_local_health_report
 from llm_provider import local_runtime_status
 from .evolution import evaluate_release_gate, record_phase_evidence
@@ -142,6 +142,7 @@ class Runtime:
             ),
             capability_health=self.brain.orchestrator.health_report(),
             task_ledger_path=self.config.memory_path.with_name("task-ledger.sqlite3"),
+            media_status=multimodal_runtime_status(),
         )
     def prepare_native_engineering(self, request: str, original_content: str, *, expected_source_commit_sha: str, expected_base_sha256: str, task_id: str | None = None, **options):
         """Prepare a proposal and link its immutable summary to local journal/ledger.
