@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 from .autonomy import GateEvidence,next_state
 from .contracts import Task
-from .execution import execute_task_patches
+from .execution import execute_task_patches, is_dw_repository, dw_self_modification_paths
 from .memory import EngineeringMemory,migrate_legacy_json
 from .patches import FilePatch
 from .planning import plan_tasks
@@ -463,6 +463,19 @@ class Runtime:
                 continue
 
             try:
+                if is_dw_repository(self.config.repository):
+                    owner_paths = dw_self_modification_paths()
+                    allowed, reason = self.brain.policy.authorize(
+                        "write_worker_repository",
+                        target_repository=self.brain.policy.repository_id,
+                        target_paths=tuple(owner_paths),
+                        risk=task.risk,
+                    )
+                    if not self_modification_authorized or not allowed:
+                        raise PermissionError(
+                            reason if not allowed else
+                            "DW self-modification flag was not explicitly enabled."
+                        )
                 paths = self.execute(
                     task,
                     task_patches,
