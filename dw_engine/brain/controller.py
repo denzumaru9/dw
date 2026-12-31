@@ -127,7 +127,7 @@ class UnifiedBrain:
             ("objective_management", "lifecycle_register"): lambda objective, operation_id: self.objective_lifecycle.register(objective, operation_id=operation_id),
             ("objective_management", "lifecycle_activate"): lambda objective_id, operation_id: self.objective_lifecycle.activate(objective_id, operation_id=operation_id),
             ("objective_management", "lifecycle_accept"): lambda objective_id, evidence, operation_id: self.objective_lifecycle.accept(objective_id, evidence, operation_id=operation_id),
-            ("objective_management", "lifecycle_status"): self.objective_lifecycle.status,
+            ("objective_management", "lifecycle_status"): lambda: self.objective_lifecycle.status(),
             ("control_cycle", "run_control_cycle"): self.run_cycle,
             ("review_coverage", "verify_review_coverage"): verify_review_coverage,
             ("generative_engineering", "generate_natural_language"): self.generative.generate_natural_language,
