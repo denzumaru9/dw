@@ -1,3 +1,5 @@
+> **Historical audit snapshot — not current repository status.** This audit describes `main` at commit `f71368c9bc1a4763d350a4e2f9c9110703b82119` on 2026-12-28. Later commits added Android Kotlin Core source, and the roadmap was reorganized on 2026-12-31: Android is now Phase 13 and Phase 7 is Python engine integration. Use `docs/DW_ENGINE_ROADMAP_MAP.md` and `docs/PHONE_FIRST_ARCHITECTURE.md` for the current source map and target. Do not treat the findings below as current source inventory.
+
 # DW repository audit — 2026-12-28
 
 ## Scope and method
