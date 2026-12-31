@@ -311,7 +311,7 @@ class UnifiedBrain:
             knowledge.append({
                 "category": "pembelajaran terverifikasi dan feedback",
                 "provenance": "DW append-only evidence journal, verified sync inbox, and owner-scoped D1 feedback",
-                "content": "\\n".join(learning_parts)[:1100],
+                "content": "\n".join(learning_parts)[:1100],
             })
         try:
             patterns = self.runtime.memory.search_verified_repair_patterns(message, limit=2, max_chars=600)
