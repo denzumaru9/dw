@@ -416,5 +416,27 @@ class ConversationCodingSeparationTests(unittest.TestCase):
             self.assertIsNone(valid)
 
 
+    def test_phase_seven_task_hints_limit_primary_targets_to_official_runtime_scope(self):
+        from unittest.mock import patch
+        tracked={
+            "dw_engine/runtime.py",
+            "dw_engine/integration.py",
+            "dw_engine/health.py",
+            "tests/test_runtime_graph_integration.py",
+            "dw_engine/domain_knowledge.py",
+            "docs/OPERATIONS_RUNBOOK.md",
+        }
+        expected=[
+            "dw_engine/runtime.py",
+            "dw_engine/integration.py",
+            "dw_engine/health.py",
+            "tests/test_runtime_graph_integration.py",
+        ]
+        with patch("gemini_runner.allowed",side_effect=lambda name: name in tracked):
+            self.assertEqual(
+                expected,
+                gemini_runner.task_target_hints("[DW_TASK_ID=phase-07-task-01] implement runtime integration",tracked),
+            )
+
 if __name__ == "__main__":
     unittest.main()
