@@ -83,7 +83,7 @@ class UnifiedBrain:
                 changed_paths=changed_paths, max_results=max_results,
             ),
             ("operations_readiness", "get_local_health"): lambda: self.runtime.health_report(),
-            ("mechanical_engineering", "calculate_mechanical"): lambda operation, **values: calculate_mechanical(operation, **values),
+            ("mechanical_engineering", "calculate_mechanical"): lambda calculation, **values: calculate_mechanical(calculation, **values),
             ("historical_market_analysis", "analyze_historical_prices"): lambda rows, close_key="close", window=5: analyze_historical_prices(rows, close_key=close_key, window=window),
             ("continuous_evolution", "evaluate_release_gate"): lambda expected_commit_sha: self.runtime.evaluate_release_gate(expected_commit_sha=expected_commit_sha),
             ("media_processing", "validate_media_input"): lambda item: self.runtime.validate_media(item),
