@@ -40,6 +40,17 @@ TASK_TARGET_HINTS = {
     ),
 }
 
+TASK_IMPLEMENTATION_GUIDANCE = {
+    "phase-07-task-01": (
+        "PHASE 7 TASK 01 — EXISTING RUNTIME COMPOSITION ROOT (NO NEW ENGINE): Inspect dw_engine/runtime.py before editing. "
+        "If Runtime.execute_request is absent, add exactly that method to the existing Runtime class; do not create execute_and_validate or another parallel API. "
+        "Use this contract: execute_request(self, request: str, tasks: list[Task], patches_by_task: dict[str, list[FilePatch]], *, completed: set[str] | None = None, high_risk_authorized: bool = False, self_modification_authorized: bool = False, security_scope_authorized: bool = False) -> dict. "
+        "Compose the existing Runtime.plan, Runtime.execute, and Runtime.quality methods. Plan tasks in dependency order; for each task, execute only patches from patches_by_task[task.id], pass through all authorization flags unchanged, and record an execution node with task_id, status (executed or skipped), and changed_paths. Aggregate changed paths, run quality once on the aggregate when non-empty, otherwise return an explicit no-change quality result. Persist the complete graph in the existing EngineeringMemory journal as execution_graph and return request, planned_task_ids, execution_nodes, quality, and evidence (total_changed_paths and quality_passed). Do not bypass FilePatch SHA-256 preconditions, task path allowlists, policy checks, or recovery safeguards. "
+        "Add focused tests to tests/test_runtime_graph_integration.py for a real patch with expected_sha256=sha256_text(original_content), graph/journal evidence, and a task with no patches. Use exact current imports and source anchors; do not re-add existing imports. "
+        "Only implement missing integration behavior; do not rename, duplicate, or replace existing Runtime APIs."
+    ),
+}
+
 def git(*args):
     return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True).stdout
 
@@ -789,6 +800,8 @@ def main():
         + identity_context + "\n"
         + "You are DW (Deterministic Worker), not ENCEP. ENCEP is a separate parent/coordinating program. Do not claim to be ENCEP or inherit its permissions. Follow the identity purpose, principles, responsibilities, and authority boundaries above. If a task conflicts with them or lacks required authorization, stop and explain the blocker. Do not claim consciousness or capabilities without evidence.\n"
         + "Implement this user task and incorporate any validation feedback: " + task + "\n"
+        + "TASK-SPECIFIC IMPLEMENTATION GUIDANCE (trusted task contract; follow only when the task ID matches):\n"
+        + TASK_IMPLEMENTATION_GUIDANCE.get(task_id, "") + "\n"
         + "CLARIFICATION PROTOCOL: If a required product decision, constraint, missing fact, or authorization cannot be safely inferred from the task and repository context, do not guess. Return ONLY JSON with status=needs_clarification, question (one concise actionable question), reason, and missing_information (short list). Ask only for information that blocks a correct implementation. If the task is sufficiently specified, return the normal patch JSON. A question is not a patch and must never be represented as an empty changes list.\n"
         + engineering_reasoning_protocol(task, validation_feedback)
         + ("VALIDATION FEEDBACK FROM LAST RUN:\n" + validation_feedback[:bounded_env_int("DW_LOCAL_FEEDBACK_CHARS", 4000, 1000, 12000)] + "\nFix the reported failures in the current repository state.\n" if validation_feedback else "")
