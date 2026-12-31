@@ -211,7 +211,7 @@ Validasi: state-machine, determinism/idempotency, authorization, recovery tests.
 Acceptance: tujuan kompleks dapat dipecah, dijadwalkan, dihentikan, dilanjutkan,
 dan dilaporkan dengan state/evidence konsisten.
 Risiko: single point of failure dan state corruption.
-Status awal: IN PROGRESS — Unified Brain control plane dan checkpoint dasar telah tersedia; PR fase 2 menambahkan goal dependency graph deterministik serta checkpoint otomatis setelah registrasi, aktivasi, dan penerimaan objective. Persistensi dan lifecycle belum diuji; scheduler produksi dan autonomous execution tidak diklaim.
+Status: IN PROGRESS — Baseline Brain control plane, goal graph, objective state, dan checkpoint telah ada. Upgrade implementasi Phase 2 pada branch phase/2-brain-lifecycle-upgrade menambahkan ObjectiveLifecycle idempotent facade terintegrasi ke UnifiedBrain capability registry, fingerprint canonical objective, automatic journal+checkpoint per registration/activation/acceptance, authorization callback, evidence verifier fail-closed, dan recovery operation ledger dari journal terverifikasi. Test focused ditambahkan untuk deterministic dependency order, lifecycle guards, authorization, idempotency conflict, evidence verification, automatic checkpoint, dan restart recovery. Ini implementasi/control-plane persistence; belum mengaktifkan autonomous scheduler/worker execution, belum membuktikan recovery lintas host, dan belum mengubah phase acceptance status. Validasi final menunggu CI exact-head.
 
 FASE 3 — UNIVERSAL CODING INTELLIGENCE
 --------------------------------------
