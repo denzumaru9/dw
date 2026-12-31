@@ -105,7 +105,7 @@ Phase 7 still requires its remaining end-to-end Terminal coding-request integrat
 
 - README: corrected provider wording, Terminal Runner trigger description, stale roadmap references, and linked the canonical model catalog/audit.
 - ROADMAP: recorded PR #309 and the model catalog; retained implementation-vs-acceptance distinctions.
-- `roadmap_execution.json`: refreshed merge-history metadata through PR #309 without changing phase authorization, queue, or acceptance.
+- `roadmap_execution.json`: refreshed merge-history metadata through PR #309 and recorded the already-granted narrow Owner Terminal coding scope. This documents existing authorization; it does not expand privileges or change the phase queue, implementation state, or accepted phases.
 - Android llama.cpp document: corrected old “source absent” wording to current source-present/build-and-runtime-not-wired status.
 - Workers AI document: clarified that Cloudflare Workers AI is removed, while explicit Inferway is still an optional Python provider; corrected Terminal Runner event-driven status.
 - Engineering status: explicitly marked its 2026-12-24 contents historical and pointed to the current model catalog.
