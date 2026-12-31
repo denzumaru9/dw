@@ -532,15 +532,16 @@ class PhaseSevenSourceExcerptTests(unittest.TestCase):
             tests_excerpt,
         )
         total = (
-            len("\\n--- EXACT CURRENT TASK SOURCE EXCERPT: dw_engine/runtime.py ---\\n")
+            len("\n--- EXACT CURRENT TASK SOURCE EXCERPT: dw_engine/runtime.py ---\n")
             + len(runtime_excerpt)
-            + len("\\n--- EXACT CURRENT TASK SOURCE EXCERPT: tests/test_runtime_graph_integration.py ---\\n")
+            + len("\n--- EXACT CURRENT TASK SOURCE EXCERPT: tests/test_runtime_graph_integration.py ---\n")
             + len(tests_excerpt)
+            + 1
         )
         self.assertLessEqual(total, 24000)
 
     def test_phase7_exact_source_excerpt_rejects_missing_runtime_composition_methods(self):
-        source = "class Runtime:\\n    def plan(self):\\n        return []\\n"
+        source = "class Runtime:\n    def plan(self):\n        return []\n"
         with self.assertRaisesRegex(ValueError, "missing required methods"):
             gemini_runner.phase7_exact_source_excerpt("dw_engine/runtime.py", source)
 
