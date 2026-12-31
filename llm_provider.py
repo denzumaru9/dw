@@ -317,7 +317,7 @@ def generate_text(prompt, *, json_mode=False, review=False, env=None, sleep=time
             if not exc.retryable or attempt >= retries or exc.status == 402:
                 raise
             if exc.retry_after_seconds is not None:
-                delay = max(float(exc.retry_after_seconds), 1.0 + attempt) 
+                delay = max(float(exc.retry_after_seconds), 1.0 + attempt)
             elif exc.status == 429:
                 delay = 1.0 + attempt
             else:
