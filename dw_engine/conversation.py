@@ -127,10 +127,35 @@ class ConversationEngine:
         messages: list[dict[str, str]] = []
         latest_history = getattr(mailbox, "latest_history", None)
         if callable(latest_history):
-            # Production mailboxes query the newest 500 rows directly. Paging
-            # forward from id=0 would permanently omit recent turns once the
-            # conversation grows beyond the first 500 messages.
+            # Fetch the first owner turn separately from the newest bounded
+            # window. This preserves the original task anchor even after the
+            # mailbox grows beyond the latest-history page.
             rows = latest_history(limit=500)
+            list_history = getattr(mailbox, "list_history", None)
+            anchor_row = None
+            if callable(list_history):
+                initial_rows = list_history(after=0, limit=10)
+                anchor_row = next(
+                    (row for row in initial_rows if row.get("direction") == "owner_to_dw"),
+                    None,
+                )
+            previous_id = 0
+            for row in rows:
+                row_id = row.get("id")
+                if (isinstance(row_id, bool) or not isinstance(row_id, int)
+                        or row_id <= previous_id):
+                    raise RuntimeError("Local terminal history cursor is invalid.")
+                previous_id = row_id
+            if anchor_row is not None:
+                anchor_id = anchor_row.get("id")
+                latest_ids = {row.get("id") for row in rows}
+                if (isinstance(anchor_id, bool) or not isinstance(anchor_id, int)
+                        or anchor_id <= 0):
+                    raise RuntimeError("Local terminal history cursor is invalid.")
+                if anchor_id not in latest_ids:
+                    if rows and anchor_id >= rows[0].get("id", 0):
+                        raise RuntimeError("Local terminal history anchor is out of order.")
+                    rows = [anchor_row] + rows
             previous_id = 0
             for row in rows:
                 row_id = row.get("id")
@@ -176,7 +201,18 @@ class ConversationEngine:
                     raise RuntimeError("Local terminal history cursor did not advance.")
                 if len(rows) < 100:
                     break
-        return messages[-self.config.max_history_messages :]
+        if len(messages) <= self.config.max_history_messages:
+            return messages
+        if self.config.max_history_messages == 1:
+            return messages[-1:]
+        first_owner_turn = next(
+            (item for item in messages if item["role"] == "user"),
+            messages[0],
+        )
+        recent = messages[-(self.config.max_history_messages - 1):]
+        if first_owner_turn in recent:
+            return recent
+        return [first_owner_turn, *recent]
 
     def _compact_history(self, history_lines: list[str], budget: int) -> str | None:
         """Summarize old turns when history would crowd out the current request.
