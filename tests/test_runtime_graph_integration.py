@@ -118,6 +118,18 @@ class RuntimeGraphIntegrationTests(unittest.TestCase):
                 result["execution_nodes"][0]["evidence_ref"],
             )
 
+            # UnifiedBrain must observe the same authoritative TaskLedger record.
+            brain_record = runtime.brain.invoke(
+                "task_lifecycle", "get_task", task_id="task-1"
+            )
+            self.assertTrue(brain_record.success, brain_record.reason)
+            self.assertEqual(brain_record.output["status"], "completed")
+            history_check = runtime.brain.invoke(
+                "engineering_memory", "verify_history"
+            )
+            self.assertTrue(history_check.success, history_check.reason)
+            self.assertGreater(history_check.output, 0)
+
             # A duplicate request must reuse the terminal ledger result, not replay patches.
             repeated = runtime.execute_request(
                 "Update work and its regression test",
