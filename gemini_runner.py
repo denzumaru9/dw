@@ -60,6 +60,29 @@ def allowed_new(name, root=ROOT, authorized_new_paths=()):
     return is_authorized_new_file(name, root, authorized_new_paths)
 
 
+def classify_execution_risk(task, paths, *, self_modification_mode=False):
+    """Classify the assigned objective and actual targets, not negative guardrail text."""
+    task_text = re.sub(r"\[[A-Z_]+=[^\]]+\]", "", str(task or ""))
+    assigned = re.search(
+        r"(?im)^\s*Assigned (?:bounded )?work item:\s*(.+)$",
+        task_text,
+    )
+    if assigned:
+        scope = assigned.group(1)
+    elif self_modification_mode:
+        scope = next((line.strip() for line in task_text.splitlines() if line.strip()), "")
+    else:
+        scope = task_text
+    risk_text = (scope + " " + " ".join(sorted(str(path) for path in paths))).lower()
+    if self_modification_mode:
+        critical_terms = ("credential", "secret", "private key", "privilege escalation", "cryptograph", "crypto")
+        high_terms = ("auth", "security", "permission", "access control", "identity", "session", "rbac", "policy", "deployment", "payment", "billing")
+        return "critical" if any(term in risk_text for term in critical_terms) else "high" if any(term in risk_text for term in high_terms) or any(str(path).startswith(".github/workflows/") for path in paths) else "normal"
+    critical_terms = ("credential", "secret", "private key", "authorization", "privilege escalation", "cryptograph", "crypto")
+    high_terms = ("auth", "security", "permission", "access control", "identity", "session", "rbac", "policy", "workflow", "deployment", "payment", "billing")
+    return "critical" if any(term in risk_text for term in critical_terms) else "high" if any(term in risk_text for term in high_terms) else "normal"
+
+
 def task_target_blocker(task, tracked):
     """No application-specific target assumptions exist in standalone DW."""
     return None
@@ -936,13 +959,7 @@ def main():
     if not authorized_paths or not seen.issubset(authorized_paths):
         stop("Patch denied: generated paths exceed the immutable pre-generation authorization set.")
     task_match = re.search(r"\[DW_TASK_ID=([a-zA-Z0-9_.-]+)\]", task)
-    risk_text = (task + " " + " ".join(sorted(seen))).lower()
-    if self_modification_mode:
-        critical_terms = ("credential", "secret", "private key", "privilege escalation", "cryptograph", "crypto")
-        high_terms = ("auth", "security", "permission", "access control", "identity", "session", "rbac", "policy", "deployment", "payment", "billing")
-        risk = "critical" if any(term in risk_text for term in critical_terms) else "high" if any(term in risk_text for term in high_terms) or any(path.startswith(".github/workflows/") for path in seen) else "normal"
-    else:
-        risk = "critical" if any(term in risk_text for term in ("credential", "secret", "private key", "authorization", "privilege escalation", "cryptograph", "crypto")) else "high" if any(term in risk_text for term in ("auth", "security", "permission", "access control", "identity", "session", "rbac", "policy", "workflow", "deployment", "payment", "billing")) else "normal"
+    risk = classify_execution_risk(task, seen, self_modification_mode=self_modification_mode)
     execution_task = DWTask(
         id=task_match.group(1) if task_match else "generated-task",
         title=summary,
