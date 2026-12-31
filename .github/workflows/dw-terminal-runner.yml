@@ -6,7 +6,8 @@ on:
     types: [dw-terminal-mailbox-message]
 
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
 
 concurrency:
   group: dw-terminal-runner
@@ -66,6 +67,8 @@ jobs:
           DW_TERMINAL_GATEWAY_URL: ${{ secrets.DW_TERMINAL_GATEWAY_URL }}
           DW_TERMINAL_INSTALLATION_ID: ${{ secrets.DW_TERMINAL_INSTALLATION_ID }}
           DW_TERMINAL_INSTALLATION_TOKEN: ${{ secrets.DW_TERMINAL_INSTALLATION_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
           DW_REPOSITORY_ROOT: ${{ github.workspace }}/dw-repository
           RUNNER_TEMP: ${{ runner.temp }}
         working-directory: dw-repository

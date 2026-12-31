@@ -224,13 +224,17 @@ Deliverable: satu execution graph dari request ke response/evidence.
 Validasi: real handler invocation, state-owner map, integration report,
 failure/restart continuity.
 Acceptance: IN_PROGRESS. Phase 7 adalah Python-only; Android tidak termasuk.
-Terminal free text saat ini tetap pada rute baca-saja; jalur coding Owner ke
-Runtime.execute_request dan persistensi hasil belum terhubung. Owner telah
-memberi otorisasi terbatas untuk mengimplementasikan perintah coding eksplisit
-pada sesi Owner terautentikasi melalui OwnerPolicy, dengan hasil dipersistenkan
-melalui PR. Otorisasi ini tidak mengizinkan free-text auto-write, auto-merge,
-deployment, atau perubahan auth/privilege; implementasi dan acceptance tetap
-harus diselesaikan pada Phase 7.
+Terminal free text tetap pada rute percakapan; hanya perintah /code eksplisit
+dengan daftar path file yang disebutkan Owner dapat masuk ke jalur coding.
+Runner menjalankan proposal melalui Unified Brain, OwnerPolicy, Runtime.execute_request,
+TaskLedger, dan quality gate; hasil hanya dipersistenkan sebagai PR, tidak di-merge.
+Workflow memiliki izin contents:write dan pull-requests:write yang dibatasi untuk
+pembuatan branch/PR dari hasil tersebut. Izin ini tidak membuka akses secret,
+tidak mengubah branch protection, dan tidak memberi izin merge/deploy.
+Acceptance tetap menunggu CI dan uji round-trip Terminal yang berhasil.
+Owner telah memberi otorisasi terbatas untuk perintah coding eksplisit pada
+sesi Owner terautentikasi melalui OwnerPolicy. Otorisasi ini tidak mengizinkan
+free-text auto-write, auto-merge, deployment, atau perubahan auth/privilege.
 
 FASE 8 — SECURITY, RELIABILITY, DAN OPERATIONS
 ----------------------------------------------
