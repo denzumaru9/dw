@@ -605,6 +605,7 @@ class UnifiedBrain:
             CapabilityDescriptor("checkpoint_management", "continuity", ("create_checkpoint", "restore_checkpoint")),
             CapabilityDescriptor("objective_management", "strategy", (
                 "decide_next_objective", "activate_objective", "plan_objective_tasks", "accept_objective",
+                "lifecycle_register", "lifecycle_activate", "lifecycle_accept", "lifecycle_status",
             )),
             CapabilityDescriptor("control_cycle", "governance", ("run_control_cycle",)),
             CapabilityDescriptor("review_coverage", "assurance", ("verify_review_coverage",)),
