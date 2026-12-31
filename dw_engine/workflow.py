@@ -240,7 +240,7 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
         digest=hashlib.sha256(diff).hexdigest()
         if not diff or not paths:
             return {"state":"blocked","changed_paths":paths,"reason":"No actual HEAD-relative source diff."}
-        validation=run_validation(root,validation_commands)
+        validation=run_validation(root,validation_commands,env=_self_mod_validation_environment())
         if not validation.get("passed"):
             return {"state":"blocked","changed_paths":paths,"diff_sha256":digest,"validation":validation,"reason":"DW regression validation failed."}
         # Regression evidence is supplied by the complete test suite above. Keep
@@ -321,6 +321,20 @@ def _safe_failure_summary(exc:Exception)->str:
     value=re.sub(r"(?i)(api[_-]?key|access[_-]?token|authorization)\s*[:=]\s*[^\s,;]+",r"\1=[REDACTED]",value)
     value=re.sub(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,})\b","[REDACTED]",value)
     return (value[:800] or type(exc).__name__)
+
+
+def _self_mod_validation_environment()->dict[str,str]:
+    """Keep live model credentials/provider selection out of regression subprocesses."""
+    env=os.environ.copy()
+    for key in (
+        "INFERWAY_API_KEY","DW_INFERWAY_MODEL","DW_INFERWAY_BASE_URL",
+        "DW_INFERWAY_TIMEOUT_SECONDS","DW_INFERWAY_SELF_CODING_ACCEPTANCE",
+        "DW_INFERWAY_STATE_DIR",
+    ):
+        env.pop(key,None)
+    env["DW_CODING_PROVIDER"]="local"
+    env["DW_EXTERNAL_AI_ENABLED"]="false"
+    return env
 
 
 def _assessment_failure_detail(assessment:dict)->str:

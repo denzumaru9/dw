@@ -5,6 +5,7 @@ import hashlib
 import json
 import subprocess
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -14,12 +15,14 @@ class ValidationCommand:
     name:str; argv:tuple[str,...]; cwd:str="."; timeout_seconds:int=300
 class ValidationError(ValueError): pass
 def run_validation(root: Path, commands: list[ValidationCommand] | tuple[ValidationCommand, ...],
-                   *, max_commands: int = 20) -> dict:
+                   *, max_commands: int = 20, env: Mapping[str, str] | None = None) -> dict:
     """Run bounded argv-only checks and return reproducible, size-bounded evidence."""
     if isinstance(max_commands, bool) or not isinstance(max_commands, int) or not 1 <= max_commands <= 100:
         raise ValidationError("max_commands must be an integer in 1..100.")
     if not isinstance(commands, (list, tuple)) or not commands or len(commands) > max_commands:
         raise ValidationError("Validation command count outside bounds.")
+    if env is not None and (not isinstance(env, Mapping) or not all(isinstance(k, str) and isinstance(v, str) for k, v in env.items())):
+        raise ValidationError("Validation environment must map string keys to string values.")
     try:
         root = Path(root).resolve(strict=True)
     except (OSError, TypeError, ValueError) as exc:
@@ -56,7 +59,7 @@ def run_validation(root: Path, commands: list[ValidationCommand] | tuple[Validat
         started = time.monotonic()
         try:
             run = subprocess.run(
-                list(item.argv), cwd=cwd, capture_output=True, text=True,
+                list(item.argv), cwd=cwd, capture_output=True, text=True, env=env,
                 timeout=item.timeout_seconds, check=False, shell=False,
             )
             stdout = run.stdout or ""
