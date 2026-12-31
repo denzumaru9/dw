@@ -46,6 +46,7 @@ class TerminalCodingCommandTests(unittest.TestCase):
         from dw_engine.execution import dw_self_modification_paths
         denied = (
             "dw_engine/execution.py",
+            "dw_engine/brain/governance.py",
             ".github/workflows/autonomous-dev.yml",
             "dw_engine/*.py",
             "../outside.py",
