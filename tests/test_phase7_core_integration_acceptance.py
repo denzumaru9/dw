@@ -54,6 +54,31 @@ class Phase7CoreIntegrationAcceptanceTests(unittest.TestCase):
             )
             self.assertTrue(routed_status.success, routed_status.reason)
             self.assertIsInstance(routed_status.output, dict)
+
+            class CapturingConversation:
+                def __init__(self):
+                    self.knowledge = []
+
+                def reply(self, mailbox, message, *, knowledge=None):
+                    self.knowledge = list(knowledge or [])
+                    return "Brain routed specialist response."
+
+            capture = CapturingConversation()
+            conversation_result = runtime.brain.invoke(
+                "conversation",
+                "reply_to_message",
+                mailbox=TerminalMailbox(state_dir / "conversation.sqlite3"),
+                message="Periksa status inference model lokal.",
+                conversation=capture,
+            )
+            self.assertTrue(conversation_result.success, conversation_result.reason)
+            self.assertEqual("Brain routed specialist response.", conversation_result.output)
+            tool_result = next(
+                item for item in capture.knowledge
+                if item.get("category") == "hasil alat read-only"
+            )
+            self.assertIn("Brain memilih capability provider_inference", tool_result["content"])
+
             self.assertEqual(
                 "no_route",
                 runtime.brain.select_capability_route(
