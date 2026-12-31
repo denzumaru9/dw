@@ -149,7 +149,12 @@ does not prove they are all wired, tested, or device-accepted.
 - `android/app/src/main/java/id/dw/terminal/core/brain/BrainObjectiveEngine.kt`, `BrainStateReconciler.kt`,
   `BrainControlCycle.kt`, `BrainEngineeringEngine.kt`,
   `BrainReasoningEngine.kt`, `BrainMediaProcessor.kt`,
-  `BrainSnapshotCodec.kt`, `UnifiedBrainCapabilityCoverage.kt`.
+  `BrainSnapshotCodec.kt`, `BrainLanguage.kt`, `BrainLogic.kt`,
+  `BrainNaturalReplies.kt`, `BrainNeuralWriter.kt`, `BrainTextRelations.kt`,
+  `AndroidSafeBootstrapPolicy.kt`, `CodeTaskContract.kt`,
+  `LearningEvaluationGate.kt`, `MediaEvidenceManifest.kt`,
+  `NativeCodingEngine.kt`, `NativeCognitiveEngine.kt`, `NativeSelfModel.kt`,
+  `UnifiedBrainCapabilityCoverage.kt`.
 
 **Contracts/policy/planning/execution/evidence/recovery**
 - `android/app/src/main/java/id/dw/terminal/core/contracts/TaskContracts.kt`, `android/app/src/main/java/id/dw/terminal/core/policy/CapabilityPolicy.kt`,
