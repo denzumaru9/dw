@@ -107,7 +107,7 @@ class InternalResearchAgent:
         matched = len(tokens & haystack)
         # Require at least one distinctive topic token; unrelated search-engine
         # pages are discarded before evidence enters the synthesis context.
-        return matched if matched >= max(1, int(len(tokens) * 0.2)) else 0
+        return matched if matched >= (2 if len(tokens) >= 3 else 1) else 0
 
     @staticmethod
     def _source(row: dict, query: str, topic: str) -> ResearchSource | None:
@@ -177,7 +177,7 @@ class InternalResearchAgent:
                     page_text = page.get("text") if isinstance(page, dict) else None
                     page_title = page.get("title") if isinstance(page, dict) else None
                     final_url = page.get("url") if isinstance(page, dict) else None
-                    if isinstance(page_text, str) and len(page_text.strip()) >= 80 and self._relevance(topic, (page_title or "") + " " + page_text) > 0:
+                    if isinstance(page_text, str) and len(page_text.strip()) >= 80 and self._relevance(topic, str(page_title or "") + " " + page_text) > 0:
                         enriched.append(ResearchSource(
                             title=(page_title if isinstance(page_title, str) and page_title.strip() else source.title)[:200],
                             snippet=page_text.strip()[:10_000],
