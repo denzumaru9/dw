@@ -226,13 +226,14 @@ class TerminalTests(unittest.TestCase):
         self.assertIn(("knowledge_memory", "recall_knowledge"), calls)
         self.assertIn(("knowledge_memory", "forget_knowledge"), calls)
 
-    def test_conversation_context_uses_latest_turns_after_multiple_pages(self):
+    def test_conversation_context_preserves_task_anchor_and_latest_turns_after_multiple_pages(self):
         for index in range(120):
             self.mailbox.send_from_owner(f"owner-{index}", f"owner message {index}")
         engine = ConversationEngine(infer=lambda *_args, **_kwargs: ("ok", "mock", "test"))
         history = engine._history(self.mailbox, "current message")
         self.assertEqual(len(history), 12)
-        self.assertEqual(history[0]["content"], "owner message 108")
+        self.assertEqual(history[0]["content"], "owner message 0")
+        self.assertEqual(history[1]["content"], "owner message 109")
         self.assertEqual(history[-1]["content"], "owner message 119")
 
     def test_idempotency_rejects_reusing_id_for_different_body(self):
