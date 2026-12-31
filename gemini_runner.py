@@ -810,9 +810,21 @@ def main():
                 source = resolved.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
                 continue
-            block = "\n--- EXACT CURRENT TASK TARGET SOURCE: " + name + " ---\n" + source + "\n"
-            if exact_size + len(block) > 24000:
-                stop("Phase 7 exact source context exceeds its bounded 24,000-character budget.")
+            if name == "dw_engine/runtime.py":
+                source_lines = source.splitlines()
+                method_start = next(
+                    (index for index, line in enumerate(source_lines)
+                     if line.startswith("    def plan(")),
+                    None,
+                )
+                if method_start is None:
+                    stop("Phase 7 Runtime source is missing the existing plan() composition anchor.")
+                # Include real imports plus the exact Runtime planning/execution/
+                # quality/recovery methods; omit unrelated Runtime capabilities.
+                source = "\n".join(source_lines[:24]) + "\n\n" + "\n".join(source_lines[method_start:]) + "\n"
+            block = "\n--- EXACT CURRENT TASK SOURCE EXCERPT: " + name + " ---\n" + source + "\n"
+            if exact_size + len(block) > 12000:
+                stop("Phase 7 exact source excerpts exceed their bounded 12,000-character budget.")
             exact_targets.append(block)
             exact_size += len(block)
         if len(exact_targets) != len(hinted_targets):
