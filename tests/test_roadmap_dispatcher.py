@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from roadmap_dispatcher import RoadmapError, parse_official_phases, parse_phase_work_items, select_next_task, verified_existing_task_ids
+from roadmap_dispatcher import RoadmapError, parse_official_phases, parse_phase_work_items, phase_file_scope, select_next_task, verified_existing_task_ids
 
 
 def sample_roadmap():
