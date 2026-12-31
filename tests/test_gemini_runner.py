@@ -536,7 +536,7 @@ class PhaseSevenSourceExcerptTests(unittest.TestCase):
             + len(runtime_excerpt)
             + len("\n--- EXACT CURRENT TASK SOURCE EXCERPT: tests/test_runtime_graph_integration.py ---\n")
             + len(tests_excerpt)
-            + 1
+            + 2
         )
         self.assertLessEqual(total, 24000)
 
