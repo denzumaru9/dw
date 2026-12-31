@@ -88,6 +88,11 @@ const PAGE = String.raw`<!doctype html>
     .who{font-size:11px;font-weight:700;letter-spacing:.18em;color:var(--red)}
     .message.owner .who{color:var(--red-soft)}
     .body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+    .message-copy-row{display:flex;align-items:center;gap:6px;margin-top:5px}
+    .message-copy{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border:1px solid var(--line);border-radius:7px;background:rgba(0,0,0,.28);color:var(--muted);cursor:pointer}
+    .message-copy:hover,.message-copy:focus-visible{border-color:var(--red);color:var(--red-soft);outline:none}
+    .message-copy svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    .message-copy-status{font-size:10px;color:var(--muted)}
     time{display:block;color:var(--muted);font-size:10px;margin-top:4px}
     .empty{margin:auto;text-align:center;color:var(--muted);font-size:13px;padding:24px}
     #chat-status{display:none}
@@ -496,6 +501,23 @@ const PAGE = String.raw`<!doctype html>
     resetSystem();
   }
 
+  async function copyTextToClipboard(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    const temporary = document.createElement("textarea");
+    temporary.value = text;
+    temporary.setAttribute("readonly", "");
+    temporary.style.position = "fixed";
+    temporary.style.opacity = "0";
+    document.body.append(temporary);
+    temporary.select();
+    const copied = document.execCommand("copy");
+    temporary.remove();
+    if (!copied) throw new Error("Clipboard tidak tersedia");
+  }
+
   function messageArticle(owner, text) {
     const article = document.createElement("article");
     article.className = "message " + (owner ? "owner" : "dw");
@@ -506,7 +528,32 @@ const PAGE = String.raw`<!doctype html>
     body.className = "body";
     body.textContent = text;
     const time = document.createElement("time");
-    article.append(who, body, time);
+    article.append(who, body);
+    if (!owner) {
+      const copyRow = document.createElement("div");
+      copyRow.className = "message-copy-row";
+      const copyButton = document.createElement("button");
+      copyButton.type = "button";
+      copyButton.className = "message-copy";
+      copyButton.setAttribute("aria-label", "Salin jawaban DW");
+      copyButton.title = "Salin jawaban";
+      copyButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"></rect><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"></path></svg>';
+      const copyStatus = document.createElement("span");
+      copyStatus.className = "message-copy-status";
+      copyStatus.setAttribute("role", "status");
+      copyStatus.setAttribute("aria-live", "polite");
+      copyButton.addEventListener("click", async () => {
+        try {
+          await copyTextToClipboard(text);
+          copyStatus.textContent = "Tersalin";
+        } catch (_) {
+          copyStatus.textContent = "Gagal menyalin";
+        }
+      });
+      copyRow.append(copyButton, copyStatus);
+      article.append(copyRow);
+    }
+    article.append(time);
     return { article, time };
   }
 
@@ -565,10 +612,6 @@ const PAGE = String.raw`<!doctype html>
     try {
       const data = await signedRequest("GET", "/v1/terminal/sessions");
       savedSessions = Array.isArray(data.sessions) ? data.sessions : [];
-      if (!activeChatSessionId && savedSessions.length) {
-        activeChatSessionId = savedSessions[0].session_id;
-        activeChatSessionIsNew = false;
-      }
       const list = $("session-list");
       list.replaceChildren();
       if (!savedSessions.length) {
@@ -736,8 +779,22 @@ const PAGE = String.raw`<!doctype html>
     session = { installationId, token };
     try {
       await signedRequest("GET", "/v1/terminal/history?after=0&limit=1");
-      activeChatSessionId = null;
-      activeChatSessionIsNew = false;
+      activeChatSessionId = crypto.randomUUID();
+      activeChatSessionIsNew = true;
+      cursor = 0;
+      traceCursor = 0;
+      traceRows = [];
+      rendered.clear();
+      activeMessageIds.clear();
+      optimistic.clear();
+      messages.replaceChildren();
+      const empty = document.createElement("div");
+      empty.className = "empty";
+      empty.textContent = "Terminal siap. Mulai percakapan baru dengan DW.";
+      messages.append(empty);
+      renderTraceLog();
+      waitingSince = 0;
+      broken = false;
       $("token").value = "";
       login.style.display = "none";
       chat.style.display = "flex";
@@ -745,7 +802,6 @@ const PAGE = String.raw`<!doctype html>
       setConnection(true);
       addLoginLog("Login berhasil");
       await loadSavedSessions();
-      await refreshHistory(true);
       if (session) pollHandle = window.setInterval(() => refreshHistory(false), 3000);
     } catch (error) {
       session = null;
@@ -831,20 +887,7 @@ const PAGE = String.raw`<!doctype html>
     const text = $("trace-log").textContent || "";
     const status = $("trace-copy-status");
     try {
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(text);
-      } else {
-        const temporary = document.createElement("textarea");
-        temporary.value = text;
-        temporary.setAttribute("readonly", "");
-        temporary.style.position = "fixed";
-        temporary.style.opacity = "0";
-        document.body.append(temporary);
-        temporary.select();
-        const copied = document.execCommand("copy");
-        temporary.remove();
-        if (!copied) throw new Error("Clipboard tidak tersedia");
-      }
+      await copyTextToClipboard(text);
       status.textContent = "Tersalin";
       $("trace-copy").setAttribute("aria-label", "Log eksekusi berhasil disalin");
     } catch {
