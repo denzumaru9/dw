@@ -12,6 +12,7 @@ from ..runtime import Runtime
 from .contracts import BrainDecision, BrainStatus, CapabilityDescriptor, DecisionAction, EvidenceRecord, Objective
 from .governance import AuthorityPolicy
 from .objectives import ObjectiveEngine
+from .lifecycle import ObjectiveLifecycle, objective_fingerprint
 from .orchestration import CapabilityOrchestrator, CapabilityResult
 from .registry import CapabilityRegistry
 from ..review import verify_review_coverage
@@ -56,16 +57,22 @@ class UnifiedBrain:
         self.registry = registry or self._default_registry()
         self.policy = policy or AuthorityPolicy.from_environment(repository_id="denzumaru9/dw")
         self.orchestrator = CapabilityOrchestrator(self.registry, self.policy)
-        self._bind_runtime_capabilities()
+        # ObjectiveEngine is the sole objective definition/state owner. The
+        # lifecycle adapter below persists operations against this same instance.
         self.objectives = ObjectiveEngine(evidence_verifier=evidence_verifier)
         self.status = BrainStatus.IDLE
         self._last_observation: dict | None = None
         self._last_decision: BrainDecision | None = None
         self.state_reconciler = GlobalStateReconciler()
         self._reconciled_state: dict | None = None
-        # Restore the newest verified local checkpoint on startup. Invalid history
-        # must fail closed rather than silently starting from an empty Brain state.
+        # Restore the Brain checkpoint before replaying objective lifecycle events.
         self.restore_checkpoint()
+        self.objective_lifecycle = ObjectiveLifecycle(
+            runtime.memory,
+            engine=self.objectives,
+            authorize=lambda operation, risk: self.policy.authorize("execute_objective", risk=risk)[0],
+        )
+        self._bind_runtime_capabilities()
 
     def _bind_runtime_capabilities(self) -> None:
         """Bind trusted deterministic Runtime adapters; never bind model or patch writers."""
@@ -119,6 +126,10 @@ class UnifiedBrain:
             ("objective_management", "activate_objective"): self.activate_objective,
             ("objective_management", "plan_objective_tasks"): self.plan_objective_tasks,
             ("objective_management", "accept_objective"): self.accept_objective,
+            ("objective_management", "lifecycle_register"): lambda objective, operation_id: self.objective_lifecycle.register(objective, operation_id=operation_id),
+            ("objective_management", "lifecycle_activate"): lambda objective_id, operation_id: self.objective_lifecycle.activate(objective_id, operation_id=operation_id),
+            ("objective_management", "lifecycle_accept"): lambda objective_id, evidence, operation_id: self.objective_lifecycle.accept(objective_id, evidence, operation_id=operation_id),
+            ("objective_management", "lifecycle_status"): lambda: self.objective_lifecycle.status(),
             ("control_cycle", "run_control_cycle"): self.run_cycle,
             ("review_coverage", "verify_review_coverage"): verify_review_coverage,
             ("generative_engineering", "generate_natural_language"): self.generative.generate_natural_language,
@@ -596,6 +607,7 @@ class UnifiedBrain:
             CapabilityDescriptor("checkpoint_management", "continuity", ("create_checkpoint", "restore_checkpoint")),
             CapabilityDescriptor("objective_management", "strategy", (
                 "decide_next_objective", "activate_objective", "plan_objective_tasks", "accept_objective",
+                "lifecycle_register", "lifecycle_activate", "lifecycle_accept", "lifecycle_status",
             )),
             CapabilityDescriptor("control_cycle", "governance", ("run_control_cycle",)),
             CapabilityDescriptor("review_coverage", "assurance", ("verify_review_coverage",)),
@@ -634,11 +646,18 @@ class UnifiedBrain:
         return self._last_decision
 
     def add_objectives(self, objectives: Iterable[Objective]) -> None:
-        pending = list(objectives)
-        self.objectives.add_many(pending)
+        pending = tuple(objectives)
+        if not pending:
+            return
+        fingerprints = [objective_fingerprint(item) for item in pending]
+        batch_fingerprint = hashlib.sha256(
+            json.dumps(fingerprints, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()[:32]
+        self.objective_lifecycle.register_many(
+            pending, operation_id=f"brain:register:{batch_fingerprint}",
+        )
         self.runtime.memory.append("unified_brain_objectives_registered",
                                    {"objectives": [item.id for item in pending]})
-        # Persist objective registration so a restart does not silently discard it.
         self.checkpoint()
 
     def observe(self) -> dict:
@@ -722,15 +741,16 @@ class UnifiedBrain:
                           if item["id"] == objective_id), None)
         if candidate is None:
             raise KeyError(objective_id)
-        objective = self.objectives.get(objective_id).objective
-        allowed, reason = self.policy.authorize("execute_objective", risk=objective.risk)
-        if not allowed:
+        try:
+            self.objective_lifecycle.activate(
+                objective_id, operation_id=f"brain:activate:{objective_id}",
+            )
+        except PermissionError as exc:
             self.status = BrainStatus.BLOCKED
             self.runtime.memory.append("unified_brain_objective_activation_denied", {
-                "objective_id": objective_id, "reason": reason,
+                "objective_id": objective_id, "reason": str(exc),
             })
-            raise PermissionError(reason)
-        record = self.objectives.activate(objective_id)
+            raise
         self.runtime.memory.append("unified_brain_objective_activated", {"objective_id": objective_id})
         self.checkpoint()
         self.status = BrainStatus.READY
@@ -755,7 +775,16 @@ class UnifiedBrain:
         return ordered
 
     def accept_objective(self, objective_id: str, evidence: Iterable[EvidenceRecord]) -> None:
-        record = self.objectives.accept(objective_id, evidence)
+        facts = tuple(evidence)
+        evidence_payload = [asdict(item) for item in facts]
+        evidence_fingerprint = hashlib.sha256(
+            json.dumps(evidence_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()[:24]
+        self.objective_lifecycle.accept(
+            objective_id, facts,
+            operation_id=f"brain:accept:{objective_id}:{evidence_fingerprint}",
+        )
+        record = self.objectives.get(objective_id)
         self.runtime.memory.append("unified_brain_objective_accepted", {
             "objective_id": objective_id, "evidence": [item.__dict__ for item in record.evidence],
         })

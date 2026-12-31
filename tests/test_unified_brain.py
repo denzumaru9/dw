@@ -253,6 +253,7 @@ class BrainGovernanceTests(unittest.TestCase):
                 item.source == "ci://run/2" and item.verifier == "ci" and item.sha256 == "b" * 64
             )
             brain = UnifiedBrain(runtime, evidence_verifier=verifier)
+            self.assertIs(brain.objective_lifecycle.engine, brain.objectives)
             brain.add_objectives([Objective("first", "First objective")])
             decision = brain.decide_next_objective()
             self.assertEqual(decision.action, DecisionAction.CONTINUE)
@@ -264,6 +265,7 @@ class BrainGovernanceTests(unittest.TestCase):
             brain.reconcile()
             brain.checkpoint()
             restored_brain = UnifiedBrain(runtime, evidence_verifier=verifier)
+            self.assertIs(restored_brain.objective_lifecycle.engine, restored_brain.objectives)
             restored = restored_brain.restore_checkpoint()
             self.assertIsNotNone(restored)
             self.assertEqual(restored_brain.objectives.snapshot()[0]["id"], "first")

@@ -1,670 +1,325 @@
-DW — ROADMAP TERPADU MENUJU ASISTEN UMUM YANG ANDAL
-========================================================
+DW — ROADMAP ENGINE-ALIGNED
+===========================
 
-AMENDEMEN TARGET OPERASIONAL — PHONE-FIRST (2026-12-28)
------------------------------------------------------
-Amendemen ini menggantikan urutan lama yang menempatkan GitHub/Codespaces
-sebagai host utama dan menunda Android sebagai produk akhir. Pemilik saat ini
-hanya memiliki Vivo Y16 dan tidak memiliki komputer. Karena itu Android adalah
-host DW pertama dan satu-satunya yang tersedia; komputer kelak hanya menjadi
-upgrade kapasitas, bukan prasyarat agar DW dapat berjalan.
+TUJUAN DAN ARSITEKTUR
+---------------------
+DW adalah satu sistem dengan specialist engine yang memiliki batas domain jelas.
+Python adalah implementasi runtime Python yang aktif dikerjakan. Android adalah
+implementasi runtime Kotlin yang dipindahkan ke Phase 13. Keduanya terpisah
+sebagai platform runtime dan mengikuti kontrak/perilaku yang sama.
 
-Target arsitektur: `docs/PHONE_FIRST_ARCHITECTURE.md`. Pemetaan porting:
-`docs/PYTHON_ANDROID_MODULE_MAP.md`. Audit source:
-`docs/PHONE_FIRST_AUDIT_2026-12-28.md`.
+Komposisi runtime:
+- Python: `dw_engine/runtime.py`; control plane: `dw_engine/brain/controller.py`.
+- Android: `android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt`.
+- Terminal tetap satu-satunya antarmuka komunikasi pengguna.
 
-Prinsip implementasi:
-1. Core, Brain, planner, policy, task lifecycle, validator, evidence, memory,
-   ledger, dan recovery harus menjadi host lokal native Android/Kotlin.
-2. Python tetap menjadi referensi perilaku, kontrak, engineering environment,
-   dan test oracle; paket Python tidak diasumsikan dapat dijalankan langsung
-   sebagai production Core Android.
-3. Offline-first adalah persyaratan: deterministic Core dan persistence tetap
-   berfungsi tanpa internet. Model lokal hanya diklaim tersedia setelah runtime
-   dan inferensi nyata dibuktikan pada Vivo Y16.
-4. GitHub adalah source/CI/release; Cloudflare dan Phase 10 adalah adapter
-   opsional. Tidak ada ketergantungan wajib pada komputer atau layanan AI/cloud
-   berbayar. Target biaya tetap Rp0/USD0.
-5. Batas perangkat wajib memperhitungkan Android 12/API 31, heap class 256 MiB,
-   RAM perangkat sekitar 3.72 GiB, dan headroom aktual saat runtime. Tidak ada
-   model besar, unduhan model otomatis, atau bypass preflight resource.
-6. Android update button boleh mengunduh APK dari GitHub Release di dalam app,
-   memverifikasi SHA-256, lalu membuka package installer. Android tetap meminta
-   persetujuan pemasangan; tidak ada silent install. Rilis produksi wajib
-   memakai application ID dan sertifikat penandatanganan yang sama.
-7. Device acceptance dilakukan satu kampanye final di Vivo Y16 setelah
-   integrasi relevan siap; CI/emulator/build tidak menggantikannya.
+Satu alur eksekusi: Request → Brain/Policy → Objective/Plan → Task Ledger →
+Executor → Validator → Evidence → Memory/Checkpoint → Response.
 
-KOREKSI KEBENARAN SOURCE 2026-12-28: audit `main` menemukan Android saat ini
-masih gateway client; tidak ada Kotlin Unified Brain/Core host, Room task ledger,
-JNI/C++ llama.cpp, CMake/NDK, GGUF loader, atau local inference UI di tree.
-Dokumentasi historis yang menyatakan sebaliknya tidak boleh dipakai sebagai
-bukti saat ini. Fase 1 dan Fase 7 tetap IN_PROGRESS sampai implementasi dan
-acceptance baru dibuktikan. Tidak ada phase status atau accepted_phases yang
-diubah oleh amendemen ini.
+Satu runtime hanya boleh memiliki satu pemilik state per domain. Jangan membuat
+engine, facade, ledger, planner, executor, memory, atau recovery kedua untuk
+fungsi yang sudah ada. File presence bukan bukti integrasi atau acceptance.
 
-Status roadmap mengikuti `roadmap_execution.json`: active_phase=7,
-implementation_queue 1–9, implementation_completed_phases 1–6,
-authorized_phases 1–9, accepted_phases=[0]. Fase 0 telah diterima COMPLETE oleh pemilik pada 2026-12-30 berdasarkan 19/19 checklist manual. Phase 7 dibuka kembali pada sisi
-implementasi untuk target Phone-First Android Core Host dan updater; ini tidak
-mengubah phase_status dan tidak menerima fase. Phase 10 tetap workstream bridge
-yang COMPLETE dan bukan host Core atau fase tambahan.
+PETA FILE PER FASE: `docs/DW_ENGINE_ROADMAP_MAP.md`
+PETA INTEGRASI: `docs/DW_SYSTEM_INTEGRATION_MAP.md`
+ARSITEKTUR ANDROID PHASE 13: `docs/PHONE_FIRST_ARCHITECTURE.md`
+KONTRAK PYTHON–ANDROID: `docs/PYTHON_ANDROID_MODULE_MAP.md`
 
-Repository: https://github.com/denzumaru9/dw
-Owner: denzumaru9
-Status: DISETUJUI PEMILIK — IMPLEMENTASI BERTAHAP DALAM SATU PROGRAM
-Baseline: audit repository dan operasional 2026-12-22
-Target biaya: Rp0 / USD0
-Prinsip: bukti sebelum klaim; aman secara default; tidak ada layanan berbayar.
+PRINSIP PENGERJAAN
+------------------
+1. Audit source, caller, state owner, dan tests sebelum menambah kode.
+2. Jika kemampuan ada tetapi belum terhubung, integrasikan pada binding/runtime.
+3. Jika kemampuan rusak, perbaiki implementasi sumbernya.
+4. Implementasi baru hanya untuk gap yang terbukti belum tersedia.
+5. Setiap perubahan harus terhubung ke composition root dan diuji integrasi.
+6. Satu PR aktif. Selesaikan seluruh scope dan validasi PR aktif sebelum PR baru.
+7. Independent review bukan gerbang wajib; validasi dan acceptance adalah gate.
+8. CI, unit test terisolasi, build, atau file presence tidak otomatis membuktikan
+   operasi end-to-end.
+9. Auth/authz, crypto, secrets, credentials, CI privilege, production,
+   deployment, operasi destruktif, dan biaya berbayar tetap perlu izin khusus.
+10. Anggaran Rp0/USD0; tidak ada hidden external inference fallback.
+11. Phase 0 tetap COMPLETE berdasarkan deklarasi Owner 19/19 pada 2026-12-30.
+12. Phase 1 implementasinya merged, tetapi manual acceptance masih pending.
+13. PR #277 adalah satu-satunya PR untuk konsolidasi Phase 2 dan penataan roadmap; jangan buat PR baru sebelum PR ini ditutup.
 
-TUJUAN
-------
-Membangun DW sebagai asisten digital mandiri yang andal: mampu memahami
-permintaan, bernalar melalui model/runtime yang diizinkan, menggunakan memori
-dan alat dengan izin, menyelesaikan pekerjaan, berkomunikasi melalui Android,
-serta mengevaluasi hasilnya. DW bukan salinan ChatGPT dan tidak boleh mengklaim
-kesetaraan sebelum pengukuran yang sah membuktikannya.
+STATUS DAN QUEUE
+----------------
+- Phase 0 COMPLETE (Owner acceptance 19/19).
+- Phase 1 implementation merged; manual acceptance pending.
+- Phase 2 implementation complete pada PR #277 setelah konsolidasi satu ObjectiveEngine dan validasi; formal phase acceptance tetap terpisah.
+- Phase 3–6: implementation-complete pada metadata; acceptance tetap pending dan tidak otomatis accepted.
+- Phase 7–9: jalur Python, bukan Android.
+- Phase 10: ChatGPT ↔ DW bridge adalah workstream opsional yang telah selesai.
+- Phase 11–12: direncanakan, belum masuk implementation queue.
+- Phase 13: Android native product/runtime, direncanakan setelah kontrak dan
+  integrasi lintas-engine Python stabil.
 
-ATURAN GLOBAL
+Implementation queue tetap Phase 1–9. Phase 1–6 implementation-complete; active phase berikutnya = 7 (Python integration). Phase 11–13 belum dispatchable. Penempatan Android di Phase 13 disetujui sebagai struktur
+roadmap, bukan otorisasi untuk memulai implementasi Android sekarang.
+
+ALUR PER FASE
 -------------
-1. DW boleh mengerjakan implementasi roadmap pada repository DW hanya dalam
-   mode dan fase yang secara eksplisit diotorisasi pemilik melalui
-   `roadmap_execution.json`. Izin ini bukan izin tanpa batas: worker tetap
-   dilarang mengubah proteksi kritis, auth/authz, secrets, kredensial,
-   cryptography, privilege CI, deployment, atau produksi tanpa persetujuan
-   khusus. Self-modification harus memakai allowlist yang sudah ada dan tidak
-   boleh melemahkan fail-closed behavior.
-2. Satu fase roadmap = satu PR tersendiri. Kerjakan fase secara berurutan;
-   selesaikan dan verifikasi PR fase aktif sebelum memulai fase berikutnya.
-   Maksimal satu PR aktif; jangan menumpuk atau menggabungkan beberapa fase.
-3. PR boleh di-merge setelah gerbang fase PR terpenuhi: implementasi selesai,
-   tes/regresi lulus, dependensi aman, dan tidak ada blocker kritis. Independent
-   review bukan gerbang wajib. Setelah merge, verifikasi commit pada main.
-   Operationally Ready tetap gerbang terpisah sebelum DW dinyatakan siap
-   operasional atau digunakan mandiri. P/P mengizinkan pengerjaan, bukan
-   deployment, perubahan produksi, atau tindakan lain yang memerlukan izin khusus.
-4. Tidak ada deployment, perubahan produksi, perubahan secret, perluasan
-   privilege, operasi destruktif, atau layanan berbayar tanpa izin khusus.
-5. Anggaran Rp0/USD0. Jangan aktifkan trial, paid tier, auto-upgrade, atau
-   fallback eksternal berbayar. Jika opsi gratis tidak layak, tandai BLOCKED.
-6. Jangan membaca, mencetak, mengirim, atau meminta token/secret. Jangan masukkan
-   data memori privat ke commit, log, artefak publik, atau issue.
-7. ENCEP tetap sistem terpisah. Integrasi hanya melalui kontrak eksplisit; jangan
-   menduplikasi intelligence core ENCEP di DW.
-8. Capability/algorithm benchmark hanya setelah pemilik secara eksplisit berkata
-   "uji". Validasi rutin CI dan tes regresi tetap berjalan sesuai kebijakan.
-9. PASS memerlukan acceptance evidence. Selain itu gunakan NOT RUN / BLOCKED /
-   IN PROGRESS. CI hijau bukan bukti operasi end-to-end.
-10. Roadmap ini menggantikan reset sebelumnya. Tidak ada fase lama diwariskan.
+1. Audit keseluruhan scope fase dan semua file/caller yang sudah ada.
+2. Implementasikan atau integrasikan sampai scope fase lengkap.
+3. Jalankan pemeriksaan terarah selama implementasi bila diperlukan.
+4. Setelah scope lengkap, jalankan satu validation bundle pada exact commit:
+   regression, integration, acceptance, dan CI relevan.
+5. Jika gagal, perbaiki akar masalah pada PR yang sama dan ulangi tes relevan.
+6. Tutup/merge PR hanya setelah semua gate terpenuhi; verifikasi main sebelum
+   fase berikutnya.
+7. Jangan mengubah accepted_phases hanya karena implementation task selesai.
 
-URUTAN EKSEKUSI DAN STATUS TERKINI — PHONE-FIRST (2026-12-28)
-----------------------------------------------------------------
-Urutan prioritas target saat ini:
-1. Rekonsiliasi source dan dokumentasi; semua klaim harus cocok dengan main.
-2. Tetapkan kontrak lintas bahasa dan pemetaan Python → Kotlin sebelum porting.
-3. Bangun Android DW Core Host: lifecycle, Brain, policy, planner, executor,
-   validator, evidence, task ledger, memory, dan recovery lokal.
-4. Buktikan deterministic request → policy → plan → execution → validation →
-   persisted result secara offline tanpa model dan tanpa network.
-5. Integrasikan local inference bounded hanya setelah runtime Android benar-benar
-   ada; buktikan pada Vivo Y16, bukan hanya pada emulator atau CI.
-6. Port memory/crypto/recovery memakai Android Keystore dan SQLite/Room; jangan
-   menyalin asumsi POSIX/environment Python ke Android.
-7. Tambahkan device acceptance final dan signed release/updater acceptance.
-8. Cloudflare/Phase 10 tetap optional adapters; desktop adalah host masa depan.
-9. Target 100/100 berlaku per fase dan acceptance gate tetap terpisah. CI hijau,
-   dokumentasi, mock, atau build APK bukan bukti operasi end-to-end.
-10. Capability/algorithm benchmark tetap menunggu perintah eksplisit "uji".
-
-Mode implementasi bertahap (otorisasi pemilik 2026-12-24): dispatcher boleh
-menjalankan antrean IMPLEMENTASI Fase 1–9. Mode ini hanya menyelesaikan work
-items implementasi; ia TIDAK menjalankan phase-acceptance audit, TIDAK mengubah
-status acceptance Fase 1–9, dan TIDAK menyatakan fase-fase tersebut COMPLETE.
-Fase 0 telah diterima secara terpisah oleh pemilik pada 2026-12-30 dan tidak
-termasuk antrean implementasi. Setelah antrean implementasi 1–9 selesai, status
-fase-fase tersebut tetap menunggu acceptance campaign sesuai dependency dan bukti.
-Implementasi Fase 7 tetap menjadi tanggung jawab DW; acceptance perangkat tetap ditunda ke final campaign.
-
-Status fase harus evidence-based. Label historis "Status awal" pada uraian fase bukan bukti status saat ini. `roadmap_execution.json` schema 2 adalah metadata eksekusi saat ini: `roadmap_status=active`, `dispatch_mode=implementation_queue`, `active_phase=7`, `implementation_queue=[1,2,3,4,5,6,7,8,9]`, `implementation_completed_phases=[1,2,3,4,5,6]`, `authorized_phases=[1,2,3,4,5,6,7,8,9]`, dan `accepted_phases=[0]`. Fase 0 berstatus COMPLETE berdasarkan penerimaan manual pemilik 19/19 pada 2026-12-30. Phase 7 dibuka kembali pada sisi implementasi berdasarkan arahan pemilik 2026-12-28 karena audit membuktikan target Android Core Host/Phone-First belum ada di source; implementasi Terminal gateway client terdahulu tetap merupakan bukti pekerjaan sebelumnya, bukan bukti Phone-First host. Phase 0 berstatus `COMPLETE` dan tercatat pada `accepted_phases`; Phases 1–9 tetap `IN_PROGRESS` kecuali statusnya diperbarui melalui acceptance terpisah. Fase 0 tidak masuk antrean implementasi ini. `roadmap_evidence.json` mencatat acceptance Fase 0 beserta batas bukti manualnya. Jangan menambah fase, menerima fase, atau memperluas scope tanpa persetujuan pemilik yang sesuai.
-
-Status Terminal Runner (audit read-only 2026-12-27; kebijakan owner ditegaskan 2026-12-27): workflow `.github/workflows/dw-terminal-runner.yml` memiliki trigger `workflow_dispatch` dan tidak memiliki schedule. `TerminalHub` memanggil GitHub workflow-dispatch API saat pesan mailbox owner yang terautentikasi masuk; jalur operasional yang dipilih pemilik adalah tetap aktif secara event-driven. Cooldown dispatch 10 detik dan batas claim tiga pesan per invocation telah diverifikasi pada source. Tidak ada schedule/polling pemulihan; backlog dapat menunggu trigger berikutnya. Keputusan ini mempertahankan perilaku event-driven yang sudah ada dan tidak menambahkan trigger, schedule, atau jalur dispatch baru. Manual dispatch, perubahan hold/reaktivasi, schedule, batas claim, atau perubahan perilaku workflow lainnya tetap memerlukan persetujuan khusus. Tidak ada perubahan secrets, auth/authz, privilege CI, deployment, produksi, biaya, atau operasi destruktif.
-
-FASE 0 — GitHub/Codespaces runtime, kontrak, dan fondasi komunikasi
---------------------------------------------------------------------
-Prioritas fase ini adalah audit dan pembuktian jalur runtime/komunikasi di lingkungan GitHub/Codespaces dengan bukti proses, request-response nyata, kontrak, korelasi ID, idempotensi, dan diagnostics. CI hanya bukti tes yang dijalankan. Acceptance Android/device round-trip tidak dilakukan pada fase ini; dipindahkan ke rangkaian final acceptance setelah seluruh fondasi siap. Jangan mengaktifkan runner terjadwal untuk menghasilkan bukti. Gunakan hanya prosedur manual/read-only atau lingkungan terisolasi yang secara eksplisit diizinkan dan tidak menimbulkan biaya.
-
-11. Target implementasi 100/100 berlaku untuk setiap fase yang sedang dikerjakan
-    secara individual; bukan target gabungan seluruh fase atau seluruh roadmap.
-    Ikuti ALUR IMPLEMENTASI PER FASE di bawah.
-
-ALUR IMPLEMENTASI PER FASE (WAJIB)
-----------------------------------
-1. Fokus pada implementasi nyata seluruh ruang lingkup fase aktif sampai
-   kelengkapan implementasi fase tersebut mencapai 100/100. Penilaian 100/100
-   ini khusus untuk fase aktif, bukan skor kemampuan seluruh roadmap dan bukan
-   benchmark akhir DW.
-2. Jangan menjalankan siklus build APK, rangkaian pengujian akhir, atau menunggu
-   CI berulang kali untuk setiap perubahan kecil selama implementasi. Hindari
-   siklus validasi yang memutus fokus implementasi.
-3. Selama implementasi, pemeriksaan kode dan tes terarah boleh dilakukan bila
-   diperlukan untuk mencegah kesalahan; jangan menganggapnya sebagai gerbang
-   validasi akhir fase dan jangan mengklaim fase selesai karenanya.
-4. Setelah implementasi fase aktif mencapai 100/100, jalankan satu rangkaian
-   validasi akhir yang terpadu: seluruh tes/regresi yang relevan, build APK
-   Android bila fase menyentuh aplikasi Android atau memerlukannya, serta CI
-   pada hasil akhir fase.
-5. Jika validasi akhir gagal, perbaiki akar masalah pada fase yang sama lalu
-   ulangi hanya validasi yang diperlukan sampai semua gerbang fase terpenuhi.
-6. Setelah gerbang fase lulus, selesaikan PR fase itu, merge sesuai kebijakan
-   merge per fase, verifikasi main, lalu lanjut ke fase berikutnya. Tetap
-   maksimal satu PR aktif.
-7. Jangan mengirim laporan progres, laporan implementasi parsial, atau laporan
-   menunggu build/CI. Laporkan hanya setelah fase benar-benar selesai. Pengecualian
-   hanya blocker nyata yang memerlukan keputusan atau persetujuan pemilik.
-
-
-FASE 0 — BASELINE, INTEGRASI, DAN KOMUNIKASI TERBUKTI
------------------------------------------------------
-Tujuan: membuktikan Android ↔ Gateway ↔ queue/runner ↔ responder ↔ Android.
-Ruang lingkup: audit API/auth/enqueue/claim/reply/stream; telusuri pesan tanpa
-balasan dengan metadata aman; bedakan jalur lokal dan hosted; korelasi request
-dan message ID; error terstruktur.
-Deliverable: diagram sequence, kontrak API, root-cause report, perbaikan, dan
-prosedur round-trip tanpa pengungkapan secret.
-Dependensi: tidak ada.
-Validasi: CI, contract/regression/security tests, serta bukti runtime/request-response di GitHub/Codespaces. Owner-device acceptance ditunda ke final campaign.
-Acceptance tahap ini: runtime dan kontrak komunikasi terbukti melalui bukti non-device yang diizinkan; pesan diproses tepat satu kali dengan korelasi ID dan kegagalan dapat ditindaklanjuti. Reply yang tampil di APK dan round-trip perangkat menjadi acceptance final-only.
-Risiko: perubahan produksi/DO/D1; perlu izin khusus.
-Status awal (historis): IN PROGRESS — login berhasil, balasan belum terbukti. Status acceptance terkini: COMPLETE, diterima pemilik pada 2026-12-30 berdasarkan checklist manual 19/19.
-Implementasi tambahan pada PR fase 0: responder lokal memulihkan balasan yang
-sudah tersimpan sebelum memproses ulang pesan sumber, sehingga crash setelah
-persist reply tidak memicu inference/balasan duplikat. Jalur lokal dan hosted
-memberikan diagnostik kegagalan yang aman dan actionable (hanya tipe exception
-serta langkah berikutnya; tanpa membocorkan exception text, isi pesan, path,
-atau response body). Audit statis 2026-12-23 menemukan mismatch kontrak: runner meminta history limit=100, sedangkan Worker membatasi maksimum 50; mismatch ini menghentikan runner sebelum pemrosesan pesan. Perbaikan limit=50 dan regresi ada pada branch Fase 0; CI lulus pada code/test commit `5b41a07705e9b0fda5508f9fc552a00c15432f22` (Android, Worker, Memory Service, dan Standalone validation). Perbaikan lanjutan memvalidasi ID baris dan next_cursor pada hosted runner serta cursor history lokal agar pagination yang tidak maju ditolak. Koreksi lanjutan pada PR Fase 0 mengambil 500 pesan terbaru melalui reverse cursor `before` (halaman tetap maksimal 50) dan memutar ulang pesan secara kronologis; validasi CI untuk perubahan ini menunggu hasil PR. Catatan round-trip dan reconnect di atas merupakan riwayat implementasi. Acceptance manual Fase 0 telah dinyatakan COMPLETE oleh pemilik pada 2026-12-30 (19/19); acceptance perangkat/Vivo Y16 tetap terpisah dan tidak diklaim lulus oleh catatan ini. Independent review bukan gate fase.
-
-FASE 1 — INTELLIGENCE DAN CORE CONVERSATION
--------------------------------------------
-Tujuan: mengganti canned acknowledgement dengan penalaran umum memakai runtime
-yang disetujui dan memenuhi batas Rp0.
-Ruang lingkup: provider-neutral inference interface; context assembly/budget;
-structured output; streaming bila didukung; timeout/cancel; safe fallback;
-evaluasi opsi lokal/gratis dan supply-chain.
-Deliverable: ADR runtime, adapter, conversation orchestrator, konfigurasi aman,
-dan dokumentasi keterbatasan model.
-Dependensi: Fase 0.
-Validasi: regression rutin; capability assessment menunggu "uji".
-Acceptance: multi-turn conversation berjalan dengan konteks konsisten dan tanpa
-jalur berbayar tersembunyi.
-Risiko: biaya, RAM/CPU, supply-chain, model tidak memadai.
-Status: IN PROGRESS — local conversation engine dan loopback-only adapter tersedia; context budget total, konfigurasi output token, status/probe lokal, SSE/cancellation Python, dan structured JSON output telah diimplementasikan dengan regresi. Android kini memiliki integrasi native llama.cpp CPU melalui JNI, source upstream dipin pada commit `b580dc116e822c85138c7dfcfc396ec60645cb23`, NDK `27.2.12479018`, CMake `3.22.1`, ABI `arm64-v8a`, serta batas awal context 512/token output 128. UI Android sekarang menyediakan impor GGUF pilihan pemilik melalui document picker ke penyimpanan privat (batas 450 MiB, cadangan ruang 64 MiB, tanpa permission penyimpanan luas, tanpa overwrite), preflight kompatibilitas API/ABI/low-memory dan estimasi headroom RAM, pemuatan model manual, serta dialog percakapan lokal multi-turn dengan konteks in-memory terbatas dan pembatalan. Panel lokal dapat digunakan sebelum login Gateway dan tidak menggunakan jaringan. Kandidat Qwen2.5-0.5B-Instruct Q3_K_M telah dipilih dan dipin untuk uji kompatibilitas; file model belum diunduh/diimpor/dimuat. Tidak ada model yang dibundel atau diunduh otomatis. Validasi akhir terpadu pada PR #56 head `dfb1c37c0e8c8d3a3f13e0cc65400e2035b0710f` lulus: Android unit tests dan native APK build, Standalone Engineering, serta Memory Service (run `51282343664`, `51282343674`, `51282343644`). APK kandidat final tersedia sebagai artifact `17640572885` (SHA-256 `39f51253dce8449711fd1137ed87caaf57639d57f86b58a77f2adc12b944e316`). Acceptance perangkat/inferensi tetap menunggu perintah `uji`; fase belum COMPLETE dan PR belum di-merge. Native build/CI lulus pada PR #53 (run 51268381447) dan PR #55 (run 51270397968); validasi batas file GGUF juga diuji termasuk penolakan symlink yang keluar dari direktori privat. Inferensi pada perangkat nyata masih belum diverifikasi. Integrasi streaming UI dan Android↔Gateway↔runner tetap ditunda ke tahap integrasi akhir. Tidak ada hosted/paid fallback. Acceptance evidence terbaru: GitHub Actions run #51950572122 pada PR #143 head `2b1cab5d1a75f09cf82c1f18aac343060b8a9d04` lulus untuk dua giliran lokal menggunakan Qwen2.5-Coder 1.5B Q5; dua inference call, empat baris riwayat, kedua balasan terkirim, dan marker `DW-ORBIT-7319` diingat tepat pada giliran kedua. Capability/coding benchmark tetap NOT RUN sampai pemilik secara eksplisit mengatakan `uji`; Fase 1 belum dinyatakan accepted atau COMPLETE karena dependency dan phase-acceptance gate Fase 0 masih terpisah.
-
-FASE 2 — UNIFIED BRAIN DAN ORKESTRASI TUJUAN
---------------------------------------------
-Tujuan: control plane untuk tujuan, state, prioritas, delegasi, kebijakan,
-lifecycle, dan evidence tanpa menduplikasi reasoning model.
-Ruang lingkup: goal/task graph, global state, scheduler, capability registry,
-policy gate, context handoff, cancellation, deadline, recovery checkpoint.
-Deliverable: Brain contracts/coordinator/state model/event journal/status API.
-Dependensi: Fase 1 dan kontrak Fase 0.
-Validasi: state-machine, determinism/idempotency, authorization, recovery tests.
-Acceptance: tujuan kompleks dapat dipecah, dijadwalkan, dihentikan, dilanjutkan,
-dan dilaporkan dengan state/evidence konsisten.
-Risiko: single point of failure dan state corruption.
-Status awal: IN PROGRESS — Unified Brain control plane dan checkpoint dasar telah tersedia; PR fase 2 menambahkan goal dependency graph deterministik serta checkpoint otomatis setelah registrasi, aktivasi, dan penerimaan objective. Persistensi dan lifecycle belum diuji; scheduler produksi dan autonomous execution tidak diklaim.
-
-FASE 3 — UNIVERSAL CODING INTELLIGENCE
---------------------------------------
-Tujuan: rekayasa perangkat lunak untuk repository eksternal yang dipilih eksplisit.
-Ruang lingkup: dependency/symbol graph, code search, toolchain policy, patch
-generation terikat base SHA, path allowlist, transactional worktree, independent
-review, complete diff coverage, validation evidence, supply-chain checks.
-Deliverable: coding pipeline, repository map, patch/review evidence bundle.
-Dependensi: Fase 1 dan 2.
-Validasi: regression rutin dan disposable fixtures; capability challenge menunggu
-"uji".
-Acceptance: patch eksternal reproducible dan auditable; tidak menulis ke DW atau
-melampaui scope/risiko yang diizinkan.
-Risiko: destructive patch, prompt injection, tool execution.
-Status awal: IN PROGRESS — deterministic engineering foundation telah tersedia di main; PR ini menambahkan bounded read-only source search yang terintegrasi sebagai capability repository_intelligence. Dependency/symbol graph, external worktree, path/risk gates, dan reviewer pipeline sudah memiliki fondasi; acceptance end-to-end dan supply-chain evidence belum diuji.
-
-FASE 4 — AUTONOMOUS TASK EXECUTION TERKENDALI
----------------------------------------------
-Tujuan: menyelesaikan pekerjaan multi-langkah dengan checkpoint dan izin.
-Ruang lingkup: planner/executor/validator/reviewer; idempotent queue; bounded
-retries; failure classification; escalation; human approvals; isolated worktree.
-Deliverable: lifecycle engine, execution policies, task ledger, operator controls.
-Dependensi: Fase 2 dan 3.
-Validasi: crash/retry/idempotency/security regression dan sandbox lifecycle.
-Acceptance: task berakhir pada completed/blocked/needs-input dengan evidence;
-tidak mengarang sukses atau melakukan aksi terlarang.
-Risiko: loop tak terbatas, aksi duplikat, scope creep.
-Status awal: IN PROGRESS — planner/executor/validator/reviewer dan recovery policy sudah tersedia; PR fase 4 menambahkan task ledger SQLite privat yang idempotent, retry budget terbatas, approval verifier fail-closed, serta evidence-bound completion. Tidak ada task execution otomatis dalam ledger ini; lifecycle dan crash/retry acceptance belum diuji.
-
-FASE 5 — KNOWLEDGE DAN LONG-TERM MEMORY
+FASE 0 — FONDASI KOMUNIKASI DAN RUNTIME
 ---------------------------------------
-Tujuan: memori persisten yang aman, dapat dicari, diverifikasi, dikoreksi/dihapus.
-Ruang lingkup: local/hosted adapter, retrieval/provenance/relevance, consent,
-retention, export/delete, encryption/integrity, sync/conflict resolution,
-quota/capacity controls, recovery.
-Deliverable: memory contract, retrieval/indexing, lifecycle controls, runbooks.
-Dependensi: Fase 1 dan 2; integrasi Fase 0.
-Validasi: integrity, isolation, retention/deletion, migration, quota/restore.
-Acceptance: lintas-sesi retrieval dengan izin, provenance, retensi, deletion,
-dan integrity yang terverifikasi.
-Risiko: data leak, memory poisoning, D1 capacity, same-provider backup.
-Status: IN PROGRESS — PR #148 menambahkan verifikasi SHA-256 pada search, relevance retrieval, export, dan technical retrieval; PR #149 menambahkan synthetic deletion, retention-prune, dan capacity drills. PR #152 menambahkan AES-256-GCM untuk content knowledge lokal serta migrasi plaintext yang memverifikasi digest; PR #153 memperbaiki instalasi dependensi cryptography pada workflow acceptance. PR #154 menambahkan tes ciphertext tampering, record-binding, journal non-disclosure, dan rollback migrasi. PR #155 menambahkan rotasi kunci lokal transaksional. PR #156 memperbaiki technical retrieval agar mendekripsi dan mengautentikasi knowledge sebelum pencarian. PR #157 menambahkan owner_scope, consent flag persisten, filter scope/consent sebelum retrieval, dan default fail-closed untuk direct database insert. PR #159 memperluas AES-256-GCM ke descriptive metadata dan menghapus plaintext metadata dari kolom SQLite serta audit journal. PR #161 mempertahankan verified repair patterns saat merge; PR #162 mengarantina konflik event lintas instalasi secara deterministik; PR #163 memperluas lifecycle integrity tests; PR #164 menambahkan pencabutan consent eksplisit. PR #167 menyediakan audit integritas knowledge lokal read-only; PR #172 menguji batas retrieval; PR #173–175 memvalidasi setiap komponen path database terhadap symlink dan mengulang validasi setiap kali database dibuka. PR #176 menambah audit test untuk record kedaluwarsa/dicabut consent, kegagalan autentikasi metadata, dan isolasi owner; exact-head Engine Validation #51991885990, Native Engineering Validation #51991885732, serta Multi-language Coding Acceptance #51991874926 lulus. PR #177 menambah uji persistensi konflik sync lintas reopen dan replay idempoten tanpa mengekspos payload; exact-head DW Engine Validation #52034277277, Native Engineering Validation #52034277304 termasuk verifikasi artefak, dan Multi-language Coding Acceptance #52034277255 lulus. PR #177 di-merge ke main pada `eb3a1f0736ff6b07276a85b91c35eef9e3813e41`. PR #179 memvalidasi keseluruhan acknowledgement upload pada orchestration boundary sebelum status outbox lokal berubah, dengan regression test bahwa acknowledgement malformed tidak dapat menandai sebagian event sebagai uploaded; exact-head DW Memory Service #52034991647 (termasuk local outbox/sync/merge suites), DW Engine Validation #52034991644 (termasuk standard-library regression suite), dan DW Memory Worker #52034991640 lulus. PR #179 di-merge ke main pada `c97e711f9f9d50bbccecb489c82f8bf32740625f`. PR #181 menambahkan validasi preflight dan commit batch acknowledgement outbox dalam satu transaksi SQLite; regression test membuktikan konflik server-sequence pada item kedua me-rollback seluruh batch sehingga item pertama tetap pending. Exact-head DW Memory Service #52035442684 (local outbox/sync/merge suites), DW Engine Validation #52035442757 (standard-library regression suite), dan DW Memory Worker #52035442765 lulus. PR #181 di-merge ke main pada `dec7e8938f21dca86591846271679ba726ece773`. PR #183 menolak submitted upload batch yang malformed (batch kosong/non-list, event bukan object, ID kosong/non-string atau duplikat) dengan `SyncClientError` dan regression tests; exact-head DW Engine Validation #52036386961, DW Memory Service #52036386998, dan DW Memory Worker #52036386979 lulus. PR #183 di-merge ke main pada `f9c5f5b71dc92eee11334e048a9cbb3adc0b20f2`. Dukungan provisioning dan pengelolaan MEK runtime lokal, HKDF/domain separation, migrasi ciphertext v1 ke v2, serta backup SQLite terenkripsi dan restore terautentikasi telah diimplementasikan melalui PR #187. Restore acceptance hanya dilakukan pada database dummy di repo tesdw. MEK lokal owner telah diprovision dan diverifikasi tersedia. KnowledgeStore lokal telah diinisialisasi melalui composition root Runtime pada database privat baru yang kosong; pemeriksaan integrity knowledge dan journal memory lulus, dan snapshot backup terenkripsi berhasil dibuat. Database ini tidak berisi record knowledge saat pemeriksaan, sehingga tidak ada migrasi plaintext record lama yang dilakukan. Tidak ada restore ke database utama. D1/hosted data, produksi, secret produksi, deployment, layanan berbayar, dan Terminal Runner tetap tidak disentuh. Phase 5 tetap IN_PROGRESS dan belum diterima; `accepted_phases` tetap kosong.
+Tujuan: membuktikan kontrak Terminal, gateway, runner, responder, korelasi ID,
+idempotensi, dan request-response.
+Ruang lingkup: komunikasi, pagination, duplicate reply, diagnostics aman.
+File utama: `dw_engine/terminal.py`, `dw_engine/terminal_runner.py`,
+`dw_engine/worker.py`, `services/dw-memory-gateway/`,
+`.github/workflows/dw-terminal-runner.yml`.
+Tes: `tests/test_terminal_runner.py`,
+`tests/test_terminal_runner_roundtrip.py`.
+Dependensi: tidak ada.
+Deliverable: komunikasi terukur dan prosedur acceptance.
+Validasi: checklist manual 19/19 dan regresi komunikasi.
+Acceptance: COMPLETE — diterima Owner 2026-12-30, 19/19.
 
-FASE 6 — MULTIMODAL INTELLIGENCE
---------------------------------
-Tujuan: menambah pemahaman gambar/dokumen dan suara secara bertahap.
-Ruang lingkup: image/document ingestion dengan privacy/size limits; speech-to-text
-dan text-to-speech bahasa Indonesia; voice settings; media lifecycle/consent;
-video hanya setelah image/audio stabil dan runtime gratis tersedia.
-Deliverable: multimodal interfaces, Android UX, daftar format/batas dukungan.
-Dependensi: Fase 1, 2, 5.
-Validasi: parsing/security/privacy regression; capability assessment menunggu "uji".
-Acceptance: media diproses sesuai input dengan batas dan error yang jelas.
-Risiko: inference cost, data sensitif, runtime Rp0 tidak tersedia.
-Status: IN PROGRESS — PR #213 telah di-merge ke main (`29b88dc11e4a2e5b3853f9458321e95f8b9eee1d`). Implementasi menyediakan PDF text extraction (pypdf), image validation/OCR (Pillow + Tesseract), speech-to-text lokal (whisper.cpp + FFmpeg), offline TTS (eSpeak NG), local VLM melalui endpoint OpenAI-compatible loopback, serta video frame sampling maksimal 8 frame dengan OCR. Scanned-PDF OCR dan semantic video understanding belum didukung. Acceptance lokal Codespaces telah dijalankan pada whisper.cpp v1.9.6 dengan model `ggml-base.bin` dan llama.cpp v1.2.0 dengan SmolVLM-500M-Instruct Q8_0: STT menghasilkan transkripsi Indonesia yang tidak sempurna tetapi memuat istilah kunci yang diuji; VLM mengenali objek persegi panjang merah pada gambar uji. Bukti ini adalah acceptance runtime lokal terbatas, bukan bukti kualitas umum atau Android/device acceptance. CI post-merge pada main lulus 14/14 job (run `52115191790`); CI tidak mengunduh bobot model dan bukan pengganti inference acceptance. Tidak ada media upload atau cloud fallback. Fase 6 tetap IN_PROGRESS dan belum diterima; `accepted_phases` tidak berubah.
+FASE 1 — INFERENCE DAN CORE CONVERSATION PYTHON
+-----------------------------------------------
+Tujuan: satu conversation runtime Python dengan provider eksplisit, konteks
+terbatas, multi-turn, streaming/cancel, dan tanpa fallback eksternal diam-diam.
+File utama: `llm_provider.py`, `dw_engine/inference.py`,
+`dw_engine/conversation.py`, integrasi `dw_engine/brain/controller.py`.
+Tes: `tests/test_inference_engine.py`, `tests/test_inference_probe.py`,
+`tests/test_conversation.py`, `tests/test_brain_conversation_acceptance.py`.
+Dependensi: Phase 0.
+Deliverable: conversation runtime terhubung ke Brain.
+Validasi: local inference round-trip, multi-turn context, timeout/cancel,
+structured output, no external fallback.
+Acceptance: implementation merged via PR #276; manual acceptance pending.
 
-FASE 7 — ANDROID PRODUCT DAN PHONE-FIRST CORE HOST
+FASE 2 — UNIFIED BRAIN DAN OBJECTIVE CONTROL PYTHON
 ---------------------------------------------------
-Tujuan: Vivo Y16 menjadi host pertama DW; aplikasi Android menjalankan DW Core
-secara lokal dan offline-first, bukan hanya menjadi remote gateway client.
-Ruang lingkup: native Kotlin Core host; Brain/orchestration; planner dan goal
-graph; policy/capability registry; bounded executor; validator/evidence verifier;
-task ledger/checkpoint/recovery; memory/knowledge; local model manager/inference;
-Android lifecycle/storage/Keystore; gateway/Phase 10 sebagai adapter opsional;
-in-app updater; diagnostics, accessibility, dan owner approval UI.
-Deliverable: Android Core Host, Python↔Kotlin contract fixtures, local inference
-adapter (setelah benar-benar diintegrasikan), encrypted local persistence,
-recovery tests, in-app updater, signed release procedure, dan device runbook.
-Dependensi: Fase 0, 1, 2, 5; multimodal adapter bergantung Fase 6.
-Validasi implementasi: Android unit/native tests, deterministic contract tests,
-storage/recovery tests, updater security tests, dan CI build. Build/emulator tidak
-menggantikan acceptance akhir pada Vivo Y16.
-Acceptance: tanpa internet, Owner request harus melewati authentication/policy,
-planner, task ledger, executor, validator, evidence, memory, dan response.
-Local inference hanya PASS jika model benar-benar dimuat dan memberi jawaban
-melalui Brain pada Vivo Y16. Update acceptance memerlukan release APK yang
-ditandatangani dengan sertifikat sama dan package installer Android.
-Risiko: RAM/heap/storage sempit, Android process death/background restrictions,
-native memory pressure, key loss, permission abuse, signing continuity.
-Status: Phase 7 dibuka kembali pada sisi implementasi oleh pemilik 2026-12-28
-karena target Phone-First belum ada pada source main. Implementasi gateway
-client PR #215 tetap valid untuk ruang lingkup terdahulu, tetapi tidak memenuhi
-Core Host. Updater pertama dibuat di PR #231; E2E update masih BLOCKED tanpa
-signed release dan owner signing identity. Phase 7 tetap IN_PROGRESS dan belum
-accepted; tidak ada phase_status atau accepted_phases yang dinaikkan.
-Working branch PR #232 kini memuat fondasi Core Kotlin, goal graph terbatas, ledger/checkpoint SQLite, memory konteks lokal, policy/executor, sumber JNI llama.cpp Qwen2.5, dan enkripsi isi ledger/memory AES-256-GCM melalui Android Keystore dengan migrasi plaintext transaksional. Enkripsi belum dianggap tervalidasi sampai instrumentation test dan uji perangkat lulus; autentikasi Owner offline serta signed updater E2E tetap menjadi gate terbuka.
+Tujuan: satu Brain control plane dan satu ObjectiveEngine authoritative.
+File utama: `dw_engine/brain/contracts.py`, `dw_engine/brain/controller.py`,
+`dw_engine/brain/objectives.py`, `dw_engine/brain/orchestration.py`, `dw_engine/brain/registry.py`, `dw_engine/brain/state.py`,
+`dw_engine/brain/governance.py`, `dw_engine/goals.py`, `dw_engine/problem_analysis.py`.
+Tes: `tests/test_unified_brain.py`, `tests/test_brain_hardening.py`,
+`tests/test_brain_objective_lifecycle.py`,
+`tests/test_runtime_graph_integration.py`.
+Dependensi: Phase 0–1.
+Deliverable: objective, state, policy, evidence, checkpoint/recovery terhubung
+ke Brain yang ada.
+Validasi: state transition, DAG ordering, idempotency, authorization,
+evidence verification, restart recovery, integration path.
+Acceptance: IMPLEMENTATION_COMPLETE; formal phase acceptance tetap pending.
+`dw_engine/brain/objectives.py` adalah satu-satunya pemilik ObjectiveEngine.
+Adapter `dw_engine/brain/lifecycle.py` menerima instance engine yang sama dari
+UnifiedBrain; identity, checkpoint recovery, dan integrasi telah lulus pada
+validation bundle PR #277.
 
-Audit source lanjutan 2026-12-28 pada PR #232 menemukan dan memperbaiki race
-pembatalan/submit bersamaan, serta kegagalan inisialisasi Core yang sebelumnya
-dapat menutup Activity tanpa layar fail-closed. Ditambahkan shared golden fixture
-Phone-First yang dipakai tes Kotlin dan Python untuk subset task-state, risk,
-failure-kind, capability, approval-risk, evidence, dan memory budget. Semua tes
-baru masih pending eksekusi; PHONE-FIRST-1 baru parsial. Native NDK build,
-inference Qwen2.5 di perangkat, diagnostics lengkap, signed updater E2E, dan
-Vivo Y16 acceptance tetap belum terbukti. Phase 7 tetap IN_PROGRESS dan
-accepted_phases tidak berubah.
+FASE 3 — REPOSITORY DAN CODING INTELLIGENCE PYTHON
+--------------------------------------------------
+Tujuan: source/repository understanding, dependency analysis, coding review,
+dan patch proposal yang terikat source.
+File utama: `dw_engine/repository.py`, `dw_engine/repository_audit.py`, `dw_engine/graph.py`,
+`dw_engine/search.py`, `dw_engine/architecture_analysis.py`, `dw_engine/impact.py`,
+`local_coding_engine.py`, `dw_engine/code_extraction.py`, `dw_engine/language_validation.py`,
+`dw_engine/toolchains.py`, `dw_engine/sql_migration_review.py`, `dw_engine/algorithm_verification.py`,
+`dw_engine/native_engine.py`, `dw_engine/native_pipeline.py`.
+Tes: `tests/test_repository_search.py`,
+`tests/test_repository_graph_and_diff_chunks.py`,
+`tests/test_repository_impact.py`, `tests/test_repository_audit_callers.py`,
+`tests/test_multilanguage_support.py`, `tests/test_dw_native_engine.py`.
+Dependensi: Phase 1–2.
+Deliverable: coding/repository capabilities terikat ke Brain; proposal tetap
+berbeda dari eksekusi.
+Validasi: source SHA, path bounds, graph/caller accuracy, validator coverage.
+Acceptance: IN_PROGRESS; integrasi dan evidence end-to-end harus dibuktikan.
 
-Audit lanjutan PR #232 menambahkan bound-only Android lifecycle service, SQLite
-schema v9 append-only task event journal (registration/lifecycle/checkpoint/
-recovery), diagnostics lokal (SQLite quick_check, row counts, native runtime,
-model digest, Owner lease, dan resource perangkat), batas output recall, serta
-input gate untuk summary kosong. Updater juga mencocokkan versionName APK dengan
-manifest. Perubahan source dan test ini belum dieksekusi; tidak ada NDK/Gradle
-build atau APK. Fase 7 tetap IN_PROGRESS dan belum siap dinyatakan accepted;
-device readiness menunggu validasi terpadu dan uji Vivo Y16.
+FASE 4 — TASK PLANNING, EXECUTION, DAN VALIDATION PYTHON
+--------------------------------------------------------
+Tujuan: satu lifecycle task dari plan hingga terminal state dengan evidence.
+File utama: `dw_engine/planning.py`, `dw_engine/goals.py`, `dw_engine/execution.py`,
+`dw_engine/pipeline.py`, `dw_engine/runner.py`, `dw_engine/worker.py`, `dw_engine/workflow.py`,
+`dw_engine/task_ledger.py`, `dw_engine/patches.py`, `dw_engine/validation.py`, `dw_engine/quality.py`,
+`dw_engine/autonomy.py`, `dw_engine/recovery.py`.
+Tes: `tests/test_task_ledger.py`, `tests/test_workflow_runtime.py`,
+`tests/test_runtime_worker.py`, `tests/test_engineering_execution_acceptance.py`,
+`tests/test_validation_evidence.py`, `tests/test_recovery_agent.py`.
+Dependensi: Phase 2–3.
+Deliverable: planner → ledger → executor → validator → evidence.
+Validasi: duplicate delivery, idempotency, bounded retry, cancellation,
+restart, authorization, evidence-bound completion.
+Acceptance: IN_PROGRESS; TaskLedger bukan executor dan proposal bukan
+task completion.
 
-Audit integrasi lanjutan PR #232 pada 2026-12-28 menambahkan planner
-multi-langkah berbantuan model lokal dengan parser bounded 2–5 sub-tugas kognitif;
-semua langkah tetap memakai capability inference.local/generate yang sudah
-di-allowlist, dan usulan alat/tindakan eksternal ditolak. Brain objective engine
-kini mengatur aktivasi dependency dan acceptance berbasis evidence task-bound.
-SQLite schema v10 menyimpan snapshot Brain terenkripsi dengan AAD per task;
-diagnostics memulihkan/validasi snapshot dan mengautentikasi evidence kembali
-dari output checkpoint terenkripsi. Reconciler membaca event journal untuk
-status unresolved/blocked/accepted/cancelled. Kontrak evidence Kotlin diselaraskan
-dengan Python (failed evidence ditolak). Tes planner/Brain/codec ditambahkan,
-tetapi seluruh Android Gradle/NDK tests masih belum dieksekusi. Replay otomatis
-tetap diblokir sampai side-effect proof tersedia. Signed updater E2E tetap
-memerlukan signing identity Owner; multimodal semantic analysis bergantung
-Fase 6 dan tidak termasuk capability Phone Core saat ini. Phase 7 tetap
-IN_PROGRESS, accepted_phases tidak berubah, PR #232 tetap draft/unmerged.
+FASE 5 — MEMORY DAN KNOWLEDGE CONTINUITY PYTHON
+-----------------------------------------------
+Tujuan: mengintegrasikan journal, task ledger, knowledge, backup, dan sync
+dengan pemilik serta kontrak data yang jelas.
+File utama: `dw_engine/memory.py`, `engineering_memory.py`,
+`dw_engine/workflow_memory.py`, `dw_engine/knowledge.py`, `dw_engine/domain_knowledge.py`,
+`dw_engine/knowledge_retrieval.py`, `dw_engine/knowledge_crypto.py`, `dw_engine/knowledge_key.py`,
+`dw_engine/knowledge_backup.py`, `dw_engine/knowledge_paths.py`, `dw_engine/memory_merge.py`,
+`dw_engine/memory_outbox.py`, `dw_engine/memory_sync.py`, `dw_engine/memory_sync_client.py`,
+`dw_engine/memory_sync_contracts.py`, `dw_engine/github_memory.py`, `dw_engine/verified_learning_sync.py`.
+Tes: `tests/test_engineering_memory.py`, `tests/test_knowledge.py`,
+`tests/test_knowledge_encryption.py`, `tests/test_knowledge_retrieval.py`,
+`tests/test_memory_merge.py`, `tests/test_memory_outbox.py`,
+`tests/test_memory_sync.py`, `tests/test_repository_lifecycle_acceptance.py`.
+Dependensi: Phase 1–2.
+Deliverable: memory terverifikasi, consent-aware, dan recoverable.
+Validasi: integrity, isolation, retention/deletion, dummy backup/restore,
+sync idempotency, restart continuity.
+Acceptance: IN_PROGRESS; journal, task ledger, dan knowledge bukan store
+yang saling menggantikan.
 
-Prosedur signed release ditambahkan pada `docs/ANDROID_SIGNED_RELEASE_PROCEDURE.md`
-sebagai instruksi Owner-only tanpa membuat atau mengonfigurasi key/secret. UI Core
-mempertahankan fail-closed untuk HIGH/CRITICAL; Owner approval UI belum diaktifkan
-karena belum ada capability berisiko tinggi yang disetujui dan perubahan otorisasi
-memerlukan persetujuan terpisah. Acceptance TalkBack/aksesibilitas ditambahkan ke
-runbook perangkat. Fitur mic/location tetap tidak meminta permission; semantic
-multimodal tetap bergantung pada Fase 6.
+FASE 6 — MULTIMODAL PROCESSING PYTHON
+-------------------------------------
+Tujuan: media diproses sesuai modality yang benar-benar tersedia.
+File utama: `dw_engine/media.py`,
+`scripts/prepare_local_multimodal_runtimes.sh`,
+`docs/MULTIMODAL_LOCAL_RUNTIME.md`.
+Tes: `tests/test_media.py` dan runtime acceptance khusus media.
+Dependensi: Phase 1, 2, dan 5.
+Deliverable: media intake dan adapter dengan format/batas/unsupported state jelas.
+Validasi: PDF/OCR/STT/TTS/VLM/video diuji per modality; privacy, size, timeout,
+cancel, dan offline behavior.
+Acceptance: IN_PROGRESS; jangan mengklaim semua modality dari satu tes.
+
+FASE 7 — PYTHON ENGINE INTEGRATION DAN COMPOSITION ROOT
+-------------------------------------------------------
+Tujuan: seluruh specialist Python terhubung lewat satu Runtime dan satu Brain.
+File utama: `dw_engine/runtime.py`, `dw_engine/integration.py`,
+`dw_engine/health.py`, `dw_engine/cli.py`, `dw_engine/terminal.py`,
+`dw_engine/terminal_runner.py`.
+Integration surface: `dw_engine/brain/controller.py`,
+`dw_engine/brain/registry.py`, `dw_engine/brain/orchestration.py`.
+Tes: `tests/test_runtime_graph_integration.py`,
+`tests/test_cross_language_runtime_callers.py`,
+`tests/test_unified_brain.py`, `tests/test_terminal_runner_roundtrip.py`,
+`tests/test_repository_lifecycle_acceptance.py`.
+Dependensi: Phase 1–6.
+Deliverable: satu execution graph dari request ke response/evidence.
+Validasi: real handler invocation, state-owner map, integration report,
+failure/restart continuity.
+Acceptance: IN_PROGRESS. Phase 7 adalah Python-only; Android tidak termasuk.
 
 FASE 8 — SECURITY, RELIABILITY, DAN OPERATIONS
 ----------------------------------------------
-Tujuan: DW aman, dapat dipulihkan, terukur, dan dalam anggaran.
-Ruang lingkup: threat model, authn/authz, least privilege, rate limits, audit
-redaction, immutable workflow SHAs, branch protection evidence, health/readiness,
-privacy-reviewed monitoring, independent backup hanya bila ada tujuan Rp0,
-quota/capacity guard, rollback/incident procedures.
-Deliverable: security baseline, runbooks, provenance/health evidence, recovery plan.
-Dependensi: lintas fase; hardening berjalan terus.
-Validasi: security regression, permissions, safe restore drills.
-Acceptance: threat, recovery, operational state, dan cost ceiling ditinjau;
-unknowns tetap dinyatakan unknown.
-Risiko: monitoring cost, false confidence, recovery-data loss.
-Status audit 2026-12-27: `docs/THREAT_MODEL.md` dan `docs/SECURITY_BASELINE.md` mencatat trust boundaries, token/HMAC/nonce/rate-limit controls, append-only audit metadata, Android Keystore boundary, runner queue caveat, supply-chain drift, dan unknowns. Read-only GitHub metadata menunjukkan `main` belum protected dan tidak ada rulesets/required checks; perubahan branch protection tetap memerlukan keputusan terpisah. PR #217 mematok seluruh 65 action references pada 18 workflow ke verified commit SHA tanpa mengubah trigger, permission, atau job steps; dependency lock gaps tetap ada. PR #218 menambah regression rate limiter fail-closed, nonce replay, dan append-only audit; PR #219 menambah request/query/history/batch bounds. PR #222 menambah TerminalHub dispatch-log redaction; PR #223 menambah readiness unavailable test dan merge pada `642674119027e6bd6350419895d45c93f3c15925`. PR #224 menambah schema-object/fingerprint readiness, exact 1 MiB response-boundary, dan synthetic gateway error-redaction tests; PR #224 merged pada `05bc26735ce031b246d5b3e6160050c9269648b4` dan seluruh 15 job Full Phase Diagnostics serta Worker readiness smoke lulus. Batas source yang terukur: request/response 1 MiB, query 2 KiB, batch 100, download/history page 50, terminal text 4.000 karakter; ini bukan bukti throughput atau kuota provider. Runner tetap aktif secara event-driven atas pesan mailbox owner terautentikasi; manual dispatch tetap tersedia melalui workflow_dispatch, cooldown 10 detik, maksimum 3 pesan per invocation, tanpa schedule atau polling pemulihan. Kebijakan event-driven ini telah dipilih pemilik pada 2026-12-27; perubahan mekanisme Runner di luar perilaku yang ada tetap memerlukan persetujuan khusus. Owner memilih Cloudflare R2 sebagai salinan terpisah dari D1, tetapi tetap satu failure domain Cloudflare; bucket, binding, quota, upload, read-back, dan restore belum diverifikasi. Target RPO <=24 jam dan RTO <=4 jam masih target, bukan hasil ukur. Tidak ada perubahan auth/crypto/secret/CI privilege/branch protection/Runner behavior/hosted data/deployment. Fase 8 tetap `IN_PROGRESS`, belum accepted.
+Tujuan: menjaga sistem fail-closed, dapat dipulihkan, terukur, dan Rp0/USD0.
+File utama: `dw_engine/brain/governance.py`, `dw_engine/safe_bootstrap.py`,
+`dw_engine/identity.py`, `dw_engine/recovery.py`, `dw_engine/health.py`,
+`docs/THREAT_MODEL.md`, `docs/SECURITY_BASELINE.md`.
+Tes: `tests/test_brain_hardening.py`, `tests/test_runtime_health.py`,
+`tests/test_recovery_agent.py`, `tests/test_knowledge_paths.py`.
+Dependensi: lintas Phase 0–7.
+Deliverable: security/reliability evidence dan operational runbooks.
+Validasi: regression dan synthetic restore. Perubahan auth/authz, crypto,
+secrets, CI privilege, production, dan deployment tetap approval-gated.
+Acceptance: IN_PROGRESS.
 
 FASE 9 — CONTINUOUS EVOLUTION DAN QUALITY ASSURANCE
 ---------------------------------------------------
-Tujuan: peningkatan kemampuan terukur tanpa self-modification liar.
-Ruang lingkup: quality gates, regression corpus, release evidence, scorecards,
-feedback-to-backlog, architecture fitness, dependency freshness, independent
-audit, reproducible comparison dengan task set asisten.
-Deliverable: evolution controller, evidence dashboard, periodic review/report.
-Dependensi: seluruh fase.
-Validasi: reproducible regressions; capability scoring hanya setelah "uji".
-Acceptance: setiap rilis punya before/after evidence, regression status, risk
-review, cost check, dan owner approval. Tidak ada klaim parity tanpa bukti.
-Risiko: metric gaming, regression, uncontrolled scope expansion.
-Status awal: IN PROGRESS — PR fase 9 menambahkan append-only release evidence ledger, completeness gate per Fase 0–9, before/after artifact digests, independent review/risk/cost/owner approval references, dan scorecard status yang tetap NOT EVALUATED sampai final validation campaign owner-authorized. Evaluator tidak menjalankan tes/build/CI/benchmark/device acceptance dan tidak memberikan skor otomatis.
+Tujuan: setiap perubahan reproducible, evidence-bound, dan tidak merusak
+kemampuan yang telah diterima.
+File utama: `dw_engine/evolution.py`, `dw_engine/quality.py`,
+`dw_engine/validation.py`, `dw_engine/review.py`,
+`dw_engine/research_verifier.py`, `dw_engine/native_learning.py`,
+`dw_engine/native_patch_validation.py`, `roadmap_dispatcher.py`,
+`roadmap_execution.json`, `roadmap_evidence.json`.
+Tes: `tests/test_validation_evidence.py`,
+`tests/test_repository_audit_callers.py`, `tests/test_dw_native_engine.py`,
+`tests/test_workflow_runtime.py`.
+Dependensi: Phase 1–8.
+Deliverable: evidence registry, regression matrix, dan status roadmap konsisten.
+Validasi: exact-commit evidence, CI reconciliation, roadmap parser,
+phase dependency dan acceptance-state invariants.
+Acceptance: IN_PROGRESS.
 
-Bobot scorecard 100 poin (bukan skor saat ini):
-Fase 0: 10; Fase 1: 15; Fase 2: 10; Fase 3: 12; Fase 4: 10;
-Fase 5: 10; Fase 6: 8; Fase 7: 10; Fase 8: 10; Fase 9: 5.
-Total: 100. NOT RUN, BLOCKED, IN PROGRESS, atau bukti yang tidak independen
-tidak dapat memperoleh poin penuh. Pelanggaran hard gate membatalkan klaim 100/100.
+FASE 10 — CHATGPT ↔ DW BRIDGE (OPSIONAL)
+----------------------------------------
+Tujuan: komunikasi ChatGPT ↔ DW sebagai adapter, bukan Core dependency.
+File utama: `services/dw-memory-gateway/`, `dw_engine/github.py`,
+`dw_engine/github_public.py`, `dw_engine/terminal.py`,
+`dw_engine/terminal_runner.py`, `.github/workflows/dw-memory-gateway.yml`.
+Dependensi: Phase 0.
+Deliverable: optional communication bridge.
+Validasi: contract tests sesuai scope bridge.
+Acceptance: WORKSTREAM COMPLETE; bukan accepted phase Core dan bukan inference host.
 
-WORK BREAKDOWN PER FASE
-========================
+FASE 11 — PUBLIC RESEARCH DAN SOURCE VERIFICATION
+-------------------------------------------------
+Tujuan: public information gathering terpisah dari local repository search.
+File utama: `dw_engine/research_agent.py`,
+`dw_engine/research_verifier.py`, `dw_engine/networking.py`,
+integration melalui `dw_engine/brain/controller.py`.
+Tes: `tests/test_research_agent.py`, `tests/test_research_verifier.py`.
+Dependensi: Phase 1, 2, dan 7.
+Deliverable: provenance/freshness/corroboration source dan refusal jika bukti
+tidak cukup.
+Validasi: source integrity, freshness, network failure, malformed source.
+Acceptance: PLANNED; belum masuk implementation queue.
 
-FASE 1 — INTELLIGENCE DAN CORE CONVERSATION
-- [independent] Definisikan dan uji kontrak provider-neutral request/response dengan fixture deterministik; jangan mengubah provider berbayar atau fallback eksternal.
-- Implementasikan context assembly dengan batas karakter/token eksplisit dan uji pemotongan konteks.
-- Implementasikan structured output parsing dan validasi schema untuk satu format respons.
-- Tambahkan timeout dan cancellation handling pada satu jalur inference lokal.
-- Tambahkan regression tests multi-turn untuk konsistensi konteks dan kegagalan provider.
+FASE 12 — CROSS-RUNTIME CONTRACT FREEZE DAN SYSTEM ACCEPTANCE
+-------------------------------------------------------------
+Tujuan: membekukan kontrak lintas runtime dan menguji satu alur end-to-end
+sebelum Android menjadi fokus implementasi.
+File utama: `dw_engine/contracts.py`, `dw_engine/brain/contracts.py`,
+`dw_engine/memory_sync_contracts.py`,
+`tests/test_cross_language_runtime_callers.py`,
+`tests/test_repository_lifecycle_acceptance.py`,
+`DW_ACCEPTANCE_MATRIX.md`, `DW_CAPABILITY_ACCEPTANCE.md`,
+`docs/FINAL_VALIDATION_CAMPAIGN.md`, `roadmap_evidence.json`.
+Dependensi: Phase 1–11.
+Deliverable: shared contract vectors dan acceptance bundle terikat commit.
+Validasi: contract parity, complete request-to-evidence flow, restart/recovery,
+dan regression.
+Acceptance: PLANNED; belum masuk implementation queue.
 
-FASE 2 — UNIFIED BRAIN DAN ORKESTRASI TUJUAN
-- Implementasikan kontrak goal dan task node minimal dengan ID stabil.
-- Tambahkan validasi dependency graph: missing dependency, duplicate ID, dan cycle.
-- Implementasikan transisi state goal/task deterministik dan validasi transisi ilegal.
-- Persist checkpoint state setelah satu transisi lifecycle yang disepakati.
-- Tambahkan recovery test untuk resume dari checkpoint tanpa duplikasi event.
+FASE 13 — ANDROID PRODUCT DAN NATIVE KOTLIN RUNTIME
+---------------------------------------------------
+Tujuan: integrasikan Android sebagai implementasi runtime Kotlin berdasarkan
+kontrak DW, bukan membangun ulang engine yang sudah ada.
+File utama yang telah ada: `android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt`. Semua path `core/...` berikut relatif terhadap `android/app/src/main/java/id/dw/terminal/`:
+`core/brain/BrainConversationEngine.kt`, `BrainObjectiveEngine.kt`,
+`BrainStateReconciler.kt`, `BrainControlCycle.kt`,
+`BrainEngineeringEngine.kt`, `BrainReasoningEngine.kt`,
+`BrainMediaProcessor.kt`, `BrainSnapshotCodec.kt`,
+`core/brain/BrainLanguage.kt`, `BrainLogic.kt`, `BrainNaturalReplies.kt`,
+`BrainNeuralWriter.kt`, `BrainTextRelations.kt`, `AndroidSafeBootstrapPolicy.kt`,
+`CodeTaskContract.kt`, `LearningEvaluationGate.kt`, `MediaEvidenceManifest.kt`,
+`NativeCodingEngine.kt`, `NativeCognitiveEngine.kt`, `NativeSelfModel.kt`,
+`core/contracts/TaskContracts.kt`, `core/policy/CapabilityPolicy.kt`,
+`core/planning/TaskPlanner.kt`, `core/execution/BoundedExecutor.kt`,
+`core/validation/EvidenceVerifier.kt`, `core/recovery/RecoveryCoordinator.kt`,
+`core/crypto/AndroidCoreCrypto.kt`, `core/memory/LocalConversationMemory.kt`,
+`AndroidMemorySyncOutbox.kt`, `EncryptedKnowledgeBackup.kt`,
+`KnowledgeJournalIntegrity.kt`, `MemorySyncContract.kt`,
+`core/inference/LocalInferenceProvider.kt`,
+`LlamaCppInferenceProvider.kt`, `LocalModelManager.kt`,
+`core/knowledge/BuiltinDomainKnowledge.kt`,
+`core/media/OfflineSpeechCapture.kt`,
+`core/engineering/AuthorizedPatchPipeline.kt`.
+Tes: `android/app/src/test/java/id/dw/terminal/core/`,
+`android/app/src/androidTest/java/id/dw/terminal/core/DwCoreRuntimeRecoveryTest.kt`,
+`docs/PHASE13_VIVO_Y16_DEVICE_ACCEPTANCE.md`, dan shared fixtures
+`tests/test_cross_language_runtime_callers.py`.
+Dependensi: Phase 0–12.
+Deliverable: satu Android composition root, satu alur offline, state owner tunggal,
+kontrak parity, dan Terminal sebagai satu-satunya interface komunikasi.
+Validasi: Kotlin integration, shared golden fixtures, offline round-trip,
+process restart, cancellation/resource limits, inference jika benar-benar wired,
+dan final Vivo Y16 campaign.
+Acceptance: PLANNED. Penempatan Phase 13 disetujui; implementasi belum masuk
+implementation queue aktif.
 
-FASE 3 — UNIVERSAL CODING INTELLIGENCE
-- Tambahkan repository inventory evidence untuk satu bahasa/toolchain yang sudah didukung.
-- Perkuat symbol/dependency index untuk satu pola import yang belum terpetakan.
-- Tambahkan path allowlist test untuk traversal dan symlink escape.
-- Ikat patch proposal pada base SHA dan tolak source yang berubah.
-- Tambahkan regression test complete changed-file coverage pada reviewer.
-
-FASE 4 — AUTONOMOUS TASK EXECUTION TERKENDALI
-- Definisikan task lifecycle transitions dan terminal states secara eksplisit.
-- Tambahkan idempotency test untuk duplicate task submission.
-- Tambahkan bounded retry test untuk transient dan permanent failure.
-- Tambahkan checkpoint/recovery test setelah worker interruption.
-- Pastikan approval gate fail-closed untuk aksi yang memerlukan izin owner.
-
-FASE 5 — KNOWLEDGE DAN LONG-TERM MEMORY
-- Validasi kontrak record memory: ID, owner scope, timestamp, provenance.
-- Tambahkan retrieval filter owner/consent sebelum pencarian konten.
-- Tambahkan retention expiry test pada satu jenis record.
-- Tambahkan deletion audit test dan dokumentasikan batas backup/snapshot.
-- Tambahkan integrity/recovery test untuk journal atau index yang tersedia.
-
-FASE 6 — MULTIMODAL INTELLIGENCE
-- Perkuat validasi MIME, ukuran, digest, dan consent pada intake media.
-- Implementasikan satu parser dokumen lokal yang tidak memerlukan layanan berbayar, bila dependensi tersedia.
-- Tambahkan malformed-input dan resource-limit tests untuk parser tersebut.
-- Definisikan kontrak speech-to-text/text-to-speech tanpa mengklaim provider yang belum tersedia.
-- Tandai capability yang tidak punya runtime gratis sebagai BLOCKED, bukan mock PASS.
-
-FASE 7 — ANDROID PRODUCT DAN PHONE-FIRST CORE HOST
-- [PHONE-FIRST-1] Finalisasi kontrak lintas bahasa untuk Brain, goal, task state, capability, approval, evidence, memory, dan error; tambahkan golden fixtures yang dipakai Python dan Kotlin.
-- [PHONE-FIRST-2] Implementasikan Kotlin Android Core composition root dan lifecycle service yang dapat start/stop/recover tanpa gateway/network.
-- [PHONE-FIRST-3] Port deterministic Brain coordinator, planner/goal graph, policy gate, dan capability registry dengan fail-closed default.
-- [PHONE-FIRST-4] Implementasikan Room/SQLite task ledger, checkpoint, journal, knowledge repository, migration, dan Android Keystore-backed crypto adapter.
-- [PHONE-FIRST-5] Implementasikan bounded executor, validator, evidence verifier, retry budget, dan crash/restart recovery; tidak ada arbitrary shell.
-- [PHONE-FIRST-6] Integrasikan native local inference adapter (llama.cpp/JNI atau alternatif gratis yang terbukti), GGUF/model preflight, resource limits, cancellation, dan Brain conversation path. Jangan klaim local inference sebelum source dan device proof tersedia.
-- [PHONE-FIRST-7] Selesaikan in-app updater: published-release manifest, APK integrity, version rollback protection, same-signature upgrade, dan Android installer handoff. Signed E2E tetap menunggu owner signing identity.
-- [PHONE-FIRST-8] Jalankan consolidated offline/online acceptance pada Vivo Y16: request→Core→memory/ledger→execution→validation→response, app process death/recovery, dan updater.
-- Gateway, Cloudflare, GitHub, serta Phase 10 tetap adapters opsional; tidak boleh menjadi dependency bagi offline Core.
-
-FASE 8 — SECURITY, RELIABILITY, DAN OPERATIONS
-- Tambahkan regression untuk satu boundary non-secret/non-privilege yang sudah ditentukan.
-- Validasi redaction log untuk field sensitif dengan fixture sintetis.
-- Tambahkan readiness test yang membedakan ready, degraded, dan unavailable.
-- Tambahkan restore/integrity test pada data fixture lokal.
-- Dokumentasikan rollback dan incident steps berdasarkan mekanisme yang benar-benar tersedia.
-
-FASE 9 — CONTINUOUS EVOLUTION DAN QUALITY ASSURANCE
-- Definisikan schema release evidence dan validasi field wajib.
-- Tambahkan completeness test untuk before/after artifact digests.
-- Hubungkan regression outcome ke status scorecard tanpa membuat skor capability otomatis.
-- Tambahkan architecture-fitness regression untuk satu invariant penting.
-- Pastikan feedback backlog tidak mengulang task ID merged atau blocked.
-
-ATURAN DEPENDENCY DAN ANTI-DEVIASI
-==================================
-
-DEFINISI SELESAI GLOBAL
------------------------
-Target 100/100 hanya dapat dinilai bila reasoning, conversation, memory, tools,
-coding, multimodal, Android, security, reliability, dan operations memiliki
-acceptance evidence berulang dan independen. Skor bukan hasil jumlah fitur.
-ChatGPT 100/100 adalah skala pembanding yang dinormalisasi, bukan klaim bahwa
-semua sistem memiliki fitur identik.
-
-Urutan utama: Fase 0 -> 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7. Fase 8 adalah hardening
-lintas fase; Fase 9 adalah quality/evolution lintas fase. Paralel hanya bila
-dependency dan acceptance tidak terganggu.
-
-STATUS IMPLEMENTASI SAAT INI
-----------------------------
-Fase 0 IN PROGRESS; Fase 1 IN PROGRESS; Fase 2 IN PROGRESS; Fase 3 IN PROGRESS;
-Fase 4 IN PROGRESS; Fase 5 IN PROGRESS; Fase 6 IN PROGRESS; Fase 7 IN PROGRESS;
-Fase 8 IN PROGRESS; Fase 9 IN PROGRESS; Fase 10 COMPLETE (functional end-to-end acceptance passed 2026-12-27; see Phase 10 evidence below).
-Fase 0–9 tetap IN PROGRESS dan belum diterima; Phase 10 adalah workstream komunikasi terpisah dan tidak mengubah accepted_phases atau roadmap_execution.json.
-Perubahan status wajib didukung evidence dan dicatat di WORK_LOG.md.
-
-
-Phase 5 sync-client follow-up (2026-12-27): PR #185 standardizes malformed submitted upload-batch failures as SyncClientError and proves rejection before network access. Exact-head Engine Validation #52037139056 and Memory Worker #52037139128 passed; merged main SHA: e9080a01de305074208f010f0c1aa0a791078425. Phase 5 remains IN PROGRESS; no acceptance phase was changed.
-
-
-Phase 5 cryptography and backup follow-up (2026-12-27): PR #187 adds HKDF-SHA-256 domain-separated keys for content, metadata, and backup; authenticated v1-to-v2 local migration; owner-local MEK provisioning/check tooling; and encrypted SQLite-consistent backup/restore APIs. Exact-head tests on `ad5f8eb0f9d0ec32dabd3b1cf9fa221a0f147779`: DW Engine Validation #52039521058, DW Native Engineering Validation #52039520987 (825 repository tests and evidence verifier), DW Memory Service #52039521012, and DW Memory Worker #52039520970 passed. PR #187 merged to main as `b6acac350e8a588344b65e7ee1d76eeca8a5222e`. Restore acceptance workflow #52039731022 in `denzumaru9/tesdw` checked out DW main at `b6acac350e8a588344b65e7ee1d76eeca8a5222e` and passed all 5 disposable-fixture restore tests. No owner data, D1/hosted data, production secret, deployment, or Terminal Runner was touched. Phase 5 remains IN_PROGRESS; no phase acceptance was changed.
-
-
-Phase 5 expanded encrypted-backup boundary acceptance (2026-12-27): tesdw PR #6 merged as `2eb7316c363bb57e7ac277200fdf5566c5fa62c0`. Exact-head isolated workflow runs #52041949712 and #52041945940 both passed 12/12 synthetic restore/backup boundary tests against DW main `a2b42bc47f5bffb45a9136a9d588dde02c428490`. Added coverage includes malformed/truncated envelopes, symlinked source/target path components, malformed synthetic MEK, invalid backup key length, private-permission enforcement, and preservation of dummy targets on failure. No DW implementation code, owner data, real MEK, D1/hosted data, production, secrets, deployment, paid infrastructure, or Terminal Runner was touched. Phase 5 remains IN_PROGRESS and accepted_phases remains empty.
-
-
-FASE 10 — KOMUNIKASI LANGSUNG CHATGPT ↔ DW MELALUI GITHUB / CLOUDFLARE
-----------------------------------------------------------------------------
-Tujuan: pemilik dapat mengirim pesan dari percakapan ChatGPT ke DW dan membaca
-balasan asli DW pada percakapan yang sama. Tidak membangun server MCP, custom
-ChatGPT app, GPT Action, OpenAI API berbayar, relay berbayar, atau upgrade paket.
-Target biaya Rp0/USD0.
-
-Transport yang dipilih:
-- GitHub issue comments menjadi kanal pesan yang dapat ditulis dan dibaca
-  langsung melalui integrasi GitHub yang sudah tersedia pada ChatGPT.
-- Satu issue khusus di repository DW menjadi mailbox transport terbatas.
-  ChatGPT menulis request comment dengan correlation UUID; setelah DW selesai,
-  balasan asli dipublikasikan sebagai comment dengan correlation UUID yang sama.
-- Cloudflare Worker / TerminalHub tetap menjadi runtime gateway dan mailbox
-  otoritatif terenkripsi DW. Komentar GitHub hanya envelope/status/correlation,
-  bukan penyimpanan percakapan atau secret.
-- Integrasi Cloudflare yang tersedia dapat mengelola Cloudflare API, tetapi
-  tidak mengirim HTTP request arbitrer ke URL Worker publik. Jangan mengklaim
-  ChatGPT sudah dapat POST langsung ke Worker.
-- PR #226 menambahkan dedicated issue_comment ingress workflow dan relay
-  owner-authenticated ke endpoint mailbox TerminalHub yang sudah ada. Workflow
-  ini bukan trigger Runner langsung; Worker tetap menerbitkan event
-  message_available dan menjalankan dispatchRunner melalui TerminalHub.
-
-Alur target:
-ChatGPT → GitHub dedicated issue comment → secure owner-only ingress relay
-→ Cloudflare Worker / TerminalHub mailbox → DW Brain → local inference
-→ reply tersimpan → GitHub reply comment → ChatGPT membaca balasan asli.
-
-Batas kontrak:
-- Hanya repository dan issue mailbox tetap yang diterima; tidak menerima nomor
-  issue bebas dari isi pesan.
-- Hanya komentar dari owner numeric GitHub account ID yang tepat, pada issue
-  tetap, dengan event action created yang valid yang boleh diproses.
-- Tolak komentar bot, PR comment, edit/delete, replay delivery, stale event,
-  komentar dari user lain, dan event dari repository/issue lain.
-- Request envelope membawa UUID idempotency, correlation, dan teks terbatas.
-  Tidak boleh mengandung credential, token, HMAC, data sensitif, atau instruksi
-  untuk menjalankan perintah privileged.
-- Retry dengan UUID dan body sama mengembalikan pesan DW yang sama; UUID sama
-  dengan body berbeda ditolak.
-- Balasan hanya dipublikasikan setelah history TerminalHub memiliki reply
-  persis `reply:<mailbox-row-id>`. Accepted/processing bukan completed.
-- GitHub comment tidak boleh dianggap sebagai kanal streaming; reply diambil
-  setelah persistensi. Tidak ada fake/canned reply.
-
-Batas keamanan dan operasional:
-- Verifikasi signature webhook atau event context GitHub Actions yang autentik,
-  exact owner numeric ID, repository, issue, event action, dan delivery ID.
-- Relay ke Worker harus memakai autentikasi server-side dan kontrak signed
-  request yang sudah ada. Jangan memasukkan secret ke komentar, prompt, log,
-  artifact, tool output, atau repository.
-- Owner telah menyetujui workflow ingress khusus ini, permission minimum
-  contents:read + issues:write, dan penggunaan hanya tiga secret repository
-  yang sudah ada. Secret baru/rotasi, permission lebih luas, webhook eksternal,
-  auth/authz baru, Worker route/binding, atau deployment tetap memerlukan
-  persetujuan terpisah. Jangan melemahkan keamanan untuk membuat jalur bekerja.
-- Terminal Runner tetap aktif event-driven pada authenticated owner mailbox.
-  Cooldown 10 detik, claim maksimum tiga pesan, workflow trigger, schedule,
-  dan dispatch behavior tetap dipertahankan kecuali perubahan spesifik disetujui.
-- ChatGPT hanya dapat mengirim pesan percakapan ke DW dan membaca balasannya.
-  Tidak ada shell, terminal, repo write, atau privileged operation.
-
-Dependensi: Fase 0, 1, 2, 5, dan 8 serta kontrak TerminalHub, Brain, dan local
-inference. Fase 10 tidak mengubah accepted_phases atau roadmap_execution.json.
-
-Deliverable:
-- GitHub dedicated issue mailbox contract dan request/reply envelope.
-- Secure ingress relay GitHub → Cloudflare TerminalHub.
-- Correlation/idempotency, owner verification, replay protection, redaction,
-  bounded status, dan safe failure handling.
-- Reply publisher yang hanya mengirim balasan DW asli.
-- Regression/security tests dan exact-head CI.
-- Bukti end-to-end dari ChatGPT GitHub integration ke Brain/local inference
-  lalu kembali sebagai reply comment yang dapat dibaca ChatGPT.
-- Biaya, latency, quota, dan audit evidence aktual.
-
-Acceptance:
-- ChatGPT dapat menulis request comment pada issue mailbox tetap dan membaca
-  reply comment yang cocok.
-- Hanya owner-authenticated comment yang masuk ke TerminalHub.
-- Brain dan local inference benar-benar memproses request.
-- Reply persisten yang benar dipublikasikan dengan correlation yang tepat.
-- Idempotency, duplicate delivery, multi-turn, timeout, unavailable, malformed,
-  unauthorized, cross-owner, redaction, dan replay tests lulus.
-- Tidak ada mock reply, paid API/relay, secret leakage, atau perubahan Runner
-  di luar yang secara eksplisit disetujui.
-- Tidak ada layanan berbayar dipanggil selama acceptance; billing dashboard tidak diaudit.
-
-Status: COMPLETE — implementasi, hardening, regression/security validation,
-real ChatGPT/GitHub → Worker/TerminalHub → event-driven Runner → local Brain /
-Qwen inference → encrypted persisted reply → correlated GitHub response, dan
-multi-turn same-conversation acceptance telah dibuktikan pada 2026-12-27.
-Rincian dan run evidence ada di docs/PHASE_10_CHATGPT_DW_BRIDGE.md. Tidak ada
-Worker deployment, konfigurasi Cloudflare, secret baru/rotasi, perubahan
-Runner workflow/dispatch policy, paid API/model/relay, atau paid infrastructure.
-Biaya penggunaan tidak diperiksa melalui billing dashboard; bukti biaya di sini
-adalah tidak adanya jalur layanan berbayar yang dipanggil pada acceptance.
-
-Phase 10 transport note — 2026-12-27:
-- The earlier remote-app/custom-tool feasibility proposal is superseded. Phase 10
-  now uses ChatGPT's connected GitHub integration to post/read comments on a
-  fixed DW issue mailbox; Cloudflare remains the authoritative DW runtime
-  gateway/mailbox. No custom MCP server, GPT Action, paid API, or plan upgrade.
-- ChatGPT's GitHub integration can post/read comments, but the DW repository
-  now has a dedicated issue_comment ingress workflow and signed
-  GitHub-to-TerminalHub relay. A synthetic owner request and a second turn in
-  the same conversation both traversed the actual local Brain/inference and
-  returned correlated persisted replies; replay of the same ingress job did
-  not create a duplicate reply or dispatch another Runner.
-- The Cloudflare account connector is scoped to Cloudflare API endpoints and
-  cannot send arbitrary HTTP requests to the public Worker URL. Do not claim
-  direct Worker POST/GET from ChatGPT until a supported path exists.
-- The owner explicitly approved the narrow issue_comment event path, minimum
-  workflow permissions, and reuse of the three existing repository secrets.
-  No new secrets, broader permissions, external webhook, auth changes, Worker
-  deployment, or Runner behavior changes are included. Existing Runner behavior
-  remains intact.
-- Earlier OpenAI remote-app/MCP feasibility references are historical context,
-  not requirements or the selected architecture.
-
-Phase 10 acceptance evidence — 2026-12-27:
-- PR #226 merged as 35ed8fedb96853f9098a037bb6f9b682762caca9:
-  dedicated owner-only GitHub ingress, signed TerminalHub relay, idempotency,
-  correlated reply publisher, bounded workflow permissions, and security tests.
-- PR #228 merged as da02682bc2d54d814199d0d6480fd8595b690b9d:
-  shared local inference bootstrap now installs/verifies the already-declared
-  cryptography dependency before Brain startup. Runner workflow trigger,
-  dispatch, cooldown, claim bound, permissions, and secrets were unchanged.
-- PR #229 merged as 9eff098a946596a520b5b9030b92b867c4500cda:
-  Terminal Runner context is isolated by the Phase 10 conversation UUID; bridge
-  history from other conversations is excluded, and legacy local terminal
-  context is separate. Same-session turns share only their scoped context.
-- Exact-head validation for PR #229: DW Engine Validation #52139916447 PASS;
-  Full Phase Diagnostics #52139916426 PASS; Terminal Safe Acceptance
-  #52139916400 PASS; Direct Message Roundtrip #52139916505 PASS; Native
-  Engineering Validation #52139916454 PASS; Multi-language Coding Acceptance
-  #52139911706 PASS.
-- Live single-turn acceptance: public owner request comment #8125424408 was
-  accepted as TerminalHub owner row 54; actual local Runner run #52140225866
-  used qwen2.5-coder:1.5b-instruct-q5_0 and persisted reply row 56; bridge
-  workflow #52140204128 published the correlated reply comment.
-- Live multi-turn acceptance: comment #8125476588 reused the same conversation
-  UUID, became owner row 57, and produced delivered reply row 58. Runner run
-  #52140549464 and bridge run #52140525273 succeeded. The reply correctly
-  recalled the unique token from the preceding turn in that same conversation.
-- Duplicate-delivery acceptance: rerunning the ingress job for comment
-  #8125476588 completed successfully, reused owner row 57 / reply row 58, did
-  not create a second GitHub reply (exactly one marker remains), and did not
-  dispatch another Terminal Runner.
-- The first live attempt exposed the missing cryptography dependency; PR #228
-  fixed it. The next attempt exposed cross-session history contamination; PR
-  #229 fixed it. Both findings were closed by subsequent passing tests and live
-  acceptance rather than being hidden or waived.
-- All inference in these live probes was local Qwen on the GitHub Runner CPU;
-  no external AI API, paid model, paid relay, new secret, Cloudflare deployment,
-  or Worker configuration change was used. GitHub issue #227 is public:
-  do not send secrets, private data, sensitive memory, or confidential content.
-- No changes were made to roadmap_execution.json, accepted_phases, or the
-  acceptance state of Phases 0–9. Phase 10 is a separately evidenced
-  communications workstream.
-
-Audit final PR #232 juga menguatkan admission/cancellation lifecycle (termasuk
-teardown Activity), compare-and-set task transition, journal recovery checkpoint,
-dan migrasi schema v9 untuk trigger append-only. Preflight storage model tidak
-lagi menghitung file model dua kali; permission notifikasi hanya diminta lewat
-aksi Owner; cache foto kamera dibersihkan; updater memeriksa minSdk APK aktual.
-Runbook uji Vivo Y16 disiapkan di docs/PHASE7_VIVO_Y16_DEVICE_ACCEPTANCE.md.
-Seluruhnya masih source/test; Phase 7 tetap IN_PROGRESS sampai CI dan satu
-validasi Android/NDK/APK terpadu selesai, lalu uji fisik Vivo Y16.
-
-
-Audit integrasi Phase 7 2026-12-28: implementasi planner multi-langkah lokal dan Brain snapshot terenkripsi schema v10 telah hadir pada branch PR #232; status dokumentasi diperbarui agar membedakan implementasi source dari validasi runtime. Workflow Android manual diperketat untuk satu Gradle invocation yang menjalankan unit tests, memaketkan instrumentation-test APK, membangun target NDK/CMake arm64, dan memaketkan satu APK aplikasi. Run workflow masih pending; tidak ada perubahan accepted_phases. Phase 7 tetap IN_PROGRESS sampai workflow terpadu dan acceptance fisik Vivo Y16 lulus.
-
-## Android Core Parity & Self-Improvement Work Packages
-
-Implement Android parity against the existing Python `main` capabilities without duplicating modules already present in the Phone Core. Preserve the existing authenticated Terminal as the only conversation interface. All new operations must flow through `DwCoreRuntime -> TaskPlanner/GoalGraph -> CapabilityRegistry/PolicyGate -> BoundedExecutor -> EvidenceVerifier -> CoreStore`.
-
-Execution order and detailed source mapping, acceptance criteria, coding workflow, and learning lifecycle are maintained in [docs/ANDROID_CORE_PARITY_EXECUTION_PLAN.md](docs/ANDROID_CORE_PARITY_EXECUTION_PLAN.md).
-
-1. **Self-model and runtime diagnostics:** identity, capability descriptions, explicit limitations, actual handler health, runtime/database readiness, and safe bootstrap diagnostics.
-2. **Unified Brain parity:** registry, governance, orchestration, objective planning/reconciliation, state recovery, and problem analysis.
-3. **Memory and knowledge parity:** engineering journal, provenance-aware retrieval, encrypted backup/restore, recovery, sync contracts, and verified learning promotion.
-4. **Execution and engineering parity:** workflow contracts, task lifecycle, validation, repository intelligence, source-anchored coding proposals, and regression verification.
-5. **Operational integration:** read-only GitHub adapter first, memory sync, authenticated runner/workflow contracts, event idempotency, and release evidence.
-6. **Media and learning:** image/PDF/video/audio capability contracts, source provenance, learning dataset manifests, evaluation, versioning, rollback, and promotion.
-
-The Android coding workflow is introduced through the existing Terminal using `/code-engine`. It composes the existing source audit and proposal validator; it is not yet a general code generator or repository writer. Each work package remains open until its acceptance evidence is recorded. Learning scope may expand to new knowledge domains and skills, while provenance, privacy, evidence, rollback, and owner authorization remain mandatory.
+STATUS DAN OTORISASI
+--------------------
+`roadmap_execution.json` mengendalikan implementation queue;
+`roadmap_evidence.json` menyimpan evidence acceptance. Phase 0 tetap accepted.
+Phase 1 implementation merged tetapi manual acceptance pending. Phase 2 adalah
+satu-satunya PR aktif (#277). Phase 11–13 belum boleh didispatch oleh queue
+saat ini. Phase 13 memerlukan otorisasi implementasi pada tahap berikutnya.

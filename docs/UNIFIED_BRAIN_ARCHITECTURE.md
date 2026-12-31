@@ -1,7 +1,27 @@
 # DW Unified Brain — Control-Plane Architecture
 
-Status: initial implementation specification  
-Baseline: `main` at `f6865434d42ace421829b2c76c3d496ddbf37c0e`
+Status: canonical Brain architecture aligned to the engine roadmap (2026-12-31)  
+Python composition root: `dw_engine/runtime.py`  
+Roadmap: `ROADMAP.txt`  
+Source map: `docs/DW_ENGINE_ROADMAP_MAP.md`
+
+## Runtime ownership amendment
+
+Python and Android are separate platform runtimes. Python is the active
+implementation path through Phase 12; Android is scheduled for Phase 13.
+Python composition belongs to `dw_engine/runtime.py`; Android composition
+belongs to `DwCoreRuntime.kt`. Phase 7 is Python engine integration, not Android.
+
+The existing `ObjectiveEngine` in `dw_engine/brain/objectives.py` is the
+Python objective-state owner. Brain coordinates it; lifecycle persistence must
+use that same injected instance and must not create a competing objective store.
+The PR #277 revision follows this invariant; shared-engine identity, restart and
+integration tests passed in the validation bundle. Formal phase acceptance
+remains separate from implementation completion.
+
+One owner per state domain, one composition root per platform, and one
+request-to-evidence lifecycle are mandatory. Independent review is optional,
+not a required phase gate. Validation and acceptance evidence remain required.
 
 ## Architectural distinction
 
@@ -31,7 +51,7 @@ The loop may continue automatically only when the next action is within existing
 - `Runtime`: current composition root and deterministic subsystem facade.
 - `workflow`: current workflow coordination and specialist adapters.
 - `runner`: isolated external-repository worktree and patch artifact lifecycle.
-- `pipeline`: validation, quality, and independent-review gates.
+- `pipeline`: validation and quality gates; independent review is optional.
 - `roadmap_dispatcher`: roadmap task selection.
 - `dw_context_engine`: context and source understanding.
 - `gemini_runner` / `llm_provider`: code-generation and inference adapters.
@@ -71,7 +91,7 @@ These are adapters/capabilities, not competing brains. The first integration mil
 6. Add operational monitoring and measured evolution proposals.
 7. Prove a full isolated lifecycle before enabling unattended operation.
 
-The roadmap file remains unchanged until the owner explicitly accepts a new phase plan.
+The authoritative phase sequence and ownership are now defined in `ROADMAP.txt` and `docs/DW_ENGINE_ROADMAP_MAP.md`. The former Phone-First Phase 7 placement is superseded; Android belongs to Phase 13.
 
 
 ## Integrated implementation status (2026-12-22)
@@ -89,7 +109,7 @@ Important limits:
 - Checkpoints are local SQLite journal records; they do not provide cross-host or ephemeral-runner continuity by themselves.
 - The adapter registry invokes only explicitly bound in-process handlers; it does not yet integrate every existing specialist module automatically.
 - There is no unattended autonomous loop. The existing explicit-target generator consults Brain policy before starting; the Brain does not initiate generation itself. Merge/deployment remain disabled unless a separate operation-scoped owner approval is configured.
-- Unattended operation must remain disabled until an isolated end-to-end lifecycle, interruption recovery, independent review, and policy bypass tests are proven.
+- Unattended operation must remain disabled until an isolated end-to-end lifecycle, interruption recovery, trusted evidence verification, and policy-bypass tests are proven. Independent review is optional, not a gate.
 
 
 ## Single-step control cycle
@@ -144,3 +164,18 @@ Model generation, arbitrary command execution, patch application, GitHub writes,
 
 
 Workflow dispatch, accepted external-target generation, and validation/review-blocked generation can write short DW-to-owner notifications into the same local mailbox. The Android client reads the persisted chronological history while active, so an owner can receive those updates on the next connection even if the app was temporarily offline. This is persisted polling, not Android push or guaranteed background delivery.
+
+
+## Phase 2 lifecycle upgrade (2026-12-31)
+
+The ObjectiveLifecycle facade is now integrated into UnifiedBrain as a separate, durable lifecycle API exposed through the existing objective-management capability registry. It complements the existing objective engine rather than replacing reasoning, task planning, or specialist handlers.
+
+- Registration, activation, and acceptance are operation-ID idempotent. Reusing an ID with different canonical request content is rejected.
+- Every successful lifecycle operation writes a journal event and an automatic bounded checkpoint containing the objective graph and lifecycle/evidence state. Recovery verifies the append-only memory journal and restores the latest checkpoint before rebuilding the operation ledger.
+- Objective definitions are fingerprinted using canonical JSON and SHA-256. Re-registering an identical definition is safe; conflicting definitions for the same objective ID are rejected.
+- Activation/acceptance pass through the injected policy authorization callback. Default authorization is limited to low/normal-risk lifecycle operations; high/critical risk is denied unless an explicit policy callback allows it.
+- Acceptance still requires a trusted evidence verifier and criteria-complete evidence. A checkpoint cannot turn unverified evidence into accepted state.
+- The public API exposes lifecycle status and deterministic ready/active/accepted lists. The facade records state and evidence but never launches execution.
+- Recovery rejects malformed operation records, conflicting idempotency keys, invalid checkpoint schema, or unverified accepted evidence. It does not claim cross-host recovery or durability beyond the configured memory store.
+
+Focused tests cover idempotency, deterministic dependency ordering, transition guards, authorization fail-closed behavior, evidence verification, checkpoint creation, restart recovery, and conflicting journal replay. The implementation remains IN_PROGRESS until the unified final validation and phase acceptance campaign are completed.

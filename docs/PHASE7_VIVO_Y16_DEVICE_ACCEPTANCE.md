@@ -1,3 +1,5 @@
+> **Historical Phase 7 runbook — superseded 2026-12-31.** Android was moved to Phase 13. Use [Phase 13 Vivo Y16 device acceptance](PHASE13_VIVO_Y16_DEVICE_ACCEPTANCE.md) for the current planned device campaign. This older runbook is retained as historical context only; it is not a current Phase 7 gate and has not been executed.
+
 # Phase 7 — Vivo Y16 device acceptance runbook
 
 Status: prepared; do not treat as executed evidence.

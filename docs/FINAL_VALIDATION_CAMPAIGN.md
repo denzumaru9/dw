@@ -14,7 +14,7 @@ This campaign is prepared during implementation and must not be run early. It is
 ## Required evidence per phase
 
 - Reproducible regression and acceptance results, exact commit SHA, environment/toolchain, and stable validation run identifier.
-- Independent review bound to exact changed paths and artifact digest where required by the phase gate.
+- Acceptance validation bound to the exact tested commit, changed paths, and artifact digest; independent review is not a required gate.
 - Before/after evidence, risk review, and explicit zero-cost review.
 - Owner approval for the acceptance result; record NOT RUN / BLOCKED / IN PROGRESS honestly.
 

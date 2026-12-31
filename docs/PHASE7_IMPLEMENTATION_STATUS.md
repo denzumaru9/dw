@@ -1,3 +1,5 @@
+> **Historical snapshot — superseded 2026-12-31.** This file records the former Phone-First Android workstream when it was numbered Phase 7. The roadmap has since moved Android to **Phase 13**; Phase 7 is now Python engine integration. Treat every Phase 7 status, PR reference, and acceptance instruction below as historical evidence only. The current source inventory and execution plan are in `ROADMAP.txt`, `docs/DW_ENGINE_ROADMAP_MAP.md`, and `docs/PHONE_FIRST_ARCHITECTURE.md`.
+
 # Phase 7 Phone-First implementation status
 
 This file records implementation evidence without changing formal phase acceptance metadata.

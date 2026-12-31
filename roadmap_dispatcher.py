@@ -428,37 +428,34 @@ def select_next_task(roadmap_text, execution_state, memory, existing_evidence=No
                 "task": "", "blocked_task_ids": blocked_ids,
                 "reason": "No runnable task remains. Tasks after a blocked predecessor are deferred unless explicitly tagged [independent]; resolve the blocker or verify and mark a truly independent task."}
 
-    review_id = f"phase-{next_phase:02d}-acceptance-review"
-    if review_id in blocked:
+    validation_id = f"phase-{next_phase:02d}-acceptance-validation"
+    if validation_id in blocked:
         return {"status": "phase_blocked", "phase": next_phase, "phase_name": phase_name,
-                "task": "", "blocked_task_ids": [review_id],
-                "reason": "The phase acceptance audit is blocked and requires explicit recovery before phase progression."}
-    if review_id not in completed:
+                "task": "", "blocked_task_ids": [validation_id],
+                "reason": "The phase acceptance validation is blocked; resolve its test/evidence blocker before phase progression."}
+    if validation_id not in completed:
         checklist = "\n".join(f"- {item}" for item in items)
         task = (
-            f"[DW_TASK_ID={review_id}] [DW_PHASE_ACCEPTANCE={next_phase:02d}] [ROADMAP_PHASE={next_phase}]\n"
-            f"DW PHASE-LEVEL ACCEPTANCE AUDIT: Fase {next_phase} — {phase_name}.\n"
-            "All registered implementation work items have merged. Do NOT simply rubber-stamp them. "
-            "Independently inspect the complete phase implementation, phase-specific acceptance/specification documents, "
-            "test coverage, security implications, integration behavior, and known limitations. Evaluate every item below "
-            "against actual code and reproducible evidence. The audit patch must add or materially extend meaningful "
-            "phase-level regression/integration tests under the existing source/test scope, covering real behavior and "
-            "edge cases; never add cosmetic or vacuous tests just to create a diff. Make bounded fixes where evidence exposes "
-            "a defect. Do not fabricate device, production, provider, or runtime evidence. "
-            "If a required criterion cannot be verified or a blocker remains, make the independent reviewer fail closed; "
-            "do not mark this audit successful. Critical/high/blocking findings and test gaps must be zero. "
-            "The resulting patch must provide concrete code/test evidence for the independent reviewer.\n"
+            f"[DW_TASK_ID={validation_id}] [DW_PHASE_ACCEPTANCE={next_phase:02d}] [ROADMAP_PHASE={next_phase}]\n"
+            f"DW PHASE-LEVEL ACCEPTANCE VALIDATION: Fase {next_phase} — {phase_name}.\n"
+            "All registered implementation work items have merged. Run the phase acceptance and integration test suite "
+            "against the exact merged source. Verify each criterion below using reproducible behavior and commit-bound "
+            "evidence; do not infer success from file presence, isolated tests, or claims. Add or materially extend tests "
+            "only where a real coverage gap exists, and make bounded fixes where a failing test exposes a defect. "
+            "Do not add cosmetic tests, invent device/provider/production evidence, or change protected operations. "
+            "If a criterion cannot be verified or a blocker remains, record the validation as BLOCKED and do not accept "
+            "the phase. No independent-review task or reviewer approval is required.\n"
             f"Phase work-breakdown criteria:\n{checklist}\n"
-            "Only a merged audit task that passes the independent reviewer and every required exact-head CI/security check "
-            "will cause DW to record this phase as accepted and dispatch the next phase. Owner review is deferred until the "
-            "entire configured roadmap reaches its final review."
+            "Only a merged validation task that passes the required acceptance tests and exact-head CI checks may cause "
+            "DW to record the phase as accepted and dispatch the next phase. Any explicitly required manual Owner/device "
+            "acceptance remains a separate evidence item and must not be inferred from CI."
         )
-        return {"status": "phase_acceptance_audit", "phase": next_phase, "phase_name": phase_name,
-                "task_id": review_id, "task": task,
-                "reason": "Implementation items are merged; DW is assigning an independent phase-level acceptance audit."}
+        return {"status": "phase_acceptance_validation", "phase": next_phase, "phase_name": phase_name,
+                "task_id": validation_id, "task": task,
+                "reason": "Implementation items are merged; DW is assigning the phase acceptance test/evidence validation."}
 
     return {"status": "phase_acceptance_pending_record", "phase": next_phase, "phase_name": phase_name,
-            "task": "", "reason": "Phase audit task merged but durable DW acceptance metadata is missing; fail closed for recovery."}
+            "task": "", "reason": "Phase acceptance validation merged but durable DW acceptance metadata is missing; fail closed for recovery."}
 
 
 def write_github_output(path, result):
