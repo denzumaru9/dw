@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from dw_engine.runtime import Runtime, RuntimeConfig
+from dw_engine.terminal import TerminalMailbox, TerminalResponder
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,6 +42,24 @@ class Phase7CoreIntegrationAcceptanceTests(unittest.TestCase):
                 unbound = set(capability["unbound_operations"])
                 self.assertEqual(declared, bound | unbound)
                 self.assertFalse(bound & unbound)
+
+            route = runtime.brain.select_capability_route(
+                "Periksa status inference model lokal."
+            )
+            self.assertEqual("selected", route["status"])
+            self.assertEqual("provider_inference", route["capability"])
+            self.assertEqual("get_inference_status", route["operation"])
+            routed_status = runtime.brain.invoke(
+                route["capability"], route["operation"], **route["arguments"]
+            )
+            self.assertTrue(routed_status.success, routed_status.reason)
+            self.assertIsInstance(routed_status.output, dict)
+            self.assertEqual(
+                "no_route",
+                runtime.brain.select_capability_route(
+                    "Ubah file runtime dan jalankan deployment."
+                )["status"],
+            )
 
             # A real deterministic specialist is reached through UnifiedBrain,
             # not called directly by the test.
@@ -86,7 +105,9 @@ class Phase7CoreIntegrationAcceptanceTests(unittest.TestCase):
                     "UPDATE tasks SET updated_at=? WHERE task_id=?",
                     ("2000-01-01T00:00:00+00:00", task_id),
                 )
-            recovered = runtime.recover_interrupted_tasks(stale_after_seconds=1)
+            mailbox = TerminalMailbox(state_dir / "terminal.sqlite3")
+            responder = TerminalResponder(mailbox, runtime)
+            recovered = responder.startup_recovery
             self.assertEqual([task_id], [item["task_id"] for item in recovered])
             self.assertEqual("failed", recovered[0]["status"])
 
