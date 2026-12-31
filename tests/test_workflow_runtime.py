@@ -193,6 +193,38 @@ class WorkflowRuntimeTests(unittest.TestCase):
             self.assertEqual("failed",result["status"])
             self.assertEqual("RuntimeError",result["error_kind"])
 
+    def test_lifecycle_failure_persists_evidence_and_reports_cause_to_owner(self):
+        import hashlib,json
+        from unittest.mock import patch
+        from dw_engine.workflow import run_lifecycle
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/"repo";root.mkdir()
+            state=Path(d)/"state";state.mkdir(mode=0o700)
+            memory=state/"memory.sqlite"
+            task_text="\n".join([
+                "[DW_TASK_ID=phase-02-task-06] [ROADMAP_PHASE=2]",
+                "Assigned work item: add bounded feature",
+            ])
+            dispatched={"status":"task_assigned","phase":2,"task_id":"phase-02-task-06","task":task_text}
+            with patch("dw_engine.workflow.dispatch",return_value=dispatched):
+                with patch("dw_engine.workflow.generate",side_effect=RuntimeError("validation failed: missing assertion")):
+                    with patch("dw_engine.terminal.notify_owner") as notify:
+                        result=run_lifecycle(root,memory)
+            self.assertEqual("failed",result["status"])
+            self.assertIn("missing assertion",result["error_message"])
+            self.assertTrue(result["failure_evidence_ref"].startswith("sha256:"))
+            artifacts=list((state/"evidence").glob("*.failure.json"))
+            self.assertEqual(1,len(artifacts))
+            payload=artifacts[0].read_bytes()
+            self.assertEqual(hashlib.sha256(payload).hexdigest(),result["failure_evidence_ref"].split(":",1)[1])
+            evidence=json.loads(payload)
+            self.assertEqual("failed",evidence["status"])
+            self.assertEqual("runtime_exception",evidence["failure_kind"])
+            self.assertEqual(hashlib.sha256(task_text.encode("utf-8")).hexdigest(),evidence["task_sha256"])
+            self.assertEqual(1,notify.call_count)
+            self.assertIn("missing assertion",notify.call_args.args[0])
+            self.assertIn(result["failure_evidence_ref"],notify.call_args.args[0])
+
     def test_lifecycle_blocks_high_risk_task_before_generator(self):
         from unittest.mock import patch
         from dw_engine.workflow import run_lifecycle

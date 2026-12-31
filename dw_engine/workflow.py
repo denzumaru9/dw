@@ -295,6 +295,44 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
         result["reviewed_paths"]=assurance_paths
     return result
 
+
+def _safe_failure_summary(exc:Exception)->str:
+    """Bound owner-visible failure text and redact common credential-shaped values."""
+    import re
+    value=" ".join(str(exc).replace("\x00"," ").split())
+    value=re.sub(r"(?i)(api[_-]?key|access[_-]?token|authorization)\s*[:=]\s*[^\s,;]+",r"\1=[REDACTED]",value)
+    value=re.sub(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,})\b","[REDACTED]",value)
+    return (value[:800] or type(exc).__name__)
+
+
+def _persist_lifecycle_failure(runtime,task_id:str,phase,task_text:str,failed:dict,
+                               failure_kind:str,error_message:str)->str|None:
+    """Persist immutable, digest-verifiable evidence for a failed lifecycle attempt."""
+    import hashlib,json,os
+    evidence={
+        "schema":1,"task_id":task_id,"phase":phase,
+        "task_sha256":hashlib.sha256(task_text.encode("utf-8")).hexdigest(),
+        "status":failed.get("status"),"attempts":failed.get("attempts"),
+        "failure_kind":failure_kind,"error_message":error_message,
+    }
+    payload=json.dumps(evidence,sort_keys=True,separators=(",",":"),ensure_ascii=False).encode("utf-8")
+    digest=hashlib.sha256(payload).hexdigest()
+    folder=runtime.config.memory_path.parent/"evidence"
+    folder.mkdir(parents=True,exist_ok=True,mode=0o700)
+    if folder.is_symlink(): raise RuntimeError("Evidence directory cannot be a symbolic link.")
+    os.chmod(folder,0o700)
+    artifact=folder/(hashlib.sha256(task_id.encode("utf-8")).hexdigest()+".failure.json")
+    if artifact.is_symlink(): raise RuntimeError("Failure evidence artifact cannot be a symbolic link.")
+    if artifact.exists():
+        if artifact.read_bytes()!=payload: raise RuntimeError("Failure evidence is immutable and differs from this run.")
+    else:
+        fd=os.open(artifact,os.O_WRONLY|os.O_CREAT|os.O_EXCL|getattr(os,"O_NOFOLLOW",0),0o600)
+        with os.fdopen(fd,"wb") as stream:
+            stream.write(payload);stream.flush();os.fsync(stream.fileno())
+    if hashlib.sha256(artifact.read_bytes()).hexdigest()!=digest:
+        raise RuntimeError("Persisted failure evidence failed digest verification.")
+    return "sha256:"+digest
+
 def run_lifecycle(root:Path,memory_path:Path|None=None,*,github_output:str="")->dict:
     """Execute one dispatched roadmap task and persist verified terminal evidence."""
     import hashlib, os, re
@@ -373,10 +411,36 @@ def run_lifecycle(root:Path,memory_path:Path|None=None,*,github_output:str="")->
         return result
     except Exception as exc:
         failure_kind = "runtime_exception" if isinstance(exc, RuntimeError) else type(exc).__name__.lower()[:64] or "execution_failed"
+        error_message=_safe_failure_summary(exc)
         failed=ledger.fail(task_id,failure_kind)
         runtime.recover(failure_kind="runtime_exception",attempts=failed["attempts"],risk=risk,validation_failed=True)
-        runtime.memory.append("task_lifecycle_terminal",{"task_id":task_id,"status":failed["status"],"error_kind":type(exc).__name__})
-        return {"status":failed["status"],"task_id":task_id,"error_kind":type(exc).__name__,"ledger":failed}
+        failure_ref=None
+        evidence_error=None
+        try:
+            failure_ref=_persist_lifecycle_failure(runtime,task_id,dispatched.get("phase"),task_text,failed,failure_kind,error_message)
+        except Exception as persist_error:
+            evidence_error=type(persist_error).__name__
+        try:
+            runtime.memory.append("task_lifecycle_terminal",{
+                "task_id":task_id,"status":failed["status"],"error_kind":type(exc).__name__,
+                "error_message":error_message,"failure_evidence_ref":failure_ref,
+                "failure_evidence_error":evidence_error,
+            })
+        except Exception:
+            pass
+        from .terminal import notify_owner
+        owner_report=(f"DW task {failed['status'].upper()}: task_id={task_id}; "
+                      f"phase={dispatched.get('phase')}; cause={failure_kind}; detail={error_message}; "
+                      f"evidence={failure_ref or 'unavailable'}.")
+        try:
+            notify_owner(owner_report[:1800])
+        except Exception:
+            pass
+        result={"status":failed["status"],"task_id":task_id,"error_kind":type(exc).__name__,
+                "error_message":error_message,"ledger":failed}
+        if failure_ref: result["failure_evidence_ref"]=failure_ref
+        if evidence_error: result["failure_evidence_error"]=evidence_error
+        return result
 
 
 def repair(root:Path,memory_path:Path,feedback_file:Path)->dict:
