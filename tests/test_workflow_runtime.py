@@ -237,6 +237,24 @@ class WorkflowRuntimeTests(unittest.TestCase):
                     with self.assertRaisesRegex(RuntimeError,"no_explicit_task_intent"):
                         _run_local_generator_adapter(Runtime(),"[DW_TASK_ID=phase-07-task-01] implement safe integration")
 
+    def test_assessment_failure_detail_reports_failed_check_and_redacts_secrets(self):
+        from dw_engine.workflow import _assessment_failure_detail
+        assessment={
+            "reason":"DW regression validation failed.",
+            "validation":{"checks":[
+                {"name":"dw-unit-tests","passed":False,"returncode":1,
+                 "stderr":"FAIL: test_runtime_graph_integration\nAssertionError: graph node missing\napi_key=secret-value"},
+                {"name":"python-source-compilation","passed":True,"returncode":0,"stderr":""},
+            ]},
+            "quality":{"passed":True,"findings":[]},
+        }
+        detail=_assessment_failure_detail(assessment)
+        self.assertIn("DW regression validation failed.",detail)
+        self.assertIn("dw-unit-tests",detail)
+        self.assertIn("test_runtime_graph_integration",detail)
+        self.assertIn("api_key=[REDACTED]",detail)
+        self.assertNotIn("secret-value",detail)
+
     def test_lifecycle_failure_persists_evidence_and_reports_cause_to_owner(self):
         import hashlib,json
         from unittest.mock import patch
