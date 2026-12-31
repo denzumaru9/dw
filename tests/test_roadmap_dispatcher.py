@@ -174,6 +174,16 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual("phase-07-task-01", result["task_id"])
         self.assertEqual([0], execution["accepted_phases"])
 
+    def test_phase_file_scope_extracts_only_contract_source_and_test_paths(self):
+        root = Path(__file__).resolve().parents[1]
+        roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
+        paths = phase_file_scope(roadmap, 7)
+        self.assertIn("dw_engine/runtime.py", paths)
+        self.assertIn("dw_engine/brain/controller.py", paths)
+        self.assertIn("tests/test_runtime_graph_integration.py", paths)
+        self.assertNotIn("docs/OPERATIONS_RUNBOOK.md", paths)
+        self.assertNotIn("dw_engine/identity.py", paths)
+
     def test_real_repository_roadmap_task_is_explicit_code_intent(self):
         from dw_engine.intent import classify_task_intent
         root = Path(__file__).resolve().parents[1]
@@ -183,6 +193,9 @@ class RoadmapDispatcherTests(unittest.TestCase):
         result = select_next_task(roadmap, execution, {"records": []}, evidence, root)
         self.assertEqual("task_assigned", result["status"])
         self.assertEqual("code", classify_task_intent(result["task"])["intent"])
+        self.assertIn("dw_engine/runtime.py", result["task"])
+        self.assertIn("tests/test_runtime_graph_integration.py", result["task"])
+        self.assertIn("Do not edit documentation or runbooks.", result["task"])
 
     def test_real_repository_roadmap_dispatches_next_uncompleted_implementation_phase(self):
         from pathlib import Path
