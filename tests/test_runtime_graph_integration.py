@@ -158,7 +158,13 @@ class RuntimeGraphIntegrationTests(unittest.TestCase):
             self.assertEqual(result["quality"]["status"], "no_changes")
             self.assertEqual(
                 result["evidence"],
-                {"total_changed_paths": 0, "quality_passed": True},
+                {
+                    "total_changed_paths": 0,
+                    "quality_passed": True,
+                    "completed_tasks": 0,
+                    "failed_tasks": 0,
+                    "deferred_tasks": 0,
+                },
             )
             self.assertEqual(runtime.task_ledger.get("task-noop")["status"], "cancelled")
 
