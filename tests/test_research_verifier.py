@@ -45,6 +45,14 @@ class ResearchVerifierTests(unittest.TestCase):
         self.assertEqual(result["claims"][0]["source_ids"], [])
         self.assertEqual(result["claims"][0]["verdict"], "unverified")
 
+    def test_contradiction_label_requires_cited_evidence(self):
+        result = verify_research_claims(
+            "Claim", self.sources,
+            assessor=lambda *_: {"claims": [
+                {"claim": "Claim", "source_ids": [], "verdict": "contradicted"},
+            ]},
+        )
+        self.assertEqual(result["claims"][0]["verdict"], "unverified")
     def test_no_assessor_never_claims_verification(self):
         result = verify_research_claims("Claim", self.sources)
         self.assertEqual(result["status"], "not_assessed")
