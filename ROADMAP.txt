@@ -259,9 +259,9 @@ Dependensi: Phase 1–8.
 Deliverable: evidence registry, regression matrix, dan status roadmap konsisten.
 Validasi: exact-commit evidence, CI reconciliation, roadmap parser,
 phase dependency dan acceptance-state invariants.
-Acceptance: IN_PROGRESS. Evidence verifier dan regression matrix tersedia;
-validator konsistensi roadmap dan status acceptance sedang ditambahkan. Owner
-acceptance tidak pernah ditetapkan otomatis.
+Acceptance: IN_PROGRESS. Evidence verifier, regression matrix, dan validator
+konsistensi roadmap telah terintegrasi ke CI. Penyelesaian Phase 7–8 dan bukti
+exact-commit tetap diperlukan; Owner acceptance tidak pernah ditetapkan otomatis.
 
 FASE 10 — CHATGPT ↔ DW BRIDGE (OPSIONAL)
 ----------------------------------------
