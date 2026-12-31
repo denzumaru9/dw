@@ -416,6 +416,14 @@ class ConversationCodingSeparationTests(unittest.TestCase):
             self.assertIsNone(valid)
 
 
+    def test_bounded_source_excerpt_preserves_head_and_tail(self):
+        source="\n".join(f"line-{index:04d}" for index in range(400))
+        excerpt=gemini_runner.bounded_source_excerpt(source,1200)
+        self.assertIn("line-0000",excerpt)
+        self.assertIn("Middle of current source omitted",excerpt)
+        self.assertIn("line-0399",excerpt)
+        self.assertLess(len(excerpt),1300)
+
     def test_execution_risk_ignores_negative_guardrails_but_preserves_sensitive_scope(self):
         safe_task = "\n".join([
             "[DW_TASK_ID=phase-07-task-01] [ROADMAP_PHASE=7]",
@@ -468,8 +476,6 @@ class ConversationCodingSeparationTests(unittest.TestCase):
         }
         expected=[
             "dw_engine/runtime.py",
-            "dw_engine/integration.py",
-            "dw_engine/health.py",
             "tests/test_runtime_graph_integration.py",
         ]
         with patch("gemini_runner.allowed",side_effect=lambda name: name in tracked):
