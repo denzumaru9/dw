@@ -369,7 +369,7 @@ Acceptance: exact behavior.
         }
         result = select_next_task(sample_roadmap(), execution, {"records": []})
         self.assertEqual("waiting_authorization", result["status"])
-        self.assertEqual(7, result["phase"])
+        self.assertEqual(2, result["phase"])
 
     def test_implementation_queue_skips_only_merged_tasks_and_never_accepts_phases(self):
         roadmap = sample_roadmap()
