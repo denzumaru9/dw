@@ -312,6 +312,131 @@ class Runtime:
         result=run_quality_gate(self.config.repository,changed_paths)
         self.memory.append("quality_gate",result)
         return result
+    def execute_request(
+        self,
+        request: str,
+        tasks: list[Task],
+        patches_by_task: dict[str, list[FilePatch]],
+        *,
+        completed: set[str] | None = None,
+        high_risk_authorized: bool = False,
+        self_modification_authorized: bool = False,
+        security_scope_authorized: bool = False,
+    ) -> dict:
+        """Compose planning, bounded patch execution, quality, and durable evidence.
+
+        This method never grants authority: every task still passes through the
+        existing executor and its repository, path, risk, and SHA-256 checks.
+        Failed execution is recorded and is never retried automatically.
+        """
+        if not isinstance(request, str) or not request.strip():
+            raise ValueError("Request must be a non-empty string.")
+        if not isinstance(patches_by_task, dict):
+            raise ValueError("patches_by_task must be a task-ID mapping.")
+
+        task_ids = {task.id for task in tasks if isinstance(task, Task)}
+        unknown_patch_tasks = set(patches_by_task) - task_ids
+        if unknown_patch_tasks:
+            raise ValueError(
+                "Patch mapping contains unknown task IDs: "
+                + ", ".join(sorted(str(item) for item in unknown_patch_tasks))
+            )
+        for task_id, patches in patches_by_task.items():
+            if not isinstance(task_id, str) or not isinstance(patches, (list, tuple)):
+                raise ValueError("Each task patch entry must be a list or tuple.")
+            if any(not isinstance(patch, FilePatch) for patch in patches):
+                raise ValueError("Every patch entry must be a FilePatch.")
+
+        ordered = self.plan(tasks, completed)
+        execution_nodes = []
+        changed_paths = []
+        failure = None
+        for index, task in enumerate(ordered):
+            task_patches = list(patches_by_task.get(task.id, ()))
+            if failure is not None or not task_patches:
+                node = {
+                    "task_id": task.id,
+                    "status": "skipped",
+                    "changed_paths": [],
+                }
+                if failure is not None:
+                    node["skip_reason"] = "prior_task_failed"
+                else:
+                    node["skip_reason"] = "no_patches"
+                execution_nodes.append(node)
+                continue
+            try:
+                paths = self.execute(
+                    task,
+                    task_patches,
+                    high_risk_authorized=high_risk_authorized,
+                    self_modification_authorized=self_modification_authorized,
+                    security_scope_authorized=security_scope_authorized,
+                )
+            except Exception as exc:
+                failure = {
+                    "task_id": task.id,
+                    "error_kind": type(exc).__name__,
+                }
+                execution_nodes.append({
+                    "task_id": task.id,
+                    "status": "failed",
+                    "changed_paths": [],
+                    "error_kind": type(exc).__name__,
+                })
+                self.recover(
+                    failure_kind="execution_error",
+                    attempts=1,
+                    risk=task.risk,
+                )
+                continue
+            for path in paths:
+                if path not in changed_paths:
+                    changed_paths.append(path)
+            execution_nodes.append({
+                "task_id": task.id,
+                "status": "executed",
+                "changed_paths": list(paths),
+            })
+
+        quality = (
+            self.quality(changed_paths)
+            if changed_paths
+            else {
+                "passed": True,
+                "status": "no_changes",
+                "changed_paths": [],
+                "findings": [],
+            }
+        )
+        if changed_paths and quality.get("passed") is not True:
+            self.recover(
+                failure_kind="validation_error",
+                attempts=1,
+                risk="normal",
+                validation_failed=True,
+            )
+
+        evidence = {
+            "total_changed_paths": len(changed_paths),
+            "quality_passed": quality.get("passed") is True,
+        }
+        execution_graph = {
+            "request": request.strip(),
+            "planned_task_ids": [task.id for task in ordered],
+            "execution_nodes": execution_nodes,
+            "quality": quality,
+            "evidence": evidence,
+            "failure": failure,
+        }
+        self.memory.append("execution_graph", execution_graph)
+        return {
+            "request": request.strip(),
+            "planned_task_ids": execution_graph["planned_task_ids"],
+            "execution_nodes": execution_nodes,
+            "quality": quality,
+            "evidence": evidence,
+        }
     def migrate_memory(self,legacy_path:Path):
         result=migrate_legacy_json(self.memory,legacy_path)
         self.memory.append("memory_migration_result",result)
