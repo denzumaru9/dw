@@ -74,7 +74,7 @@ class TerminalRunnerRoundTripTests(unittest.TestCase):
             calls.append((method, path, payload))
 
             if method == "POST" and path == "/v1/terminal/runner/claim":
-                self.assertEqual({"limit": 3}, payload)
+                self.assertEqual({"limit": 1}, payload)
                 return _Response({"messages": [{"id": 73, "client_message_id": "owner-73", "text": "Pesan pertama."}, {"id": 75, "client_message_id": "owner-75", "text": "Pesan kedua."}, {"id": 77, "client_message_id": "owner-77", "text": "Pesan ketiga."}]})
             if method == "GET" and path == (
                 "/v1/terminal/history?before=9007199254740991&limit=50"
