@@ -33,9 +33,15 @@ class CapabilityOrchestrator:
                            if (descriptor.name, operation) in self._handlers)
             unbound = sorted(set(descriptor.operations) - set(bound))
             report.append({
-                "name": descriptor.name, "version": descriptor.version,
-                "available": descriptor.available, "bound_operations": bound,
-                "unbound_operations": unbound,
+                "name": descriptor.name, "domain": descriptor.domain,
+                "version": descriptor.version, "available": descriptor.available,
+                "operations": list(descriptor.operations),
+                "bound_operations": bound, "unbound_operations": unbound,
+                "binding_status": (
+                    "unavailable" if not descriptor.available
+                    else "fully_bound" if not unbound
+                    else "partially_bound"
+                ),
                 "healthy": bool(descriptor.available and not unbound),
             })
         return tuple(report)
