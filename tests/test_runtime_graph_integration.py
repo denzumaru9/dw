@@ -96,7 +96,13 @@ class RuntimeGraphIntegrationTests(unittest.TestCase):
             self.assertTrue(result["quality"]["passed"])
             self.assertEqual(
                 result["evidence"],
-                {"total_changed_paths": 2, "quality_passed": True},
+                {
+                    "total_changed_paths": 2,
+                    "quality_passed": True,
+                    "completed_tasks": 1,
+                    "failed_tasks": 0,
+                    "deferred_tasks": 0,
+                },
             )
             event = next(
                 item for item in runtime.memory.events(100)
