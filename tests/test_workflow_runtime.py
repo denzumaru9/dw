@@ -23,6 +23,26 @@ class WorkflowRuntimeTests(unittest.TestCase):
             self.assertIn("inference",result)
             self.assertFalse(result["inference"]["endpoint_disclosed"])
             self.assertFalse(result["inference"]["external_fallback"])
+    def test_worker_environment_forwards_only_selected_inferway_configuration(self):
+        import os
+        from unittest.mock import patch
+        values={
+            "DW_CODING_PROVIDER":"inferway",
+            "INFERWAY_API_KEY":"test-secret-sentinel",
+            "DW_INFERWAY_MODEL":"qwen/qwen4-35b-a3b-uncensored",
+            "DW_INFERWAY_BASE_URL":"https://api.inferway.ai/v1",
+            "DW_INFERWAY_TIMEOUT_SECONDS":"180",
+            "GITHUB_TOKEN":"must-not-enter-generator",
+            "DW_TERMINAL_INSTALLATION_TOKEN":"must-not-enter-generator",
+        }
+        with patch.dict(os.environ,values,clear=True):
+            selected=_worker_environment()
+        for key,value in values.items():
+            if (key.startswith("DW_") and key != "DW_TERMINAL_INSTALLATION_TOKEN") or key=="INFERWAY_API_KEY":
+                self.assertEqual(selected.get(key),value)
+        self.assertNotIn("GITHUB_TOKEN",selected)
+        self.assertNotIn("DW_TERMINAL_INSTALLATION_TOKEN",selected)
+
     def test_dw_self_edit_uses_owner_scoped_operation_and_exact_allowlist(self):
         policy = RecordingPolicy()
         allowed, _ = _authorize_generation_target(policy, Path('/workspace/dw'), True,
@@ -67,7 +87,7 @@ class WorkflowRuntimeTests(unittest.TestCase):
             self.assertEqual(owner_file.read_text(encoding="utf-8"),"modified by generator\n")
             self.assertEqual(untouched_owner_file.read_text(encoding="utf-8"),"preserve this\n")
 
-    def test_worker_environment_passes_owner_gate_but_not_github_credentials(self):
+    def test_worker_environment_passes_owner_gate_and_selected_provider_but_not_github_credentials(self):
         import os
         from unittest.mock import patch
         values={
@@ -75,7 +95,7 @@ class WorkflowRuntimeTests(unittest.TestCase):
             "DW_SELF_MODIFICATION_PATHS":"dw_engine/execution.py,dw_engine/workflow.py,gemini_runner.py",
             "DW_BOOTSTRAP_ALLOWED_PATHS":'["src/features/new_service.py"]',
             "DW_CODING_PROVIDER":"inferway",
-            "DW_INFERWAY_API_KEY":"must-not-be-forwarded",
+            "INFERWAY_API_KEY":"test-secret-sentinel",
             "GITHUB_TOKEN":"must-not-be-forwarded",
         }
         with patch.dict(os.environ,values,clear=True):
@@ -84,9 +104,10 @@ class WorkflowRuntimeTests(unittest.TestCase):
         self.assertEqual(env["DW_SELF_MODIFICATION_PATHS"],values["DW_SELF_MODIFICATION_PATHS"])
         self.assertEqual(env["DW_BOOTSTRAP_ALLOWED_PATHS"],values["DW_BOOTSTRAP_ALLOWED_PATHS"])
         self.assertNotIn("GITHUB_TOKEN",env)
-        self.assertNotIn("DW_INFERWAY_API_KEY",env)
-        self.assertNotIn("DW_INFERWAY_MODEL",env)
-        self.assertNotIn("DW_CODING_PROVIDER",env)
+        self.assertEqual(env["DW_CODING_PROVIDER"],"inferway")
+        self.assertEqual(env["INFERWAY_API_KEY"],"test-secret-sentinel")
+        self.assertNotIn("GITHUB_TOKEN",env)
+        self.assertNotIn("DW_TERMINAL_INSTALLATION_TOKEN",env)
 
     def test_dispatch_records_intentionally_empty_roadmap(self):
         with tempfile.TemporaryDirectory() as d:
