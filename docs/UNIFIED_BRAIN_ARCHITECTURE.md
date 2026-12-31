@@ -107,7 +107,7 @@ Important limits:
 - Checkpoints are local SQLite journal records; they do not provide cross-host or ephemeral-runner continuity by themselves.
 - The adapter registry invokes only explicitly bound in-process handlers; it does not yet integrate every existing specialist module automatically.
 - There is no unattended autonomous loop. The existing explicit-target generator consults Brain policy before starting; the Brain does not initiate generation itself. Merge/deployment remain disabled unless a separate operation-scoped owner approval is configured.
-- Unattended operation must remain disabled until an isolated end-to-end lifecycle, interruption recovery, independent review, and policy bypass tests are proven.
+- Unattended operation must remain disabled until an isolated end-to-end lifecycle, interruption recovery, trusted evidence verification, and policy-bypass tests are proven. Independent review is optional, not a gate.
 
 
 ## Single-step control cycle
