@@ -60,6 +60,21 @@ _SOURCE_SUFFIXES = {
 _IGNORED_DIRS = {".git", ".venv", "venv", "__pycache__", ".pytest_cache", "node_modules", "build", "dist", ".gradle", ".mypy_cache", ".ruff_cache"}
 
 
+# Canonical state ownership for the Python runtime. These are logical owners;
+# adapters may read/write through them but must not introduce competing stores.
+STATE_OWNER_MAP = {
+    "brain_objectives": "dw_engine/brain/objectives.py",
+    "brain_checkpoint_and_reconciliation": "dw_engine/brain/state.py",
+    "task_lifecycle": "dw_engine/task_ledger.py",
+    "engineering_journal": "dw_engine/memory.py",
+    "knowledge": "dw_engine/knowledge.py",
+    "conversation_generation": "dw_engine/conversation.py",
+    "terminal_mailbox_history": "dw_engine/terminal.py",
+    "recovery_policy": "dw_engine/recovery.py",
+    "runtime_composition": "dw_engine/runtime.py",
+}
+
+
 def _repository_source_paths(root: Path) -> tuple[list[str], str]:
     """Prefer Git's tracked inventory; fall back to a bounded filesystem walk."""
     try:
@@ -151,21 +166,54 @@ def audit_repository_integration(repository: Path, *, capability_health: Iterabl
     file_owners = {path: _owner_for_path(path, module_owners) for path in source_paths}
     unclassified = sorted(path for path, owner in file_owners.items() if owner is None)
     classified = len(source_paths) - len(unclassified)
-    gaps = [item["name"] for item in components
-            if item["brain_capability"] and not item["optional"] and item["binding_status"] != "brain_bound"]
+    capability_inventory = []
+    capability_binding_gaps = []
+    for item in sorted(health.values(), key=lambda row: str(row.get("name", ""))):
+        bound = sorted(set(item.get("bound_operations", ())))
+        unbound = sorted(set(item.get("unbound_operations", ())))
+        available = item.get("available") is True
+        binding_status = (
+            "unavailable" if not available
+            else "fully_bound" if not unbound
+            else "partially_bound"
+        )
+        capability_inventory.append({
+            "name": item.get("name"),
+            "domain": item.get("domain", "unknown"),
+            "version": item.get("version", "unknown"),
+            "available": available,
+            "binding_status": binding_status,
+            "declared_operations": sorted(set(item.get("operations", ())) | set(bound) | set(unbound)),
+            "bound_operations": bound,
+            "unbound_operations": unbound,
+        })
+        if available and unbound:
+            capability_binding_gaps.append(str(item.get("name")))
+
+    component_gaps = [
+        item["name"] for item in components
+        if item["brain_capability"] and not item["optional"]
+        and item["binding_status"] != "brain_bound"
+    ]
+    gaps = sorted(set(capability_binding_gaps) | set(component_gaps))
     status = (
         "integration_gaps"
         if missing_runtime or gaps or unclassified or repository_audit["status"] != "inventory_complete"
         else "integrated_with_gated_boundaries"
     )
     return {
-        "schema_version": 2,
+        "schema_version": 3,
         "repository": root.name,
         "status": status,
         "component_count": len(components),
         "components": components,
         "brain_bound_component_count": sum(item["binding_status"] == "brain_bound" for item in components),
         "brain_binding_gaps": gaps,
+        "capability_inventory": capability_inventory,
+        "capability_count": len(capability_inventory),
+        "fully_bound_capability_count": sum(item["binding_status"] == "fully_bound" for item in capability_inventory),
+        "capability_binding_gaps": capability_binding_gaps,
+        "state_ownership": dict(STATE_OWNER_MAP),
         "missing_runtime_files": sorted(set(missing_runtime)),
         "missing_catalog_files": sorted(set(missing_all)),
         "repository_audit": repository_audit,
