@@ -249,13 +249,17 @@ class WorkflowRuntimeTests(unittest.TestCase):
             "DW_INFERWAY_TIMEOUT_SECONDS":"180",
             "DW_INFERWAY_SELF_CODING_ACCEPTANCE":"1",
             "DW_INFERWAY_STATE_DIR":"/tmp/private-state",
+            "DW_SELF_MODIFICATION_APPROVAL":"owner-approved",
+            "DW_SELF_MODIFICATION_PATHS":"dw_engine/runtime.py,tests/test_runtime_graph_integration.py",
+            "DW_BOOTSTRAP_ALLOWED_PATHS":"tests/*",
         },clear=True):
             env=_self_mod_validation_environment()
         self.assertEqual("local",env["DW_CODING_PROVIDER"])
         self.assertEqual("false",env["DW_EXTERNAL_AI_ENABLED"])
         for key in ("INFERWAY_API_KEY","DW_INFERWAY_MODEL","DW_INFERWAY_BASE_URL",
                     "DW_INFERWAY_TIMEOUT_SECONDS","DW_INFERWAY_SELF_CODING_ACCEPTANCE",
-                    "DW_INFERWAY_STATE_DIR"):
+                    "DW_INFERWAY_STATE_DIR","DW_SELF_MODIFICATION_APPROVAL",
+                    "DW_SELF_MODIFICATION_PATHS","DW_BOOTSTRAP_ALLOWED_PATHS"):
             self.assertNotIn(key,env)
         self.assertNotIn("test-secret-sentinel",repr(env))
 

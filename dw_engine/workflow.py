@@ -329,7 +329,8 @@ def _self_mod_validation_environment()->dict[str,str]:
     for key in (
         "INFERWAY_API_KEY","DW_INFERWAY_MODEL","DW_INFERWAY_BASE_URL",
         "DW_INFERWAY_TIMEOUT_SECONDS","DW_INFERWAY_SELF_CODING_ACCEPTANCE",
-        "DW_INFERWAY_STATE_DIR",
+        "DW_INFERWAY_STATE_DIR","DW_SELF_MODIFICATION_APPROVAL",
+        "DW_SELF_MODIFICATION_PATHS","DW_BOOTSTRAP_ALLOWED_PATHS",
     ):
         env.pop(key,None)
     env["DW_CODING_PROVIDER"]="local"
