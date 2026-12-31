@@ -1,6 +1,8 @@
 # Private GGUF Hosting and Cloud Acceptance
 
-Status: IMPLEMENTED IN PR; not active until the PR is merged and the owner adds one Hugging Face token.
+**Current status (2026-12-31):** the model-hosting helper and fetch-only 1.5B benchmark path are present on main. The 1.5B workflow now uses `DW_GGUF_ACTION=fetch`; it does not publish or mutate the private Hugging Face repository. The helper still contains a publish operation for separately authorized use, but the current benchmark workflow does not call it. A hosted model artifact is not a permanent inference endpoint and does not prove coding-quality acceptance.
+
+> See [DW Model Catalog](DW_MODEL_CATALOG.md) for the per-variant model and acceptance matrix. This document's earlier publish-and-test instructions are historical and must not be followed as the current workflow contract.
 Purpose: keep the Qwen GGUF in private persistent storage and run real DW acceptance on a hosted GitHub runner, without opening Codespaces or depending on a Chrome session.
 
 ## What this provides
