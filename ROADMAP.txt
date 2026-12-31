@@ -225,8 +225,12 @@ Validasi: real handler invocation, state-owner map, integration report,
 failure/restart continuity.
 Acceptance: IN_PROGRESS. Phase 7 adalah Python-only; Android tidak termasuk.
 Terminal free text saat ini tetap pada rute baca-saja; jalur coding Owner ke
-Runtime.execute_request dan persistensi hasil belum terhubung. Perubahan jalur
-tulis/otorisasi memerlukan persetujuan Owner terpisah.
+Runtime.execute_request dan persistensi hasil belum terhubung. Owner telah
+memberi otorisasi terbatas untuk mengimplementasikan perintah coding eksplisit
+pada sesi Owner terautentikasi melalui OwnerPolicy, dengan hasil dipersistenkan
+melalui PR. Otorisasi ini tidak mengizinkan free-text auto-write, auto-merge,
+deployment, atau perubahan auth/privilege; implementasi dan acceptance tetap
+harus diselesaikan pada Phase 7.
 
 FASE 8 — SECURITY, RELIABILITY, DAN OPERATIONS
 ----------------------------------------------
