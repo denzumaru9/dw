@@ -116,15 +116,17 @@ class RoadmapDispatcherTests(unittest.TestCase):
         result = select_next_task(sample_roadmap(), state(), memory)
         self.assertEqual("phase-03-task-02", result["task_id"])
 
-    def test_assigns_phase_acceptance_audit_after_all_work_items_merge(self):
+    def test_assigns_phase_acceptance_validation_after_all_work_items_merge(self):
         memory = {"records": [
             {"status": "merged", "task": "[DW_TASK_ID=phase-03-task-01] done"},
             {"status": "merged", "task": "[DW_TASK_ID=phase-03-task-02] done"},
         ]}
         result = select_next_task(sample_roadmap(), state(), memory)
-        self.assertEqual("phase_acceptance_audit", result["status"])
-        self.assertEqual("phase-03-acceptance-review", result["task_id"])
-        self.assertIn("Do NOT simply rubber-stamp", result["task"])
+        self.assertEqual("phase_acceptance_validation", result["status"])
+        self.assertEqual("phase-03-acceptance-validation", result["task_id"])
+        self.assertIn("Run the phase acceptance and integration test suite", result["task"])
+        self.assertIn("No independent-review task", result["task"])
+        self.assertNotIn("Independently inspect", result["task"])
 
     def test_advances_after_dw_phase_acceptance_is_persisted(self):
         memory = {"records": [], "accepted_phases": [3]}
@@ -222,9 +224,9 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual("", result["task"])
         self.assertEqual(["phase-03-task-01", "phase-03-task-02"], result["blocked_task_ids"])
 
-    def test_blocked_acceptance_audit_does_not_advance_phase(self):
+    def test_blocked_acceptance_validation_does_not_advance_phase(self):
         memory = {
-            "blocked_task_ids": ["phase-03-acceptance-review"],
+            "blocked_task_ids": ["phase-03-acceptance-validation"],
             "records": [
                 {"status": "merged", "task": "[DW_TASK_ID=phase-03-task-01]"},
                 {"status": "merged", "task": "[DW_TASK_ID=phase-03-task-02]"},
@@ -232,7 +234,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
         }
         result = select_next_task(sample_roadmap(), state(), memory)
         self.assertEqual("phase_blocked", result["status"])
-        self.assertEqual(["phase-03-acceptance-review"], result["blocked_task_ids"])
+        self.assertEqual(["phase-03-acceptance-validation"], result["blocked_task_ids"])
 
 
     def test_official_roadmap_format_is_consumable_by_dispatcher(self):
