@@ -118,16 +118,16 @@ ATURAN DEPENDENCY DAN ANTI-DEVIASI
             dependency = source_dir / "dependency.py"
             unrelated = source_dir / "unrelated.py"
             feature.write_text(
-                "from src.dependency import dependency_helper\\n"
-                "def build_repository_context():\\n"
-                "    return dependency_helper()  # indexing evidence ranking\\n",
+                "from src.dependency import dependency_helper\n"
+                "def build_repository_context():\n"
+                "    return dependency_helper()  # indexing evidence ranking\n",
                 encoding="utf-8",
             )
             dependency.write_text(
-                "def dependency_helper():\\n    return 1\\n",
+                "def dependency_helper():\n    return 1\n",
                 encoding="utf-8",
             )
-            unrelated.write_text("def unrelated():\\n    return 0\\n", encoding="utf-8")
+            unrelated.write_text("def unrelated():\n    return 0\n", encoding="utf-8")
             tracked = [
                 "src/feature.py",
                 "src/dependency.py",
