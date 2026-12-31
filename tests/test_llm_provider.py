@@ -126,6 +126,24 @@ class LocalProviderTests(unittest.TestCase):
         self.assertEqual(request.call_count, 2)
         self.assertEqual(waits, [3.0])
 
+    def test_generate_text_uses_two_bounded_rate_limit_retries_by_default(self):
+        env = self.env(DW_CODING_PROVIDER="local")
+        waits = []
+        with patch.object(provider, "configured_providers", return_value=["local"]), patch.object(
+            provider, "model_for", return_value="coder-a"
+        ), patch.object(
+            provider, "_openai_request",
+            side_effect=[
+                provider.ProviderError("local", "HTTP 429", 429, True, retry_after_seconds=1),
+                provider.ProviderError("local", "HTTP 429", 429, True, retry_after_seconds=1),
+                "recovered answer",
+            ],
+        ) as request:
+            result = provider.generate_text("prompt", env=env, sleep=waits.append)
+        self.assertEqual(result, ("recovered answer", "local", "coder-a"))
+        self.assertEqual(request.call_count, 3)
+        self.assertEqual(waits, [1.0, 2.0])
+
     def test_generate_text_does_not_retry_payment_or_zero_retry_configuration(self):
         env = self.env(DW_CODING_PROVIDER="local", DW_INFERENCE_MAX_RETRIES="2")
         waits = []

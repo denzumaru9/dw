@@ -1,7 +1,7 @@
 # DW Engine-Aligned Roadmap Map
 
 **Canonical source map:** `ROADMAP.txt`  
-**Audited main baseline:** `792c48909500ad0c8b92e2478ee174b5d9323411`
+**Audited main baseline:** `37459df9f2dfecd0ec1769f09b6d499d88e66c03`
 
 ## Architecture rules
 
@@ -24,7 +24,7 @@ Source: `llm_provider.py`, `dw_engine/inference.py`,
 Integration: `dw_engine/brain/controller.py`.
 Tests: `tests/test_inference_engine.py`, `tests/test_inference_probe.py`,
 `tests/test_conversation.py`, `tests/test_brain_conversation_acceptance.py`.
-Owner: provider selection and conversation generation; no hidden fallback.
+Owner: provider selection and conversation generation; no hidden fallback. Local history compaction is adapted from mini-SWE-agent (MIT) and remains inside DW.
 
 ### Phase 2 — Unified Brain and objectives
 Source: `dw_engine/brain/contracts.py`, `dw_engine/brain/controller.py`, `dw_engine/brain/objectives.py`,

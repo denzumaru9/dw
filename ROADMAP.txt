@@ -72,6 +72,7 @@ ALUR PER FASE
 
 FASE 0 — FONDASI KOMUNIKASI DAN RUNTIME
 ---------------------------------------
+Status: COMPLETE
 Tujuan: membuktikan kontrak Terminal, gateway, runner, responder, korelasi ID,
 idempotensi, dan request-response.
 Ruang lingkup: komunikasi, pagination, duplicate reply, diagnostics aman.
@@ -87,6 +88,7 @@ Acceptance: COMPLETE — diterima Owner 2026-12-30, 19/19.
 
 FASE 1 — INFERENCE DAN CORE CONVERSATION PYTHON
 -----------------------------------------------
+Status: IMPLEMENTATION_COMPLETE_ACCEPTANCE_PENDING
 Tujuan: satu conversation runtime Python dengan provider eksplisit, konteks
 terbatas, multi-turn, streaming/cancel, dan tanpa fallback eksternal diam-diam.
 File utama: `llm_provider.py`, `dw_engine/inference.py`,
@@ -97,10 +99,12 @@ Dependensi: Phase 0.
 Deliverable: conversation runtime terhubung ke Brain.
 Validasi: local inference round-trip, multi-turn context, timeout/cancel,
 structured output, no external fallback.
-Acceptance: implementation merged via PR #276; manual acceptance pending.
+Acceptance: IMPLEMENTATION_COMPLETE; formal Owner acceptance tetap pending.
+PR #307 menambahkan context compaction lokal dan bounded streaming retry.
 
 FASE 2 — UNIFIED BRAIN DAN OBJECTIVE CONTROL PYTHON
 ---------------------------------------------------
+Status: IMPLEMENTATION_COMPLETE_ACCEPTANCE_PENDING
 Tujuan: satu Brain control plane dan satu ObjectiveEngine authoritative.
 File utama: `dw_engine/brain/contracts.py`, `dw_engine/brain/controller.py`,
 `dw_engine/brain/objectives.py`, `dw_engine/brain/orchestration.py`, `dw_engine/brain/registry.py`, `dw_engine/brain/state.py`,
@@ -121,6 +125,7 @@ validation bundle PR #277.
 
 FASE 3 — REPOSITORY DAN CODING INTELLIGENCE PYTHON
 --------------------------------------------------
+Status: IMPLEMENTATION_COMPLETE_ACCEPTANCE_PENDING
 Tujuan: source/repository understanding, dependency analysis, coding review,
 dan patch proposal yang terikat source.
 File utama: `dw_engine/repository.py`, `dw_engine/repository_audit.py`, `dw_engine/graph.py`,
@@ -136,10 +141,13 @@ Dependensi: Phase 1–2.
 Deliverable: coding/repository capabilities terikat ke Brain; proposal tetap
 berbeda dari eksekusi.
 Validasi: source SHA, path bounds, graph/caller accuracy, validator coverage.
-Acceptance: IN_PROGRESS; integrasi dan evidence end-to-end harus dibuktikan.
+Acceptance: IMPLEMENTATION_COMPLETE; formal Owner acceptance tetap pending.
+Repository graph, dependency ranking, dan context retrieval terintegrasi; akurasi
+pada tugas nyata tetap menjadi bagian evidence acceptance.
 
 FASE 4 — TASK PLANNING, EXECUTION, DAN VALIDATION PYTHON
 --------------------------------------------------------
+Status: IMPLEMENTATION_COMPLETE_ACCEPTANCE_PENDING
 Tujuan: satu lifecycle task dari plan hingga terminal state dengan evidence.
 File utama: `dw_engine/planning.py`, `dw_engine/goals.py`, `dw_engine/execution.py`,
 `dw_engine/pipeline.py`, `dw_engine/runner.py`, `dw_engine/worker.py`, `dw_engine/workflow.py`,
@@ -152,11 +160,13 @@ Dependensi: Phase 2–3.
 Deliverable: planner → ledger → executor → validator → evidence.
 Validasi: duplicate delivery, idempotency, bounded retry, cancellation,
 restart, authorization, evidence-bound completion.
-Acceptance: IN_PROGRESS; TaskLedger bukan executor dan proposal bukan
-task completion.
+Acceptance: IMPLEMENTATION_COMPLETE; formal Owner acceptance tetap pending.
+Runtime, TaskLedger, executor, validator, dan evidence lifecycle telah terhubung;
+keberhasilan model live tetap dibuktikan terpisah.
 
 FASE 5 — MEMORY DAN KNOWLEDGE CONTINUITY PYTHON
 -----------------------------------------------
+Status: IMPLEMENTATION_COMPLETE_ACCEPTANCE_PENDING
 Tujuan: mengintegrasikan journal, task ledger, knowledge, backup, dan sync
 dengan pemilik serta kontrak data yang jelas.
 File utama: `dw_engine/memory.py`, `engineering_memory.py`,
@@ -173,11 +183,13 @@ Dependensi: Phase 1–2.
 Deliverable: memory terverifikasi, consent-aware, dan recoverable.
 Validasi: integrity, isolation, retention/deletion, dummy backup/restore,
 sync idempotency, restart continuity.
-Acceptance: IN_PROGRESS; journal, task ledger, dan knowledge bukan store
-yang saling menggantikan.
+Acceptance: IMPLEMENTATION_COMPLETE; formal Owner acceptance tetap pending.
+Journal, TaskLedger, dan knowledge tetap memiliki pemilik/state terpisah;
+backup/restore dan sync memerlukan acceptance runtime masing-masing.
 
 FASE 6 — MULTIMODAL PROCESSING PYTHON
 -------------------------------------
+Status: IMPLEMENTATION_COMPLETE_ACCEPTANCE_PENDING
 Tujuan: media diproses sesuai modality yang benar-benar tersedia.
 File utama: `dw_engine/media.py`,
 `scripts/prepare_local_multimodal_runtimes.sh`,
@@ -187,10 +199,13 @@ Dependensi: Phase 1, 2, dan 5.
 Deliverable: media intake dan adapter dengan format/batas/unsupported state jelas.
 Validasi: PDF/OCR/STT/TTS/VLM/video diuji per modality; privacy, size, timeout,
 cancel, dan offline behavior.
-Acceptance: IN_PROGRESS; jangan mengklaim semua modality dari satu tes.
+Acceptance: IMPLEMENTATION_COMPLETE; formal Owner acceptance tetap pending.
+Setiap modality memerlukan runtime acceptance tersendiri; health readiness
+bukan bukti bahwa seluruh modality telah dieksekusi.
 
 FASE 7 — PYTHON ENGINE INTEGRATION DAN COMPOSITION ROOT
 -------------------------------------------------------
+Status: IN_PROGRESS
 Tujuan: seluruh specialist Python terhubung lewat satu Runtime dan satu Brain.
 File utama: `dw_engine/runtime.py`, `dw_engine/integration.py`,
 `dw_engine/health.py`, `dw_engine/cli.py`, `dw_engine/terminal.py`,
@@ -206,9 +221,13 @@ Deliverable: satu execution graph dari request ke response/evidence.
 Validasi: real handler invocation, state-owner map, integration report,
 failure/restart continuity.
 Acceptance: IN_PROGRESS. Phase 7 adalah Python-only; Android tidak termasuk.
+Terminal free text saat ini tetap pada rute baca-saja; jalur coding Owner ke
+Runtime.execute_request dan persistensi hasil belum terhubung. Perubahan jalur
+tulis/otorisasi memerlukan persetujuan Owner terpisah.
 
 FASE 8 — SECURITY, RELIABILITY, DAN OPERATIONS
 ----------------------------------------------
+Status: IN_PROGRESS
 Tujuan: menjaga sistem fail-closed, dapat dipulihkan, terukur, dan Rp0/USD0.
 File utama: `dw_engine/brain/governance.py`, `dw_engine/safe_bootstrap.py`,
 `dw_engine/identity.py`, `dw_engine/recovery.py`, `dw_engine/health.py`,
@@ -219,10 +238,13 @@ Dependensi: lintas Phase 0–7.
 Deliverable: security/reliability evidence dan operational runbooks.
 Validasi: regression dan synthetic restore. Perubahan auth/authz, crypto,
 secrets, CI privilege, production, dan deployment tetap approval-gated.
-Acceptance: IN_PROGRESS.
+Acceptance: IN_PROGRESS. Threat model, security baseline, dan runbook tersedia;
+branch protection, restore drill operasional, serta persistensi runner belum
+lengkap. Perubahan security/authz/CI/production tetap approval-gated.
 
 FASE 9 — CONTINUOUS EVOLUTION DAN QUALITY ASSURANCE
 ---------------------------------------------------
+Status: IN_PROGRESS
 Tujuan: setiap perubahan reproducible, evidence-bound, dan tidak merusak
 kemampuan yang telah diterima.
 File utama: `dw_engine/evolution.py`, `dw_engine/quality.py`,
@@ -237,7 +259,9 @@ Dependensi: Phase 1–8.
 Deliverable: evidence registry, regression matrix, dan status roadmap konsisten.
 Validasi: exact-commit evidence, CI reconciliation, roadmap parser,
 phase dependency dan acceptance-state invariants.
-Acceptance: IN_PROGRESS.
+Acceptance: IN_PROGRESS. Evidence verifier dan regression matrix tersedia;
+validator konsistensi roadmap dan status acceptance sedang ditambahkan. Owner
+acceptance tidak pernah ditetapkan otomatis.
 
 FASE 10 — CHATGPT ↔ DW BRIDGE (OPSIONAL)
 ----------------------------------------
