@@ -823,8 +823,8 @@ def main():
                 # quality/recovery methods; omit unrelated Runtime capabilities.
                 source = "\n".join(source_lines[:24]) + "\n\n" + "\n".join(source_lines[method_start:]) + "\n"
             block = "\n--- EXACT CURRENT TASK SOURCE EXCERPT: " + name + " ---\n" + source + "\n"
-            if exact_size + len(block) > 12000:
-                stop("Phase 7 exact source excerpts exceed their bounded 12,000-character budget.")
+            if exact_size + len(block) > 24000:
+                stop("Phase 7 exact source excerpts exceed their bounded 24,000-character budget.")
             exact_targets.append(block)
             exact_size += len(block)
         if len(exact_targets) != len(hinted_targets):
