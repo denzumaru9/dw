@@ -220,6 +220,51 @@ class RuntimeGraphIntegrationTests(unittest.TestCase):
             )
             self.assertEqual((root / "module.py").read_text(encoding="utf-8"), MODULE_CONTENT)
 
+    def test_execute_request_cannot_bypass_brain_self_modification_policy(self):
+        import os
+        import subprocess
+        from unittest.mock import patch
+        from dw_engine.contracts import Task
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            (root / "module.py").write_text(MODULE_CONTENT, encoding="utf-8")
+            runtime = Runtime(RuntimeConfig(root, root / ".dw" / "memory.sqlite"))
+            task = Task(
+                id="task-policy",
+                title="Owner policy must authorize self-edit",
+                allowed_paths=("dw_engine/*",),
+            )
+            patch_payload = FilePatch(
+                path="dw_engine/runtime.py",
+                expected_sha256="0" * 64,
+                content="updated\\n",
+            )
+
+            with patch.dict(os.environ, {
+                "DW_SELF_MODIFICATION_APPROVAL": "",
+                "DW_SELF_MODIFICATION_PATHS": "dw_engine/*",
+            }):
+                with patch("dw_engine.runtime.is_dw_repository", return_value=True), patch(
+                    "dw_engine.runtime.dw_self_modification_paths",
+                    return_value=frozenset({"dw_engine/*"}),
+                ), patch.object(runtime, "execute") as execute:
+                    result = runtime.execute_request(
+                        "Owner policy must authorize self-edit",
+                        [task],
+                        {task.id: [patch_payload]},
+                        self_modification_authorized=True,
+                    )
+
+            execute.assert_not_called()
+            self.assertEqual(result["execution_nodes"][0]["status"], "failed")
+            self.assertEqual(runtime.task_ledger.get(task.id)["status"], "blocked")
+            self.assertEqual(
+                result["execution_nodes"][0]["error_kind"],
+                "PermissionError",
+            )
+
     def test_file_patch_rejects_stale_sha256_without_mutating_source(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
