@@ -1,7 +1,7 @@
 # DW Engine-Aligned Roadmap Map
 
 **Canonical source map:** `ROADMAP.txt`  
-**Audited main baseline:** `37459df9f2dfecd0ec1769f09b6d499d88e66c03`
+**Audited main baseline:** `c8ac0c41eebfdeb1ffdd8044b92f1066b94b14f5` (2026-12-31)
 
 ## Architecture rules
 
@@ -93,7 +93,7 @@ Tests: `tests/test_runtime_graph_integration.py`,
 `tests/test_cross_language_runtime_callers.py`,
 `tests/test_unified_brain.py`, `tests/test_terminal_runner_roundtrip.py`,
 `tests/test_repository_lifecycle_acceptance.py`.
-Owner: composition and end-to-end wiring only; no new specialist engine.
+Owner: composition and end-to-end wiring only; no new specialist engine. PR #309 also integrated `mechanical_engineering` and `historical_market_analysis` into the existing Unified Brain registry and component inventory. The remaining Terminal coding-request write route is still a separate Phase 7 gap.
 
 ### Phase 8 — Security/reliability/operations
 Source: `dw_engine/brain/governance.py`, `dw_engine/safe_bootstrap.py`,
