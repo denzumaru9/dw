@@ -32,7 +32,7 @@ DW (Deterministic Worker) is an independent, repository-agnostic engineering eng
 - Python DW inference currently uses an explicit local-loopback adapter with no hosted fallback. Android source already contains `LocalInferenceProvider.kt`, `LlamaCppInferenceProvider.kt`, and `LocalModelManager.kt`; actual composition, native build, GGUF generation, and physical-device acceptance remain separate Phase 13 validation gates.
 - Patch execution requires explicit task path authorization, existing regular files, SHA-256 preconditions, bounded patch size, and rollback on a failed write sequence.
 - Validation uses argument arrays with `shell=False`, confined working directories, and timeouts.
-- Review coverage is fail-closed: every changed path must be represented before approval is possible.
+- Validation/evidence coverage is fail-closed: every changed path must be represented before acceptance. Independent review is optional, not a required phase gate.
 - The deterministic quality gate checks credential patterns, conflict markers, Python syntax, subprocess shell use, and regression-test presence.
 - Merge and deployment are separate gated transitions requiring explicit authorization; core GitHub integration only prepares auditable PR plans.
 
