@@ -32,13 +32,13 @@ class CapabilityExpansionRuntimeTests(unittest.TestCase):
             root = Path(directory)
             runtime = Runtime(RuntimeConfig(root, root / ".dw" / "memory.sqlite"))
             mechanical = runtime.brain.invoke(
-                "mechanical_engineering", "calculate_mechanical",
+                "mechanical_engineering", "analyze_problem",
                 calculation="kinetic_energy", mass_kg=2, velocity_m_s=3,
             )
             self.assertTrue(mechanical.success, mechanical.reason)
             self.assertAlmostEqual(mechanical.output["value"], 9.0)
             market = runtime.brain.invoke(
-                "historical_market_analysis", "analyze_historical_prices",
+                "historical_market_analysis", "analyze_problem",
                 rows=[{"close": 10}, {"close": 12}, {"close": 11}],
                 window=2,
             )
