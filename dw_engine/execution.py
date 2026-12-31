@@ -43,9 +43,35 @@ def dw_self_modification_paths()->frozenset[str]:
     if os.environ.get(_DW_SELF_MODIFICATION_APPROVAL_ENV, "") != _DW_SELF_MODIFICATION_APPROVAL_VALUE:
         return frozenset()
     requested={item.strip() for item in os.environ.get(_DW_SELF_MODIFICATION_PATHS_ENV, "").split(",") if item.strip()}
-    if not requested or not requested.issubset(_DW_SELF_MODIFICATION_ALLOWLIST):
+    if not requested:
         return frozenset()
-    return frozenset(requested)
+
+    # Existing workflow callers may pass the configured patterns directly.
+    if requested.issubset(_DW_SELF_MODIFICATION_ALLOWLIST):
+        return frozenset(requested)
+
+    # Terminal coding narrows Owner's durable directory grant to exact files.
+    # Validate each exact path against the base patterns without accepting
+    # caller-supplied wildcards, traversal, symlinks-by-name, or protected areas.
+    exact_paths=set()
+    for raw in requested:
+        path=PurePosixPath(raw)
+        candidate=path.as_posix()
+        if (path.is_absolute() or not path.parts or ".." in path.parts
+                or candidate != raw or "*" in raw or "?" in raw
+                or any(pattern.endswith("/*") and candidate.startswith(pattern[:-1])
+                       for pattern in _DW_SELF_MODIFICATION_ALLOWLIST) is False
+                and candidate not in _DW_SELF_MODIFICATION_ALLOWLIST):
+            return frozenset()
+        if (candidate in _CORE_SECURITY_PATHS or _security_sensitive_path(path)
+                or _sensitive_path(path) or candidate.startswith(".github/")):
+            return frozenset()
+        if not any(candidate == pattern or
+                   (pattern.endswith("/*") and candidate.startswith(pattern[:-1]))
+                   for pattern in _DW_SELF_MODIFICATION_ALLOWLIST):
+            return frozenset()
+        exact_paths.add(candidate)
+    return frozenset(exact_paths)
 
 def _dw_self_path_is_authorized(path:PurePosixPath,patterns:frozenset[str])->bool:
     """Match a changed file against owner-approved exact paths or directory scopes."""
