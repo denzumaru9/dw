@@ -144,3 +144,18 @@ Model generation, arbitrary command execution, patch application, GitHub writes,
 
 
 Workflow dispatch, accepted external-target generation, and validation/review-blocked generation can write short DW-to-owner notifications into the same local mailbox. The Android client reads the persisted chronological history while active, so an owner can receive those updates on the next connection even if the app was temporarily offline. This is persisted polling, not Android push or guaranteed background delivery.
+
+
+## Phase 2 lifecycle upgrade (2026-12-31)
+
+The ObjectiveLifecycle facade is now integrated into UnifiedBrain as a separate, durable lifecycle API exposed through the existing objective-management capability registry. It complements the existing objective engine rather than replacing reasoning, task planning, or specialist handlers.
+
+- Registration, activation, and acceptance are operation-ID idempotent. Reusing an ID with different canonical request content is rejected.
+- Every successful lifecycle operation writes a journal event and an automatic bounded checkpoint containing the objective graph and lifecycle/evidence state. Recovery verifies the append-only memory journal and restores the latest checkpoint before rebuilding the operation ledger.
+- Objective definitions are fingerprinted using canonical JSON and SHA-256. Re-registering an identical definition is safe; conflicting definitions for the same objective ID are rejected.
+- Activation/acceptance pass through the injected policy authorization callback. Default authorization is limited to low/normal-risk lifecycle operations; high/critical risk is denied unless an explicit policy callback allows it.
+- Acceptance still requires a trusted evidence verifier and criteria-complete evidence. A checkpoint cannot turn unverified evidence into accepted state.
+- The public API exposes lifecycle status and deterministic ready/active/accepted lists. The facade records state and evidence but never launches execution.
+- Recovery rejects malformed operation records, conflicting idempotency keys, invalid checkpoint schema, or unverified accepted evidence. It does not claim cross-host recovery or durability beyond the configured memory store.
+
+Focused tests cover idempotency, deterministic dependency ordering, transition guards, authorization fail-closed behavior, evidence verification, checkpoint creation, restart recovery, and conflicting journal replay. The implementation remains IN_PROGRESS until the unified final validation and phase acceptance campaign are completed.
