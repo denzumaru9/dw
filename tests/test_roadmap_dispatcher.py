@@ -155,9 +155,9 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual("active", execution["roadmap_status"])
         self.assertEqual(2, execution["schema"])
         self.assertEqual("implementation_queue", execution["dispatch_mode"])
-        self.assertEqual(7, execution["active_phase"])
+        self.assertEqual(2, execution["active_phase"])
         self.assertEqual(list(range(1, 10)), execution["implementation_queue"])
-        self.assertEqual([1, 2, 3, 4, 5, 6], execution["implementation_completed_phases"])
+        self.assertEqual([1, 3, 4, 5, 6], execution["implementation_completed_phases"])
         self.assertEqual(list(range(1, 10)), execution["authorized_phases"])
         self.assertEqual([0], execution["accepted_phases"])
         self.assertEqual([], evidence["verified_existing_tasks"])
@@ -168,8 +168,8 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual("COMPLETE", next(p["status"] for p in execution["phase_status"] if p["phase"] == 0))
         result = select_next_task(roadmap, execution, {"records": []}, evidence, root)
         self.assertEqual("task_assigned", result["status"])
-        self.assertEqual(7, result["phase"])
-        self.assertEqual("phase-07-task-01", result["task_id"])
+        self.assertEqual(2, result["phase"])
+        self.assertEqual("phase-02-task-01", result["task_id"])
         self.assertEqual([0], execution["accepted_phases"])
 
     def test_real_repository_roadmap_dispatches_next_uncompleted_implementation_phase(self):
@@ -239,17 +239,13 @@ class RoadmapDispatcherTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
         phases = parse_official_phases(roadmap)
-        self.assertEqual(list(range(11)), sorted(phases))
-        self.assertEqual("BASELINE, INTEGRASI, DAN KOMUNIKASI TERBUKTI", phases[0])
+        self.assertEqual(list(range(14)), sorted(phases))
+        self.assertEqual("FONDASI KOMUNIKASI DAN RUNTIME", phases[0])
         work_items = parse_phase_work_items(roadmap)
-        # Phase 0 is a separate runtime-acceptance gate, not part of the
-        # owner-authorized implementation queue. Phases 1-9 have work items.
-        self.assertNotIn(0, work_items)
-        # Phase 10 is a separately authorized communications workstream and remains
-        # outside the existing sequential Phase 1-9 implementation queue.
-        self.assertEqual(list(range(1, 10)), sorted(work_items))
-        self.assertNotIn(10, work_items)
-        self.assertTrue(all(work_items[number] for number in range(1, 10)))
+        # Every numbered phase has a parseable contract. Dispatch eligibility is
+        # controlled by implementation_queue, not by the presence of work items.
+        self.assertEqual(list(range(14)), sorted(work_items))
+        self.assertTrue(all(work_items[number] for number in range(14)))
 
     def test_native_roadmap_field_variants_are_parsed_without_cross_field_leakage(self):
         roadmap = """FASE 0 — Contract test
