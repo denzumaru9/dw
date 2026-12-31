@@ -287,10 +287,13 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
             "quality":quality,
         },ensure_ascii=False,sort_keys=True)[:12000]
     if assessment is None or assessment.get("state")!="accepted":
-        runtime.memory.append("workflow_generation_blocked",assessment or {"reason":"no assessment evidence"})
+        detail=_assessment_failure_detail(assessment or {"reason":"no assessment evidence"})
+        blocked_payload=dict(assessment or {"reason":"no assessment evidence"})
+        blocked_payload["owner_diagnostic"]=detail
+        runtime.memory.append("workflow_generation_blocked",blocked_payload)
         from .terminal import notify_owner
-        notify_owner("DW generation blocked by acceptance gates: "+str((assessment or {}).get("reason","unknown"))[:500])
-        raise RuntimeError("Unified EngineeringPipeline blocked generated changes after bounded repair: "+str((assessment or {}).get("reason","unknown")))
+        notify_owner("DW generation blocked by acceptance gates: "+detail[:1200])
+        raise RuntimeError(detail)
     assurance_paths=assessment.get("validated_paths",assessment.get("reviewed_paths",[]))
     runtime.memory.append("workflow_generation_accepted",{
         "changed_paths":assessment["changed_paths"],"diff_sha256":assessment["diff_sha256"],
@@ -318,6 +321,36 @@ def _safe_failure_summary(exc:Exception)->str:
     value=re.sub(r"(?i)(api[_-]?key|access[_-]?token|authorization)\s*[:=]\s*[^\s,;]+",r"\1=[REDACTED]",value)
     value=re.sub(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,})\b","[REDACTED]",value)
     return (value[:800] or type(exc).__name__)
+
+
+def _assessment_failure_detail(assessment:dict)->str:
+    """Return a bounded, redacted explanation of failed validation and quality gates."""
+    reason=str(assessment.get("reason","generation was not accepted")).strip()
+    details=[]
+    validation=assessment.get("validation",{})
+    if isinstance(validation,dict):
+        for check in validation.get("checks",[]):
+            if not isinstance(check,dict) or check.get("passed") is not False:
+                continue
+            name=str(check.get("name","unnamed-check"))[:120]
+            output=check.get("stderr") or check.get("stdout") or ""
+            tail="\n".join(str(output).splitlines()[-12:])
+            diagnostic=_safe_failure_summary(RuntimeError(tail)) if tail else (
+                "timed out" if check.get("timed_out") else "no diagnostic output"
+            )
+            details.append(f"{name} (returncode={check.get('returncode')}): {diagnostic}")
+    quality=assessment.get("quality",{})
+    if isinstance(quality,dict):
+        for finding in quality.get("findings",[])[:8]:
+            if not isinstance(finding,dict):
+                continue
+            path=str(finding.get("path","unknown"))[:160]
+            rule=str(finding.get("rule","quality"))[:120]
+            detail=_safe_failure_summary(RuntimeError(str(finding.get("detail","rejected"))))
+            details.append(f"{path} [{rule}]: {detail}")
+    suffix=" | ".join(details)
+    value=reason + ((" Failed gates: " + suffix) if suffix else "")
+    return _safe_failure_summary(RuntimeError(value))[:1800]
 
 
 def _persist_lifecycle_failure(runtime,task_id:str,phase,task_text:str,failed:dict,
