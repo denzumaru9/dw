@@ -45,6 +45,66 @@ class ConversationContextBudgetTests(unittest.TestCase):
             history = ""
         return knowledge, history, current
 
+    def test_long_history_compacts_middle_turns_and_preserves_anchor_and_recent_context(self):
+        rows = []
+        for index in range(12):
+            direction = "owner_to_dw" if index % 2 == 0 else "dw_to_owner"
+            rows.append({
+                "id": index + 1,
+                "direction": direction,
+                "text": (f"turn-{index + 1} " + (f"detail-{index + 1} " * 40)),
+                "status": "processed",
+            })
+        calls = []
+
+        def infer(prompt, *, json_mode=False):
+            calls.append(prompt)
+            return "SUMMARY_KEEP_OWNER_CONSTRAINTS_AND_DECISIONS", "local", "test-model"
+
+        engine = ConversationEngine(
+            config=ConversationConfig(max_context_chars=1000, history_compaction_threshold=0.5),
+            infer=infer,
+        )
+        _text, prompt = engine._build_prompt(FakeMailbox(rows), "current request", None)
+        history = prompt.split("RIWAYAT PERCAKAPAN:\\n", 1)[1].split(
+            "\\n\\nPESAN PENGGUNA SAAT INI:", 1
+        )[0]
+        self.assertEqual(1, len(calls))
+        self.assertIn("RIWAYAT LAMA (data)", calls[0])
+        self.assertIn("turn-1", history)
+        self.assertIn("SUMMARY_KEEP_OWNER_CONSTRAINTS_AND_DECISIONS", history)
+        self.assertIn("turn-12", history)
+        self.assertNotIn("detail-5", history)
+        self.assertIn("current request", prompt)
+
+    def test_history_compaction_failure_falls_back_to_bounded_recent_history(self):
+        rows = [
+            {"id": index + 1, "direction": "owner_to_dw" if index % 2 == 0 else "dw_to_owner",
+             "text": f"turn-{index + 1} " + ("x" * 180), "status": "processed"}
+            for index in range(12)
+        ]
+
+        def unavailable(_prompt, *, json_mode=False):
+            raise ProviderError("local", "temporary model failure", 503, True)
+
+        engine = ConversationEngine(
+            config=ConversationConfig(max_context_chars=1000, history_compaction_threshold=0.5),
+            infer=unavailable,
+        )
+        _text, prompt = engine._build_prompt(FakeMailbox(rows), "current request", None)
+        history = prompt.split("RIWAYAT PERCAKAPAN:\\n", 1)[1].split(
+            "\\n\\nPESAN PENGGUNA SAAT INI:", 1
+        )[0]
+        self.assertIn("turn-12", history)
+        self.assertNotIn("Ringkasan konteks lama", history)
+        self.assertIn("current request", prompt)
+
+    def test_history_compaction_threshold_is_validated(self):
+        with self.assertRaises(ValueError):
+            ConversationConfig(history_compaction_threshold=0.1)
+        with self.assertRaises(ValueError):
+            ConversationConfig(max_history_summary_chars=99)
+
     def test_total_dynamic_context_includes_history_knowledge_and_current_input(self):
         rows = [
             {"id": 1, "direction": "owner_to_dw", "text": "H" * 500, "status": "processed"},
