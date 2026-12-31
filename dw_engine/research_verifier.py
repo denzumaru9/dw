@@ -58,7 +58,7 @@ def verify_research_claims(
         # Enforce source-citation minimums outside the model's own judgment.
         if verdict == "corroborated" and len(domains) < 2:
             verdict = "single_source" if valid_ids else "unverified"
-        if verdict == "single_source" and not valid_ids:
+        if verdict in {"single_source", "contradicted"} and not valid_ids:
             verdict = "unverified"
         claims.append({
             "claim": re.sub(r"\\s+", " ", claim).strip()[:500],
