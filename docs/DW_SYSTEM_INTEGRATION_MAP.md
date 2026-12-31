@@ -2,6 +2,8 @@
 
 ## Purpose
 
+**Current source baseline:** 2026-12-31. See [Repository-Wide Audit](DW_REPOSITORY_AUDIT_2026-12-31.md) and [DW Model Catalog](DW_MODEL_CATALOG.md) for the complete capability and model status matrix.
+
 DW is one system with specialist modules, not a collection of independent
 engines. Python and Android are separate platform runtimes, each with one
 composition root. Python is the active implementation path; Android is Phase 13.
@@ -63,6 +65,17 @@ The authoritative file inventory and phase ownership are in
   `knowledge_retrieval.py`, `memory_sync.py`.
 - Media: `dw_engine/media.py`.
 - Research: `dw_engine/research_agent.py`, `research_verifier.py`.
+- Deterministic specialist capabilities: `dw_engine/mechanical_calculations.py`, `dw_engine/market_analysis.py`, `dw_engine/architecture_analysis.py`, `dw_engine/algorithm_verification.py`, and `dw_engine/sql_migration_review.py`.
+- Provider adapters: `dw_engine/inference.py`, `llm_provider.py`, `inferway_provider.py`; local loopback is default and Inferway requires explicit selection.
+
+## Latest integrated capability expansion
+
+PR #309 (merged to `main` at `c8ac0c41eebfdeb1ffdd8044b92f1066b94b14f5`) adds two deterministic handlers to the existing Unified Brain registry:
+
+- `mechanical_engineering/analyze_problem`: force, stress, kinetic energy, pressure, and power calculations with finite-value and SI input checks.
+- `historical_market_analysis/analyze_problem`: descriptive statistics over caller-provided historical prices; read-only and no trading/exchange access.
+
+Both use the existing fail-closed `analyze_problem` authorization operation. No new permission, second memory owner, or external dependency was added. Tests cover direct invocation and calls through Unified Brain.
 
 ## Honest limits
 
@@ -71,6 +84,7 @@ The authoritative file inventory and phase ownership are in
 - EngineeringMemory is a journal, not a task ledger.
 - Python tests prove Python behavior; Kotlin tests prove Kotlin behavior.
 - Android build/CI does not prove physical Vivo Y16 behavior.
+- Android has llama.cpp Kotlin/C++/JNI/CMake source, but Gradle native build wiring and `DwCoreRuntime` provider binding remain missing; see [Android llama.cpp status](android-llama-cpp-integration.md).
 - Cloudflare/Phase 10 are optional adapters, not Core dependencies.
 
 
