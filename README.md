@@ -193,7 +193,7 @@ High/critical-risk patches remain blocked by the worker. Coder and reviewer mode
 
 ## Owner-controlled self-modification boundary
 
-DW may inspect and diagnose its own repository, but its generation and execution paths reject writes to DW's own implementation, security policy, CI, tests, documentation, identity, and runtime-state paths. Only an external owner-authorized engineering process may maintain DW itself.
+DW may inspect and diagnose its own repository. The Owner has authorized a narrow Phase 7 self-coding route: only an explicit coding command from an authenticated Owner Terminal session may reach `Runtime.execute_request()` through the existing `OwnerPolicy`, with results persisted via a PR. This route is not yet implemented. It does not authorize arbitrary free-text writes, bypassing path/task policy, automatic merge, deployment, or changes to auth, security, CI privileges, secrets, or production state.
 
 ## Repository visibility and memory policy
 
