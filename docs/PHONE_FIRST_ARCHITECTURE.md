@@ -28,7 +28,11 @@ The audited tree already contains Kotlin Core source:
 - Brain: `BrainConversationEngine.kt`, `BrainObjectiveEngine.kt`,
   `BrainStateReconciler.kt`, `BrainControlCycle.kt`,
   `BrainEngineeringEngine.kt`, `BrainReasoningEngine.kt`,
-  `BrainMediaProcessor.kt`, `BrainSnapshotCodec.kt`.
+  `BrainMediaProcessor.kt`, `BrainSnapshotCodec.kt`, `BrainLanguage.kt`,
+  `BrainLogic.kt`, `BrainNaturalReplies.kt`, `BrainNeuralWriter.kt`,
+  `BrainTextRelations.kt`, `AndroidSafeBootstrapPolicy.kt`,
+  `CodeTaskContract.kt`, `LearningEvaluationGate.kt`, `MediaEvidenceManifest.kt`,
+  `NativeCodingEngine.kt`, `NativeCognitiveEngine.kt`, `NativeSelfModel.kt`.
 - Runtime/contracts/policy: `DwCoreRuntime.kt`, `TaskContracts.kt`,
   `CapabilityPolicy.kt`.
 - Planning/execution/evidence/recovery: `TaskPlanner.kt`,
