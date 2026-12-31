@@ -299,9 +299,9 @@ def generate(root:Path,memory_path:Path|None=None,*,task:str|None=None,run_id:st
 def _safe_failure_summary(exc:Exception)->str:
     """Bound owner-visible failure text and redact common credential-shaped values."""
     import re
-    value=" ".join(str(exc).replace("\\x00"," ").split())
-    value=re.sub(r"(?i)(api[_-]?key|access[_-]?token|authorization)\\s*[:=]\\s*[^\\s,;]+",r"\\1=[REDACTED]",value)
-    value=re.sub(r"\\b(?:gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,})\\b","[REDACTED]",value)
+    value=" ".join(str(exc).replace("\x00"," ").split())
+    value=re.sub(r"(?i)(api[_-]?key|access[_-]?token|authorization)\s*[:=]\s*[^\s,;]+",r"\1=[REDACTED]",value)
+    value=re.sub(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,})\b","[REDACTED]",value)
     return (value[:800] or type(exc).__name__)
 
 
