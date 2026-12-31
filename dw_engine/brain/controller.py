@@ -440,8 +440,8 @@ class UnifiedBrain:
                     "For each claim return claim, source_ids (1-based IDs from the evidence list), verdict "
                     "(corroborated, single_source, contradicted, or unverified), and a short rationale. "
                     "Use corroborated only when at least two distinct cited domains directly support the claim. "
-                    "If evidence is insufficient, mark unverified. Return JSON object with claims array only.\\n"
-                    "ANSWER:\\n" + answer[:6000] + "\\nEVIDENCE:\\n" + json.dumps(
+                    "If evidence is insufficient, mark unverified. Return JSON object with claims array only.\n"
+                    "ANSWER:\n" + answer[:6000] + "\nEVIDENCE:\n" + json.dumps(
                         [{"id": i + 1, **item} for i, item in enumerate(source_bundle)],
                         ensure_ascii=False,
                     )[:18000]
@@ -461,15 +461,15 @@ class UnifiedBrain:
                             for item in verification["claims"][:12]
                         ]
                         answer += (
-                            "\\n\\n**Audit bukti otomatis DW**\\n"
-                            + "\\n".join(audit_lines)
-                            + f"\\n\\nStatus: {verification['status']}; klaim corroborated: {verification['verified_claim_count']}. "
+                            "\n\n**Audit bukti otomatis DW**\n"
+                            + "\n".join(audit_lines)
+                            + f"\n\nStatus: {verification['status']}; klaim corroborated: {verification['verified_claim_count']}. "
                             + verification["policy"]
                         )
                     else:
-                        answer += "\\n\\n**Audit bukti otomatis DW:** belum dapat menilai klaim secara terstruktur; jawaban tidak dinyatakan terverifikasi."
+                        answer += "\n\n**Audit bukti otomatis DW:** belum dapat menilai klaim secara terstruktur; jawaban tidak dinyatakan terverifikasi."
                 except Exception as verification_error:
-                    answer += f"\\n\\n**Audit bukti otomatis DW:** gagal ({type(verification_error).__name__}); klaim tidak dinyatakan terverifikasi."
+                    answer += f"\n\n**Audit bukti otomatis DW:** gagal ({type(verification_error).__name__}); klaim tidak dinyatakan terverifikasi."
                 self.runtime.memory.append("research_fact_verification", {
                     "topic_sha256": hashlib.sha256(research.get("topic", "").encode("utf-8")).hexdigest(),
                     "status": verification.get("status", "assessment_failed") if "verification" in locals() else "assessment_failed",
