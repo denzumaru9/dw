@@ -60,6 +60,7 @@ class InferwaySelectionTests(unittest.TestCase):
             _raise_http(429, headers)
         message = str(caught.exception)
         self.assertEqual(caught.exception.status, 429)
+        self.assertEqual(caught.exception.retry_after_seconds, 30)
         self.assertIn("retry_after=30", message)
         self.assertIn("rate_limit_scope=model", message)
         self.assertIn("rate_limit_remaining=0", message)
@@ -76,6 +77,7 @@ class InferwaySelectionTests(unittest.TestCase):
         with self.assertRaises(llm_provider.ProviderError) as caught:
             _raise_http(429, headers)
         self.assertEqual(str(caught.exception), "inferway: HTTP 429")
+        self.assertIsNone(caught.exception.retry_after_seconds)
 
     def test_api_key_never_required_for_local_provider(self):
         local = {"DW_CODING_PROVIDER":"local","DW_LOCAL_MODEL":"coder","DW_LOCAL_MODEL_URL":"http://127.0.0.1:11434/v1/chat/completions"}
