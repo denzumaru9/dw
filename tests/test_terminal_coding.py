@@ -39,6 +39,72 @@ class TerminalCodingCommandTests(unittest.TestCase):
                     "id": 7, "text": "/code --paths dw_engine/sample.py -- add feature",
                 })
 
+
+    def test_owner_command_runs_runtime_and_persists_only_validated_pr(self):
+        from types import SimpleNamespace
+        runtime = Mock()
+        runtime.brain.policy.repository_id = "denzumaru9/dw"
+        runtime.brain.policy.authorize_owner_task.return_value = (True, "allowed")
+        proposal = {
+            "summary": "Add bounded feature",
+            "changes": [{"path": "dw_engine/sample.py", "content": "VALUE = 2\\n"}],
+            "source_sha256": {"dw_engine/sample.py": "a" * 64},
+        }
+        runtime.brain.invoke.side_effect = [
+            SimpleNamespace(success=True, output={"eligible": True}, reason=""),
+            SimpleNamespace(success=True, output={"status": "proposal_ready", "proposal": proposal}, reason=""),
+        ]
+        runtime.execute_request.return_value = {
+            "quality": {"passed": True, "changed_paths": ["dw_engine/sample.py"]},
+            "evidence": {"completed_tasks": 1},
+        }
+        runtime.memory.append.return_value = "evidence-hash"
+        request = SimpleNamespace(
+            target_paths=("dw_engine/sample.py",),
+            message_id=72,
+            task_text="[DW_TASK_ID=phase-07-task-01] [ROADMAP_PHASE=7] Add bounded feature",
+            instruction="Add bounded feature",
+        )
+        with patch("dw_engine.terminal_coding._persist_changes_as_pr",
+                   return_value={"number": 12, "url": "https://github.com/denzumaru9/dw/pull/12", "branch": "dw/terminal/phase7-72", "head_sha": "b" * 40}) as persist:
+            result = execute_terminal_coding_request(runtime, Path("."), request, github_token="x" * 40)
+        self.assertIn("https://github.com/denzumaru9/dw/pull/12", result)
+        runtime.brain.policy.authorize_owner_task.assert_called_once()
+        runtime.execute_request.assert_called_once()
+        task = runtime.execute_request.call_args.args[1][0]
+        self.assertEqual("terminal-72", task.id)
+        self.assertEqual(("dw_engine/sample.py",), task.allowed_paths)
+        persist.assert_called_once()
+
+    def test_runtime_validation_failure_never_creates_pr(self):
+        from types import SimpleNamespace
+        runtime = Mock()
+        runtime.brain.policy.repository_id = "denzumaru9/dw"
+        runtime.brain.policy.authorize_owner_task.return_value = (True, "allowed")
+        proposal = {
+            "summary": "Add bounded feature",
+            "changes": [{"path": "dw_engine/sample.py", "content": "VALUE = 2\\n"}],
+            "source_sha256": {"dw_engine/sample.py": "a" * 64},
+        }
+        runtime.brain.invoke.side_effect = [
+            SimpleNamespace(success=True, output={"eligible": True}, reason=""),
+            SimpleNamespace(success=True, output={"status": "proposal_ready", "proposal": proposal}, reason=""),
+        ]
+        runtime.execute_request.return_value = {
+            "quality": {"passed": False, "changed_paths": ["dw_engine/sample.py"]},
+            "evidence": {"completed_tasks": 0},
+        }
+        request = SimpleNamespace(
+            target_paths=("dw_engine/sample.py",),
+            message_id=73,
+            task_text="[DW_TASK_ID=phase-07-task-01] [ROADMAP_PHASE=7] Add bounded feature",
+            instruction="Add bounded feature",
+        )
+        with patch("dw_engine.terminal_coding._persist_changes_as_pr") as persist:
+            result = execute_terminal_coding_request(runtime, Path("."), request, github_token="x" * 40)
+        self.assertIn("tidak dipublikasikan", result)
+        persist.assert_not_called()
+
     def test_owner_policy_denial_stops_before_generation(self):
         runtime = Mock()
         runtime.brain.policy.authorize_owner_task.return_value = (False, "denied")
