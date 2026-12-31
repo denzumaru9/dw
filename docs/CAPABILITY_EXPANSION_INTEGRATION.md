@@ -11,6 +11,9 @@ This integration brings only two additive, deterministic capabilities from the
   or investment-advice behavior.
 
 Both are bound through the existing Unified Brain registry and invocation path.
+They reuse the already-authorized generic `analyze_problem` operation so no new
+operation was added to the fail-closed authority allowlist and no authorization
+policy was widened.
 They introduce no new state owner, external service, model download, optional
 package, or paid resource.
 
