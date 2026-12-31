@@ -27,8 +27,8 @@ Tests: `tests/test_inference_engine.py`, `tests/test_inference_probe.py`,
 Owner: provider selection and conversation generation; no hidden fallback.
 
 ### Phase 2 — Unified Brain and objectives
-Source: `dw_engine/brain/contracts.py`, `controller.py`, `objectives.py`,
-`orchestration.py`, `registry.py`, `state.py`, `governance.py`,
+Source: `dw_engine/brain/contracts.py`, `dw_engine/brain/controller.py`, `dw_engine/brain/objectives.py`,
+`dw_engine/brain/orchestration.py`, `dw_engine/brain/registry.py`, `dw_engine/brain/state.py`, `dw_engine/brain/governance.py`,
 `dw_engine/goals.py`, `dw_engine/problem_analysis.py`.
 Tests: `tests/test_unified_brain.py`, `tests/test_brain_hardening.py`,
 `tests/test_brain_objective_lifecycle.py`, `tests/test_runtime_graph_integration.py`.
@@ -37,11 +37,11 @@ PR #277's `dw_engine/brain/lifecycle.py` currently creates a second
 ObjectiveEngine; consolidate before merge.
 
 ### Phase 3 — Repository and coding intelligence
-Source: `dw_engine/repository.py`, `repository_audit.py`, `graph.py`,
-`search.py`, `architecture_analysis.py`, `impact.py`,
-`local_coding_engine.py`, `code_extraction.py`, `language_validation.py`,
-`toolchains.py`, `sql_migration_review.py`, `algorithm_verification.py`,
-`native_engine.py`, `native_pipeline.py`.
+Source: `dw_engine/repository.py`, `dw_engine/repository_audit.py`, `dw_engine/graph.py`,
+`dw_engine/search.py`, `dw_engine/architecture_analysis.py`, `dw_engine/impact.py`,
+`local_coding_engine.py`, `dw_engine/code_extraction.py`, `dw_engine/language_validation.py`,
+`dw_engine/toolchains.py`, `dw_engine/sql_migration_review.py`, `dw_engine/algorithm_verification.py`,
+`dw_engine/native_engine.py`, `dw_engine/native_pipeline.py`.
 Tests: `tests/test_repository_search.py`,
 `tests/test_repository_graph_and_diff_chunks.py`,
 `tests/test_repository_impact.py`, `tests/test_repository_audit_callers.py`,
@@ -49,10 +49,10 @@ Tests: `tests/test_repository_search.py`,
 Owner: local source/repository understanding and coding proposals; not execution.
 
 ### Phase 4 — Task lifecycle and execution
-Source: `dw_engine/planning.py`, `goals.py`, `execution.py`,
-`pipeline.py`, `runner.py`, `worker.py`, `workflow.py`,
-`task_ledger.py`, `patches.py`, `validation.py`, `quality.py`,
-`autonomy.py`, `recovery.py`.
+Source: `dw_engine/planning.py`, `dw_engine/goals.py`, `dw_engine/execution.py`,
+`dw_engine/pipeline.py`, `dw_engine/runner.py`, `dw_engine/worker.py`, `dw_engine/workflow.py`,
+`dw_engine/task_ledger.py`, `dw_engine/patches.py`, `dw_engine/validation.py`, `dw_engine/quality.py`,
+`dw_engine/autonomy.py`, `dw_engine/recovery.py`.
 Tests: `tests/test_task_ledger.py`, `tests/test_workflow_runtime.py`,
 `tests/test_runtime_worker.py`, `tests/test_engineering_execution_acceptance.py`,
 `tests/test_validation_evidence.py`, `tests/test_recovery_agent.py`.
@@ -61,11 +61,11 @@ TaskLedger records state; it is not an executor.
 
 ### Phase 5 — Memory and knowledge
 Source: `dw_engine/memory.py`, `engineering_memory.py`,
-`workflow_memory.py`, `knowledge.py`, `domain_knowledge.py`,
-`knowledge_retrieval.py`, `knowledge_crypto.py`, `knowledge_key.py`,
-`knowledge_backup.py`, `knowledge_paths.py`, `memory_merge.py`,
-`memory_outbox.py`, `memory_sync.py`, `memory_sync_client.py`,
-`memory_sync_contracts.py`, `github_memory.py`, `verified_learning_sync.py`.
+`dw_engine/workflow_memory.py`, `dw_engine/knowledge.py`, `dw_engine/domain_knowledge.py`,
+`dw_engine/knowledge_retrieval.py`, `dw_engine/knowledge_crypto.py`, `dw_engine/knowledge_key.py`,
+`dw_engine/knowledge_backup.py`, `dw_engine/knowledge_paths.py`, `dw_engine/memory_merge.py`,
+`dw_engine/memory_outbox.py`, `dw_engine/memory_sync.py`, `dw_engine/memory_sync_client.py`,
+`dw_engine/memory_sync_contracts.py`, `dw_engine/github_memory.py`, `dw_engine/verified_learning_sync.py`.
 Tests: `tests/test_engineering_memory.py`, `tests/test_knowledge.py`,
 `tests/test_knowledge_encryption.py`, `tests/test_knowledge_retrieval.py`,
 `tests/test_memory_merge.py`, `tests/test_memory_outbox.py`,
