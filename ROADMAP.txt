@@ -22,6 +22,8 @@ fungsi yang sudah ada. File presence bukan bukti integrasi atau acceptance.
 
 PETA FILE PER FASE: `docs/DW_ENGINE_ROADMAP_MAP.md`
 PETA INTEGRASI: `docs/DW_SYSTEM_INTEGRATION_MAP.md`
+KATALOG MODEL: `docs/DW_MODEL_CATALOG.md`
+AUDIT REPOSITORY: `docs/DW_REPOSITORY_AUDIT_2026-12-31.md`
 ARSITEKTUR ANDROID PHASE 13: `docs/PHONE_FIRST_ARCHITECTURE.md`
 KONTRAK PYTHON–ANDROID: `docs/PYTHON_ANDROID_MODULE_MAP.md`
 
@@ -41,7 +43,8 @@ PRINSIP PENGERJAAN
 10. Anggaran Rp0/USD0; tidak ada hidden external inference fallback.
 11. Phase 0 tetap COMPLETE berdasarkan deklarasi Owner 19/19 pada 2026-12-30.
 12. Phase 1 implementasinya merged, tetapi manual acceptance masih pending.
-13. PR #277 telah di-merge ke main pada 2026-12-31 (commit 6792c091514ba8e2c70a697c97cd09a277e470fd); pemeriksaan 2026-12-31 tidak menemukan PR terbuka. Tetap pertahankan satu PR aktif untuk pekerjaan berikutnya.
+13. PR #277 dan PR #309 telah di-merge ke main. PR #309 (commit c8ac0c41eebfdeb1ffdd8044b92f1066b94b14f5) menambahkan mechanical_engineering dan historical_market_analysis melalui Unified Brain.
+14. Audit source dan katalog model terbaru: `docs/DW_REPOSITORY_AUDIT_2026-12-31.md` dan `docs/DW_MODEL_CATALOG.md`.
 
 STATUS DAN QUEUE
 ----------------
@@ -49,7 +52,7 @@ STATUS DAN QUEUE
 - Phase 1 implementation merged; manual acceptance pending.
 - Phase 2 implementation complete dan telah di-merge melalui PR #277 pada 2026-12-31; formal phase acceptance tetap terpisah.
 - Phase 3–6: implementation-complete pada metadata; acceptance tetap pending dan tidak otomatis accepted.
-- Phase 7–9: jalur Python, bukan Android.
+- Phase 7–9: jalur Python, bukan Android. PR #309 menambahkan dua capability deterministik ke Unified Brain; Phase 7 tetap IN_PROGRESS karena integrasi Terminal coding-request end-to-end dan bukti lainnya belum selesai.
 - Phase 10: ChatGPT ↔ DW bridge adalah workstream opsional yang telah selesai.
 - Phase 11–12: direncanakan, belum masuk implementation queue.
 - Phase 13: Android native product/runtime, direncanakan setelah kontrak dan
@@ -222,8 +225,12 @@ Validasi: real handler invocation, state-owner map, integration report,
 failure/restart continuity.
 Acceptance: IN_PROGRESS. Phase 7 adalah Python-only; Android tidak termasuk.
 Terminal free text saat ini tetap pada rute baca-saja; jalur coding Owner ke
-Runtime.execute_request dan persistensi hasil belum terhubung. Perubahan jalur
-tulis/otorisasi memerlukan persetujuan Owner terpisah.
+Runtime.execute_request dan persistensi hasil belum terhubung. Owner telah
+memberi otorisasi terbatas untuk mengimplementasikan perintah coding eksplisit
+pada sesi Owner terautentikasi melalui OwnerPolicy, dengan hasil dipersistenkan
+melalui PR. Otorisasi ini tidak mengizinkan free-text auto-write, auto-merge,
+deployment, atau perubahan auth/privilege; implementasi dan acceptance tetap
+harus diselesaikan pada Phase 7.
 
 FASE 8 — SECURITY, RELIABILITY, DAN OPERATIONS
 ----------------------------------------------

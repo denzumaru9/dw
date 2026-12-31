@@ -1,5 +1,7 @@
 # DW Capability Acceptance
 
+**Current inventory:** see [DW Model Catalog](docs/DW_MODEL_CATALOG.md) for model/provider integration and acceptance states, and [Repository-Wide Audit](docs/DW_REPOSITORY_AUDIT_2026-12-31.md) for the full runtime capability inventory. This document remains the acceptance contract for DW-native vs model-assisted claims; it does not itself imply a model is installed or accepted.
+
 ## Purpose
 
 This suite measures what the DW runtime itself can demonstrably do, while

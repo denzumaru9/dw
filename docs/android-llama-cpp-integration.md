@@ -1,72 +1,62 @@
-# Android llama.cpp integration — source status correction
+# Android llama.cpp integration — source and runtime status
 
-**Status on audited main (2026-12-28): NOT PRESENT / NOT ACCEPTED.**
+**Audit baseline:** `main` source as of 2026-12-31.  
+**Status:** native source is present; Gradle build wiring, Core composition, model load, and physical-device acceptance are not established.
 
-This document previously described a completed JNI llama.cpp integration,
-GGUF import/load UI, and an isolated local chat panel. A direct audit of the
-current `main` tree at `f71368c9bc1a4763d350a4e2f9c9110703b82119` did not
-find the source or build configuration required for those claims.
+## Source present
 
-## Source evidence
+The current repository contains:
 
-The audited Android tree contains only:
-- `MainActivity.kt`
-- `DeviceCapabilities.kt`
-- `TerminalApi.kt`
-- `TokenVault.kt`
-- `TerminalOutbox.kt`
-- `OutboxFlushWorker.kt`
-- `TerminalInboxSyncWorker.kt`
+- `android/app/src/main/java/id/dw/terminal/core/inference/LocalInferenceProvider.kt` — provider-neutral interface and an explicit unavailable placeholder.
+- `LlamaCppInferenceProvider.kt` — Kotlin wrapper around the JNI API, bounded generation/cancellation, model digest checks, and lifecycle events.
+- `LocalModelManager.kt` — user-selected GGUF import into app-private storage, SHA-256 and GGUF magic checks, resource preflight, and staged replacement.
+- `android/app/src/main/cpp/CMakeLists.txt` — CMake project fetching llama.cpp at immutable commit `7b923e60af99239b876f33c192b736623ab573cf`.
+- `android/app/src/main/cpp/llama_jni.cpp` — native model load/generation/cancellation/release bridge.
 
-The tree does not contain:
-- JNI bridge Kotlin/C++ source or `externalNativeBuild` configuration.
-- `CMakeLists.txt`, NDK integration, or pinned llama.cpp source.
-- `LlamaCppLocalInferenceEngine`, GGUF import/loader, or local chat UI.
-- Local model storage/preflight or on-device inference acceptance code.
+The native implementation currently accepts the Qwen2 architecture family and checks for a compatible ChatML template. It is not a general-purpose GGUF architecture loader.
 
-The current Gradle build declares a normal Kotlin/Compose Android application
-and does not configure a native inference build. The current MainActivity
-implements the Terminal gateway client, not an on-device LLM.
+## Integration gaps
 
-Historical PR numbers, workflow runs, or APK artifact identifiers in older
-work-log entries are historical records only. They do not prove that those
-files are present on current main. Source code and current build configuration
-take precedence.
+The presence of those files does not mean the app can load a model:
 
-## Target design (not implemented yet)
+1. `android/app/build.gradle.kts` currently does not declare `externalNativeBuild` / CMake configuration or ABI filters for this native target.
+2. `DwCoreRuntime.kt` does not instantiate or bind `LlamaCppInferenceProvider`. The current deterministic conversation route explicitly states that it performs no GGUF load, JNI call, or generative fallback.
+3. `LocalInferenceProvider.kt` still contains `UnavailableLocalInferenceProvider`; the provider-neutral interface is not proof of an active implementation.
+4. No verified native library artifact for the target ABI is recorded in this audit.
+5. No Android NDK build, native model load, generation, cancellation, resource-pressure test, or Vivo Y16 acceptance is established.
 
-The intended future integration is:
-- CPU-first llama.cpp JNI adapter, with pinned upstream source and license.
-- Android API 26+ baseline, including the owner's Android 12/API 31 device.
-- arm64-v8a support first; other ABIs only after build and device tests.
-- Owner-selected GGUF import into app-private storage; no broad storage
-  permission, automatic model download, bundled model weights, or auto-load.
-- Strict model size, free-storage, available-RAM, context, token, thread,
-  timeout, and cancellation bounds.
-- One native inference context per process until concurrency is proven safe.
-- Explicit preflight failure when the device cannot safely load a model.
-- Integration with the local DW Brain conversation path, not a disconnected
-  demo panel.
-- Actual offline multi-turn inference acceptance on Vivo Y16.
+## Model constraints
 
-## Required implementation sequence
+- The model manager accepts only an explicitly user-selected GGUF; it does not auto-download or bundle weights.
+- The current importer has a 700 MiB maximum model size.
+- JNI currently requires model metadata architecture `qwen2` and a compatible ChatML template.
+- Qwen2.5 0.5B GGUF is the nearest candidate class under the current architecture and file-size constraints. It is **not** recorded as loaded or accepted on Android.
+- The Qwen2.5 1.5B GGUF profiles are larger than the current 700 MiB importer ceiling and cannot be treated as supported Android choices without a separately reviewed size/resource change.
 
-1. Define `InferenceProvider` and conversation contracts shared with Python.
-2. Add native Android build integration and a small JNI wrapper.
-3. Add bounded GGUF import, integrity validation, private storage, and safe
-   preflight.
-4. Connect model output to the Android DW Core host and conversation state.
-5. Add unit/native tests, then a consolidated device acceptance campaign.
-6. Record model identity, quantization, memory/latency, context limits,
-   cancellation, multi-turn behavior, and offline proof.
+## Required completion sequence
+
+1. Wire CMake through Gradle and define the supported Android ABIs.
+2. Build the pinned llama.cpp/JNI library in the consolidated Android validation run.
+3. Instantiate the real provider in the existing `DwCoreRuntime` composition root without creating a second conversation surface or bypassing Owner policy.
+4. Preserve explicit model import, integrity checks, resource preflight, user-triggered load, cancellation, and no-network-fallback behavior.
+5. Run Kotlin/unit/instrumentation tests and one native build on the exact candidate commit.
+6. Run the explicit GGUF round-trip, cancellation, and resource-pressure checks on Vivo Y16. Record model revision, quantization, SHA-256, runtime version, memory/storage, latency, and outcome.
 
 ## Acceptance status
 
-- Android JNI source: **NOT IMPLEMENTED on audited main**.
-- Android local model loading: **NOT IMPLEMENTED on audited main**.
-- Vivo Y16 local inference: **NOT RUN**.
-- Offline Android DW Core conversation: **NOT RUN**.
-- Phase 1 and Phase 7: remain **IN_PROGRESS**; no acceptance state is changed.
+| Gate | Current status |
+|---|---|
+| Kotlin provider interface | Source present |
+| Kotlin llama.cpp wrapper | Source present |
+| C++ JNI and CMake source | Source present |
+| Pinned upstream llama.cpp commit | Recorded |
+| Gradle native build integration | Missing |
+| Provider bound into `DwCoreRuntime` | Missing |
+| Android model artifact selected and loaded | Not verified |
+| Android native build | Not run / not evidenced |
+| Vivo Y16 local inference | Not run |
+| Phase 13 acceptance | Pending |
 
-See [Phone-First Architecture](PHONE_FIRST_ARCHITECTURE.md) and
-[Python-to-Kotlin Module Map](PYTHON_ANDROID_MODULE_MAP.md).
+This document supersedes the 2026-12-28 source-correction note that said JNI/CMake source was absent. The source has since been added; the runtime integration and acceptance gaps remain.
+
+See [DW Model Catalog](DW_MODEL_CATALOG.md), [Phone-First Architecture](PHONE_FIRST_ARCHITECTURE.md), [Python-to-Kotlin Module Map](PYTHON_ANDROID_MODULE_MAP.md), and [Phase 13 Vivo Y16 Acceptance](PHASE13_VIVO_Y16_DEVICE_ACCEPTANCE.md).

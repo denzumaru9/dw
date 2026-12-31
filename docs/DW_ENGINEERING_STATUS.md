@@ -1,5 +1,7 @@
 # DW Engineering Status — Historical snapshot 2026-12-24
 
+> **Current reference:** this file preserves historical model-hosting and acceptance evidence. For the current model inventory and exact integration status, use [DW Model Catalog](DW_MODEL_CATALOG.md); for the source audit and roadmap snapshot, use [Repository-Wide Audit](DW_REPOSITORY_AUDIT_2026-12-31.md). Do not use this historical snapshot as the current roadmap authority.
+
 > Historical record only; this is not the current roadmap status. Use `ROADMAP.txt`, `roadmap_execution.json`, and `docs/DW_PHASE_0_9_GAP_AUDIT.md` for the current phase state. Details below are retained as historical evidence and may be stale.
 
 ## Purpose
