@@ -21,7 +21,11 @@
 | 8 — Security, reliability, operations | **IN PROGRESS.** Fail-closed governance, health reporting, threat model, security baseline, and operations runbook exist. | Branch protection/required checks, a real backup-restore drill, and persistent runner/recovery remain incomplete. These involve security, CI, or production boundaries and require separate Owner approval. |
 | 9 — Continuous evolution and QA | **IN PROGRESS.** Regression matrix, evidence verification, held-out acceptance, and release-gate code exist. | Roadmap status and execution metadata consistency is guarded by the read-only validator added in PR #308 and integrated into CI. Final completion still depends on Phases 7–8 and Owner evidence. |
 
-## Latest capability expansion (PR #309)\n\nTwo deterministic capabilities from the `tesdw` capability lab were integrated into DW's existing runtime and Unified Brain: mechanical SI calculations and read-only historical market statistics. No model weights, second memory store, external runtime, or paid service was added. See [Capability Expansion Integration](CAPABILITY_EXPANSION_INTEGRATION.md).\n\n## Open-source components embedded inside DW
+## Latest capability expansion (PR #309)
+
+Two deterministic capabilities from the `tesdw` capability lab were integrated into DW's existing runtime and Unified Brain: mechanical SI calculations and read-only historical market statistics. No model weights, second memory store, external runtime, or paid service was added. See [Capability Expansion Integration](CAPABILITY_EXPANSION_INTEGRATION.md).
+
+## Open-source components embedded inside DW
 
 - **Aider repository-map technique:** dependency-aware ranking is implemented in DW's `dw_context_engine.py` on DW's existing AST graph. No Aider package, source runtime, or external service is called.
 - **mini-SWE-agent context compaction:** the strategy is adapted into DW's `ConversationEngine`. The MIT notice is in `THIRD_PARTY_NOTICES.md`. DW uses its own inference adapter and mailbox; mini-SWE-agent, its environment, shell executor, and dependencies are not installed or called.
