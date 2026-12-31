@@ -135,7 +135,11 @@ read-only specialist routes. The Brain verifies registry availability, declared
 operation, live handler binding, and operation policy before invocation.
 Unrecognized requests remain ordinary conversation; write, training, GitHub
 mutation, deployment, and other owner-gated operations are never inferred as
-automatic actions from free-form text.
+automatic actions from free-form text. The Owner has separately authorized a
+narrow Phase 7 route for an explicit coding command in an authenticated Owner
+session through the existing OwnerPolicy and `Runtime.execute_request()`, with
+result persistence through a PR. That route is not implemented yet; this does
+not authorize arbitrary free-text writes, auto-merge, or deployment.
 
 TerminalResponder performs fail-closed stale-task recovery when a runtime-backed
 Terminal session starts. Hosted one-shot execution restores the durable task
