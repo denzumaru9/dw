@@ -11,7 +11,8 @@ from ..contracts import Task
 from ..runtime import Runtime
 from .contracts import BrainDecision, BrainStatus, CapabilityDescriptor, DecisionAction, EvidenceRecord, Objective
 from .governance import AuthorityPolicy
-from .objectives import ObjectiveEngine\nfrom .lifecycle import ObjectiveLifecycle
+from .objectives import ObjectiveEngine
+from .lifecycle import ObjectiveLifecycle
 from .orchestration import CapabilityOrchestrator, CapabilityResult
 from .registry import CapabilityRegistry
 from ..review import verify_review_coverage
@@ -58,6 +59,10 @@ class UnifiedBrain:
         self.orchestrator = CapabilityOrchestrator(self.registry, self.policy)
         self._bind_runtime_capabilities()
         self.objectives = ObjectiveEngine(evidence_verifier=evidence_verifier)
+        self.objective_lifecycle = ObjectiveLifecycle(
+            runtime.memory, evidence_verifier=evidence_verifier,
+            authorize=lambda operation, risk: self.policy.authorize('execute_objective', risk=risk)[0],
+        )
         self.status = BrainStatus.IDLE
         self._last_observation: dict | None = None
         self._last_decision: BrainDecision | None = None
