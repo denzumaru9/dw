@@ -33,9 +33,10 @@ Source: `dw_engine/brain/contracts.py`, `dw_engine/brain/controller.py`, `dw_eng
 Tests: `tests/test_unified_brain.py`, `tests/test_brain_hardening.py`,
 `tests/test_brain_objective_lifecycle.py`, `tests/test_runtime_graph_integration.py`.
 Single owner: `ObjectiveEngine` in `dw_engine/brain/objectives.py`.
-The current PR #277 revision injects this same instance into
+The PR #277 revision injects this same instance into
 `dw_engine/brain/lifecycle.py`; the adapter owns operation journaling only.
-Identity, restart and end-to-end tests must pass on the exact PR head before merge.
+Shared-engine identity, restart and end-to-end lifecycle tests passed in the
+validation bundle. Formal phase acceptance remains separate.
 
 ### Phase 3 — Repository and coding intelligence
 Source: `dw_engine/repository.py`, `dw_engine/repository_audit.py`, `dw_engine/graph.py`,
