@@ -237,6 +237,46 @@ class WorkflowRuntimeTests(unittest.TestCase):
                     with self.assertRaisesRegex(RuntimeError,"no_explicit_task_intent"):
                         _run_local_generator_adapter(Runtime(),"[DW_TASK_ID=phase-07-task-01] implement safe integration")
 
+    def test_self_mod_validation_environment_isolates_inferway_credentials(self):
+        import os
+        from unittest.mock import patch
+        from dw_engine.workflow import _self_mod_validation_environment
+        with patch.dict(os.environ,{
+            "DW_CODING_PROVIDER":"inferway",
+            "INFERWAY_API_KEY":"test-secret-sentinel",
+            "DW_INFERWAY_MODEL":"qwen/qwen4-35b-a3b-uncensored",
+            "DW_INFERWAY_BASE_URL":"https://api.inferway.ai/v1",
+            "DW_INFERWAY_TIMEOUT_SECONDS":"180",
+            "DW_INFERWAY_SELF_CODING_ACCEPTANCE":"1",
+            "DW_INFERWAY_STATE_DIR":"/tmp/private-state",
+        },clear=True):
+            env=_self_mod_validation_environment()
+        self.assertEqual("local",env["DW_CODING_PROVIDER"])
+        self.assertEqual("false",env["DW_EXTERNAL_AI_ENABLED"])
+        for key in ("INFERWAY_API_KEY","DW_INFERWAY_MODEL","DW_INFERWAY_BASE_URL",
+                    "DW_INFERWAY_TIMEOUT_SECONDS","DW_INFERWAY_SELF_CODING_ACCEPTANCE",
+                    "DW_INFERWAY_STATE_DIR"):
+            self.assertNotIn(key,env)
+        self.assertNotIn("test-secret-sentinel",repr(env))
+
+    def test_validation_runner_passes_only_explicit_child_environment(self):
+        import subprocess
+        import sys
+        from unittest.mock import patch
+        from dw_engine.validation import ValidationCommand,run_validation
+        with tempfile.TemporaryDirectory() as d:
+            child_env={"DW_CODING_PROVIDER":"local","DW_EXTERNAL_AI_ENABLED":"false"}
+            completed=subprocess.CompletedProcess(
+                args=[sys.executable,"-c","pass"],returncode=0,stdout="ok",stderr=""
+            )
+            with patch("dw_engine.validation.subprocess.run",return_value=completed) as run:
+                result=run_validation(
+                    Path(d),[ValidationCommand("env-probe",(sys.executable,"-c","pass"))],
+                    env=child_env,
+                )
+            self.assertTrue(result["passed"])
+            self.assertEqual(child_env,run.call_args.kwargs["env"])
+
     def test_assessment_failure_detail_reports_failed_check_and_redacts_secrets(self):
         from dw_engine.workflow import _assessment_failure_detail
         assessment={
