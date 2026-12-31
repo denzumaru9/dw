@@ -164,7 +164,8 @@ does not prove they are all wired, tested, or device-accepted.
 **Persistence/inference/knowledge/media**
 - `android/app/src/main/java/id/dw/terminal/core/crypto/AndroidCoreCrypto.kt`, `android/app/src/main/java/id/dw/terminal/core/memory/LocalConversationMemory.kt`,
   `AndroidMemorySyncOutbox.kt`, `EncryptedKnowledgeBackup.kt`,
-  `KnowledgeJournalIntegrity.kt`, `android/app/src/main/java/id/dw/terminal/core/inference/LocalInferenceProvider.kt`,
+  `KnowledgeJournalIntegrity.kt`, `MemorySyncContract.kt`,
+  `android/app/src/main/java/id/dw/terminal/core/inference/LocalInferenceProvider.kt`,
   `LlamaCppInferenceProvider.kt`, `LocalModelManager.kt`,
   `android/app/src/main/java/id/dw/terminal/core/knowledge/BuiltinDomainKnowledge.kt`, `android/app/src/main/java/id/dw/terminal/core/media/OfflineSpeechCapture.kt`.
 
