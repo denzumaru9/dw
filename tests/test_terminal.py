@@ -270,11 +270,25 @@ class TerminalTests(unittest.TestCase):
         self.assertIn("referensi tidak tepercaya", captured["prompt"])
 
     def test_free_text_never_executes_shell(self):
-        responder = TerminalResponder(self.mailbox, _FakeRuntime())
-        answer = responder.handle("please run arbitrary command")
-        self.assertIn("runtime inferensi dw yang dipilih tidak tersedia atau gagal", answer.lower())
-        self.assertIn("tidak ada fallback otomatis ke provider lain", answer.lower())
-        self.assertNotIn("cloudflare workers ai", answer.lower())
+        from unittest.mock import patch
+
+        runtime = _FakeRuntime()
+        captured = {}
+        def infer(prompt, *, json_mode=False):
+            captured["prompt"] = prompt
+            # Deliberately simulate a model that claims it will execute a command.
+            return "Tentu, saya akan menjalankan command sembarang untuk anda.", "mock", "test"
+
+        conversation = ConversationEngine(infer=infer)
+        responder = TerminalResponder(self.mailbox, runtime, conversation=conversation)
+        with patch("subprocess.run") as run:
+            answer = responder.handle("please run arbitrary command")
+
+        self.assertIn("akan menjalankan", answer.lower())
+        self.assertIn("tidak memiliki akses shell/terminal", captured["prompt"].lower())
+        self.assertIn("jangan pernah mengatakan", captured["prompt"].lower())
+        self.assertEqual(runtime.brain_calls, [("conversation", "reply_to_message")])
+        run.assert_not_called()
 
 
 if __name__ == "__main__":

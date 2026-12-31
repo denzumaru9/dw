@@ -1,0 +1,70 @@
+import unittest
+
+from dw_engine.research_verifier import verify_research_claims
+
+
+class ResearchVerifierTests(unittest.TestCase):
+    def setUp(self):
+        self.sources = [
+            {"title": "Python docs", "snippet": "Python 3.14 supports feature X.", "url": "https://docs.python.org/3.14/", "domain": "docs.python.org"},
+            {"title": "Python release notes", "snippet": "Python 3.14 includes feature X in the release.", "url": "https://python.example/release", "domain": "python.example"},
+            {"title": "Third source", "snippet": "Unrelated material.", "url": "https://other.example/", "domain": "other.example"},
+        ]
+
+    def test_corroboration_requires_two_distinct_valid_domains(self):
+        result = verify_research_claims(
+            "Python 3.14 feature X.",
+            self.sources,
+            assessor=lambda *_: {"claims": [
+                {"claim": "Feature X is in Python 3.14.", "source_ids": [1, 2], "verdict": "corroborated"},
+            ]},
+        )
+        self.assertEqual(result["verified_claim_count"], 1)
+        self.assertEqual(result["claims"][0]["verdict"], "corroborated")
+        self.assertEqual(result["claims"][0]["independent_domains"], 2)
+
+    def test_model_cannot_corroborate_claim_with_single_domain(self):
+        result = verify_research_claims(
+            "Claim",
+            self.sources,
+            assessor=lambda *_: {"claims": [
+                {"claim": "Claim", "source_ids": [1, 1], "verdict": "corroborated"},
+            ]},
+        )
+        self.assertEqual(result["claims"][0]["verdict"], "single_source")
+        self.assertEqual(result["verified_claim_count"], 0)
+
+    def test_invalid_source_ids_are_removed_and_claim_downgraded(self):
+        result = verify_research_claims(
+            "Claim",
+            self.sources,
+            assessor=lambda *_: {"claims": [
+                {"claim": "Claim", "source_ids": [999], "verdict": "corroborated"},
+            ]},
+        )
+        self.assertEqual(result["claims"][0]["source_ids"], [])
+        self.assertEqual(result["claims"][0]["verdict"], "unverified")
+
+    def test_contradiction_label_requires_cited_evidence(self):
+        result = verify_research_claims(
+            "Claim", self.sources,
+            assessor=lambda *_: {"claims": [
+                {"claim": "Claim", "source_ids": [], "verdict": "contradicted"},
+            ]},
+        )
+        self.assertEqual(result["claims"][0]["verdict"], "unverified")
+    def test_no_assessor_never_claims_verification(self):
+        result = verify_research_claims("Claim", self.sources)
+        self.assertEqual(result["status"], "not_assessed")
+        self.assertEqual(result["verified_claim_count"], 0)
+
+    def test_assessment_failure_fails_closed(self):
+        def fail(*_):
+            raise RuntimeError("model unavailable")
+        result = verify_research_claims("Claim", self.sources, assessor=fail)
+        self.assertEqual(result["status"], "assessment_failed")
+        self.assertEqual(result["verified_claim_count"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

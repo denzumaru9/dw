@@ -13,13 +13,13 @@ class InternalResearchAgentTests(unittest.TestCase):
                 "source": "bing_rss",
                 "results": [
                     {
-                        "title": "Official reference",
-                        "snippet": "A detailed source extract about the research topic and its implementation.",
+                        "title": "Python 3.14 official reference",
+                        "snippet": "Python 3.14 runtime changes: a detailed source extract about the research topic and implementation.",
                         "url": "https://docs.example.org/reference",
                     },
                     {
-                        "title": "Independent analysis",
-                        "snippet": "An independent source describing evidence and limitations.",
+                        "title": "Python 3.14 independent analysis",
+                        "snippet": "Python 3.14 runtime changes: independent evidence and limitations analysis.",
                         "url": "https://research.example.net/analysis",
                     },
                 ],
@@ -65,8 +65,8 @@ class InternalResearchAgentTests(unittest.TestCase):
             return {
                 "source": "bing_rss",
                 "results": [
-                    {"title": "Source A", "snippet": "Short search snippet.", "url": "https://a.example.org/doc"},
-                    {"title": "Source B", "snippet": "Another short snippet.", "url": "https://b.example.net/doc"},
+                    {"title": "Research source reading workflow — Source A", "snippet": "Research source reading workflow; short search snippet.", "url": "https://a.example.org/doc"},
+                    {"title": "Research source reading workflow — Source B", "snippet": "Research source reading workflow; another short snippet.", "url": "https://b.example.net/doc"},
                 ],
             }
 
@@ -74,8 +74,8 @@ class InternalResearchAgentTests(unittest.TestCase):
             read_urls.append(url)
             return {
                 "url": url,
-                "title": "Full source title",
-                "text": "Full source content " * 20,
+                "title": "Research source reading workflow full source",
+                "text": "Research source reading workflow. Full source content " * 20,
             }
 
         report = InternalResearchAgent(search, read=read).run("Research source reading workflow")
@@ -92,8 +92,8 @@ class InternalResearchAgentTests(unittest.TestCase):
             return {
                 "source": "duckduckgo_html",
                 "results": [{
-                    "title": "Same source",
-                    "snippet": "The same public source extract is returned for every query.",
+                    "title": "A sufficiently clear research topic — Same source",
+                    "snippet": "A sufficiently clear research topic; same public source extract returned for every query.",
                     "url": "https://example.org/source",
                 }],
             }
@@ -109,7 +109,7 @@ class InternalResearchAgentTests(unittest.TestCase):
                 "results": [
                     {"title": "HTTP", "snippet": "not secure", "url": "http://example.org"},
                     {"title": "Local", "snippet": "local", "url": "https://127.0.0.1/private"},
-                    {"title": "Valid", "snippet": "A useful source extract.", "url": "https://example.org/public"},
+                    {"title": "A sufficiently clear research topic — Valid", "snippet": "A sufficiently clear research topic; a useful source extract.", "url": "https://example.org/public"},
                 ],
             }
 
@@ -117,6 +117,35 @@ class InternalResearchAgentTests(unittest.TestCase):
         self.assertEqual(report["source_count"], 1)
         self.assertEqual(report["sources"][0]["url"], "https://example.org/public")
 
+
+    def test_rejects_unrelated_results_for_specific_research_topic(self):
+        def search(query, limit):
+            return {"source": "test", "results": [
+                {"title": "Windows accessibility features", "snippet": "Accessibility tools for Windows users.", "url": "https://microsoft.example/accessibility"},
+                {"title": "Python 3.14 documentation", "snippet": "Python 3.14 library reference and release notes.", "url": "https://docs.python.org/3.14/"},
+            ]}
+        report = InternalResearchAgent(search).run("Python 3.14 documentation")
+        self.assertEqual(report["source_count"], 1)
+        self.assertEqual(report["sources"][0]["url"], "https://docs.python.org/3.14/")
+
+    def test_continues_query_plan_after_one_gateway_failure(self):
+        calls = []
+
+        def search(query, limit):
+            calls.append(query)
+            if len(calls) == 1:
+                raise RuntimeError("gateway transient failure")
+            return {"source": "test", "results": [{
+                "title": "A sufficiently clear research topic source",
+                "snippet": "Evidence for a sufficiently clear research topic.",
+                "url": "https://evidence.example.org/page",
+            }]}
+
+        report = InternalResearchAgent(search).run("A sufficiently clear research topic")
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(report["failed_query_count"], 1)
+        self.assertEqual(report["source_count"], 1)
+        self.assertEqual(report["query_outcomes"][0]["status"], "gateway_error")
     def test_rejects_invalid_topic(self):
         with self.assertRaises(ValueError):
             InternalResearchAgent(lambda **_: {}).run("x")

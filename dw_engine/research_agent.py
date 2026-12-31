@@ -93,7 +93,24 @@ class InternalResearchAgent:
         return self.plan(topic)
 
     @staticmethod
-    def _source(row: dict, query: str) -> ResearchSource | None:
+    def _topic_tokens(topic: str) -> set[str]:
+        stop = {"the", "a", "an", "and", "or", "of", "for", "to", "in", "on", "about", "latest", "new", "info", "information", "documentation", "docs", "cari", "tentang", "dari", "yang", "dan"}
+        return {token.strip("._-").casefold() for token in re.findall(r"[\w.]+", topic, flags=re.UNICODE)
+                if len(token.strip("._-")) >= 2 and token.strip("._-").casefold() not in stop}
+
+    @classmethod
+    def _relevance(cls, topic: str, text: str) -> int:
+        tokens = cls._topic_tokens(topic)
+        if not tokens:
+            return 1
+        haystack = {token.strip("._-").casefold() for token in re.findall(r"[\w.]+", text, flags=re.UNICODE)}
+        matched = len(tokens & haystack)
+        # Require at least one distinctive topic token; unrelated search-engine
+        # pages are discarded before evidence enters the synthesis context.
+        return matched if matched >= (2 if len(tokens) >= 3 else 1) else 0
+
+    @staticmethod
+    def _source(row: dict, query: str, topic: str) -> ResearchSource | None:
         title = row.get("title")
         snippet = row.get("snippet", row.get("extract"))
         url = row.get("url")
@@ -109,7 +126,10 @@ class InternalResearchAgent:
         except (TypeError, ValueError):
             return None
         title, snippet = title.strip()[:200], snippet.strip()[:1600]
-        score = 1
+        relevance = InternalResearchAgent._relevance(topic, title + " " + snippet)
+        if relevance == 0:
+            return None
+        score = 1 + min(relevance, 3)
         if any(token in domain for token in ("gov", "edu", "docs", "developer")):
             score += 2
         if len(snippet) >= 240:
@@ -124,7 +144,11 @@ class InternalResearchAgent:
         query_outcomes: list[dict] = []
 
         for query in plan:
-            result = self._search(query=query, limit=self.RESULTS_PER_QUERY)
+            try:
+                result = self._search(query=query, limit=self.RESULTS_PER_QUERY)
+            except (OSError, RuntimeError, ValueError, TimeoutError) as exc:
+                query_outcomes.append({"query": query, "status": "gateway_error", "error_type": type(exc).__name__, "results": 0})
+                continue
             if not isinstance(result, dict):
                 query_outcomes.append({"query": query, "status": "invalid_response", "results": 0})
                 continue
@@ -137,7 +161,7 @@ class InternalResearchAgent:
                 for row in rows[:self.RESULTS_PER_QUERY]:
                     if not isinstance(row, dict):
                         continue
-                    source = self._source(row, query)
+                    source = self._source(row, query, topic)
                     if source is None:
                         continue
                     key = source.url.split("#", 1)[0]
@@ -145,7 +169,7 @@ class InternalResearchAgent:
                     if previous is None or source.score > previous.score or len(source.snippet) > len(previous.snippet):
                         sources[key] = source
                     accepted += 1
-            query_outcomes.append({"query": query, "status": "completed", "results": accepted})
+            query_outcomes.append({"query": query, "status": "completed" if accepted else "no_relevant_results", "results": accepted})
 
         ranked = sorted(sources.values(), key=lambda item: (-item.score, item.domain, item.url))
         ranked = ranked[:self.MAX_SOURCES]
@@ -157,7 +181,7 @@ class InternalResearchAgent:
                     page_text = page.get("text") if isinstance(page, dict) else None
                     page_title = page.get("title") if isinstance(page, dict) else None
                     final_url = page.get("url") if isinstance(page, dict) else None
-                    if isinstance(page_text, str) and len(page_text.strip()) >= 80:
+                    if isinstance(page_text, str) and len(page_text.strip()) >= 80 and self._relevance(topic, str(page_title or "") + " " + page_text) > 0:
                         enriched.append(ResearchSource(
                             title=(page_title if isinstance(page_title, str) and page_title.strip() else source.title)[:200],
                             snippet=page_text.strip()[:10_000],
@@ -205,4 +229,5 @@ class InternalResearchAgent:
                 "Klaim harus dibedakan antara didukung beberapa sumber, didukung satu sumber, dan belum terverifikasi; sumber yang bertentangan harus diungkapkan."
             ),
             "research_status": "evidence_collected" if evidence else "no_evidence",
+            "failed_query_count": sum(1 for item in query_outcomes if item.get("status") == "gateway_error"),
         }
