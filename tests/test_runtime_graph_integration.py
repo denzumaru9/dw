@@ -53,14 +53,14 @@ class RuntimeGraphIntegrationTests(unittest.TestCase):
             (root / "module.py").write_text(MODULE_CONTENT, encoding="utf-8")
             tests_dir = root / "tests"
             tests_dir.mkdir()
-            baseline_test = "def test_work():\\n    assert True\\n"
+            baseline_test = "def test_work():\n    assert True\n"
             (tests_dir / "test_module.py").write_text(baseline_test, encoding="utf-8")
             runtime = Runtime(RuntimeConfig(root, root / ".dw" / "memory.sqlite"))
-            replacement = "def work(): return 2\\n"
+            replacement = "def work(): return 2\n"
             replacement_test = (
-                "from module import work\\n\\n"
-                "def test_work():\\n"
-                "    assert work() == 2\\n"
+                "from module import work\n\n"
+                "def test_work():\n"
+                "    assert work() == 2\n"
             )
             task = Task(
                 id="task-1",
