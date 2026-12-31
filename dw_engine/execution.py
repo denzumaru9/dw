@@ -58,10 +58,7 @@ def dw_self_modification_paths()->frozenset[str]:
         path=PurePosixPath(raw)
         candidate=path.as_posix()
         if (path.is_absolute() or not path.parts or ".." in path.parts
-                or candidate != raw or "*" in raw or "?" in raw
-                or any(pattern.endswith("/*") and candidate.startswith(pattern[:-1])
-                       for pattern in _DW_SELF_MODIFICATION_ALLOWLIST) is False
-                and candidate not in _DW_SELF_MODIFICATION_ALLOWLIST):
+                or candidate != raw or "*" in raw or "?" in raw):
             return frozenset()
         if (candidate in _CORE_SECURITY_PATHS or _security_sensitive_path(path)
                 or _sensitive_path(path) or candidate.startswith(".github/")):
