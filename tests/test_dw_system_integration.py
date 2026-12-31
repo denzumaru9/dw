@@ -15,6 +15,7 @@ class SystemIntegrationTests(unittest.TestCase):
         self.assertIn("android/app/src/main/AndroidManifest.xml",paths)
         self.assertIn("dw_engine/github_public.py",paths)
         self.assertIn("dw_engine/terminal_tools.py",paths)
+        self.assertIn("dw_engine/terminal_coding.py",paths)
         self.assertIn("dw_engine/roadmap_integrity.py",paths)
         self.assertIn("scripts/validate_roadmap_integrity.py",paths)
         component_by_name = {item.name: item for item in COMPONENTS}

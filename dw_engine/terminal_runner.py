@@ -6,6 +6,10 @@ from .runtime import Runtime, RuntimeConfig
 from .terminal import TerminalMailbox, TerminalResponder
 from .conversation import ConversationEngine
 from .memory_sync_client import MemorySyncClient
+from .terminal_coding import (
+    execute_terminal_coding_request, is_terminal_coding_command,
+    prepare_terminal_coding_request,
+)
 
 def _request(base_url: str, installation_id: str, token: str, method: str, path: str, payload: dict | None = None, *, timeout_seconds: int = 15) -> dict:
     body = b"" if payload is None else json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8")
@@ -292,6 +296,13 @@ def main() -> int:
     root = Path(os.environ.get("DW_REPOSITORY_ROOT") or Path(__file__).resolve().parents[1]).resolve()
     if not (root / ".git").exists() or not (root / "dw_engine").is_dir() or not (root / "ROADMAP.txt").is_file():
         raise SystemExit("DW repository checkout is unavailable or does not match the expected repository.")
+    coding_request = None
+    coding_error = None
+    if len(messages) == 1 and is_terminal_coding_command(messages[0].get("text", "")):
+        try:
+            coding_request = prepare_terminal_coding_request(root, messages[0])
+        except Exception as exc:
+            coding_error = f"{type(exc).__name__}: {str(exc)[:220]}"
     runtime = Runtime(RuntimeConfig(root, temp / "dw-terminal-runtime.sqlite3"))
     sync_client = None
     snapshot_version = 0
@@ -425,7 +436,19 @@ def main() -> int:
             _trace("inference_chunk", message_id=message_id, run_id=run_id, chunk_count=chunk_count, char_count=char_count, status="streaming")
         inference_status = "success"
         try:
-            reply = _handle_stream_with_timeout(responder, message, progress=record_chunk)
+            if is_terminal_coding_command(message):
+                if coding_error:
+                    reply = "Perintah coding ditolak: " + coding_error
+                elif coding_request is None or coding_request.message_id != message_id:
+                    reply = "Perintah coding tidak memiliki konteks Owner yang valid."
+                else:
+                    reply = execute_terminal_coding_request(
+                        runtime, root, coding_request,
+                        github_token=os.environ.get("GH_TOKEN", ""),
+                    )
+                inference_status = "coding_completed" if "PR: https://github.com/" in reply else "coding_blocked"
+            else:
+                reply = _handle_stream_with_timeout(responder, message, progress=record_chunk)
         except _ResponderDeadlineExceeded:
             _trace("execution_failed", message_id=message_id, run_id=run_id, error_type="ResponderDeadlineExceeded", status="deadline_exceeded")
             _flush_traces(base, installation, token)
