@@ -62,7 +62,8 @@ def _task_ledger_summary(path: Path) -> dict:
 def build_local_health_report(repository: Path, memory, *, inference_status: dict,
                               state_paths: tuple[Path, ...] = (),
                               capability_health: tuple[dict, ...] = (),
-                              task_ledger_path: Path | None = None) -> dict:
+                              task_ledger_path: Path | None = None,
+                              media_status: dict | None = None) -> dict:
     """Report local evidence only; configured inference is not a process-health probe."""
     checks = {}
     repo = Path(repository)
@@ -122,10 +123,36 @@ def build_local_health_report(repository: Path, memory, *, inference_status: dic
         "unavailable": unavailable,
         "unbound_operations": unbound_operations,
     }
-    checks["media_processing"] = {
-        "supported": ["text/plain", "text/markdown"],
-        "unavailable": ["application/pdf", "image/*", "audio/*", "video/*"],
-    }
+    if isinstance(media_status, dict):
+        capabilities = media_status.get("capabilities", {})
+        capabilities = capabilities if isinstance(capabilities, dict) else {}
+        states = [
+            value.get("status") for value in capabilities.values()
+            if isinstance(value, dict)
+        ]
+        ready_count = sum(value == "READY" for value in states)
+        configured_count = sum(value == "CONFIGURED" for value in states)
+        availability = (
+            "ready" if states and ready_count == len(states)
+            else "partial" if ready_count or configured_count
+            else "blocked"
+        )
+        checks["media_processing"] = {
+            "status": availability,
+            "backend_policy": media_status.get("backend_policy", "unknown"),
+            "network_fallback": media_status.get("network_fallback") is True,
+            "automatic_model_download": media_status.get("automatic_model_download") is True,
+            "ready_capabilities": ready_count,
+            "configured_capabilities": configured_count,
+            "blocked_capabilities": sum(value == "BLOCKED" for value in states),
+            "capabilities": capabilities,
+            "note": "Runtime availability/configuration only; each modality still requires its own execution acceptance.",
+        }
+    else:
+        checks["media_processing"] = {
+            "status": "not_probed",
+            "note": "Optional local media runtimes were not inspected.",
+        }
     failed = False
     for key, value in checks.items():
         if isinstance(value, str) and value.startswith("failed_"):
