@@ -49,7 +49,7 @@ jobs:
             patterns: "test_safe_bootstrap.py test_runtime_health.py test_health.py test_knowledge_paths.py test_owner_enrollment.py test_recovery_agent.py test_github_actions_evidence.py test_sql_migration_review.py"
           - phase: 9
             name: Evolution and quality assurance
-            patterns: "test_evolution.py test_verified_learning.py test_verified_learning_sync.py test_algorithm_verification.py test_dw_algorithm_levels.py test_dw_native_heldout_acceptance.py test_dw_native_heldout_v4_acceptance.py test_dw_paired_benchmark_acceptance.py test_dw_self_model_and_coding_acceptance.py test_architecture_analysis.py"
+            patterns: "test_evolution.py test_verified_learning.py test_verified_learning_sync.py test_algorithm_verification.py test_dw_algorithm_levels.py test_dw_native_heldout_acceptance.py test_dw_native_heldout_v4_acceptance.py test_dw_paired_benchmark_acceptance.py test_dw_self_model_and_coding_acceptance.py test_architecture_analysis.py test_roadmap_integrity.py"
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:

@@ -108,6 +108,28 @@ class LocalInferenceStreamingTests(unittest.TestCase):
         self.assertEqual(request.call_count, 2)
         self.assertEqual(waits, [3.0])
 
+    def test_stream_uses_two_bounded_rate_limit_retries_by_default(self):
+        env = {"DW_CODING_PROVIDER": "inferway"}
+        waits = []
+
+        def rate_limited(*_args, **_kwargs):
+            raise ProviderError("inferway", "HTTP 429", 429, True, retry_after_seconds=1)
+            yield ""
+
+        def recovered(*_args, **_kwargs):
+            yield "recovered"
+
+        with patch("llm_provider.configured_providers", return_value=["inferway"]), patch(
+            "llm_provider.model_for", return_value="qwen/test"
+        ), patch(
+            "llm_provider._openai_stream_request",
+            side_effect=[rate_limited(), rate_limited(), recovered()],
+        ) as request:
+            chunks = list(generate_text_stream("prompt", env=env, sleep=waits.append))
+        self.assertEqual(chunks, ["recovered"])
+        self.assertEqual(request.call_count, 3)
+        self.assertEqual(waits, [1.0, 2.0])
+
     def test_stream_never_retries_after_partial_output_or_http_402(self):
         env = {"DW_CODING_PROVIDER": "inferway", "DW_INFERENCE_MAX_RETRIES": "2"}
         waits = []

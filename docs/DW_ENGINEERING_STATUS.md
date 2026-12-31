@@ -1,4 +1,6 @@
-# DW Engineering Status — 2026-12-24
+# DW Engineering Status — Historical snapshot 2026-12-24
+
+> Historical record only; this is not the current roadmap status. Use `ROADMAP.txt`, `roadmap_execution.json`, and `docs/DW_PHASE_0_9_GAP_AUDIT.md` for the current phase state. Details below are retained as historical evidence and may be stale.
 
 ## Purpose
 

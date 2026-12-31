@@ -1,7 +1,7 @@
 # DW Engine-Aligned Roadmap Map
 
 **Canonical source map:** `ROADMAP.txt`  
-**Audited main baseline:** `792c48909500ad0c8b92e2478ee174b5d9323411`
+**Audited main baseline:** `37459df9f2dfecd0ec1769f09b6d499d88e66c03`
 
 ## Architecture rules
 
@@ -24,7 +24,7 @@ Source: `llm_provider.py`, `dw_engine/inference.py`,
 Integration: `dw_engine/brain/controller.py`.
 Tests: `tests/test_inference_engine.py`, `tests/test_inference_probe.py`,
 `tests/test_conversation.py`, `tests/test_brain_conversation_acceptance.py`.
-Owner: provider selection and conversation generation; no hidden fallback.
+Owner: provider selection and conversation generation; no hidden fallback. Local history compaction is adapted from mini-SWE-agent (MIT) and remains inside DW.
 
 ### Phase 2 — Unified Brain and objectives
 Source: `dw_engine/brain/contracts.py`, `dw_engine/brain/controller.py`, `dw_engine/brain/objectives.py`,
@@ -110,6 +110,9 @@ Source: `dw_engine/evolution.py`, `dw_engine/quality.py`,
 `dw_engine/research_verifier.py`, `dw_engine/native_learning.py`,
 `dw_engine/native_patch_validation.py`, `roadmap_dispatcher.py`,
 `roadmap_execution.json`, `roadmap_evidence.json`.
+Roadmap integrity: `dw_engine/roadmap_integrity.py` and
+`scripts/validate_roadmap_integrity.py`; read-only validator registered in the
+runtime component catalog and executed by CI.
 Tests: `tests/test_validation_evidence.py`,
 `tests/test_repository_audit_callers.py`, `tests/test_dw_native_engine.py`,
 `tests/test_workflow_runtime.py`.

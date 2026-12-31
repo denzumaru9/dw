@@ -50,6 +50,7 @@ COMPONENTS = (
     ComponentSpec("hosted_memory_services", "infrastructure", ("services/dw-memory-gateway/src/worker.ts", "services/dw-memory-gateway/src/auth.ts", "services/dw-memory-service/dw_memory_service/app.py", "services/dw-memory-service/dw_memory_service/integrity.py"), "external_service", None, "Hosted gateway and memory service."),
     ComponentSpec("operations_and_identity", "operations", ("dw_engine/health.py", "dw_engine/identity.py"), "runtime", "operations_readiness", "Local diagnostics and identity."),
     ComponentSpec("media_processing", "multimodal", ("dw_engine/media.py",), "runtime", "media_processing", "Consent and digest-gated local PDF/image/audio/video processing; readiness is runtime-dependent and modality-specific acceptance remains separate."),
+    ComponentSpec("roadmap_integrity", "assurance", ("dw_engine/roadmap_integrity.py", "scripts/validate_roadmap_integrity.py"), "runtime", None, "Read-only consistency audit for official Phase 0–9 status, implementation queue, authorization, and Owner acceptance evidence."),
     ComponentSpec("self_model_introspection", "introspection", ("dw_engine/self_model.py",), "runtime", "self_awareness", "Read-only self-description from identity and registered capability contracts."),
 )
 

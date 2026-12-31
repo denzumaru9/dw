@@ -298,7 +298,7 @@ def generate_text(prompt, *, json_mode=False, review=False, env=None, sleep=time
         selected = str(env.get("DW_CODING_PROVIDER", "local")).strip().lower()
         role = "reviewer" if review else "coder"
         raise ProviderError(selected, f"explicitly selected backend is not configured for {role}")
-    raw_retries = env.get("DW_INFERENCE_MAX_RETRIES", "1")
+    raw_retries = env.get("DW_INFERENCE_MAX_RETRIES", "2")
     if isinstance(raw_retries, bool):
         raise ProviderError(providers[0], "DW_INFERENCE_MAX_RETRIES must be an integer")
     try:
@@ -317,9 +317,9 @@ def generate_text(prompt, *, json_mode=False, review=False, env=None, sleep=time
             if not exc.retryable or attempt >= retries or exc.status == 402:
                 raise
             if exc.retry_after_seconds is not None:
-                delay = float(exc.retry_after_seconds)
+                delay = max(float(exc.retry_after_seconds), 1.0 + attempt)
             elif exc.status == 429:
-                delay = 1.0
+                delay = 1.0 + attempt
             else:
                 delay = 0.5 * (2 ** attempt)
             sleep(min(3.0, max(0.25, delay)))
@@ -483,7 +483,7 @@ def generate_text_stream(prompt, *, json_mode=False, review=False, env=None,
     if len(providers) != 1:
         role = "reviewer" if review else "coder"
         raise ProviderError(str(env.get("DW_CODING_PROVIDER", "local")), f"selected backend is not configured for {role}")
-    raw_retries = env.get("DW_INFERENCE_MAX_RETRIES", "1")
+    raw_retries = env.get("DW_INFERENCE_MAX_RETRIES", "2")
     if isinstance(raw_retries, bool):
         raise ProviderError(providers[0], "DW_INFERENCE_MAX_RETRIES must be an integer")
     try:
@@ -507,9 +507,9 @@ def generate_text_stream(prompt, *, json_mode=False, review=False, env=None,
             if emitted or not exc.retryable or attempt >= retries or exc.status == 402:
                 raise
             if exc.retry_after_seconds is not None:
-                delay = float(exc.retry_after_seconds)
+                delay = max(float(exc.retry_after_seconds), 1.0 + attempt)
             elif exc.status == 429:
-                delay = 1.0
+                delay = 1.0 + attempt
             else:
                 delay = 0.5 * (2 ** attempt)
             sleep(min(3.0, max(0.25, delay)))
