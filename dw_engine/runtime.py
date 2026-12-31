@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 from .autonomy import GateEvidence,next_state
 from .contracts import Task
-from .execution import execute_task_patches
+from .execution import execute_task_patches, is_dw_repository, dw_self_modification_paths
 from .memory import EngineeringMemory,migrate_legacy_json
 from .patches import FilePatch
 from .planning import plan_tasks
@@ -323,18 +323,26 @@ class Runtime:
         self_modification_authorized: bool = False,
         security_scope_authorized: bool = False,
     ) -> dict:
-        """Compose planning, bounded patch execution, quality, and durable evidence.
+        """Run one bounded request through planning, TaskLedger, executor, validation, and evidence.
 
-        This method never grants authority: every task still passes through the
-        existing executor and its repository, path, risk, and SHA-256 checks.
-        Failed execution is recorded and is never retried automatically.
+        The TaskLedger is authoritative for task lifecycle. Existing running or
+        terminal records are never replayed by this method; retries require an
+        explicit later lifecycle decision. Existing executor policy remains the
+        authority for repository, path, risk, and SHA-256 checks.
         """
+        import hashlib
+        import json
+
         if not isinstance(request, str) or not request.strip():
             raise ValueError("Request must be a non-empty string.")
         if not isinstance(patches_by_task, dict):
             raise ValueError("patches_by_task must be a task-ID mapping.")
+        if any(not isinstance(task, Task) for task in tasks):
+            raise TypeError("Every planned item must be a Task.")
 
-        task_ids = {task.id for task in tasks if isinstance(task, Task)}
+        task_ids = {task.id for task in tasks}
+        if len(task_ids) != len(tasks):
+            raise ValueError("Task IDs must be unique within a request.")
         unknown_patch_tasks = set(patches_by_task) - task_ids
         if unknown_patch_tasks:
             raise ValueError(
@@ -348,24 +356,126 @@ class Runtime:
                 raise ValueError("Every patch entry must be a FilePatch.")
 
         ordered = self.plan(tasks, completed)
+        ledger = self.task_ledger
         execution_nodes = []
         changed_paths = []
+        active_tasks = []
         failure = None
-        for index, task in enumerate(ordered):
+
+        for task in ordered:
             task_patches = list(patches_by_task.get(task.id, ()))
-            if failure is not None or not task_patches:
-                node = {
+            idempotency_payload = {
+                "task_id": task.id,
+                "request": request.strip(),
+                "risk": task.risk,
+                "allowed_paths": list(task.allowed_paths),
+                "patches": [
+                    {
+                        "path": patch.path,
+                        "expected_sha256": patch.expected_sha256,
+                        "content_sha256": hashlib.sha256(
+                            patch.content.encode("utf-8")
+                        ).hexdigest(),
+                    }
+                    for patch in task_patches
+                ],
+            }
+            idempotency_key = hashlib.sha256(
+                json.dumps(
+                    idempotency_payload, sort_keys=True, separators=(",", ":")
+                ).encode("utf-8")
+            ).hexdigest()
+            record = ledger.register(
+                task.id,
+                idempotency_key,
+                risk=task.risk,
+                approval_required=False,
+                max_attempts=1,
+            )
+
+            if record["status"] == "completed":
+                execution_nodes.append({
+                    "task_id": task.id,
+                    "status": "already_completed",
+                    "changed_paths": [],
+                    "ledger_status": record["status"],
+                    "evidence_ref": record["evidence_ref"],
+                })
+                continue
+            if record["status"] != "queued":
+                execution_nodes.append({
+                    "task_id": task.id,
+                    "status": "not_started",
+                    "changed_paths": [],
+                    "ledger_status": record["status"],
+                    "skip_reason": "task_ledger_not_queued",
+                })
+                if record["status"] in {"running", "needs_input", "failed", "blocked", "cancelled"}:
+                    failure = failure or {
+                        "task_id": task.id,
+                        "error_kind": record.get("last_error_kind") or record["status"],
+                    }
+                continue
+            if failure is not None:
+                execution_nodes.append({
+                    "task_id": task.id,
+                    "status": "deferred",
+                    "changed_paths": [],
+                    "ledger_status": "queued",
+                    "skip_reason": "prior_task_not_completed",
+                })
+                continue
+            if not task_patches:
+                cancelled = ledger.cancel(task.id)
+                execution_nodes.append({
                     "task_id": task.id,
                     "status": "skipped",
                     "changed_paths": [],
+                    "ledger_status": cancelled["status"],
+                    "skip_reason": "no_patches",
+                })
+                failure = {
+                    "task_id": task.id,
+                    "error_kind": "no_patches",
+                    "ledger_status": cancelled["status"],
                 }
-                if failure is not None:
-                    node["skip_reason"] = "prior_task_failed"
-                else:
-                    node["skip_reason"] = "no_patches"
-                execution_nodes.append(node)
                 continue
+
+            started = ledger.start(task.id)
+            if started["status"] != "running":
+                execution_nodes.append({
+                    "task_id": task.id,
+                    "status": "not_started",
+                    "changed_paths": [],
+                    "ledger_status": started["status"],
+                    "skip_reason": started.get("last_error_kind") or "ledger_start_denied",
+                })
+                failure = {
+                    "task_id": task.id,
+                    "error_kind": started.get("last_error_kind") or started["status"],
+                }
+                self.recover(
+                    failure_kind="authorization",
+                    attempts=0,
+                    risk=task.risk,
+                    validation_failed=False,
+                )
+                continue
+
             try:
+                if is_dw_repository(self.config.repository):
+                    owner_paths = dw_self_modification_paths()
+                    allowed, reason = self.brain.policy.authorize(
+                        "write_worker_repository",
+                        target_repository=self.brain.policy.repository_id,
+                        target_paths=tuple(owner_paths),
+                        risk=task.risk,
+                    )
+                    if not self_modification_authorized or not allowed:
+                        raise PermissionError(
+                            reason if not allowed else
+                            "DW self-modification flag was not explicitly enabled."
+                        )
                 paths = self.execute(
                     task,
                     task_patches,
@@ -374,52 +484,116 @@ class Runtime:
                     security_scope_authorized=security_scope_authorized,
                 )
             except Exception as exc:
+                error_kind = "execution_error"
+                failed = ledger.fail(task.id, error_kind)
                 failure = {
                     "task_id": task.id,
                     "error_kind": type(exc).__name__,
+                    "ledger_status": failed["status"],
                 }
                 execution_nodes.append({
                     "task_id": task.id,
                     "status": "failed",
                     "changed_paths": [],
                     "error_kind": type(exc).__name__,
+                    "ledger_status": failed["status"],
                 })
                 self.recover(
-                    failure_kind="execution_error",
-                    attempts=1,
+                    failure_kind=error_kind,
+                    attempts=failed["attempts"],
                     risk=task.risk,
                 )
                 continue
+
             for path in paths:
                 if path not in changed_paths:
                     changed_paths.append(path)
+            active_tasks.append((task, list(paths)))
             execution_nodes.append({
                 "task_id": task.id,
                 "status": "executed",
                 "changed_paths": list(paths),
+                "ledger_status": "running",
             })
 
-        quality = (
-            self.quality(changed_paths)
-            if changed_paths
-            else {
+        if changed_paths:
+            try:
+                quality = self.quality(changed_paths)
+            except Exception as exc:
+                quality = {
+                    "passed": False,
+                    "status": "error",
+                    "changed_paths": list(changed_paths),
+                    "findings": [{
+                        "rule": "quality-gate-execution",
+                        "severity": "blocker",
+                        "detail": type(exc).__name__,
+                    }],
+                }
+        else:
+            quality = {
                 "passed": True,
                 "status": "no_changes",
                 "changed_paths": [],
                 "findings": [],
             }
-        )
-        if changed_paths and quality.get("passed") is not True:
+        quality_passed = quality.get("passed") is True
+
+        for task, task_paths in active_tasks:
+            task_evidence = {
+                "task_id": task.id,
+                "request_sha256": hashlib.sha256(
+                    request.strip().encode("utf-8")
+                ).hexdigest(),
+                "changed_paths": task_paths,
+                "quality_passed": quality_passed,
+                "quality_findings": quality.get("findings", []),
+            }
+            evidence_hash = self.memory.append(
+                "task_execution_evidence", task_evidence
+            )
+            if quality_passed:
+                completed_record = ledger.complete(
+                    task.id, "sha256:" + evidence_hash
+                )
+                next_status = completed_record["status"]
+            else:
+                failed_record = ledger.fail(task.id, "validation_error")
+                next_status = failed_record["status"]
+            for node in execution_nodes:
+                if node["task_id"] == task.id:
+                    node["ledger_status"] = next_status
+                    node["evidence_ref"] = "sha256:" + evidence_hash
+                    if not quality_passed:
+                        node["status"] = "validation_failed"
+
+        if changed_paths and not quality_passed:
             self.recover(
                 failure_kind="validation_error",
                 attempts=1,
                 risk="normal",
                 validation_failed=True,
             )
+            failure = failure or {
+                "error_kind": "validation_error",
+                "ledger_status": "blocked",
+            }
 
         evidence = {
             "total_changed_paths": len(changed_paths),
-            "quality_passed": quality.get("passed") is True,
+            "quality_passed": quality_passed,
+            "completed_tasks": sum(
+                1 for node in execution_nodes
+                if node.get("ledger_status") == "completed"
+            ),
+            "failed_tasks": sum(
+                1 for node in execution_nodes
+                if node.get("ledger_status") in {"failed", "blocked"}
+            ),
+            "deferred_tasks": sum(
+                1 for node in execution_nodes
+                if node.get("status") == "deferred"
+            ),
         }
         execution_graph = {
             "request": request.strip(),
@@ -430,13 +604,8 @@ class Runtime:
             "failure": failure,
         }
         self.memory.append("execution_graph", execution_graph)
-        return {
-            "request": request.strip(),
-            "planned_task_ids": execution_graph["planned_task_ids"],
-            "execution_nodes": execution_nodes,
-            "quality": quality,
-            "evidence": evidence,
-        }
+        return execution_graph
+
     def migrate_memory(self,legacy_path:Path):
         result=migrate_legacy_json(self.memory,legacy_path)
         self.memory.append("memory_migration_result",result)

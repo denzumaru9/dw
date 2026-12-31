@@ -74,6 +74,24 @@ The authoritative file inventory and phase ownership are in
 - Cloudflare/Phase 10 are optional adapters, not Core dependencies.
 
 
+## Runtime request execution composition
+
+`Runtime.execute_request()` is the deterministic composition entry point for a
+bounded patch request. It delegates ordering to the existing planner, registers
+and advances each task through the existing TaskLedger, calls the existing
+task-scoped executor, runs the aggregate quality gate, and binds completion to
+a SHA-256 reference for an append-only task-evidence event. Repeated completed
+requests are idempotent and are not replayed. Running, blocked, failed, or
+approval-pending tasks are not silently restarted; later work remains queued
+when an earlier task has not completed. This API does not itself generate model
+patches or authorize self-modification; the existing executor and owner policy
+remain authoritative.
+
+The Runtime integration test also reads the completed task through the
+UnifiedBrain `task_lifecycle` capability and verifies the same engineering
+journal through `engineering_memory`. This proves shared state ownership and
+binding, not yet a Terminal-triggered autonomous write path.
+
 ## Phase 7 integration acceptance
 
 The Phase 7 integration report must enumerate every registered Brain capability
