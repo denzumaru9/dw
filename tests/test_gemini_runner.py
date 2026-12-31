@@ -504,5 +504,46 @@ class ConversationCodingSeparationTests(unittest.TestCase):
                 gemini_runner.task_target_hints("[DW_TASK_ID=phase-07-task-01] implement runtime integration",tracked),
             )
 
+
+class PhaseSevenSourceExcerptTests(unittest.TestCase):
+    def test_phase7_exact_source_excerpt_stays_within_budget_and_keeps_live_runtime_methods(self):
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[1]
+        runtime_source = (root / "dw_engine" / "runtime.py").read_text(encoding="utf-8")
+        tests_source = (root / "tests" / "test_runtime_graph_integration.py").read_text(encoding="utf-8")
+        runtime_excerpt = gemini_runner.phase7_exact_source_excerpt(
+            "dw_engine/runtime.py", runtime_source
+        )
+        tests_excerpt = gemini_runner.phase7_exact_source_excerpt(
+            "tests/test_runtime_graph_integration.py", tests_source
+        )
+
+        self.assertIn("def execute_request(", runtime_excerpt)
+        self.assertIn("def task_ledger(", runtime_excerpt)
+        self.assertIn("def recover(", runtime_excerpt)
+        self.assertNotIn("def health_report(", runtime_excerpt)
+        self.assertIn(
+            "def test_execute_request_composes_execution_quality_and_journal_evidence(",
+            tests_excerpt,
+        )
+        self.assertIn(
+            "def test_execute_request_cannot_bypass_brain_self_modification_policy(",
+            tests_excerpt,
+        )
+        total = (
+            len("\n--- EXACT CURRENT TASK SOURCE EXCERPT: dw_engine/runtime.py ---\n")
+            + len(runtime_excerpt)
+            + len("\n--- EXACT CURRENT TASK SOURCE EXCERPT: tests/test_runtime_graph_integration.py ---\n")
+            + len(tests_excerpt)
+            + 2
+        )
+        self.assertLessEqual(total, 24000)
+
+    def test_phase7_exact_source_excerpt_rejects_missing_runtime_composition_methods(self):
+        source = "class Runtime:\n    def plan(self):\n        return []\n"
+        with self.assertRaisesRegex(ValueError, "missing required methods"):
+            gemini_runner.phase7_exact_source_excerpt("dw_engine/runtime.py", source)
+
 if __name__ == "__main__":
     unittest.main()

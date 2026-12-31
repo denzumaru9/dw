@@ -136,6 +136,99 @@ def prioritize_hinted_context(ranked, hinted_targets):
     return sorted(ranked, key=lambda item: (0 if item[1] in hinted else 1, item[0]))
 
 
+def _ast_source_segment(source_lines, node):
+    """Return an exact AST-owned source segment, including decorators."""
+    start = min(
+        [node.lineno] + [
+            item.lineno for item in getattr(node, "decorator_list", ())
+        ]
+    )
+    return "\n".join(source_lines[start - 1:node.end_lineno])
+
+
+def phase7_exact_source_excerpt(path, source):
+    """Build bounded, exact Phase 7 source context from relevant AST nodes only.
+
+    Runtime implementation methods remain complete. For the test target, keep
+    the exact imports/class declaration, the primary end-to-end test body, and
+    exact signatures for the other existing tests so the model can extend the
+    existing class without receiving every unrelated assertion body.
+    """
+    if path not in {
+        "dw_engine/runtime.py",
+        "tests/test_runtime_graph_integration.py",
+    }:
+        return source
+    try:
+        tree = ast.parse(source)
+    except SyntaxError as exc:
+        raise ValueError(f"Phase 7 source target is not valid Python: {path}") from exc
+    source_lines = source.splitlines()
+    if path == "dw_engine/runtime.py":
+        cls = next(
+            (node for node in tree.body
+             if isinstance(node, ast.ClassDef) and node.name == "Runtime"),
+            None,
+        )
+        if cls is None:
+            raise ValueError("Phase 7 Runtime class is missing.")
+        required = {
+            "__init__", "brain", "task_ledger", "plan", "execute",
+            "quality", "execute_request", "recover",
+        }
+        methods = {
+            node.name: node for node in cls.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        missing = sorted(required - set(methods))
+        if missing:
+            raise ValueError(
+                "Phase 7 Runtime source is missing required methods: "
+                + ", ".join(missing)
+            )
+        prefix = "\n".join(source_lines[:cls.lineno])
+        selected = [
+            _ast_source_segment(source_lines, methods[name])
+            for name in (
+                "__init__", "brain", "task_ledger", "plan", "execute",
+                "quality", "execute_request", "recover",
+            )
+        ]
+        return prefix + "\n\n" + "\n\n".join(selected) + "\n"
+
+    cls = next(
+        (node for node in tree.body
+         if isinstance(node, ast.ClassDef)
+         and node.name == "RuntimeGraphIntegrationTests"),
+        None,
+    )
+    if cls is None:
+        raise ValueError("Phase 7 RuntimeGraphIntegrationTests class is missing.")
+    methods = {
+        node.name: node for node in cls.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name.startswith("test_")
+    }
+    primary = "test_execute_request_composes_execution_quality_and_journal_evidence"
+    if primary not in methods:
+        raise ValueError("Phase 7 primary Runtime integration test is missing.")
+    prefix = "\n".join(source_lines[:cls.lineno])
+    selected = [_ast_source_segment(source_lines, methods[primary])]
+    for name in sorted(methods):
+        if name == primary:
+            continue
+        start = min(
+            [methods[name].lineno] + [
+                item.lineno for item in methods[name].decorator_list
+            ]
+        )
+        selected.append(
+            "\n".join(source_lines[start - 1:methods[name].lineno])
+            + "        # Existing test body omitted from bounded source context."
+        )
+    return prefix + "\n" + "\n\n".join(selected) + "\n"
+
+
 def stop(msg):
     print("ERROR: " + msg, file=sys.stderr)
     raise SystemExit(1)
@@ -811,18 +904,10 @@ def main():
                 source = resolved.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
                 continue
-            if name == "dw_engine/runtime.py":
-                source_lines = source.splitlines()
-                method_start = next(
-                    (index for index, line in enumerate(source_lines)
-                     if line.startswith("    def plan(")),
-                    None,
-                )
-                if method_start is None:
-                    stop("Phase 7 Runtime source is missing the existing plan() composition anchor.")
-                # Include real imports plus the exact Runtime planning/execution/
-                # quality/recovery methods; omit unrelated Runtime capabilities.
-                source = "\n".join(source_lines[:24]) + "\n\n" + "\n".join(source_lines[method_start:]) + "\n"
+            try:
+                source = phase7_exact_source_excerpt(name, source)
+            except ValueError as exc:
+                stop(str(exc))
             block = "\n--- EXACT CURRENT TASK SOURCE EXCERPT: " + name + " ---\n" + source + "\n"
             if exact_size + len(block) > 24000:
                 stop("Phase 7 exact source excerpts exceed their bounded 24,000-character budget.")
