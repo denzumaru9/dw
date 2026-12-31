@@ -54,7 +54,6 @@ jobs:
       DW_INFERWAY_TIMEOUT_SECONDS: "90"
       DW_MAX_OUTPUT_TOKENS: "64"
       DW_INFERWAY_SELF_CODING_ACCEPTANCE: "1"
-      RUNNER_TEMP: ${{ runner.temp }}
       INFERWAY_API_KEY: ${{ secrets.INFERWAY_API_KEY }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
