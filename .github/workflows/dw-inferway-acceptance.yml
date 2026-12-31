@@ -12,6 +12,10 @@ on:
       - "tests/test_inferway_provider.py"
       - "scripts/dw_inferway_acceptance.py"
       - "requirements.txt"
+      - "roadmap_dispatcher.py"
+      - "dw_engine/workflow.py"
+      - "tests/test_roadmap_dispatcher.py"
+      - "tests/test_workflow_runtime.py"
       - ".github/workflows/dw-inferway-acceptance.yml"
       - ".github/workflows/dw-terminal-runner.yml"
   pull_request:
@@ -23,6 +27,11 @@ on:
       - "dw_engine/conversation.py"
       - "tests/test_inferway_provider.py"
       - "scripts/dw_inferway_acceptance.py"
+      - "requirements.txt"
+      - "roadmap_dispatcher.py"
+      - "dw_engine/workflow.py"
+      - "tests/test_roadmap_dispatcher.py"
+      - "tests/test_workflow_runtime.py"
       - ".github/workflows/dw-inferway-acceptance.yml"
       - ".github/workflows/dw-terminal-runner.yml"
 
