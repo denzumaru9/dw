@@ -136,35 +136,38 @@ Owner: shared golden vectors and acceptance bundle before Android focus.
 
 ## Android source map — Phase 13
 
+For abbreviated Kotlin paths in this section, the prefix is
+`android/app/src/main/java/id/dw/terminal/core/`.
+
 The following Kotlin files already exist in the audited tree. Their presence
 does not prove they are all wired, tested, or device-accepted.
 
 **Composition/Brain**
 - `android/app/src/main/java/id/dw/terminal/core/DwCoreRuntime.kt`
 - `android/app/src/main/java/id/dw/terminal/core/brain/BrainConversationEngine.kt`
-- `.../brain/BrainObjectiveEngine.kt`, `BrainStateReconciler.kt`,
+- `android/app/src/main/java/id/dw/terminal/core/brain/BrainObjectiveEngine.kt`, `BrainStateReconciler.kt`,
   `BrainControlCycle.kt`, `BrainEngineeringEngine.kt`,
   `BrainReasoningEngine.kt`, `BrainMediaProcessor.kt`,
   `BrainSnapshotCodec.kt`, `UnifiedBrainCapabilityCoverage.kt`.
 
 **Contracts/policy/planning/execution/evidence/recovery**
-- `.../contracts/TaskContracts.kt`, `.../policy/CapabilityPolicy.kt`,
-  `.../planning/TaskPlanner.kt`, `.../execution/BoundedExecutor.kt`,
-  `.../validation/EvidenceVerifier.kt`, `.../recovery/RecoveryCoordinator.kt`.
+- `android/app/src/main/java/id/dw/terminal/core/contracts/TaskContracts.kt`, `android/app/src/main/java/id/dw/terminal/core/policy/CapabilityPolicy.kt`,
+  `android/app/src/main/java/id/dw/terminal/core/planning/TaskPlanner.kt`, `android/app/src/main/java/id/dw/terminal/core/execution/BoundedExecutor.kt`,
+  `android/app/src/main/java/id/dw/terminal/core/validation/EvidenceVerifier.kt`, `android/app/src/main/java/id/dw/terminal/core/recovery/RecoveryCoordinator.kt`.
 
 **Persistence/inference/knowledge/media**
-- `.../crypto/AndroidCoreCrypto.kt`, `.../memory/LocalConversationMemory.kt`,
+- `android/app/src/main/java/id/dw/terminal/core/crypto/AndroidCoreCrypto.kt`, `android/app/src/main/java/id/dw/terminal/core/memory/LocalConversationMemory.kt`,
   `AndroidMemorySyncOutbox.kt`, `EncryptedKnowledgeBackup.kt`,
-  `KnowledgeJournalIntegrity.kt`, `.../inference/LocalInferenceProvider.kt`,
+  `KnowledgeJournalIntegrity.kt`, `android/app/src/main/java/id/dw/terminal/core/inference/LocalInferenceProvider.kt`,
   `LlamaCppInferenceProvider.kt`, `LocalModelManager.kt`,
-  `.../knowledge/BuiltinDomainKnowledge.kt`, `.../media/OfflineSpeechCapture.kt`.
+  `android/app/src/main/java/id/dw/terminal/core/knowledge/BuiltinDomainKnowledge.kt`, `android/app/src/main/java/id/dw/terminal/core/media/OfflineSpeechCapture.kt`.
 
 **Engineering/sandbox/operations**
-- `.../engineering/AuthorizedPatchPipeline.kt`,
-  `IsolatedJavaScriptPatchValidators.kt`, `.../sandbox/AlgorithmSandboxClient.kt`,
+- `android/app/src/main/java/id/dw/terminal/core/engineering/AuthorizedPatchPipeline.kt`,
+  `IsolatedJavaScriptPatchValidators.kt`, `android/app/src/main/java/id/dw/terminal/core/sandbox/AlgorithmSandboxClient.kt`,
   `AlgorithmSandboxService.kt`, `RestrictedAlgorithmSandbox.kt`,
-  `.../operational/AndroidResourceMonitor.kt`,
-  `GitHubReadOnlyAdapter.kt`, `.../workspace/OwnerWorkspaceGrantManager.kt`.
+  `android/app/src/main/java/id/dw/terminal/core/operational/AndroidResourceMonitor.kt`,
+  `GitHubReadOnlyAdapter.kt`, `android/app/src/main/java/id/dw/terminal/core/workspace/OwnerWorkspaceGrantManager.kt`.
 
 Android tests include:
 - `android/app/src/test/java/id/dw/terminal/core/brain/`
