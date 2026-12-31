@@ -254,7 +254,7 @@ def main() -> int:
     if not base.startswith("https://") or not installation or len(token.encode()) < 32:
         raise SystemExit("DW Terminal gateway configuration is incomplete.")
     claim_started = time.monotonic()
-    batch = _request(base, installation, token, "POST", "/v1/terminal/runner/claim", {"limit": 3})
+    batch = _request(base, installation, token, "POST", "/v1/terminal/runner/claim", {"limit": 1})
     _log_timing("mailbox_claim", claim_started)
     run_id = os.getenv("GITHUB_RUN_ID", "local-run")
     runtime_kind = "github_actions_ephemeral" if os.getenv("GITHUB_ACTIONS", "").lower() == "true" else "local"
