@@ -43,6 +43,88 @@ class RuntimeGraphIntegrationTests(unittest.TestCase):
             self.assertEqual(changed, ["module.py"])
             self.assertEqual(target.read_text(encoding="utf-8"), replacement)
 
+    def test_execute_request_composes_execution_quality_and_journal_evidence(self):
+        import subprocess
+        from dw_engine.contracts import Task
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            (root / "module.py").write_text(MODULE_CONTENT, encoding="utf-8")
+            tests_dir = root / "tests"
+            tests_dir.mkdir()
+            baseline_test = "def test_work():\\n    assert True\\n"
+            (tests_dir / "test_module.py").write_text(baseline_test, encoding="utf-8")
+            runtime = Runtime(RuntimeConfig(root, root / ".dw" / "memory.sqlite"))
+            replacement = "def work(): return 2\\n"
+            replacement_test = (
+                "from module import work\\n\\n"
+                "def test_work():\\n"
+                "    assert work() == 2\\n"
+            )
+            task = Task(
+                id="task-1",
+                title="Update module and regression test",
+                allowed_paths=("module.py", "tests/test_module.py"),
+            )
+
+            result = runtime.execute_request(
+                "Update work and its regression test",
+                [task],
+                {
+                    task.id: [
+                        FilePatch(
+                            path="module.py",
+                            expected_sha256=sha256_text(MODULE_CONTENT),
+                            content=replacement,
+                        ),
+                        FilePatch(
+                            path="tests/test_module.py",
+                            expected_sha256=sha256_text(baseline_test),
+                            content=replacement_test,
+                        ),
+                    ]
+                },
+            )
+
+            self.assertEqual(result["planned_task_ids"], ["task-1"])
+            self.assertEqual(result["execution_nodes"][0]["status"], "executed")
+            self.assertEqual(
+                result["execution_nodes"][0]["changed_paths"],
+                ["module.py", "tests/test_module.py"],
+            )
+            self.assertTrue(result["quality"]["passed"])
+            self.assertEqual(
+                result["evidence"],
+                {"total_changed_paths": 2, "quality_passed": True},
+            )
+            event = next(
+                item for item in runtime.memory.events(100)
+                if item["kind"] == "execution_graph"
+            )
+            self.assertEqual(event["payload"]["evidence"], result["evidence"])
+
+    def test_execute_request_records_explicit_no_change_result(self):
+        from dw_engine.contracts import Task
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            runtime = Runtime(RuntimeConfig(root, root / ".dw" / "memory.sqlite"))
+            task = Task(id="task-noop", title="No-op task")
+
+            result = runtime.execute_request(
+                "Inspect without changing files",
+                [task],
+                {},
+            )
+
+            self.assertEqual(result["execution_nodes"][0]["status"], "skipped")
+            self.assertEqual(result["quality"]["status"], "no_changes")
+            self.assertEqual(
+                result["evidence"],
+                {"total_changed_paths": 0, "quality_passed": True},
+            )
+
     def test_file_patch_rejects_stale_sha256_without_mutating_source(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
