@@ -214,6 +214,29 @@ class WorkflowRuntimeTests(unittest.TestCase):
             self.assertEqual("failed",result["status"])
             self.assertEqual("RuntimeError",result["error_kind"])
 
+    def test_generator_failure_surfaces_stderr_for_lifecycle_evidence(self):
+        import subprocess
+        from unittest.mock import patch
+        from dw_engine.workflow import _run_local_generator_adapter
+        with tempfile.TemporaryDirectory() as d:
+            class Memory:
+                def learning_context(self): return ""
+                def search_verified_repair_patterns(self, task): return ""
+            class Config:
+                repository=Path(d)
+                memory_path=Path(d)/"state"/"memory.sqlite"
+            class Runtime:
+                config=Config()
+                memory=Memory()
+            completed=subprocess.CompletedProcess(
+                args=["gemini_runner.py"],returncode=1,stdout="",
+                stderr="ERROR: Generation denied before model invocation: no_explicit_task_intent",
+            )
+            with patch("dw_engine.workflow._worker_environment",return_value={}):
+                with patch("dw_engine.workflow.subprocess.run",return_value=completed):
+                    with self.assertRaisesRegex(RuntimeError,"no_explicit_task_intent"):
+                        _run_local_generator_adapter(Runtime(),"[DW_TASK_ID=phase-07-task-01] implement safe integration")
+
     def test_lifecycle_failure_persists_evidence_and_reports_cause_to_owner(self):
         import hashlib,json
         from unittest.mock import patch
