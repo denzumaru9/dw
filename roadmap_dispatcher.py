@@ -44,6 +44,37 @@ def parse_official_phases(roadmap_text):
     return phases
 
 
+def phase_file_scope(roadmap_text, phase_number):
+    """Extract only the official source/integration/test paths for one phase contract."""
+    lines = roadmap_text.splitlines()
+    headings = [
+        (index, int(match.group(1)))
+        for index, line in enumerate(lines)
+        if (match := OFFICIAL_HEADING_RE.match(line.strip()))
+    ]
+    start = next((index for index, number in headings if number == phase_number), None)
+    if start is None:
+        return []
+    end = next((index for index, number in headings if index > start), len(lines))
+    scope_start = re.compile(r"^(?:File utama|Integration surface|Tes):\s*", re.IGNORECASE)
+    scope_end = re.compile(
+        r"^(?:Tujuan|Ruang lingkup|Deliverable|Dependensi|Validasi(?: implementasi)?|"
+        r"Acceptance(?: tahap ini| implementasi fase)?|Risiko|Status(?: awal| saat ini)?):",
+        re.IGNORECASE,
+    )
+    collecting = False
+    found = []
+    for line in lines[start + 1:end]:
+        stripped = line.strip()
+        if scope_start.match(stripped):
+            collecting = True
+        elif scope_end.match(stripped):
+            collecting = False
+        if collecting:
+            found.extend(re.findall(r"\x60([^\x60]+)\x60", stripped))
+    return list(dict.fromkeys(found))
+
+
 def parse_phase_work_items(roadmap_text):
     """Read legacy work-breakdown lists or derive bounded items from phase contracts."""
     if BREAKDOWN_START in roadmap_text and BREAKDOWN_END in roadmap_text:
@@ -342,11 +373,19 @@ def select_next_task(roadmap_text, execution_state, memory, existing_evidence=No
                 index, item = missing[0]
                 task_id = f"phase-{phase_number:02d}-task-{index:02d}"
                 display_item = item[len("[independent]"):].strip() if item.lower().startswith("[independent]") else item
+                phase_paths = phase_file_scope(roadmap_text, phase_number)
+                phase_scope = ", ".join(phase_paths)
                 task = (
                     f"[DW_TASK_ID={task_id}] [ROADMAP_PHASE={phase_number}]\n"
                     "Implement code changes for this bounded roadmap work item.\n"
                     f"DW implementation queue phase {phase_number} — {phases[phase_number]}.\n"
-                    f"Assigned bounded work item: {display_item}\n\n"
+                    f"Assigned bounded work item: {display_item}\n"
+                    f"Official phase source and test files: {phase_scope}\n"
+                    "Inspect the listed production modules and tests first. Identify one concrete, reproducible code defect "
+                    "or missing integration directly related to this work item; implement the smallest safe source fix and "
+                    "focused regression test. Keep edits within the listed phase files. Do not edit documentation or runbooks. "
+                    "Do not edit authentication, security, authorization, privilege, secrets, cryptography, CI, deployment, "
+                    "or production files. If no safe code issue is supported by evidence, stop and report it rather than inventing one.\n\n"
                     "Implement this one small work item only. Read ROADMAP.txt and the relevant WORK_LOG.md context first. "
                     "Use the smallest safe patch, preferably one production file plus one focused test file; respect the "
                     "existing low-resource model limits, exact path allowlist, and patch-size limits. Preserve current behavior. "
