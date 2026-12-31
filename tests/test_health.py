@@ -95,6 +95,44 @@ class LocalHealthTests(unittest.TestCase):
         self.assertEqual(report["overall_status"], "not_ready")
 
 
+    def test_media_readiness_uses_detected_local_runtime_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            root.chmod(0o700)
+            report = build_local_health_report(
+                root, MemoryStub(root / "memory.sqlite3"),
+                inference_status={"configured": False, "endpoint_disclosed": False, "external_fallback": False},
+                media_status={
+                    "backend_policy": "local_only",
+                    "network_fallback": False,
+                    "automatic_model_download": False,
+                    "capabilities": {
+                        "pdf_text_extraction": {"status": "READY", "runtime": "pypdf"},
+                        "image_ocr": {"status": "BLOCKED", "runtime": "Pillow + Tesseract"},
+                        "speech_to_text": {"status": "BLOCKED", "runtime": "FFmpeg + whisper.cpp + local model"},
+                        "local_vision_understanding": {"status": "CONFIGURED", "runtime": "Pillow + loopback model"},
+                    },
+                },
+            )
+        media = report["checks"]["media_processing"]
+        self.assertEqual("partial", media["status"])
+        self.assertEqual(1, media["ready_capabilities"])
+        self.assertEqual(1, media["configured_capabilities"])
+        self.assertEqual(2, media["blocked_capabilities"])
+        self.assertFalse(media["network_fallback"])
+        self.assertFalse(media["automatic_model_download"])
+        self.assertIn("modality-specific acceptance", media["note"])
+
+    def test_media_readiness_is_explicit_when_not_probed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            root.chmod(0o700)
+            report = build_local_health_report(
+                root, MemoryStub(root / "memory.sqlite3"),
+                inference_status={"configured": False, "endpoint_disclosed": False, "external_fallback": False},
+            )
+        self.assertEqual("not_probed", report["checks"]["media_processing"]["status"])
+
     def test_task_ledger_summary_is_read_only_and_aggregate_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
