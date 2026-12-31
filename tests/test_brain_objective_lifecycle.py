@@ -126,7 +126,7 @@ class ObjectiveLifecycleTests(unittest.TestCase):
             "result": {"objective_id": "goal", "state": "pending"},
         })
         with self.assertRaisesRegex(ValueError, "conflicting content"):
-            ObjectiveLifecycle(memory, evidence_verifier=lambda item: True)
+            ObjectiveLifecycle(memory, engine=ObjectiveEngine(evidence_verifier=lambda item: True))
 
 
 if __name__ == "__main__":
