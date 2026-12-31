@@ -40,6 +40,10 @@ DW (Deterministic Worker) is an independent, repository-agnostic engineering eng
 
 When Codespaces cannot resolve Ollama Registry or Hugging Face, use the manual official model relay and pinned llama.cpp bootstrap in [GGUF local inference bootstrap](docs/GGUF_LOCAL_INFERENCE.md). Inference remains on the Codespaces host. Terminal Runner remains active and event-driven on authenticated owner mailbox events, with manual `workflow_dispatch` also exposed; no scheduled polling is configured.
 
+## Deployed Terminal local inference and research acceptance
+
+The event-driven Terminal Runner uses local Qwen 1.5B inference on an ephemeral GitHub Actions runner; Inferway is not required and external fallback is disabled. DW Research Agent filters off-topic sources and adds a source-ID constrained automatic claim evidence assessment. The live internet research test is a separate manual workflow and must be run after deployment. See [Research Runtime and Acceptance](docs/RESEARCH_RUNTIME_ACCEPTANCE.md) for the exact runtime, evidence boundaries, and test sequence.
+
 ## Quick start
 
 Requires Python 3.11+.
