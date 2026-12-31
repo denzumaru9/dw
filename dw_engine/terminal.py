@@ -341,6 +341,8 @@ class TerminalResponder:
             raise TerminalConfigurationError(
                 f"DW conversation startup dependency check failed: {type(exc).__name__}{detail}."
             ) from exc
+        recover = getattr(self.runtime, "recover_interrupted_tasks", None)
+        self.startup_recovery = recover() if callable(recover) else []
         self._current_message_id: int | None = None
         self._stop = threading.Event()
 

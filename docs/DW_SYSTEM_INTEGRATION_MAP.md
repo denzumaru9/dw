@@ -72,3 +72,40 @@ The authoritative file inventory and phase ownership are in
 - Python tests prove Python behavior; Kotlin tests prove Kotlin behavior.
 - Android build/CI does not prove physical Vivo Y16 behavior.
 - Cloudflare/Phase 10 are optional adapters, not Core dependencies.
+
+
+## Phase 7 integration acceptance
+
+The Phase 7 integration report must enumerate every registered Brain capability
+and its declared, bound, and unbound operations. Capability registration alone
+does not count as runtime reachability. Unavailable optional capabilities are
+reported as unavailable, not as successful bindings.
+
+The report also exposes the canonical Python state-owner map. The ownership
+map is descriptive evidence and must remain aligned with the actual state
+implementations. Runtime acceptance must invoke representative handlers through
+UnifiedBrain, then verify task/journal continuity and fail-closed recovery after
+a Runtime restart.
+
+The three acceptance pillars are:
+1. Core composition: specialist components are visible through one Runtime and
+   one Brain control plane, with explicit gated activation boundaries.
+2. Brain orchestration: registered capabilities expose accurate operation
+   binding status, and representative operations are invoked through Brain.
+3. Lifecycle integrity: task state, journal/checkpoint state, validation
+   evidence, and recovery remain consistent across restart.
+
+
+## Brain capability routing and startup recovery
+
+Terminal natural-language requests may select only explicitly recognized,
+read-only specialist routes. The Brain verifies registry availability, declared
+operation, live handler binding, and operation policy before invocation.
+Unrecognized requests remain ordinary conversation; write, training, GitHub
+mutation, deployment, and other owner-gated operations are never inferred as
+automatic actions from free-form text.
+
+TerminalResponder performs fail-closed stale-task recovery when a runtime-backed
+Terminal session starts. Hosted one-shot execution restores the durable task
+snapshot first, then uses the same Runtime recovery contract. Recovery marks
+interrupted work failed/blocked; it never silently replays it.
