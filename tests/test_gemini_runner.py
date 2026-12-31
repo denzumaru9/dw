@@ -416,6 +416,46 @@ class ConversationCodingSeparationTests(unittest.TestCase):
             self.assertIsNone(valid)
 
 
+    def test_execution_risk_ignores_negative_guardrails_but_preserves_sensitive_scope(self):
+        safe_task = "\n".join([
+            "[DW_TASK_ID=phase-07-task-01] [ROADMAP_PHASE=7]",
+            "Implement code changes for this bounded roadmap work item.",
+            "Assigned bounded work item: integrate the runtime request-response graph.",
+            "Do not edit authentication, security, authorization, privilege, secrets, cryptography, CI, deployment, or production files.",
+        ])
+        self.assertEqual(
+            "normal",
+            gemini_runner.classify_execution_risk(
+                safe_task, ["dw_engine/runtime.py"], self_modification_mode=True
+            ),
+        )
+        high_task = safe_task.replace(
+            "integrate the runtime request-response graph",
+            "change authentication policy",
+        )
+        self.assertEqual(
+            "high",
+            gemini_runner.classify_execution_risk(
+                high_task, ["dw_engine/runtime.py"], self_modification_mode=True
+            ),
+        )
+        critical_task = safe_task.replace(
+            "integrate the runtime request-response graph",
+            "rotate API credentials",
+        )
+        self.assertEqual(
+            "critical",
+            gemini_runner.classify_execution_risk(
+                critical_task, ["dw_engine/runtime.py"], self_modification_mode=True
+            ),
+        )
+        self.assertEqual(
+            "high",
+            gemini_runner.classify_execution_risk(
+                safe_task, ["dw_engine/security_policy.py"], self_modification_mode=True
+            ),
+        )
+
     def test_phase_seven_task_hints_limit_primary_targets_to_official_runtime_scope(self):
         from unittest.mock import patch
         tracked={
