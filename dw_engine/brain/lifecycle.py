@@ -48,7 +48,7 @@ class ObjectiveLifecycle:
         objectives: Iterable[Objective] = (),
     ) -> None:
         self.memory = memory
-        self.authorize = authorize or (lambda operation, risk: operation == "register")
+        self.authorize = authorize or (lambda operation, risk: operation in {"register", "activate", "accept"} and risk in {"low", "normal"})
         self.engine = ObjectiveEngine((), evidence_verifier=evidence_verifier)
         self._operations: dict[str, tuple[str, dict]] = {}
         self._replay()
