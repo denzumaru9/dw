@@ -344,6 +344,7 @@ def select_next_task(roadmap_text, execution_state, memory, existing_evidence=No
                 display_item = item[len("[independent]"):].strip() if item.lower().startswith("[independent]") else item
                 task = (
                     f"[DW_TASK_ID={task_id}] [ROADMAP_PHASE={phase_number}]\n"
+                    "Implement code changes for this bounded roadmap work item.\n"
                     f"DW implementation queue phase {phase_number} — {phases[phase_number]}.\n"
                     f"Assigned bounded work item: {display_item}\n\n"
                     "Implement this one small work item only. Read ROADMAP.txt and the relevant WORK_LOG.md context first. "
