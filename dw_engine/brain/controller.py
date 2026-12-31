@@ -299,9 +299,9 @@ class UnifiedBrain:
             return {"status": "invalid_request", "reason": "message_must_contain_1_to_4000_characters"}
         text = message.strip()
         routes = (
-            (r"\b(?:cek|check|periksa|lihat|show)\b.*\b(?:inference|model|provider)\b.*\b(?:status|kondisi)\b",
+            (r"\b(?:cek|check|periksa|lihat|show)\b.*(?:\b(?:status|kondisi)\b.*\b(?:inference|model|provider)\b|\b(?:inference|model|provider)\b.*\b(?:status|kondisi)\b)",
              "provider_inference", "get_inference_status", {}),
-            (r"\b(?:cek|check|periksa|lihat)\b.*\b(?:runtime|kesehatan sistem|system health)\b",
+            (r"\b(?:cek|check|periksa|lihat)\b.*\b(?:runtime|kesehatan(?: sistem| runtime)?|system health)\b",
              "operations_readiness", "get_local_health", {}),
             (r"\b(?:inspect|periksa|audit|pindai|scan)\b.*\b(?:codebase|kodebase|basis kode)\b",
              "coding_engine", "inspect_codebase", {}),
