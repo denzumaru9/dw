@@ -434,18 +434,18 @@ def select_next_task(roadmap_text, execution_state, memory, existing_evidence=No
                 "task": "", "blocked_task_ids": [validation_id],
                 "reason": "The phase acceptance validation is blocked; resolve its test/evidence blocker before phase progression."}
     if validation_id not in completed:
-        checklist = "\\n".join(f"- {item}" for item in items)
+        checklist = "\n".join(f"- {item}" for item in items)
         task = (
-            f"[DW_TASK_ID={validation_id}] [DW_PHASE_ACCEPTANCE={next_phase:02d}] [ROADMAP_PHASE={next_phase}]\\n"
-            f"DW PHASE-LEVEL ACCEPTANCE VALIDATION: Fase {next_phase} — {phase_name}.\\n"
+            f"[DW_TASK_ID={validation_id}] [DW_PHASE_ACCEPTANCE={next_phase:02d}] [ROADMAP_PHASE={next_phase}]\n"
+            f"DW PHASE-LEVEL ACCEPTANCE VALIDATION: Fase {next_phase} — {phase_name}.\n"
             "All registered implementation work items have merged. Run the phase acceptance and integration test suite "
             "against the exact merged source. Verify each criterion below using reproducible behavior and commit-bound "
             "evidence; do not infer success from file presence, isolated tests, or claims. Add or materially extend tests "
             "only where a real coverage gap exists, and make bounded fixes where a failing test exposes a defect. "
             "Do not add cosmetic tests, invent device/provider/production evidence, or change protected operations. "
             "If a criterion cannot be verified or a blocker remains, record the validation as BLOCKED and do not accept "
-            "the phase. No independent-review task or reviewer approval is required.\\n"
-            f"Phase work-breakdown criteria:\\n{checklist}\\n"
+            "the phase. No independent-review task or reviewer approval is required.\n"
+            f"Phase work-breakdown criteria:\n{checklist}\n"
             "Only a merged validation task that passes the required acceptance tests and exact-head CI checks may cause "
             "DW to record the phase as accepted and dispatch the next phase. Any explicitly required manual Owner/device "
             "acceptance remains a separate evidence item and must not be inferred from CI."
