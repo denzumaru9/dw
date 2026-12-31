@@ -109,6 +109,48 @@ ATURAN DEPENDENCY DAN ANTI-DEVIASI
             self.assertEqual("medium", result["confidence"])
             self.assertFalse(result["requires_context_review"])
 
+    def test_dependency_graph_adds_related_read_only_context_without_widening_targets(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source_dir = root / "src"
+            source_dir.mkdir()
+            feature = source_dir / "feature.py"
+            dependency = source_dir / "dependency.py"
+            unrelated = source_dir / "unrelated.py"
+            feature.write_text(
+                "from src.dependency import dependency_helper\n"
+                "def build_repository_context():\n"
+                "    return dependency_helper()  # indexing evidence ranking\n",
+                encoding="utf-8",
+            )
+            dependency.write_text(
+                "def dependency_helper():\n    return 1\n",
+                encoding="utf-8",
+            )
+            unrelated.write_text("def unrelated():\n    return 0\n", encoding="utf-8")
+            tracked = [
+                "src/feature.py",
+                "src/dependency.py",
+                "src/unrelated.py",
+            ]
+
+            result = rank_repository_targets(
+                "Improve repository context indexing and evidence ranking",
+                tracked,
+                root,
+            )
+
+            target_paths = [item["path"] for item in result["ranked_targets"]]
+            context_paths = [item["path"] for item in result["graph_related_targets"]]
+            self.assertIn("src/feature.py", target_paths)
+            self.assertIn("src/dependency.py", context_paths)
+            self.assertNotIn("src/unrelated.py", context_paths)
+            self.assertNotIn("src/dependency.py", target_paths)
+            self.assertEqual("ready", result["graph_ranking_status"])
+            report = render_context_report(result)
+            self.assertIn("Related dependency context (read-only; not patch targets)", report)
+            self.assertIn("src/dependency.py", report)
+
     def test_low_evidence_is_flagged_instead_of_silent_guess(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

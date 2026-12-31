@@ -9,6 +9,8 @@ from __future__ import annotations
 import re
 from pathlib import Path, PurePosixPath
 
+from dw_engine.graph import build_repository_graph
+
 TOKEN_RE = re.compile(r"[a-zA-Z][a-zA-Z0-9_]{1,}")
 TASK_ID_RE = re.compile(r"\[DW_TASK_ID=([a-zA-Z0-9_.-]+)\]")
 PHASE_RE = re.compile(r"\[ROADMAP_PHASE=(\d+)\]")
@@ -163,8 +165,93 @@ def analyze_task_intent(task: str) -> dict:
     }
 
 
+def _rank_dependency_context(root: Path, tracked_paths, lexical_scores: dict[str, int], limit: int = 8) -> dict:
+    """Rank read-only Python dependencies using DW's AST graph and personalized PageRank.
+
+    The ranking approach is conceptually inspired by Aider's repository map.
+    DW independently applies it to its existing AST graph; no Aider code,
+    package, cache, shell tool, or edit workflow is imported.
+    """
+    if not lexical_scores:
+        return {"status": "no_lexical_seeds", "targets": []}
+    tracked = set(tracked_paths)
+    try:
+        graph = build_repository_graph(root, max_files=5000, max_file_bytes=500_000)
+    except (OSError, RuntimeError, ValueError):
+        return {"status": "unavailable", "targets": []}
+
+    node_paths = {
+        node.id: node.path for node in graph.nodes
+        if node.path in tracked
+    }
+    graph_paths = sorted({
+        node.path for node in graph.nodes
+        if node.kind == "file" and node.path in tracked
+    })
+    if not graph_paths:
+        return {"status": "no_python_graph", "targets": []}
+
+    adjacency = {path: set() for path in graph_paths}
+    for edge in graph.edges:
+        if edge.kind not in {"imports", "uses_symbol"}:
+            continue
+        source = node_paths.get(edge.source)
+        target = node_paths.get(edge.target)
+        if source in adjacency and target in adjacency and source != target:
+            adjacency[source].add(target)
+    if not any(adjacency.values()):
+        return {
+            "status": "partial" if graph.truncated else "no_dependency_edges",
+            "targets": [],
+        }
+
+    seed_total = sum(max(0, lexical_scores.get(path, 0)) for path in graph_paths)
+    if seed_total <= 0:
+        return {"status": "no_graph_seeds", "targets": []}
+    personalization = {
+        path: max(0, lexical_scores.get(path, 0)) / seed_total
+        for path in graph_paths
+    }
+    rank = dict(personalization)
+    damping = 0.85
+    for _ in range(24):
+        dangling = sum(rank[path] for path in graph_paths if not adjacency[path])
+        updated = {
+            path: (1.0 - damping) * personalization[path]
+            + damping * dangling * personalization[path]
+            for path in graph_paths
+        }
+        for source in graph_paths:
+            targets = adjacency[source]
+            if not targets:
+                continue
+            contribution = damping * rank[source] / len(targets)
+            for target in targets:
+                updated[target] += contribution
+        rank = updated
+
+    max_rank = max(rank.values(), default=0.0)
+    if max_rank <= 0:
+        return {"status": "partial" if graph.truncated else "empty", "targets": []}
+    lexical_paths = set(lexical_scores)
+    related = [
+        {
+            "path": path,
+            "score": round(rank[path], 6),
+            "evidence": ["AST import/symbol dependency; personalized PageRank"],
+        }
+        for path in graph_paths
+        if path not in lexical_paths and rank[path] >= max_rank * 0.20
+    ]
+    related.sort(key=lambda item: (-item["score"], item["path"]))
+    return {
+        "status": "partial" if graph.truncated else "ready",
+        "targets": related[:max(0, limit)],
+    }
+
+
 def rank_repository_targets(task: str, tracked_paths, root: Path, limit: int = 16) -> dict:
-    """Rank tracked source files and expose explainable evidence per candidate."""
+    """Rank task-matched files and add separate, read-only dependency context."""
     metadata = extract_task_metadata(task)
     words = tokenize(metadata["text"])
     domains = infer_domains(metadata["text"])
@@ -183,8 +270,6 @@ def rank_repository_targets(task: str, tracked_paths, root: Path, limit: int = 1
         overlap = words & searchable
         domain_score = _path_domain_score(name, domains)
         lexical_score = sum(1 for word in words if word in searchable)
-        # Task ID/source-name matches are high-value evidence, not a blanket
-        # anchor; actual phase task content still determines the target domain.
         task_id = metadata["task_id"] or ""
         id_terms = set(TOKEN_RE.findall(task_id.replace("-", " ")))
         id_score = 8 * len(id_terms & tokenize(name))
@@ -206,6 +291,8 @@ def rank_repository_targets(task: str, tracked_paths, root: Path, limit: int = 1
 
     candidates.sort(key=lambda item: (-item["score"], item["path"]))
     max_score = candidates[0]["score"] if candidates else 0
+    lexical_scores = {item["path"]: item["score"] for item in candidates}
+    dependency_context = _rank_dependency_context(root, tracked_paths, lexical_scores)
     strong = [item for item in candidates if item["score"] >= max(4, max_score * 0.45)]
     return {
         "task_id": metadata["task_id"],
@@ -213,6 +300,8 @@ def rank_repository_targets(task: str, tracked_paths, root: Path, limit: int = 1
         "domains": domains,
         "ranked_targets": candidates[:limit],
         "strong_targets": strong[:limit],
+        "graph_ranking_status": dependency_context["status"],
+        "graph_related_targets": dependency_context["targets"],
         "confidence": "high" if len(strong) >= 1 and max_score >= 8 else
                       "medium" if max_score >= 4 else "low",
         "max_score": max_score,
@@ -332,6 +421,12 @@ def render_context_report(result: dict) -> str:
     ]
     for item in result.get("ranked_targets", [])[:10]:
         lines.append(f"- {item['path']} | score={item['score']} | evidence: {'; '.join(item['evidence'])}")
+    lines.append("Dependency graph ranking: " + str(result.get("graph_ranking_status", "not_run")))
+    related = result.get("graph_related_targets", [])
+    if related:
+        lines.append("Related dependency context (read-only; not patch targets):")
+        for item in related[:8]:
+            lines.append(f"- {item['path']} | graph_score={item['score']} | evidence: {'; '.join(item['evidence'])}")
     if result.get("requires_context_review"):
         lines.append("CONTEXT REVIEW REQUIRED: task-to-repository relevance is too weak; do not guess a coding target.")
     return "\n".join(lines)
