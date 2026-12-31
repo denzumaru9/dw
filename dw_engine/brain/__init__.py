@@ -2,7 +2,8 @@
 from .contracts import BrainDecision, BrainStatus, CapabilityDescriptor, DecisionAction, EvidenceRecord, Objective
 from .controller import UnifiedBrain
 from .governance import AuthorityPolicy
-from .objectives import ObjectiveEngine, ObjectiveRecord, ObjectiveState\nfrom .lifecycle import ObjectiveLifecycle, objective_fingerprint
+from .objectives import ObjectiveEngine, ObjectiveRecord, ObjectiveState
+from .lifecycle import ObjectiveLifecycle, objective_fingerprint
 from .orchestration import CapabilityOrchestrator, CapabilityResult
 from .registry import CapabilityRegistry
 from .state import GlobalStateReconciler, ReconciledState
