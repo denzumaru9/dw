@@ -251,7 +251,7 @@ class ConversationHistoryPaginationTests(unittest.TestCase):
 
         self.assertEqual(mailbox.calls, [(0, 100), (100, 100), (200, 100)])
         self.assertEqual(len(history), 12)
-        self.assertEqual(history[0]["content"], "message-239")
+        self.assertEqual(history[0]["content"], "message-1")
         self.assertEqual(history[-1]["content"], "message-250")
 
     def test_history_uses_newest_500_messages_after_long_conversation(self):
@@ -276,8 +276,29 @@ class ConversationHistoryPaginationTests(unittest.TestCase):
 
         self.assertEqual(mailbox.requested_limit, 500)
         self.assertEqual(len(history), 12)
-        self.assertEqual(history[0]["content"], "message-689")
+        self.assertEqual(history[0]["content"], "message-1")
         self.assertEqual(history[-1]["content"], "message-700")
+
+    def test_history_keeps_original_owner_task_anchor_with_newest_turns(self):
+        rows = [
+            {"id": 1, "direction": "owner_to_dw", "text": "ORIGINAL_OWNER_TASK_CONSTRAINT", "status": "processed"},
+            *[
+                {"id": index, "direction": "dw_to_owner" if index % 2 else "owner_to_dw",
+                 "text": f"message-{index}", "status": "delivered"}
+                for index in range(2, 701)
+            ],
+        ]
+
+        class LatestMailbox(FakeMailbox):
+            def latest_history(self, *, limit=500):
+                return self.rows[-limit:]
+
+        engine = ConversationEngine(config=ConversationConfig(max_history_messages=12))
+        history = engine._history(LatestMailbox(rows), "current request")
+        self.assertEqual(len(history), 12)
+        self.assertEqual(history[0]["content"], "ORIGINAL_OWNER_TASK_CONSTRAINT")
+        self.assertEqual(history[-1]["content"], "message-700")
+        self.assertIn("message-690", [item["content"] for item in history])
 
     def test_history_rejects_non_integer_or_non_advancing_cursor(self):
         class MalformedMailbox:
