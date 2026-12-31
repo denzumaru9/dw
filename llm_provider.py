@@ -388,6 +388,7 @@ def _openai_stream_request(provider, prompt, model, env, json_mode=False, *,
             raise ProviderError(
                 "local", f"HTTP {response.status}", response.status,
                 response.status in {408, 429, 500, 502, 503, 504},
+                retry_after_seconds=_retry_after_seconds(getattr(response, "headers", None)),
             )
         # A short read timeout makes cancellation responsive after headers arrive;
         # the monotonic deadline still enforces the configured total stream limit.
@@ -470,20 +471,48 @@ def _openai_stream_request(provider, prompt, model, env, json_mode=False, *,
 
 
 def generate_text_stream(prompt, *, json_mode=False, review=False, env=None,
-                         cancel_event=None, max_output_chars=100000):
-    """Stream local model text; cancellation is checked between incoming events."""
+                         cancel_event=None, max_output_chars=100000, sleep=time.sleep):
+    """Stream the selected provider with bounded retries before the first token.
+
+    Once any text is emitted, the stream is never restarted, preventing duplicate
+    output. Cancellation and HTTP 402 are terminal. Provider/model selection is
+    unchanged across attempts.
+    """
     env = os.environ if env is None else env
     providers = configured_providers(env, review=review)
     if len(providers) != 1:
         role = "reviewer" if review else "coder"
         raise ProviderError(str(env.get("DW_CODING_PROVIDER", "local")), f"selected backend is not configured for {role}")
+    raw_retries = env.get("DW_INFERENCE_MAX_RETRIES", "1")
+    if isinstance(raw_retries, bool):
+        raise ProviderError(providers[0], "DW_INFERENCE_MAX_RETRIES must be an integer")
+    try:
+        retries = max(0, min(int(raw_retries), 2))
+    except (TypeError, ValueError):
+        raise ProviderError(providers[0], "DW_INFERENCE_MAX_RETRIES must be an integer") from None
     backend = providers[0]
     model = model_for(backend, env, review=review)
     started = time.monotonic()
-    yield from _openai_stream_request(
-        backend, prompt, model, env, json_mode,
-        cancel_event=cancel_event, max_output_chars=max_output_chars,
-    )
+    for attempt in range(retries + 1):
+        emitted = False
+        try:
+            for chunk in _openai_stream_request(
+                backend, prompt, model, env, json_mode,
+                cancel_event=cancel_event, max_output_chars=max_output_chars,
+            ):
+                emitted = True
+                yield chunk
+            break
+        except ProviderError as exc:
+            if emitted or not exc.retryable or attempt >= retries or exc.status == 402:
+                raise
+            if exc.retry_after_seconds is not None:
+                delay = float(exc.retry_after_seconds)
+            elif exc.status == 429:
+                delay = 1.0
+            else:
+                delay = 0.5 * (2 ** attempt)
+            sleep(min(3.0, max(0.25, delay)))
     print(f"LLM stream backend={backend} model={model} elapsed={time.monotonic()-started:.1f}s", flush=True)
 
 

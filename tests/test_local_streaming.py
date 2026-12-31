@@ -87,6 +87,59 @@ class LocalInferenceStreamingTests(unittest.TestCase):
         self.assertTrue(response.closed)
         self.assertTrue(connection.closed)
 
+    def test_stream_retries_transient_429_before_first_token(self):
+        env = {"DW_CODING_PROVIDER": "inferway", "DW_INFERENCE_MAX_RETRIES": "1"}
+        waits = []
+
+        def rate_limited(*_args, **_kwargs):
+            raise ProviderError("inferway", "HTTP 429", 429, True, retry_after_seconds=30)
+            yield ""
+
+        def recovered(*_args, **_kwargs):
+            yield "recovered"
+
+        with patch("llm_provider.configured_providers", return_value=["inferway"]), patch(
+            "llm_provider.model_for", return_value="qwen/test"
+        ), patch(
+            "llm_provider._openai_stream_request", side_effect=[rate_limited(), recovered()]
+        ) as request:
+            chunks = list(generate_text_stream("prompt", env=env, sleep=waits.append))
+        self.assertEqual(chunks, ["recovered"])
+        self.assertEqual(request.call_count, 2)
+        self.assertEqual(waits, [3.0])
+
+    def test_stream_never_retries_after_partial_output_or_http_402(self):
+        env = {"DW_CODING_PROVIDER": "inferway", "DW_INFERENCE_MAX_RETRIES": "2"}
+        waits = []
+
+        def partial_then_rate_limit(*_args, **_kwargs):
+            yield "partial"
+            raise ProviderError("inferway", "HTTP 429", 429, True, retry_after_seconds=1)
+
+        with patch("llm_provider.configured_providers", return_value=["inferway"]), patch(
+            "llm_provider.model_for", return_value="qwen/test"
+        ), patch(
+            "llm_provider._openai_stream_request", side_effect=[partial_then_rate_limit()]
+        ) as request:
+            with self.assertRaises(ProviderError):
+                list(generate_text_stream("prompt", env=env, sleep=waits.append))
+        self.assertEqual(request.call_count, 1)
+        self.assertEqual(waits, [])
+
+        def payment_required(*_args, **_kwargs):
+            raise ProviderError("inferway", "HTTP 402", 402, False)
+            yield ""
+
+        with patch("llm_provider.configured_providers", return_value=["inferway"]), patch(
+            "llm_provider.model_for", return_value="qwen/test"
+        ), patch(
+            "llm_provider._openai_stream_request", side_effect=[payment_required()]
+        ) as request:
+            with self.assertRaises(ProviderError):
+                list(generate_text_stream("prompt", env=env, sleep=waits.append))
+        self.assertEqual(request.call_count, 1)
+        self.assertEqual(waits, [])
+
     def test_cancellation_before_request_does_not_open_connection(self):
         cancel = Event()
         cancel.set()
