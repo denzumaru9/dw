@@ -357,7 +357,8 @@ def run_lifecycle(root:Path,memory_path:Path|None=None,*,github_output:str="")->
     if existing and existing["status"] in {"running","completed","blocked","needs_input","failed","cancelled"}:
         return {"status":existing["status"],"task_id":task_id,"ledger":existing,"duplicate":True}
     risk="normal"
-    assigned=next((line.split(":",1)[1].strip().lower() for line in task_text.splitlines() if line.lower().startswith("assigned work item:")),task_text.lower())
+    assigned_prefixes=("assigned work item:","assigned bounded work item:")
+    assigned=next((line.split(":",1)[1].strip().lower() for line in task_text.splitlines() if line.lower().startswith(assigned_prefixes)),task_text.lower())
     if any(word in assigned for word in ("credential", "secret store", "private key", "privilege escalation", "cryptography")):
         risk="critical"
     elif any(word in assigned for word in ("auth", "security", "permission", "identity", "session", "rbac", "policy", "deployment", "payment", "billing")):

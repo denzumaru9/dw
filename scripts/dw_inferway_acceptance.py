@@ -18,6 +18,7 @@ if not os.environ.get("INFERWAY_API_KEY"):
 if os.environ.get("DW_CODING_PROVIDER") != "inferway":
     raise SystemExit("DW_CODING_PROVIDER must explicitly be inferway.")
 
+self_coding_result = None
 report = {
     "provider": "inferway", "model": os.environ.get("DW_INFERWAY_MODEL"),
     "auth": "configured", "fallback": False, "non_streaming": "not_run",
@@ -37,6 +38,8 @@ def export_self_coding_evidence(result=None, error=None):
         "evidence_ref": ((result.get("evidence_ref") or result.get("failure_evidence_ref"))
                          if isinstance(result, dict) else None),
         "failure_kind": result.get("error_kind") if isinstance(result, dict) else type(error).__name__ if error else None,
+        "ledger_status": (result.get("ledger") or {}).get("status") if isinstance(result, dict) else None,
+        "block_reason": (result.get("ledger") or {}).get("last_error_kind") if isinstance(result, dict) else None,
         "error": str(error)[:500] if error else result.get("error_message") if isinstance(result, dict) else None,
         "repair_attempts": (result.get("generated") or {}).get("repair_attempts") if isinstance(result, dict) else None,
         "changed_paths": [], "diff_sha256": None, "diff_bytes": 0,
@@ -117,8 +120,8 @@ try:
         os.chmod(state_dir, 0o700)
         os.environ["DW_INFERWAY_STATE_DIR"] = str(state_dir)
         from dw_engine.workflow import run_lifecycle
-        result = run_lifecycle(Path.cwd(), state_dir / "memory.sqlite")
-        self_coding = export_self_coding_evidence(result=result)
+        self_coding_result = run_lifecycle(Path.cwd(), state_dir / "memory.sqlite")
+        self_coding = export_self_coding_evidence(result=self_coding_result)
         report["self_coding"] = self_coding
         if not self_coding["passed"]:
             raise RuntimeError("DW self-coding lifecycle did not reach verified completion.")
@@ -132,7 +135,7 @@ except Exception as exc:
     report["error"] = type(exc).__name__
     if os.environ.get("DW_INFERWAY_SELF_CODING_ACCEPTANCE") == "1":
         try:
-            export_self_coding_evidence(error=exc)
+            export_self_coding_evidence(result=self_coding_result, error=exc)
         except Exception:
             report["evidence_error"] = "evidence_export_failed"
 
