@@ -290,9 +290,7 @@ def _derive_conversation_state(history: list[dict[str, str]]) -> dict:
     # Owner. Assistant text is deliberately excluded; multiple candidates stay
     # unresolved and must be clarified rather than guessed.
     entity_pattern = re.compile(
-        r"(?<![\w])(?:[\w.-]+/)+[\w.-]+|"
-        r"\b(?:file|berkas|modul|module|proyek|project|branch|cabang|PR)\s+"
-        r"[A-Za-z0-9_.#/-]+",
+        r"(?<![\w])(?:[\w.-]+/)+[\w.-]+",
         re.IGNORECASE,
     )
     owner_entities = []
