@@ -5,10 +5,10 @@ import re
 from typing import Any
 
 _CODE_ACTION = re.compile(
-    r"(?:^|\b(?:and|then|also|please|tolong|lalu|kemudian|serta|help me|bantu saya|bantu aku|"
+    r"(?:^|\b(?:and|then|also|please|tolong|mohon|lalu|kemudian|serta|help me|bantu saya|bantu aku|saya perlu kamu|"
     r"saya ingin kamu|aku ingin kamu|can you|could you|i need you to|i want you to)\b)\s*"
     r"(?:to\s+)?(?:implement|write|create|build|generate|add|change|modify|update|fix|repair|refactor|"
-    r"implementasikan|buatkan|buat|tulis|tambahkan|ubah|perbaiki|betulkan|perbarui|bangun)\b",
+    r"implementasikan|buatkan|membuat|buat|menulis|tulis|menambahkan|tambahkan|mengubah|ubah|memperbaiki|perbaiki|betulkan|memperbarui|perbarui|membangun|bangun|mengembangkan|mengedit)\b",
     re.IGNORECASE,
 )
 _EXPLAIN = re.compile(

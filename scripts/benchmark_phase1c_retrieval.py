@@ -7,6 +7,7 @@ downloads model artifacts. Run from the repository root.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import resource
@@ -28,6 +29,45 @@ CORPUS = ROOT / "tests" / "fixtures" / "phase1c_retrieval_corpus.json"
 def _dcg(relevances: list[int], k: int) -> float:
     return sum(rel / math.log2(index + 2) for index, rel in enumerate(relevances[:k]))
 
+
+def validate_corpus(corpus: dict) -> None:
+    """Validate owner-supplied relevance labels before benchmark scoring."""
+    if not isinstance(corpus, dict) or not isinstance(corpus.get("version"), str) or not corpus["version"].strip():
+        raise ValueError("Corpus must include a non-empty version.")
+    queries = corpus.get("queries")
+    if not isinstance(queries, list) or not queries:
+        raise ValueError("Corpus must include at least one query.")
+    seen_query_ids = set()
+    for query in queries:
+        if not isinstance(query, dict):
+            raise ValueError("Each query must be an object.")
+        query_id = query.get("id")
+        if not isinstance(query_id, str) or not query_id.strip() or query_id in seen_query_ids:
+            raise ValueError("Query IDs must be non-empty and unique.")
+        seen_query_ids.add(query_id)
+        if not isinstance(query.get("query"), str) or not query["query"].strip():
+            raise ValueError(f"Query {query_id} must include non-empty query text.")
+        if not isinstance(query.get("language"), str) or not query["language"].strip():
+            raise ValueError(f"Query {query_id} must include a language label.")
+        candidates = query.get("candidates")
+        if not isinstance(candidates, list) or not candidates:
+            raise ValueError(f"Query {query_id} must include candidates.")
+        candidate_ids = set()
+        for candidate in candidates:
+            if not isinstance(candidate, dict):
+                raise ValueError(f"Query {query_id} candidates must be objects.")
+            candidate_id = candidate.get("id")
+            if not isinstance(candidate_id, str) or not candidate_id.strip() or candidate_id in candidate_ids:
+                raise ValueError(f"Query {query_id} candidate IDs must be non-empty and unique.")
+            if not isinstance(candidate.get("text"), str) or not candidate["text"].strip():
+                raise ValueError(f"Candidate {candidate_id} must include non-empty text.")
+            candidate_ids.add(candidate_id)
+        relevant_ids = query.get("relevant_ids")
+        if (not isinstance(relevant_ids, list) or not relevant_ids
+                or any(not isinstance(item, str) or not item for item in relevant_ids)
+                or len(relevant_ids) != len(set(relevant_ids))
+                or not set(relevant_ids).issubset(candidate_ids)):
+            raise ValueError(f"Query {query_id} must label one or more unique relevant candidate IDs.")
 
 def ranking_metrics(ranked_ids: list[str], relevant_ids: set[str], k: int = 3) -> dict[str, float]:
     top = ranked_ids[:k]
@@ -167,12 +207,17 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=("deterministic", "neural", "hybrid", "both"), default="both")
     parser.add_argument("--cache-dir", default=None)
+    parser.add_argument("--corpus", default=str(CORPUS), help="JSON relevance corpus path; defaults to the synthetic diagnostic fixture.")
     parser.add_argument("--threads", type=int, default=2)
     args = parser.parse_args()
 
-    corpus = json.loads(CORPUS.read_text(encoding="utf-8"))
+    corpus_path = Path(args.corpus).expanduser()
+    corpus_bytes = corpus_path.read_bytes()
+    corpus = json.loads(corpus_bytes)
+    validate_corpus(corpus)
     report = {
         "corpus_version": corpus["version"],
+        "corpus_sha256": hashlib.sha256(corpus_bytes).hexdigest(),
         "model": MODEL_NAME,
         "model_cache_policy": "local-files-only; no download",
         "k": 3,

@@ -29,6 +29,34 @@ class Phase1ACognitiveIntentMatrixTests(unittest.TestCase):
             with self.subTest(request=request):
                 self.assertEqual(understand_request(request)["intent"], expected)
 
+    def test_expanded_bilingual_implementation_paraphrases(self):
+        cases = (
+            "Could you add a validation guard to src/worker.py",
+            "Please refactor the retry handling in scripts/check.py",
+            "I need you to repair the parser in src/parser.py",
+            "Mohon tambahkan validasi pada src/worker.py",
+            "Saya perlu kamu perbaiki alur retry di src/worker.py",
+            "Lalu perbarui konfigurasi di app/settings.py",
+            "Bantu aku membuat test untuk lib/cache.py",
+            "Tolong implementasikan pembatasan timeout di scripts/run.py",
+        )
+        for request in cases:
+            with self.subTest(request=request):
+                self.assertEqual(understand_request(request)["intent"], "code")
+
+    def test_expanded_non_write_paraphrases_remain_informational(self):
+        requests = (
+            "Could you explain what src/worker.py does?",
+            "Mohon jelaskan alur retry tanpa mengubah kode.",
+            "I only want a review of scripts/check.py.",
+            "Jangan perbaiki file itu; cukup uraikan penyebabnya.",
+            "Bagaimana modul memory menyimpan riwayat?",
+            "Please compare the two approaches without editing files.",
+        )
+        for request in requests:
+            with self.subTest(request=request):
+                self.assertNotEqual(understand_request(request)["intent"], "code")
+
     def test_non_write_requests_never_become_code_intent(self):
         requests = (
             "Jelaskan cara mengubah scripts/check.py",
@@ -62,6 +90,16 @@ class Phase1ACrossTurnEntityResolutionTests(unittest.TestCase):
         rendered = _render_conversation_state(history)
         self.assertIn("scripts/check.py", rendered)
         self.assertIn("hanya boleh diselesaikan dari entitas yang disebut Owner", rendered)
+
+    def test_latest_explicit_owner_entity_narrows_older_candidates(self):
+        history = [
+            {"role": "user", "content": "Audit file scripts/old.py dan src/legacy.py."},
+            {"role": "user", "content": "Sekarang fokus pada file src/current.py."},
+            {"role": "user", "content": "Perbaiki file itu."},
+        ]
+        state = _derive_conversation_state(history)
+        self.assertEqual(state["resolved_references"], ["src/current.py"])
+        self.assertEqual(state["ambiguous_references"], [])
 
     def test_multiple_owner_entities_require_clarification_instead_of_guessing(self):
         history = [

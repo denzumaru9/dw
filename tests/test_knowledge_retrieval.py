@@ -477,6 +477,39 @@ class KnowledgeRetrievalTests(unittest.TestCase):
             with self.assertRaises(KnowledgeError):
                 store.search("keyword")
 
+    def test_duplicate_knowledge_content_is_deduplicated(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "dw_knowledge.sqlite3"
+            store = KnowledgeStore(path, Journal(), encryption_key=_TEST_KEY)
+            content = "DW terminal retrieval uses owner scoped encrypted memory evidence."
+            for source_id in ("duplicate-import-a", "duplicate-import-b"):
+                store.remember(
+                    content, category="architecture", tags=["DW", "memory"],
+                    provenance="owner approved fixture", owner_consented=True,
+                    source_id=source_id, source_version="1",
+                )
+            result = retrieve_technical_knowledge("DW terminal retrieval memory evidence", db_path=path)
+            self.assertEqual(result.count(content), 1)
+
+    def test_conflicting_versions_of_same_source_are_explicitly_surfaced(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "dw_knowledge.sqlite3"
+            store = KnowledgeStore(path, Journal(), encryption_key=_TEST_KEY)
+            for version, content in (
+                ("1", "DW terminal retrieval selects deterministic lexical memory evidence."),
+                ("2", "DW terminal retrieval selects neural semantic memory evidence."),
+            ):
+                store.remember(
+                    content, category="architecture", tags=["DW", "terminal", "retrieval"],
+                    provenance="owner approved versioned fixture", owner_consented=True,
+                    source_id="terminal-retrieval-policy", source_version=version,
+                )
+            result = retrieve_technical_knowledge("DW terminal retrieval memory evidence", db_path=path)
+            self.assertIn("POTENTIAL SOURCE CONFLICT", result)
+            self.assertIn("versions [1, 2]", result)
+            self.assertIn("version=1", result)
+            self.assertIn("version=2", result)
+
     def test_explicit_consent_revocation_blocks_technical_retrieval(self):
         with tempfile.TemporaryDirectory() as directory:
             path = self.make_store(Path(directory))
