@@ -93,6 +93,9 @@ _ACTION_PREFIX = re.compile(r"^(?:tolong\s+)?(?:jelaskan|uraikan|sebutkan|cantum
 
 def _normalize_requirement(value: str) -> str:
     tokens = re.findall(r"[\w-]+", value.casefold())
+    # DW is a scope qualifier in requests such as "kemampuan DW".
+    if len(tokens) > 1 and "dw" in tokens:
+        tokens = [token for token in tokens if token != "dw"] or tokens
     # Normalize the common Indonesian possessive suffix without broad semantic guessing.
     return " ".join(token[:-3] if token.endswith("nya") and len(token) > 5 else token for token in tokens)
 
@@ -120,20 +123,39 @@ def verify_answer_completeness(request: str, answer: str) -> dict:
     requirements = extract_answer_requirements(request)
     if not requirements:
         return {"status": "not_applicable", "requirements": [], "covered": [], "missing": []}
-    normalized_answer = _normalize_requirement(answer if isinstance(answer, str) else "")
-    answer_tokens = set(normalized_answer.split())
-    covered, missing = [], []
+    answer_text = answer if isinstance(answer, str) else ""
+    normalized_segments = [
+        _normalize_requirement(segment)
+        for segment in re.split(r"[.!?;\n]+", answer_text)
+        if segment.strip()
+    ]
+    covered, missing, coverage = [], [], []
     for item in requirements:
         normalized = _normalize_requirement(item)
         tokens = set(normalized.split())
-        overlap = len(tokens & answer_tokens) / max(1, len(tokens))
-        if normalized and (normalized in normalized_answer or overlap >= 0.6):
-            covered.append(item)
-        else:
-            missing.append(item)
+        best_segment = max(
+            normalized_segments,
+            key=lambda segment: len(tokens & set(segment.split())) / max(1, len(tokens)),
+            default="",
+        )
+        matched_tokens = sorted(tokens & set(best_segment.split()))
+        overlap = len(matched_tokens) / max(1, len(tokens))
+        # Prefer conservative coverage: a partial keyword overlap must not
+        # silently certify a requested multi-token item as answered.
+        is_covered = bool(normalized and (
+            normalized in best_segment or (len(tokens) > 1 and overlap >= 0.8)
+        ))
+        (covered if is_covered else missing).append(item)
+        coverage.append({
+            "requirement": item,
+            "matched_tokens": matched_tokens,
+            "token_coverage": round(overlap, 4),
+            "covered": is_covered,
+        })
     return {
         "status": "complete" if not missing else "incomplete",
         "requirements": requirements,
         "covered": covered,
         "missing": missing,
+        "coverage": coverage,
     }

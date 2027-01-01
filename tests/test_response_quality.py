@@ -25,6 +25,29 @@ class ResponseQualityTests(unittest.TestCase):
         self.assertEqual(result["status"], "incomplete")
         self.assertEqual(result["missing"], ["arsitektur", "kemampuan DW"])
 
+    def test_completeness_checker_rejects_weak_partial_keyword_overlap(self):
+        from dw_engine.response_quality import verify_answer_completeness
+        result = verify_answer_completeness(
+            "Jelaskan identitas, tujuan, dan kemampuan model lokal.",
+            "Identitas dan tujuan sudah dijelaskan. Kemampuan model belum dijelaskan.",
+        )
+        self.assertEqual(result["status"], "incomplete")
+        self.assertEqual(result["missing"], ["kemampuan model lokal"])
+        ability = next(item for item in result["coverage"] if item["requirement"] == "kemampuan model lokal")
+        self.assertEqual(ability["matched_tokens"], ["kemampuan", "model"])
+        self.assertAlmostEqual(ability["token_coverage"], 2 / 3, places=3)
+        self.assertFalse(ability["covered"])
+
+    def test_completeness_coverage_exposes_matched_evidence_tokens(self):
+        from dw_engine.response_quality import verify_answer_completeness
+        result = verify_answer_completeness(
+            "Jelaskan identitas, tujuan, arsitektur DW.",
+            "Identitas DW adalah Deterministic Worker. Tujuan DW adalah orkestrasi. Arsitektur DW memakai modul terpisah.",
+        )
+        self.assertEqual(result["status"], "complete")
+        self.assertTrue(all(item["covered"] for item in result["coverage"]))
+        self.assertTrue(all(item["matched_tokens"] for item in result["coverage"]))
+
     def test_completeness_checker_does_not_apply_to_single_part_chat(self):
         from dw_engine.response_quality import verify_answer_completeness
         self.assertEqual(
