@@ -106,7 +106,7 @@ def verify_research_claims(
 
         rationale = raw.get("rationale", "")
         claims.append({
-            "claim": re.sub(r"\\s+", " ", claim).strip()[:500],
+            "claim": re.sub(r"\s+", " ", claim).strip()[:500],
             "verdict": verdict,
             "source_ids": sorted(set(supporting + opposing)),
             "supporting_source_ids": supporting,
