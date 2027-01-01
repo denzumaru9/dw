@@ -19,7 +19,7 @@ class SemanticRequestUnderstandingTests(unittest.TestCase):
         self.assertIn({"type": "domain", "value": "repository"}, repository["entities"])
 
     def test_extracts_references_and_constraints(self):
-        result = classify_task_intent("Perbaiki ini, tetapi jangan mengubah konfigurasi dan gunakan file sebelumnya")
+        result = classify_task_intent("Tolong perbaiki ini, tetapi jangan mengubah konfigurasi dan gunakan file sebelumnya")
         self.assertEqual(result["intent"], "code")
         self.assertTrue(result["references"])
         self.assertIn("jangan", [item.casefold() for item in result["constraints"]])
