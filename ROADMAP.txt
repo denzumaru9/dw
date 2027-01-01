@@ -161,6 +161,7 @@ recall, ranking, provenance, isolation, freshness, dan latency diukur; hasil
 yang tidak relevan tidak boleh dipaksakan menjadi jawaban.
 
 SUB-PHASE 1.D — MULTI-STEP REASONING DAN ANSWER VERIFICATION
+Status: IMPLEMENTATION_INTEGRATED_ACCEPTANCE_PENDING — PR #335 merged. ConversationEngine now decomposes explicit multi-part requests, checks field coverage, performs one bounded local retry, and discloses remaining omissions. Existing UnifiedBrain research path applies source-ID/domain-grounded claim verification. Full 1.D acceptance remains gated on Phase 1.C retrieval acceptance and broader evidence for contradiction handling, claim support, and uncertainty calibration; prompt instructions and coverage checks alone are not proof of factual correctness.
 Prioritas: memastikan jawaban menjawab permintaan, konsisten, dan berbasis bukti.
 Ruang kerja: problem decomposition; hypothesis/evidence mapping; constraint
 checking; contradiction detection; uncertainty/confidence calibration;
