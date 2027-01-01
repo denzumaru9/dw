@@ -374,9 +374,10 @@ def _retrieve_cross_session_memory(history_rows, current_session_id, current_tex
             "; konflik: jawaban berbeda ditemukan untuk pertanyaan historis yang sama"
             if " ".join(question.casefold().split()) in conflicting_questions else ""
         )
+        neural_label = f"; neural={features['neural']:.3f}" if "neural" in features else ""
         lines.append(
             f"[Sesi {sid}; waktu {created}; hybrid={score:.3f}; lexical={features['lexical']:.3f}; "
-            f"subword={features['semantic']:.3f}; neural={features.get('neural', 0.0):.3f}{conflict_note}] Pemilik: {question} | DW: {response}"
+            f"subword={features['semantic']:.3f}{neural_label}{conflict_note}] Pemilik: {question} | DW: {response}"
         )
     return {
         "context": "\n".join(lines),
