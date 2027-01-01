@@ -143,7 +143,7 @@ context compaction tidak menghilangkan keputusan/batasan penting; token/context
 budget terukur; tidak terjadi kebocoran antar-owner atau antar-installation.
 
 SUB-PHASE 1.C — HYBRID SEMANTIC MEMORY RETRIEVAL
-Status: IN_PROGRESS — PR branch adds an opt-in, cache-only FastEmbed multilingual-E5-small neural reranker to the existing Terminal cross-session retrieval path; deterministic fallback remains default. Quality/resource benchmark and operational cache acceptance remain pending.
+Status: IN_PROGRESS — PR #328 merged an opt-in, cache-only FastEmbed multilingual-E5-small neural reranker into the existing Terminal cross-session retrieval path; deterministic fallback remains default. Quality/resource benchmark and operational cache acceptance remain pending.
 Prioritas: mengambil memori yang relevan berdasarkan makna, bukan hanya overlap
 kata.
 Ruang kerja: hybrid lexical + semantic retrieval; metadata/session filters;
