@@ -27,12 +27,13 @@ class ResearchVerifierTests(unittest.TestCase):
         sources = [
             {"title": "Source A", "snippet": "Supports claim.", "url": "https://www.example.org/a"},
             {"title": "Source B", "snippet": "Also supports claim.", "url": "http://example.org/b"},
+            {"title": "Source C", "snippet": "Another alias.", "url": "https://EXAMPLE.ORG./c"},
         ]
         result = verify_research_claims(
             "Claim",
             sources,
             assessor=lambda *_: {"claims": [{
-                "claim": "Claim", "supporting_source_ids": [1, 2],
+                "claim": "Claim", "supporting_source_ids": [1, 2, 3],
                 "verdict": "corroborated",
             }]},
         )
