@@ -49,6 +49,42 @@ class Phase1ACognitiveIntentMatrixTests(unittest.TestCase):
                 self.assertTrue(result["needs_clarification"])
 
 
+class Phase1ACrossTurnEntityResolutionTests(unittest.TestCase):
+    def test_single_owner_entity_resolves_latest_short_reference(self):
+        history = [
+            {"role": "user", "content": "Audit file scripts/check.py pada repository DW."},
+            {"role": "assistant", "content": "Saya juga menyarankan melihat src/unsafe.py."},
+            {"role": "user", "content": "Perbaiki file itu."},
+        ]
+        state = _derive_conversation_state(history)
+        self.assertEqual(state["resolved_references"], ["scripts/check.py"])
+        self.assertEqual(state["ambiguous_references"], [])
+        rendered = _render_conversation_state(history)
+        self.assertIn("scripts/check.py", rendered)
+        self.assertIn("hanya boleh diselesaikan dari entitas yang disebut Owner", rendered)
+
+    def test_multiple_owner_entities_require_clarification_instead_of_guessing(self):
+        history = [
+            {"role": "user", "content": "Audit file scripts/check.py dan src/worker.py."},
+            {"role": "user", "content": "Perbaiki file itu."},
+        ]
+        state = _derive_conversation_state(history)
+        self.assertEqual(state["resolved_references"], [])
+        self.assertEqual(state["ambiguous_references"], ["scripts/check.py", "src/worker.py"])
+        rendered = _render_conversation_state(history)
+        self.assertIn("Minta klarifikasi; jangan memilih sendiri", rendered)
+
+    def test_assistant_suggested_entity_cannot_resolve_owner_reference(self):
+        history = [
+            {"role": "user", "content": "Lanjutkan pekerjaan repository."},
+            {"role": "assistant", "content": "File yang relevan mungkin src/guessed.py."},
+            {"role": "user", "content": "Perbaiki file itu."},
+        ]
+        state = _derive_conversation_state(history)
+        self.assertEqual(state["resolved_references"], [])
+        self.assertEqual(state["ambiguous_references"], [])
+
+
 class Phase1BConversationStateMatrixTests(unittest.TestCase):
     def test_state_is_owner_grounded_and_ignores_assistant_claims(self):
         history = [
