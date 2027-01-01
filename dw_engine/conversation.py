@@ -142,6 +142,16 @@ def _cross_session_memory_answer(user_text: str, memory_context: str | None) -> 
     return "\n".join(lines)
 
 
+def _is_generic_nonanswer(answer: str) -> bool:
+    """Identify repeated refusal/fallback text, not legitimate repeated facts."""
+    return bool(re.search(
+        r"\\b(?:tidak memiliki kemampuan|tidak dapat memproses|tidak bisa memproses|"
+        r"tidak dapat menjawab|tidak bisa menjawab|belum dapat membantu|"
+        r"tidak memiliki akses|tidak mampu memahami)\\b",
+        answer, re.IGNORECASE,
+    ))
+
+
 def _explicit_memory_save_acknowledgement(user_text: str) -> str | None:
     """Acknowledge a narrowly phrased request to retain the current message."""
     save_intent = re.search(
@@ -606,6 +616,7 @@ class ConversationEngine:
                 self._inference_observer()
             answer, _provider, _model = self._infer(prompt, json_mode=False)
             if (isinstance(answer, str) and previous_turn is not None
+                    and _is_generic_nonanswer(answer)
                     and " ".join(answer.casefold().split())
                     == " ".join(previous_turn[1].casefold().split())):
                 retry_prompt = (
