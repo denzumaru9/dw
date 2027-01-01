@@ -23,6 +23,40 @@ class ResearchVerifierTests(unittest.TestCase):
         self.assertEqual(result["claims"][0]["verdict"], "corroborated")
         self.assertEqual(result["claims"][0]["independent_domains"], 2)
 
+    def test_www_alias_and_scheme_variants_are_not_independent_hosts(self):
+        sources = [
+            {"title": "Source A", "snippet": "Supports claim.", "url": "https://www.example.org/a"},
+            {"title": "Source B", "snippet": "Also supports claim.", "url": "http://example.org/b"},
+            {"title": "Source C", "snippet": "Another alias.", "url": "https://EXAMPLE.ORG./c"},
+        ]
+        result = verify_research_claims(
+            "Claim",
+            sources,
+            assessor=lambda *_: {"claims": [{
+                "claim": "Claim", "supporting_source_ids": [1, 2, 3],
+                "verdict": "corroborated",
+            }]},
+        )
+        self.assertEqual(result["claims"][0]["verdict"], "single_source")
+        self.assertEqual(result["claims"][0]["independent_domains"], 1)
+
+    def test_unknown_verdict_and_malformed_assessment_fail_closed(self):
+        sources = [
+            {"title": "Source A", "snippet": "Some evidence.", "url": "https://alpha.example/a"},
+        ]
+        result = verify_research_claims(
+            "Claim",
+            sources,
+            assessor=lambda *_: {"claims": [{
+                "claim": "Claim", "supporting_source_ids": [1],
+                "verdict": "certainly_true",
+            }]},
+        )
+        self.assertEqual(result["claims"][0]["verdict"], "unverified")
+        malformed = verify_research_claims("Claim", sources, assessor=lambda *_: {"claims": "not-a-list"})
+        self.assertEqual(malformed["status"], "invalid_assessment")
+        self.assertEqual(malformed["verified_claim_count"], 0)
+
     def test_model_cannot_corroborate_claim_with_single_domain(self):
         result = verify_research_claims(
             "Claim",
