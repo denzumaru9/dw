@@ -29,7 +29,7 @@ from ..market_analysis import analyze_historical_prices
 from ..mechanical_calculations import calculate_mechanical
 from ..sql_migration_review import review_postgres_migration, review_migration_directory
 from ..knowledge_retrieval import retrieve_technical_knowledge
-from ..intent import classify_task_intent
+from ..intent import classify_task_intent, understand_request
 from ..clarification import normalize_request
 from ..code_extraction import extract_code
 from ..impact import analyze_change_impact
@@ -474,7 +474,7 @@ class UnifiedBrain:
         })
 
         # One shared request profile feeds response planning; it never authorizes tools.
-        request_profile = classify_task_intent(message)
+        request_profile = understand_request(message)
         knowledge.insert(0, {
             "category": "pemahaman permintaan",
             "provenance": "DW deterministic request-understanding contract v1",
