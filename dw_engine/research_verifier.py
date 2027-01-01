@@ -1,16 +1,35 @@
 """Evidence-grounded automatic claim checking for DW research outputs.
 
 This module never equates domain diversity with truth. Model judgments are constrained
-to supplied source IDs, then deterministically downgraded unless evidence requirements
-are met. It emits auditable claim status rather than a blanket "verified" label.
+to supplied source IDs, and source identity is derived from the citation URL rather
+than caller-provided display metadata.
 """
 from __future__ import annotations
 
 import re
 from typing import Callable
+from urllib.parse import urlsplit
 
 
 VALID_STATUSES = {"corroborated", "single_source", "contradicted", "unverified"}
+
+
+def _canonical_source_host(url: str) -> str | None:
+    """Return a normalized host from an HTTP(S) citation URL, or None if invalid."""
+    try:
+        parsed = urlsplit(url.strip())
+        if parsed.scheme.casefold() not in {"http", "https"}:
+            return None
+        if not parsed.hostname or parsed.username is not None or parsed.password is not None:
+            return None
+        # Accessing .port also validates malformed port values.
+        _ = parsed.port
+        host = parsed.hostname.casefold().rstrip(".")
+    except (TypeError, ValueError):
+        return None
+    if host.startswith("www."):
+        host = host[4:]
+    return host or None
 
 
 def verify_research_claims(
@@ -25,9 +44,20 @@ def verify_research_claims(
     for index, source in enumerate(sources[:10], start=1):
         if not isinstance(source, dict):
             continue
-        title, text, url, domain = (source.get(k) for k in ("title", "snippet", "url", "domain"))
-        if all(isinstance(v, str) and v.strip() for v in (title, text, url, domain)):
-            safe_sources.append({"id": index, "title": title[:200], "text": text[:6000], "url": url[:1800], "domain": domain[:200]})
+        title, snippet, url = (source.get(k) for k in ("title", "snippet", "url"))
+        if not all(isinstance(value, str) and value.strip() for value in (title, snippet, url)):
+            continue
+        host = _canonical_source_host(url)
+        if host is None:
+            continue
+        safe_sources.append({
+            "id": index,
+            "title": title[:200],
+            "text": snippet[:6000],
+            "url": url.strip()[:1800],
+            # Never trust a caller-supplied domain label for corroboration.
+            "domain": host[:200],
+        })
     if not safe_sources or assessor is None:
         return {"status": "not_assessed", "claims": [], "verified_claim_count": 0}
     try:
@@ -61,7 +91,7 @@ def verify_research_claims(
         if verdict in {"single_source", "contradicted"} and not valid_ids:
             verdict = "unverified"
         claims.append({
-            "claim": re.sub(r"\\s+", " ", claim).strip()[:500],
+            "claim": re.sub(r"\s+", " ", claim).strip()[:500],
             "verdict": verdict,
             "source_ids": valid_ids,
             "independent_domains": len(domains),
@@ -73,5 +103,5 @@ def verify_research_claims(
         "claims": claims,
         "verified_claim_count": counts["corroborated"],
         "counts": counts,
-        "policy": "Corroborated requires at least two distinct cited domains; model verdicts are evidence assessments, not proof of truth.",
+        "policy": "Corroborated requires at least two distinct normalized citation hosts; model verdicts are evidence assessments, not proof of truth.",
     }
