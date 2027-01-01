@@ -292,11 +292,15 @@ class ConversationEngine:
             isinstance(item, dict) and item.get("category") == "hasil riset internal DW"
             for item in (knowledge or [])
         )
+        self_model_context = any(
+            isinstance(item, dict) and item.get("category") == "model kemampuan aktual"
+            for item in (knowledge or [])
+        )
         knowledge_items = []
         for item in (knowledge or [])[:4]:
             if not isinstance(item, dict) or not isinstance(item.get("content"), str):
                 continue
-            item_limit = 5_000 if item.get("category") == "hasil riset internal DW" else 700
+            item_limit = 5_000 if item.get("category") == "hasil riset internal DW" else 1_800 if item.get("category") == "model kemampuan aktual" else 700
             knowledge_items.append(
                 f"[Kategori: {str(item.get('category', 'umum'))[:64]}; "
                 f"Sumber: {str(item.get('provenance', 'tidak diketahui'))[:120]}] "
@@ -308,7 +312,10 @@ class ConversationEngine:
         remaining_budget = self.config.max_context_chars - len(text)
         knowledge_budget = (
             min(4_000, remaining_budget // 2)
-            if research_context else min(1_400, remaining_budget // 4)
+            if research_context else
+            min(1_800, remaining_budget // 2)
+            if self_model_context else
+            min(1_400, remaining_budget // 4)
         )
         knowledge_text = _bounded_lines(
             knowledge_items, knowledge_budget, preserve_newest=False

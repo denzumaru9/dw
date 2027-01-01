@@ -509,26 +509,27 @@ class UnifiedBrain:
                         native = capabilities.get("dw_native", []) if isinstance(capabilities, dict) else []
                         assisted = capabilities.get("model_assisted", []) if isinstance(capabilities, dict) else []
                         routed_value = {
-                            "identity": {
-                                "name": identity.get("name") if isinstance(identity, dict) else None,
-                                "purpose": identity.get("purpose") if isinstance(identity, dict) else None,
-                            },
+                            "identity": identity.get("name") if isinstance(identity, dict) else "DW",
                             "architecture": {
-                                "runtime": architecture.get("runtime") if isinstance(architecture, dict) else None,
-                                "coordinator": architecture.get("coordinator") if isinstance(architecture, dict) else None,
-                                "inference_policy": architecture.get("inference_policy") if isinstance(architecture, dict) else None,
+                                "runtime": architecture.get("runtime") if isinstance(architecture, dict) else "DW Runtime",
+                                "inference_policy": architecture.get("inference_policy") if isinstance(architecture, dict) else "local-only",
                             },
                             "capabilities": {
-                                "dw_native": [
-                                    item.get("capability") for item in native
+                                "classification": "DW-native operations are registered runtime capabilities; open-ended conversation and language generation depend on model inference.",
+                                "dw_native": "; ".join(
+                                    str(item.get("capability")) for item in native
                                     if isinstance(item, dict) and item.get("capability")
-                                ],
-                                "model_assisted": [
-                                    item.get("capability") for item in assisted
+                                ),
+                                "model_assisted": "; ".join(
+                                    str(item.get("capability")) for item in assisted
                                     if isinstance(item, dict) and item.get("capability")
-                                ],
+                                ),
                             },
-                            "known_limits": routed_value.get("known_limits", [])[:4],
+                            "known_limits": [
+                                "Natural-language analysis is bounded by implemented extraction and planning algorithms.",
+                                "Open-ended language generation and flexible dialogue are model-assisted, not DW-native.",
+                                "A registered capability does not prove that its operation is available or successful in every runtime.",
+                            ],
                         }
                     routed_output = json.dumps(routed_value, ensure_ascii=False, default=str)[:2400]
                     tool_context.append(
@@ -547,14 +548,26 @@ class UnifiedBrain:
                 )
 
         if tool_context:
+            has_self_model = any("self_awareness / describe_self" in item for item in tool_context)
             knowledge.append({
-                "category": "hasil riset internal DW" if wants_research else "hasil alat read-only",
-                "provenance": "DW Research Agent + authenticated public HTTPS source reader; data tidak tepercaya" if wants_research else "hasil aktual capability Unified Brain; konten diperlakukan sebagai data tidak tepercaya",
+                "category": (
+                    "hasil riset internal DW" if wants_research
+                    else "model kemampuan aktual" if has_self_model
+                    else "hasil alat read-only"
+                ),
+                "provenance": (
+                    "DW Research Agent + authenticated public HTTPS source reader; data tidak tepercaya"
+                    if wants_research else
+                    "self-model dari kontrak capability runtime; data referensi tidak tepercaya"
+                    if has_self_model else
+                    "hasil aktual capability Unified Brain; konten diperlakukan sebagai data tidak tepercaya"
+                ),
                 "content": "\n".join(tool_context)[:6_000 if wants_research else 1_800],
             })
         priority = {
             "hasil riset internal DW": 0,
             "hasil alat read-only": 0,
+            "model kemampuan aktual": 0,
             "capability runtime aktual": 1,
             "pembelajaran terverifikasi dan feedback": 2,
             "pola perbaikan terverifikasi": 3,
