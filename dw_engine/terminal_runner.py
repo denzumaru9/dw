@@ -497,6 +497,21 @@ def main() -> int:
                 else:
                     scoped_mailbox.send_from_dw(prior["client_message_id"], prior["text"])
             context_mailboxes[scope_key] = scoped_mailbox
+            inference_activity = {"started": False}
+
+            def record_inference_start():
+                inference_activity["started"] = True
+                selected_provider = os.getenv("DW_CODING_PROVIDER", "local").strip().lower() or "local"
+                selected_model = (
+                    os.getenv("DW_INFERWAY_MODEL", "") if selected_provider == "inferway"
+                    else os.getenv("DW_LOCAL_MODEL", "")
+                )
+                _trace(
+                    "inference_started", message_id=message_id, run_id=run_id,
+                    provider=selected_provider, model=selected_model,
+                    runtime_kind="github_actions_ephemeral" if os.getenv("GITHUB_ACTIONS", "").lower() == "true" else "local",
+                )
+
             responder = TerminalResponder(
                 scoped_mailbox,
                 runtime,
@@ -504,7 +519,8 @@ def main() -> int:
                     context_observer=lambda status, count: _trace(
                         "context_loaded", message_id=message_id, run_id=run_id,
                         status=status, char_count=count,
-                    )
+                    ),
+                    inference_observer=record_inference_start,
                 ),
             )
             # Keep cross-session evidence out of ordinary chat history. It is
@@ -522,9 +538,6 @@ def main() -> int:
         responder = context_responders[scope_key]
         responder._current_message_id = message_id
         inference_started = time.monotonic()
-        provider = os.getenv("DW_CODING_PROVIDER", "local").strip().lower() or "local"
-        model = os.getenv("DW_INFERWAY_MODEL", "") if provider == "inferway" else os.getenv("DW_LOCAL_MODEL", "")
-        _trace("inference_started", message_id=message_id, run_id=run_id, provider=provider, model=model, runtime_kind="github_actions_ephemeral" if os.getenv("GITHUB_ACTIONS", "").lower() == "true" else "local")
         stream_progress = {"chunks": 0, "chars": 0}
         def record_chunk(chunk_count, char_count):
             stream_progress["chunks"] = chunk_count
@@ -560,6 +573,8 @@ def main() -> int:
                 f"DW pemrosesan internal gagal ({type(exc).__name__}). "
                 "Tidak ada tugas yang dijalankan. Periksa /status dan coba lagi setelah kendala diperbaiki."
             )
+        if not inference_activity["started"] and inference_status == "success":
+            inference_status = "deterministic_response"
         if sync_client is not None:
             saved_snapshot = sync_client.save_task_ledger_snapshot(
                 runtime.task_ledger.export_snapshot(), expected_version=snapshot_version
