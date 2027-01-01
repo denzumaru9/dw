@@ -1,11 +1,11 @@
 import unittest
 
-from dw_engine.intent import classify_task_intent
+from dw_engine.intent import understand_request
 
 
 class SemanticRequestUnderstandingTests(unittest.TestCase):
     def test_classifies_explicit_implementation_without_granting_authority(self):
-        result = classify_task_intent("Tolong implementasikan validasi pada scripts/check.py")
+        result = understand_request("Tolong implementasikan validasi pada scripts/check.py")
         self.assertEqual(result["intent"], "code")
         self.assertEqual(result["entities"][0], {"type": "path", "value": "scripts/check.py"})
         self.assertFalse(result["needs_clarification"])
