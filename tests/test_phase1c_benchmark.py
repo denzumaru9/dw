@@ -7,7 +7,7 @@ def test_ranking_metrics_cover_precision_recall_mrr_ndcg_and_false_positive_shar
     assert metrics["recall@3"] == 1.0
     assert metrics["mrr"] == 0.5
     assert metrics["ndcg@3"] > 0.0
-    assert metrics["irrelevant_share@3"] == 2 / 3
+    assert round(metrics["irrelevant_share@3"], 6) == round(2 / 3, 6)
 
 
 def test_ranking_metrics_return_zero_recall_when_no_relevant_candidate_is_ranked():
