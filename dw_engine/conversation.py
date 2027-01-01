@@ -282,7 +282,14 @@ def _derive_conversation_state(history: list[dict[str, str]]) -> dict:
         ("approved", re.compile(r"\b(?:setuju|saya setujui|disetujui|approve|approved)\b", re.I)),
         ("continue", re.compile(r"\b(?:lanjutkan|teruskan|lanjut|continue|go ahead)\b", re.I)),
     )
-    control = next((name for name, pattern in control_patterns if pattern.search(latest)), "normal")
+    control_matches = []
+    for name, pattern in control_patterns:
+        for match in pattern.finditer(latest):
+            prefix = latest[max(0, match.start() - 24):match.start()]
+            if re.search(r"(?:\b(?:jangan|tidak|bukan|not|never)|\bdo\s+not|don't)\s+(?:please\s+)?$", prefix, re.I):
+                continue
+            control_matches.append((match.start(), name))
+    control = max(control_matches, default=(0, "normal"))[1]
     constraint_pattern = re.compile(
         r"\b(?:jangan|tanpa|hanya|wajib|harus|maksimal|minimal|sebelum|setelah|do not|don't|only|must|without|before|after)\b", re.I,
     )
