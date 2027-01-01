@@ -31,7 +31,9 @@ class CrossLanguageRuntimeCallerTests(unittest.TestCase):
         self.assertIn('"reply_to_message"', terminal)
         self.assertIn('("conversation", "reply_to_message"): self._reply_to_conversation', brain)
         self.assertIn('"reply_to_message"', governance)
-        self.assertIn("answer = engine.reply(mailbox, message, knowledge=knowledge)", brain)
+        self.assertIn("else engine.reply(mailbox, message, knowledge=knowledge)", brain)
+        self.assertIn("_format_self_model_answer(routed_value)", brain)
+        self.assertIn("self_model_answer is not None", brain)
         self.assertIn("self._infer(prompt, json_mode=False)", conversation)
 
     def test_android_calls_and_worker_routes_resolve_to_same_terminal_contract(self):
