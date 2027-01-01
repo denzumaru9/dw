@@ -501,15 +501,15 @@ def main() -> int:
             inference_activity = {"message_id": message_id, "started": False}
             context_inference_activity[scope_key] = inference_activity
 
-            def record_inference_start():
-                inference_activity["started"] = True
+            def record_inference_start(activity=inference_activity):
+                activity["started"] = True
                 selected_provider = os.getenv("DW_CODING_PROVIDER", "local").strip().lower() or "local"
                 selected_model = (
                     os.getenv("DW_INFERWAY_MODEL", "") if selected_provider == "inferway"
                     else os.getenv("DW_LOCAL_MODEL", "")
                 )
                 _trace(
-                    "inference_started", message_id=inference_activity["message_id"], run_id=run_id,
+                    "inference_started", message_id=activity["message_id"], run_id=run_id,
                     provider=selected_provider, model=selected_model,
                     runtime_kind="github_actions_ephemeral" if os.getenv("GITHUB_ACTIONS", "").lower() == "true" else "local",
                 )
@@ -518,8 +518,8 @@ def main() -> int:
                 scoped_mailbox,
                 runtime,
                 conversation=ConversationEngine(
-                    context_observer=lambda status, count: _trace(
-                        "context_loaded", message_id=inference_activity["message_id"], run_id=run_id,
+                    context_observer=lambda status, count, activity=inference_activity: _trace(
+                        "context_loaded", message_id=activity["message_id"], run_id=run_id,
                         status=status, char_count=count,
                     ),
                     inference_observer=record_inference_start,
