@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from dw_engine.knowledge import KnowledgeError, KnowledgeStore
-from dw_engine.knowledge_retrieval import retrieve_technical_knowledge
+from dw_engine.knowledge_retrieval import hybrid_relevance_score, retrieve_technical_knowledge
 
 _TEST_KEY = bytes(range(32))
 
@@ -44,6 +44,30 @@ class KnowledgeRetrievalTests(unittest.TestCase):
             owner_consented=True,
         )
         return path
+
+
+    def test_hybrid_score_matches_indonesian_paraphrase_without_exact_keyword_overlap(self):
+        score = hybrid_relevance_score(
+            "Berapa durasi sampai balasan diterima?",
+            "Proses uji dari terkirim hingga jawaban memakan waktu 43 detik.",
+        )
+        self.assertGreaterEqual(score["lexical"], 0.20)
+        self.assertGreater(score["score"], 0.20)
+        self.assertGreaterEqual(score["semantic"], 0.0)
+
+    def test_hybrid_score_is_bounded_and_deterministic(self):
+        first = hybrid_relevance_score("waktu respons sistem", "durasi jawaban runtime")
+        second = hybrid_relevance_score("waktu respons sistem", "durasi jawaban runtime")
+        self.assertEqual(first, second)
+        self.assertGreaterEqual(first["score"], 0.0)
+        self.assertLessEqual(first["score"], 1.0)
+
+    def test_unrelated_text_has_low_hybrid_score(self):
+        score = hybrid_relevance_score(
+            "Cloudflare D1 stores terminal history",
+            "The school timetable lists Monday activities",
+        )
+        self.assertLess(score["score"], 0.20)
 
     def test_retrieves_relevant_technical_knowledge(self):
         with tempfile.TemporaryDirectory() as directory:
