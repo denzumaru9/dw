@@ -305,11 +305,17 @@ def _derive_conversation_state(history: list[dict[str, str]]) -> dict:
     )
     owner_entities = []
     for turn in owner_turns[-8:]:
+        turn_entities = []
         for match in entity_pattern.finditer(turn):
             value = " ".join(match.group(0).split()).strip(".,;:")
             normalized = value.casefold()
-            if value and normalized not in {item.casefold() for item in owner_entities}:
-                owner_entities.append(value[:120])
+            if value and normalized not in {item.casefold() for item in turn_entities}:
+                turn_entities.append(value[:120])
+        if turn_entities:
+            # The most recent Owner turn that explicitly names entities is
+            # the active referent scope; older entities must not create false
+            # ambiguity after the Owner has narrowed the target.
+            owner_entities = turn_entities
     reference_pattern = re.compile(
         r"\b(?:ini|itu|tersebut|yang tadi|yang sama|sebelumnya|"
         r"this|that|it|the same one|the previous one)\b",
