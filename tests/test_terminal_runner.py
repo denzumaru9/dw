@@ -44,6 +44,88 @@ class CrossSessionMemoryRetrievalTests(unittest.TestCase):
             rows, "active-session", "Bagaimana arsitektur DW memakai D1?"
         ))
 
+
+    def test_finds_paraphrased_memory_by_hybrid_concept_similarity(self):
+        from dw_engine.terminal_runner import _cross_session_memory_context
+
+        rows = [
+            {"id": 10, "session_id": "prior-session", "direction": "owner_to_dw",
+             "client_message_id": "owner-10",
+             "text": "Proses uji dari terkirim hingga jawaban memakan waktu 43 detik.",
+             "created_at": "2026-12-31"},
+            {"id": 11, "session_id": "prior-session", "direction": "dw_to_owner",
+             "client_message_id": "reply:10",
+             "text": "Waktu dari pesan dikirim sampai respons diterima adalah 43 detik.",
+             "created_at": "2026-12-31"},
+        ]
+        context = _cross_session_memory_context(
+            rows, "active-session", "Berapa durasi sampai balasan diterima?"
+        )
+        self.assertIn("prior-session", context)
+        self.assertIn("43 detik", context)
+        self.assertIn("subword=", context)
+
+    def test_deduplicates_identical_memory_records_across_sessions(self):
+        from dw_engine.terminal_runner import _retrieve_cross_session_memory
+
+        rows = []
+        for offset, sid in ((1, "older-session"), (3, "newer-session")):
+            rows.extend([
+                {"id": offset, "session_id": sid, "direction": "owner_to_dw",
+                 "client_message_id": f"owner-{offset}",
+                 "text": "Keputusan proyek DW menggunakan Cloudflare D1."},
+                {"id": offset + 1, "session_id": sid, "direction": "dw_to_owner",
+                 "client_message_id": f"reply:{offset}",
+                 "text": "D1 menyimpan metadata dan riwayat Terminal."},
+            ])
+        result = _retrieve_cross_session_memory(
+            rows, "active-session", "Apa keputusan proyek DW terkait Cloudflare D1?"
+        )
+        self.assertEqual(result["retrieved_count"], 1)
+        self.assertEqual(result["selected_count"], 1)
+        self.assertIn("newer-session", result["context"])
+        self.assertNotIn("older-session", result["context"])
+
+    def test_surfaces_conflicting_answers_instead_of_silently_selecting_one(self):
+        from dw_engine.terminal_runner import _retrieve_cross_session_memory
+
+        rows = [
+            {"id": 1, "session_id": "session-a", "direction": "owner_to_dw",
+             "client_message_id": "owner-1", "text": "Apa batas waktu proses DW?"},
+            {"id": 2, "session_id": "session-a", "direction": "dw_to_owner",
+             "client_message_id": "reply:1", "text": "Proses berlangsung 20 detik."},
+            {"id": 3, "session_id": "session-b", "direction": "owner_to_dw",
+             "client_message_id": "owner-3", "text": "Apa batas waktu proses DW?"},
+            {"id": 4, "session_id": "session-b", "direction": "dw_to_owner",
+             "client_message_id": "reply:3", "text": "Proses berlangsung 43 detik."},
+        ]
+        result = _retrieve_cross_session_memory(
+            rows, "active-session", "Berapa durasi proses DW?"
+        )
+        self.assertEqual(result["conflict_groups"], 1)
+        self.assertIn("konflik: jawaban berbeda", result["context"])
+        self.assertIn("20 detik", result["context"])
+        self.assertIn("43 detik", result["context"])
+
+    def test_retrieval_respects_max_turn_bounds(self):
+        from dw_engine.terminal_runner import _retrieve_cross_session_memory
+
+        rows = []
+        for index in range(1, 5):
+            rows.extend([
+                {"id": index * 2, "session_id": f"session-{index}", "direction": "owner_to_dw",
+                 "client_message_id": f"owner-{index}",
+                 "text": f"DW memory decision number {index} uses Cloudflare D1."},
+                {"id": index * 2 + 1, "session_id": f"session-{index}", "direction": "dw_to_owner",
+                 "client_message_id": f"reply:{index}",
+                 "text": f"Cloudflare D1 stores terminal memory record {index}."},
+            ])
+        result = _retrieve_cross_session_memory(
+            rows, "active-session", "What is the DW memory decision with Cloudflare D1?", max_turns=2
+        )
+        self.assertEqual(result["selected_count"], 2)
+        self.assertEqual(result["context"].count("[Sesi "), 2)
+
     def test_ignores_unrelated_history(self):
         from dw_engine.terminal_runner import _cross_session_memory_context
 
