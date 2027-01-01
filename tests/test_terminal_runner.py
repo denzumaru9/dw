@@ -185,6 +185,69 @@ class CrossSessionMemoryRetrievalTests(unittest.TestCase):
         ))
 
 
+    def test_model_is_not_loaded_when_no_completed_memory_pair_exists(self):
+        from dw_engine.terminal_runner import _retrieve_cross_session_memory
+
+        rows = [{
+            "id": 1, "session_id": "old-session", "direction": "owner_to_dw",
+            "client_message_id": "owner-1", "text": "DW architecture uses D1",
+        }]
+        with patch.dict("os.environ", {"DW_SEMANTIC_EMBEDDINGS_ENABLED": "true"}):
+            with patch("dw_engine.terminal_runner.load_local_semantic_embedder") as loader:
+                result = _retrieve_cross_session_memory(
+                    rows, "active-session", "What is DW architecture?"
+                )
+        loader.assert_not_called()
+        self.assertEqual(result["retrieval_mode"], "none")
+        self.assertEqual(result["selected_evidence"], [])
+
+    def test_deterministic_retrieval_exposes_bounded_provenance_metadata(self):
+        from dw_engine.terminal_runner import _retrieve_cross_session_memory
+
+        rows = [
+            {"id": 1, "session_id": "old-session", "direction": "owner_to_dw",
+             "client_message_id": "owner-1", "text": "DW architecture uses Cloudflare D1"},
+            {"id": 2, "session_id": "old-session", "direction": "dw_to_owner",
+             "client_message_id": "reply:1", "text": "D1 stores Terminal metadata and history"},
+        ]
+        with patch.dict("os.environ", {"DW_SEMANTIC_EMBEDDINGS_ENABLED": "false"}):
+            result = _retrieve_cross_session_memory(
+                rows, "active-session", "What is DW architecture using Cloudflare D1?"
+            )
+        self.assertEqual(result["retrieval_mode"], "deterministic")
+        self.assertEqual(result["neural_status"], "disabled")
+        self.assertEqual(result["selected_count"], 1)
+        self.assertEqual(len(result["selected_evidence"]), 1)
+        self.assertEqual(result["selected_evidence"][0]["session_id"], "old-session")
+        self.assertNotIn("text", result["selected_evidence"][0])
+
+    def test_invalid_neural_score_falls_back_without_losing_deterministic_result(self):
+        from dw_engine.terminal_runner import _retrieve_cross_session_memory
+
+        class InvalidEmbedder:
+            def score_candidates(self, query, candidates):
+                return [float("nan")] * len(candidates)
+
+        rows = [
+            {"id": 10, "session_id": "prior-session", "direction": "owner_to_dw",
+             "client_message_id": "owner-10", "text": "DW architecture uses Cloudflare D1"},
+            {"id": 11, "session_id": "prior-session", "direction": "dw_to_owner",
+             "client_message_id": "reply:10", "text": "D1 stores Terminal metadata and history"},
+        ]
+        with (
+            patch.dict("os.environ", {"DW_SEMANTIC_EMBEDDINGS_ENABLED": "true"}),
+            patch("dw_engine.terminal_runner.load_local_semantic_embedder", return_value=InvalidEmbedder()),
+        ):
+            result = _retrieve_cross_session_memory(
+                rows, "active-session", "What is DW architecture using Cloudflare D1?"
+            )
+        self.assertIn("prior-session", result["context"])
+        self.assertEqual(result["retrieval_mode"], "deterministic")
+        self.assertEqual(result["neural_status"], "failed_fallback")
+        self.assertEqual(result["fallback_reason"], "ValueError")
+        self.assertEqual(result["selected_count"], 1)
+
+
 class TerminalRunnerDiagnosticTests(unittest.TestCase):
     def test_cloudflare_error_envelope_exposes_only_numeric_code(self):
         body = (
