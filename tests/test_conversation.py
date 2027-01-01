@@ -503,5 +503,46 @@ class ConversationStateContextTests(unittest.TestCase):
 
 
 
+
+
+class ConversationControlSignalOrderingTests(unittest.TestCase):
+    def test_latest_control_signal_wins_within_owner_turn(self):
+        from dw_engine.conversation import _derive_conversation_state
+
+        cases = (
+            ("Batalkan pekerjaan itu, saya berubah pikiran, lanjutkan.", "continue"),
+            ("Lanjutkan pekerjaan itu. Batalkan perubahan terakhir.", "cancelled"),
+            ("Approve dulu, lalu cancel perubahan.", "cancelled"),
+            ("Cancel perubahan itu, lalu approve rencana baru.", "approved"),
+        )
+        for request, expected in cases:
+            with self.subTest(request=request):
+                state = _derive_conversation_state([{"role": "user", "content": request}])
+                self.assertEqual(state["control"], expected)
+
+    def test_negated_control_words_do_not_trigger_control_state(self):
+        from dw_engine.conversation import _derive_conversation_state
+
+        cases = (
+            "Jangan batalkan pekerjaan ini.",
+            "Do not cancel the task.",
+            "Don't stop the process.",
+            "Tidak setuju dengan usulan itu.",
+        )
+        for request in cases:
+            with self.subTest(request=request):
+                state = _derive_conversation_state([{"role": "user", "content": request}])
+                self.assertEqual(state["control"], "normal")
+
+    def test_later_explicit_signal_overrides_earlier_negated_signal(self):
+        from dw_engine.conversation import _derive_conversation_state
+
+        state = _derive_conversation_state([{
+            "role": "user",
+            "content": "Jangan batalkan pekerjaan ini; sekarang batalkan perubahan terakhir.",
+        }])
+        self.assertEqual(state["control"], "cancelled")
+
+
 if __name__ == "__main__":
     unittest.main()
