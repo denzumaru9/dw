@@ -32,8 +32,8 @@ command -v python3 >/dev/null 2>&1 || fail "python3 is required."
 mkdir -p "$OLLAMA_MODELS_VALUE" "$OLLAMA_RUNTIME_DIR"
 export OLLAMA_MODELS="$OLLAMA_MODELS_VALUE"
 # Prefer the cached, repository-scoped runtime before checking system paths.
-if [[ -x "$OLLAMA_RUNTIME_DIR/ollama" ]]; then
-  PATH="$OLLAMA_RUNTIME_DIR:$PATH"
+if [[ -x "$OLLAMA_RUNTIME_DIR/bin/ollama" ]]; then
+  PATH="$OLLAMA_RUNTIME_DIR/bin:$PATH"
   export PATH
 fi
 
@@ -76,9 +76,9 @@ if ! command -v ollama >/dev/null 2>&1; then
     || fail "Ollama runtime extraction failed."
   rm -f "$archive"
   trap - EXIT
-  [[ -x "$OLLAMA_RUNTIME_DIR/ollama" ]] \
+  [[ -x "$OLLAMA_RUNTIME_DIR/bin/ollama" ]] \
     || fail "Official Ollama archive did not contain the expected executable."
-  PATH="$OLLAMA_RUNTIME_DIR:$PATH"
+  PATH="$OLLAMA_RUNTIME_DIR/bin:$PATH"
   export PATH
 fi
 
