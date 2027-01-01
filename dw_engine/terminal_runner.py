@@ -273,6 +273,7 @@ def _retrieve_cross_session_memory(history_rows, current_session_id, current_tex
         if row.get("direction") in {"owner_to_dw", "dw_to_owner"}:
             sessions.setdefault(sid, {})[cid] = row
 
+    embedder = load_local_semantic_embedder()
     max_message_id = max(
         (row.get("id", 0) for rows in sessions.values() for row in rows.values()
          if isinstance(row.get("id"), int) and not isinstance(row.get("id"), bool)),
@@ -298,7 +299,7 @@ def _retrieve_cross_session_memory(history_rows, current_session_id, current_tex
                 if isinstance(mid, int) and not isinstance(mid, bool) else 0.0
             )
             score = min(1.0, 0.88 * features["score"] + 0.12 * freshness)
-            if score < 0.20 or (features["lexical"] < 0.08 and features["semantic"] < 0.18):
+            if embedder is None and (score < 0.20 or (features["lexical"] < 0.08 and features["semantic"] < 0.18)):
                 continue
             compact_question = " ".join(question.split())[:500]
             compact_response = " ".join(response.split())[:700]
@@ -321,7 +322,6 @@ def _retrieve_cross_session_memory(history_rows, current_session_id, current_tex
 
     # Neural embeddings are opt-in and strictly cache-only. If unavailable or
     # unhealthy, retain the deterministic lexical/subword ranking unchanged.
-    embedder = load_local_semantic_embedder()
     if embedder is not None:
         try:
             candidates = list(seen_records.values())
@@ -353,7 +353,8 @@ def _retrieve_cross_session_memory(history_rows, current_session_id, current_tex
             ranked = sorted(reranked, key=lambda item: (item[0], item[1]), reverse=True)
         except Exception:
             # A local model/cache problem must never break Terminal memory retrieval.
-            ranked = sorted(seen_records.values(), key=lambda item: (item[0], item[1]), reverse=True)
+            ranked = [item for item in seen_records.values() if item[0] >= 0.20 and (item[6]["lexical"] >= 0.08 or item[6]["semantic"] >= 0.18)]
+            ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
     if not ranked:
         return empty
 
