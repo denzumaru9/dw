@@ -21,6 +21,7 @@ class SystemIntegrationTests(unittest.TestCase):
         component_by_name = {item.name: item for item in COMPONENTS}
         self.assertIn("dw_engine/github_public.py", component_by_name["github_coordination"].modules)
         self.assertIn("dw_engine/terminal_tools.py", component_by_name["terminal_and_android"].modules)
+        self.assertIn("dw_engine/response_quality.py", component_by_name["conversation_sessions"].modules)
 
     def test_complete_fixture_reports_brain_bindings_and_gated_lanes(self):
         with tempfile.TemporaryDirectory() as d:
