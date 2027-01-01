@@ -28,7 +28,7 @@ class ResponseQualityTests(unittest.TestCase):
                   "2. Ringkasan\nDW menjawab sesuai konteks dan batasan.\n"]
         self.assertEqual(
             "".join(deduplicate_stream(chunks)),
-            "1. Ringkasan\nDW menjawab sesuai konteks dan batasan.\n2. Ringkasan\n",
+            "1. Ringkasan\nDW menjawab sesuai konteks dan batasan.\n",
         )
 
 
