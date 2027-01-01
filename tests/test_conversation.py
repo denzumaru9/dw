@@ -27,6 +27,29 @@ class ConversationContextBudgetTests(unittest.TestCase):
         self.assertIn("jawaban sederhana tetap singkat", prompt)
         self.assertIn("jawaban ringkas", prompt)
 
+    def test_verified_self_description_fills_missing_model_categories_from_runtime_evidence(self):
+        from dw_engine.conversation import _render_verified_self_description
+
+        evidence = (
+            "[Kategori: model kemampuan aktual; Sumber: self-model dari kontrak capability runtime] "
+            "Brain memilih capability self_awareness / describe_self berdasarkan intent eksplisit. "
+            'Hasil aktual: {"identity":"DW","architecture":{"runtime":"DW Runtime"},'
+            '"capabilities":{"dw_native":"repository_intelligence; task_lifecycle; knowledge_memory",'
+            '"model_assisted":"conversation; provider_inference"},'
+            '"known_limits":["Analisis bahasa alami dibatasi algoritme yang tersedia.",'
+            '"Dialog terbuka bergantung pada model inference."]}'
+        )
+        answer = _render_verified_self_description(
+            "Jelaskan kemampuan DW-native, model-assisted, dan batasanmu.",
+            evidence,
+        )
+
+        self.assertIsNotNone(answer)
+        self.assertIn("Kemampuan DW-native", answer)
+        self.assertIn("Kemampuan model-assisted", answer)
+        self.assertIn("Batasannya:", answer)
+        self.assertIn("repository intelligence", answer)
+
     def test_self_model_context_adds_complete_capability_and_limitations_guidance(self):
         engine, captured = self.capture_engine(ConversationConfig(max_context_chars=6000))
         knowledge = [{
