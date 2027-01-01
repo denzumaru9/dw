@@ -75,6 +75,12 @@ def _rank_neural(query: str, candidates: list[dict], embedder: LocalSemanticEmbe
 def evaluate(corpus: dict, mode: str, embedder=None) -> dict:
     per_query = []
     elapsed = []
+    warmup_ms = 0.0
+    if mode == "neural":
+        warm_query = corpus["queries"][0]
+        warmup_started = time.perf_counter()
+        embedder.score_candidates(warm_query["query"], [item["text"] for item in warm_query["candidates"]])
+        warmup_ms = (time.perf_counter() - warmup_started) * 1000
     cpu_started = time.process_time()
     for query in corpus["queries"]:
         started = time.perf_counter()
@@ -130,8 +136,10 @@ def main() -> int:
 
     if args.mode in ("neural", "both"):
         started = time.perf_counter()
+        cpu_started = time.process_time()
         embedder = LocalSemanticEmbedder(cache_dir=args.cache_dir, threads=args.threads)
         report["neural_cold_load_seconds"] = round(time.perf_counter() - started, 3)
+        report["neural_cold_load_cpu_seconds"] = round(time.process_time() - cpu_started, 4)
         report["results"]["neural"] = evaluate(corpus, "neural", embedder)
         report["peak_rss_mb"] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 2)
 
