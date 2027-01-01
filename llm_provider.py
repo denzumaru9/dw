@@ -170,15 +170,22 @@ def local_generation_options(env=None):
             raise ProviderError("local", f"{name} must be between {minimum} and {maximum}")
         return value
 
-    return {
+    options = {
         "temperature": number("DW_LOCAL_TEMPERATURE", 0.35, 0.0, 2.0),
         "top_p": number("DW_LOCAL_TOP_P", 0.85, 0.05, 1.0),
         "frequency_penalty": number("DW_LOCAL_FREQUENCY_PENALTY", 0.15, -2.0, 2.0),
         "presence_penalty": number("DW_LOCAL_PRESENCE_PENALTY", 0.0, -2.0, 2.0),
-        "repeat_penalty": number("DW_LOCAL_REPEAT_PENALTY", 1.12, 1.0, 2.0),
-        "repeat_last_n": integer("DW_LOCAL_REPEAT_LAST_N", 128, 0, 2048),
-        "top_k": integer("DW_LOCAL_TOP_K", 40, 0, 200),
     }
+    # Ollama's OpenAI-compatible endpoint supports standard OpenAI sampling
+    # fields only; llama.cpp additionally accepts these repetition controls.
+    endpoint = urlparse(str(env.get("DW_LOCAL_MODEL_URL", "")))
+    if endpoint.port != 11434:
+        options.update({
+            "repeat_penalty": number("DW_LOCAL_REPEAT_PENALTY", 1.12, 1.0, 2.0),
+            "repeat_last_n": integer("DW_LOCAL_REPEAT_LAST_N", 128, 0, 2048),
+            "top_k": integer("DW_LOCAL_TOP_K", 40, 0, 200),
+        })
+    return options
 
 
 def extract_text(provider, payload):
