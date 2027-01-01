@@ -477,8 +477,8 @@ class UnifiedBrain:
 
         lowered = message.casefold()
         self_model_requested = bool(re.search(
-            r"\\b(?:identitas|tujuan|arsitektur|kemampuan|kapabilitas|batasan)\\b.*"
-            r"\\b(?:dw|deterministic worker|kamu|dirimu|sistem ini)\\b"
+            r"\b(?:identitas|tujuan|arsitektur|kemampuan|kapabilitas|batasan)\b.*"
+            r"\b(?:dw|deterministic worker|kamu|dirimu|sistem ini)\b"
             r"|\\b(?:apa itu|jelaskan|deskripsikan)\\s+(?:sistem\\s+)?dw\\b",
             lowered,
         ))
