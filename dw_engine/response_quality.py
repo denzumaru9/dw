@@ -85,3 +85,53 @@ def deduplicate_stream(chunks: Iterable[str], *, max_lines: int = 512) -> Iterat
                         seen.clear()
                         seen.add(key)
             yield segment
+
+
+_REQUEST_LINE = re.compile(r"^\s*(?:(?:[-*+])|(?:\d{1,3}[.)]))\s+(.+?)\s*$")
+_ACTION_PREFIX = re.compile(r"^(?:tolong\s+)?(?:jelaskan|uraikan|sebutkan|cantumkan|bandingkan|analisis|terangkan)\s+", re.I)
+
+
+def _normalize_requirement(value: str) -> str:
+    return " ".join(re.findall(r"[\w-]+", value.casefold()))
+
+
+def extract_answer_requirements(request: str) -> list[str]:
+    """Extract only explicit list items or clearly enumerated request clauses."""
+    if not isinstance(request, str) or not request.strip():
+        return []
+    lines = [_REQUEST_LINE.match(line) for line in request.splitlines()]
+    explicit = [match.group(1).strip(" .:;") for match in lines if match]
+    if len(explicit) >= 2:
+        return list(dict.fromkeys(item for item in explicit if item))[:12]
+    compact = " ".join(request.split())
+    action = _ACTION_PREFIX.match(compact)
+    if not action:
+        return []
+    remainder = compact[action.end():].rstrip("?.! ")
+    parts = re.split(r"\s*(?:,|;|\bdan\b|\bserta\b|\band\b)\s*", remainder, flags=re.I)
+    requirements = [part.strip(" .:;") for part in parts if len(_normalize_requirement(part)) >= 2]
+    return requirements[:12] if len(requirements) >= 2 else []
+
+
+def verify_answer_completeness(request: str, answer: str) -> dict:
+    """Check explicit multi-part coverage without claiming factual truth or calibrated confidence."""
+    requirements = extract_answer_requirements(request)
+    if not requirements:
+        return {"status": "not_applicable", "requirements": [], "covered": [], "missing": []}
+    normalized_answer = _normalize_requirement(answer if isinstance(answer, str) else "")
+    answer_tokens = set(normalized_answer.split())
+    covered, missing = [], []
+    for item in requirements:
+        normalized = _normalize_requirement(item)
+        tokens = set(normalized.split())
+        overlap = len(tokens & answer_tokens) / max(1, len(tokens))
+        if normalized and (normalized in normalized_answer or overlap >= 0.6):
+            covered.append(item)
+        else:
+            missing.append(item)
+    return {
+        "status": "complete" if not missing else "incomplete",
+        "requirements": requirements,
+        "covered": covered,
+        "missing": missing,
+    }
