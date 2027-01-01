@@ -254,10 +254,12 @@ def _conversation_context_rows(
 
 
 def _retrieve_cross_session_memory(history_rows, current_session_id, current_text, max_turns=3):
-    """Retrieve completed, isolated prior-session turns with hybrid offline ranking."""
+    """Retrieve bounded, completed, isolated prior-session turns with safe hybrid ranking."""
     empty = {
         "context": "", "retrieved_count": 0, "selected_count": 0,
         "top_score": 0.0, "conflict_groups": 0,
+        "retrieval_mode": "none", "neural_status": "not_attempted",
+        "fallback_reason": None, "selected_evidence": [],
     }
     if (not current_session_id or not isinstance(current_text, str)
             or not current_text.strip() or isinstance(max_turns, bool)
@@ -273,13 +275,11 @@ def _retrieve_cross_session_memory(history_rows, current_session_id, current_tex
         if row.get("direction") in {"owner_to_dw", "dw_to_owner"}:
             sessions.setdefault(sid, {})[cid] = row
 
-    embedder = load_local_semantic_embedder()
     max_message_id = max(
         (row.get("id", 0) for rows in sessions.values() for row in rows.values()
          if isinstance(row.get("id"), int) and not isinstance(row.get("id"), bool)),
         default=1,
     )
-    ranked = []
     seen_records = {}
     for sid, rows in sessions.items():
         for row in rows.values():
@@ -292,15 +292,12 @@ def _retrieve_cross_session_memory(history_rows, current_session_id, current_tex
             question, response = row.get("text"), answer.get("text")
             if not isinstance(question, str) or not isinstance(response, str):
                 continue
-            candidate_text = question + " " + response
-            features = hybrid_relevance_score(current_text, candidate_text)
+            features = hybrid_relevance_score(current_text, question + " " + response)
             freshness = (
                 max(0.0, min(1.0, float(mid) / float(max_message_id)))
                 if isinstance(mid, int) and not isinstance(mid, bool) else 0.0
             )
             score = min(1.0, 0.88 * features["score"] + 0.12 * freshness)
-            if embedder is None and (score < 0.20 or (features["lexical"] < 0.08 and features["semantic"] < 0.18)):
-                continue
             compact_question = " ".join(question.split())[:500]
             compact_response = " ".join(response.split())[:700]
             identity = (
@@ -316,47 +313,63 @@ def _retrieve_cross_session_memory(history_rows, current_session_id, current_tex
             if previous is None or candidate[1] > previous[1]:
                 seen_records[identity] = candidate
 
-    ranked = sorted(seen_records.values(), key=lambda item: (item[0], item[1]), reverse=True)
-    if not ranked:
+    if not seen_records:
         return empty
 
-    # Neural embeddings are opt-in and strictly cache-only. If unavailable or
-    # unhealthy, retain the deterministic lexical/subword ranking unchanged.
-    if embedder is not None:
-        try:
-            candidates = list(seen_records.values())
-            candidate_texts = [item[4] + " " + item[5] for item in candidates]
-            neural_scores = embedder.score_candidates(current_text, candidate_texts)
-            if len(neural_scores) != len(candidates):
-                raise ValueError("Embedding score count does not match candidates.")
-            reranked = []
-            for item, raw_neural in zip(candidates, neural_scores):
-                if isinstance(raw_neural, bool) or not isinstance(raw_neural, (int, float)):
-                    raise ValueError("Embedding score is not numeric.")
-                if not math.isfinite(raw_neural):
-                    raise ValueError("Embedding score is not finite.")
-                neural = max(0.0, min(1.0, float(raw_neural)))
-                _score, mid, sid, created, question, response, features = item
-                freshness = (
-                    max(0.0, min(1.0, float(mid) / float(max_message_id)))
-                    if isinstance(mid, int) and not isinstance(mid, bool) else 0.0
-                )
-                features = dict(features)
-                features["neural"] = round(neural, 6)
-                combined = min(1.0, 0.70 * features["score"] + 0.22 * neural + 0.08 * freshness)
-                if combined >= 0.20 and (
-                    features["lexical"] >= 0.08
-                    or features["semantic"] >= 0.18
-                    or neural >= 0.55
-                ):
-                    reranked.append((combined, mid, sid, created, question, response, features))
-            ranked = sorted(reranked, key=lambda item: (item[0], item[1]), reverse=True)
-        except Exception:
-            # A local model/cache problem must never break Terminal memory retrieval.
-            ranked = [item for item in seen_records.values() if item[0] >= 0.20 and (item[6]["lexical"] >= 0.08 or item[6]["semantic"] >= 0.18)]
-            ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    ranked = sorted(seen_records.values(), key=lambda item: (item[0], item[1]), reverse=True)
+    neural_status = "disabled"
+    fallback_reason = None
+    neural_enabled = os.getenv("DW_SEMANTIC_EMBEDDINGS_ENABLED", "").strip().lower() == "true"
+    if neural_enabled:
+        # Avoid model startup unless at least one completed historical pair exists.
+        embedder = load_local_semantic_embedder()
+        if embedder is None:
+            neural_status = "unavailable"
+            fallback_reason = "model_or_local_cache_unavailable"
+        else:
+            try:
+                candidates = list(seen_records.values())
+                candidate_texts = [item[4] + " " + item[5] for item in candidates]
+                neural_scores = embedder.score_candidates(current_text, candidate_texts)
+                if len(neural_scores) != len(candidates):
+                    raise ValueError("Embedding score count does not match candidates.")
+                reranked = []
+                for item, raw_neural in zip(candidates, neural_scores):
+                    if isinstance(raw_neural, bool) or not isinstance(raw_neural, (int, float)):
+                        raise ValueError("Embedding score is not numeric.")
+                    if not math.isfinite(raw_neural):
+                        raise ValueError("Embedding score is not finite.")
+                    neural = max(0.0, min(1.0, float(raw_neural)))
+                    _score, mid, sid, created, question, response, features = item
+                    freshness = (
+                        max(0.0, min(1.0, float(mid) / float(max_message_id)))
+                        if isinstance(mid, int) and not isinstance(mid, bool) else 0.0
+                    )
+                    features = dict(features)
+                    features["neural"] = round(neural, 6)
+                    combined = min(1.0, 0.70 * features["score"] + 0.22 * neural + 0.08 * freshness)
+                    if combined >= 0.20 and (
+                        features["lexical"] >= 0.08
+                        or features["semantic"] >= 0.18
+                        or neural >= 0.55
+                    ):
+                        reranked.append((combined, mid, sid, created, question, response, features))
+                ranked = sorted(reranked, key=lambda item: (item[0], item[1]), reverse=True)
+                neural_status = "active"
+            except Exception as exc:
+                # A local model/cache problem must never break Terminal memory retrieval.
+                neural_status = "failed_fallback"
+                fallback_reason = type(exc).__name__
+                ranked = [
+                    item for item in seen_records.values()
+                    if item[0] >= 0.20 and (
+                        item[6]["lexical"] >= 0.08 or item[6]["semantic"] >= 0.18
+                    )
+                ]
+                ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
+
     if not ranked:
-        return empty
+        return {**empty, "neural_status": neural_status, "fallback_reason": fallback_reason}
 
     question_groups = {}
     for item in ranked:
@@ -369,7 +382,8 @@ def _retrieve_cross_session_memory(history_rows, current_session_id, current_tex
         "Ranking memakai lexical + concept expansion + character n-gram similarity lokal; neural embedding opsional; skor bukan probabilitas.",
         "Gunakan hanya jika relevan. Pesan aktif lebih diutamakan daripada bukti historis.",
     ]
-    for score, _mid, sid, created, question, response, features in selected:
+    selected_evidence = []
+    for rank, (score, mid, sid, created, question, response, features) in enumerate(selected, start=1):
         conflict_note = (
             "; konflik: jawaban berbeda ditemukan untuk pertanyaan historis yang sama"
             if " ".join(question.casefold().split()) in conflicting_questions else ""
@@ -379,14 +393,21 @@ def _retrieve_cross_session_memory(history_rows, current_session_id, current_tex
             f"[Sesi {sid}; waktu {created}; hybrid={score:.3f}; lexical={features['lexical']:.3f}; "
             f"subword={features['semantic']:.3f}{neural_label}{conflict_note}] Pemilik: {question} | DW: {response}"
         )
+        selected_evidence.append({
+            "rank": rank, "session_id": sid, "message_id": mid,
+            "score": round(score, 6), "features": dict(features),
+        })
     return {
         "context": "\n".join(lines),
         "retrieved_count": len(ranked),
         "selected_count": len(selected),
         "top_score": round(selected[0][0], 6),
         "conflict_groups": len(conflicting_questions),
+        "retrieval_mode": "hybrid" if neural_status == "active" else "deterministic",
+        "neural_status": neural_status,
+        "fallback_reason": fallback_reason,
+        "selected_evidence": selected_evidence,
     }
-
 
 def _cross_session_memory_context(history_rows, current_session_id, current_text, max_turns=3):
     """Compatibility wrapper returning only the bounded evidence text."""
