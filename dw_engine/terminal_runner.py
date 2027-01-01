@@ -307,9 +307,13 @@ def _cross_session_memory_context(history_rows, current_session_id, current_text
             ) else 0.0
             score = min(1.0, score + phrase_bonus)
             if overlap and score >= 0.25:
+                # Keep each evidence record on one physical line. Owner messages
+                # commonly contain paragraphs; raw newlines broke provenance parsing.
+                compact_question = " ".join(question.split())[:500]
+                compact_response = " ".join(response.split())[:700]
                 ranked.append((score, int(mid) if isinstance(mid, int) else 0, sid,
                                str(row.get("created_at") or "waktu tidak tersedia"),
-                               question[:500], response[:700]))
+                               compact_question, compact_response))
     ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
     if not ranked:
         return ""
