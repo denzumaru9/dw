@@ -7,6 +7,7 @@ downloads model artifacts. Run from the repository root.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import resource
@@ -211,10 +212,12 @@ def main() -> int:
     args = parser.parse_args()
 
     corpus_path = Path(args.corpus).expanduser()
-    corpus = json.loads(corpus_path.read_text(encoding="utf-8"))
+    corpus_bytes = corpus_path.read_bytes()
+    corpus = json.loads(corpus_bytes)
     validate_corpus(corpus)
     report = {
         "corpus_version": corpus["version"],
+        "corpus_sha256": hashlib.sha256(corpus_bytes).hexdigest(),
         "model": MODEL_NAME,
         "model_cache_policy": "local-files-only; no download",
         "k": 3,
