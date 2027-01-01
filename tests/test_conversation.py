@@ -14,6 +14,25 @@ class FakeMailbox:
 
 
 class ConversationContextBudgetTests(unittest.TestCase):
+
+    def test_direct_memory_recall_refuses_to_choose_conflicting_historical_answers(self):
+        from dw_engine.conversation import _cross_session_memory_answer
+
+        context = (
+            "MEMORI LINTAS SESI\n"
+            "[Sesi a; waktu 2026-12-30; hybrid=0.8] Pemilik: Berapa durasi proses DW? | DW: 20 detik\n"
+            "[Sesi b; waktu 2026-12-31; hybrid=0.8; konflik: jawaban berbeda ditemukan untuk pertanyaan historis yang sama] "
+            "Pemilik: Berapa durasi proses DW? | DW: 43 detik"
+        )
+        answer = _cross_session_memory_answer(
+            "Berapa keputusan yang pernah saya sampaikan sebelumnya terkait durasi proses DW?",
+            context,
+        )
+        self.assertIn("saling bertentangan", answer)
+        self.assertIn("tidak akan memilih", answer)
+        self.assertNotIn("43 detik", answer)
+        self.assertNotIn("20 detik", answer)
+
     def test_prompt_defaults_to_natural_conversation_without_forced_report_format(self):
         engine, captured = self.capture_engine(ConversationConfig(max_context_chars=6000))
 

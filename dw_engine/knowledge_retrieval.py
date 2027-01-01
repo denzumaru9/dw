@@ -10,7 +10,6 @@ import time
 from pathlib import Path
 
 from .domain_knowledge import expand_knowledge_query, retrieve_domain_knowledge
-from .knowledge_crypto import KnowledgeCipher, KnowledgeCipherError
 from .knowledge_paths import checked_knowledge_path
 
 _STOPWORDS = {
@@ -20,6 +19,102 @@ _STOPWORDS = {
     "can", "please", "implement", "write", "create", "fix", "buat", "buatkan",
     "tolong", "tambahkan", "perbaiki", "ubah",
 }
+
+
+
+_MEMORY_SYNONYMS = {
+    "waktu": {"durasi", "lama", "time", "duration"},
+    "durasi": {"waktu", "lama", "time", "duration"},
+    "lama": {"waktu", "durasi", "long", "duration"},
+    "time": {"waktu", "durasi", "lama", "duration"},
+    "duration": {"waktu", "durasi", "lama", "time"},
+    "proses": {"alur", "workflow", "process", "flow"},
+    "alur": {"proses", "workflow", "process", "flow"},
+    "workflow": {"proses", "alur", "process", "flow"},
+    "jawaban": {"respons", "response", "reply", "answer", "balasan"},
+    "respons": {"jawaban", "response", "reply", "answer", "balasan"},
+    "response": {"jawaban", "respons", "reply", "answer", "balasan"},
+    "balasan": {"jawaban", "respons", "response", "reply", "answer"},
+    "reply": {"jawaban", "respons", "response", "answer"},
+    "answer": {"jawaban", "respons", "response", "reply"},
+    "memori": {"memory", "riwayat", "history", "recall"},
+    "memory": {"memori", "riwayat", "history", "recall"},
+    "riwayat": {"memori", "memory", "history", "recall"},
+    "history": {"memori", "memory", "riwayat", "recall"},
+    "proyek": {"project", "repo", "repository"},
+    "project": {"proyek", "repo", "repository"},
+    "fungsi": {"kegunaan", "tujuan", "function", "purpose"},
+    "kegunaan": {"fungsi", "tujuan", "function", "purpose"},
+    "tujuan": {"fungsi", "kegunaan", "purpose", "function"},
+    "function": {"fungsi", "kegunaan", "tujuan", "purpose"},
+    "model": {"llm", "inference", "model"},
+    "inference": {"model", "llm", "pemrosesan"},
+    "pemrosesan": {"inference", "proses", "processing"},
+}
+
+
+def _memory_tokens(value: str) -> set[str]:
+    return {
+        token for token in re.findall(r"[a-z0-9_]{2,}", value.casefold())
+        if token not in _STOPWORDS
+    }
+
+
+def _expand_memory_tokens(tokens: set[str]) -> set[str]:
+    expanded = set(tokens)
+    for token in tokens:
+        expanded.update(_MEMORY_SYNONYMS.get(token, ()))
+    return expanded
+
+
+def _character_ngrams(value: str) -> dict[str, int]:
+    compact = " ".join(sorted(_memory_tokens(value)))
+    padded = f"  {compact}  "
+    counts: dict[str, int] = {}
+    for size in (2, 3, 4):
+        for index in range(max(0, len(padded) - size + 1)):
+            gram = padded[index:index + size]
+            counts[gram] = counts.get(gram, 0) + 1
+    return counts
+
+
+def hybrid_relevance_score(query: str, candidate: str) -> dict[str, float]:
+    """Offline hybrid lexical/concept/character similarity; no model or network call.
+
+    The semantic component is a deterministic subword similarity proxy, not a
+    neural embedding or calibrated probability.
+    """
+    if not isinstance(query, str) or not isinstance(candidate, str):
+        return {"score": 0.0, "lexical": 0.0, "semantic": 0.0, "phrase": 0.0}
+    query_tokens = _memory_tokens(query)
+    candidate_tokens = _memory_tokens(candidate)
+    if not query_tokens or not candidate_tokens:
+        return {"score": 0.0, "lexical": 0.0, "semantic": 0.0, "phrase": 0.0}
+    expanded_query = _expand_memory_tokens(query_tokens)
+    expanded_candidate = _expand_memory_tokens(candidate_tokens)
+    lexical = len(expanded_query & expanded_candidate) / max(1, min(len(expanded_query), 8))
+    lexical = min(1.0, lexical)
+
+    left = _character_ngrams(query)
+    right = _character_ngrams(candidate)
+    common = set(left) & set(right)
+    dot = sum(left[key] * right[key] for key in common)
+    left_norm = sum(value * value for value in left.values()) ** 0.5
+    right_norm = sum(value * value for value in right.values()) ** 0.5
+    semantic = dot / (left_norm * right_norm) if left_norm and right_norm else 0.0
+
+    normalized_query = " ".join(query.casefold().split())
+    normalized_candidate = " ".join(candidate.casefold().split())
+    phrase = 1.0 if (
+        len(normalized_query) >= 8 and normalized_query in normalized_candidate
+    ) else 0.0
+    score = min(1.0, 0.58 * lexical + 0.32 * semantic + 0.10 * phrase)
+    return {
+        "score": round(score, 6),
+        "lexical": round(lexical, 6),
+        "semantic": round(semantic, 6),
+        "phrase": phrase,
+    }
 
 
 def retrieve_technical_knowledge(
@@ -52,6 +147,8 @@ def retrieve_technical_knowledge(
         return built_in()
     if not path.is_file():
         return built_in()
+    from .knowledge_crypto import KnowledgeCipher, KnowledgeCipherError
+
     try:
         # Recheck immediately before opening; every ancestor must remain a
         # real directory/file component rather than a symlink.
@@ -130,9 +227,9 @@ def retrieve_technical_knowledge(
             continue
         if isinstance(created_at, bool) or not isinstance(created_at, (int, float)):
             continue
-        haystack = " ".join((content, category, " ".join(tags), provenance)).lower()
-        relevance = sum(1 for token in tokens if token in haystack)
-        if relevance:
+        haystack = " ".join((content, category, " ".join(tags), provenance))
+        relevance = hybrid_relevance_score(expanded_query, haystack)["score"]
+        if relevance >= 0.12:
             usable_rows.append((
                 relevance, created_at, category, content, provenance,
                 source_id, source_version, confidence, digest,

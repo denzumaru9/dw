@@ -119,6 +119,11 @@ def _cross_session_memory_answer(user_text: str, memory_context: str | None) -> 
     )
     if not recall_intent:
         return None
+    if memory_context and "; konflik: jawaban berbeda ditemukan" in memory_context:
+        return (
+            "Saya menemukan catatan lintas-sesi yang saling bertentangan untuk pertanyaan serupa. "
+            "Saya tidak akan memilih salah satunya sebagai fakta terbaru tanpa bukti tambahan."
+        )
 
     records: list[tuple[str, str]] = []
     for line in (memory_context or "").splitlines():

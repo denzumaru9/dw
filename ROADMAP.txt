@@ -49,7 +49,7 @@ PRINSIP PENGERJAAN
 STATUS DAN QUEUE
 ----------------
 - Phase 0 COMPLETE (Owner acceptance 19/19).
-- Phase 1 implementation merged; manual acceptance pending.
+- Phase 1 implementation merged; manual acceptance pending. Cognitive backlog status: 1.A implemented/merged via PR #324 (commit e57a413ae9e0908b1e41247889520831e03e3eac); 1.B implemented/merged via PR #325 (commit 912ab714e07c4afc19f74c2a677b8390c6b26206); 1.C hybrid retrieval is in progress and remains below full semantic-embedding acceptance.
 - Phase 2 implementation complete dan telah di-merge melalui PR #277 pada 2026-12-31; formal phase acceptance tetap terpisah.
 - Phase 3–6: implementation-complete pada metadata; acceptance tetap pending dan tidak otomatis accepted.
 - Phase 7–9: jalur Python, bukan Android. PR #309 menambahkan dua capability deterministik ke Unified Brain; Phase 7 tetap IN_PROGRESS karena integrasi Terminal coding-request end-to-end dan bukti lainnya belum selesai.
@@ -115,6 +115,7 @@ hasilnya melalui ConversationEngine dan UnifiedBrain yang sudah ada, lalu
 menjalankan unit, integration, regression, dan Terminal acceptance yang relevan.
 
 SUB-PHASE 1.A — SEMANTIC REQUEST UNDERSTANDING
+Status: IMPLEMENTED_AND_MERGED — PR #324; commit e57a413ae9e0908b1e41247889520831e03e3eac. Heuristic request profile is integrated through Brain and ConversationEngine; confidence is not calibrated and semantic understanding remains bounded.
 Prioritas: memahami maksud, entitas, dan rujukan berdasarkan konteks, bukan
 hanya pencocokan kata.
 Ruang kerja: tingkatkan intent classification; entity extraction/resolution;
@@ -128,6 +129,7 @@ Acceptance: paraphrase dan variasi bahasa dikenali; rujukan lintas-turn terikat
 ke entitas yang benar; ambiguitas tidak ditebak; route dan izin tetap fail-closed.
 
 SUB-PHASE 1.B — CONVERSATION STATE DAN CONTEXT MANAGEMENT
+Status: IMPLEMENTED_AND_MERGED — PR #325; commit 912ab714e07c4afc19f74c2a677b8390c6b26206. Owner-grounded topic, correction, control-signal, and constraint state is reconstructed from existing mailbox history and injected into ConversationEngine; it does not create a second state store.
 Prioritas: mempertahankan maksud percakapan dan konteks kerja lintas-turn.
 Ruang kerja: conversation state tracking (tanya, koreksi, persetujuan,
 pembatalan, kelanjutan); topic tracking; pemilihan konteks relevan; summarization
@@ -141,6 +143,7 @@ context compaction tidak menghilangkan keputusan/batasan penting; token/context
 budget terukur; tidak terjadi kebocoran antar-owner atau antar-installation.
 
 SUB-PHASE 1.C — HYBRID SEMANTIC MEMORY RETRIEVAL
+Status: IN_PROGRESS — offline lexical/concept expansion and deterministic character n-gram reranking are being integrated. This is a semantic-similarity proxy, not a neural embedding; full embedding-based acceptance remains pending.
 Prioritas: mengambil memori yang relevan berdasarkan makna, bukan hanya overlap
 kata.
 Ruang kerja: hybrid lexical + semantic retrieval; metadata/session filters;

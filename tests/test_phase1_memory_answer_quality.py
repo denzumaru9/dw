@@ -31,7 +31,8 @@ class Phase1MemoryAnswerQualityTests(unittest.TestCase):
         self.assertIn("Offline Machine", context)
         self.assertIn("Cloudflare D1", context)
         self.assertIn("metadata dan riwayat Terminal", context)
-        self.assertEqual(3, len(context.splitlines()))
+        self.assertEqual(4, len(context.splitlines()))
+        self.assertIn("Ranking memakai lexical + concept expansion", context)
 
     def test_cross_session_evidence_is_a_dedicated_prompt_section_not_history_turn(self):
         captured = {}

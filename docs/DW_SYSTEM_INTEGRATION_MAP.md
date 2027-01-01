@@ -54,12 +54,12 @@ second owner for the same state domain.
 
 The four cognitive development tracks are subordinate backlog items under Phase 1; they are not official numbered phases and do not modify `roadmap_execution.json`, accepted-phase state, or the active Phase 7 pointer.
 
-| Track | Existing owners | Required integration path |
-|---|---|---|
-| 1.A Semantic request understanding | `dw_engine/intent.py`, `dw_engine/conversation.py`, `dw_engine/brain/controller.py` | Terminal → ConversationEngine → UnifiedBrain; resolve intent/entities/references and surface ambiguity without weakening deterministic policy. |
-| 1.B Conversation state and context | `dw_engine/conversation.py`, `dw_engine/terminal_runner.py`, `dw_engine/response_quality.py` | Preserve turn state, topic, decisions, constraints, and provenance in the existing conversation/mailbox owner. |
-| 1.C Hybrid semantic memory | `dw_engine/knowledge_retrieval.py`, `dw_engine/terminal_runner.py`, `dw_engine/conversation.py` | Combine lexical and local/offline semantic retrieval; filter, rerank, deduplicate, and trace retrieved, selected, and actually-used context. |
-| 1.D Multi-step reasoning and answer verification | `dw_engine/reasoning.py`, `dw_engine/problem_analysis.py`, `dw_engine/response_quality.py`, `dw_engine/research_verifier.py`, `dw_engine/conversation.py` | Decompose requests, map claims to evidence, check constraints/contradictions/completeness, and express calibrated uncertainty before delivery. |
+| Track | Status | Existing owners | Required integration path |
+|---|---|---|---|
+| 1.A Semantic request understanding | Merged PR #324 | `dw_engine/intent.py`, `dw_engine/conversation.py`, `dw_engine/brain/controller.py` | Terminal → ConversationEngine → UnifiedBrain; resolve intent/entities/references and surface ambiguity without weakening deterministic policy. |
+| 1.B Conversation state and context | Merged PR #325 | `dw_engine/conversation.py`, `dw_engine/terminal_runner.py`, `dw_engine/response_quality.py` | Preserve turn state, topic, decisions, constraints, and provenance in the existing conversation/mailbox owner. |
+| 1.C Hybrid semantic memory | In progress; offline subword proxy only, no neural embeddings yet | `dw_engine/knowledge_retrieval.py`, `dw_engine/terminal_runner.py`, `dw_engine/conversation.py` | Combine lexical and local/offline semantic retrieval; filter, rerank, deduplicate, and trace retrieved, selected, and actually-used context. |
+| 1.D Multi-step reasoning and answer verification | Planned | `dw_engine/reasoning.py`, `dw_engine/problem_analysis.py`, `dw_engine/response_quality.py`, `dw_engine/research_verifier.py`, `dw_engine/conversation.py` | Decompose requests, map claims to evidence, check constraints/contradictions/completeness, and express calibrated uncertainty before delivery. |
 
 Every implementation must reuse the existing owners and integrate through ConversationEngine and UnifiedBrain. Add no duplicate Brain, conversation, memory, planner, or validator. Dynamic tool orchestration, task execution, and continuous learning remain governed by Phases 2/7, 4/7, and 9 respectively. Local semantic retrieval must not introduce paid services or implicit provider fallback. The canonical detailed acceptance criteria remain in [DW Engine-Aligned Roadmap Map](DW_ENGINE_ROADMAP_MAP.md).
 
