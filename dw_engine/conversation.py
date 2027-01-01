@@ -12,6 +12,8 @@ import re
 from dataclasses import dataclass
 from typing import Callable
 
+from .response_quality import deduplicate_repeated_lines, deduplicate_stream
+
 from llm_provider import (
     InferenceCancelled,
     ProviderError,
@@ -347,6 +349,9 @@ class ConversationEngine:
         prompt = (
             "Anda adalah DW. Jawab langsung dalam Bahasa Indonesia yang jelas dan ringkas. "
             "Utamakan jawaban ringkas: sapaan cukup satu kalimat; pertanyaan sederhana 1-3 kalimat; "
+            "Sebelum menjawab, identifikasi inti permintaan dan batasan yang eksplisit. Jawab hanya yang diminta. "
+            "Jangan mengulang kalimat, paragraf, judul, atau butir daftar. Jika daftar diminta, setiap butir harus membawa informasi berbeda. "
+            "Jika konteks atau bukti tidak cukup, nyatakan secara spesifik apa yang belum diketahui; jangan mengisi kekosongan dengan tebakan. "
             "pertanyaan teknis mendapat detail secukupnya. Hindari pembukaan dan penutup berulang. "
             "Jangan menawarkan bantuan lanjutan generik jika tidak diperlukan. "
             "Jangan memulai dengan sapaan kecuali pengguna menyapa. Jangan menulis label pembicara. "
@@ -388,7 +393,10 @@ class ConversationEngine:
             ) from exc
         if not isinstance(answer, str) or not answer.strip():
             raise ConversationUnavailable("Runtime inferensi lokal DW menghasilkan balasan kosong.")
-        return answer.strip()[: self.config.max_output_chars]
+        answer = deduplicate_repeated_lines(answer)
+        if not answer:
+            raise ConversationUnavailable("Runtime inferensi lokal DW hanya menghasilkan konten berulang.")
+        return answer[: self.config.max_output_chars]
 
     def reply_structured(self, mailbox, user_text: str, *, knowledge: list[dict] | None = None) -> dict:
         """Return a validated JSON object using the local model's structured-output mode."""
@@ -415,16 +423,23 @@ class ConversationEngine:
         """Yield bounded text chunks; an explicit cancellation interrupts local streaming."""
         _text, prompt = self._build_prompt(mailbox, user_text, knowledge)
         emitted = 0
+        source_stream = None
         stream = None
         try:
-            stream = iter(self._stream_infer(
+            source_stream = iter(self._stream_infer(
                 prompt,
                 cancel_event=cancel_event,
                 max_output_chars=self.config.max_output_chars,
             ))
+
+            def checked_chunks():
+                for item in source_stream:
+                    if not isinstance(item, str):
+                        raise ConversationUnavailable("Runtime penalaran lokal menghasilkan potongan balasan yang tidak valid.")
+                    yield item
+
+            stream = iter(deduplicate_stream(checked_chunks()))
             for chunk in stream:
-                if not isinstance(chunk, str):
-                    raise ConversationUnavailable("Runtime penalaran lokal menghasilkan potongan balasan yang tidak valid.")
                 if not chunk:
                     continue
                 remaining = self.config.max_output_chars - emitted
@@ -442,7 +457,7 @@ class ConversationEngine:
                 "Runtime penalaran DW gagal saat mengalirkan balasan; tidak ada fallback otomatis."
             ) from exc
         finally:
-            close_stream = getattr(stream, "close", None)
+            close_stream = getattr(source_stream, "close", None)
             if callable(close_stream):
                 close_stream()
         if emitted == 0:
