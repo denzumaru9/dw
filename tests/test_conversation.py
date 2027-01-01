@@ -25,6 +25,7 @@ class ConversationContextBudgetTests(unittest.TestCase):
         self.assertIn("Jangan memaksakan judul, daftar bernomor", prompt)
         self.assertIn("Sesuaikan panjang dan tingkat formalitas", prompt)
         self.assertIn("jawaban sederhana tetap singkat", prompt)
+        self.assertIn("jawaban ringkas", prompt)
 
     def test_prompt_keeps_user_language_preference_and_evidence_boundaries(self):
         engine, captured = self.capture_engine(ConversationConfig(max_context_chars=6000))
