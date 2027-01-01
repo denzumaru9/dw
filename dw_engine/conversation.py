@@ -271,7 +271,19 @@ def _derive_conversation_state(history: list[dict[str, str]]) -> dict:
             if pattern.search(turn) and name not in recent_topics:
                 recent_topics.append(name)
     latest_topics = [name for name, pattern in _TOPIC_RULES if pattern.search(latest)]
-    topic = latest_topics[0] if latest_topics else (recent_topics[0] if recent_topics else "general")
+    # When the latest turn is a continuation ("lanjutkan yang tadi", "resume"),
+    # resolve the active topic from the most recent earlier owner turn that
+    # actually names a topic, not the oldest topic in the recent-topic set.
+    prior_active_topic = next(
+        (
+            name
+            for turn in reversed(owner_turns[-8:-1])
+            for name, pattern in _TOPIC_RULES
+            if pattern.search(turn)
+        ),
+        None,
+    )
+    topic = latest_topics[0] if latest_topics else (prior_active_topic or (recent_topics[-1] if recent_topics else "general"))
 
     correction_pattern = re.compile(
         r"\b(?:maksud saya|yang saya maksud|saya koreksi|bukan itu|yang benar|ralat|i mean|let me clarify)\b", re.I,

@@ -16,6 +16,30 @@ class FakeMailbox:
 class ConversationContextBudgetTests(unittest.TestCase):
 
 
+    def test_resumed_topic_uses_most_recent_interrupted_owner_topic(self):
+        from dw_engine.conversation import _derive_conversation_state
+
+        history = [
+            {"role": "user", "content": "Kita sedang mengerjakan repository DW."},
+            {"role": "assistant", "content": "Baik, fokus pada repository."},
+            {"role": "user", "content": "Sekarang bahas Android dan perangkat."},
+            {"role": "assistant", "content": "Berikut pembahasan Android."},
+            {"role": "user", "content": "Lanjutkan yang tadi."},
+        ]
+        state = _derive_conversation_state(history)
+        self.assertEqual(state["topic"], "android")
+
+    def test_latest_explicit_topic_overrides_older_topic_after_interruption(self):
+        from dw_engine.conversation import _derive_conversation_state
+
+        history = [
+            {"role": "user", "content": "Analisis repository DW."},
+            {"role": "user", "content": "Pindah topik ke Android dan perangkat."},
+            {"role": "user", "content": "Kembali ke repository dan lanjutkan perubahan."},
+        ]
+        state = _derive_conversation_state(history)
+        self.assertEqual(state["topic"], "repository")
+
     def test_multi_part_answer_is_retried_when_requested_sections_are_missing(self):
         mailbox = FakeMailbox([])
         prompts = []
