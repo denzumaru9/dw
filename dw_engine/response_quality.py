@@ -43,39 +43,45 @@ def deduplicate_repeated_lines(text: str, *, max_lines: int = 512) -> str:
 
 
 def deduplicate_stream(chunks: Iterable[str], *, max_lines: int = 512) -> Iterator[str]:
-    """Filter repeated lines incrementally so Terminal streaming remains enabled."""
+    """Filter complete repeated lines while preserving partial-chunk streaming and cancellation."""
     seen: set[str] = set()
-    pending = ""
+    partial_line = ""
     in_code_fence = False
-
-    def accept(line: str) -> bool:
-        nonlocal in_code_fence
-        if line.lstrip().startswith(("```", "~~~")):
-            in_code_fence = not in_code_fence
-            return True
-        if in_code_fence:
-            return True
-        key = _line_key(line)
-        if not key:
-            return True
-        if key in seen:
-            return False
-        seen.add(key)
-        if len(seen) > max_lines:
-            # Keep the newest keys; this is a bounded quality guard, not a memory store.
-            seen.clear()
-            seen.add(key)
-        return True
 
     for chunk in chunks:
         if not isinstance(chunk, str):
             raise TypeError("Inference stream chunks must be strings.")
-        pending += chunk
-        while "\n" in pending:
-            line, pending = pending.split("\n", 1)
-            if accept(line):
-                yield line + "\n"
-    if pending and accept(pending):
-        yield pending
+        if not chunk:
+            continue
+        segments = chunk.splitlines(keepends=True)
+        if not segments:
+            yield chunk
+            continue
+        for segment in segments:
+            has_newline = segment.endswith("\n")
+            content = segment[:-1] if has_newline else segment
+            if not has_newline:
+                partial_line += content
+                yield segment
+                continue
 
-
+            line = partial_line + content
+            had_partial = bool(partial_line)
+            partial_line = ""
+            if line.lstrip().startswith((chr(96) * 3, "~~~")):
+                in_code_fence = not in_code_fence
+            elif not in_code_fence:
+                key = _line_key(line)
+                if key and key in seen:
+                    # A complete duplicate line in this chunk can be skipped.
+                    # If part of it was already streamed, stop rather than
+                    # joining later output onto a visible duplicate fragment.
+                    if had_partial:
+                        return
+                    continue
+                if key:
+                    seen.add(key)
+                    if len(seen) > max_lines:
+                        seen.clear()
+                        seen.add(key)
+            yield segment
