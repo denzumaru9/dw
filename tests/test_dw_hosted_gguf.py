@@ -35,10 +35,12 @@ class HostedGGUFVariantTests(unittest.TestCase):
         self.assertEqual(config["source_revision"], "f74adce6aa16316c625447af059dbebe4983757c")
         self.assertGreaterEqual(config["min_size"], 1_900_000_000)
 
-    def test_05b_default_remains_backward_compatible(self):
-        config = MODULE.get_model_config("0.5b")
-        self.assertEqual(config["repo"], "Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF")
-        self.assertEqual(config["file"], "qwen2.5-coder-0.5b-instruct-q2_k.gguf")
+    def test_default_variant_is_qwen_15b_and_05b_is_removed(self):
+        config = MODULE.get_model_config()
+        self.assertEqual(config["variant"], "1.5b")
+        self.assertEqual(config["repo"], "Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF")
+        with self.assertRaises(RuntimeError):
+            MODULE.get_model_config("0.5b")
 
     def test_unknown_variant_is_rejected(self):
         with self.assertRaises(RuntimeError):
