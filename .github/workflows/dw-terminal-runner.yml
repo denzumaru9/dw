@@ -30,6 +30,7 @@ jobs:
       DW_OLLAMA_RESTART: "true"
       DW_OLLAMA_HOST: 127.0.0.1:11434
       DW_OLLAMA_MODELS: ${{ github.workspace }}/.dw-ollama-models
+      DW_OLLAMA_RUNTIME_DIR: ${{ github.workspace }}/.dw-ollama-runtime
       DW_LOCAL_SKIP_ACCEPTANCE: "true"
       DW_TASK_LEDGER_SNAPSHOT_ENABLED: "true"
     steps:
@@ -57,8 +58,10 @@ jobs:
       - name: Restore cached local Qwen model weights
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          path: ${{ github.workspace }}/.dw-ollama-models
-          key: dw-terminal-ollama-${{ runner.os }}-qwen2.5-coder-1.5b-instruct-q5_0-v1
+          path: |
+            ${{ github.workspace }}/.dw-ollama-models
+            ${{ github.workspace }}/.dw-ollama-runtime
+          key: dw-terminal-ollama-${{ runner.os }}-qwen2.5-coder-1.5b-instruct-q5_0-runtime-v2
       - name: Start local inference and ensure model is present
         working-directory: dw-repository
         run: bash scripts/prepare_local_inference.sh
