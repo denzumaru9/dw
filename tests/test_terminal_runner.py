@@ -117,7 +117,7 @@ class CrossSessionMemoryRetrievalTests(unittest.TestCase):
                  "client_message_id": f"owner-{index}",
                  "text": f"DW memory decision number {index} uses Cloudflare D1."},
                 {"id": index * 2 + 1, "session_id": f"session-{index}", "direction": "dw_to_owner",
-                 "client_message_id": f"reply:{index}",
+                 "client_message_id": f"reply:{index * 2}",
                  "text": f"Cloudflare D1 stores terminal memory record {index}."},
             ])
         result = _retrieve_cross_session_memory(
