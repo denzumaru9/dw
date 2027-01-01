@@ -109,6 +109,55 @@ def _render_verified_self_description(user_text: str, knowledge_text: str) -> st
     )
 
 
+def _cross_session_memory_answer(user_text: str, memory_context: str | None) -> str | None:
+    """Answer explicit historical-recall questions from retrieved owner evidence."""
+    recall_intent = re.search(
+        r"\b(?:sesi sebelumnya|percakapan sebelumnya|lintas sesi|riwayat|memori|"
+        r"ingat(?:kan|an)?|pernah saya (?:sampaikan|katakan|sebutkan)|"
+        r"yang saya sampaikan sebelumnya|keputusan.{0,80}(?:sebelumnya|pernah))\b",
+        user_text, re.IGNORECASE,
+    )
+    if not recall_intent:
+        return None
+    records = []
+    for line in (memory_context or "").splitlines():
+        match = re.match(r"^\[Sesi ([^;\]]+);[^\]]*\] Pemilik: (.*?) \| DW: (.*)$", line)
+        if match:
+            session_id, owner_text, _assistant_text = match.groups()
+            records.append((session_id.strip(), owner_text.strip()))
+    if not records:
+        return (
+            "Saya tidak menemukan catatan historis yang cukup relevan pada sesi sebelumnya. "
+            "Informasi tersebut belum dapat saya pastikan dari riwayat yang tersedia."
+        )
+    if len(records) == 1:
+        session_id, owner_text = records[0]
+        return (
+            "Saya menemukan catatan pada sesi " + session_id + ".\n"
+            "Informasi yang Anda sampaikan: " + owner_text
+        )
+    lines = ["Saya menemukan beberapa catatan historis yang relevan:"]
+    for session_id, owner_text in records[:3]:
+        lines.append("- Sesi " + session_id + ": " + owner_text)
+    return "\n".join(lines)
+
+
+def _explicit_memory_save_acknowledgement(user_text: str) -> str | None:
+    """Acknowledge a narrowly phrased request to retain the current message."""
+    save_intent = re.search(
+        r"\b(?:ingat|simpan|catat|rekam)\b.{0,120}\b(?:untuk sesi berikutnya|"
+        r"untuk percakapan berikutnya|di sesi berikutnya|agar diingat|informasi ini|keputusan ini)\b",
+        user_text, re.IGNORECASE,
+    )
+    if not save_intent:
+        return None
+    return (
+        "Pesan dan keputusan yang Anda sampaikan sudah tercatat dalam riwayat Terminal. "
+        "Pada sesi baru, DW akan mencari catatan tersebut sebagai bukti historis; "
+        "saya tidak akan mengubah atau menambahkan detail yang tidak Anda berikan."
+    )
+
+
 def _extract_phase_heading_answer(user_text: str, knowledge_text: str) -> str | None:
     """Return an exact roadmap heading for a specific phase-title question."""
     if not re.search(r"\b(?:judul|nama|title|heading)\b", user_text, re.IGNORECASE):
