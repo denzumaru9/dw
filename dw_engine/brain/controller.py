@@ -474,6 +474,7 @@ class UnifiedBrain:
         })
 
         # One shared request profile feeds response planning; it never authorizes tools.
+        # The rich profile is planning context only; legacy task-intent gates and policy remain unchanged.
         request_profile = understand_request(message)
         knowledge.insert(0, {
             "category": "pemahaman permintaan",
