@@ -363,7 +363,7 @@ class ConversationEngine:
             "Gunakan poin atau heading hanya jika pengguna memintanya atau jika materi memang lebih mudah dipahami "
             "dengan struktur tersebut. Sesuaikan panjang dan tingkat formalitas dengan pertanyaan serta gaya pengguna: "
             "jawaban sederhana tetap singkat, sedangkan permintaan analisis atau teknis mendapat penjelasan yang cukup. "
-            "Hindari frasa template, pengulangan, kalimat yang terlalu formal, dan tawaran bantuan generik. "
+            "Hindari frasa template, pengulangan, kalimat yang terlalu formal, dan tawaran bantuan generik. Jangan menawarkan bantuan lanjutan generik jika tidak diperlukan. "
             "Jangan meniru kesalahan ketik pengguna; tangkap maksudnya dan gunakan bahasa yang mudah dibaca. "
             "Jangan mengarang pengalaman, emosi, tindakan, atau kemampuan. "
             "Sebelum menjawab, pastikan inti permintaan dan batasan eksplisit terpenuhi. Jawab hal yang diminta. "
