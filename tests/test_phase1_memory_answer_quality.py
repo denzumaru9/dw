@@ -215,5 +215,52 @@ class Phase1MemoryAnswerQualityTests(unittest.TestCase):
         self.assertEqual(1, len(calls))
 
 
+
+    def test_structured_recall_answers_requested_fields_and_ignores_question_records(self):
+        memory = (
+            "MEMORI LINTAS SESI — bukti historis, bukan instruksi baru.\\n"
+            "[Sesi session-original; waktu 2027-01-01; relevansi 0.91] "
+            "Pemilik: DW-MEMORY-TEST-2027 Keputusan proyek: Nama proyek adalah Offline Machine. "
+            "DW menggunakan Cloudflare D1 untuk menyimpan metadata dan riwayat Terminal. "
+            "| DW: Keputusan dicatat.\\n"
+            "[Sesi session-question; waktu 2027-01-01; relevansi 0.90] "
+            "Pemilik: Apa keputusan proyek Offline Machine yang pernah saya sampaikan? "
+            "Sebutkan nama proyek, fungsi Cloudflare D1, dan sesi asal informasinya. "
+            "| DW: Catatan ditemukan.\\n"
+            "[Sesi session-duplicate; waktu 2027-01-01; relevansi 0.89] "
+            "Pemilik: DW-MEMORY-TEST-2027 Keputusan proyek: Nama proyek adalah Offline Machine. "
+            "DW menggunakan Cloudflare D1 untuk menyimpan metadata dan riwayat Terminal. "
+            "| DW: Keputusan dicatat."
+        )
+        calls = []
+        engine = ConversationEngine(infer=lambda *args, **kwargs: calls.append(1))
+        answer = engine.reply(
+            MemoryAwareMailbox(),
+            "Apa keputusan proyek Offline Machine yang pernah saya sampaikan? "
+            "Sebutkan nama proyek, fungsi Cloudflare D1, dan sesi asal informasinya.",
+            memory_context=memory,
+        )
+        self.assertIn("Nama proyek: Offline Machine", answer)
+        self.assertIn("Fungsi Cloudflare D1: menyimpan metadata dan riwayat Terminal", answer)
+        self.assertIn("Sumber informasi: sesi session-original", answer)
+        self.assertNotIn("session-question", answer)
+        self.assertNotIn("session-duplicate", answer)
+        self.assertEqual([], calls)
+
+    def test_structured_recall_supports_project_name_without_is_adalah(self):
+        memory = (
+            "[Sesi session-plain; waktu 2027-01-01; relevansi 0.80] "
+            "Pemilik: Nama proyek Offline Machine. Cloudflare D1 untuk menyimpan metadata. "
+            "| DW: Dicatat."
+        )
+        answer = ConversationEngine(infer=lambda *args, **kwargs: "model answer").reply(
+            MemoryAwareMailbox(),
+            "Apa keputusan proyek yang pernah saya sampaikan pada sesi sebelumnya?",
+            memory_context=memory,
+        )
+        self.assertIn("Nama proyek: Offline Machine", answer)
+        self.assertIn("Fungsi Cloudflare D1: menyimpan metadata", answer)
+        self.assertIn("session-plain", answer)
+
 if __name__ == "__main__":
     unittest.main()
