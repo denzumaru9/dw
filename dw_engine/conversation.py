@@ -145,7 +145,7 @@ def _cross_session_memory_answer(user_text: str, memory_context: str | None) -> 
 def _is_generic_nonanswer(answer: str) -> bool:
     """Identify repeated refusal/fallback text, not legitimate repeated facts."""
     return bool(re.search(
-        r"\\b(?:tidak memiliki kemampuan|tidak dapat memproses|tidak bisa memproses|"
+        r"\b(?:tidak memiliki kemampuan|tidak dapat memproses|tidak bisa memproses|"
         r"tidak dapat menjawab|tidak bisa menjawab|belum dapat membantu|"
         r"tidak memiliki akses|tidak mampu memahami)\\b",
         answer, re.IGNORECASE,
