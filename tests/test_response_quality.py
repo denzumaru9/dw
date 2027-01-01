@@ -4,6 +4,34 @@ from dw_engine.response_quality import deduplicate_repeated_lines, deduplicate_s
 
 
 class ResponseQualityTests(unittest.TestCase):
+
+    def test_extracts_explicit_multi_part_requirements(self):
+        from dw_engine.response_quality import extract_answer_requirements
+        self.assertEqual(
+            extract_answer_requirements("Jelaskan identitas, tujuan, arsitektur, dan kemampuan DW."),
+            ["identitas", "tujuan", "arsitektur", "kemampuan DW"],
+        )
+        self.assertEqual(
+            extract_answer_requirements("Rincian:\n1. Tujuan\n2. Batasan\n3. Status"),
+            ["Tujuan", "Batasan", "Status"],
+        )
+
+    def test_completeness_checker_reports_missing_requested_parts(self):
+        from dw_engine.response_quality import verify_answer_completeness
+        result = verify_answer_completeness(
+            "Jelaskan identitas, tujuan, arsitektur, dan kemampuan DW.",
+            "Identitas DW adalah Deterministic Worker. Tujuannya membantu orkestrasi tugas.",
+        )
+        self.assertEqual(result["status"], "incomplete")
+        self.assertEqual(result["missing"], ["arsitektur", "kemampuan DW"])
+
+    def test_completeness_checker_does_not_apply_to_single_part_chat(self):
+        from dw_engine.response_quality import verify_answer_completeness
+        self.assertEqual(
+            verify_answer_completeness("Apa itu DW?", "DW adalah Deterministic Worker.")["status"],
+            "not_applicable",
+        )
+
     def test_removes_repeated_numbered_sections_without_changing_first_copy(self):
         text = (
             "1. Kemampuan utama\n"

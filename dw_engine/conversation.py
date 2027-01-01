@@ -12,7 +12,11 @@ import re
 from dataclasses import dataclass
 from typing import Callable
 
-from .response_quality import deduplicate_repeated_lines, deduplicate_stream
+from .response_quality import (
+    deduplicate_repeated_lines,
+    deduplicate_stream,
+    verify_answer_completeness,
+)
 
 from llm_provider import (
     InferenceCancelled,
@@ -655,6 +659,11 @@ class ConversationEngine:
             "Jangan meniru kesalahan ketik pengguna; tangkap maksudnya dan gunakan bahasa yang mudah dibaca. "
             "Jangan mengarang pengalaman, emosi, tindakan, atau kemampuan. "
             "Sebelum menjawab, pastikan inti permintaan dan batasan eksplisit terpenuhi. Jawab hal yang diminta. "
+            "PENALARAN DAN VERIFIKASI JAWABAN: uraikan permintaan multi-bagian menjadi butir yang harus dijawab; "
+            "petakan setiap kesimpulan faktual ke knowledge atau riwayat yang relevan; bedakan bukti langsung, inferensi, "
+            "dan asumsi; periksa batasan serta kemungkinan kontradiksi antarsumber; jangan menyebut klaim terverifikasi "
+            "jika sumber tidak mendukungnya; nyatakan ketidakpastian secara proporsional dan jangan membuat probabilitas "
+            "confidence palsu. Sebelum selesai, periksa kelengkapan setiap butir permintaan. "
             "Jika konteks atau bukti tidak cukup, nyatakan secara spesifik apa yang belum diketahui; jangan menebak. "
             "Pertahankan fakta, nama, judul, angka, dan ID persis ketika tersedia. Jangan mengulang kalimat, paragraf, "
             "judul, atau butir daftar; setiap butir harus menambahkan informasi berbeda. "
@@ -800,6 +809,29 @@ class ConversationEngine:
         answer = deduplicate_repeated_lines(answer)
         if not answer:
             raise ConversationUnavailable("Runtime inferensi lokal DW hanya menghasilkan konten berulang.")
+        completeness = verify_answer_completeness(_text, answer)
+        if completeness["status"] == "incomplete":
+            retry_prompt = (
+                prompt
+                + "\n\nVERIFIKASI KELENGKAPAN: jawaban sebelumnya belum mencakup seluruh butir eksplisit. "
+                + "Lengkapi hanya butir yang masih kurang berdasarkan bukti tersedia; jika bukti tidak cukup, "
+                + "nyatakan secara eksplisit bahwa butir tersebut belum dapat dipastikan. Jangan mengarang.\n"
+                + "BUTIR BELUM TERJAWAB: " + "; ".join(completeness["missing"])
+                + "\nJAWABAN SEBELUMNYA: " + answer[:1200]
+                + "\nBALASAN DW:"
+            )
+            if callable(self._inference_observer):
+                self._inference_observer()
+            retry_answer, _provider, _model = self._infer(retry_prompt, json_mode=False)
+            if isinstance(retry_answer, str) and retry_answer.strip():
+                answer = deduplicate_repeated_lines(retry_answer)
+                completeness = verify_answer_completeness(_text, answer)
+        if completeness["status"] == "incomplete":
+            answer += (
+                "\n\nCatatan kelengkapan: bagian berikut belum dapat dijawab secara memadai "
+                "berdasarkan keluaran dan bukti yang tersedia: "
+                + "; ".join(completeness["missing"]) + "."
+            )
         if not all(term in answer.casefold() for term in ("dw-native", "model-assisted", "batasan")):
             verified_self_description = _render_verified_self_description(_text, knowledge_text)
             if verified_self_description is not None:
