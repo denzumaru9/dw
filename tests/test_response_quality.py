@@ -16,6 +16,15 @@ class ResponseQualityTests(unittest.TestCase):
         self.assertEqual(result.count("DW dapat menjelaskan"), 1)
         self.assertEqual(result.count("Kemampuan utama"), 1)
 
+    def test_preserves_repeated_lines_inside_code_fences(self):
+        code = "1. Example\n\n```python\nreturn value\nreturn value\n```\n"
+        result = deduplicate_repeated_lines(code)
+        self.assertEqual(result.count("return value"), 2)
+
+    def test_stream_preserves_repeated_code_lines_inside_fences(self):
+        chunks = ["```python\nreturn value\n", "return value\n```\n"]
+        self.assertEqual("".join(deduplicate_stream(chunks)), "".join(chunks))
+
     def test_keeps_distinct_lines_and_short_repeated_terms(self):
         text = "Status: siap\nStatus: siap\nDW dapat membaca konteks lokal.\nDW memvalidasi keluaran."
         self.assertEqual(
