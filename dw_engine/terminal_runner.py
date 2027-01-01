@@ -255,11 +255,21 @@ def _cross_session_memory_context(history_rows, current_session_id, current_text
     """Return bounded, relevance-ranked completed turns from prior sessions."""
     if not current_session_id or not isinstance(current_text, str) or max_turns < 1:
         return ""
-    stop = {"yang", "dan", "atau", "dari", "untuk", "dengan", "pada", "dalam",
-            "apa", "apakah", "bagaimana", "mengapa", "saya", "anda", "kami",
-            "itu", "ini", "bisa", "dapat", "tolong", "jelaskan", "tentang",
-            "the", "and", "for", "from", "with", "what", "when", "where"}
-    tokenize = lambda value: {x for x in re.findall(r"[a-z0-9_]{3,}", value.lower()) if x not in stop}
+    # Indonesian question scaffolding must not dilute the score of the actual
+    # entities and decision terms. Keep short identifiers such as "D1".
+    stop = {
+        "yang", "dan", "atau", "dari", "untuk", "dengan", "pada", "dalam",
+        "apa", "apakah", "bagaimana", "mengapa", "saya", "anda", "kami",
+        "itu", "ini", "bisa", "dapat", "tolong", "jelaskan", "tentang",
+        "pernah", "sampaikan", "sebutkan", "mohon", "ingin", "minta",
+        "the", "and", "for", "from", "with", "what", "when", "where",
+        "did", "have", "has", "was", "were", "are", "you", "your",
+    }
+    def tokenize(value):
+        return {
+            token for token in re.findall(r"[a-z0-9_]{2,}", value.casefold())
+            if token not in stop
+        }
     query = tokenize(current_text)
     if not query:
         return ""
@@ -283,12 +293,23 @@ def _cross_session_memory_context(history_rows, current_session_id, current_text
             question, response = row.get("text"), answer.get("text")
             if not isinstance(question, str) or not isinstance(response, str):
                 continue
-            overlap = query & tokenize(question + " " + response)
-            score = len(overlap) / max(1, len(query))
+            candidate_text = question + " " + response
+            candidate_terms = tokenize(candidate_text)
+            overlap = query & candidate_terms
+            # Cap the denominator so verbose natural-language questions do not
+            # suppress a strong match on their distinctive project/entity terms.
+            score = len(overlap) / max(1, min(len(query), 8))
+            normalized_query = " ".join(current_text.casefold().split())
+            normalized_candidate = " ".join(candidate_text.casefold().split())
+            phrase_bonus = 0.20 if len(normalized_query) >= 8 and (
+                normalized_query in normalized_candidate or
+                any(len(term) >= 6 and term in normalized_candidate for term in query)
+            ) else 0.0
+            score = min(1.0, score + phrase_bonus)
             if overlap and score >= 0.25:
                 ranked.append((score, int(mid) if isinstance(mid, int) else 0, sid,
                                str(row.get("created_at") or "waktu tidak tersedia"),
-                               question[:900], response[:1200]))
+                               question[:500], response[:700]))
     ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
     if not ranked:
         return ""
@@ -460,21 +481,26 @@ def main() -> int:
             mailbox_name = "dw-terminal-mailbox-" + mailbox_scope + ".sqlite3"
             scoped_mailbox = TerminalMailbox(temp / mailbox_name)
             cross_session_memory = _cross_session_memory_context(history_rows, session_id, message)
-            if cross_session_memory:
-                scoped_mailbox.send_from_dw(
-                    f"cross-session-memory:{session_id}", cross_session_memory
-                )
-                _trace("cross_session_memory_loaded", message_id=message_id,
-                       run_id=run_id, status="retrieved", char_count=len(cross_session_memory))
+            _trace(
+                "cross_session_memory_loaded" if cross_session_memory else "cross_session_memory_no_match",
+                message_id=message_id, run_id=run_id,
+                status="retrieved" if cross_session_memory else "no_match",
+                char_count=len(cross_session_memory),
+            )
             for prior in scoped_rows:
                 if prior["direction"] == "owner_to_dw":
                     scoped_mailbox.send_from_owner(prior["client_message_id"], prior["text"])
                 else:
                     scoped_mailbox.send_from_dw(prior["client_message_id"], prior["text"])
             context_mailboxes[scope_key] = scoped_mailbox
-            context_responders[scope_key] = TerminalResponder(
+            responder = TerminalResponder(
                 scoped_mailbox, runtime, conversation=ConversationEngine()
             )
+            # Keep cross-session evidence out of ordinary chat history. It is
+            # passed as a dedicated, bounded prompt section so history paging
+            # cannot evict it as an old assistant message.
+            responder.memory_context = cross_session_memory
+            context_responders[scope_key] = responder
             context_message_ids[scope_key] = {row["id"] for row in scoped_rows}
         _trace("context_loaded", message_id=message_id, run_id=run_id, status="ready")
 
