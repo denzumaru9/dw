@@ -67,6 +67,10 @@ class BrainConversationAcceptanceTests(unittest.TestCase):
                 "yang bergantung pada model inference.",
                 "Sebutkan kemampuan yang tersedia dan batasan DW.",
                 "Apa kemampuan DW sekarang?",
+                "Identitas, Tujuan, Arsitektur, dan Kemampuan DW",
+                "Jelaskan identitas dan tujuan DW.",
+                "DW itu apa?",
+                "Apa batasan DW?",
             )
             for message in messages:
                 with self.subTest(message=message):
@@ -75,7 +79,7 @@ class BrainConversationAcceptanceTests(unittest.TestCase):
                     self.assertEqual(route["capability"], "self_awareness")
                     self.assertEqual(route["operation"], "describe_self")
 
-    def test_self_model_context_is_supplied_to_model_for_capability_question(self):
+    def test_identity_purpose_architecture_and_capabilities_use_deterministic_self_model(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "repo"
             root.mkdir()
@@ -83,32 +87,25 @@ class BrainConversationAcceptanceTests(unittest.TestCase):
             state.mkdir(mode=0o700)
             runtime = Runtime(RuntimeConfig(root, state / "memory.sqlite3"))
             mailbox = TerminalMailbox(state / "terminal.sqlite3")
-            prompts = []
+            inference_calls = []
 
             def infer(prompt, *, json_mode=False):
-                self.assertFalse(json_mode)
-                prompts.append(prompt)
-                return (
-                    "DW-native menjalankan operasi deterministik yang terdaftar. "
-                    "Dialog terbuka bergantung pada model inference.",
-                    "local",
-                    "fixture-qwen",
-                )
+                inference_calls.append(prompt)
+                raise AssertionError("Identity and capability facts must not depend on model inference.")
 
             responder = TerminalResponder(
                 mailbox, runtime, conversation=ConversationEngine(infer=infer)
             )
-            message = (
-                "Jelaskan kemampuanmu saat ini. Sebutkan kemampuan yang sudah tersedia, "
-                "batasan yang masih ada, dan bedakan kemampuan DW-native dengan kemampuan "
-                "yang bergantung pada model inference."
-            )
+            message = "Identitas, Tujuan, Arsitektur, dan Kemampuan DW"
             answer = responder.handle(message)
-            self.assertTrue(answer.strip())
-            self.assertEqual(len(prompts), 1)
-            self.assertIn('"dw_native"', prompts[0])
-            self.assertIn('"model_assisted"', prompts[0])
-            self.assertIn('"known_limits"', prompts[0])
+            self.assertIn("Deterministic Worker", answer)
+            self.assertIn("Tujuan", answer)
+            self.assertIn("Arsitektur", answer)
+            self.assertIn("DW-native", answer)
+            self.assertIn("model-assisted", answer)
+            self.assertIn("Batasan", answer)
+            self.assertNotIn("Data Warehouse", answer)
+            self.assertEqual(inference_calls, [])
 
     def test_multiturn_context_correction_and_restart_flow_through_brain(self):
         with tempfile.TemporaryDirectory() as directory:
