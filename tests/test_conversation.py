@@ -80,7 +80,7 @@ class ConversationContextBudgetTests(unittest.TestCase):
         engine = ConversationEngine(
             config=ConversationConfig(max_context_chars=1800),
             infer=lambda prompt, *, json_mode=False: ("jawaban", "test", "fixture"),
-            context_observer=lambda event, value: observations.append((event, value)),
+            context_metrics_observer=lambda event, value: observations.append((event, value)),
         )
         engine._build_prompt(FakeMailbox([]), "Jelaskan status DW.", None)
         metrics = dict(observations)
