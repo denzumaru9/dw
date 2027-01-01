@@ -450,7 +450,11 @@ class ConversationStateContextTests(unittest.TestCase):
         self.assertNotIn("Audit sudah selesai", rendered)
 
     def test_conversation_state_is_integrated_into_prompt(self):
-        engine, captured = self.capture_engine(ConversationConfig(max_context_chars=6000))
+        captured = {}
+        def infer(prompt, *, json_mode=False):
+            captured["prompt"] = prompt
+            return "jawaban", "local", "test-model"
+        engine = ConversationEngine(config=ConversationConfig(max_context_chars=6000), infer=infer)
         rows = [
             {"id": 1, "direction": "owner_to_dw", "text": "Kita membahas roadmap Phase 1.", "status": "processed"},
             {"id": 2, "direction": "dw_to_owner", "text": "Baik.", "status": "processed"},
