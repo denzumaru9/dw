@@ -46,10 +46,32 @@ class LocalSemanticEmbeddingTests(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True):
             self.assertIsNone(load_local_semantic_embedder())
 
+    def test_enabled_embedder_is_cached_for_repeated_terminal_turns(self):
+        from dw_engine.semantic_embeddings import _load_cached_local_semantic_embedder
+
+        _load_cached_local_semantic_embedder.cache_clear()
+        with patch.dict(os.environ, {
+            "DW_SEMANTIC_EMBEDDINGS_ENABLED": "true",
+            "DW_SEMANTIC_EMBEDDING_CACHE": "/tmp/dw-test-embedding-cache",
+            "DW_SEMANTIC_EMBEDDING_THREADS": "2",
+        }, clear=True):
+            with patch("dw_engine.semantic_embeddings.LocalSemanticEmbedder") as constructor:
+                instance = object()
+                constructor.return_value = instance
+                first = load_local_semantic_embedder()
+                second = load_local_semantic_embedder()
+                self.assertIs(first, instance)
+                self.assertIs(second, instance)
+                constructor.assert_called_once()
+        _load_cached_local_semantic_embedder.cache_clear()
+
     def test_missing_local_model_falls_back_without_download(self):
+        from dw_engine.semantic_embeddings import _load_cached_local_semantic_embedder
+        _load_cached_local_semantic_embedder.cache_clear()
         with patch.dict(os.environ, {"DW_SEMANTIC_EMBEDDINGS_ENABLED": "true"}, clear=True):
             with patch("dw_engine.semantic_embeddings.LocalSemanticEmbedder", side_effect=ValueError("cache missing")):
                 self.assertIsNone(load_local_semantic_embedder())
+        _load_cached_local_semantic_embedder.cache_clear()
 
 
 if __name__ == "__main__":
