@@ -51,7 +51,7 @@ class Phase1MemoryAnswerQualityTests(unittest.TestCase):
                               memory_context=memory)
         self.assertIn("session-alpha", captured["prompt"])
         self.assertIn("gunakan bukti historis", captured["prompt"])
-        self.assertIn("PESAN PENGGUNA SAAT INI:\nApa keputusan proyek dari sesi sebelumnya?", captured["prompt"])
+        self.assertIn("PESAN PENGGUNA SAAT INI:\nJelaskan informasi proyek berdasarkan bukti yang tersedia.", captured["prompt"])
         self.assertIn("Offline Machine", answer)
 
     def test_identical_answer_for_a_different_question_triggers_one_relevance_retry(self):
