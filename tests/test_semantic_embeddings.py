@@ -1,0 +1,56 @@
+from __future__ import annotations
+
+import os
+import unittest
+from unittest.mock import patch
+
+from dw_engine.semantic_embeddings import LocalSemanticEmbedder, load_local_semantic_embedder
+
+
+class FakeEmbeddingModel:
+    def query_embed(self, values):
+        self.query_values = values
+        return [[1.0, 0.0]]
+
+    def passage_embed(self, values):
+        self.passage_values = values
+        return [[1.0, 0.0], [0.0, 1.0]][:len(values)]
+
+
+class LocalSemanticEmbeddingTests(unittest.TestCase):
+    def test_scores_candidates_with_query_and_passage_api(self):
+        model = FakeEmbeddingModel()
+        embedder = LocalSemanticEmbedder(model=model)
+        scores = embedder.score_candidates("query text", ["related", "unrelated"])
+        self.assertEqual(model.query_values, ["query text"])
+        self.assertEqual(model.passage_values, ["related", "unrelated"])
+        self.assertEqual(scores, [1.0, 0.0])
+
+    def test_rejects_non_finite_vectors(self):
+        class InvalidModel(FakeEmbeddingModel):
+            def query_embed(self, values):
+                return [[float("nan")]]
+
+        with self.assertRaises(ValueError):
+            LocalSemanticEmbedder(model=InvalidModel()).score_candidates("q", ["p"])
+
+    def test_rejects_dimension_mismatch(self):
+        class MismatchModel(FakeEmbeddingModel):
+            def passage_embed(self, values):
+                return [[1.0, 0.0, 0.0]]
+
+        with self.assertRaises(ValueError):
+            LocalSemanticEmbedder(model=MismatchModel()).score_candidates("q", ["p"])
+
+    def test_disabled_by_default(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertIsNone(load_local_semantic_embedder())
+
+    def test_missing_local_model_falls_back_without_download(self):
+        with patch.dict(os.environ, {"DW_SEMANTIC_EMBEDDINGS_ENABLED": "true"}, clear=True):
+            with patch("dw_engine.semantic_embeddings.LocalSemanticEmbedder", side_effect=ValueError("cache missing")):
+                self.assertIsNone(load_local_semantic_embedder())
+
+
+if __name__ == "__main__":
+    unittest.main()
