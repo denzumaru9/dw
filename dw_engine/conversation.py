@@ -350,9 +350,11 @@ def _derive_conversation_state(history: list[dict[str, str]]) -> dict:
 
 def _render_conversation_state(history: list[dict[str, str]], *, budget: int = 1800) -> str:
     """Render explicit owner-grounded state without inventing task completion."""
+    if budget <= 0:
+        return ""
     state = _derive_conversation_state(history)
     if not state["latest_request"]:
-        return "(belum ada state percakapan sebelumnya)"
+        return "(belum ada state percakapan sebelumnya)"[:budget]
     lines = [
         f"Topik aktif: {state['topic']}.",
         f"Topik yang baru dibahas: {', '.join(state['recent_topics']) or 'umum'}.",
