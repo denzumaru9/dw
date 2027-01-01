@@ -321,14 +321,24 @@ def _retrieve_cross_session_memory(history_rows, current_session_id, current_tex
     neural_status = "disabled"
     fallback_reason = None
     neural_enabled = os.getenv("DW_SEMANTIC_EMBEDDINGS_ENABLED", "").strip().lower() == "true"
-    if neural_enabled:
-        # Avoid model startup unless at least one completed historical pair exists.
-        embedder = load_local_semantic_embedder()
-        if embedder is None:
+    # The loader itself enforces opt-in and local-cache-only policy. Calling it
+    # here preserves injectable test/runtime adapters while remaining lazy.
+    embedder = load_local_semantic_embedder()
+    if embedder is None:
+        if neural_enabled:
             neural_status = "unavailable"
             fallback_reason = "model_or_local_cache_unavailable"
-        else:
-            try:
+        # Preserve the deterministic relevance gate when neural is disabled
+        # or unavailable; unrelated history must never enter the prompt.
+        ranked = [
+            item for item in seen_records.values()
+            if item[0] >= 0.20 and (
+                item[6]["lexical"] >= 0.08 or item[6]["semantic"] >= 0.18
+            )
+        ]
+        ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    else:
+        try:
                 candidates = list(seen_records.values())
                 candidate_texts = [item[4] + " " + item[5] for item in candidates]
                 neural_scores = embedder.score_candidates(current_text, candidate_texts)
@@ -356,18 +366,18 @@ def _retrieve_cross_session_memory(history_rows, current_session_id, current_tex
                     ):
                         reranked.append((combined, mid, sid, created, question, response, features))
                 ranked = sorted(reranked, key=lambda item: (item[0], item[1]), reverse=True)
-                neural_status = "active"
-            except Exception as exc:
-                # A local model/cache problem must never break Terminal memory retrieval.
-                neural_status = "failed_fallback"
-                fallback_reason = type(exc).__name__
-                ranked = [
-                    item for item in seen_records.values()
-                    if item[0] >= 0.20 and (
-                        item[6]["lexical"] >= 0.08 or item[6]["semantic"] >= 0.18
-                    )
-                ]
-                ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
+            neural_status = "active"
+        except Exception as exc:
+            # A local model/cache problem must never break Terminal memory retrieval.
+            neural_status = "failed_fallback"
+            fallback_reason = type(exc).__name__
+            ranked = [
+                item for item in seen_records.values()
+                if item[0] >= 0.20 and (
+                    item[6]["lexical"] >= 0.08 or item[6]["semantic"] >= 0.18
+                )
+            ]
+            ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
 
     if not ranked:
         return {**empty, "neural_status": neural_status, "fallback_reason": fallback_reason}
