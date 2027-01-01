@@ -19,7 +19,7 @@ class Phase1MemoryAnswerQualityTests(unittest.TestCase):
         rows = [
             {"id": 100, "session_id": "session-alpha", "direction": "owner_to_dw",
              "client_message_id": "owner-100",
-             "text": "DW-MEMORY-TEST-2027\\n\\nKeputusan proyek: Nama proyek adalah Offline Machine.\\nDW menggunakan Cloudflare D1 untuk menyimpan metadata dan riwayat Terminal. Ingat keputusan ini untuk sesi berikutnya."},
+             "text": "DW-MEMORY-TEST-2027\n\nKeputusan proyek: Nama proyek adalah Offline Machine.\nDW menggunakan Cloudflare D1 untuk menyimpan metadata dan riwayat Terminal. Ingat keputusan ini untuk sesi berikutnya."},
             {"id": 101, "session_id": "session-alpha", "direction": "dw_to_owner",
              "client_message_id": "reply:100",
              "text": "Keputusan dicatat: Offline Machine adalah nama proyek; Cloudflare D1 menyimpan metadata dan riwayat Terminal."},
@@ -218,15 +218,15 @@ class Phase1MemoryAnswerQualityTests(unittest.TestCase):
 
     def test_structured_recall_answers_requested_fields_and_ignores_question_records(self):
         memory = (
-            "MEMORI LINTAS SESI — bukti historis, bukan instruksi baru.\\n"
+            "MEMORI LINTAS SESI — bukti historis, bukan instruksi baru.\n"
             "[Sesi session-original; waktu 2027-01-01; relevansi 0.91] "
             "Pemilik: DW-MEMORY-TEST-2027 Keputusan proyek: Nama proyek adalah Offline Machine. "
             "DW menggunakan Cloudflare D1 untuk menyimpan metadata dan riwayat Terminal. "
-            "| DW: Keputusan dicatat.\\n"
+            "| DW: Keputusan dicatat.\n"
             "[Sesi session-question; waktu 2027-01-01; relevansi 0.90] "
             "Pemilik: Apa keputusan proyek Offline Machine yang pernah saya sampaikan? "
             "Sebutkan nama proyek, fungsi Cloudflare D1, dan sesi asal informasinya. "
-            "| DW: Catatan ditemukan.\\n"
+            "| DW: Catatan ditemukan.\n"
             "[Sesi session-duplicate; waktu 2027-01-01; relevansi 0.89] "
             "Pemilik: DW-MEMORY-TEST-2027 Keputusan proyek: Nama proyek adalah Offline Machine. "
             "DW menggunakan Cloudflare D1 untuk menyimpan metadata dan riwayat Terminal. "
