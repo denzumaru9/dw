@@ -262,7 +262,7 @@ works on the physical device. Phase 7 remains IN_PROGRESS and unaccepted.
 - Removed the mandatory model-generated planning pass from ordinary natural-language requests. They now enter the single bounded `inference.local/generate` step directly, so the first generation is the user-visible response stream rather than a hidden preliminary plan followed by several additional generations.
 - The Brain still records and verifies the deterministic one-step objective for ordinary chat. The explicit `/summarize-and-actions` command retains its bounded two-step workflow.
 - Added an explicit `MODEL_LOADED` / `MODEL_NOT_LOADED` runtime indicator to the Core screen. It reflects the live provider state; it is not inferred from the presence of a GGUF file.
-- The APK does not bundle a GGUF. The Owner must select the 0.5B Qwen2.5 Instruct GGUF from device storage, let DW stage and preflight it, then press **Muat model**. A successful native load and a real prompt/response on Vivo Y16 are still required before local inference can be claimed.
+- The APK does not bundle a GGUF. The project-wide local coder baseline is Qwen2.5-Coder 1.5B, but its Q4_K_M GGUF exceeds the current 700 MiB Android import ceiling. Do not select or load a 0.5B fallback; Android local inference remains blocked until a 1.5B-compatible quantization, import policy, RAM preflight, and Vivo Y16 acceptance are validated.
 - These source changes have not yet been validated by the consolidated Android workflow or physical-device acceptance. Phase 7 remains IN_PROGRESS.
 
 
