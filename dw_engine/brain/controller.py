@@ -517,11 +517,11 @@ class UnifiedBrain:
                             "capabilities": {
                                 "classification": "DW-native operations are registered runtime capabilities; open-ended conversation and language generation depend on model inference.",
                                 "dw_native": "; ".join(
-                                    str(item.get("capability")) for item in native
+                                    str(item.get("capability")) for item in native[:6]
                                     if isinstance(item, dict) and item.get("capability")
                                 ),
                                 "model_assisted": "; ".join(
-                                    str(item.get("capability")) for item in assisted
+                                    str(item.get("capability")) for item in assisted[:3]
                                     if isinstance(item, dict) and item.get("capability")
                                 ),
                             },
