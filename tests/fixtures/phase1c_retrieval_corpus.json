@@ -1,0 +1,270 @@
+{
+  "version": "2027-01-01-v1",
+  "description": "Fixed hand-labelled Indonesian/English retrieval set for Phase 1.C; synthetic DW domain examples, not production telemetry.",
+  "queries": [
+    {
+      "id": "q01",
+      "query": "Di mana riwayat chat lintas sesi DW disimpan?",
+      "relevant_ids": [
+        "d01"
+      ],
+      "candidates": [
+        {
+          "id": "d01",
+          "text": "Cloudflare D1 stores Terminal history and conversation metadata through the DW memory Worker."
+        },
+        {
+          "id": "d02",
+          "text": "The local coding model standard is Qwen2.5-Coder 1.5B."
+        },
+        {
+          "id": "d03",
+          "text": "The DW Android target device is Vivo Y16 running Android 12."
+        },
+        {
+          "id": "d04",
+          "text": "The memory restore retention window is seven days."
+        },
+        {
+          "id": "d05",
+          "text": "The Terminal UI supports copying individual replies and execution logs."
+        },
+        {
+          "id": "d06",
+          "text": "The local embedding cache is stored under the user's home cache directory."
+        }
+      ]
+    },
+    {
+      "id": "q02",
+      "query": "How does DW recall facts from earlier Terminal sessions?",
+      "relevant_ids": [
+        "d07"
+      ],
+      "candidates": [
+        {
+          "id": "d01",
+          "text": "Cloudflare D1 stores Terminal history and conversation metadata through the DW memory Worker."
+        },
+        {
+          "id": "d07",
+          "text": "DW retrieves completed owner-question and DW-answer pairs from prior sessions, ranks them, and includes provenance in the prompt."
+        },
+        {
+          "id": "d08",
+          "text": "A fresh login starts a new Terminal session while older sessions remain selectable."
+        },
+        {
+          "id": "d09",
+          "text": "The local model cache is optional and never downloaded by the runtime."
+        },
+        {
+          "id": "d10",
+          "text": "The CI evidence verifier checks workflow artifacts against pull request commits."
+        },
+        {
+          "id": "d11",
+          "text": "The Terminal response stream is bounded by a configured deadline."
+        }
+      ]
+    },
+    {
+      "id": "q03",
+      "query": "Apa model lokal yang menjadi standar untuk coding DW?",
+      "relevant_ids": [
+        "d12"
+      ],
+      "candidates": [
+        {
+          "id": "d12",
+          "text": "Qwen2.5-Coder 1.5B is the repository's standard local coding model."
+        },
+        {
+          "id": "d13",
+          "text": "Multilingual E5 small is an embedding model for semantic retrieval, not text generation."
+        },
+        {
+          "id": "d14",
+          "text": "Cloudflare D1 stores memory metadata and Terminal history."
+        },
+        {
+          "id": "d15",
+          "text": "The DW Worker uses a seven-day restore retention policy."
+        },
+        {
+          "id": "d16",
+          "text": "The Android device target is a Vivo Y16 with Android 12."
+        },
+        {
+          "id": "d17",
+          "text": "Terminal can copy a previous response to the clipboard."
+        }
+      ]
+    },
+    {
+      "id": "q04",
+      "query": "Where is the optional neural embedding model cache located?",
+      "relevant_ids": [
+        "d18"
+      ],
+      "candidates": [
+        {
+          "id": "d18",
+          "text": "DW stores FastEmbed model artifacts in the local cache directory configured by DW_SEMANTIC_EMBEDDING_CACHE, defaulting to ~/.cache/dw/fastembed."
+        },
+        {
+          "id": "d19",
+          "text": "The standard code generation model is Qwen2.5-Coder 1.5B."
+        },
+        {
+          "id": "d20",
+          "text": "Completed memory turns retain their originating session identifier and timestamp."
+        },
+        {
+          "id": "d21",
+          "text": "The Cloudflare D1 restore window is seven days."
+        },
+        {
+          "id": "d22",
+          "text": "The Phase 1.C retrieval backend remains opt-in until quality and resource benchmarks pass."
+        },
+        {
+          "id": "d23",
+          "text": "Terminal starts a fresh session after login."
+        }
+      ]
+    },
+    {
+      "id": "q05",
+      "query": "Berapa lama masa retensi pemulihan memori D1?",
+      "relevant_ids": [
+        "d24"
+      ],
+      "candidates": [
+        {
+          "id": "d24",
+          "text": "Cloudflare D1 memory restore retention is seven days."
+        },
+        {
+          "id": "d25",
+          "text": "DW cross-session retrieval uses completed owner and assistant message pairs."
+        },
+        {
+          "id": "d26",
+          "text": "Qwen2.5-Coder 1.5B is the standard local coding model."
+        },
+        {
+          "id": "d27",
+          "text": "The embedding model cache is optional and local-only."
+        },
+        {
+          "id": "d28",
+          "text": "Terminal UI provides copy controls for replies and logs."
+        },
+        {
+          "id": "d29",
+          "text": "The device target is Vivo Y16 on Android 12."
+        }
+      ]
+    },
+    {
+      "id": "q06",
+      "query": "What Android handset is the current DW device target?",
+      "relevant_ids": [
+        "d30"
+      ],
+      "candidates": [
+        {
+          "id": "d30",
+          "text": "The Android acceptance target is a Vivo Y16 running Android 12, API level 31."
+        },
+        {
+          "id": "d31",
+          "text": "Cloudflare D1 stores Terminal metadata and conversation history."
+        },
+        {
+          "id": "d32",
+          "text": "Multilingual E5 small creates 384-dimensional semantic vectors."
+        },
+        {
+          "id": "d33",
+          "text": "The local coding model is Qwen2.5-Coder 1.5B."
+        },
+        {
+          "id": "d34",
+          "text": "The restore retention policy is seven days."
+        },
+        {
+          "id": "d35",
+          "text": "The Terminal login creates a fresh session."
+        }
+      ]
+    },
+    {
+      "id": "q07",
+      "query": "Apa status pengembangan hybrid semantic memory Phase 1.C sekarang?",
+      "relevant_ids": [
+        "d36"
+      ],
+      "candidates": [
+        {
+          "id": "d36",
+          "text": "Phase 1.C is IN_PROGRESS: the optional local neural reranker is integrated, but quality, isolation, latency, CPU and RAM acceptance benchmarks remain open."
+        },
+        {
+          "id": "d37",
+          "text": "Phase 1.A adds heuristic semantic request understanding."
+        },
+        {
+          "id": "d38",
+          "text": "Phase 1.B reconstructs topic, correction, control signal and constraint state from mailbox history."
+        },
+        {
+          "id": "d39",
+          "text": "Phase 1.D covers multi-step reasoning and answer verification."
+        },
+        {
+          "id": "d40",
+          "text": "Phase 0 is the only accepted official phase."
+        },
+        {
+          "id": "d41",
+          "text": "The Android device acceptance for Phase 7 is waived."
+        }
+      ]
+    },
+    {
+      "id": "q08",
+      "query": "How does DW handle two conflicting answers found in old sessions?",
+      "relevant_ids": [
+        "d42"
+      ],
+      "candidates": [
+        {
+          "id": "d42",
+          "text": "When the same historical question has multiple different answers, DW marks a conflict and refuses deterministic recall instead of choosing one."
+        },
+        {
+          "id": "d43",
+          "text": "The local model cache is loaded once per process and reused."
+        },
+        {
+          "id": "d44",
+          "text": "The D1 restore retention period is seven days."
+        },
+        {
+          "id": "d45",
+          "text": "The local coding model is Qwen2.5-Coder 1.5B."
+        },
+        {
+          "id": "d46",
+          "text": "The Terminal UI starts a new session after login."
+        },
+        {
+          "id": "d47",
+          "text": "The neural embedding backend is disabled unless explicitly enabled."
+        }
+      ]
+    }
+  ]
+}
