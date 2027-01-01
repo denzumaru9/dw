@@ -353,6 +353,17 @@ class ConversationEngine:
             if research_context else ""
         )
 
+        self_model_language_instruction = (
+            "DESKRIPSI KEMAMPUAN DW: pertanyaan ini menyangkut model kemampuan aktual. Jawab semua aspek "
+            "yang diminta pengguna dan gunakan isi self-model sebagai bukti utama. Bedakan secara eksplisit "
+            "kemampuan DW-native dari kemampuan model-assisted; gunakan kedua istilah itu agar perbedaannya "
+            "jelas. Jelaskan batasan yang tercantum pada known_limits, jangan menyembunyikannya atau mengarang "
+            "kemampuan. Berikan contoh yang relevan dari data dw_native dan model_assisted, bukan dump seluruh "
+            "daftar registry. Jika pengguna meminta beberapa bagian, pastikan setiap bagian terjawab; format "
+            "ringkas boleh, tetapi jangan mengorbankan kelengkapan."
+            if self_model_context else ""
+        )
+
         prompt = (
             "Anda adalah DW. Gunakan Bahasa Indonesia yang alami secara default; ikuti bahasa lain "
             "jika pengguna memakainya atau memintanya. "
@@ -382,6 +393,7 @@ class ConversationEngine:
             "Untuk keamanan, berikan penjelasan defensif, mitigasi, dan pengujian aman; jangan berikan payload "
             "eksploitasi atau langkah serangan yang dapat disalahgunakan.\n\n"
             f"{research_language_instruction}\n\n"
+            f"{self_model_language_instruction}\n\n"
             f"STATUS RUNTIME AKTUAL:\n{runtime_context}\n\n"
             f"KNOWLEDGE RELEVAN:\n{knowledge_text or '(tidak ada)'}\n\n"
             f"RIWAYAT PERCAKAPAN:\n{history_text or '(belum ada)'}\n\n"
