@@ -105,6 +105,79 @@ structured output, no external fallback.
 Acceptance: IMPLEMENTATION_COMPLETE; formal Owner acceptance tetap pending.
 PR #307 menambahkan context compaction lokal dan bounded streaming retry.
 
+SUB-PHASE PENGEMBANGAN KOGNITIF PHASE 1
+Sub-phase berikut memperluas kualitas inference dan core conversation pada
+komponen yang sudah ada. Ini adalah backlog pengembangan bertahap di dalam
+Phase 1, bukan fase resmi baru, bukan perubahan implementation_queue, dan
+tidak mengubah status IMPLEMENTATION_COMPLETE maupun acceptance Phase 1.
+Setiap sub-phase wajib mengaudit caller/state owner terlebih dahulu, mengintegrasi
+hasilnya melalui ConversationEngine dan UnifiedBrain yang sudah ada, lalu
+menjalankan unit, integration, regression, dan Terminal acceptance yang relevan.
+
+SUB-PHASE 1.A — SEMANTIC REQUEST UNDERSTANDING
+Prioritas: memahami maksud, entitas, dan rujukan berdasarkan konteks, bukan
+hanya pencocokan kata.
+Ruang kerja: tingkatkan intent classification; entity extraction/resolution;
+coreference dan reference resolution ("itu", "yang tadi", "keputusan tersebut");
+deteksi ambiguitas; pertahankan deterministic policy sebagai pengaman.
+Komponen pemilik: `dw_engine/intent.py`, `dw_engine/conversation.py`,
+`dw_engine/brain/controller.py`.
+Integrasi: jalur Terminal → ConversationEngine → UnifiedBrain; tidak membuat
+intent router atau conversation engine kedua.
+Acceptance: paraphrase dan variasi bahasa dikenali; rujukan lintas-turn terikat
+ke entitas yang benar; ambiguitas tidak ditebak; route dan izin tetap fail-closed.
+
+SUB-PHASE 1.B — CONVERSATION STATE DAN CONTEXT MANAGEMENT
+Prioritas: mempertahankan maksud percakapan dan konteks kerja lintas-turn.
+Ruang kerja: conversation state tracking (tanya, koreksi, persetujuan,
+pembatalan, kelanjutan); topic tracking; pemilihan konteks relevan; summarization
+yang mempertahankan keputusan, batasan, status tugas, dan provenance.
+Komponen pemilik: `dw_engine/conversation.py`, `dw_engine/terminal_runner.py`,
+`dw_engine/response_quality.py`.
+Integrasi: state percakapan tetap dimiliki ConversationEngine/mailbox yang ada;
+tidak membuat session store atau memory owner kedua.
+Acceptance: multi-turn, interupsi topik, koreksi, dan resume tetap konsisten;
+context compaction tidak menghilangkan keputusan/batasan penting; token/context
+budget terukur; tidak terjadi kebocoran antar-owner atau antar-installation.
+
+SUB-PHASE 1.C — HYBRID SEMANTIC MEMORY RETRIEVAL
+Prioritas: mengambil memori yang relevan berdasarkan makna, bukan hanya overlap
+kata.
+Ruang kerja: hybrid lexical + semantic retrieval; metadata/session filters;
+reranking kandidat; deduplication; freshness dan conflict handling; provenance
+yang bisa ditelusuri. Embedding harus dapat dijalankan lokal/offline dan tidak
+boleh menambah layanan berbayar atau fallback tersembunyi.
+Komponen pemilik: `dw_engine/knowledge_retrieval.py`, `dw_engine/terminal_runner.py`,
+`dw_engine/conversation.py`, serta kontrak memory/knowledge yang sudah ada.
+Integrasi: gunakan pemilik Knowledge dan mailbox yang sekarang; retrieval harus
+masuk ke prompt/decision path dengan trace yang membedakan retrieved, selected,
+dan actually-used.
+Acceptance: benchmark pertanyaan paraphrase dan recall lintas-sesi; precision,
+recall, ranking, provenance, isolation, freshness, dan latency diukur; hasil
+yang tidak relevan tidak boleh dipaksakan menjadi jawaban.
+
+SUB-PHASE 1.D — MULTI-STEP REASONING DAN ANSWER VERIFICATION
+Prioritas: memastikan jawaban menjawab permintaan, konsisten, dan berbasis bukti.
+Ruang kerja: problem decomposition; hypothesis/evidence mapping; constraint
+checking; contradiction detection; uncertainty/confidence calibration;
+answer completeness dan claim verification. Penalaran internal tidak perlu
+menampilkan chain-of-thought; keluaran harus menyajikan kesimpulan, alasan
+ringkas, bukti, serta batasan yang relevan.
+Komponen pemilik: `dw_engine/reasoning.py`, `dw_engine/problem_analysis.py`,
+`dw_engine/response_quality.py`, `dw_engine/research_verifier.py`,
+`dw_engine/conversation.py`.
+Integrasi: verifikasi ditempatkan pada jalur response yang sudah ada sebelum
+reply dipersistenkan/dikirim; tidak membuat validator atau Brain kedua.
+Acceptance: jawaban multi-bagian memenuhi seluruh field; klaim tanpa bukti,
+kontradiksi, dan ketidakpastian ditandai; tidak mengarang fakta saat bukti
+kurang; latency dan kualitas dibandingkan terhadap baseline.
+
+Batas sub-phase: dynamic tool orchestration tetap mengikuti capability registry
+dan OwnerPolicy Phase 2/7; autonomous execution tetap mengikuti Phase 4/7;
+continuous learning/promosi model tetap mengikuti Phase 9. Sub-phase Phase 1
+tidak memperluas otorisasi coding, training, GitHub mutation, deployment,
+security/authz, atau provider eksternal.
+
 FASE 2 — UNIFIED BRAIN DAN OBJECTIVE CONTROL PYTHON
 ---------------------------------------------------
 Status: IMPLEMENTATION_COMPLETE_ACCEPTANCE_PENDING
