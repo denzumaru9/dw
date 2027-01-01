@@ -329,6 +329,7 @@ class TerminalResponder:
         self.mailbox = mailbox
         self.runtime = runtime
         self.conversation = conversation or ConversationEngine()
+        self.memory_context = ""
         # Resolve lazy conversation dependencies before the API starts accepting
         # messages. Missing Brain/knowledge modules must fail startup, never the
         # first owner message.
@@ -542,6 +543,7 @@ class TerminalResponder:
             mailbox=self.mailbox,
             message=text,
             conversation=self.conversation,
+            memory_context=self.memory_context,
         )
         if not result.success:
             return (result.reason or "DW belum dapat menyusun balasan percakapan melalui runtime yang tersedia.")[:4000]
