@@ -875,14 +875,24 @@ describe("Gateway request and capacity bounds", () => {
     };
     const event = { event: "inference_started", message_id: 77, run_id: "run-77",
       provider: "inferway", model: "qwen/test-model", runtime_kind: "github_actions_ephemeral" };
-    const write = await signed("POST", "/v1/terminal/runner/traces", JSON.stringify({ events: [event] }));
+    const memoryEvents = [
+      { event: "context_loaded", message_id: 77, run_id: "run-77",
+        status: "memory_retrieved", char_count: 420 },
+      { event: "context_loaded", message_id: 78, run_id: "run-78",
+        status: "memory_no_match", char_count: 0 },
+    ];
+    const write = await signed("POST", "/v1/terminal/runner/traces",
+      JSON.stringify({ events: [event, ...memoryEvents] }));
     expect(write.status).toBe(201);
-    expect(await write.json()).toEqual({ accepted: 1 });
+    expect(await write.json()).toEqual({ accepted: 3 });
     const read = await signed("GET", "/v1/terminal/traces?after=0&limit=20");
     expect(read.status).toBe(200);
     const payload = await read.json() as { traces: Array<Record<string, unknown>> };
-    expect(payload.traces).toHaveLength(1);
+    expect(payload.traces).toHaveLength(3);
     expect(payload.traces[0]).toMatchObject({ message_id: 77, run_id: "run-77", event: "inference_started", provider: "inferway" });
+    expect(payload.traces.map((item) => item.event)).toEqual([
+      "inference_started", "context_loaded", "context_loaded",
+    ]);
     expect(JSON.stringify(payload)).not.toContain("prompt");
     const invalid = await signed("POST", "/v1/terminal/runner/traces", JSON.stringify({ events: [{ ...event, prompt: "private message" }] }));
     expect(invalid.status).toBe(400);
