@@ -109,8 +109,8 @@ def understand_request(task: str) -> dict[str, Any]:
 
 def classify_task_intent(task: str) -> dict[str, str]:
     """Backward-compatible two-field classifier used by existing coding gates."""
-    text = re.sub(r"\\[[A-Z_]+=[^\\]]+\\]", "", str(task or ""))
-    text = re.sub(r"\\s+", " ", text).strip()
+    text = re.sub(r"\[[A-Z_]+=[^\]]+\]", "", str(task or ""))
+    text = re.sub(r"\s+", " ", text).strip()
     if not text:
         return {"intent": "ambiguous", "reason": "empty_task"}
     code_action = bool(_CODE_ACTION.search(text))
