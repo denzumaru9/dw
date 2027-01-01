@@ -650,10 +650,14 @@ class UnifiedBrain:
                 verification_prompt = (
                     "Audit factual claims in this DW research answer using only the provided source evidence. "
                     "Do not invent sources. Split the answer into at most 12 atomic factual claims. "
-                    "For each claim return claim, source_ids (1-based IDs from the evidence list), verdict "
+                    "For each claim return claim, supporting_source_ids and contradicting_source_ids "
+                    "(1-based IDs from the evidence list), verdict "
                     "(corroborated, single_source, contradicted, or unverified), and a short rationale. "
-                    "Use corroborated only when at least two distinct cited domains directly support the claim. "
-                    "If evidence is insufficient, mark unverified. Return JSON object with claims array only.\n"
+                    "Use corroborated only when at least two distinct hosts directly support the claim. "
+                    "Use contradicted only when at least one source supports AND a different source opposes "
+                    "the same atomic claim; cite both sides explicitly. Never reuse one source on both sides. "
+                    "If evidence is insufficient or sources discuss different aspects, mark unverified. "
+                    "Return JSON object with claims array only.\n"
                     "ANSWER:\n" + answer[:6000] + "\nEVIDENCE:\n" + json.dumps(
                         [{"id": i + 1, **item} for i, item in enumerate(source_bundle)],
                         ensure_ascii=False,
@@ -669,7 +673,7 @@ class UnifiedBrain:
                             "unverified": "belum terverifikasi",
                         }
                         audit_lines = [
-                            f"- {item['claim']} — {labels[item['verdict']]} (sumber: {', '.join(str(i) for i in item['source_ids']) or 'tidak ada'})"
+                            f"- {item['claim']} — {labels[item['verdict']]} (mendukung: {', '.join(str(i) for i in item.get('supporting_source_ids', [])) or '—'}; menyangkal: {', '.join(str(i) for i in item.get('contradicting_source_ids', [])) or '—'})"
                             for item in verification["claims"][:12]
                         ]
                         answer += (
