@@ -485,7 +485,7 @@ def main() -> int:
                 "cross_session_memory_loaded" if cross_session_memory else "cross_session_memory_no_match",
                 message_id=message_id, run_id=run_id,
                 status="retrieved" if cross_session_memory else "no_match",
-                char_count=len(cross_session_memory),
+                char_count=min(len(cross_session_memory), 4000),
             )
             for prior in scoped_rows:
                 if prior["direction"] == "owner_to_dw":
