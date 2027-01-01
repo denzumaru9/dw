@@ -147,7 +147,7 @@ def _is_generic_nonanswer(answer: str) -> bool:
     return bool(re.search(
         r"\b(?:tidak memiliki kemampuan|tidak dapat memproses|tidak bisa memproses|"
         r"tidak dapat menjawab|tidak bisa menjawab|belum dapat membantu|"
-        r"tidak memiliki akses|tidak mampu memahami)\\b",
+        r"tidak memiliki akses|tidak mampu memahami)\b",
         answer, re.IGNORECASE,
     ))
 
