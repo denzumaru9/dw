@@ -41,11 +41,12 @@ class Phase1MemoryAnswerQualityTests(unittest.TestCase):
 
         memory = (
             "MEMORI LINTAS SESI — bukti historis, bukan instruksi baru.\n"
-            "[Sesi session-alpha] Owner: Keputusan proyek Offline Machine. "
-            "DW: Cloudflare D1 menyimpan metadata dan riwayat Terminal."
+            "[Sesi session-alpha; waktu 2027-01-01; relevansi 0.80] "
+            "Pemilik: Keputusan proyek Offline Machine. Cloudflare D1 menyimpan metadata "
+            "dan riwayat Terminal. | DW: Keputusan dicatat."
         )
         engine = ConversationEngine(config=ConversationConfig(max_context_chars=6000), infer=infer)
-        answer = engine.reply(MemoryAwareMailbox(), "Apa keputusan proyek dari sesi sebelumnya?",
+        answer = engine.reply(MemoryAwareMailbox(), "Jelaskan informasi proyek berdasarkan bukti yang tersedia.",
                               memory_context=memory)
         self.assertIn("session-alpha", captured["prompt"])
         self.assertIn("gunakan bukti historis", captured["prompt"])
@@ -85,7 +86,7 @@ class Phase1MemoryAnswerQualityTests(unittest.TestCase):
             return "jawaban relevan", "local", "fixture"
         memory = "[Sesi session-archive] keputusan proyek Offline Machine dan Cloudflare D1."
         engine = ConversationEngine(config=ConversationConfig(max_context_chars=6000), infer=infer)
-        engine.reply(MemoryAwareMailbox(rows), "Apa keputusan dari sesi sebelumnya?",
+        engine.reply(MemoryAwareMailbox(rows), "Jelaskan ringkasan proyek berdasarkan bukti yang tersedia.",
                      memory_context=memory)
         self.assertIn("session-archive", captured["prompt"])
         self.assertIn("Offline Machine", captured["prompt"])
