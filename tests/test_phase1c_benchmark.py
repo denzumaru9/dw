@@ -74,6 +74,37 @@ class Phase1CHybridBenchmarkTests(unittest.TestCase):
             self.assertTrue(item["query"].strip())
             self.assertTrue(all(candidate["text"].strip() for candidate in item["candidates"]))
 
+    def test_validates_owner_supplied_corpus_schema_and_relevance_labels(self):
+        from scripts.benchmark_phase1c_retrieval import validate_corpus
+        validate_corpus({
+            "version": "owner-v1",
+            "queries": [{
+                "id": "q1", "query": "pertanyaan", "language": "id",
+                "relevant_ids": ["candidate-1"],
+                "candidates": [
+                    {"id": "candidate-1", "text": "bukti relevan"},
+                    {"id": "candidate-2", "text": "bukti pembanding"},
+                ],
+            }],
+        })
+
+    def test_rejects_invalid_owner_corpus_labels(self):
+        from scripts.benchmark_phase1c_retrieval import validate_corpus
+        invalid = (
+            {"version": "v1", "queries": []},
+            {"version": "v1", "queries": [
+                {"id": "q1", "query": "a", "language": "id", "relevant_ids": ["missing"],
+                 "candidates": [{"id": "candidate-1", "text": "evidence"}]}
+            ]},
+            {"version": "v1", "queries": [
+                {"id": "q1", "query": "a", "language": "id", "relevant_ids": ["candidate-1"],
+                 "candidates": [{"id": "candidate-1", "text": "one"}, {"id": "candidate-1", "text": "duplicate"}]}
+            ]},
+        )
+        for corpus in invalid:
+            with self.subTest(corpus=corpus), self.assertRaises(ValueError):
+                validate_corpus(corpus)
+
     def test_deterministic_benchmark_reports_language_strata(self):
         fixture = Path(__file__).parent / "fixtures" / "phase1c_retrieval_corpus.json"
         corpus = json.loads(fixture.read_text(encoding="utf-8"))
