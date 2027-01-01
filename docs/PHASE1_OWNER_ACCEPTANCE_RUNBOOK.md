@@ -139,7 +139,7 @@ python -m unittest tests.test_response_quality tests.test_research_verifier -v
 Untuk setiap run, catat:
 
 - Exact commit SHA, tanggal, OS, versi Python, runtime dan konfigurasi provider.
-- Dataset/version dan bahasa; jangan memasukkan pesan pribadi atau secret.
+- Dataset/version, SHA-256 corpus, dan bahasa; jangan memasukkan pesan pribadi atau secret.
 - CI workflow/run IDs dan kesimpulan tiap job.
 - Hasil per skenario: PASS / FAIL / BLOCKED beserta referensi log.
 - Context character count, tokenizer token count jika tersedia, latency mean/p95, peak RSS, CPU, cold/warm cache.
