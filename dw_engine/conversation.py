@@ -110,7 +110,7 @@ def _render_verified_self_description(user_text: str, knowledge_text: str) -> st
 
 
 def _cross_session_memory_answer(user_text: str, memory_context: str | None) -> str | None:
-    """Answer explicit historical-recall questions from retrieved owner evidence."""
+    """Answer explicit historical-recall questions from deduplicated owner evidence."""
     recall_intent = re.search(
         r"\b(?:sesi sebelumnya|percakapan sebelumnya|lintas sesi|"
         r"pernah saya (?:sampaikan|katakan|sebutkan)|"
@@ -119,28 +119,71 @@ def _cross_session_memory_answer(user_text: str, memory_context: str | None) -> 
     )
     if not recall_intent:
         return None
-    records = []
+
+    records: list[tuple[str, str]] = []
     for line in (memory_context or "").splitlines():
         match = re.match(r"^\[Sesi ([^;\]]+);[^\]]*\] Pemilik: (.*?) \| DW: (.*)$", line)
-        if match:
-            session_id, owner_text, _assistant_text = match.groups()
-            records.append((session_id.strip(), owner_text.strip()))
+        if not match:
+            continue
+        session_id, owner_text, _assistant_text = match.groups()
+        owner_text = " ".join(owner_text.split()).strip()
+        # A historical question is not evidence for the decision it asks about.
+        if re.search(
+            r"\b(?:apa|sebutkan|jelaskan|tuliskan).{0,120}"
+            r"(?:keputusan|nama proyek|fungsi cloudflare|sesi asal|pernah saya)\b",
+            owner_text, re.IGNORECASE,
+        ):
+            continue
+        records.append((session_id.strip(), owner_text))
+
     if not records:
         return (
             "Saya tidak menemukan catatan historis yang cukup relevan pada sesi sebelumnya. "
             "Informasi tersebut belum dapat saya pastikan dari riwayat yang tersedia."
         )
-    if len(records) == 1:
-        session_id, owner_text = records[0]
+
+    # Prefer a structured answer when the owner record contains explicit project facts.
+    for session_id, owner_text in records:
+        project_match = re.search(
+            r"\bnama proyek\s*(?:adalah|:|=)?\s*([A-Z][A-Za-z0-9 _-]*?)"
+            r"(?=[.;,]|$|\s+DW\b)",
+            owner_text, re.IGNORECASE,
+        )
+        d1_match = re.search(
+            r"\bCloudflare D1\b\s+(?:digunakan\s+)?(?:untuk\s+)?([^.;]+)",
+            owner_text, re.IGNORECASE,
+        )
+        if project_match and d1_match:
+            project_name = project_match.group(1).strip(" :-")
+            d1_function = d1_match.group(1).strip(" :-")
+            if d1_function.casefold().startswith("untuk "):
+                d1_function = d1_function[6:].strip()
+            if project_name and d1_function:
+                return (
+                    f"Nama proyek: {project_name}.\n"
+                    f"Fungsi Cloudflare D1: {d1_function}.\n"
+                    f"Sumber informasi: sesi {session_id}."
+                )
+
+    # Fallback preserves provenance while removing repeated copies of the same owner record.
+    unique_records: list[tuple[str, str]] = []
+    seen_owner_text: set[str] = set()
+    for session_id, owner_text in records:
+        normalized = " ".join(owner_text.casefold().split())
+        if normalized in seen_owner_text:
+            continue
+        seen_owner_text.add(normalized)
+        unique_records.append((session_id, owner_text))
+    if len(unique_records) == 1:
+        session_id, owner_text = unique_records[0]
         return (
             "Saya menemukan catatan pada sesi " + session_id + ".\n"
             "Informasi yang Anda sampaikan: " + owner_text
         )
-    lines = ["Saya menemukan beberapa catatan historis yang relevan:"]
-    for session_id, owner_text in records[:3]:
+    lines = ["Saya menemukan catatan historis berikut:"]
+    for session_id, owner_text in unique_records[:3]:
         lines.append("- Sesi " + session_id + ": " + owner_text)
     return "\n".join(lines)
-
 
 def _is_generic_nonanswer(answer: str) -> bool:
     """Identify repeated refusal/fallback text, not legitimate repeated facts."""
