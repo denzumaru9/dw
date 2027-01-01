@@ -298,9 +298,10 @@ describe("D1 memory Worker route boundary", () => {
       installationA, tokenA, "GET",
       `/v1/terminal/history?after=0&limit=50&session_id=${sessionId}`,
     );
-    expect(otherInstallationHistory.status).toBe(200);
-    const otherBody = await otherInstallationHistory.json() as { messages: Array<{ session_id: string }> };
-    expect(otherBody.messages).toHaveLength(0);
+    // The API intentionally returns 404 rather than disclosing that the
+    // session exists under another installation owned by the same Owner.
+    expect(otherInstallationHistory.status).toBe(404);
+    expect(await otherInstallationHistory.json()).toEqual({ error: "terminal_session_not_found" });
 
     await db.prepare("DELETE FROM dw_terminal_messages WHERE owner_id=? AND installation_id IN (?,?)")
       .bind(ownerId, installationA, installationB).run();
