@@ -108,5 +108,63 @@ class ResearchVerifierTests(unittest.TestCase):
         self.assertEqual(result["verified_claim_count"], 0)
 
 
+    def test_contradiction_requires_explicit_supporting_and_opposing_sources(self):
+        result = verify_research_claims(
+            "Claim",
+            self.sources,
+            assessor=lambda *_: {"claims": [{
+                "claim": "Claim", "source_ids": [1], "verdict": "contradicted",
+            }]},
+        )
+        self.assertEqual(result["claims"][0]["verdict"], "single_source")
+        self.assertEqual(result["claims"][0]["contradicting_source_ids"], [])
+
+    def test_contradiction_requires_two_sided_evidence_from_distinct_hosts(self):
+        result = verify_research_claims(
+            "Claim",
+            self.sources,
+            assessor=lambda *_: {"claims": [{
+                "claim": "Claim",
+                "supporting_source_ids": [1],
+                "contradicting_source_ids": [2],
+                "verdict": "contradicted",
+                "rationale": "Sources report different outcomes.",
+            }]},
+        )
+        claim = result["claims"][0]
+        self.assertEqual(claim["verdict"], "contradicted")
+        self.assertEqual(claim["supporting_source_ids"], [1])
+        self.assertEqual(claim["contradicting_source_ids"], [2])
+        self.assertEqual(claim["independent_domains"], 2)
+
+    def test_same_source_cannot_support_and_contradict_same_claim(self):
+        result = verify_research_claims(
+            "Claim",
+            self.sources,
+            assessor=lambda *_: {"claims": [{
+                "claim": "Claim",
+                "supporting_source_ids": [1],
+                "contradicting_source_ids": [1],
+                "verdict": "contradicted",
+            }]},
+        )
+        self.assertEqual(result["claims"][0]["verdict"], "single_source")
+        self.assertEqual(result["claims"][0]["contradicting_source_ids"], [])
+
+    def test_invalid_opposing_source_id_is_removed(self):
+        result = verify_research_claims(
+            "Claim",
+            self.sources,
+            assessor=lambda *_: {"claims": [{
+                "claim": "Claim",
+                "supporting_source_ids": [1],
+                "contradicting_source_ids": [999],
+                "verdict": "contradicted",
+            }]},
+        )
+        self.assertEqual(result["claims"][0]["verdict"], "single_source")
+        self.assertEqual(result["claims"][0]["contradicting_source_ids"], [])
+
+
 if __name__ == "__main__":
     unittest.main()
