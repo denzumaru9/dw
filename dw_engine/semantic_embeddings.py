@@ -11,11 +11,13 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Iterable
 
-MODEL_NAME = "intfloat/multilingual-e5-small"
+# FastEmbed 0.10.1 supports this compact multilingual model (384 dimensions).
+# Keep the identifier aligned with the explicit cache-preparation procedure.
+MODEL_NAME = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 
 
 class LocalSemanticEmbedder:
-    """FastEmbed-backed multilingual E5 model loaded strictly from local cache."""
+    """FastEmbed-backed multilingual MiniLM model loaded strictly from local cache."""
 
     def __init__(self, *, cache_dir: str | Path | None = None, threads: int | None = None, model=None):
         if model is None:
@@ -57,7 +59,7 @@ class LocalSemanticEmbedder:
         return max(-1.0, min(1.0, sum(a * b for a, b in zip(left, right)) / (left_norm * right_norm)))
 
     def score_candidates(self, query: str, candidates: list[str]) -> list[float]:
-        """Return one cosine similarity per candidate using E5 query/passage modes."""
+        """Return one cosine similarity per candidate using FastEmbed query/passage modes."""
         if not isinstance(query, str) or not query.strip() or not candidates:
             return []
         if any(not isinstance(item, str) for item in candidates):
@@ -67,7 +69,6 @@ class LocalSemanticEmbedder:
         if len(query_vectors) != 1 or len(passage_vectors) != len(candidates):
             raise ValueError("Embedding backend returned an unexpected vector count.")
         return [self._cosine(query_vectors[0], vector) for vector in passage_vectors]
-
 
 
 @lru_cache(maxsize=4)
