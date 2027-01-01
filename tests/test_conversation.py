@@ -20,22 +20,22 @@ class ConversationContextBudgetTests(unittest.TestCase):
         from dw_engine.conversation import _derive_conversation_state
 
         history = [
-            {"role": "user", "content": "Kita sedang mengerjakan coding repository DW."},
-            {"role": "assistant", "content": "Baik, fokus pada coding."},
-            {"role": "user", "content": "Sekarang bahas networking dan konfigurasi jaringan."},
-            {"role": "assistant", "content": "Berikut pembahasan networking."},
+            {"role": "user", "content": "Kita sedang mengerjakan repository DW."},
+            {"role": "assistant", "content": "Baik, fokus pada repository."},
+            {"role": "user", "content": "Sekarang bahas Android dan perangkat."},
+            {"role": "assistant", "content": "Berikut pembahasan Android."},
             {"role": "user", "content": "Lanjutkan yang tadi."},
         ]
         state = _derive_conversation_state(history)
-        self.assertEqual(state["topic"], "networking")
+        self.assertEqual(state["topic"], "android")
 
     def test_latest_explicit_topic_overrides_older_topic_after_interruption(self):
         from dw_engine.conversation import _derive_conversation_state
 
         history = [
-            {"role": "user", "content": "Analisis coding di repository DW."},
-            {"role": "user", "content": "Pindah topik ke networking."},
-            {"role": "user", "content": "Kembali ke coding dan lanjutkan perubahan."},
+            {"role": "user", "content": "Analisis repository DW."},
+            {"role": "user", "content": "Pindah topik ke Android dan perangkat."},
+            {"role": "user", "content": "Kembali ke repository dan lanjutkan perubahan."},
         ]
         state = _derive_conversation_state(history)
         self.assertEqual(state["topic"], "coding")
