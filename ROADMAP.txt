@@ -49,7 +49,7 @@ PRINSIP PENGERJAAN
 STATUS DAN QUEUE
 ----------------
 - Phase 0 COMPLETE (Owner acceptance 19/19).
-- Phase 1 implementation merged; manual acceptance pending. Cognitive backlog status: 1.A implemented/merged via PR #324 (commit e57a413ae9e0908b1e41247889520831e03e3eac); 1.B implemented/merged via PR #325 (commit 912ab714e07c4afc19f74c2a677b8390c6b26206); 1.C hybrid retrieval is in progress and remains below full semantic-embedding acceptance.
+- Phase 1 implementation merged; manual acceptance pending. Cognitive backlog: 1.A implemented/merged via PR #324; 1.B implemented/merged via PR #325; 1.C retrieval implementation integrated via PR #338, with formal quality/resource acceptance pending; 1.D bounded completeness checks (PR #335) and two-sided research evidence verification (PR #339) integrated, with formal acceptance still gated by 1.C.
 - Phase 2 implementation complete dan telah di-merge melalui PR #277 pada 2026-12-31; formal phase acceptance tetap terpisah.
 - Phase 3–6: implementation-complete pada metadata; acceptance tetap pending dan tidak otomatis accepted.
 - Phase 7–9: jalur Python, bukan Android. PR #309 menambahkan dua capability deterministik ke Unified Brain; Phase 7 tetap IN_PROGRESS karena integrasi Terminal coding-request end-to-end dan bukti lainnya belum selesai.
@@ -143,7 +143,7 @@ context compaction tidak menghilangkan keputusan/batasan penting; token/context
 budget terukur; tidak terjadi kebocoran antar-owner atau antar-installation.
 
 SUB-PHASE 1.C — HYBRID SEMANTIC MEMORY RETRIEVAL
-Status: IN_PROGRESS — PR #328 merged an opt-in, cache-only FastEmbed multilingual-E5-small neural reranker into the existing Terminal cross-session retrieval path; deterministic fallback remains default. Quality/resource benchmark and operational cache acceptance remain pending.
+Status: IMPLEMENTATION_INTEGRATED_ACCEPTANCE_PENDING — PR #338. Existing Terminal cross-session retrieval now exposes privacy-safe selected-evidence metadata and retrieval-mode/neural/fallback diagnostics; neural loading is lazy, opt-in, local-cache-only, and deterministic retrieval remains the default. The 20-query bilingual synthetic benchmark (PRs #331–#334) is diagnostic only: neural/hybrid improved recall/nDCG but costs roughly 115–124 ms/query and about 718 MB peak RSS. Formal acceptance still requires an approved representative relevance set, explicit quality/resource thresholds, and validation on the intended deployment runtime/device.
 Prioritas: mengambil memori yang relevan berdasarkan makna, bukan hanya overlap
 kata.
 Ruang kerja: hybrid lexical + semantic retrieval; metadata/session filters;
@@ -156,12 +156,10 @@ Komponen pemilik: `dw_engine/knowledge_retrieval.py`, `dw_engine/semantic_embedd
 Integrasi: gunakan pemilik Knowledge dan mailbox yang sekarang; retrieval harus
 masuk ke prompt/decision path dengan trace yang membedakan retrieved, selected,
 dan actually-used.
-Acceptance: benchmark pertanyaan paraphrase dan recall lintas-sesi; precision,
-recall, ranking, provenance, isolation, freshness, dan latency diukur; hasil
-yang tidak relevan tidak boleh dipaksakan menjadi jawaban.
+Acceptance: benchmark paraphrase dan recall lintas-sesi dengan relevance labels yang disetujui; tetapkan ambang precision/recall/MRR/nDCG dan parity bahasa; buktikan owner/installation/session isolation, provenance, freshness, deduplication, dan conflict surfacing; ukur cold-load, steady-state latency, peak RSS, cache-miss/failure fallback pada runtime target. Corpus sintetis 20 query yang tersedia belum cukup untuk formal acceptance.
 
 SUB-PHASE 1.D — MULTI-STEP REASONING DAN ANSWER VERIFICATION
-Status: IMPLEMENTATION_INTEGRATED_ACCEPTANCE_PENDING — PR #335 merged. ConversationEngine now decomposes explicit multi-part requests, checks field coverage, performs one bounded local retry, and discloses remaining omissions. Existing UnifiedBrain research path applies source-ID/domain-grounded claim verification. Full 1.D acceptance remains gated on Phase 1.C retrieval acceptance and broader evidence for contradiction handling, claim support, and uncertainty calibration; prompt instructions and coverage checks alone are not proof of factual correctness.
+Status: PARTIAL_IMPLEMENTATION_INTEGRATED_ACCEPTANCE_PENDING — PRs #335 and #339. ConversationEngine decomposes explicit multi-part requests, checks field coverage, performs one bounded local retry, and discloses remaining omissions. UnifiedBrain research verification now derives source identity from validated citation hosts and requires disjoint supporting and contradicting source IDs across at least two normalized hosts before labeling a claim contradicted. This is model-assisted evidence assessment, not proof of semantic truth or organizational independence. Full 1.D acceptance remains gated on 1.C and still requires broader validation of claim support, arbitrary semantic contradictions, and uncertainty calibration.
 Prioritas: memastikan jawaban menjawab permintaan, konsisten, dan berbasis bukti.
 Ruang kerja: problem decomposition; hypothesis/evidence mapping; constraint
 checking; contradiction detection; uncertainty/confidence calibration;
