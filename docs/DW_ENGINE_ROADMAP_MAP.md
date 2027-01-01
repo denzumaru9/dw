@@ -26,6 +26,28 @@ Tests: `tests/test_inference_engine.py`, `tests/test_inference_probe.py`,
 `tests/test_conversation.py`, `tests/test_brain_conversation_acceptance.py`.
 Owner: provider selection and conversation generation; no hidden fallback. Local history compaction is adapted from mini-SWE-agent (MIT) and remains inside DW.
 
+#### Phase 1 cognitive sub-phases (backlog within Phase 1)
+
+These are four ordered development tracks, not new numbered roadmap phases.
+They do not alter `roadmap_execution.json`, implementation queue, accepted
+phases, or the current Phase 7 active pointer.
+
+| Sub-phase | Focus | Existing integration owners | Required acceptance |
+|---|---|---|---|
+| 1.A Semantic request understanding | Semantic intent, entity resolution, coreference/reference resolution, ambiguity handling | `dw_engine/intent.py`, `dw_engine/conversation.py`, `dw_engine/brain/controller.py` | Paraphrase coverage, correct cross-turn references, ambiguity handling, fail-closed routing |
+| 1.B Conversation state and context | Turn-act/state tracking, topic tracking, relevant context selection, decision-preserving summaries | `dw_engine/conversation.py`, `dw_engine/terminal_runner.py`, `dw_engine/response_quality.py` | Multi-turn, interruption/resume, correction, context-budget and isolation tests |
+| 1.C Hybrid semantic memory | Lexical + local semantic retrieval, metadata filters, reranking, deduplication, freshness and provenance | `dw_engine/knowledge_retrieval.py`, `dw_engine/terminal_runner.py`, `dw_engine/conversation.py` | Paraphrase/cross-session benchmark with precision, recall, ranking, provenance, isolation and latency |
+| 1.D Multi-step reasoning and answer verification | Decomposition, hypothesis/evidence mapping, constraints, contradiction and uncertainty checks, answer completeness | `dw_engine/reasoning.py`, `dw_engine/problem_analysis.py`, `dw_engine/response_quality.py`, `dw_engine/research_verifier.py`, `dw_engine/conversation.py` | Multi-part answer completeness, evidence grounding, contradiction handling and calibrated uncertainty |
+
+Implementation rule: audit and reuse the existing owner modules first; connect
+each change through ConversationEngine and UnifiedBrain; add no duplicate
+conversation, memory, planner, Brain, or validator owner. Retrieval telemetry
+must distinguish retrieved, selected, and actually-used context. Local semantic
+retrieval must work offline without paid services or implicit provider fallback.
+Dynamic tool orchestration remains governed by Phase 2/7 capability policy;
+task execution remains under Phase 4/7; continuous learning and model promotion
+remain under Phase 9. These sub-phases do not expand owner authorization.
+
 ### Phase 2 — Unified Brain and objectives
 Source: `dw_engine/brain/contracts.py`, `dw_engine/brain/controller.py`, `dw_engine/brain/objectives.py`,
 `dw_engine/brain/orchestration.py`, `dw_engine/brain/registry.py`, `dw_engine/brain/state.py`, `dw_engine/brain/governance.py`,
