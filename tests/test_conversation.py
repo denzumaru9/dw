@@ -418,5 +418,53 @@ class ConversationHistoryPaginationTests(unittest.TestCase):
         )
 
 
+class ConversationStateContextTests(unittest.TestCase):
+    def test_state_tracks_latest_topic_and_owner_correction(self):
+        from dw_engine.conversation import _derive_conversation_state, _render_conversation_state
+
+        history = [
+            {"role": "user", "content": "Audit repository DW dan jangan ubah konfigurasi."},
+            {"role": "assistant", "content": "Saran saya ubah file konfigurasi."},
+            {"role": "user", "content": "Maksud saya, fokus pada memory dan jangan ubah konfigurasi."},
+        ]
+        state = _derive_conversation_state(history)
+        rendered = _render_conversation_state(history)
+        self.assertEqual(state["topic"], "memory")
+        self.assertIn("Maksud saya", state["latest_correction"])
+        self.assertEqual(state["control"], "normal")
+        self.assertIn("jangan ubah konfigurasi", rendered)
+        self.assertNotIn("Saran saya", rendered)
+
+    def test_state_tracks_owner_control_signal_without_claiming_task_completion(self):
+        from dw_engine.conversation import _derive_conversation_state, _render_conversation_state
+
+        history = [
+            {"role": "user", "content": "Lanjutkan audit repository."},
+            {"role": "assistant", "content": "Audit sudah selesai."},
+            {"role": "user", "content": "Batalkan perubahan repository itu."},
+        ]
+        state = _derive_conversation_state(history)
+        rendered = _render_conversation_state(history)
+        self.assertEqual(state["control"], "cancelled")
+        self.assertIn("Status penyelesaian tugas tidak disimpulkan", rendered)
+        self.assertNotIn("Audit sudah selesai", rendered)
+
+    def test_conversation_state_is_integrated_into_prompt(self):
+        captured = {}
+        def infer(prompt, *, json_mode=False):
+            captured["prompt"] = prompt
+            return "jawaban", "local", "test-model"
+        engine = ConversationEngine(config=ConversationConfig(max_context_chars=6000), infer=infer)
+        rows = [
+            {"id": 1, "direction": "owner_to_dw", "text": "Kita membahas roadmap Phase 1.", "status": "processed"},
+            {"id": 2, "direction": "dw_to_owner", "text": "Baik.", "status": "processed"},
+        ]
+        engine.reply(FakeMailbox(rows), "Lanjutkan Phase 1.", knowledge=None)
+        self.assertIn("STATE PERCAKAPAN", captured["prompt"])
+        self.assertIn("roadmap", captured["prompt"])
+        self.assertIn("Status penyelesaian tugas tidak disimpulkan", captured["prompt"])
+
+
+
 if __name__ == "__main__":
     unittest.main()

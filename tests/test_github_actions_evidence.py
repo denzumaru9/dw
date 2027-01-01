@@ -63,8 +63,9 @@ def make_fixture(*, owner_opt_in=False):
         "html_url": manifest["run_url"],
     }
     pr = {
-        "number": PR, "state": "open", "merge_commit_sha": MERGE,
+        "number": PR, "state": "open", "merge_commit_sha": "b" * 40,
         "head": {"sha": HEAD, "repo": {"full_name": REPO}},
+        "base": {"sha": "b" * 40},
     }
     jobs = {"jobs": [{
         "id": 456, "run_id": RUN_ID, "name": "native-engineering",
@@ -83,6 +84,9 @@ def make_fixture(*, owner_opt_in=False):
     payloads = {
         f"https://api.github.com/repos/{REPO}/actions/runs/{RUN_ID}": run,
         f"https://api.github.com/repos/{REPO}/pulls/{PR}": pr,
+        f"https://api.github.com/repos/{REPO}/commits/{MERGE}": {
+            "sha": MERGE, "parents": [{"sha": HEAD}, {"sha": "b" * 40}],
+        },
         f"https://api.github.com/repos/{REPO}/actions/runs/{RUN_ID}/jobs": jobs,
         f"https://api.github.com/repos/{REPO}/actions/runs/{RUN_ID}/artifacts": artifacts,
     }
@@ -118,6 +122,7 @@ class GitHubActionsEvidenceTests(unittest.TestCase):
         )
         self.assertEqual(result["status"], "verified_from_github_api")
         self.assertEqual(result["trust_level"], "github_api_and_artifact_consistent")
+        self.assertEqual(result["pull_request_test_merge_sha"], MERGE)
         self.assertEqual(len(result["verified_steps"]), len(STEP_NAMES) - 2)
         self.assertEqual(len(result["verified_skipped_steps"]), 2)
 
@@ -199,6 +204,33 @@ class GitHubActionsEvidenceTests(unittest.TestCase):
         payloads[f"https://api.github.com/repos/{REPO}/actions/runs/{RUN_ID}/artifacts"]["artifacts"][0]["digest"] = "sha256:" + "0" * 64
         with self.assertRaisesRegex(EvidenceVerificationError, "digest"):
             verify_github_actions_evidence(REPO, RUN_ID, PR, get_json=get_json, get_bytes=get_bytes)
+
+
+    def test_rejects_test_merge_commit_with_wrong_parent(self):
+        get_json, get_bytes, payloads, _ = make_fixture()
+        payloads[f"https://api.github.com/repos/{REPO}/commits/{MERGE}"]["parents"] = [
+            {"sha": HEAD}, {"sha": "f" * 40}
+        ]
+        with self.assertRaisesRegex(EvidenceVerificationError, "not the GitHub pull-request test merge"):
+            verify_github_actions_evidence(
+                REPO, RUN_ID, PR, get_json=get_json, get_bytes=get_bytes
+            )
+
+    def test_rejects_workflow_sha_that_differs_from_tested_source_sha(self):
+        get_json, get_bytes, _, archive = make_fixture()
+        with zipfile.ZipFile(io.BytesIO(archive)) as source:
+            manifest = json.loads(source.read("dw-native-ci-evidence.json"))
+        manifest["workflow_sha"] = "d" * 40
+        stream = io.BytesIO()
+        with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as target:
+            target.writestr("dw-native-ci-evidence.json", json.dumps(manifest))
+        changed = stream.getvalue()
+        payloads = get_json(f"https://api.github.com/repos/{REPO}/actions/runs/{RUN_ID}/artifacts")
+        payloads["artifacts"][0]["digest"] = "sha256:" + hashlib.sha256(changed).hexdigest()
+        with self.assertRaisesRegex(EvidenceVerificationError, "workflow SHA"):
+            verify_github_actions_evidence(
+                REPO, RUN_ID, PR, get_json=get_json, get_bytes=lambda _: changed
+            )
 
     def test_rejects_manifest_source_commit_mismatch(self):
         get_json, get_bytes, payloads, archive = make_fixture()
