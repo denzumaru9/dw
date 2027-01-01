@@ -144,9 +144,9 @@ def verify_github_actions_evidence(
              "pull request head repository mismatch")
     _require(pr.get("head", {}).get("sha") == head_sha,
              "run head SHA does not match pull request head")
-    merge_sha = pr.get("merge_commit_sha", "")
-    _require(isinstance(merge_sha, str) and SHA.fullmatch(merge_sha) is not None,
-             "pull request merge commit SHA is unavailable")
+    base_sha = pr.get("base", {}).get("sha", "")
+    _require(isinstance(base_sha, str) and SHA.fullmatch(base_sha) is not None,
+             "pull request base SHA is invalid")
     expected_ref = f"{repository}/{WORKFLOW_PATH}@refs/pull/{pull_number}/merge"
 
     jobs_payload = get_json(f"{root}/actions/runs/{run_id}/jobs")
@@ -219,9 +219,21 @@ def verify_github_actions_evidence(
     _require(manifest.get("event_name") == "pull_request", "manifest event mismatch")
     _require(manifest.get("workflow") == run.get("name"), "manifest workflow mismatch")
     _require(manifest.get("workflow_ref") == expected_ref, "manifest workflow ref mismatch")
-    _require(manifest.get("workflow_sha") == merge_sha, "manifest workflow SHA mismatch")
-    _require(manifest.get("source_commit_sha") == merge_sha,
-             "manifest source commit does not match pull request merge commit")
+    source_sha = manifest.get("source_commit_sha", "")
+    workflow_sha = manifest.get("workflow_sha", "")
+    _require(isinstance(source_sha, str) and SHA.fullmatch(source_sha) is not None,
+             "manifest source commit SHA is invalid")
+    _require(workflow_sha == source_sha,
+             "manifest workflow SHA does not match the tested source commit")
+    tested_commit = get_json(f"{root}/commits/{source_sha}")
+    _require(tested_commit.get("sha") == source_sha,
+             "tested source commit is unavailable from GitHub")
+    parent_shas = {
+        parent.get("sha") for parent in tested_commit.get("parents", [])
+        if isinstance(parent, dict)
+    }
+    _require({head_sha, base_sha}.issubset(parent_shas),
+             "tested source commit is not the GitHub pull-request test merge of its head and base")
     _require(manifest.get("job") == "native-engineering", "manifest job mismatch")
     _require(manifest.get("job_outcome") == "success", "manifest job outcome is not success")
     _require(manifest.get("suite_id") == "dw-native-coding-v1", "unexpected benchmark suite")
@@ -279,7 +291,7 @@ def verify_github_actions_evidence(
         "run_attempt": run.get("run_attempt"),
         "run_head_sha": head_sha,
         "pull_request": pull_number,
-        "pull_request_merge_sha": merge_sha,
+        "pull_request_test_merge_sha": source_sha,
         "workflow_path": WORKFLOW_PATH,
         "job": "native-engineering",
         "job_conclusion": job.get("conclusion"),
