@@ -27,6 +27,22 @@ class ConversationContextBudgetTests(unittest.TestCase):
         self.assertIn("jawaban sederhana tetap singkat", prompt)
         self.assertIn("jawaban ringkas", prompt)
 
+    def test_self_model_context_adds_complete_capability_and_limitations_guidance(self):
+        engine, captured = self.capture_engine(ConversationConfig(max_context_chars=6000))
+        knowledge = [{
+            "category": "model kemampuan aktual",
+            "provenance": "DW Self Model",
+            "content": '{"dw_native": [], "model_assisted": [], "known_limits": []}',
+        }]
+
+        engine.reply(FakeMailbox(), "Jelaskan kemampuan DW-native dan model-assisted serta batasannya.", knowledge=knowledge)
+
+        prompt = captured["prompt"]
+        self.assertIn("DESKRIPSI KEMAMPUAN DW", prompt)
+        self.assertIn("gunakan isi self-model sebagai bukti utama", prompt)
+        self.assertIn("known_limits", prompt)
+        self.assertIn("jangan mengorbankan kelengkapan", prompt)
+
     def test_prompt_keeps_user_language_preference_and_evidence_boundaries(self):
         engine, captured = self.capture_engine(ConversationConfig(max_context_chars=6000))
 
