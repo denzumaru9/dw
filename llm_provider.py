@@ -124,6 +124,22 @@ def max_output_tokens(env=None):
     return max(1, min(configured, 32000))
 
 
+def local_chat_messages(prompt):
+    """Separate DW policy from untrusted conversation data for chat-template runtimes."""
+    if not isinstance(prompt, str):
+        raise ProviderError("local", "prompt must be text")
+    marker = "\n\nSTATUS RUNTIME AKTUAL:\n"
+    if marker not in prompt:
+        return [{"role": "user", "content": prompt}]
+    system, context = prompt.split(marker, 1)
+    if not system.strip() or not context.strip():
+        raise ProviderError("local", "conversation prompt is missing its system or context section")
+    return [
+        {"role": "system", "content": system.strip()},
+        {"role": "user", "content": "STATUS RUNTIME AKTUAL:\n" + context.strip()},
+    ]
+
+
 def local_generation_options(env=None):
     """Return bounded llama.cpp/OpenAI-compatible sampling controls for local Qwen."""
     import math
@@ -216,7 +232,7 @@ def _openai_request(provider, prompt, model, env, json_mode):
     headers = {"Content-Type": "application/json"}
     body = {
         "model": model,
-        "messages": [{"role": "user", "content": str(prompt)}],
+        "messages": local_chat_messages(prompt),
         "max_tokens": max_output_tokens(env),
         **local_generation_options(env),
     }
@@ -406,7 +422,7 @@ def _openai_stream_request(provider, prompt, model, env, json_mode=False, *,
     timeout = provider_timeout_seconds("local", env)
     body = {
         "model": model,
-        "messages": [{"role": "user", "content": str(prompt)}],
+        "messages": local_chat_messages(prompt),
         "max_tokens": max_output_tokens(env),
         **local_generation_options(env),
         "stream": True,
