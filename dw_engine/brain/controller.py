@@ -317,7 +317,7 @@ class UnifiedBrain:
              "knowledge_retrieval", "retrieve_technical_knowledge", {"task": text}),
             (r"\b(?:verify|verifikasi|cek|check|periksa)\b.*\b(?:integritas )?(?:memory|memori|riwayat)\b",
              "engineering_memory", "verify_history", {}),
-            (r"\b(?:apa kemampuan(?:mu)?|what can you do|daftar kemampuan|capabilities)\b",
+            (r"\b(?:apa kemampuan(?:mu)?|jelaskan kemampuan(?:mu)?|sebutkan kemampuan(?:mu)?|uraikan kemampuan(?:mu)?|kemampuan(?:mu)?(?:\s+(?:saat ini|sekarang))?|what can you do|daftar kemampuan|capabilities)\b",
              "self_awareness", "describe_self", {}),
             (r"\b(?:classify|klasifikasikan)\b.*\b(?:intent|maksud|tugas|task)\b",
              "request_understanding", "classify_task_intent", {"task": text}),

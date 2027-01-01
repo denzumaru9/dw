@@ -56,6 +56,60 @@ class BrainConversationAcceptanceTests(unittest.TestCase):
             self.assertEqual(len(failures), 1)
             self.assertNotIn("message", failures[0].get("payload", {}))
 
+    def test_natural_language_capability_phrases_route_to_self_model(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "repo"
+            root.mkdir()
+            runtime = Runtime(RuntimeConfig(root, Path(directory) / "memory.sqlite3"))
+            messages = (
+                "Jelaskan kemampuanmu saat ini. Sebutkan kemampuan yang sudah tersedia, "
+                "batasan yang masih ada, dan bedakan kemampuan DW-native dengan kemampuan "
+                "yang bergantung pada model inference.",
+                "Sebutkan kemampuan yang tersedia dan batasan DW.",
+                "Apa kemampuan DW sekarang?",
+            )
+            for message in messages:
+                with self.subTest(message=message):
+                    route = runtime.brain.select_capability_route(message)
+                    self.assertEqual(route["status"], "selected")
+                    self.assertEqual(route["capability"], "self_awareness")
+                    self.assertEqual(route["operation"], "describe_self")
+
+    def test_self_model_context_is_supplied_to_model_for_capability_question(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "repo"
+            root.mkdir()
+            state = Path(directory) / "state"
+            state.mkdir(mode=0o700)
+            runtime = Runtime(RuntimeConfig(root, state / "memory.sqlite3"))
+            mailbox = TerminalMailbox(state / "terminal.sqlite3")
+            prompts = []
+
+            def infer(prompt, *, json_mode=False):
+                self.assertFalse(json_mode)
+                prompts.append(prompt)
+                return (
+                    "DW-native menjalankan operasi deterministik yang terdaftar. "
+                    "Dialog terbuka bergantung pada model inference.",
+                    "local",
+                    "fixture-qwen",
+                )
+
+            responder = TerminalResponder(
+                mailbox, runtime, conversation=ConversationEngine(infer=infer)
+            )
+            message = (
+                "Jelaskan kemampuanmu saat ini. Sebutkan kemampuan yang sudah tersedia, "
+                "batasan yang masih ada, dan bedakan kemampuan DW-native dengan kemampuan "
+                "yang bergantung pada model inference."
+            )
+            answer = responder.handle(message)
+            self.assertTrue(answer.strip())
+            self.assertEqual(len(prompts), 1)
+            self.assertIn('"dw_native"', prompts[0])
+            self.assertIn('"model_assisted"', prompts[0])
+            self.assertIn('"known_limits"', prompts[0])
+
     def test_multiturn_context_correction_and_restart_flow_through_brain(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "repo"
