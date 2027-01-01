@@ -24,13 +24,13 @@ python -m unittest discover -s tests -v
 Regression terarah:
 
 ```bash
-python -m unittest \
-  tests.test_phase1_cognitive_acceptance_matrix \
-  tests.test_brain_conversation_acceptance \
-  tests.test_conversation \
-  tests.test_response_quality \
-  tests.test_terminal_runner \
-  tests.test_research_verifier -v
+PYTHONPATH=tests python -m unittest \
+  test_phase1_cognitive_acceptance_matrix \
+  test_brain_conversation_acceptance \
+  test_conversation \
+  test_response_quality \
+  test_terminal_runner \
+  test_research_verifier -v
 ```
 
 **Lulus minimum:** semua test yang relevan pada exact SHA lulus; setiap skip dicatat beserta alasannya. CI job yang gagal, dibatalkan, atau tidak dijalankan tidak boleh ditandai lulus.
@@ -79,7 +79,6 @@ python scripts/benchmark_phase1c_retrieval.py --mode deterministic
 Neural/hybrid hanya jika cache lokal telah tersedia:
 
 ```bash
-DW_SEMANTIC_EMBEDDINGS_ENABLED=true \
 python scripts/benchmark_phase1c_retrieval.py --mode both
 ```
 
