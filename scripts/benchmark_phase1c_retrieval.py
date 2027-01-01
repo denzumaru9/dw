@@ -106,6 +106,7 @@ def evaluate(corpus: dict, mode: str, embedder=None) -> dict:
         "queries": len(per_query),
         "candidate_count": sum(len(item["candidates"]) for item in corpus["queries"]),
         "metrics_macro_average": averages,
+        "warmup_latency_ms": round(warmup_ms, 3),
         "latency_ms": {
             "mean": round(statistics.mean(elapsed), 3),
             "p95": round(sorted(elapsed)[min(len(elapsed) - 1, math.ceil(0.95 * len(elapsed)) - 1)], 3),
