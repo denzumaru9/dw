@@ -747,6 +747,20 @@ class ConversationEngine:
             f"RIWAYAT PERCAKAPAN:\n{history_text or '(belum ada)'}\n\n"
             f"PESAN PENGGUNA SAAT INI:\n{text}\n\nBALASAN DW:"
         )
+        if callable(self._context_observer):
+            dynamic_context_chars = (
+                len(text) + len(memory_text) + len(knowledge_text)
+                + len(history_text or "") + len(conversation_state_text)
+            )
+            for event, value in (
+                ("prompt_total_chars", len(prompt)),
+                ("dynamic_context_chars", dynamic_context_chars),
+                ("configured_context_budget_chars", self.config.max_context_chars),
+            ):
+                try:
+                    self._context_observer(event, value)
+                except Exception:
+                    pass
         return text, prompt
 
     @staticmethod
