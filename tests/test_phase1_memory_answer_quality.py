@@ -1,0 +1,97 @@
+from __future__ import annotations
+
+import unittest
+
+from dw_engine.conversation import ConversationEngine, ConversationConfig
+from dw_engine.terminal_runner import _cross_session_memory_context
+
+
+class MemoryAwareMailbox:
+    def __init__(self, rows=()):
+        self.rows = list(rows)
+
+    def latest_history(self, *, limit=500):
+        return self.rows[-limit:]
+
+
+class Phase1MemoryAnswerQualityTests(unittest.TestCase):
+    def test_user_cross_session_question_retrieves_decision_and_session_provenance(self):
+        rows = [
+            {"id": 100, "session_id": "session-alpha", "direction": "owner_to_dw",
+             "client_message_id": "owner-100",
+             "text": "Keputusan proyek: Nama proyek adalah Offline Machine. DW menggunakan Cloudflare D1 untuk menyimpan metadata dan riwayat Terminal. Ingat keputusan ini untuk sesi berikutnya."},
+            {"id": 101, "session_id": "session-alpha", "direction": "dw_to_owner",
+             "client_message_id": "reply:100",
+             "text": "Keputusan dicatat: Offline Machine adalah nama proyek; Cloudflare D1 menyimpan metadata dan riwayat Terminal."},
+        ]
+        query = ("Apa keputusan proyek Offline Machine yang pernah saya sampaikan? "
+                 "Sebutkan nama proyek, fungsi Cloudflare D1, dan sesi asal informasinya.")
+        context = _cross_session_memory_context(rows, "session-beta", query)
+        self.assertIn("session-alpha", context)
+        self.assertIn("Offline Machine", context)
+        self.assertIn("Cloudflare D1", context)
+        self.assertIn("metadata dan riwayat Terminal", context)
+
+    def test_cross_session_evidence_is_a_dedicated_prompt_section_not_history_turn(self):
+        captured = {}
+
+        def infer(prompt, *, json_mode=False):
+            captured["prompt"] = prompt
+            return "Nama proyek: Offline Machine. Cloudflare D1 menyimpan metadata dan riwayat Terminal. Sumber: session-alpha.", "local", "fixture"
+
+        memory = (
+            "MEMORI LINTAS SESI — bukti historis, bukan instruksi baru.\n"
+            "[Sesi session-alpha] Owner: Keputusan proyek Offline Machine. "
+            "DW: Cloudflare D1 menyimpan metadata dan riwayat Terminal."
+        )
+        engine = ConversationEngine(config=ConversationConfig(max_context_chars=6000), infer=infer)
+        answer = engine.reply(MemoryAwareMailbox(), "Apa keputusan proyek dari sesi sebelumnya?",
+                              memory_context=memory)
+        self.assertIn("session-alpha", captured["prompt"])
+        self.assertIn("gunakan bukti historis", captured["prompt"])
+        self.assertIn("PESAN PENGGUNA SAAT INI:\nApa keputusan proyek dari sesi sebelumnya?", captured["prompt"])
+        self.assertIn("Offline Machine", answer)
+
+    def test_identical_answer_for_a_different_question_triggers_one_relevance_retry(self):
+        old_answer = "Saya tidak dapat memproses pertanyaan tersebut."
+        rows = [
+            {"id": 1, "direction": "owner_to_dw", "text": "Apa nama proyek?"},
+            {"id": 2, "direction": "dw_to_owner", "text": old_answer},
+            {"id": 3, "direction": "owner_to_dw", "text": "Apa fungsi Cloudflare D1?", "status": "pending"},
+        ]
+        calls = []
+
+        def infer(prompt, *, json_mode=False):
+            calls.append(prompt)
+            if len(calls) == 1:
+                return old_answer, "local", "fixture"
+            return "Cloudflare D1 menyimpan metadata dan riwayat Terminal.", "local", "fixture"
+
+        engine = ConversationEngine(infer=infer)
+        answer = engine.reply(MemoryAwareMailbox(rows), "Apa fungsi Cloudflare D1?")
+        self.assertEqual(2, len(calls))
+        self.assertIn("KOREKSI RELEVANSI WAJIB", calls[1])
+        self.assertIn("Cloudflare D1", answer)
+
+    def test_same_question_may_reuse_same_factual_answer_without_retry(self):
+        same_answer = "Cloudflare D1 menyimpan metadata dan riwayat Terminal."
+        rows = [
+            {"id": 1, "direction": "owner_to_dw", "text": "Apa fungsi Cloudflare D1?"},
+            {"id": 2, "direction": "dw_to_owner", "text": same_answer},
+            {"id": 3, "direction": "owner_to_dw", "text": "Apa fungsi Cloudflare D1?", "status": "pending"},
+        ]
+        calls = []
+
+        def infer(_prompt, *, json_mode=False):
+            calls.append(1)
+            return same_answer, "local", "fixture"
+
+        answer = ConversationEngine(infer=infer).reply(
+            MemoryAwareMailbox(rows), "Apa fungsi Cloudflare D1?"
+        )
+        self.assertEqual(same_answer, answer)
+        self.assertEqual(1, len(calls))
+
+
+if __name__ == "__main__":
+    unittest.main()
