@@ -74,6 +74,6 @@ def load_local_semantic_embedder() -> LocalSemanticEmbedder | None:
         return None
     try:
         return LocalSemanticEmbedder()
-    except (ImportError, OSError, ValueError, RuntimeError):
+    except Exception:
         # Missing package/cache means the deterministic offline scorer remains active.
         return None
