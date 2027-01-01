@@ -213,6 +213,7 @@ class ConversationEngine:
         infer: Callable | None = None,
         stream_infer: Callable | None = None,
         structured_infer: Callable | None = None,
+        context_observer: Callable | None = None,
     ):
         self.config = config or ConversationConfig()
         if engine is None:
@@ -222,6 +223,7 @@ class ConversationEngine:
         self._infer = infer or engine.generate_text
         self._stream_infer = stream_infer or engine.generate_text_stream
         self._structured_infer = structured_infer or engine.generate_json
+        self._context_observer = context_observer
 
     def _history(self, mailbox, current_text: str) -> list[dict[str, str]]:
         messages: list[dict[str, str]] = []
@@ -518,6 +520,14 @@ class ConversationEngine:
             f"RIWAYAT PERCAKAPAN:\n{history_text or '(belum ada)'}\n\n"
             f"PESAN PENGGUNA SAAT INI:\n{text}\n\nBALASAN DW:"
         )
+        if callable(self._context_observer):
+            try:
+                self._context_observer(
+                    "prompt_included" if memory_text else "prompt_no_memory",
+                    len(memory_text),
+                )
+            except Exception:
+                pass
         return text, prompt
 
     @staticmethod
@@ -572,6 +582,12 @@ class ConversationEngine:
         exact_heading = _extract_phase_heading_answer(_text, knowledge_text)
         if exact_heading is not None:
             return exact_heading[: self.config.max_output_chars]
+        memory_answer = _cross_session_memory_answer(_text, memory_context)
+        if memory_answer is not None:
+            return memory_answer[: self.config.max_output_chars]
+        memory_ack = _explicit_memory_save_acknowledgement(_text)
+        if memory_ack is not None:
+            return memory_ack[: self.config.max_output_chars]
         previous_turn = self._previous_completed_turn(mailbox, _text)
         try:
             answer, _provider, _model = self._infer(prompt, json_mode=False)
