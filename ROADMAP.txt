@@ -151,7 +151,7 @@ reranking kandidat; deduplication; freshness dan conflict handling; provenance
 yang bisa ditelusuri. Embedding neural memakai FastEmbed/ONNX CPU secara lokal/offline, opsional,
 dan hanya membaca model cache yang disiapkan operator; runtime tidak mengunduh
 model. Tidak boleh menambah layanan berbayar atau fallback tersembunyi.
-Komponen pemilik: `dw_engine/knowledge_retrieval.py`, `dw_engine/terminal_runner.py`,
+Komponen pemilik: `dw_engine/knowledge_retrieval.py`, `dw_engine/semantic_embeddings.py`, `dw_engine/terminal_runner.py`,
 `dw_engine/conversation.py`, serta kontrak memory/knowledge yang sudah ada.
 Integrasi: gunakan pemilik Knowledge dan mailbox yang sekarang; retrieval harus
 masuk ke prompt/decision path dengan trace yang membedakan retrieved, selected,
