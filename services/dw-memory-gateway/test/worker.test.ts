@@ -303,6 +303,13 @@ describe("D1 memory Worker route boundary", () => {
     expect(otherInstallationHistory.status).toBe(404);
     expect(await otherInstallationHistory.json()).toEqual({ error: "terminal_session_not_found" });
 
+    const otherInstallationAllHistory = await invoke(
+      installationA, tokenA, "GET", "/v1/terminal/history?after=0&limit=50",
+    );
+    expect(otherInstallationAllHistory.status).toBe(200);
+    const otherInstallationAllBody = await otherInstallationAllHistory.json() as { messages: Array<{ session_id: string }> };
+    expect(otherInstallationAllBody.messages).toHaveLength(0);
+
     await db.prepare("DELETE FROM dw_terminal_messages WHERE owner_id=? AND installation_id IN (?,?)")
       .bind(ownerId, installationA, installationB).run();
     await db.prepare("DELETE FROM dw_terminal_sessions WHERE owner_id=? AND installation_id IN (?,?)")
