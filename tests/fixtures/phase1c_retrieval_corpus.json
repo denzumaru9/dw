@@ -1,6 +1,6 @@
 {
-  "version": "2027-01-01-v2",
-  "description": "Expanded hand-labelled Indonesian/English DW retrieval diagnostic set: 20 queries, 120 candidates, hard negatives and multi-relevant cases. Repository-derived synthetic examples; not production telemetry or formal acceptance.",
+  "version": "2027-01-01-v3",
+  "description": "Expanded hand-labelled Indonesian/English DW retrieval diagnostic set with explicit query-language labels and language-stratified metrics; repository-derived synthetic examples, not production telemetry or formal acceptance.",
   "queries": [
     {
       "id": "q01",
@@ -33,7 +33,8 @@
           "id": "d06",
           "text": "The local embedding cache is stored under the user's home cache directory."
         }
-      ]
+      ],
+      "language": "id"
     },
     {
       "id": "q02",
@@ -66,7 +67,8 @@
           "id": "d11",
           "text": "The Terminal response stream is bounded by a configured deadline."
         }
-      ]
+      ],
+      "language": "en"
     },
     {
       "id": "q03",
@@ -99,7 +101,8 @@
           "id": "d17",
           "text": "Terminal can copy a previous response to the clipboard."
         }
-      ]
+      ],
+      "language": "id"
     },
     {
       "id": "q04",
@@ -132,7 +135,8 @@
           "id": "d23",
           "text": "Terminal starts a fresh session after login."
         }
-      ]
+      ],
+      "language": "en"
     },
     {
       "id": "q05",
@@ -165,7 +169,8 @@
           "id": "d29",
           "text": "The device target is Vivo Y16 on Android 12."
         }
-      ]
+      ],
+      "language": "id"
     },
     {
       "id": "q06",
@@ -198,7 +203,8 @@
           "id": "d35",
           "text": "The Terminal login creates a fresh session."
         }
-      ]
+      ],
+      "language": "en"
     },
     {
       "id": "q07",
@@ -231,7 +237,8 @@
           "id": "d41",
           "text": "The Android device acceptance for Phase 7 is waived."
         }
-      ]
+      ],
+      "language": "id"
     },
     {
       "id": "q08",
@@ -264,7 +271,8 @@
           "id": "d47",
           "text": "The neural embedding backend is disabled unless explicitly enabled."
         }
-      ]
+      ],
+      "language": "en"
     },
     {
       "id": "q09",
@@ -298,7 +306,8 @@
           "id": "d53",
           "text": "The memory restore retention window is seven days."
         }
-      ]
+      ],
+      "language": "id"
     },
     {
       "id": "q10",
@@ -331,7 +340,8 @@
           "id": "d59",
           "text": "The Android target is Vivo Y16."
         }
-      ]
+      ],
+      "language": "en"
     },
     {
       "id": "q11",
@@ -365,7 +375,8 @@
           "id": "d65",
           "text": "The code generation model is Qwen2.5-Coder 1.5B."
         }
-      ]
+      ],
+      "language": "id"
     },
     {
       "id": "q12",
@@ -398,7 +409,8 @@
           "id": "d71",
           "text": "The restore retention policy is seven days."
         }
-      ]
+      ],
+      "language": "en"
     },
     {
       "id": "q13",
@@ -432,7 +444,8 @@
           "id": "d77",
           "text": "The Terminal interface has a copy response control."
         }
-      ]
+      ],
+      "language": "en"
     },
     {
       "id": "q14",
@@ -465,7 +478,8 @@
           "id": "d83",
           "text": "The Android target device is Vivo Y16."
         }
-      ]
+      ],
+      "language": "en"
     },
     {
       "id": "q15",
@@ -498,7 +512,8 @@
           "id": "d89",
           "text": "The memory restore retention window is seven days."
         }
-      ]
+      ],
+      "language": "en"
     },
     {
       "id": "q16",
@@ -531,7 +546,8 @@
           "id": "d95",
           "text": "D1 restore retention is seven days."
         }
-      ]
+      ],
+      "language": "en"
     },
     {
       "id": "q17",
@@ -564,7 +580,8 @@
           "id": "d101",
           "text": "The Terminal runner signs requests using HMAC."
         }
-      ]
+      ],
+      "language": "id"
     },
     {
       "id": "q18",
@@ -597,7 +614,8 @@
           "id": "d107",
           "text": "The Android target is Vivo Y16."
         }
-      ]
+      ],
+      "language": "en"
     },
     {
       "id": "q19",
@@ -631,7 +649,8 @@
           "id": "d113",
           "text": "The Android target device is Vivo Y16."
         }
-      ]
+      ],
+      "language": "en"
     },
     {
       "id": "q20",
@@ -664,7 +683,8 @@
           "id": "d119",
           "text": "The restore retention policy is seven days."
         }
-      ]
+      ],
+      "language": "id"
     }
   ]
 }
