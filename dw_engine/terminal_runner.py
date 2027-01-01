@@ -482,7 +482,7 @@ def main() -> int:
             scoped_mailbox = TerminalMailbox(temp / mailbox_name)
             cross_session_memory = _cross_session_memory_context(history_rows, session_id, message)
             _trace(
-                "cross_session_memory_loaded" if cross_session_memory else "cross_session_memory_no_match",
+                "context_loaded",
                 message_id=message_id, run_id=run_id,
                 status="retrieved" if cross_session_memory else "no_match",
                 char_count=min(len(cross_session_memory), 4000),
