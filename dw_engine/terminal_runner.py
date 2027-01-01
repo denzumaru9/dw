@@ -307,9 +307,13 @@ def _cross_session_memory_context(history_rows, current_session_id, current_text
             ) else 0.0
             score = min(1.0, score + phrase_bonus)
             if overlap and score >= 0.25:
+                # Keep each evidence record on one physical line. Owner messages
+                # commonly contain paragraphs; raw newlines broke provenance parsing.
+                compact_question = " ".join(question.split())[:500]
+                compact_response = " ".join(response.split())[:700]
                 ranked.append((score, int(mid) if isinstance(mid, int) else 0, sid,
                                str(row.get("created_at") or "waktu tidak tersedia"),
-                               question[:500], response[:700]))
+                               compact_question, compact_response))
     ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
     if not ranked:
         return ""
@@ -445,6 +449,7 @@ def main() -> int:
     context_mailboxes: dict[str, TerminalMailbox] = {}
     context_responders: dict[str, TerminalResponder] = {}
     context_message_ids: dict[str, set[int]] = {}
+    context_inference_activity: dict[str, dict] = {}
 
     for item in messages:
         message_id = item["id"]
@@ -493,8 +498,32 @@ def main() -> int:
                 else:
                     scoped_mailbox.send_from_dw(prior["client_message_id"], prior["text"])
             context_mailboxes[scope_key] = scoped_mailbox
+            inference_activity = {"message_id": message_id, "started": False}
+            context_inference_activity[scope_key] = inference_activity
+
+            def record_inference_start(activity=inference_activity):
+                activity["started"] = True
+                selected_provider = os.getenv("DW_CODING_PROVIDER", "local").strip().lower() or "local"
+                selected_model = (
+                    os.getenv("DW_INFERWAY_MODEL", "") if selected_provider == "inferway"
+                    else os.getenv("DW_LOCAL_MODEL", "")
+                )
+                _trace(
+                    "inference_started", message_id=activity["message_id"], run_id=run_id,
+                    provider=selected_provider, model=selected_model,
+                    runtime_kind="github_actions_ephemeral" if os.getenv("GITHUB_ACTIONS", "").lower() == "true" else "local",
+                )
+
             responder = TerminalResponder(
-                scoped_mailbox, runtime, conversation=ConversationEngine()
+                scoped_mailbox,
+                runtime,
+                conversation=ConversationEngine(
+                    context_observer=lambda status, count, activity=inference_activity: _trace(
+                        "context_loaded", message_id=activity["message_id"], run_id=run_id,
+                        status=status, char_count=count,
+                    ),
+                    inference_observer=record_inference_start,
+                ),
             )
             # Keep cross-session evidence out of ordinary chat history. It is
             # passed as a dedicated, bounded prompt section so history paging
@@ -509,11 +538,11 @@ def main() -> int:
             scoped_mailbox.send_from_owner(client_message_id, message)
             context_message_ids[scope_key].add(message_id)
         responder = context_responders[scope_key]
+        inference_activity = context_inference_activity[scope_key]
+        inference_activity["message_id"] = message_id
+        inference_activity["started"] = False
         responder._current_message_id = message_id
         inference_started = time.monotonic()
-        provider = os.getenv("DW_CODING_PROVIDER", "local").strip().lower() or "local"
-        model = os.getenv("DW_INFERWAY_MODEL", "") if provider == "inferway" else os.getenv("DW_LOCAL_MODEL", "")
-        _trace("inference_started", message_id=message_id, run_id=run_id, provider=provider, model=model, runtime_kind="github_actions_ephemeral" if os.getenv("GITHUB_ACTIONS", "").lower() == "true" else "local")
         stream_progress = {"chunks": 0, "chars": 0}
         def record_chunk(chunk_count, char_count):
             stream_progress["chunks"] = chunk_count
@@ -549,6 +578,8 @@ def main() -> int:
                 f"DW pemrosesan internal gagal ({type(exc).__name__}). "
                 "Tidak ada tugas yang dijalankan. Periksa /status dan coba lagi setelah kendala diperbaiki."
             )
+        if not inference_activity["started"] and inference_status == "success":
+            inference_status = "deterministic_response"
         if sync_client is not None:
             saved_snapshot = sync_client.save_task_ledger_snapshot(
                 runtime.task_ledger.export_snapshot(), expected_version=snapshot_version

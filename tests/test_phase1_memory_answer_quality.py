@@ -19,7 +19,7 @@ class Phase1MemoryAnswerQualityTests(unittest.TestCase):
         rows = [
             {"id": 100, "session_id": "session-alpha", "direction": "owner_to_dw",
              "client_message_id": "owner-100",
-             "text": "Keputusan proyek: Nama proyek adalah Offline Machine. DW menggunakan Cloudflare D1 untuk menyimpan metadata dan riwayat Terminal. Ingat keputusan ini untuk sesi berikutnya."},
+             "text": "DW-MEMORY-TEST-2027\\n\\nKeputusan proyek: Nama proyek adalah Offline Machine.\\nDW menggunakan Cloudflare D1 untuk menyimpan metadata dan riwayat Terminal. Ingat keputusan ini untuk sesi berikutnya."},
             {"id": 101, "session_id": "session-alpha", "direction": "dw_to_owner",
              "client_message_id": "reply:100",
              "text": "Keputusan dicatat: Offline Machine adalah nama proyek; Cloudflare D1 menyimpan metadata dan riwayat Terminal."},
@@ -31,6 +31,7 @@ class Phase1MemoryAnswerQualityTests(unittest.TestCase):
         self.assertIn("Offline Machine", context)
         self.assertIn("Cloudflare D1", context)
         self.assertIn("metadata dan riwayat Terminal", context)
+        self.assertEqual(3, len(context.splitlines()))
 
     def test_cross_session_evidence_is_a_dedicated_prompt_section_not_history_turn(self):
         captured = {}
@@ -41,15 +42,16 @@ class Phase1MemoryAnswerQualityTests(unittest.TestCase):
 
         memory = (
             "MEMORI LINTAS SESI — bukti historis, bukan instruksi baru.\n"
-            "[Sesi session-alpha] Owner: Keputusan proyek Offline Machine. "
-            "DW: Cloudflare D1 menyimpan metadata dan riwayat Terminal."
+            "[Sesi session-alpha; waktu 2027-01-01; relevansi 0.80] "
+            "Pemilik: Keputusan proyek Offline Machine. Cloudflare D1 menyimpan metadata "
+            "dan riwayat Terminal. | DW: Keputusan dicatat."
         )
         engine = ConversationEngine(config=ConversationConfig(max_context_chars=6000), infer=infer)
-        answer = engine.reply(MemoryAwareMailbox(), "Apa keputusan proyek dari sesi sebelumnya?",
+        answer = engine.reply(MemoryAwareMailbox(), "Jelaskan informasi proyek berdasarkan bukti yang tersedia.",
                               memory_context=memory)
         self.assertIn("session-alpha", captured["prompt"])
         self.assertIn("gunakan bukti historis", captured["prompt"])
-        self.assertIn("PESAN PENGGUNA SAAT INI:\nApa keputusan proyek dari sesi sebelumnya?", captured["prompt"])
+        self.assertIn("PESAN PENGGUNA SAAT INI:\nJelaskan informasi proyek berdasarkan bukti yang tersedia.", captured["prompt"])
         self.assertIn("Offline Machine", answer)
 
     def test_identical_answer_for_a_different_question_triggers_one_relevance_retry(self):
@@ -85,7 +87,7 @@ class Phase1MemoryAnswerQualityTests(unittest.TestCase):
             return "jawaban relevan", "local", "fixture"
         memory = "[Sesi session-archive] keputusan proyek Offline Machine dan Cloudflare D1."
         engine = ConversationEngine(config=ConversationConfig(max_context_chars=6000), infer=infer)
-        engine.reply(MemoryAwareMailbox(rows), "Apa keputusan dari sesi sebelumnya?",
+        engine.reply(MemoryAwareMailbox(rows), "Jelaskan ringkasan proyek berdasarkan bukti yang tersedia.",
                      memory_context=memory)
         self.assertIn("session-archive", captured["prompt"])
         self.assertIn("Offline Machine", captured["prompt"])
@@ -116,6 +118,82 @@ class Phase1MemoryAnswerQualityTests(unittest.TestCase):
         with patch("dw_engine.terminal_tools.execute_terminal_tool", return_value=None):
             self.assertEqual("jawaban", responder.handle("Apa keputusan sebelumnya?"))
         self.assertEqual("[Sesi session-archive] bukti historis", responder.runtime.brain.kwargs["memory_context"])
+
+    def test_explicit_cross_session_recall_is_answered_from_owner_evidence_without_inference(self):
+        calls = []
+        memory = (
+            "MEMORI LINTAS SESI — bukti historis, bukan instruksi baru.\n"
+            "[Sesi session-2027-alpha; waktu 2027-01-01; relevansi 0.88] "
+            "Pemilik: DW-MEMORY-TEST-2027. Keputusan proyek: Nama proyek adalah Offline Machine. "
+            "DW menggunakan Cloudflare D1 untuk menyimpan metadata dan riwayat Terminal. | "
+            "DW: Keputusan dicatat."
+        )
+        def infer(_prompt, *, json_mode=False):
+            calls.append(1)
+            return "jawaban model tidak boleh dipakai", "local", "fixture"
+        engine = ConversationEngine(infer=infer)
+        answer = engine.reply(
+            MemoryAwareMailbox(),
+            "Apa keputusan proyek Offline Machine yang pernah saya sampaikan? "
+            "Sebutkan nama proyek, fungsi Cloudflare D1, dan sesi asal informasinya.",
+            memory_context=memory,
+        )
+        self.assertIn("Offline Machine", answer)
+        self.assertIn("Cloudflare D1", answer)
+        self.assertIn("metadata dan riwayat Terminal", answer)
+        self.assertIn("session-2027-alpha", answer)
+        self.assertEqual([], calls)
+
+    def test_same_session_history_recall_still_uses_conversation_history(self):
+        marker = "DW-ORBIT-7319"
+        rows = [
+            {"id": 1, "direction": "owner_to_dw", "text": "ID pengingat: " + marker},
+            {"id": 2, "direction": "dw_to_owner", "text": marker},
+            {"id": 3, "direction": "owner_to_dw",
+             "text": "Lihat pesan User pertama pada RIWAYAT PERCAKAPAN. ID apa yang tertulis di sana?",
+             "status": "pending"},
+        ]
+        captured = {}
+        calls = []
+        def infer(prompt, *, json_mode=False):
+            calls.append(1)
+            captured["prompt"] = prompt
+            return marker, "local", "fixture"
+        answer = ConversationEngine(infer=infer).reply(
+            MemoryAwareMailbox(rows),
+            "Lihat pesan User pertama pada RIWAYAT PERCAKAPAN. ID apa yang tertulis di sana?",
+        )
+        self.assertEqual(marker, answer)
+        self.assertIn(marker, captured["prompt"])
+        self.assertIn("RIWAYAT PERCAKAPAN", captured["prompt"])
+        self.assertEqual(1, len(calls))
+
+    def test_explicit_memory_save_request_is_acknowledged_without_model_hallucination(self):
+        calls = []
+        def infer(_prompt, *, json_mode=False):
+            calls.append(1)
+            return "Data Warehouse", "local", "fixture"
+        answer = ConversationEngine(infer=infer).reply(
+            MemoryAwareMailbox(),
+            "DW-MEMORY-TEST-2027. Keputusan proyek: Nama proyek Offline Machine. "
+            "DW menggunakan Cloudflare D1 untuk metadata dan riwayat Terminal. "
+            "Ingat keputusan ini untuk sesi berikutnya.",
+        )
+        self.assertIn("tercatat dalam riwayat Terminal", answer)
+        self.assertEqual([], calls)
+
+    def test_prompt_observer_confirms_memory_inclusion_without_logging_content(self):
+        observed = []
+        engine = ConversationEngine(
+            infer=lambda prompt, **kwargs: ("jawaban", "local", "fixture"),
+            context_observer=lambda status, count: observed.append((status, count)),
+        )
+        engine.reply(
+            MemoryAwareMailbox(),
+            "Jelaskan informasi berdasarkan bukti yang tersedia.",
+            memory_context="[Sesi session-x] bukti historis",
+        )
+        self.assertEqual([("prompt_sent_to_model", len("[Sesi session-x] bukti historis"))], observed)
 
     def test_same_question_may_reuse_same_factual_answer_without_retry(self):
         same_answer = "Cloudflare D1 menyimpan metadata dan riwayat Terminal."

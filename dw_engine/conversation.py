@@ -109,6 +109,65 @@ def _render_verified_self_description(user_text: str, knowledge_text: str) -> st
     )
 
 
+def _cross_session_memory_answer(user_text: str, memory_context: str | None) -> str | None:
+    """Answer explicit historical-recall questions from retrieved owner evidence."""
+    recall_intent = re.search(
+        r"\b(?:sesi sebelumnya|percakapan sebelumnya|lintas sesi|"
+        r"pernah saya (?:sampaikan|katakan|sebutkan)|"
+        r"yang saya sampaikan sebelumnya|keputusan.{0,80}(?:sebelumnya|pernah))\b",
+        user_text, re.IGNORECASE,
+    )
+    if not recall_intent:
+        return None
+    records = []
+    for line in (memory_context or "").splitlines():
+        match = re.match(r"^\[Sesi ([^;\]]+);[^\]]*\] Pemilik: (.*?) \| DW: (.*)$", line)
+        if match:
+            session_id, owner_text, _assistant_text = match.groups()
+            records.append((session_id.strip(), owner_text.strip()))
+    if not records:
+        return (
+            "Saya tidak menemukan catatan historis yang cukup relevan pada sesi sebelumnya. "
+            "Informasi tersebut belum dapat saya pastikan dari riwayat yang tersedia."
+        )
+    if len(records) == 1:
+        session_id, owner_text = records[0]
+        return (
+            "Saya menemukan catatan pada sesi " + session_id + ".\n"
+            "Informasi yang Anda sampaikan: " + owner_text
+        )
+    lines = ["Saya menemukan beberapa catatan historis yang relevan:"]
+    for session_id, owner_text in records[:3]:
+        lines.append("- Sesi " + session_id + ": " + owner_text)
+    return "\n".join(lines)
+
+
+def _is_generic_nonanswer(answer: str) -> bool:
+    """Identify repeated refusal/fallback text, not legitimate repeated facts."""
+    return bool(re.search(
+        r"\b(?:tidak memiliki kemampuan|tidak dapat memproses|tidak bisa memproses|"
+        r"tidak dapat menjawab|tidak bisa menjawab|belum dapat membantu|"
+        r"tidak memiliki akses|tidak mampu memahami)\b",
+        answer, re.IGNORECASE,
+    ))
+
+
+def _explicit_memory_save_acknowledgement(user_text: str) -> str | None:
+    """Acknowledge a narrowly phrased request to retain the current message."""
+    save_intent = re.search(
+        r"\b(?:ingat|simpan|catat|rekam)\b.{0,120}\b(?:untuk sesi berikutnya|"
+        r"untuk percakapan berikutnya|di sesi berikutnya|agar diingat|informasi ini|keputusan ini)\b",
+        user_text, re.IGNORECASE,
+    )
+    if not save_intent:
+        return None
+    return (
+        "Pesan dan keputusan yang Anda sampaikan sudah tercatat dalam riwayat Terminal. "
+        "Pada sesi baru, DW akan mencari catatan tersebut sebagai bukti historis; "
+        "saya tidak akan mengubah atau menambahkan detail yang tidak Anda berikan."
+    )
+
+
 def _extract_phase_heading_answer(user_text: str, knowledge_text: str) -> str | None:
     """Return an exact roadmap heading for a specific phase-title question."""
     if not re.search(r"\b(?:judul|nama|title|heading)\b", user_text, re.IGNORECASE):
@@ -164,6 +223,8 @@ class ConversationEngine:
         infer: Callable | None = None,
         stream_infer: Callable | None = None,
         structured_infer: Callable | None = None,
+        context_observer: Callable | None = None,
+        inference_observer: Callable | None = None,
     ):
         self.config = config or ConversationConfig()
         if engine is None:
@@ -173,6 +234,8 @@ class ConversationEngine:
         self._infer = infer or engine.generate_text
         self._stream_infer = stream_infer or engine.generate_text_stream
         self._structured_infer = structured_infer or engine.generate_json
+        self._context_observer = context_observer
+        self._inference_observer = inference_observer
 
     def _history(self, mailbox, current_text: str) -> list[dict[str, str]]:
         messages: list[dict[str, str]] = []
@@ -523,10 +586,37 @@ class ConversationEngine:
         exact_heading = _extract_phase_heading_answer(_text, knowledge_text)
         if exact_heading is not None:
             return exact_heading[: self.config.max_output_chars]
+        memory_ack = _explicit_memory_save_acknowledgement(_text)
+        if memory_ack is not None:
+            if callable(self._context_observer):
+                try:
+                    self._context_observer("memory_save_acknowledged", 0)
+                except Exception:
+                    pass
+            return memory_ack[: self.config.max_output_chars]
+        memory_answer = _cross_session_memory_answer(_text, memory_context)
+        if memory_answer is not None:
+            if callable(self._context_observer):
+                try:
+                    self._context_observer("memory_answer_direct", len(memory_context or ""))
+                except Exception:
+                    pass
+            return memory_answer[: self.config.max_output_chars]
         previous_turn = self._previous_completed_turn(mailbox, _text)
         try:
+            if callable(self._context_observer):
+                try:
+                    self._context_observer(
+                        "prompt_sent_to_model" if memory_context else "prompt_sent_without_memory",
+                        len(memory_context or ""),
+                    )
+                except Exception:
+                    pass
+            if callable(self._inference_observer):
+                self._inference_observer()
             answer, _provider, _model = self._infer(prompt, json_mode=False)
             if (isinstance(answer, str) and previous_turn is not None
+                    and _is_generic_nonanswer(answer)
                     and " ".join(answer.casefold().split())
                     == " ".join(previous_turn[1].casefold().split())):
                 retry_prompt = (
@@ -538,6 +628,8 @@ class ConversationEngine:
                     f"JAWABAN SEBELUMNYA: {previous_turn[1][:900]}\n"
                     f"PERTANYAAN TERBARU: {_text}\nBALASAN DW:"
                 )
+                if callable(self._inference_observer):
+                    self._inference_observer()
                 answer, _provider, _model = self._infer(retry_prompt, json_mode=False)
                 if (isinstance(answer, str)
                         and " ".join(answer.casefold().split())

@@ -8,7 +8,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MODEL="${DW_LOCAL_MODEL:-qwen2.5-coder:1.5b-instruct-q5_0}"
 ENDPOINT="${DW_LOCAL_MODEL_URL:-http://127.0.0.1:11434/v1/chat/completions}"
 OLLAMA_HOST_VALUE="${OLLAMA_HOST:-127.0.0.1:11434}"
-OLLAMA_MODELS_VALUE="${OLLAMA_MODELS:-$HOME/.ollama/models}"
+OLLAMA_MODELS_VALUE="${DW_OLLAMA_MODELS:-${OLLAMA_MODELS:-$HOME/.ollama/models}}"
+OLLAMA_RUNTIME_DIR="${DW_OLLAMA_RUNTIME_DIR:-$HOME/.local/share/dw/ollama-runtime}"
 BOOTSTRAP_STARTED="$(date +%s)"
 
 log_timing() {
@@ -28,7 +29,13 @@ command -v curl >/dev/null 2>&1 || fail "curl is required."
 command -v python3 >/dev/null 2>&1 || fail "python3 is required."
 [[ "$OLLAMA_HOST_VALUE" == "127.0.0.1:11434" ]] || fail "Ollama must bind only to 127.0.0.1:11434."
 [[ "$ENDPOINT" == "http://127.0.0.1:11434/v1/chat/completions" ]] || fail "The local model endpoint must use the approved loopback URL."
-mkdir -p "$OLLAMA_MODELS_VALUE"
+mkdir -p "$OLLAMA_MODELS_VALUE" "$OLLAMA_RUNTIME_DIR"
+export OLLAMA_MODELS="$OLLAMA_MODELS_VALUE"
+# Prefer the cached, repository-scoped runtime before checking system paths.
+if [[ -x "$OLLAMA_RUNTIME_DIR/bin/ollama" ]]; then
+  PATH="$OLLAMA_RUNTIME_DIR/bin:$PATH"
+  export PATH
+fi
 
 # Reserve headroom for the runtime, model weights, and temporary downloads.
 available_kb="$(df -Pk "$HOME" | awk 'NR==2 {print $4}')"
@@ -57,14 +64,22 @@ log_timing "python_runtime_dependencies" "$python_dependencies_started"
 
 runtime_started="$(date +%s)"
 if ! command -v ollama >/dev/null 2>&1; then
-  printf '%s\n' "Installing the official Ollama Linux runtime..."
-  installer="$(mktemp)"
-  trap 'rm -f "$installer"' EXIT
-  curl --fail --silent --show-error --location https://ollama.com/install.sh -o "$installer" \
-    || fail "Could not retrieve the official Ollama installer."
-  sh "$installer" || fail "Ollama installation failed. No model was downloaded."
-  rm -f "$installer"
+  printf '%s\n' "Installing the official Ollama Linux runtime into the cacheable workspace..."
+  archive="$(mktemp)"
+  trap 'rm -f "$archive"' EXIT
+  curl --fail --silent --show-error --location \
+    https://ollama.com/download/ollama-linux-amd64.tar.zst -o "$archive" \
+    || fail "Could not retrieve the official Ollama Linux runtime."
+  command -v zstd >/dev/null 2>&1 \
+    || fail "zstd is required to unpack the Ollama runtime archive."
+  zstd -d "$archive" -c | tar -xf - -C "$OLLAMA_RUNTIME_DIR" \
+    || fail "Ollama runtime extraction failed."
+  rm -f "$archive"
   trap - EXIT
+  [[ -x "$OLLAMA_RUNTIME_DIR/bin/ollama" ]] \
+    || fail "Official Ollama archive did not contain the expected executable."
+  PATH="$OLLAMA_RUNTIME_DIR/bin:$PATH"
+  export PATH
 fi
 
 command -v ollama >/dev/null 2>&1 || fail "Ollama executable is still unavailable after installation."
