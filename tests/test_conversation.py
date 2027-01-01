@@ -90,6 +90,35 @@ class ConversationContextBudgetTests(unittest.TestCase):
         self.assertTrue(all(isinstance(value, int) for value in metrics.values()))
         self.assertNotIn("Jelaskan status DW.", repr(observations))
 
+    def test_dynamic_context_sections_stay_within_configured_character_budget(self):
+        observations = []
+        rows = []
+        for index in range(1, 25):
+            rows.append({
+                "id": index,
+                "direction": "owner_to_dw",
+                "text": (
+                    f"Repository DW turn {index}: wajib pertahankan offline, jangan ubah autentikasi. "
+                    + ("batasan dan keputusan penting " * 18)
+                ),
+                "status": "processed",
+            })
+        engine = ConversationEngine(
+            config=ConversationConfig(max_context_chars=1200, history_compaction_threshold=0.5),
+            infer=lambda prompt, *, json_mode=False: ("jawaban", "test", "fixture"),
+            context_metrics_observer=lambda event, value: observations.append((event, value)),
+        )
+        engine._build_prompt(
+            FakeMailbox(rows),
+            "Lanjutkan pembahasan repository yang tadi.",
+            [{"category": "umum", "provenance": "fixture", "content": "bukti " * 500}],
+            "memori historis " * 500,
+        )
+        metrics = dict(observations)
+        self.assertLessEqual(metrics["dynamic_context_chars"], 1200)
+        self.assertEqual(metrics["configured_context_budget_chars"], 1200)
+        self.assertGreater(metrics["prompt_total_chars"], metrics["dynamic_context_chars"])
+
     def test_prompt_defaults_to_natural_conversation_without_forced_report_format(self):
         engine, captured = self.capture_engine(ConversationConfig(max_context_chars=6000))
 
