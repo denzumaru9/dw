@@ -144,6 +144,27 @@ class Phase1MemoryAnswerQualityTests(unittest.TestCase):
         self.assertIn("session-2027-alpha", answer)
         self.assertEqual([], calls)
 
+    def test_same_session_history_recall_still_uses_conversation_history(self):
+        marker = "DW-ORBIT-7319"
+        rows = [
+            {"id": 1, "direction": "owner_to_dw", "text": "ID pengingat: " + marker},
+            {"id": 2, "direction": "dw_to_owner", "text": marker},
+            {"id": 3, "direction": "owner_to_dw",
+             "text": "Lihat pesan User pertama pada RIWAYAT PERCAKAPAN. ID apa yang tertulis di sana?",
+             "status": "pending"},
+        ]
+        captured = {}
+        def infer(prompt, *, json_mode=False):
+            captured["prompt"] = prompt
+            return marker, "local", "fixture"
+        answer = ConversationEngine(infer=infer).reply(
+            MemoryAwareMailbox(rows),
+            "Lihat pesan User pertama pada RIWAYAT PERCAKAPAN. ID apa yang tertulis di sana?",
+        )
+        self.assertEqual(marker, answer)
+        self.assertIn(marker, captured["prompt"])
+        self.assertIn("RIWAYAT PERCAKAPAN", captured["prompt"])
+
     def test_explicit_memory_save_request_is_acknowledged_without_model_hallucination(self):
         calls = []
         def infer(_prompt, *, json_mode=False):
