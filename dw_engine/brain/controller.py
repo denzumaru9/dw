@@ -415,7 +415,8 @@ class UnifiedBrain:
             "arguments": dict(arguments), "reason": "explicit_read_only_intent",
         }
 
-    def _reply_to_conversation(self, mailbox, message: str, conversation=None) -> str:
+    def _reply_to_conversation(self, mailbox, message: str, conversation=None,
+                               memory_context: str | None = None) -> str:
         """Answer through Brain, using only currently bound read capabilities and verified context."""
         if not isinstance(message, str) or not message.strip() or len(message) > 4000:
             raise ValueError("Conversation message must contain 1..4000 characters.")
@@ -609,7 +610,8 @@ class UnifiedBrain:
             answer = (
                 self_model_answer
                 if self_model_answer is not None
-                else engine.reply(mailbox, message, knowledge=knowledge)
+                else engine.reply(mailbox, message, knowledge=knowledge,
+                                  memory_context=memory_context)
             )
             if not isinstance(answer, str) or not answer.strip():
                 raise ValueError("Conversation engine returned an empty response.")
