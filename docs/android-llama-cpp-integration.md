@@ -30,7 +30,7 @@ The presence of those files does not mean the app can load a model:
 - The model manager accepts only an explicitly user-selected GGUF; it does not auto-download or bundle weights.
 - The current importer has a 700 MiB maximum model size.
 - JNI currently requires model metadata architecture `qwen2` and a compatible ChatML template.
-- Qwen2.5 0.5B GGUF is the nearest candidate class under the current architecture and file-size constraints. It is **not** recorded as loaded or accepted on Android.
+- The project-wide local coder standard is Qwen2.5-Coder 1.5B. Its Q4_K_M GGUF exceeds the current 700 MiB import ceiling and has not passed Vivo Y16 memory/runtime acceptance. Android model loading therefore remains blocked; no 0.5B fallback is supported.
 - The Qwen2.5 1.5B GGUF profiles are larger than the current 700 MiB importer ceiling and cannot be treated as supported Android choices without a separately reviewed size/resource change.
 
 ## Required completion sequence

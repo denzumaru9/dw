@@ -2,9 +2,9 @@
 # Local-only GGUF acceptance using a pinned llama.cpp CPU runtime.
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ARCHIVE="${1:-$ROOT/dw-qwen05b-gguf.zip}"
-MODEL_FILE="qwen2.5-coder-0.5b-instruct-q2_k.gguf"
-MODEL_ALIAS="qwen2.5-coder-0.5b-instruct-q2_k"
+ARCHIVE="${1:-$ROOT/dw-qwen15b-gguf.zip}"
+MODEL_FILE="qwen2.5-coder-1.5b-instruct-q4_k_m.gguf"
+MODEL_ALIAS="qwen2.5-coder-1.5b-instruct-q4_k_m"
 MODEL_HOME="$HOME/.local/share/dw/models"
 MODEL_PATH="$MODEL_HOME/$MODEL_FILE"
 VERSION="b13683"
@@ -22,12 +22,12 @@ cleanup(){ if [[ "$SUCCESS" != 1 && -n "$SERVER_PID" ]] && kill -0 "$SERVER_PID"
 trap cleanup EXIT INT TERM
 [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]] || fail "Linux x86_64 is required."
 for cmd in curl python3 tar sha256sum ldd; do command -v "$cmd" >/dev/null 2>&1 || fail "$cmd is required."; done
-[[ -r "$ARCHIVE" ]] || fail "Supply the downloaded dw-qwen05b-gguf.zip artifact (or extracted directory) as argument 1."
+[[ -r "$ARCHIVE" ]] || fail "Supply the downloaded dw-qwen15b-gguf.zip artifact (or extracted directory) as argument 1."
 mem="$(awk '/MemAvailable:/ {print $2}' /proc/meminfo)"
 disk="$(df -Pk "$HOME" | awk 'NR==2 {print $4}')"
 [[ "$mem" =~ ^[0-9]+$ && "$disk" =~ ^[0-9]+$ ]] || fail "Cannot verify memory/disk."
-(( mem >= 1572864 )) || fail "At least 1.5 GiB available RAM is required."
-(( disk >= 1048576 )) || fail "At least 1 GiB free disk is required."
+(( mem >= 3145728 )) || fail "At least 3 GiB available RAM is required."
+(( disk >= 4194304 )) || fail "At least 4 GiB free disk is required."
 curl --noproxy '*' --fail --silent "$BASE/health" >/dev/null 2>&1 && fail "Port $PORT already serves a model; refusing to attach."
 mkdir -p "$MODEL_HOME" "$STATE" "$(dirname "$RUNTIME")"
 chmod 700 "$MODEL_HOME" "$STATE"
@@ -37,8 +37,8 @@ python3 - "$ARCHIVE" "$MODEL_PATH" <<'PY'
 import hashlib, json, shutil, sys, zipfile
 from pathlib import Path
 src, dst = Path(sys.argv[1]), Path(sys.argv[2])
-name = "qwen2.5-coder-0.5b-instruct-q2_k.gguf"
-lo, hi = 380_000_000, 450_000_000
+name = "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf"
+lo, hi = 1_000_000_000, 1_250_000_000
 def verify(path, manifest):
     rec = manifest.get("model", {}).get(name, {})
     expected = rec.get("sha256")
@@ -94,7 +94,7 @@ LIB_DIRS="$(find "$RUNTIME" -type d -name lib -print | paste -sd: -)"
 export LD_LIBRARY_PATH="$(dirname "$BIN")${LIB_DIRS:+:$LIB_DIRS}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 ldd "$BIN" 2>/dev/null | grep -q 'not found' && fail "llama-server has unresolved shared libraries."
 
-nohup "$BIN" --model "$MODEL_PATH" --alias "$MODEL_ALIAS" --host "$HOST" --port "$PORT" --ctx-size 2048 --threads 2 --threads-batch 2 --parallel 1 --batch-size 128 --ubatch-size 64 >"$STATE/server.log" 2>&1 </dev/null &
+nohup "$BIN" --model "$MODEL_PATH" --alias "$MODEL_ALIAS" --host "$HOST" --port "$PORT" --ctx-size 8192 --threads 2 --threads-batch 2 --parallel 1 --batch-size 128 --ubatch-size 64 >"$STATE/server.log" 2>&1 </dev/null &
 SERVER_PID=$!
 printf '%s\n' "$SERVER_PID" > "$STATE/server.pid"
 chmod 600 "$STATE/server.pid" "$STATE/server.log"
@@ -110,7 +110,7 @@ cd "$ROOT"
 export DW_LOCAL_MODEL_URL="$BASE/v1/chat/completions"
 export DW_LOCAL_MODEL="$MODEL_ALIAS"
 export DW_LOCAL_TIMEOUT_SECONDS=180
-export DW_MAX_OUTPUT_TOKENS=64
+export DW_MAX_OUTPUT_TOKENS=700
 python3 scripts/dw_local_acceptance.py >"$STATE/acceptance.log" 2>&1 &
 accept_pid=$!
 while kill -0 "$accept_pid" 2>/dev/null; do
@@ -118,9 +118,9 @@ while kill -0 "$accept_pid" 2>/dev/null; do
   [[ -n "$state" ]] || break
   [[ "$state" == Z* ]] && break
   available="$(awk '/MemAvailable:/ {print $2}' /proc/meminfo)"
-  if [[ ! "$available" =~ ^[0-9]+$ ]] || (( available < 393216 )); then
+  if [[ ! "$available" =~ ^[0-9]+$ ]] || (( available < 786432 )); then
     kill "$accept_pid" 2>/dev/null || true; wait "$accept_pid" 2>/dev/null || true
-    fail "Available RAM fell below 384 MiB; aborting acceptance."
+    fail "Available RAM fell below 768 MiB; aborting acceptance."
   fi
   sleep 1
 done

@@ -23,7 +23,7 @@ manifests or be reported as the same benchmark result.
 
 The model selector in `scripts/dw_hosted_gguf.py` now supports:
 
-- `0.5b`: existing Qwen2.5-Coder 0.5B Q2_K profile.
+- `0.5b`: retired; unsupported by the current model selector.
 - `1.5b`: existing Qwen2.5-Coder 1.5B Q4_K_M profile.
 - `1.5b-instruct`: official Qwen2.5 1.5B Instruct Q4_K_M profile.
 - `3b`: existing Qwen2.5-Coder 3B profile.

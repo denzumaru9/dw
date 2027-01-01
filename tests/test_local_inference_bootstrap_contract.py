@@ -26,6 +26,22 @@ class LocalInferenceBootstrapContractTests(unittest.TestCase):
         self.assertIn('zstd -d "$archive" -c | tar -xf - -C "$OLLAMA_RUNTIME_DIR"', script)
         self.assertIn('PATH="$OLLAMA_RUNTIME_DIR/bin:$PATH"', script)
 
+    def test_all_local_coder_bootstraps_select_qwen_15b(self):
+        standard = (ROOT / "scripts/prepare_local_inference.sh").read_text()
+        gguf = (ROOT / "scripts/prepare_gguf_local_inference.sh").read_text()
+        terminal = (ROOT / ".github/workflows/dw-terminal-runner.yml").read_text()
+        acceptance = (ROOT / ".github/workflows/dw-local-inference-acceptance.yml").read_text()
+        relay = (ROOT / ".github/workflows/dw-model-relay.yml").read_text()
+        hosted = (ROOT / ".github/workflows/dw-private-gguf-acceptance.yml").read_text()
+        self.assertIn('qwen2.5-coder:1.5b-instruct-q5_0', standard)
+        self.assertIn('qwen2.5-coder:1.5b-instruct-q5_0', terminal)
+        self.assertIn('qwen2.5-coder:1.5b-instruct-q5_0', acceptance)
+        self.assertIn('qwen2.5-coder-1.5b-instruct-q4_k_m.gguf', gguf)
+        self.assertIn('Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF', relay)
+        self.assertIn('DW_MODEL_VARIANT: "1.5b"', hosted)
+        self.assertIn('qwen2.5-coder-1.5b-instruct-q4_k_m', hosted)
+        self.assertFalse((ROOT / "scripts/prepare_low_memory_local_inference.sh").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

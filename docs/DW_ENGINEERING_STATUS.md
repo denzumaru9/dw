@@ -45,8 +45,8 @@ Relevant documentation:
 
 ### Model hosting and local inference
 
-- The 0.5B baseline remains supported by `scripts/dw_hosted_gguf.py`.
-- A 1.5B variant was added: Qwen2.5-Coder-1.5B-Instruct-GGUF, Q4_K_M, Apache-2.0 upstream.
+- Qwen2.5-Coder 1.5B is now the sole supported local coder baseline across Ollama and GGUF workflows.
+- The 0.5B hosted/low-memory profiles and their dedicated bootstrap have been retired; `scripts/dw_hosted_gguf.py` defaults to variant `1.5b`.
 - Dedicated workflow: `.github/workflows/dw-qwen-15b-benchmark.yml`.
 - The private Hugging Face destination is `denzumaru9/dw-qwen25-coder-15b-q4km`.
 - The workflow uses a pinned llama.cpp CPU runtime and a local OpenAI-compatible endpoint on the GitHub runner. This is a dedicated benchmark path, distinct from the normal CI workflows and from a Codespaces loopback model server.

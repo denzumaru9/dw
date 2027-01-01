@@ -14,13 +14,6 @@ import sys
 from pathlib import Path
 
 MODEL_CONFIGS = {
-    "0.5b": {
-        "repo": "Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF",
-        "file": "qwen2.5-coder-0.5b-instruct-q2_k.gguf",
-        "min_size": 380_000_000,
-        "max_size": 450_000_000,
-        "license": "Apache-2.0",
-    },
     "1.5b": {
         "repo": "Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF",
         "file": "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf",
@@ -49,7 +42,7 @@ MODEL_CONFIGS = {
 
 
 def get_model_config(variant: str | None = None) -> dict:
-    selected = (variant or os.environ.get("DW_MODEL_VARIANT", "0.5b")).strip().lower()
+    selected = (variant or os.environ.get("DW_MODEL_VARIANT", "1.5b")).strip().lower()
     if selected not in MODEL_CONFIGS:
         raise RuntimeError(f"Unsupported DW model variant: {selected}")
     return {"variant": selected, **MODEL_CONFIGS[selected]}

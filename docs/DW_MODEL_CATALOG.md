@@ -1,6 +1,6 @@
 # DW Model Catalog
 
-**Audit baseline:** `main` at `c8ac0c41eebfdeb1ffdd8044b92f1066b94b14f5` (2026-12-31).  
+**Audit baseline:** `main` at `72f3da30aef501320c4d19bcc7dde924d044e642` (2027-01-01); Qwen 0.5B local profiles retired in this change.  
 **Purpose:** distinguish model/provider source support, runtime wiring, artifact availability, and successful acceptance. A model name in a workflow or document is not proof that its weights are installed or that its task quality passed.
 
 ## Status vocabulary
@@ -17,10 +17,8 @@ DW Python uses one explicitly selected provider at a time through `dw_engine/inf
 
 | Model / profile | Source and configuration | Integration status | Acceptance / limits |
 |---|---|---|---|
-| Qwen2.5-Coder 0.5B Instruct, GGUF Q2_K | `scripts/dw_hosted_gguf.py`, variant `0.5b`; official repo `Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF`; private destination `denzumaru9/dw-qwen25-coder-05b-q2k` | Profile supported; `dw-private-gguf-acceptance.yml` supports manual `publish-and-test` and `test-hosted`; usable through local OpenAI-compatible loopback | Small local/relay profile. Model availability is environment-specific. Historical 0.5B algorithm attempt did not pass the coding-quality acceptance. Private hosting and runtime smoke are not task-quality acceptance. |
-| Qwen2.5-Coder 0.5B Instruct, Ollama Q4_K_M | `scripts/prepare_low_memory_local_inference.sh` | Low-memory smoke-test profile supported | Intended for a single transport/runtime smoke request, not coding-quality acceptance. Do not conflate this quantization with the Q2_K GGUF relay profile. |
 | Qwen2.5-Coder 1.5B Instruct, Ollama Q5_0 | `scripts/prepare_local_inference.sh`; Terminal Runner workflow selects `qwen2.5-coder:1.5b-instruct-q5_0` | Integrated in the Python local-inference workflow and event-driven Terminal Runner configuration | Historical one-turn and multi-turn local runtime acceptance passed on GitHub-hosted runners. This proves runtime/context behavior, not broad coding quality or physical Android operation. |
-| Qwen2.5-Coder 1.5B Instruct, GGUF Q4_K_M | `scripts/dw_hosted_gguf.py`, variant `1.5b`; private repository `denzumaru9/dw-qwen25-coder-15b-q4km` | Profile supported; private artifact fetch and SHA-256 verification configured in the manual 1.5B benchmark workflow | The workflow's historical model-hosting/runtime setup passed. The recorded coding benchmark was cancelled while the high-level algorithm test began; multi-language coding acceptance was not reached. Not task-quality accepted. |
+| Qwen2.5-Coder 1.5B Instruct, GGUF Q4_K_M | `scripts/dw_hosted_gguf.py` (default variant `1.5b`), `scripts/prepare_gguf_local_inference.sh`, `.github/workflows/dw-model-relay.yml`, private repository `denzumaru9/dw-qwen25-coder-15b-q4km` | Standardized local GGUF profile; provenance/size/SHA-256 checks are enforced for relay and private hosting | The historical private model-hosting/runtime setup passed. The recorded coding benchmark was cancelled while the high-level algorithm test began; multi-language coding acceptance was not reached. Not task-quality accepted. |
 | Qwen2.5-1.5B Instruct, GGUF Q4_K_M | Variant `1.5b-instruct`; `docs/QWEN25_15B_INSTRUCT_INTEGRATION.md` | Optional profile supported by the relay; distinct from the Coder checkpoint | Comparative real-Brain and task-suite acceptance remains pending. Not the default. |
 | Qwen2.5-Coder 3B Instruct, GGUF Q4_K_M | Variant `3b`; pinned upstream revision and SHA-256 in `scripts/dw_hosted_gguf.py`; manual workflow `dw-qwen-3b-pr-benchmark.yml` | Pinned candidate/profile and benchmark harness exist | Workflow job is branch-gated to `feature/algorithm-mastery-foundation`; this is not the default main runtime. Do not report it as accepted without a completed run on that branch and inspected evidence. Its configured license label is `qwen-research`; verify the upstream terms before redistribution. |
 | Qwen4 35B-A3B Uncensored via Inferway | `DW_INFERWAY_MODEL=qwen/qwen4-35b-a3b-uncensored`; `inferway_provider.py`; `dw-inferway-acceptance.yml` | **Provider adapter integrated; model explicitly selectable** | Latest recorded live acceptance in the repository evidence returned HTTP 429 before completion. Authentication/completion/streaming/self-coding must be re-proven by a successful live run. No fallback to paid or other providers. Free quota is not guaranteed availability. |
@@ -57,7 +55,7 @@ The Android tree contains a provider interface, a Qwen2-family llama.cpp JNI imp
 - The model manager caps imports at 700 MiB and requires explicit user-selected GGUF import; no model is bundled or automatically downloaded.
 - No exact Android GGUF has been accepted on Vivo Y16. Native compilation, load, generation, cancellation, memory pressure, and device performance remain unverified.
 
-Therefore **no named model is currently accepted as integrated/operational in the Android app**. Qwen2.5 0.5B GGUF is the closest candidate class under the current size/architecture limits, but it remains a candidate until the Android build and device gates pass. The 1.5B GGUF profiles exceed the current 700 MiB import ceiling.
+Therefore **no named model is currently accepted as integrated/operational in the Android app**. The standardized Python/GitHub local coder is Qwen2.5-Coder 1.5B. Its GGUF Q4_K_M artifact exceeds the Android manager's current 700 MiB import ceiling, and device memory preflight must independently pass. No smaller local-model fallback is retained; Android model loading remains blocked pending a compatible 1.5B quantization and real Vivo Y16 acceptance.
 
 See `docs/android-llama-cpp-integration.md`, `docs/PHONE_FIRST_ARCHITECTURE.md`, and `docs/PHASE13_VIVO_Y16_DEVICE_ACCEPTANCE.md`.
 
