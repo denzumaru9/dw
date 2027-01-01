@@ -123,7 +123,7 @@ def verify_answer_completeness(request: str, answer: str) -> dict:
     answer_text = answer if isinstance(answer, str) else ""
     normalized_segments = [
         _normalize_requirement(segment)
-        for segment in re.split(r"[.!?;\\n]+", answer_text)
+        for segment in re.split(r"[.!?;\n]+", answer_text)
         if segment.strip()
     ]
     covered, missing, coverage = [], [], []
