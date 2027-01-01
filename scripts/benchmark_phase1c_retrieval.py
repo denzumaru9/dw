@@ -103,6 +103,7 @@ def _rank_hybrid(
 
 def evaluate(corpus: dict, mode: str, embedder=None, *, neural_weight: float = 0.22) -> dict:
     per_query = []
+    per_language = {}
     elapsed = []
     warmup_ms = 0.0
     if mode in {"neural", "hybrid"}:
@@ -128,18 +129,30 @@ def evaluate(corpus: dict, mode: str, embedder=None, *, neural_weight: float = 0
             set(query["relevant_ids"]),
             k=3,
         )
-        per_query.append({"query_id": query["id"], **metrics})
+        per_query.append({"query_id": query["id"], "language": query.get("language", "unspecified"), **metrics})
+        per_language.setdefault(query.get("language", "unspecified"), []).append(metrics)
     keys = list(per_query[0])
-    metric_keys = keys[1:]
+    metric_keys = [key for key in keys if key not in {"query_id", "language"}]
     averages = {
         key: round(statistics.mean(item[key] for item in per_query), 6)
         for key in metric_keys
+    }
+    language_averages = {
+        language: {
+            "queries": len(items),
+            "metrics_macro_average": {
+                key: round(statistics.mean(item[key] for item in items), 6)
+                for key in metric_keys
+            },
+        }
+        for language, items in sorted(per_language.items())
     }
     return {
         "mode": mode,
         "queries": len(per_query),
         "candidate_count": sum(len(item["candidates"]) for item in corpus["queries"]),
         "metrics_macro_average": averages,
+        "metrics_by_language": language_averages,
         "warmup_latency_ms": round(warmup_ms, 3),
         "latency_ms": {
             "mean": round(statistics.mean(elapsed), 3),
