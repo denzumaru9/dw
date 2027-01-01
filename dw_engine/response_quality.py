@@ -92,7 +92,9 @@ _ACTION_PREFIX = re.compile(r"^(?:tolong\s+)?(?:jelaskan|uraikan|sebutkan|cantum
 
 
 def _normalize_requirement(value: str) -> str:
-    return " ".join(re.findall(r"[\w-]+", value.casefold()))
+    tokens = re.findall(r"[\\w-]+", value.casefold())
+    # Normalize the common Indonesian possessive suffix without broad semantic guessing.
+    return " ".join(token[:-3] if token.endswith("nya") and len(token) > 5 else token for token in tokens)
 
 
 def extract_answer_requirements(request: str) -> list[str]:
