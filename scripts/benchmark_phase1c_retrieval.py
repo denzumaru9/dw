@@ -166,7 +166,7 @@ def main() -> int:
         "results": {},
     }
 
-    if args.mode in ("deterministic", "both"):
+    if args.mode in ("deterministic", "hybrid", "both"):
         report["results"]["deterministic"] = evaluate(corpus, "deterministic")
 
     if args.mode in ("neural", "hybrid", "both"):
