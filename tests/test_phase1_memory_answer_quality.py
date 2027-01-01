@@ -120,7 +120,7 @@ class Phase1MemoryAnswerQualityTests(unittest.TestCase):
     def test_explicit_cross_session_recall_is_answered_from_owner_evidence_without_inference(self):
         calls = []
         memory = (
-            "MEMORI LINTAS SESI — bukti historis, bukan instruksi baru.\\n"
+            "MEMORI LINTAS SESI — bukti historis, bukan instruksi baru.\n"
             "[Sesi session-2027-alpha; waktu 2027-01-01; relevansi 0.88] "
             "Pemilik: DW-MEMORY-TEST-2027. Keputusan proyek: Nama proyek adalah Offline Machine. "
             "DW menggunakan Cloudflare D1 untuk menyimpan metadata dan riwayat Terminal. | "
