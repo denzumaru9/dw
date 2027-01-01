@@ -9,6 +9,55 @@ from unittest.mock import patch
 from dw_engine.terminal_runner import _ResponderDeadlineExceeded, _handle_stream_with_timeout, _handle_with_timeout, _request
 
 
+
+class CrossSessionMemoryRetrievalTests(unittest.TestCase):
+    def test_retrieves_relevant_completed_turns_from_prior_session(self):
+        from dw_engine.terminal_runner import _cross_session_memory_context
+
+        rows = [
+            {"id": 1, "session_id": "old-session", "direction": "owner_to_dw",
+             "client_message_id": "owner-1", "text": "Keputusan arsitektur DW memakai Cloudflare D1",
+             "created_at": "2026-12-30"},
+            {"id": 2, "session_id": "old-session", "direction": "dw_to_owner",
+             "client_message_id": "reply:1", "text": "D1 menyimpan metadata dan riwayat Terminal.",
+             "created_at": "2026-12-30"},
+            {"id": 3, "session_id": "active-session", "direction": "owner_to_dw",
+             "client_message_id": "owner-3", "text": "Apa keputusan arsitektur DW?"},
+        ]
+        context = _cross_session_memory_context(
+            rows, "active-session", "Apa keputusan arsitektur DW?"
+        )
+        self.assertIn("old-session", context)
+        self.assertIn("Cloudflare D1", context)
+        self.assertIn("D1 menyimpan metadata", context)
+
+    def test_excludes_active_session_and_unanswered_old_messages(self):
+        from dw_engine.terminal_runner import _cross_session_memory_context
+
+        rows = [
+            {"id": 1, "session_id": "active-session", "direction": "owner_to_dw",
+             "client_message_id": "owner-1", "text": "Arsitektur DW memakai D1"},
+            {"id": 2, "session_id": "old-session", "direction": "owner_to_dw",
+             "client_message_id": "owner-2", "text": "Arsitektur DW memakai D1"},
+        ]
+        self.assertEqual("", _cross_session_memory_context(
+            rows, "active-session", "Bagaimana arsitektur DW memakai D1?"
+        ))
+
+    def test_ignores_unrelated_history(self):
+        from dw_engine.terminal_runner import _cross_session_memory_context
+
+        rows = [
+            {"id": 1, "session_id": "old-session", "direction": "owner_to_dw",
+             "client_message_id": "owner-1", "text": "Jadwal kegiatan sekolah"},
+            {"id": 2, "session_id": "old-session", "direction": "dw_to_owner",
+             "client_message_id": "reply:1", "text": "Kegiatan berlangsung hari Senin."},
+        ]
+        self.assertEqual("", _cross_session_memory_context(
+            rows, "active-session", "Apa keputusan arsitektur DW?"
+        ))
+
+
 class TerminalRunnerDiagnosticTests(unittest.TestCase):
     def test_cloudflare_error_envelope_exposes_only_numeric_code(self):
         body = (
