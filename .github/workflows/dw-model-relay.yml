@@ -63,7 +63,11 @@ jobs:
                   size = path.stat().st_size
                   if not 1_000_000_000 <= size <= 1_250_000_000:
                       raise SystemExit(f"Unexpected model size: {size}")
-                  digest = hashlib.sha256(path.read_bytes()).hexdigest()
+                  digest = hashlib.sha256()
+                  with path.open("rb") as model_stream:
+                      for block in iter(lambda: model_stream.read(1024 * 1024), b""):
+                          digest.update(block)
+                  digest = digest.hexdigest()
                   downloaded[filename] = {"size_bytes": size, "sha256": digest}
               else:
                   downloaded[filename] = {"size_bytes": path.stat().st_size}
