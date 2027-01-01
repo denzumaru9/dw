@@ -43,6 +43,58 @@ from .self_development import assess_self_development_request
 from .generative import BrainGenerativeEngineering
 
 
+
+def _format_self_model_answer(model: dict) -> str:
+    """Render identity and capability facts from DW's canonical runtime self-model."""
+    identity = model.get("identity")
+    architecture = model.get("architecture")
+    capabilities = model.get("capabilities")
+    limits = model.get("known_limits")
+    if not isinstance(identity, dict) or not isinstance(architecture, dict) or not isinstance(capabilities, dict):
+        raise ValueError("DW self-model contract is incomplete.")
+
+    def describe(entries, maximum=8):
+        if not isinstance(entries, list):
+            return "- Tidak tersedia dalam registry."
+        lines = []
+        for item in entries[:maximum]:
+            if not isinstance(item, dict):
+                continue
+            name = item.get("capability")
+            operations = item.get("operations")
+            if not isinstance(name, str) or not name:
+                continue
+            operation_names = [value for value in operations if isinstance(value, str)] if isinstance(operations, list) else []
+            lines.append("- " + name + (": " + ", ".join(operation_names[:6]) if operation_names else ""))
+        return "\n".join(lines) if lines else "- Tidak ada capability yang terdaftar."
+
+    identity_name = str(identity.get("name") or "DW")
+    full_name = str(identity.get("full_name") or "nama lengkap tidak tercatat")
+    purpose = str(identity.get("purpose") or "Tujuan belum tercantum dalam kontrak identitas.")
+    parent = str(identity.get("parent_system") or "tidak dinyatakan")
+    relationship = identity.get("relationship")
+    relationship_note = relationship.get("dw") if isinstance(relationship, dict) else None
+    architecture_lines = []
+    for key, label in (
+        ("runtime", "Runtime"), ("coordinator", "Koordinator"),
+        ("memory", "Memori"), ("task_state", "Status tugas"),
+        ("inference_policy", "Kebijakan inference"),
+    ):
+        value = architecture.get(key)
+        if isinstance(value, str) and value:
+            architecture_lines.append(f"- {label}: {value}")
+    limit_lines = [f"- {item}" for item in limits[:8] if isinstance(item, str)] if isinstance(limits, list) else []
+    return "\n".join((
+        f"**Identitas**\n{identity_name} adalah {full_name}. Program induk/koordinator: {parent}.",
+        str(relationship_note) if isinstance(relationship_note, str) and relationship_note else "",
+        f"**Tujuan**\n{purpose}",
+        "**Arsitektur**\n" + ("\n".join(architecture_lines) or "- Rincian arsitektur belum tersedia."),
+        "**Kemampuan DW-native (terdaftar)**\n" + describe(capabilities.get("dw_native")),
+        "**Kemampuan model-assisted**\n" + describe(capabilities.get("model_assisted"), maximum=5),
+        "**Batasan dan hal yang belum terbukti**\n" + ("\n".join(limit_lines) or "- Belum ada batasan yang tercatat."),
+        "Catatan: daftar capability menunjukkan kontrak yang terdaftar; bukan jaminan bahwa setiap operasi aktif atau berhasil pada semua runtime.",
+    ))
+
 class UnifiedBrain:
     """Central control-plane facade; execution remains behind explicit trusted adapters."""
 
@@ -317,7 +369,11 @@ class UnifiedBrain:
              "knowledge_retrieval", "retrieve_technical_knowledge", {"task": text}),
             (r"\b(?:verify|verifikasi|cek|check|periksa)\b.*\b(?:integritas )?(?:memory|memori|riwayat)\b",
              "engineering_memory", "verify_history", {}),
-            (r"\b(?:apa kemampuan(?:mu)?|jelaskan kemampuan(?:mu)?|sebutkan kemampuan(?:mu)?|uraikan kemampuan(?:mu)?|kemampuan(?:mu)?(?:\s+(?:saat ini|sekarang))?|what can you do|daftar kemampuan|capabilities)\b",
+            (r"\b(?:apa kemampuan(?:mu)?|jelaskan kemampuan(?:mu)?|sebutkan kemampuan(?:mu)?|uraikan kemampuan(?:mu)?|kemampuan(?:mu)?(?:\s+(?:saat ini|sekarang))?|what can you do|daftar kemampuan|capabilities)\b"
+             r"|\b(?:identitas|tujuan|arsitektur|architecture|purpose|full name|batasan|limitations)\b.*\b(?:dw|kamu|dirimu|sistem ini)\b"
+             r"|\b(?:dw|kamu|dirimu|sistem ini)\b.*\b(?:identitas|tujuan|arsitektur|architecture|purpose|full name|batasan|limitations)\b"
+             r"|\b(?:apa itu|jelaskan|describe)\s+(?:sistem\s+)?dw\b|\bdw\s+itu\s+apa\b"
+             r"|\b(?:apa|jelaskan|sebutkan)\b.*\b(?:kemampuan|kapabilitas|batasan)\b.*\b(?:dw|kamu|dirimu)\b",
              "self_awareness", "describe_self", {}),
             (r"\b(?:classify|klasifikasikan)\b.*\b(?:intent|maksud|tugas|task)\b",
              "request_understanding", "classify_task_intent", {"task": text}),
@@ -366,6 +422,7 @@ class UnifiedBrain:
         engine = conversation or ConversationEngine()
         knowledge = []
         tool_context = []
+        self_model_answer = None
         try:
             built_in = retrieve_domain_knowledge(message, max_chars=1200)
             if built_in:
@@ -503,34 +560,9 @@ class UnifiedBrain:
                     if (route["capability"] == "self_awareness"
                             and route["operation"] == "describe_self"
                             and isinstance(routed_value, dict)):
-                        identity = routed_value.get("identity", {})
-                        architecture = routed_value.get("architecture", {})
-                        capabilities = routed_value.get("capabilities", {})
-                        native = capabilities.get("dw_native", []) if isinstance(capabilities, dict) else []
-                        assisted = capabilities.get("model_assisted", []) if isinstance(capabilities, dict) else []
-                        routed_value = {
-                            "identity": identity.get("name") if isinstance(identity, dict) else "DW",
-                            "architecture": {
-                                "runtime": architecture.get("runtime") if isinstance(architecture, dict) else "DW Runtime",
-                                "inference_policy": architecture.get("inference_policy") if isinstance(architecture, dict) else "local-only",
-                            },
-                            "capabilities": {
-                                "classification": "DW-native operations are registered runtime capabilities; open-ended conversation and language generation depend on model inference.",
-                                "dw_native": "; ".join(
-                                    str(item.get("capability")) for item in native[:6]
-                                    if isinstance(item, dict) and item.get("capability")
-                                ),
-                                "model_assisted": "; ".join(
-                                    str(item.get("capability")) for item in assisted[:3]
-                                    if isinstance(item, dict) and item.get("capability")
-                                ),
-                            },
-                            "known_limits": [
-                                "Natural-language analysis is bounded by implemented extraction and planning algorithms.",
-                                "Open-ended language generation and flexible dialogue are model-assisted, not DW-native.",
-                                "A registered capability does not prove that its operation is available or successful in every runtime.",
-                            ],
-                        }
+                        # Identity and capability facts are deterministic runtime data.
+                        # Do not ask a small language model to reinterpret those facts.
+                        self_model_answer = _format_self_model_answer(routed_value)
                     routed_output = json.dumps(routed_value, ensure_ascii=False, default=str)[:2400]
                     tool_context.append(
                         f"Brain memilih capability {route['capability']} / {route['operation']} "
@@ -574,7 +606,11 @@ class UnifiedBrain:
         }
         knowledge.sort(key=lambda item: priority.get(item.get("category", ""), 4))
         try:
-            answer = engine.reply(mailbox, message, knowledge=knowledge)
+            answer = (
+                self_model_answer
+                if self_model_answer is not None
+                else engine.reply(mailbox, message, knowledge=knowledge)
+            )
             if not isinstance(answer, str) or not answer.strip():
                 raise ValueError("Conversation engine returned an empty response.")
             if wants_research and isinstance(research, dict) and research.get("sources"):

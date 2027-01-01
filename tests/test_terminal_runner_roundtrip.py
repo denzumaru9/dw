@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 from unittest.mock import patch
 
 from dw_engine import terminal_runner
+from dw_engine.terminal_runner import _conversation_context_rows
 
 
 class _Response:
@@ -33,6 +34,47 @@ class _Response:
 
 
 class TerminalRunnerRoundTripTests(unittest.TestCase):
+    def test_five_turn_history_is_kept_in_one_session_and_other_sessions_are_excluded(self):
+        session_a = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        session_b = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        rows = []
+        for index in range(1, 6):
+            rows.append({
+                "id": index * 2 - 1,
+                "session_id": session_a,
+                "direction": "owner_to_dw",
+                "client_message_id": f"web:owner-{index}",
+                "text": f"Pertanyaan sesi A nomor {index}",
+            })
+            if index < 5:
+                rows.append({
+                    "id": index * 2,
+                    "session_id": session_a,
+                    "direction": "dw_to_owner",
+                    "client_message_id": f"reply:{index * 2 - 1}",
+                    "text": f"Jawaban sesi A nomor {index}",
+                })
+        rows.extend([
+            {
+                "id": 20, "session_id": session_b, "direction": "owner_to_dw",
+                "client_message_id": "web:other-session", "text": "Konteks sesi B",
+            },
+            {
+                "id": 21, "session_id": session_b, "direction": "dw_to_owner",
+                "client_message_id": "reply:20", "text": "Jawaban sesi B",
+            },
+        ])
+
+        scoped = _conversation_context_rows(rows, None, session_a)
+        self.assertEqual(
+            [f"Pertanyaan sesi A nomor {index}" for index in range(1, 6)],
+            [row["text"] for row in scoped if row["direction"] == "owner_to_dw"],
+        )
+        self.assertEqual(4, sum(row["direction"] == "dw_to_owner" for row in scoped))
+        self.assertTrue(all(row.get("session_id") == session_a for row in scoped))
+        self.assertNotIn("Konteks sesi B", [row["text"] for row in scoped])
+        self.assertNotIn("Jawaban sesi B", [row["text"] for row in scoped])
+
     def test_claim_history_local_reply_and_gateway_persistence(self):
         installation_id = "dw-roundtrip-test"
         token = "roundtrip-test-token-" + ("x" * 40)

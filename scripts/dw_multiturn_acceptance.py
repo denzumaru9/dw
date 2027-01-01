@@ -110,17 +110,23 @@ def main() -> int:
             field in third_prompt
             for field in ('"dw_native"', '"model_assisted"', '"known_limits"')
         )
+        self_model_rendered_from_runtime = all(
+            marker in third_reply
+            for marker in ("Deterministic Worker", "Arsitektur", "DW-native", "model-assisted", "Batasan")
+        ) and "Data Warehouse" not in third_reply
         inferences = observed["inferences"]
+        # The two conversational recall turns must use the selected local model.
+        # The third, self-description turn is deterministic and must not invoke inference.
         actual_local_model = (
             isinstance(inferences, list)
-            and len(inferences) == 3
+            and len(inferences) == 2
             and all(
                 isinstance(call, dict)
                 and call.get("backend") == "local"
                 and call.get("model") == expected_model
                 for call in inferences
             )
-            and observed.get("calls") == 3
+            and observed.get("calls") == 2
         )
         history = mailbox.list_history(limit=100)
         history_rows = len(history)
@@ -156,7 +162,7 @@ def main() -> int:
         ]
         non_repetitive = len(meaningful_lines) == len(set(meaningful_lines))
         self_description_acceptance = (
-            self_model_context_present and native_distinction
+            self_model_rendered_from_runtime and native_distinction
             and model_assisted_distinction and limitations_reported
             and bool(third_reply.strip()) and non_repetitive
         )
@@ -166,6 +172,7 @@ def main() -> int:
             "self_description_acceptance": "PASS" if self_description_acceptance else "FAIL",
             "self_description": {
                 "self_model_context_present": self_model_context_present,
+                "self_model_rendered_from_runtime": self_model_rendered_from_runtime,
                 "dw_native_distinction": native_distinction,
                 "model_assisted_distinction": model_assisted_distinction,
                 "limitations_reported": limitations_reported,
@@ -195,6 +202,7 @@ def main() -> int:
             "context_marker_in_second_prompt": marker in second_prompt,
             "previous_reply_in_second_prompt": bool(first_reply) and first_reply in second_prompt,
             "self_model_context_in_third_prompt": self_model_context_present,
+            "self_model_answer_from_runtime": self_model_rendered_from_runtime,
             "first_reply_contains_marker": marker.casefold() in first_reply.casefold(),
             "context_marker_recalled": recalled,
             "first_reply_excerpt": first_reply[:120],
