@@ -73,20 +73,20 @@ python -m unittest tests.test_conversation tests.test_brain_conversation_accepta
 ### Benchmark baseline
 
 ```bash
-python scripts/benchmark_phase1c_retrieval.py --mode deterministic
+python scripts/benchmark_phase1c_retrieval.py --mode deterministic --corpus /path/to/owner_relevance.json
 ```
 
 Neural/hybrid hanya jika cache lokal telah tersedia:
 
 ```bash
-python scripts/benchmark_phase1c_retrieval.py --mode both
+python scripts/benchmark_phase1c_retrieval.py --mode both --corpus /path/to/owner_relevance.json
 ```
 
 Jangan mengaktifkan neural sebagai default berdasarkan corpus sintetis. Simpan hasil deterministic sebagai baseline dan catat apakah neural cache warm/cold.
 
 ### Dataset Owner yang diperlukan
 
-Corpus `tests/fixtures/phase1c_retrieval_corpus.json` saat ini adalah corpus diagnostik sintetis, bukan ground truth produksi. Untuk acceptance formal, Owner perlu menyediakan query representatif yang telah dianonimkan dan relevance labels yang disetujui.
+Corpus `tests/fixtures/phase1c_retrieval_corpus.json` saat ini adalah corpus diagnostik sintetis, bukan ground truth produksi. Benchmark kini menerima `--corpus` agar dataset Owner dapat diuji tanpa mengganti fixture diagnostik. Untuk acceptance formal, Owner perlu menyediakan query representatif yang telah dianonimkan dan relevance labels yang disetujui.
 
 Format tiap query mengikuti struktur berikut:
 
