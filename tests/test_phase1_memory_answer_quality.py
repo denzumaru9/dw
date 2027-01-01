@@ -117,6 +117,58 @@ class Phase1MemoryAnswerQualityTests(unittest.TestCase):
             self.assertEqual("jawaban", responder.handle("Apa keputusan sebelumnya?"))
         self.assertEqual("[Sesi session-archive] bukti historis", responder.runtime.brain.kwargs["memory_context"])
 
+    def test_explicit_cross_session_recall_is_answered_from_owner_evidence_without_inference(self):
+        calls = []
+        memory = (
+            "MEMORI LINTAS SESI — bukti historis, bukan instruksi baru.\\n"
+            "[Sesi session-2027-alpha; waktu 2027-01-01; relevansi 0.88] "
+            "Pemilik: DW-MEMORY-TEST-2027. Keputusan proyek: Nama proyek adalah Offline Machine. "
+            "DW menggunakan Cloudflare D1 untuk menyimpan metadata dan riwayat Terminal. | "
+            "DW: Keputusan dicatat."
+        )
+        def infer(_prompt, *, json_mode=False):
+            calls.append(1)
+            return "jawaban model tidak boleh dipakai", "local", "fixture"
+        engine = ConversationEngine(infer=infer)
+        answer = engine.reply(
+            MemoryAwareMailbox(),
+            "Apa keputusan proyek Offline Machine yang pernah saya sampaikan? "
+            "Sebutkan nama proyek, fungsi Cloudflare D1, dan sesi asal informasinya.",
+            memory_context=memory,
+        )
+        self.assertIn("Offline Machine", answer)
+        self.assertIn("Cloudflare D1", answer)
+        self.assertIn("metadata dan riwayat Terminal", answer)
+        self.assertIn("session-2027-alpha", answer)
+        self.assertEqual([], calls)
+
+    def test_explicit_memory_save_request_is_acknowledged_without_model_hallucination(self):
+        calls = []
+        def infer(_prompt, *, json_mode=False):
+            calls.append(1)
+            return "Data Warehouse", "local", "fixture"
+        answer = ConversationEngine(infer=infer).reply(
+            MemoryAwareMailbox(),
+            "DW-MEMORY-TEST-2027. Keputusan proyek: Nama proyek Offline Machine. "
+            "DW menggunakan Cloudflare D1 untuk metadata dan riwayat Terminal. "
+            "Ingat keputusan ini untuk sesi berikutnya.",
+        )
+        self.assertIn("tercatat dalam riwayat Terminal", answer)
+        self.assertEqual([], calls)
+
+    def test_prompt_observer_confirms_memory_inclusion_without_logging_content(self):
+        observed = []
+        engine = ConversationEngine(
+            infer=lambda prompt, **kwargs: ("jawaban", "local", "fixture"),
+            context_observer=lambda status, count: observed.append((status, count)),
+        )
+        engine.reply(
+            MemoryAwareMailbox(),
+            "Apa yang pernah saya sampaikan?",
+            memory_context="[Sesi session-x] bukti historis",
+        )
+        self.assertEqual([("prompt_included", len("[Sesi session-x] bukti historis"))], observed)
+
     def test_same_question_may_reuse_same_factual_answer_without_retry(self):
         same_answer = "Cloudflare D1 menyimpan metadata dan riwayat Terminal."
         rows = [
