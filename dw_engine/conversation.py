@@ -214,6 +214,7 @@ class ConversationEngine:
         stream_infer: Callable | None = None,
         structured_infer: Callable | None = None,
         context_observer: Callable | None = None,
+        inference_observer: Callable | None = None,
     ):
         self.config = config or ConversationConfig()
         if engine is None:
@@ -224,6 +225,7 @@ class ConversationEngine:
         self._stream_infer = stream_infer or engine.generate_text_stream
         self._structured_infer = structured_infer or engine.generate_json
         self._context_observer = context_observer
+        self._inference_observer = inference_observer
 
     def _history(self, mailbox, current_text: str) -> list[dict[str, str]]:
         messages: list[dict[str, str]] = []
@@ -520,14 +522,6 @@ class ConversationEngine:
             f"RIWAYAT PERCAKAPAN:\n{history_text or '(belum ada)'}\n\n"
             f"PESAN PENGGUNA SAAT INI:\n{text}\n\nBALASAN DW:"
         )
-        if callable(self._context_observer):
-            try:
-                self._context_observer(
-                    "prompt_included" if memory_text else "prompt_no_memory",
-                    len(memory_text),
-                )
-            except Exception:
-                pass
         return text, prompt
 
     @staticmethod
@@ -584,12 +578,32 @@ class ConversationEngine:
             return exact_heading[: self.config.max_output_chars]
         memory_ack = _explicit_memory_save_acknowledgement(_text)
         if memory_ack is not None:
+            if callable(self._context_observer):
+                try:
+                    self._context_observer("memory_save_acknowledged", 0)
+                except Exception:
+                    pass
             return memory_ack[: self.config.max_output_chars]
         memory_answer = _cross_session_memory_answer(_text, memory_context)
         if memory_answer is not None:
+            if callable(self._context_observer):
+                try:
+                    self._context_observer("memory_answer_direct", len(memory_context or ""))
+                except Exception:
+                    pass
             return memory_answer[: self.config.max_output_chars]
         previous_turn = self._previous_completed_turn(mailbox, _text)
         try:
+            if callable(self._context_observer):
+                try:
+                    self._context_observer(
+                        "prompt_sent_to_model" if memory_context else "prompt_sent_without_memory",
+                        len(memory_context or ""),
+                    )
+                except Exception:
+                    pass
+            if callable(self._inference_observer):
+                self._inference_observer()
             answer, _provider, _model = self._infer(prompt, json_mode=False)
             if (isinstance(answer, str) and previous_turn is not None
                     and " ".join(answer.casefold().split())
@@ -603,6 +617,8 @@ class ConversationEngine:
                     f"JAWABAN SEBELUMNYA: {previous_turn[1][:900]}\n"
                     f"PERTANYAAN TERBARU: {_text}\nBALASAN DW:"
                 )
+                if callable(self._inference_observer):
+                    self._inference_observer()
                 answer, _provider, _model = self._infer(retry_prompt, json_mode=False)
                 if (isinstance(answer, str)
                         and " ".join(answer.casefold().split())
