@@ -9,9 +9,11 @@ _NUMBERED_PREFIX = re.compile(r"^\s*(?:(?:[-*+])|(?:\d{1,3}[.)]))\s+")
 
 
 def _line_key(line: str) -> str:
-    normalized = _NUMBERED_PREFIX.sub("", line.strip())
+    stripped = line.strip()
+    is_list_item = bool(_NUMBERED_PREFIX.match(stripped))
+    normalized = _NUMBERED_PREFIX.sub("", stripped)
     normalized = " ".join(normalized.casefold().split())
-    return normalized if len(normalized) >= 24 else ""
+    return normalized if normalized and (len(normalized) >= 24 or is_list_item) else ""
 
 
 def deduplicate_repeated_lines(text: str, *, max_lines: int = 512) -> str:
