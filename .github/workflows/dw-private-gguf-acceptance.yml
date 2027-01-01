@@ -33,7 +33,7 @@ jobs:
     permissions:
       contents: read
     env:
-      DW_HF_MODEL_REPO_ID: ${{ inputs.model_repo_id || 'denzumaru9/dw-qwen25-coder-05b-q2k' }}
+      DW_HF_MODEL_REPO_ID: ${{ inputs.model_repo_id || 'denzumaru9/dw-qwen25-coder-15b-q4km' }}
       DW_MODEL_VARIANT: "1.5b"
       DW_GGUF_ACTION: ${{ inputs.mode || 'test-hosted' }}
       DW_CODING_PROVIDER: local
