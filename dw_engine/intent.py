@@ -38,7 +38,7 @@ _CONSTRAINT = re.compile(r"\b(?:jangan|tanpa|hanya|wajib|harus|maksimal|minimal|
                          r"do not|don't|only|must|without|before|after|under|at most)\b", re.IGNORECASE)
 
 
-def classify_task_intent(task: str) -> dict[str, Any]:
+def understand_request(task: str) -> dict[str, Any]:
     """Return a bounded, non-authorizing semantic profile for a user request.
 
     This profile helps response planning. It never grants tool or repository
@@ -75,7 +75,7 @@ def classify_task_intent(task: str) -> dict[str, Any]:
     elif capability and (question or explanation):
         intent, reason = "capability_query", "capability_question"
     elif review:
-        intent, reason = "conversation", "review_or_analysis_without_write_request"
+        intent, reason = "conversation", "explanation_or_review_without_write_request"
     elif explanation or question:
         intent, reason = "conversation", "informational_question"
     elif has_target:
@@ -106,3 +106,21 @@ def classify_task_intent(task: str) -> dict[str, Any]:
         "review_requested": review,
         "confidence": confidence,
     }
+
+def classify_task_intent(task: str) -> dict[str, str]:
+    """Backward-compatible two-field classifier used by existing coding gates."""
+    text = re.sub(r"\\[[A-Z_]+=[^\\]]+\\]", "", str(task or ""))
+    text = re.sub(r"\\s+", " ", text).strip()
+    if not text:
+        return {"intent": "ambiguous", "reason": "empty_task"}
+    code_action = bool(_CODE_ACTION.search(text))
+    explanation = bool(_EXPLAIN.search(text))
+    review = bool(_REVIEW_ONLY.search(text))
+    has_target = bool(_TARGET.search(text))
+    if code_action:
+        return {"intent": "code", "reason": "explicit_implementation_action"}
+    if explanation or review:
+        return {"intent": "conversation", "reason": "explanation_or_review_without_write_request"}
+    if has_target:
+        return {"intent": "ambiguous", "reason": "target_without_explicit_write_action"}
+    return {"intent": "ambiguous", "reason": "no_explicit_task_intent"}
