@@ -449,6 +449,7 @@ def main() -> int:
     context_mailboxes: dict[str, TerminalMailbox] = {}
     context_responders: dict[str, TerminalResponder] = {}
     context_message_ids: dict[str, set[int]] = {}
+    context_inference_activity: dict[str, dict] = {}
 
     for item in messages:
         message_id = item["id"]
@@ -497,7 +498,8 @@ def main() -> int:
                 else:
                     scoped_mailbox.send_from_dw(prior["client_message_id"], prior["text"])
             context_mailboxes[scope_key] = scoped_mailbox
-            inference_activity = {"started": False}
+            inference_activity = {"message_id": message_id, "started": False}
+            context_inference_activity[scope_key] = inference_activity
 
             def record_inference_start():
                 inference_activity["started"] = True
@@ -507,7 +509,7 @@ def main() -> int:
                     else os.getenv("DW_LOCAL_MODEL", "")
                 )
                 _trace(
-                    "inference_started", message_id=message_id, run_id=run_id,
+                    "inference_started", message_id=inference_activity["message_id"], run_id=run_id,
                     provider=selected_provider, model=selected_model,
                     runtime_kind="github_actions_ephemeral" if os.getenv("GITHUB_ACTIONS", "").lower() == "true" else "local",
                 )
@@ -517,7 +519,7 @@ def main() -> int:
                 runtime,
                 conversation=ConversationEngine(
                     context_observer=lambda status, count: _trace(
-                        "context_loaded", message_id=message_id, run_id=run_id,
+                        "context_loaded", message_id=inference_activity["message_id"], run_id=run_id,
                         status=status, char_count=count,
                     ),
                     inference_observer=record_inference_start,
@@ -536,6 +538,9 @@ def main() -> int:
             scoped_mailbox.send_from_owner(client_message_id, message)
             context_message_ids[scope_key].add(message_id)
         responder = context_responders[scope_key]
+        inference_activity = context_inference_activity[scope_key]
+        inference_activity["message_id"] = message_id
+        inference_activity["started"] = False
         responder._current_message_id = message_id
         inference_started = time.monotonic()
         stream_progress = {"chunks": 0, "chars": 0}
