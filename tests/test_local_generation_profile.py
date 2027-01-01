@@ -31,6 +31,12 @@ class LocalGenerationProfileTests(unittest.TestCase):
             "repeat_last_n": 128,
             "top_k": 40,
         })
+        ollama_options = local_generation_options({
+            "DW_LOCAL_MODEL_URL": "http://127.0.0.1:11434/v1/chat/completions"
+        })
+        self.assertEqual(set(ollama_options), {
+            "temperature", "top_p", "frequency_penalty", "presence_penalty"
+        })
 
     def test_explicit_values_are_respected(self):
         options = local_generation_options({
