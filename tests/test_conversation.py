@@ -38,7 +38,7 @@ class ConversationContextBudgetTests(unittest.TestCase):
             {"role": "user", "content": "Kembali ke repository dan lanjutkan perubahan."},
         ]
         state = _derive_conversation_state(history)
-        self.assertEqual(state["topic"], "coding")
+        self.assertEqual(state["topic"], "repository")
 
     def test_multi_part_answer_is_retried_when_requested_sections_are_missing(self):
         mailbox = FakeMailbox([])
