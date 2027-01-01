@@ -124,6 +124,70 @@ def max_output_tokens(env=None):
     return max(1, min(configured, 32000))
 
 
+def local_chat_messages(prompt):
+    """Separate DW policy from untrusted conversation data for chat-template runtimes."""
+    if not isinstance(prompt, str):
+        raise ProviderError("local", "prompt must be text")
+    marker = "\n\nSTATUS RUNTIME AKTUAL:\n"
+    if marker not in prompt:
+        return [{"role": "user", "content": prompt}]
+    system, context = prompt.split(marker, 1)
+    if not system.strip() or not context.strip():
+        raise ProviderError("local", "conversation prompt is missing its system or context section")
+    return [
+        {"role": "system", "content": system.strip()},
+        {"role": "user", "content": "STATUS RUNTIME AKTUAL:\n" + context.strip()},
+    ]
+
+
+def local_generation_options(env=None):
+    """Return bounded llama.cpp/OpenAI-compatible sampling controls for local Qwen."""
+    import math
+
+    env = os.environ if env is None else env
+
+    def number(name, default, minimum, maximum):
+        raw = env.get(name, str(default))
+        if isinstance(raw, bool):
+            raise ProviderError("local", name + " must be numeric")
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            raise ProviderError("local", name + " must be numeric") from None
+        if not math.isfinite(value) or not minimum <= value <= maximum:
+            raise ProviderError("local", f"{name} must be between {minimum} and {maximum}")
+        return value
+
+    def integer(name, default, minimum, maximum):
+        raw = env.get(name, str(default))
+        if isinstance(raw, bool):
+            raise ProviderError("local", name + " must be an integer")
+        try:
+            value = int(raw)
+        except (TypeError, ValueError):
+            raise ProviderError("local", name + " must be an integer") from None
+        if not minimum <= value <= maximum:
+            raise ProviderError("local", f"{name} must be between {minimum} and {maximum}")
+        return value
+
+    options = {
+        "temperature": number("DW_LOCAL_TEMPERATURE", 0.35, 0.0, 2.0),
+        "top_p": number("DW_LOCAL_TOP_P", 0.85, 0.05, 1.0),
+        "frequency_penalty": number("DW_LOCAL_FREQUENCY_PENALTY", 0.15, -2.0, 2.0),
+        "presence_penalty": number("DW_LOCAL_PRESENCE_PENALTY", 0.0, -2.0, 2.0),
+    }
+    # Ollama's OpenAI-compatible endpoint supports standard OpenAI sampling
+    # fields only; llama.cpp additionally accepts these repetition controls.
+    endpoint = urlparse(str(env.get("DW_LOCAL_MODEL_URL", "")))
+    if endpoint.port != 11434:
+        options.update({
+            "repeat_penalty": number("DW_LOCAL_REPEAT_PENALTY", 1.12, 1.0, 2.0),
+            "repeat_last_n": integer("DW_LOCAL_REPEAT_LAST_N", 128, 0, 2048),
+            "top_k": integer("DW_LOCAL_TOP_K", 40, 0, 200),
+        })
+    return options
+
+
 def extract_text(provider, payload):
     if not isinstance(payload, dict):
         raise ProviderError(provider, "response was not a JSON object")
@@ -175,9 +239,9 @@ def _openai_request(provider, prompt, model, env, json_mode):
     headers = {"Content-Type": "application/json"}
     body = {
         "model": model,
-        "messages": [{"role": "user", "content": str(prompt)}],
-        "temperature": 0.1,
+        "messages": local_chat_messages(prompt),
         "max_tokens": max_output_tokens(env),
+        **local_generation_options(env),
     }
     if json_mode:
         body["response_format"] = {"type": "json_object"}
@@ -365,9 +429,9 @@ def _openai_stream_request(provider, prompt, model, env, json_mode=False, *,
     timeout = provider_timeout_seconds("local", env)
     body = {
         "model": model,
-        "messages": [{"role": "user", "content": str(prompt)}],
-        "temperature": 0.1,
+        "messages": local_chat_messages(prompt),
         "max_tokens": max_output_tokens(env),
+        **local_generation_options(env),
         "stream": True,
     }
     if json_mode:

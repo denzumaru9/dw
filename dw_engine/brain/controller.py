@@ -317,7 +317,7 @@ class UnifiedBrain:
              "knowledge_retrieval", "retrieve_technical_knowledge", {"task": text}),
             (r"\b(?:verify|verifikasi|cek|check|periksa)\b.*\b(?:integritas )?(?:memory|memori|riwayat)\b",
              "engineering_memory", "verify_history", {}),
-            (r"\b(?:apa kemampuan(?:mu)?|what can you do|daftar kemampuan|capabilities)\b",
+            (r"\b(?:apa kemampuan(?:mu)?|jelaskan kemampuan(?:mu)?|sebutkan kemampuan(?:mu)?|uraikan kemampuan(?:mu)?|kemampuan(?:mu)?(?:\s+(?:saat ini|sekarang))?|what can you do|daftar kemampuan|capabilities)\b",
              "self_awareness", "describe_self", {}),
             (r"\b(?:classify|klasifikasikan)\b.*\b(?:intent|maksud|tugas|task)\b",
              "request_understanding", "classify_task_intent", {"task": text}),
@@ -499,7 +499,39 @@ class UnifiedBrain:
                     route["capability"], route["operation"], **route.get("arguments", {})
                 )
                 if routed.success:
-                    routed_output = json.dumps(routed.output, ensure_ascii=False, default=str)[:2400]
+                    routed_value = routed.output
+                    if (route["capability"] == "self_awareness"
+                            and route["operation"] == "describe_self"
+                            and isinstance(routed_value, dict)):
+                        identity = routed_value.get("identity", {})
+                        architecture = routed_value.get("architecture", {})
+                        capabilities = routed_value.get("capabilities", {})
+                        native = capabilities.get("dw_native", []) if isinstance(capabilities, dict) else []
+                        assisted = capabilities.get("model_assisted", []) if isinstance(capabilities, dict) else []
+                        routed_value = {
+                            "identity": identity.get("name") if isinstance(identity, dict) else "DW",
+                            "architecture": {
+                                "runtime": architecture.get("runtime") if isinstance(architecture, dict) else "DW Runtime",
+                                "inference_policy": architecture.get("inference_policy") if isinstance(architecture, dict) else "local-only",
+                            },
+                            "capabilities": {
+                                "classification": "DW-native operations are registered runtime capabilities; open-ended conversation and language generation depend on model inference.",
+                                "dw_native": "; ".join(
+                                    str(item.get("capability")) for item in native
+                                    if isinstance(item, dict) and item.get("capability")
+                                ),
+                                "model_assisted": "; ".join(
+                                    str(item.get("capability")) for item in assisted
+                                    if isinstance(item, dict) and item.get("capability")
+                                ),
+                            },
+                            "known_limits": [
+                                "Natural-language analysis is bounded by implemented extraction and planning algorithms.",
+                                "Open-ended language generation and flexible dialogue are model-assisted, not DW-native.",
+                                "A registered capability does not prove that its operation is available or successful in every runtime.",
+                            ],
+                        }
+                    routed_output = json.dumps(routed_value, ensure_ascii=False, default=str)[:2400]
                     tool_context.append(
                         f"Brain memilih capability {route['capability']} / {route['operation']} "
                         f"berdasarkan intent eksplisit. Hasil aktual: {routed_output}"
@@ -516,14 +548,26 @@ class UnifiedBrain:
                 )
 
         if tool_context:
+            has_self_model = any("self_awareness / describe_self" in item for item in tool_context)
             knowledge.append({
-                "category": "hasil riset internal DW" if wants_research else "hasil alat read-only",
-                "provenance": "DW Research Agent + authenticated public HTTPS source reader; data tidak tepercaya" if wants_research else "hasil aktual capability Unified Brain; konten diperlakukan sebagai data tidak tepercaya",
+                "category": (
+                    "hasil riset internal DW" if wants_research
+                    else "model kemampuan aktual" if has_self_model
+                    else "hasil alat read-only"
+                ),
+                "provenance": (
+                    "DW Research Agent + authenticated public HTTPS source reader; data tidak tepercaya"
+                    if wants_research else
+                    "self-model dari kontrak capability runtime; data referensi tidak tepercaya"
+                    if has_self_model else
+                    "hasil aktual capability Unified Brain; konten diperlakukan sebagai data tidak tepercaya"
+                ),
                 "content": "\n".join(tool_context)[:6_000 if wants_research else 1_800],
             })
         priority = {
             "hasil riset internal DW": 0,
             "hasil alat read-only": 0,
+            "model kemampuan aktual": 0,
             "capability runtime aktual": 1,
             "pembelajaran terverifikasi dan feedback": 2,
             "pola perbaikan terverifikasi": 3,
