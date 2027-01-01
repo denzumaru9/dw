@@ -89,21 +89,38 @@ def main() -> int:
             raise SystemExit("FAIL: pesan giliran kedua tidak diproses melalui antrean Terminal.")
         second_reply = second_record["text"]
 
+        third = (
+            "Jelaskan kemampuanmu saat ini. Sebutkan kemampuan yang sudah tersedia, "
+            "batasan yang masih ada, dan bedakan kemampuan DW-native dengan kemampuan "
+            "yang bergantung pada model inference."
+        )
+        third_message = mailbox.send_from_owner("multiturn-3-self-model", third)
+        third_processed = responder.process_pending()
+        third_record = mailbox.existing_reply(third_message["id"])
+        if third_processed != 1 or third_record is None:
+            raise SystemExit("FAIL: uji deskripsi kemampuan tidak diproses melalui antrean Terminal.")
+        third_reply = third_record["text"]
+
         prompts = observed["prompts"]
         second_prompt = prompts[1] if isinstance(prompts, list) and len(prompts) > 1 else ""
+        third_prompt = prompts[2] if isinstance(prompts, list) and len(prompts) > 2 else ""
         recalled = marker.casefold() in second_reply.casefold()
         prompt_has_context = marker in second_prompt and first_reply in second_prompt
+        self_model_context_present = all(
+            field in third_prompt
+            for field in ('"dw_native"', '"model_assisted"', '"known_limits"')
+        )
         inferences = observed["inferences"]
         actual_local_model = (
             isinstance(inferences, list)
-            and len(inferences) == 2
+            and len(inferences) == 3
             and all(
                 isinstance(call, dict)
                 and call.get("backend") == "local"
                 and call.get("model") == expected_model
                 for call in inferences
             )
-            and observed.get("calls") == 2
+            and observed.get("calls") == 3
         )
         history = mailbox.list_history(limit=100)
         history_rows = len(history)
@@ -112,22 +129,50 @@ def main() -> int:
             for row in history
             if row.get("direction") == "owner_to_dw"
         )
-        instruction_following = marker.casefold() in first_reply.casefold()
+        instruction_following = first_reply.strip() == marker
         memory_acceptance = (
             recalled and prompt_has_context and actual_local_model
             and bool(first_reply.strip()) and bool(second_reply.strip())
-            and second_reply.strip() != second and history_rows == 4
-            and processed_rows == 2
+            and second_reply.strip() != second and history_rows == 6
+            and processed_rows == 3
             and first_record.get("status") == "delivered"
             and second_record.get("status") == "delivered"
+            and third_record.get("status") == "delivered"
+        )
+        third_lower = third_reply.casefold()
+        native_distinction = any(
+            term in third_lower for term in ("dw-native", "dw native", "dw_native")
+        )
+        model_assisted_distinction = any(
+            term in third_lower for term in ("model-assisted", "model assisted", "model_assisted", "inference")
+        )
+        limitations_reported = any(
+            term in third_lower for term in ("batasan", "keterbatasan", "known limits", "known_limits", "terbatas")
+        )
+        meaningful_lines = [
+            line.strip().casefold()
+            for line in third_reply.splitlines()
+            if len(line.strip()) >= 24
+        ]
+        non_repetitive = len(meaningful_lines) == len(set(meaningful_lines))
+        self_description_acceptance = (
+            self_model_context_present and native_distinction
+            and model_assisted_distinction and limitations_reported
+            and bool(third_reply.strip()) and non_repetitive
         )
         report = {
-            # This acceptance is specifically for durable multi-turn context
-            # and recall. First-turn exact-copy behavior remains visible as a
-            # separate model-quality metric rather than masking a proven
-            # memory pass or silently disappearing from the report.
-            "status": "PASS" if memory_acceptance else "FAIL",
+            "status": "PASS" if memory_acceptance and self_description_acceptance else "FAIL",
             "memory_acceptance": "PASS" if memory_acceptance else "FAIL",
+            "self_description_acceptance": "PASS" if self_description_acceptance else "FAIL",
+            "self_description": {
+                "self_model_context_present": self_model_context_present,
+                "dw_native_distinction": native_distinction,
+                "model_assisted_distinction": model_assisted_distinction,
+                "limitations_reported": limitations_reported,
+                "non_repetitive": non_repetitive,
+                "reply_nonempty": bool(third_reply.strip()),
+                "reply_excerpt": third_reply[:240],
+            },
             "instruction_following": {
                 "status": "PASS" if instruction_following else "FAIL",
                 "first_turn_exact_marker": instruction_following,
@@ -140,15 +185,16 @@ def main() -> int:
             "backend": observed.get("backend"),
             "model": observed.get("model"),
             "inference_calls": observed.get("calls"),
-            "turns_processed": 2,
+            "turns_processed": 3,
             "history_rows": history_rows,
             "owner_messages_processed": processed_rows,
-            "replies_delivered": (
-                first_record.get("status") == "delivered"
-                and second_record.get("status") == "delivered"
+            "replies_delivered": all(
+                record.get("status") == "delivered"
+                for record in (first_record, second_record, third_record)
             ),
             "context_marker_in_second_prompt": marker in second_prompt,
             "previous_reply_in_second_prompt": bool(first_reply) and first_reply in second_prompt,
+            "self_model_context_in_third_prompt": self_model_context_present,
             "first_reply_contains_marker": marker.casefold() in first_reply.casefold(),
             "context_marker_recalled": recalled,
             "first_reply_excerpt": first_reply[:120],
