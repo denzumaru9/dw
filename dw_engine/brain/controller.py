@@ -499,7 +499,38 @@ class UnifiedBrain:
                     route["capability"], route["operation"], **route.get("arguments", {})
                 )
                 if routed.success:
-                    routed_output = json.dumps(routed.output, ensure_ascii=False, default=str)[:2400]
+                    routed_value = routed.output
+                    if (route["capability"] == "self_awareness"
+                            and route["operation"] == "describe_self"
+                            and isinstance(routed_value, dict)):
+                        identity = routed_value.get("identity", {})
+                        architecture = routed_value.get("architecture", {})
+                        capabilities = routed_value.get("capabilities", {})
+                        native = capabilities.get("dw_native", []) if isinstance(capabilities, dict) else []
+                        assisted = capabilities.get("model_assisted", []) if isinstance(capabilities, dict) else []
+                        routed_value = {
+                            "identity": {
+                                "name": identity.get("name") if isinstance(identity, dict) else None,
+                                "purpose": identity.get("purpose") if isinstance(identity, dict) else None,
+                            },
+                            "architecture": {
+                                "runtime": architecture.get("runtime") if isinstance(architecture, dict) else None,
+                                "coordinator": architecture.get("coordinator") if isinstance(architecture, dict) else None,
+                                "inference_policy": architecture.get("inference_policy") if isinstance(architecture, dict) else None,
+                            },
+                            "capabilities": {
+                                "dw_native": [
+                                    item.get("capability") for item in native
+                                    if isinstance(item, dict) and item.get("capability")
+                                ],
+                                "model_assisted": [
+                                    item.get("capability") for item in assisted
+                                    if isinstance(item, dict) and item.get("capability")
+                                ],
+                            },
+                            "known_limits": routed_value.get("known_limits", [])[:4],
+                        }
+                    routed_output = json.dumps(routed_value, ensure_ascii=False, default=str)[:2400]
                     tool_context.append(
                         f"Brain memilih capability {route['capability']} / {route['operation']} "
                         f"berdasarkan intent eksplisit. Hasil aktual: {routed_output}"
