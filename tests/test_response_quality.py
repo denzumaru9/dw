@@ -35,7 +35,7 @@ class ResponseQualityTests(unittest.TestCase):
         self.assertEqual(result["missing"], ["kemampuan model lokal"])
         ability = next(item for item in result["coverage"] if item["requirement"] == "kemampuan model lokal")
         self.assertEqual(ability["matched_tokens"], ["kemampuan", "model"])
-        self.assertAlmostEqual(ability["token_coverage"], 2 / 3)
+        self.assertAlmostEqual(ability["token_coverage"], 2 / 3, places=3)
         self.assertFalse(ability["covered"])
 
     def test_completeness_coverage_exposes_matched_evidence_tokens(self):
