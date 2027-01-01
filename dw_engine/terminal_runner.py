@@ -494,7 +494,14 @@ def main() -> int:
                     scoped_mailbox.send_from_dw(prior["client_message_id"], prior["text"])
             context_mailboxes[scope_key] = scoped_mailbox
             responder = TerminalResponder(
-                scoped_mailbox, runtime, conversation=ConversationEngine()
+                scoped_mailbox,
+                runtime,
+                conversation=ConversationEngine(
+                    context_observer=lambda status, count: _trace(
+                        "context_loaded", message_id=message_id, run_id=run_id,
+                        status=status, char_count=count,
+                    )
+                ),
             )
             # Keep cross-session evidence out of ordinary chat history. It is
             # passed as a dedicated, bounded prompt section so history paging
