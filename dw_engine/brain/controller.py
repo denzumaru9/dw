@@ -475,7 +475,7 @@ class UnifiedBrain:
 
         # One shared request profile feeds response planning; it never authorizes tools.
         request_profile = classify_task_intent(message)
-        knowledge.append({
+        knowledge.insert(0, {
             "category": "pemahaman permintaan",
             "provenance": "DW deterministic request-understanding contract v1",
             "content": json.dumps(request_profile, ensure_ascii=False, separators=(",", ":")),
