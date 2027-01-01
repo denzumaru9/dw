@@ -41,7 +41,7 @@ Documentation consistency can be checked structurally. It does not establish tha
 
 - 1.A Semantic Request Understanding: implemented and merged in PR #324 at `e57a413ae9e0908b1e41247889520831e03e3eac`; request confidence remains heuristic, not calibrated.
 - 1.B Conversation State & Context Management: implemented and merged in PR #325 at `912ab714e07c4afc19f74c2a677b8390c6b26206`; state is reconstructed from owner-authored mailbox turns and integrated into ConversationEngine without a second store.
-- 1.C Hybrid Memory Retrieval: the PR #328 branch adds optional cache-only multilingual-E5-small neural reranking through FastEmbed/ONNX CPU, integrated into the existing Terminal cross-session retrieval path. Deterministic retrieval remains the default fallback; quality, isolation, latency, CPU and RAM acceptance remain open.
+- 1.C Hybrid Memory Retrieval: PR #328 merged optional cache-only multilingual-E5-small neural reranking through FastEmbed/ONNX CPU into the existing Terminal cross-session retrieval path. Deterministic retrieval remains the default fallback; quality, isolation, latency, CPU and RAM acceptance remain open.
 - The PR #325 CI validation bundle passed, including 1,148-test full regression, Terminal Safe Acceptance, full Phase Diagnostics, local inference/memory/task-ledger/recovery acceptance, multi-turn acceptance, live Terminal API end-to-end acceptance, and native CI evidence verification after fixing synthetic PR merge SHA verification.
 - No official phase acceptance, accepted-phase metadata, implementation queue, active Phase 7 pointer, provider policy, or deployment state was changed.
 
