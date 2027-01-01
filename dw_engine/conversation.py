@@ -582,12 +582,12 @@ class ConversationEngine:
         exact_heading = _extract_phase_heading_answer(_text, knowledge_text)
         if exact_heading is not None:
             return exact_heading[: self.config.max_output_chars]
-        memory_answer = _cross_session_memory_answer(_text, memory_context)
-        if memory_answer is not None:
-            return memory_answer[: self.config.max_output_chars]
         memory_ack = _explicit_memory_save_acknowledgement(_text)
         if memory_ack is not None:
             return memory_ack[: self.config.max_output_chars]
+        memory_answer = _cross_session_memory_answer(_text, memory_context)
+        if memory_answer is not None:
+            return memory_answer[: self.config.max_output_chars]
         previous_turn = self._previous_completed_turn(mailbox, _text)
         try:
             answer, _provider, _model = self._infer(prompt, json_mode=False)
