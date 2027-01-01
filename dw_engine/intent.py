@@ -75,7 +75,7 @@ def classify_task_intent(task: str) -> dict[str, Any]:
     elif capability and (question or explanation):
         intent, reason = "capability_query", "capability_question"
     elif review:
-        intent, reason = "review", "review_or_analysis_action"
+        intent, reason = "conversation", "review_or_analysis_without_write_request"
     elif explanation or question:
         intent, reason = "conversation", "informational_question"
     elif has_target:
@@ -103,5 +103,6 @@ def classify_task_intent(task: str) -> dict[str, Any]:
         "references": references,
         "constraints": constraints,
         "needs_clarification": needs_clarification,
+        "review_requested": review,
         "confidence": confidence,
     }
