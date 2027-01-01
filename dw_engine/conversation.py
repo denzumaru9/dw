@@ -112,8 +112,8 @@ def _render_verified_self_description(user_text: str, knowledge_text: str) -> st
 def _cross_session_memory_answer(user_text: str, memory_context: str | None) -> str | None:
     """Answer explicit historical-recall questions from retrieved owner evidence."""
     recall_intent = re.search(
-        r"\b(?:sesi sebelumnya|percakapan sebelumnya|lintas sesi|riwayat|memori|"
-        r"ingat(?:kan|an)?|pernah saya (?:sampaikan|katakan|sebutkan)|"
+        r"\b(?:sesi sebelumnya|percakapan sebelumnya|lintas sesi|"
+        r"pernah saya (?:sampaikan|katakan|sebutkan)|"
         r"yang saya sampaikan sebelumnya|keputusan.{0,80}(?:sebelumnya|pernah))\b",
         user_text, re.IGNORECASE,
     )
