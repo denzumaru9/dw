@@ -21,7 +21,7 @@ export DW_SEMANTIC_EMBEDDING_CACHE="$HOME/.cache/dw/fastembed"
 python -c 'from fastembed import TextEmbedding; import os; TextEmbedding(model_name="intfloat/multilingual-e5-small", cache_dir=os.path.expanduser(os.environ["DW_SEMANTIC_EMBEDDING_CACHE"]), local_files_only=False)'
 ```
 
-After the cache has been populated and verified, enable it explicitly. The model instance is cached in-process and reused across Terminal turns, avoiding a full model reload on every request:
+After the cache has been populated and verified, enable it explicitly. The model instance is cached within a process so repeated retrieval calls in that process do not reload it:
 
 ```bash
 export DW_SEMANTIC_EMBEDDINGS_ENABLED=true
@@ -54,7 +54,7 @@ After installing the optional package and populating the model cache, compare bo
 python scripts/benchmark_phase1c_retrieval.py --mode both --cache-dir "$DW_SEMANTIC_EMBEDDING_CACHE" --threads 2
 ```
 
-The report includes macro precision@3, recall@3, MRR, nDCG@3, irrelevant share@3, per-query latency, CPU time, neural cold-load time, and peak process RSS. The script uses `local_files_only=True`; it fails if the cache is not ready and never downloads model files. This fixture is a small regression corpus, not a representative production benchmark. Expand and freeze it with owner-approved real-world anonymized examples before using its metrics as a completion gate.
+The report includes macro precision@3, recall@3, MRR, nDCG@3, irrelevant share@3, per-query latency, first-query warmup, CPU time, neural cold-load time, and peak process RSS. The script uses `local_files_only=True`; it fails if the cache is not ready and never downloads model files. This fixture is a small regression corpus, not a representative production benchmark. Expand and freeze it with owner-approved real-world anonymized examples before using its metrics as a completion gate. The current GitHub Actions Terminal runner is one-shot, so its process cache does not persist between separate user requests: neural model cold-load cost may therefore recur on every request. Do not enable neural reranking in the hosted Terminal path until that cold-start cost is measured and accepted or the runtime is made persistent.
 
 ## Acceptance still required
 
