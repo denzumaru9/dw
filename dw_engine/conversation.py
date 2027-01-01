@@ -62,7 +62,7 @@ def _bounded_lines(lines: list[str], budget: int, *, preserve_newest: bool) -> s
 
 def _render_verified_self_description(user_text: str, knowledge_text: str) -> str | None:
     """Render a compact natural self-description from the authenticated runtime self-model."""
-    if not re.search(r"\\b(?:kemampuan|capability|batasan|model inference|model-assisted|dw-native)\\b", user_text, re.IGNORECASE):
+    if not re.search(r"\b(?:kemampuan|capability|batasan|model inference|model-assisted|dw-native)\b", user_text, re.IGNORECASE):
         return None
     marker = "Hasil aktual: "
     payload = None
