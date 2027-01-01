@@ -274,6 +274,30 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual(list(range(14)), sorted(work_items))
         self.assertTrue(all(work_items[number] for number in range(14)))
 
+    def test_phase_one_cognitive_subphases_do_not_change_official_phase_dispatch(self):
+        root = Path(__file__).resolve().parents[1]
+        roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
+        execution = json.loads((root / "roadmap_execution.json").read_text(encoding="utf-8"))
+
+        self.assertEqual(list(range(14)), sorted(parse_official_phases(roadmap)))
+        for subphase in (
+            "SUB-PHASE 1.A — SEMANTIC REQUEST UNDERSTANDING",
+            "SUB-PHASE 1.B — CONVERSATION STATE DAN CONTEXT MANAGEMENT",
+            "SUB-PHASE 1.C — HYBRID SEMANTIC MEMORY RETRIEVAL",
+            "SUB-PHASE 1.D — MULTI-STEP REASONING DAN ANSWER VERIFICATION",
+        ):
+            self.assertIn(subphase, roadmap)
+
+        # The sub-phases are backlog under Phase 1, not new dispatcher phases
+        # and must not reopen implementation-complete Phase 1 or move Phase 7.
+        self.assertEqual(7, execution["active_phase"])
+        self.assertEqual(list(range(1, 10)), execution["implementation_queue"])
+        self.assertEqual([1, 2, 3, 4, 5, 6], execution["implementation_completed_phases"])
+        self.assertEqual([0], execution["accepted_phases"])
+        phase_one_items = parse_phase_work_items(roadmap)[1]
+        self.assertTrue(any(item.startswith("acceptance:") for item in phase_one_items))
+        self.assertFalse(any("SUB-PHASE 1." in item for item in phase_one_items))
+
     def test_native_roadmap_field_variants_are_parsed_without_cross_field_leakage(self):
         roadmap = """FASE 0 — Contract test
 Tujuan: prove parser compatibility.
