@@ -6,7 +6,7 @@ from unittest.mock import patch
 import json
 from pathlib import Path
 
-from scripts.benchmark_phase1c_retrieval import _rank_hybrid
+from scripts.benchmark_phase1c_retrieval import _rank_hybrid, evaluate
 
 
 class FakeEmbedder:
@@ -64,6 +64,8 @@ class Phase1CHybridBenchmarkTests(unittest.TestCase):
         query_ids = [item["id"] for item in queries]
         self.assertEqual(len(query_ids), len(set(query_ids)))
         self.assertTrue(any(len(item["relevant_ids"]) > 1 for item in queries))
+        language_counts = {language: sum(item.get("language") == language for item in queries) for language in ("id", "en")}
+        self.assertTrue(all(count >= 6 for count in language_counts.values()), language_counts)
         for item in queries:
             candidate_ids = [candidate["id"] for candidate in item["candidates"]]
             self.assertEqual(len(candidate_ids), len(set(candidate_ids)))
@@ -71,6 +73,17 @@ class Phase1CHybridBenchmarkTests(unittest.TestCase):
             self.assertTrue(set(item["relevant_ids"]).issubset(candidate_ids))
             self.assertTrue(item["query"].strip())
             self.assertTrue(all(candidate["text"].strip() for candidate in item["candidates"]))
+
+    def test_deterministic_benchmark_reports_language_strata(self):
+        fixture = Path(__file__).parent / "fixtures" / "phase1c_retrieval_corpus.json"
+        corpus = json.loads(fixture.read_text(encoding="utf-8"))
+        report = evaluate(corpus, "deterministic")
+        self.assertEqual(set(report["metrics_by_language"]), {"en", "id"})
+        self.assertEqual(report["metrics_by_language"]["en"]["queries"], 12)
+        self.assertEqual(report["metrics_by_language"]["id"]["queries"], 8)
+        for language_report in report["metrics_by_language"].values():
+            self.assertIn("precision@3", language_report["metrics_macro_average"])
+            self.assertIn("ndcg@3", language_report["metrics_macro_average"])
 
 
 if __name__ == "__main__":
