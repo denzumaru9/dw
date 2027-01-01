@@ -217,8 +217,8 @@ def _openai_request(provider, prompt, model, env, json_mode):
     body = {
         "model": model,
         "messages": [{"role": "user", "content": str(prompt)}],
-        "temperature": 0.1,
         "max_tokens": max_output_tokens(env),
+        **local_generation_options(env),
     }
     if json_mode:
         body["response_format"] = {"type": "json_object"}
@@ -407,8 +407,8 @@ def _openai_stream_request(provider, prompt, model, env, json_mode=False, *,
     body = {
         "model": model,
         "messages": [{"role": "user", "content": str(prompt)}],
-        "temperature": 0.1,
         "max_tokens": max_output_tokens(env),
+        **local_generation_options(env),
         "stream": True,
     }
     if json_mode:
