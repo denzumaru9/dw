@@ -12,7 +12,7 @@ class LocalInferenceBootstrapContractTests(unittest.TestCase):
         self.assertIn('DW_OLLAMA_MODELS:-${OLLAMA_MODELS:-$HOME/.ollama/models}', script)
         self.assertIn('DW_OLLAMA_RUNTIME_DIR:-$HOME/.local/share/dw/ollama-runtime', script)
         self.assertIn('export OLLAMA_MODELS="$OLLAMA_MODELS_VALUE"', script)
-        self.assertIn('OLLAMA_RUNTIME_DIR/ollama', script)
+        self.assertIn('OLLAMA_RUNTIME_DIR/bin/ollama', script)
         self.assertIn('DW_OLLAMA_RUNTIME_DIR: ${{ github.workspace }}/.dw-ollama-runtime', workflow)
         self.assertGreaterEqual(workflow.count('${{ github.workspace }}/.dw-ollama-runtime'), 3)
         self.assertGreaterEqual(workflow.count('${{ github.workspace }}/.dw-ollama-models'), 3)
@@ -21,7 +21,7 @@ class LocalInferenceBootstrapContractTests(unittest.TestCase):
         script = (ROOT / "scripts/prepare_local_inference.sh").read_text()
         self.assertIn("https://ollama.com/download/ollama-linux-amd64.tar.zst", script)
         self.assertIn('zstd -d "$archive" -c | tar -xf - -C "$OLLAMA_RUNTIME_DIR"', script)
-        self.assertIn('PATH="$OLLAMA_RUNTIME_DIR:$PATH"', script)
+        self.assertIn('PATH="$OLLAMA_RUNTIME_DIR/bin:$PATH"', script)
 
 
 if __name__ == "__main__":
