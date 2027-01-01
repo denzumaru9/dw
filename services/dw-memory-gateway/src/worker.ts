@@ -1170,7 +1170,9 @@ async function terminalFeedbackSummary(identity: Identity, env: Env, requestId: 
 }
 
 const TRACE_EVENTS = new Set([
-  "runner_claimed", "message_received", "context_loaded", "inference_started",
+  "runner_claimed", "message_received", "context_loaded",
+  "cross_session_memory_loaded", "cross_session_memory_no_match",
+  "inference_started",
   "inference_chunk", "inference_completed", "reply_persisted",
   "execution_failed", "execution_completed", "tool_started", "tool_completed", "tool_failed",
 ]);
