@@ -262,6 +262,7 @@ def _derive_conversation_state(history: list[dict[str, str]]) -> dict:
         return {
             "topic": None, "recent_topics": [], "control": "new_conversation",
             "latest_request": "", "latest_correction": "", "constraints": [],
+            "owner_entities": [], "resolved_references": [], "ambiguous_references": [],
         }
 
     latest = owner_turns[-1]
@@ -284,6 +285,31 @@ def _derive_conversation_state(history: list[dict[str, str]]) -> dict:
         None,
     )
     topic = latest_topics[0] if latest_topics else (prior_active_topic or (recent_topics[-1] if recent_topics else "general"))
+
+    # Resolve short references only against entities explicitly named by the
+    # Owner. Assistant text is deliberately excluded; multiple candidates stay
+    # unresolved and must be clarified rather than guessed.
+    entity_pattern = re.compile(
+        r"(?<![\w])(?:[\w.-]+/)+[\w.-]+|"
+        r"\b(?:file|berkas|modul|module|proyek|project|branch|cabang|PR)\s+"
+        r"[A-Za-z0-9_.#/-]+",
+        re.IGNORECASE,
+    )
+    owner_entities = []
+    for turn in owner_turns[-8:]:
+        for match in entity_pattern.finditer(turn):
+            value = " ".join(match.group(0).split()).strip(".,;:")
+            normalized = value.casefold()
+            if value and normalized not in {item.casefold() for item in owner_entities}:
+                owner_entities.append(value[:120])
+    reference_pattern = re.compile(
+        r"\b(?:ini|itu|tersebut|yang tadi|yang sama|sebelumnya|"
+        r"this|that|it|the same one|the previous one)\b",
+        re.IGNORECASE,
+    )
+    has_reference = bool(reference_pattern.search(latest))
+    resolved_references = owner_entities[-1:] if has_reference and len(owner_entities) == 1 else []
+    ambiguous_references = owner_entities[-6:] if has_reference and len(owner_entities) > 1 else []
 
     correction_pattern = re.compile(
         r"\b(?:maksud saya|yang saya maksud|saya koreksi|bukan itu|yang benar|ralat|i mean|let me clarify)\b", re.I,
@@ -318,6 +344,9 @@ def _derive_conversation_state(history: list[dict[str, str]]) -> dict:
         "latest_request": " ".join(latest.split())[:500],
         "latest_correction": " ".join(corrections[-1].split())[:300] if corrections else "",
         "constraints": constraints[-6:],
+        "owner_entities": owner_entities[-6:],
+        "resolved_references": resolved_references,
+        "ambiguous_references": ambiguous_references,
     }
 
 
@@ -336,6 +365,11 @@ def _render_conversation_state(history: list[dict[str, str]]) -> str:
         lines.append(f"Koreksi Owner terakhir: {state['latest_correction']}")
     if state["constraints"]:
         lines.append("Batasan eksplisit Owner yang masih menjadi konteks: " + " | ".join(state["constraints"]))
+    if state["resolved_references"]:
+        lines.append("Rujukan Owner diselesaikan secara tunggal ke entitas: " + ", ".join(state["resolved_references"]))
+    elif state["ambiguous_references"]:
+        lines.append("Rujukan Owner memiliki beberapa entitas kandidat: " + ", ".join(state["ambiguous_references"]) + ". Minta klarifikasi; jangan memilih sendiri.")
+    lines.append("Rujukan lintas giliran hanya boleh diselesaikan dari entitas yang disebut Owner; jika tidak ada satu kandidat unik, minta klarifikasi.")
     lines.append("Status penyelesaian tugas tidak disimpulkan dari teks percakapan; gunakan bukti ledger/runtime bila diperlukan.")
     return "\n".join(lines)
 
