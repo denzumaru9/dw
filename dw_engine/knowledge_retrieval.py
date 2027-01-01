@@ -235,7 +235,33 @@ def retrieve_technical_knowledge(
                 source_id, source_version, confidence, digest,
             ))
     usable_rows.sort(key=lambda item: (-item[0], -item[1]))
-    usable_rows = usable_rows[:limit]
+
+    # Surface conflicting revisions for the same declared source identity.
+    # Different source IDs are not guessed to be the same underlying source.
+    source_digests: dict[str, set[str]] = {}
+    source_versions: dict[str, set[str]] = {}
+    for item in usable_rows:
+        source_id, source_version, digest = item[5], item[6], item[8]
+        source_digests.setdefault(source_id, set()).add(digest)
+        source_versions.setdefault(source_id, set()).add(source_version)
+    conflicting_sources = {
+        source_id: sorted(source_versions[source_id])
+        for source_id, digests in source_digests.items()
+        if len(digests) > 1
+    }
+
+    # Identical content can arrive through repeated imports or multiple source
+    # records. Keep the best-ranked/newest instance without hiding version
+    # conflicts whose content digests differ.
+    deduplicated_rows = []
+    seen_digests = set()
+    for item in usable_rows:
+        digest = item[8]
+        if digest in seen_digests:
+            continue
+        seen_digests.add(digest)
+        deduplicated_rows.append(item)
+    usable_rows = deduplicated_rows[:limit]
 
     if not usable_rows:
         return built_in()
@@ -251,8 +277,15 @@ def retrieve_technical_knowledge(
     blocks = []
     used = 0
     for relevance, _created_at, category, content, provenance, source_id, source_version, confidence, content_sha256 in usable_rows:
+        conflict_note = ""
+        if source_id in conflicting_sources:
+            versions = ", ".join(conflicting_sources[source_id])
+            conflict_note = (
+                f"; POTENTIAL SOURCE CONFLICT: source {source_id} has different content "
+                f"across versions [{versions}]; compare evidence before relying on either"
+            )
         block = (
-            f"\n[OWNER KNOWLEDGE: {category}; relevance={relevance}; source={source_id}; version={source_version}; confidence={confidence:.3f}; provenance={provenance}]\n"
+            f"\n[OWNER KNOWLEDGE: {category}; relevance={relevance}; source={source_id}; version={source_version}; confidence={confidence:.3f}; provenance={provenance}{conflict_note}]\n"
             f"{content.strip()}\n"
         )
         remaining = local_budget - used
