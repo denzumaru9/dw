@@ -22,7 +22,15 @@ def deduplicate_repeated_lines(text: str, *, max_lines: int = 512) -> str:
         return ""
     seen: set[str] = set()
     output: list[str] = []
+    in_code_fence = False
     for line in text.splitlines():
+        if line.lstrip().startswith(("```", "~~~")):
+            output.append(line)
+            in_code_fence = not in_code_fence
+            continue
+        if in_code_fence:
+            output.append(line)
+            continue
         key = _line_key(line)
         if key and key in seen:
             continue
@@ -38,8 +46,15 @@ def deduplicate_stream(chunks: Iterable[str], *, max_lines: int = 512) -> Iterat
     """Filter repeated lines incrementally so Terminal streaming remains enabled."""
     seen: set[str] = set()
     pending = ""
+    in_code_fence = False
 
     def accept(line: str) -> bool:
+        nonlocal in_code_fence
+        if line.lstrip().startswith(("```", "~~~")):
+            in_code_fence = not in_code_fence
+            return True
+        if in_code_fence:
+            return True
         key = _line_key(line)
         if not key:
             return True
