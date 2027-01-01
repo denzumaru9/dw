@@ -93,6 +93,9 @@ _ACTION_PREFIX = re.compile(r"^(?:tolong\s+)?(?:jelaskan|uraikan|sebutkan|cantum
 
 def _normalize_requirement(value: str) -> str:
     tokens = re.findall(r"[\w-]+", value.casefold())
+    # DW is a scope qualifier in requests such as "kemampuan DW".
+    if len(tokens) > 1 and "dw" in tokens:
+        tokens = [token for token in tokens if token != "dw"] or tokens
     # Normalize the common Indonesian possessive suffix without broad semantic guessing.
     return " ".join(token[:-3] if token.endswith("nya") and len(token) > 5 else token for token in tokens)
 
