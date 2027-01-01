@@ -35,3 +35,12 @@ They remain subordinate to Phase 1. They do not create new official roadmap phas
 ## Validation boundary
 
 Documentation consistency can be checked structurally. It does not establish that any 1.A–1.D runtime capability has been implemented or accepted. Each sub-phase still requires source/caller audit, integrated implementation, unit and integration tests, regression coverage, and relevant Terminal acceptance. CI results are reported separately against the exact commit; a workflow failure in an unrelated provider acceptance is not a documentation pass or failure.
+
+
+## Runtime implementation status update — PR #325 and active 1.C work
+
+- 1.A Semantic Request Understanding: implemented and merged in PR #324 at `e57a413ae9e0908b1e41247889520831e03e3eac`; request confidence remains heuristic, not calibrated.
+- 1.B Conversation State & Context Management: implemented and merged in PR #325 at `912ab714e07c4afc19f74c2a677b8390c6b26206`; state is reconstructed from owner-authored mailbox turns and integrated into ConversationEngine without a second store.
+- 1.C Hybrid Memory Retrieval: in progress on the active implementation branch. Offline concept expansion and deterministic character n-gram reranking are a semantic-similarity proxy, not neural embeddings. Full embedding-based acceptance, quality metrics, and latency benchmark remain open.
+- The PR #325 CI validation bundle passed, including 1,148-test full regression, Terminal Safe Acceptance, full Phase Diagnostics, local inference/memory/task-ledger/recovery acceptance, multi-turn acceptance, live Terminal API end-to-end acceptance, and native CI evidence verification after fixing synthetic PR merge SHA verification.
+- No official phase acceptance, accepted-phase metadata, implementation queue, active Phase 7 pointer, provider policy, or deployment state was changed.
