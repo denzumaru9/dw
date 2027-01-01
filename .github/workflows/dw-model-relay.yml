@@ -22,8 +22,8 @@ jobs:
 
       - name: Download official Qwen GGUF and record provenance
         env:
-          MODEL_REPO: Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF
-          MODEL_FILE: qwen2.5-coder-0.5b-instruct-q2_k.gguf
+          MODEL_REPO: Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF
+          MODEL_FILE: qwen2.5-coder-1.5b-instruct-q4_k_m.gguf
           OUTPUT_DIR: ${{ runner.temp }}/dw-model-relay
         run: |
           set -Eeuo pipefail
@@ -61,7 +61,7 @@ jobs:
               ))
               if filename.endswith(".gguf"):
                   size = path.stat().st_size
-                  if not 380_000_000 <= size <= 450_000_000:
+                  if not 1_000_000_000 <= size <= 1_250_000_000:
                       raise SystemExit(f"Unexpected model size: {size}")
                   digest = hashlib.sha256(path.read_bytes()).hexdigest()
                   downloaded[filename] = {"size_bytes": size, "sha256": digest}
@@ -83,7 +83,7 @@ jobs:
       - name: Upload short-lived model artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: dw-qwen05b-gguf
+          name: dw-qwen15b-gguf
           path: ${{ runner.temp }}/dw-model-relay/
           if-no-files-found: error
           compression-level: 0
