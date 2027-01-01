@@ -28,14 +28,14 @@ class ResponseQualityTests(unittest.TestCase):
     def test_completeness_checker_rejects_weak_partial_keyword_overlap(self):
         from dw_engine.response_quality import verify_answer_completeness
         result = verify_answer_completeness(
-            "Jelaskan identitas, tujuan, arsitektur, dan kemampuan DW.",
-            "DW memiliki identitas dan tujuan. Kemampuan sistem belum dijelaskan.",
+            "Jelaskan identitas, tujuan, dan kemampuan model lokal.",
+            "Identitas dan tujuan sudah dijelaskan. Kemampuan model belum dijelaskan.",
         )
         self.assertEqual(result["status"], "incomplete")
-        self.assertEqual(result["missing"], ["arsitektur", "kemampuan DW"])
-        ability = next(item for item in result["coverage"] if item["requirement"] == "kemampuan DW")
-        self.assertEqual(ability["matched_tokens"], ["kemampuan"])
-        self.assertEqual(ability["token_coverage"], 0.5)
+        self.assertEqual(result["missing"], ["kemampuan model lokal"])
+        ability = next(item for item in result["coverage"] if item["requirement"] == "kemampuan model lokal")
+        self.assertEqual(ability["matched_tokens"], ["kemampuan", "model"])
+        self.assertAlmostEqual(ability["token_coverage"], 2 / 3)
         self.assertFalse(ability["covered"])
 
     def test_completeness_coverage_exposes_matched_evidence_tokens(self):
