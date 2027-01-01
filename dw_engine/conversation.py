@@ -50,7 +50,17 @@ def _bounded_lines(lines: list[str], budget: int, *, preserve_newest: bool) -> s
                 if prefix and len(prefix) >= available:
                     break
                 content_budget = available - len(prefix)
-                line = prefix + (content[-content_budget:] if content_budget else "")
+                if content_budget <= 0:
+                    line = prefix
+                elif content_budget <= 4:
+                    line = prefix + content[:content_budget]
+                else:
+                    # Preserve both the beginning (task/entity anchor) and the
+                    # end (often an explicit constraint) of a long newest turn.
+                    marker = "…"
+                    left = max(1, (content_budget - len(marker)) // 2)
+                    right = content_budget - len(marker) - left
+                    line = prefix + content[:left] + marker + (content[-right:] if right else "")
             else:
                 line = line[:available]
         selected.append(line)
