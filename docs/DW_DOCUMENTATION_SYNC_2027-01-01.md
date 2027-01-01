@@ -41,6 +41,16 @@ Documentation consistency can be checked structurally. It does not establish tha
 
 - 1.A Semantic Request Understanding: implemented and merged in PR #324 at `e57a413ae9e0908b1e41247889520831e03e3eac`; request confidence remains heuristic, not calibrated.
 - 1.B Conversation State & Context Management: implemented and merged in PR #325 at `912ab714e07c4afc19f74c2a677b8390c6b26206`; state is reconstructed from owner-authored mailbox turns and integrated into ConversationEngine without a second store.
-- 1.C Hybrid Memory Retrieval: in progress on the active implementation branch. Offline concept expansion and deterministic character n-gram reranking are a semantic-similarity proxy, not neural embeddings. Full embedding-based acceptance, quality metrics, and latency benchmark remain open.
+- 1.C Hybrid Memory Retrieval: the PR #328 branch adds optional cache-only multilingual-E5-small neural reranking through FastEmbed/ONNX CPU, integrated into the existing Terminal cross-session retrieval path. Deterministic retrieval remains the default fallback; quality, isolation, latency, CPU and RAM acceptance remain open.
 - The PR #325 CI validation bundle passed, including 1,148-test full regression, Terminal Safe Acceptance, full Phase Diagnostics, local inference/memory/task-ledger/recovery acceptance, multi-turn acceptance, live Terminal API end-to-end acceptance, and native CI evidence verification after fixing synthetic PR merge SHA verification.
 - No official phase acceptance, accepted-phase metadata, implementation queue, active Phase 7 pointer, provider policy, or deployment state was changed.
+
+
+## Phase 1.C local neural retrieval implementation — PR branch
+
+- Added optional FastEmbed CPU/ONNX integration for `intfloat/multilingual-e5-small` in the existing cross-session retrieval path.
+- The base runtime remains dependency-free for embeddings. The optional dependency is isolated in `requirements-embeddings.txt`.
+- Runtime model loading is explicitly opt-in and cache-only (`local_files_only=True`); a missing/corrupt cache or inference error retains deterministic retrieval and never downloads or switches to a hosted provider.
+- Added unit coverage for vector validation, query/passage scoring, opt-in behavior, neural paraphrase retrieval, and deterministic fallback.
+- Added `docs/PHASE1C_LOCAL_EMBEDDINGS.md` with explicit operator setup and acceptance requirements.
+- Sub-phase 1.C remains IN_PROGRESS until benchmark metrics, isolation/conflict/freshness acceptance, and latency/CPU/RAM measurements pass. No model weights or cloud resources are included.

@@ -107,6 +107,51 @@ class CrossSessionMemoryRetrievalTests(unittest.TestCase):
         self.assertIn("20 detik", result["context"])
         self.assertIn("43 detik", result["context"])
 
+    def test_optional_neural_embeddings_can_retrieve_paraphrases(self):
+        from dw_engine.terminal_runner import _retrieve_cross_session_memory
+
+        class FakeEmbedder:
+            def score_candidates(self, query, candidates):
+                self.query = query
+                self.candidates = candidates
+                return [0.92]
+
+        rows = [
+            {"id": 10, "session_id": "prior-session", "direction": "owner_to_dw",
+             "client_message_id": "owner-10", "text": "DW stores conversation history in the D1 database."},
+            {"id": 11, "session_id": "prior-session", "direction": "dw_to_owner",
+             "client_message_id": "reply:10", "text": "Cloudflare D1 keeps Terminal metadata and history."},
+        ]
+        embedder = FakeEmbedder()
+        with patch("dw_engine.terminal_runner.load_local_semantic_embedder", return_value=embedder):
+            result = _retrieve_cross_session_memory(
+                rows, "active-session", "Where is the previous chat transcript persisted?"
+            )
+        self.assertEqual(embedder.query, "Where is the previous chat transcript persisted?")
+        self.assertEqual(len(embedder.candidates), 1)
+        self.assertIn("prior-session", result["context"])
+        self.assertIn("neural=", result["context"])
+
+    def test_neural_embedding_failure_preserves_deterministic_retrieval(self):
+        from dw_engine.terminal_runner import _retrieve_cross_session_memory
+
+        class BrokenEmbedder:
+            def score_candidates(self, query, candidates):
+                raise RuntimeError("local model unavailable")
+
+        rows = [
+            {"id": 10, "session_id": "prior-session", "direction": "owner_to_dw",
+             "client_message_id": "owner-10", "text": "Keputusan arsitektur DW memakai Cloudflare D1"},
+            {"id": 11, "session_id": "prior-session", "direction": "dw_to_owner",
+             "client_message_id": "reply:10", "text": "D1 menyimpan metadata dan riwayat Terminal."},
+        ]
+        with patch("dw_engine.terminal_runner.load_local_semantic_embedder", return_value=BrokenEmbedder()):
+            result = _retrieve_cross_session_memory(
+                rows, "active-session", "Apa keputusan arsitektur DW?"
+            )
+        self.assertIn("prior-session", result["context"])
+        self.assertNotIn("neural=", result["context"])
+
     def test_retrieval_respects_max_turn_bounds(self):
         from dw_engine.terminal_runner import _retrieve_cross_session_memory
 

@@ -1,0 +1,2 @@
+# Optional, CPU-only local semantic retrieval. Not installed by default.
+fastembed==0.10.0
