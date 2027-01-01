@@ -154,7 +154,9 @@ class Phase1MemoryAnswerQualityTests(unittest.TestCase):
              "status": "pending"},
         ]
         captured = {}
+        calls = []
         def infer(prompt, *, json_mode=False):
+            calls.append(1)
             captured["prompt"] = prompt
             return marker, "local", "fixture"
         answer = ConversationEngine(infer=infer).reply(
@@ -164,6 +166,7 @@ class Phase1MemoryAnswerQualityTests(unittest.TestCase):
         self.assertEqual(marker, answer)
         self.assertIn(marker, captured["prompt"])
         self.assertIn("RIWAYAT PERCAKAPAN", captured["prompt"])
+        self.assertEqual(1, len(calls))
 
     def test_explicit_memory_save_request_is_acknowledged_without_model_hallucination(self):
         calls = []
