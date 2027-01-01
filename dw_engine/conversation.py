@@ -411,6 +411,7 @@ class ConversationEngine:
         stream_infer: Callable | None = None,
         structured_infer: Callable | None = None,
         context_observer: Callable | None = None,
+        context_metrics_observer: Callable | None = None,
         inference_observer: Callable | None = None,
     ):
         self.config = config or ConversationConfig()
@@ -422,6 +423,7 @@ class ConversationEngine:
         self._stream_infer = stream_infer or engine.generate_text_stream
         self._structured_infer = structured_infer or engine.generate_json
         self._context_observer = context_observer
+        self._context_metrics_observer = context_metrics_observer
         self._inference_observer = inference_observer
 
     def _history(self, mailbox, current_text: str) -> list[dict[str, str]]:
@@ -747,7 +749,7 @@ class ConversationEngine:
             f"RIWAYAT PERCAKAPAN:\n{history_text or '(belum ada)'}\n\n"
             f"PESAN PENGGUNA SAAT INI:\n{text}\n\nBALASAN DW:"
         )
-        if callable(self._context_observer):
+        if callable(self._context_metrics_observer):
             dynamic_context_chars = (
                 len(text) + len(memory_text) + len(knowledge_text)
                 + len(history_text or "") + len(conversation_state_text)
@@ -758,7 +760,7 @@ class ConversationEngine:
                 ("configured_context_budget_chars", self.config.max_context_chars),
             ):
                 try:
-                    self._context_observer(event, value)
+                    self._context_metrics_observer(event, value)
                 except Exception:
                     pass
         return text, prompt
