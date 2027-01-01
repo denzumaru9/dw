@@ -32,9 +32,10 @@ _MEMORY_SYNONYMS = {
     "proses": {"alur", "workflow", "process", "flow"},
     "alur": {"proses", "workflow", "process", "flow"},
     "workflow": {"proses", "alur", "process", "flow"},
-    "jawaban": {"respons", "response", "reply", "answer"},
-    "respons": {"jawaban", "response", "reply", "answer"},
-    "response": {"jawaban", "respons", "reply", "answer"},
+    "jawaban": {"respons", "response", "reply", "answer", "balasan"},
+    "respons": {"jawaban", "response", "reply", "answer", "balasan"},
+    "response": {"jawaban", "respons", "reply", "answer", "balasan"},
+    "balasan": {"jawaban", "respons", "response", "reply", "answer"},
     "reply": {"jawaban", "respons", "response", "answer"},
     "answer": {"jawaban", "respons", "response", "reply"},
     "memori": {"memory", "riwayat", "history", "recall"},
@@ -68,7 +69,7 @@ def _expand_memory_tokens(tokens: set[str]) -> set[str]:
 
 
 def _character_ngrams(value: str) -> dict[str, int]:
-    compact = " ".join(_memory_tokens(value))
+    compact = " ".join(sorted(_memory_tokens(value)))
     padded = f"  {compact}  "
     counts: dict[str, int] = {}
     for size in (2, 3, 4):
