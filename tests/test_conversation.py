@@ -15,6 +15,24 @@ class FakeMailbox:
 
 class ConversationContextBudgetTests(unittest.TestCase):
 
+
+    def test_multi_part_answer_is_retried_when_requested_sections_are_missing(self):
+        mailbox = FakeMailbox([])
+        prompts = []
+        answers = iter([
+            ("Identitas DW adalah Deterministic Worker. Tujuannya mengoordinasikan tugas.", "local", "fixture"),
+            ("Identitas DW adalah Deterministic Worker. Tujuannya mengoordinasikan tugas. Arsitekturnya Python Runtime dan Unified Brain. Kemampuannya mencakup orkestrasi, memori, dan validasi.", "local", "fixture"),
+        ])
+        def infer(prompt, *, json_mode=False):
+            prompts.append(prompt)
+            return next(answers)
+        engine = ConversationEngine(infer=infer)
+        result = engine.reply(mailbox, "Jelaskan identitas, tujuan, arsitektur, dan kemampuan DW.")
+        self.assertEqual(len(prompts), 2)
+        self.assertIn("VERIFIKASI KELENGKAPAN", prompts[1])
+        self.assertIn("Arsitekturnya", result)
+        self.assertNotIn("Catatan kelengkapan:", result)
+
     def test_direct_memory_recall_refuses_to_choose_conflicting_historical_answers(self):
         from dw_engine.conversation import _cross_session_memory_answer
 
