@@ -122,18 +122,28 @@ def verify_answer_completeness(request: str, answer: str) -> dict:
         return {"status": "not_applicable", "requirements": [], "covered": [], "missing": []}
     normalized_answer = _normalize_requirement(answer if isinstance(answer, str) else "")
     answer_tokens = set(normalized_answer.split())
-    covered, missing = [], []
+    covered, missing, coverage = [], [], []
     for item in requirements:
         normalized = _normalize_requirement(item)
         tokens = set(normalized.split())
-        overlap = len(tokens & answer_tokens) / max(1, len(tokens))
-        if normalized and (normalized in normalized_answer or overlap >= 0.6):
-            covered.append(item)
-        else:
-            missing.append(item)
+        matched_tokens = sorted(tokens & answer_tokens)
+        overlap = len(matched_tokens) / max(1, len(tokens))
+        # Prefer conservative coverage: a partial keyword overlap must not
+        # silently certify a requested multi-token item as answered.
+        is_covered = bool(normalized and (
+            normalized in normalized_answer or (len(tokens) > 1 and overlap >= 0.8)
+        ))
+        (covered if is_covered else missing).append(item)
+        coverage.append({
+            "requirement": item,
+            "matched_tokens": matched_tokens,
+            "token_coverage": round(overlap, 4),
+            "covered": is_covered,
+        })
     return {
         "status": "complete" if not missing else "incomplete",
         "requirements": requirements,
         "covered": covered,
         "missing": missing,
+        "coverage": coverage,
     }
