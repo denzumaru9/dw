@@ -1062,11 +1062,11 @@ async function terminalHistory(url: URL, identity: Identity, env: Env, requestId
   }
   const result = beforeMode
     ? await env.DB.prepare(
-      "SELECT id,owner_id,installation_id,session_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND id<? AND (? IS NULL OR session_id=?) ORDER BY id DESC LIMIT ?"
-    ).bind(identity.ownerId, cursor, sessionId, sessionId, limit).all<TerminalMessageRow>()
+      "SELECT id,owner_id,installation_id,session_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND installation_id=? AND id<? AND (? IS NULL OR session_id=?) ORDER BY id DESC LIMIT ?"
+    ).bind(identity.ownerId, identity.installationId, cursor, sessionId, sessionId, limit).all<TerminalMessageRow>()
     : await env.DB.prepare(
-      "SELECT id,owner_id,installation_id,session_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND id>? AND (? IS NULL OR session_id=?) ORDER BY id ASC LIMIT ?"
-    ).bind(identity.ownerId, cursor, sessionId, sessionId, limit).all<TerminalMessageRow>();
+      "SELECT id,owner_id,installation_id,session_id,direction,client_message_id,body_ciphertext,body_nonce,encryption_key_id,body_digest,created_at,status FROM dw_terminal_messages WHERE owner_id=? AND installation_id=? AND id>? AND (? IS NULL OR session_id=?) ORDER BY id ASC LIMIT ?"
+    ).bind(identity.ownerId, identity.installationId, cursor, sessionId, sessionId, limit).all<TerminalMessageRow>();
   const rows = result.results || [];
   if (beforeMode) rows.reverse();
   const keyring = await resolveKeyring(env);
