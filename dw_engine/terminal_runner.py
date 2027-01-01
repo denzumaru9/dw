@@ -339,33 +339,33 @@ def _retrieve_cross_session_memory(history_rows, current_session_id, current_tex
         ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
     else:
         try:
-                candidates = list(seen_records.values())
-                candidate_texts = [item[4] + " " + item[5] for item in candidates]
-                neural_scores = embedder.score_candidates(current_text, candidate_texts)
-                if len(neural_scores) != len(candidates):
-                    raise ValueError("Embedding score count does not match candidates.")
-                reranked = []
-                for item, raw_neural in zip(candidates, neural_scores):
-                    if isinstance(raw_neural, bool) or not isinstance(raw_neural, (int, float)):
-                        raise ValueError("Embedding score is not numeric.")
-                    if not math.isfinite(raw_neural):
-                        raise ValueError("Embedding score is not finite.")
-                    neural = max(0.0, min(1.0, float(raw_neural)))
-                    _score, mid, sid, created, question, response, features = item
-                    freshness = (
-                        max(0.0, min(1.0, float(mid) / float(max_message_id)))
-                        if isinstance(mid, int) and not isinstance(mid, bool) else 0.0
-                    )
-                    features = dict(features)
-                    features["neural"] = round(neural, 6)
-                    combined = min(1.0, 0.70 * features["score"] + 0.22 * neural + 0.08 * freshness)
-                    if combined >= 0.20 and (
-                        features["lexical"] >= 0.08
-                        or features["semantic"] >= 0.18
-                        or neural >= 0.55
-                    ):
-                        reranked.append((combined, mid, sid, created, question, response, features))
-                ranked = sorted(reranked, key=lambda item: (item[0], item[1]), reverse=True)
+            candidates = list(seen_records.values())
+            candidate_texts = [item[4] + " " + item[5] for item in candidates]
+            neural_scores = embedder.score_candidates(current_text, candidate_texts)
+            if len(neural_scores) != len(candidates):
+                raise ValueError("Embedding score count does not match candidates.")
+            reranked = []
+            for item, raw_neural in zip(candidates, neural_scores):
+                if isinstance(raw_neural, bool) or not isinstance(raw_neural, (int, float)):
+                    raise ValueError("Embedding score is not numeric.")
+                if not math.isfinite(raw_neural):
+                    raise ValueError("Embedding score is not finite.")
+                neural = max(0.0, min(1.0, float(raw_neural)))
+                _score, mid, sid, created, question, response, features = item
+                freshness = (
+                    max(0.0, min(1.0, float(mid) / float(max_message_id)))
+                    if isinstance(mid, int) and not isinstance(mid, bool) else 0.0
+                )
+                features = dict(features)
+                features["neural"] = round(neural, 6)
+                combined = min(1.0, 0.70 * features["score"] + 0.22 * neural + 0.08 * freshness)
+                if combined >= 0.20 and (
+                    features["lexical"] >= 0.08
+                    or features["semantic"] >= 0.18
+                    or neural >= 0.55
+                ):
+                    reranked.append((combined, mid, sid, created, question, response, features))
+            ranked = sorted(reranked, key=lambda item: (item[0], item[1]), reverse=True)
             neural_status = "active"
         except Exception as exc:
             # A local model/cache problem must never break Terminal memory retrieval.
