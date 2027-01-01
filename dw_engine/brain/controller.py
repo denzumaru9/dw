@@ -610,8 +610,14 @@ class UnifiedBrain:
             answer = (
                 self_model_answer
                 if self_model_answer is not None
-                else engine.reply(mailbox, message, knowledge=knowledge,
-                                  memory_context=memory_context)
+                else engine.reply(
+                    mailbox, message,
+                    **(
+                        {"knowledge": knowledge, "memory_context": memory_context}
+                        if isinstance(memory_context, str) and memory_context.strip()
+                        else {"knowledge": knowledge}
+                    ),
+                )
             )
             if not isinstance(answer, str) or not answer.strip():
                 raise ValueError("Conversation engine returned an empty response.")
