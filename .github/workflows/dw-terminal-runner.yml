@@ -80,5 +80,7 @@ jobs:
         if: always()
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          path: ${{ github.workspace }}/.dw-ollama-models
-          key: dw-terminal-ollama-${{ runner.os }}-qwen2.5-coder-1.5b-instruct-q5_0-v1
+          path: |
+            ${{ github.workspace }}/.dw-ollama-models
+            ${{ github.workspace }}/.dw-ollama-runtime
+          key: dw-terminal-ollama-${{ runner.os }}-qwen2.5-coder-1.5b-instruct-q5_0-runtime-v2
