@@ -5,37 +5,37 @@ import re
 from typing import Any
 
 _CODE_ACTION = re.compile(
-    r"(?:^|\\b(?:and|then|also|please|tolong|lalu|kemudian|serta|help me|bantu saya|bantu aku|"
-    r"saya ingin kamu|aku ingin kamu|can you|could you|i need you to|i want you to)\\b)\\s*"
-    r"(?:to\\s+)?(?:implement|write|create|build|generate|add|change|modify|update|fix|repair|refactor|"
-    r"implementasikan|buatkan|buat|tulis|tambahkan|ubah|perbaiki|betulkan|perbarui|bangun)\\b",
+    r"(?:^|\b(?:and|then|also|please|tolong|lalu|kemudian|serta|help me|bantu saya|bantu aku|"
+    r"saya ingin kamu|aku ingin kamu|can you|could you|i need you to|i want you to)\b)\s*"
+    r"(?:to\s+)?(?:implement|write|create|build|generate|add|change|modify|update|fix|repair|refactor|"
+    r"implementasikan|buatkan|buat|tulis|tambahkan|ubah|perbaiki|betulkan|perbarui|bangun)\b",
     re.IGNORECASE,
 )
 _EXPLAIN = re.compile(
-    r"\\b(?:explain|describe|what is|what does|how does|why does|review|audit|analy[sz]e|"
-    r"jelaskan|terangkan|apa itu|apa fungsi|bagaimana cara kerja|mengapa|kenapa|tinjau|ulas|audit)\\b",
+    r"\b(?:explain|describe|what is|what does|how does|why does|review|audit|analy[sz]e|"
+    r"jelaskan|terangkan|apa itu|apa fungsi|bagaimana cara kerja|mengapa|kenapa|tinjau|ulas|audit)\b",
     re.IGNORECASE,
 )
 _REVIEW_ONLY = re.compile(
-    r"\\b(?:review|audit|analy[sz]e|debug|inspect|explain|jelaskan|analisis|audit|periksa|"
-    r"tinjau|ulas|diagnosis|diagnose)\\b", re.IGNORECASE,
+    r"\b(?:review|audit|analy[sz]e|debug|inspect|explain|jelaskan|analisis|audit|periksa|"
+    r"tinjau|ulas|diagnosis|diagnose)\b", re.IGNORECASE,
 )
-_TARGET = re.compile(r"(?:^|\\s)(?:src|app|lib|scripts)/[\\w./-]+", re.IGNORECASE)
+_TARGET = re.compile(r"(?:^|\s)(?:src|app|lib|scripts)/[\w./-]+", re.IGNORECASE)
 
 _REFERENCE = re.compile(
-    r"\\b(?:ini|itu|tersebut|sebelumnya|tadi|di atas|di bawah|yang sama|hal itu|"
-    r"this|that|it|previous one|above|below)\\b", re.IGNORECASE,
+    r"\b(?:ini|itu|tersebut|sebelumnya|tadi|di atas|di bawah|yang sama|hal itu|"
+    r"this|that|it|previous one|above|below)\b", re.IGNORECASE,
 )
-_QUESTION = re.compile(r"\\b(?:apa|siapa|kapan|di mana|dimana|mengapa|kenapa|bagaimana|"
-                       r"jelaskan|sebutkan|what|who|when|where|why|how|explain)\\b", re.IGNORECASE)
-_CLARIFICATION = re.compile(r"\\b(?:maksud saya|yang saya maksud|bukan itu|saya koreksi|"
-                            r"i mean|not that|let me clarify)\\b", re.IGNORECASE)
-_RESEARCH = re.compile(r"\\b(?:riset|teliti|cari informasi|sumber terbaru|research|browse the web|search the web)\\b", re.IGNORECASE)
-_REPO = re.compile(r"\\b(?:repository|repo|codebase|kodebase|basis kode)\\b", re.IGNORECASE)
-_CAPABILITY = re.compile(r"\\b(?:kemampuan|kapabilitas|capability|identitas|arsitektur|batasan)\\b", re.IGNORECASE)
-_PATH = re.compile(r"(?<![\\w])(?:[\\w.-]+/)+[\\w.-]+")
-_CONSTRAINT = re.compile(r"\\b(?:jangan|tanpa|hanya|wajib|harus|maksimal|minimal|sebelum|setelah|"
-                         r"do not|don't|only|must|without|before|after|under|at most)\\b", re.IGNORECASE)
+_QUESTION = re.compile(r"\b(?:apa|siapa|kapan|di mana|dimana|mengapa|kenapa|bagaimana|"
+                       r"jelaskan|sebutkan|what|who|when|where|why|how|explain)\b", re.IGNORECASE)
+_CLARIFICATION = re.compile(r"\b(?:maksud saya|yang saya maksud|bukan itu|saya koreksi|"
+                            r"i mean|not that|let me clarify)\b", re.IGNORECASE)
+_RESEARCH = re.compile(r"\b(?:riset|teliti|cari informasi|sumber terbaru|research|browse the web|search the web)\b", re.IGNORECASE)
+_REPO = re.compile(r"\b(?:repository|repo|codebase|kodebase|basis kode)\b", re.IGNORECASE)
+_CAPABILITY = re.compile(r"\b(?:kemampuan|kapabilitas|capability|identitas|arsitektur|batasan)\b", re.IGNORECASE)
+_PATH = re.compile(r"(?<![\w])(?:[\w.-]+/)+[\w.-]+")
+_CONSTRAINT = re.compile(r"\b(?:jangan|tanpa|hanya|wajib|harus|maksimal|minimal|sebelum|setelah|"
+                         r"do not|don't|only|must|without|before|after|under|at most)\b", re.IGNORECASE)
 
 
 def classify_task_intent(task: str) -> dict[str, Any]:
@@ -45,8 +45,8 @@ def classify_task_intent(task: str) -> dict[str, Any]:
     permissions; the existing Brain policy and capability checks remain final.
     """
     raw = str(task or "")
-    text = re.sub(r"\\[[A-Z_]+=[^\\]]+\\]", "", raw)
-    text = re.sub(r"\\s+", " ", text).strip()
+    text = re.sub(r"\[[A-Z_]+=[^\]]+\]", "", raw)
+    text = re.sub(r"\s+", " ", text).strip()
     if not text:
         return {
             "intent": "ambiguous", "reason": "empty_task", "entities": [],
