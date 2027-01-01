@@ -1,8 +1,8 @@
 # Private GGUF Hosting and Cloud Acceptance
 
-**Current status (2026-12-31):** this document describes the active **0.5B** private GGUF workflow `.github/workflows/dw-private-gguf-acceptance.yml`, which still supports manual `publish-and-test` and `test-hosted` modes on `main`. The separate **1.5B** benchmark workflow `.github/workflows/dw-qwen-15b-benchmark.yml` is fetch-only and does not publish or mutate its private Hugging Face repository. Both are on-demand ephemeral-runner workflows, not permanent inference endpoints. Model hosting/runtime success does not prove coding-quality acceptance.
+**Current status (2027-01-01):** the private GGUF workflow `.github/workflows/dw-private-gguf-acceptance.yml` now uses the standardized **Qwen2.5-Coder 1.5B Q4_K_M** profile and supports manual `publish-and-test` and `test-hosted` modes on `main`. The dedicated benchmark workflow `.github/workflows/dw-qwen-15b-benchmark.yml` remains fetch-only. Both are on-demand ephemeral-runner workflows, not permanent inference endpoints. Model hosting/runtime success does not prove coding-quality acceptance.
 
-> See [DW Model Catalog](DW_MODEL_CATALOG.md) for the per-variant model and acceptance matrix. Follow only the workflow that matches the selected model variant; never infer that the 1.5B fetch-only behavior applies to this 0.5B workflow.
+See [DW Model Catalog](DW_MODEL_CATALOG.md) for the model and acceptance matrix. The active private workflow defaults to the 1.5B Coder variant.
 Purpose: keep the Qwen GGUF in private persistent storage and run real DW acceptance on a hosted GitHub runner, without opening Codespaces or depending on a Chrome session.
 
 ## What this provides
@@ -29,7 +29,7 @@ No manual model upload or Codespaces file transfer is needed. The workflow fetch
 1. Open **Actions → DW Private GGUF Hosting and Acceptance**.
 2. Select **Run workflow** on main.
 3. Choose publish-and-test.
-4. Keep the default private repository ID **denzumaru9/dw-qwen25-coder-05b-q2k**, or change it to another repository under your Hugging Face namespace.
+4. Keep the default private repository ID **denzumaru9/dw-qwen25-coder-15b-q4km**, or change it to another repository under your Hugging Face namespace.
 5. Start the workflow.
 
 The workflow creates the model repository with private visibility, uploads the model and provenance, verifies that the repository is still private, downloads the stored copy again, checks its SHA-256, and then runs actual local GGUF inference and DW acceptance.
