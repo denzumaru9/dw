@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import os
+import sys
+import types
 import unittest
 from unittest.mock import patch
 
-from dw_engine.semantic_embeddings import LocalSemanticEmbedder, load_local_semantic_embedder
+from dw_engine.semantic_embeddings import LocalSemanticEmbedder, MODEL_NAME, load_local_semantic_embedder
 
 
 class FakeEmbeddingModel:
@@ -18,6 +20,25 @@ class FakeEmbeddingModel:
 
 
 class LocalSemanticEmbeddingTests(unittest.TestCase):
+    def test_uses_supported_compact_multilingual_fastembed_model(self):
+        captured = {}
+
+        class FakeTextEmbedding:
+            def __init__(self, **kwargs):
+                captured.update(kwargs)
+
+        fake_fastembed = types.SimpleNamespace(TextEmbedding=FakeTextEmbedding)
+        with patch.dict(sys.modules, {"fastembed": fake_fastembed}):
+            LocalSemanticEmbedder(cache_dir="/tmp/dw-fastembed-test", threads=2)
+
+        self.assertEqual(
+            MODEL_NAME,
+            "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+        )
+        self.assertEqual(captured["model_name"], MODEL_NAME)
+        self.assertEqual(captured["cache_dir"], "/tmp/dw-fastembed-test")
+        self.assertTrue(captured["local_files_only"])
+
     def test_scores_candidates_with_query_and_passage_api(self):
         model = FakeEmbeddingModel()
         embedder = LocalSemanticEmbedder(model=model)
