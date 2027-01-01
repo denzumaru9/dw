@@ -180,6 +180,7 @@ def _trace(event: str, **fields) -> None:
     allowed = {
         "message_id", "reply_id", "run_id", "provider", "model", "duration_ms",
         "chunk_count", "char_count", "processed_count", "status", "error_type", "runtime_kind",
+        "retrieval_mode", "neural_status", "conflict_groups",
     }
     safe = {}
     for key, value in fields.items():
@@ -581,6 +582,9 @@ def main() -> int:
                 "memory_retrieved", message_id=message_id, run_id=run_id,
                 status="matched" if memory_retrieval["retrieved_count"] else "no_match",
                 processed_count=memory_retrieval["retrieved_count"],
+                retrieval_mode=memory_retrieval["retrieval_mode"],
+                neural_status=memory_retrieval["neural_status"],
+                conflict_groups=memory_retrieval["conflict_groups"],
             )
             _trace(
                 "memory_selected", message_id=message_id, run_id=run_id,
