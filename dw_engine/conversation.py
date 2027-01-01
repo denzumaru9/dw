@@ -348,7 +348,7 @@ def _derive_conversation_state(history: list[dict[str, str]]) -> dict:
     }
 
 
-def _render_conversation_state(history: list[dict[str, str]]) -> str:
+def _render_conversation_state(history: list[dict[str, str]], *, budget: int = 1800) -> str:
     """Render explicit owner-grounded state without inventing task completion."""
     state = _derive_conversation_state(history)
     if not state["latest_request"]:
@@ -369,7 +369,7 @@ def _render_conversation_state(history: list[dict[str, str]]) -> str:
         lines.append("Rujukan Owner memiliki beberapa entitas kandidat: " + ", ".join(state["ambiguous_references"]) + ". Minta klarifikasi; jangan memilih sendiri.")
     lines.append("Rujukan lintas giliran hanya boleh diselesaikan dari entitas yang disebut Owner; jika tidak ada satu kandidat unik, minta klarifikasi.")
     lines.append("Status penyelesaian tugas tidak disimpulkan dari teks percakapan; gunakan bukti ledger/runtime bila diperlukan.")
-    return "\n".join(lines)
+    return _bounded_lines(lines, budget, preserve_newest=True)
 
 
 @dataclass(frozen=True)
@@ -588,6 +588,9 @@ class ConversationEngine:
             raise ValueError("Conversation input exceeds the configured context budget.")
 
         history = self._history(mailbox, text)
+        available_context = max(0, self.config.max_context_chars - len(text))
+        state_budget = min(1800, available_context // 3)
+        conversation_state_text = _render_conversation_state(history, budget=state_budget)
         history_lines = [
             f"{'User' if item['role'] == 'user' else 'Assistant'}: {item['content']}"
             for item in history
@@ -617,7 +620,7 @@ class ConversationEngine:
 
         # Cross-session evidence has its own prompt section. It is not stored as
         # an ordinary assistant turn, so the 12-message history window cannot drop it.
-        remaining_budget = self.config.max_context_chars - len(text)
+        remaining_budget = max(0, available_context - len(conversation_state_text))
         memory_text = ""
         if isinstance(memory_context, str) and memory_context.strip():
             memory_budget = min(2_600, max(0, remaining_budget // 3))
@@ -644,8 +647,6 @@ class ConversationEngine:
             history_text = _bounded_lines(
                 history_lines, history_budget, preserve_newest=True
             )
-        conversation_state_text = _render_conversation_state(history)
-
         from llm_provider import configured_providers, model_for
         selected_provider = os.getenv("DW_CODING_PROVIDER", "local").strip().lower() or "local"
         configured = configured_providers() == [selected_provider]
