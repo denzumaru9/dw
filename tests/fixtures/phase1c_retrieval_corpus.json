@@ -1,6 +1,6 @@
 {
-  "version": "2027-01-01-v1",
-  "description": "Fixed hand-labelled Indonesian/English retrieval set for Phase 1.C; synthetic DW domain examples, not production telemetry.",
+  "version": "2027-01-01-v2",
+  "description": "Expanded hand-labelled Indonesian/English DW retrieval diagnostic set: 20 queries, 120 candidates, hard negatives and multi-relevant cases. Repository-derived synthetic examples; not production telemetry or formal acceptance.",
   "queries": [
     {
       "id": "q01",
@@ -263,6 +263,406 @@
         {
           "id": "d47",
           "text": "The neural embedding backend is disabled unless explicitly enabled."
+        }
+      ]
+    },
+    {
+      "id": "q09",
+      "query": "Bagaimana DW mencegah memori milik instalasi lain ikut terbaca?",
+      "relevant_ids": [
+        "d48",
+        "d49"
+      ],
+      "candidates": [
+        {
+          "id": "d48",
+          "text": "DW scopes synchronized memory records by owner and installation identity before retrieval."
+        },
+        {
+          "id": "d49",
+          "text": "Knowledge retrieval filters records by owner scope before searching or decrypting their content."
+        },
+        {
+          "id": "d50",
+          "text": "The local embedding model produces 384-dimensional vectors."
+        },
+        {
+          "id": "d51",
+          "text": "Terminal starts a new session after a fresh login."
+        },
+        {
+          "id": "d52",
+          "text": "The coding model is Qwen2.5-Coder 1.5B."
+        },
+        {
+          "id": "d53",
+          "text": "The memory restore retention window is seven days."
+        }
+      ]
+    },
+    {
+      "id": "q10",
+      "query": "Does DW retrieve private knowledge that has not been consented to?",
+      "relevant_ids": [
+        "d54"
+      ],
+      "candidates": [
+        {
+          "id": "d54",
+          "text": "DW excludes non-consented knowledge records before retrieval and decryption."
+        },
+        {
+          "id": "d55",
+          "text": "The hybrid ranker combines deterministic features and optional neural similarity."
+        },
+        {
+          "id": "d56",
+          "text": "Cloudflare D1 stores Terminal conversation metadata."
+        },
+        {
+          "id": "d57",
+          "text": "The local model cache is reused within one process."
+        },
+        {
+          "id": "d58",
+          "text": "The Terminal UI can copy replies and logs."
+        },
+        {
+          "id": "d59",
+          "text": "The Android target is Vivo Y16."
+        }
+      ]
+    },
+    {
+      "id": "q11",
+      "query": "Apa yang dilakukan DW jika isi knowledge database telah dimodifikasi tanpa izin?",
+      "relevant_ids": [
+        "d60",
+        "d61"
+      ],
+      "candidates": [
+        {
+          "id": "d60",
+          "text": "Knowledge records with tampered encrypted content fail integrity verification and are not returned."
+        },
+        {
+          "id": "d61",
+          "text": "If one encrypted record is invalid, other valid records can still be retrieved."
+        },
+        {
+          "id": "d62",
+          "text": "The neural model cache is stored under the user's home directory."
+        },
+        {
+          "id": "d63",
+          "text": "The terminal runner claims one queued message per request."
+        },
+        {
+          "id": "d64",
+          "text": "D1 restore retention is seven days."
+        },
+        {
+          "id": "d65",
+          "text": "The code generation model is Qwen2.5-Coder 1.5B."
+        }
+      ]
+    },
+    {
+      "id": "q12",
+      "query": "How does DW behave when the local embedding model is not available in cache?",
+      "relevant_ids": [
+        "d66"
+      ],
+      "candidates": [
+        {
+          "id": "d66",
+          "text": "The optional neural embedding backend uses local-files-only loading and falls back to deterministic retrieval when the model is unavailable."
+        },
+        {
+          "id": "d67",
+          "text": "The Worker stores conversation metadata in D1."
+        },
+        {
+          "id": "d68",
+          "text": "Terminal history is scoped to the active session."
+        },
+        {
+          "id": "d69",
+          "text": "The model cache loader is memoized within the current process."
+        },
+        {
+          "id": "d70",
+          "text": "The Android acceptance target is API level 31."
+        },
+        {
+          "id": "d71",
+          "text": "The restore retention policy is seven days."
+        }
+      ]
+    },
+    {
+      "id": "q13",
+      "query": "Can the neural embedding model download weights automatically during a DW request?",
+      "relevant_ids": [
+        "d72",
+        "d73"
+      ],
+      "candidates": [
+        {
+          "id": "d72",
+          "text": "DW's semantic embedding runtime loads model artifacts from the local cache only and does not download weights at request time."
+        },
+        {
+          "id": "d73",
+          "text": "Operators must explicitly prepare the FastEmbed model cache before enabling neural retrieval."
+        },
+        {
+          "id": "d74",
+          "text": "The Terminal runner signs gateway requests with an HMAC signature."
+        },
+        {
+          "id": "d75",
+          "text": "The memory outbox retains pending events during network failure."
+        },
+        {
+          "id": "d76",
+          "text": "The default local coding model is Qwen2.5-Coder 1.5B."
+        },
+        {
+          "id": "d77",
+          "text": "The Terminal interface has a copy response control."
+        }
+      ]
+    },
+    {
+      "id": "q14",
+      "query": "What happens to pending local memory when the sync network is unavailable?",
+      "relevant_ids": [
+        "d78"
+      ],
+      "candidates": [
+        {
+          "id": "d78",
+          "text": "A memory sync network failure leaves events pending in the local outbox and local memory remains available."
+        },
+        {
+          "id": "d79",
+          "text": "Neural embeddings use 384-dimensional vectors."
+        },
+        {
+          "id": "d80",
+          "text": "The D1 restore window is seven days."
+        },
+        {
+          "id": "d81",
+          "text": "The Terminal runner processes a single claimed message."
+        },
+        {
+          "id": "d82",
+          "text": "The repository's coding model is Qwen2.5-Coder 1.5B."
+        },
+        {
+          "id": "d83",
+          "text": "The Android target device is Vivo Y16."
+        }
+      ]
+    },
+    {
+      "id": "q15",
+      "query": "How does DW handle conflicting task states received from different installations?",
+      "relevant_ids": [
+        "d84"
+      ],
+      "candidates": [
+        {
+          "id": "d84",
+          "text": "Memory synchronization surfaces cross-installation conflicts for the same entity instead of silently selecting one state."
+        },
+        {
+          "id": "d85",
+          "text": "The neural embedding model is optional and local-only."
+        },
+        {
+          "id": "d86",
+          "text": "Terminal session history excludes messages from other sessions."
+        },
+        {
+          "id": "d87",
+          "text": "D1 stores conversation metadata."
+        },
+        {
+          "id": "d88",
+          "text": "The coding model is Qwen2.5-Coder 1.5B."
+        },
+        {
+          "id": "d89",
+          "text": "The memory restore retention window is seven days."
+        }
+      ]
+    },
+    {
+      "id": "q16",
+      "query": "What prevents DW from skipping an unreadable event during memory synchronization?",
+      "relevant_ids": [
+        "d90"
+      ],
+      "candidates": [
+        {
+          "id": "d90",
+          "text": "When memory sync encounters an unsupported schema event, it quarantines the event and stops the download cursor before that unreadable event."
+        },
+        {
+          "id": "d91",
+          "text": "The local model cache is loaded once per process."
+        },
+        {
+          "id": "d92",
+          "text": "The Terminal UI copies execution logs."
+        },
+        {
+          "id": "d93",
+          "text": "The neural reranker uses multilingual MiniLM."
+        },
+        {
+          "id": "d94",
+          "text": "The Android target is Vivo Y16."
+        },
+        {
+          "id": "d95",
+          "text": "D1 restore retention is seven days."
+        }
+      ]
+    },
+    {
+      "id": "q17",
+      "query": "Bagaimana Terminal menjaga agar riwayat sesi lain tidak tercampur ke percakapan aktif?",
+      "relevant_ids": [
+        "d96"
+      ],
+      "candidates": [
+        {
+          "id": "d96",
+          "text": "Terminal conversation context is filtered by the active session identifier, excluding messages from other sessions."
+        },
+        {
+          "id": "d97",
+          "text": "The memory sync outbox retries pending uploads."
+        },
+        {
+          "id": "d98",
+          "text": "The semantic embedding model generates 384-dimensional vectors."
+        },
+        {
+          "id": "d99",
+          "text": "The coding model is Qwen2.5-Coder 1.5B."
+        },
+        {
+          "id": "d100",
+          "text": "D1 restore retention is seven days."
+        },
+        {
+          "id": "d101",
+          "text": "The Terminal runner signs requests using HMAC."
+        }
+      ]
+    },
+    {
+      "id": "q18",
+      "query": "Which model does DW use for multilingual semantic embeddings, and what is its role?",
+      "relevant_ids": [
+        "d102"
+      ],
+      "candidates": [
+        {
+          "id": "d102",
+          "text": "DW uses sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 through FastEmbed for optional semantic retrieval embeddings."
+        },
+        {
+          "id": "d103",
+          "text": "Qwen2.5-Coder 1.5B is the local code generation model."
+        },
+        {
+          "id": "d104",
+          "text": "Cloudflare D1 stores Terminal history."
+        },
+        {
+          "id": "d105",
+          "text": "The Terminal runner claims queued messages."
+        },
+        {
+          "id": "d106",
+          "text": "Memory restore retention is seven days."
+        },
+        {
+          "id": "d107",
+          "text": "The Android target is Vivo Y16."
+        }
+      ]
+    },
+    {
+      "id": "q19",
+      "query": "Why does DW keep deterministic retrieval as the production default?",
+      "relevant_ids": [
+        "d108",
+        "d109"
+      ],
+      "candidates": [
+        {
+          "id": "d108",
+          "text": "The deterministic retrieval path is substantially faster and uses far less memory than the optional neural embedding path."
+        },
+        {
+          "id": "d109",
+          "text": "The neural benchmark uses a small synthetic corpus and does not establish production retrieval acceptance."
+        },
+        {
+          "id": "d110",
+          "text": "The coding model is Qwen2.5-Coder 1.5B."
+        },
+        {
+          "id": "d111",
+          "text": "The memory restore retention window is seven days."
+        },
+        {
+          "id": "d112",
+          "text": "Terminal UI can copy individual replies."
+        },
+        {
+          "id": "d113",
+          "text": "The Android target device is Vivo Y16."
+        }
+      ]
+    },
+    {
+      "id": "q20",
+      "query": "Apa saja metrik yang digunakan untuk menilai kualitas ranking retrieval Phase 1.C?",
+      "relevant_ids": [
+        "d114"
+      ],
+      "candidates": [
+        {
+          "id": "d114",
+          "text": "The Phase 1.C benchmark reports precision at three, recall at three, mean reciprocal rank, nDCG at three, and irrelevant share at three."
+        },
+        {
+          "id": "d115",
+          "text": "The local embedding model uses 384-dimensional vectors."
+        },
+        {
+          "id": "d116",
+          "text": "The Terminal runner signs requests with HMAC."
+        },
+        {
+          "id": "d117",
+          "text": "Cloudflare D1 stores conversation metadata."
+        },
+        {
+          "id": "d118",
+          "text": "The local coding model is Qwen2.5-Coder 1.5B."
+        },
+        {
+          "id": "d119",
+          "text": "The restore retention policy is seven days."
         }
       ]
     }
