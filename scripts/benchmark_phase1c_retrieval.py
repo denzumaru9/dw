@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from dw_engine.knowledge_retrieval import hybrid_relevance_score
-from dw_engine.semantic_embeddings import LocalSemanticEmbedder
+from dw_engine.semantic_embeddings import LocalSemanticEmbedder, MODEL_NAME
 
 
 CORPUS = ROOT / "tests" / "fixtures" / "phase1c_retrieval_corpus.json"
@@ -126,7 +126,7 @@ def main() -> int:
     corpus = json.loads(CORPUS.read_text(encoding="utf-8"))
     report = {
         "corpus_version": corpus["version"],
-        "model": "intfloat/multilingual-e5-small",
+        "model": MODEL_NAME,
         "model_cache_policy": "local-files-only; no download",
         "k": 3,
         "results": {},
