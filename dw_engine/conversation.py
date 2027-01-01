@@ -60,6 +60,55 @@ def _bounded_lines(lines: list[str], budget: int, *, preserve_newest: bool) -> s
 
 
 
+def _render_verified_self_description(user_text: str, knowledge_text: str) -> str | None:
+    """Render a compact natural self-description from the authenticated runtime self-model."""
+    if not re.search(r"\\b(?:kemampuan|capability|batasan|model inference|model-assisted|dw-native)\\b", user_text, re.IGNORECASE):
+        return None
+    marker = "Hasil aktual: "
+    payload = None
+    for line in knowledge_text.splitlines():
+        if "self-model dari kontrak capability runtime" not in line or marker not in line:
+            continue
+        try:
+            candidate = json.loads(line.split(marker, 1)[1].strip())
+        except (TypeError, ValueError, json.JSONDecodeError):
+            continue
+        if isinstance(candidate, dict):
+            payload = candidate
+            break
+    if not isinstance(payload, dict):
+        return None
+    identity = payload.get("identity")
+    architecture = payload.get("architecture")
+    capabilities = payload.get("capabilities")
+    if not isinstance(identity, str) or not isinstance(architecture, dict) or not isinstance(capabilities, dict):
+        return None
+    native = capabilities.get("dw_native")
+    assisted = capabilities.get("model_assisted")
+    limits = payload.get("known_limits")
+    if (not isinstance(native, str) or not native.strip()
+            or not isinstance(assisted, str) or not assisted.strip()
+            or not isinstance(limits, list) or not limits
+            or not all(isinstance(item, str) and item.strip() for item in limits)):
+        return None
+
+    def examples(value: str, maximum: int) -> str:
+        names = [part.strip().replace("_", " ") for part in value.split(";") if part.strip()]
+        return ", ".join(names[:maximum])
+
+    runtime = architecture.get("runtime")
+    opening = f"{identity} berjalan di {runtime}. " if isinstance(runtime, str) and runtime else f"{identity} adalah sistem DW. "
+    native_examples = examples(native, 5)
+    assisted_examples = examples(assisted, 3)
+    limitation_text = " ".join(item.strip() for item in limits[:3])
+    return (
+        opening
+        + f"Kemampuan DW-native mencakup {native_examples}. "
+        + f"Kemampuan model-assisted mencakup {assisted_examples}; dialog terbuka dan generasi bahasa bergantung pada model inference. "
+        + f"Batasannya: {limitation_text}"
+    )
+
+
 def _extract_phase_heading_answer(user_text: str, knowledge_text: str) -> str | None:
     """Return an exact roadmap heading for a specific phase-title question."""
     if not re.search(r"\b(?:judul|nama|title|heading)\b", user_text, re.IGNORECASE):
@@ -421,6 +470,10 @@ class ConversationEngine:
         answer = deduplicate_repeated_lines(answer)
         if not answer:
             raise ConversationUnavailable("Runtime inferensi lokal DW hanya menghasilkan konten berulang.")
+        if not all(term in answer.casefold() for term in ("dw-native", "model-assisted", "batasan")):
+            verified_self_description = _render_verified_self_description(_text, knowledge_text)
+            if verified_self_description is not None:
+                answer = verified_self_description
         return answer[: self.config.max_output_chars]
 
     def reply_structured(self, mailbox, user_text: str, *, knowledge: list[dict] | None = None) -> dict:
