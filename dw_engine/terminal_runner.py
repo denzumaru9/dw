@@ -518,12 +518,12 @@ def main() -> int:
             _trace(
                 "memory_retrieved", message_id=message_id, run_id=run_id,
                 status="matched" if memory_retrieval["retrieved_count"] else "no_match",
-                char_count=memory_retrieval["retrieved_count"],
+                processed_count=memory_retrieval["retrieved_count"],
             )
             _trace(
                 "memory_selected", message_id=message_id, run_id=run_id,
                 status="selected" if memory_retrieval["selected_count"] else "none",
-                char_count=memory_retrieval["selected_count"],
+                processed_count=memory_retrieval["selected_count"],
             )
             for prior in scoped_rows:
                 if prior["direction"] == "owner_to_dw":
