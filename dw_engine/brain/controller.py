@@ -217,8 +217,7 @@ class UnifiedBrain:
             ("native_training", "fine_tune_transformer_lora_adapter"): lambda base_model_path, existing_adapter_path, train_texts, eval_texts, output_name="transformer-continued", **options: self.runtime.training.train_transformer_lora(base_model_path=base_model_path, existing_adapter_path=existing_adapter_path, train_texts=train_texts, eval_texts=eval_texts, output_name=output_name, **options),
             ("native_training", "train_model"): lambda texts, epochs=1: self.runtime.training.train(texts, epochs=epochs),
             ("native_training", "fine_tune_model"): lambda texts, epochs=1: self.runtime.training.fine_tune(texts, epochs=epochs),
-            ("native_training", "evaluate_model"): lambda held_out_texts: self.runtime.training.evaluate(held_out_texts),
-            ("native_training", "save_checkpoint"): lambda name="latest": self.runtime.training.save(name),
+            ("native_training", "evaluate_model"): lambda held_out_texts: self.runtime.training.evaluate(held_out_texts),            ("native_training", "save_checkpoint"): lambda name="latest": self.runtime.training.save(name),
             ("native_training", "resume_checkpoint"): lambda path: self.runtime.training.resume(path),
             ("native_training", "register_model_version"): lambda version, evaluation_score: self.runtime.training.register(version, evaluation_score=evaluation_score),
             ("native_training", "promote_model_version"): lambda version, minimum_score=0.8, max_regression=0.02: self.runtime.training.promote(version, minimum_score=minimum_score, max_regression=max_regression),
@@ -437,8 +436,7 @@ class UnifiedBrain:
         learning_parts = []
         try:
             local_learning = self.runtime.memory.learning_context(limit=3, max_chars=500)
-            if local_learning:
-                learning_parts.append(local_learning)
+            if local_learning:                learning_parts.append(local_learning)
         except (ValueError, OSError, RuntimeError):
             pass
         try:
@@ -475,6 +473,13 @@ class UnifiedBrain:
             ),
         })
 
+        # One shared request profile feeds response planning; it never authorizes tools.
+        request_profile = classify_task_intent(message)
+        knowledge.append({
+            "category": "pemahaman permintaan",
+            "provenance": "DW deterministic request-understanding contract v1",
+            "content": json.dumps(request_profile, ensure_ascii=False, separators=(",", ":")),
+        })
         lowered = message.casefold()
         self_model_requested = bool(re.search(
             r"\b(?:identitas|tujuan|arsitektur|kemampuan|kapabilitas|batasan)\b.*"
@@ -657,8 +662,7 @@ class UnifiedBrain:
                     model_assessment = engine.reply_structured(mailbox, verification_prompt)
                     verification = verify_research_claims(answer, source_bundle, assessor=lambda _answer, _sources: model_assessment)
                     if verification.get("claims"):
-                        labels = {
-                            "corroborated": "didukung ≥2 domain",
+                        labels = {                            "corroborated": "didukung ≥2 domain",
                             "single_source": "satu sumber",
                             "contradicted": "indikasi bertentangan",
                             "unverified": "belum terverifikasi",
@@ -877,8 +881,7 @@ class UnifiedBrain:
                 "policy": {"repository_id": self.policy.repository_id,
                            "budget_limit": self.policy.budget_limit,
                            "paid_resources_allowed": self.policy.allow_paid_resources,
-                           "self_modification_allowed": self.policy.allow_worker_self_modification},
-                "objectives": list(self.objectives.snapshot()),
+                           "self_modification_allowed": self.policy.allow_worker_self_modification},                "objectives": list(self.objectives.snapshot()),
             }
             self.runtime.memory.append("unified_brain_observation", observation)
             self._last_observation = observation
@@ -1097,8 +1100,7 @@ class UnifiedBrain:
             "evidence": dict(decision.evidence),
         })
         self.status = (BrainStatus.NEEDS_OWNER if action is DecisionAction.NEEDS_OWNER
-                       else BrainStatus.BLOCKED if action is DecisionAction.BLOCK
-                       else BrainStatus.READY)
+                       else BrainStatus.BLOCKED if action is DecisionAction.BLOCK                       else BrainStatus.READY)
         return decision
 
     def transition(self, state: str, evidence: GateEvidence, *, risk: str = "normal") -> str:
