@@ -124,6 +124,47 @@ def max_output_tokens(env=None):
     return max(1, min(configured, 32000))
 
 
+def local_generation_options(env=None):
+    """Return bounded llama.cpp/OpenAI-compatible sampling controls for local Qwen."""
+    import math
+
+    env = os.environ if env is None else env
+
+    def number(name, default, minimum, maximum):
+        raw = env.get(name, str(default))
+        if isinstance(raw, bool):
+            raise ProviderError("local", name + " must be numeric")
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            raise ProviderError("local", name + " must be numeric") from None
+        if not math.isfinite(value) or not minimum <= value <= maximum:
+            raise ProviderError("local", f"{name} must be between {minimum} and {maximum}")
+        return value
+
+    def integer(name, default, minimum, maximum):
+        raw = env.get(name, str(default))
+        if isinstance(raw, bool):
+            raise ProviderError("local", name + " must be an integer")
+        try:
+            value = int(raw)
+        except (TypeError, ValueError):
+            raise ProviderError("local", name + " must be an integer") from None
+        if not minimum <= value <= maximum:
+            raise ProviderError("local", f"{name} must be between {minimum} and {maximum}")
+        return value
+
+    return {
+        "temperature": number("DW_LOCAL_TEMPERATURE", 0.35, 0.0, 2.0),
+        "top_p": number("DW_LOCAL_TOP_P", 0.85, 0.05, 1.0),
+        "frequency_penalty": number("DW_LOCAL_FREQUENCY_PENALTY", 0.15, -2.0, 2.0),
+        "presence_penalty": number("DW_LOCAL_PRESENCE_PENALTY", 0.0, -2.0, 2.0),
+        "repeat_penalty": number("DW_LOCAL_REPEAT_PENALTY", 1.12, 1.0, 2.0),
+        "repeat_last_n": integer("DW_LOCAL_REPEAT_LAST_N", 128, 0, 2048),
+        "top_k": integer("DW_LOCAL_TOP_K", 40, 0, 200),
+    }
+
+
 def extract_text(provider, payload):
     if not isinstance(payload, dict):
         raise ProviderError(provider, "response was not a JSON object")
