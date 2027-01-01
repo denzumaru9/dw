@@ -165,10 +165,10 @@ class Phase1MemoryAnswerQualityTests(unittest.TestCase):
         )
         engine.reply(
             MemoryAwareMailbox(),
-            "Apa yang pernah saya sampaikan?",
+            "Jelaskan informasi berdasarkan bukti yang tersedia.",
             memory_context="[Sesi session-x] bukti historis",
         )
-        self.assertEqual([("prompt_included", len("[Sesi session-x] bukti historis"))], observed)
+        self.assertEqual([("prompt_sent_to_model", len("[Sesi session-x] bukti historis"))], observed)
 
     def test_same_question_may_reuse_same_factual_answer_without_retry(self):
         same_answer = "Cloudflare D1 menyimpan metadata dan riwayat Terminal."
