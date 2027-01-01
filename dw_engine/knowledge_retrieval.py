@@ -10,7 +10,6 @@ import time
 from pathlib import Path
 
 from .domain_knowledge import expand_knowledge_query, retrieve_domain_knowledge
-from .knowledge_crypto import KnowledgeCipher, KnowledgeCipherError
 from .knowledge_paths import checked_knowledge_path
 
 _STOPWORDS = {
@@ -148,6 +147,8 @@ def retrieve_technical_knowledge(
         return built_in()
     if not path.is_file():
         return built_in()
+    from .knowledge_crypto import KnowledgeCipher, KnowledgeCipherError
+
     try:
         # Recheck immediately before opening; every ancestor must remain a
         # real directory/file component rather than a symlink.
