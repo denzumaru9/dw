@@ -237,6 +237,81 @@ describe("D1 memory Worker route boundary", () => {
     await db.prepare("DELETE FROM dw_installations WHERE installation_id=?").bind(installationId).run();
   });
 
+  it("isolates terminal history between installations owned by the same owner", async () => {
+    const db = workerEnv.DB;
+    const testEnv = { ...workerEnv, TERMINAL_HUB: undefined };
+    const id = crypto.randomUUID().replace(/-/g, "");
+    const ownerId = `shared-owner-${id}`;
+    const installationA = `install-a-${id}`;
+    const installationB = `install-b-${id}`;
+    const tokenA = `terminal-a-${id}-credential`;
+    const tokenB = `terminal-b-${id}-credential`;
+    for (const [installationId, token] of [[installationA, tokenA], [installationB, tokenB]]) {
+      await db.prepare(
+        "INSERT INTO dw_installations (installation_id, owner_id, token_sha256, status) VALUES (?, ?, ?, 'active')",
+      ).bind(installationId, ownerId, await sha256Hex(token)).run();
+    }
+
+    const invoke = async (installationId: string, token: string, method: string, path: string, payload = "") => {
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      const nonce = crypto.randomUUID();
+      const bodyDigest = await sha256Hex(new TextEncoder().encode(payload));
+      const signature = await signGatewayRequest({
+        method, pathAndQuery: path, timestamp, nonce, bodyDigest,
+        installationId, keyId: "installation-v1", secret: token,
+      });
+      return handleMemoryRequest(new Request("https://dw.example" + path, {
+        method,
+        headers: {
+          authorization: `Bearer ${token}`,
+          ...(method === "POST" ? { "content-type": "application/json" } : {}),
+          "x-dw-installation-id": installationId,
+          "x-dw-gateway-key-id": "installation-v1",
+          "x-dw-gateway-timestamp": timestamp,
+          "x-dw-gateway-nonce": nonce,
+          "x-dw-body-sha256": bodyDigest,
+          "x-dw-gateway-signature": signature,
+        },
+        ...(method === "POST" ? { body: payload } : {}),
+      }), testEnv);
+    };
+
+    const created = await invoke(installationB, tokenB, "POST", "/v1/terminal/sessions/new", "{}");
+    expect(created.status).toBe(201);
+    const sessionBody = await created.json() as { session: { session_id: string } };
+    const sessionId = sessionBody.session.session_id;
+    const sent = await invoke(
+      installationB, tokenB, "POST", "/v1/terminal/messages",
+      JSON.stringify({ message_id: `owner-message-${id}`, session_id: sessionId, text: "synthetic installation isolation" }),
+    );
+    expect(sent.status).toBe(202);
+
+    const ownerHistory = await invoke(
+      installationB, tokenB, "GET",
+      `/v1/terminal/history?after=0&limit=50&session_id=${sessionId}`,
+    );
+    expect(ownerHistory.status).toBe(200);
+    const ownerBody = await ownerHistory.json() as { messages: Array<{ session_id: string }> };
+    expect(ownerBody.messages).toHaveLength(1);
+
+    const otherInstallationHistory = await invoke(
+      installationA, tokenA, "GET",
+      `/v1/terminal/history?after=0&limit=50&session_id=${sessionId}`,
+    );
+    expect(otherInstallationHistory.status).toBe(200);
+    const otherBody = await otherInstallationHistory.json() as { messages: Array<{ session_id: string }> };
+    expect(otherBody.messages).toHaveLength(0);
+
+    await db.prepare("DELETE FROM dw_terminal_messages WHERE owner_id=? AND installation_id IN (?,?)")
+      .bind(ownerId, installationA, installationB).run();
+    await db.prepare("DELETE FROM dw_terminal_sessions WHERE owner_id=? AND installation_id IN (?,?)")
+      .bind(ownerId, installationA, installationB).run();
+    await db.prepare("DELETE FROM dw_gateway_nonces WHERE installation_id IN (?,?)")
+      .bind(installationA, installationB).run();
+    await db.prepare("DELETE FROM dw_installations WHERE installation_id IN (?,?)")
+      .bind(installationA, installationB).run();
+  });
+
   it("stores an authenticated owner message and dispatches the DW runner event", async () => {
     const db = workerEnv.DB;
     const id = crypto.randomUUID().replace(/-/g, "");
