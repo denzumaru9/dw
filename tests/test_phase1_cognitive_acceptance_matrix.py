@@ -91,6 +91,16 @@ class Phase1ACrossTurnEntityResolutionTests(unittest.TestCase):
         self.assertIn("scripts/check.py", rendered)
         self.assertIn("hanya boleh diselesaikan dari entitas yang disebut Owner", rendered)
 
+    def test_latest_explicit_owner_entity_narrows_older_candidates(self):
+        history = [
+            {"role": "user", "content": "Audit file scripts/old.py dan src/legacy.py."},
+            {"role": "user", "content": "Sekarang fokus pada file src/current.py."},
+            {"role": "user", "content": "Perbaiki file itu."},
+        ]
+        state = _derive_conversation_state(history)
+        self.assertEqual(state["resolved_references"], ["src/current.py"])
+        self.assertEqual(state["ambiguous_references"], [])
+
     def test_multiple_owner_entities_require_clarification_instead_of_guessing(self):
         history = [
             {"role": "user", "content": "Audit file scripts/check.py dan src/worker.py."},
