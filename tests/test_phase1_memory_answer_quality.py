@@ -73,6 +73,50 @@ class Phase1MemoryAnswerQualityTests(unittest.TestCase):
         self.assertIn("KOREKSI RELEVANSI WAJIB", calls[1])
         self.assertIn("Cloudflare D1", answer)
 
+    def test_cross_session_memory_survives_long_active_session_history(self):
+        rows = [
+            {"id": index, "direction": "owner_to_dw" if index % 2 else "dw_to_owner",
+             "text": f"active-session-turn-{index}", "status": "processed"}
+            for index in range(1, 41)
+        ]
+        captured = {}
+        def infer(prompt, *, json_mode=False):
+            captured["prompt"] = prompt
+            return "jawaban relevan", "local", "fixture"
+        memory = "[Sesi session-archive] keputusan proyek Offline Machine dan Cloudflare D1."
+        engine = ConversationEngine(config=ConversationConfig(max_context_chars=6000), infer=infer)
+        engine.reply(MemoryAwareMailbox(rows), "Apa keputusan dari sesi sebelumnya?",
+                     memory_context=memory)
+        self.assertIn("session-archive", captured["prompt"])
+        self.assertIn("Offline Machine", captured["prompt"])
+        self.assertIn("active-session-turn-40", captured["prompt"])
+
+    def test_terminal_responder_forwards_memory_context_to_brain(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from dw_engine.terminal import TerminalResponder
+
+        class Brain:
+            def __init__(self):
+                self.kwargs = None
+            def invoke(self, capability, operation, **kwargs):
+                self.kwargs = kwargs
+                return SimpleNamespace(success=True, output="jawaban")
+
+        class Runtime:
+            def __init__(self):
+                self.brain = Brain()
+
+        responder = TerminalResponder.__new__(TerminalResponder)
+        responder.mailbox = object()
+        responder.runtime = Runtime()
+        responder.conversation = object()
+        responder.memory_context = "[Sesi session-archive] bukti historis"
+        responder._current_message_id = None
+        with patch("dw_engine.terminal_tools.execute_terminal_tool", return_value=None):
+            self.assertEqual("jawaban", responder.handle("Apa keputusan sebelumnya?"))
+        self.assertEqual("[Sesi session-archive] bukti historis", responder.runtime.brain.kwargs["memory_context"])
+
     def test_same_question_may_reuse_same_factual_answer_without_retry(self):
         same_answer = "Cloudflare D1 menyimpan metadata dan riwayat Terminal."
         rows = [
