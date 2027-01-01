@@ -7,12 +7,14 @@
 DW is developed and integrated through its existing Python runtime first. Android is a separate Kotlin runtime implementation scheduled for Phase 13, after the Python engine path and shared contracts are stable. Phase 7 is Python engine integration only; Android is not part of Phase 7. GitHub remains source/CI/release distribution, while Cloudflare and Phase 10 are optional adapters.
 
 Execution priority:
-1. Complete Phase 1 manual acceptance and preserve its separate status from merged implementation.
+1. Complete Phase 1 manual acceptance while developing its four cognitive sub-phases in order: 1.A semantic request understanding, 1.B conversation state/context, 1.C hybrid semantic memory retrieval, and 1.D multi-step reasoning/answer verification. These sub-phases are an engineering backlog under Phase 1, not new official phases and do not change roadmap execution metadata.
 2. Complete Phase 2 Unified Brain/objective lifecycle with one ObjectiveEngine owner.
 3. Integrate the existing repository, task, memory/knowledge, and multimodal engines in Phases 3–6.
 4. Prove the single Python composition/runtime path in Phase 7.
 5. Complete reliability/security assurance and continuous QA in Phases 8–9.
 6. Complete planned research and contract freeze in Phases 11–12, then execute Android integration in Phase 13 when separately authorized.
+
+The detailed scope, module owners, integration rules, and acceptance criteria for sub-phases 1.A–1.D are maintained in [DW Engine-Aligned Roadmap Map](docs/DW_ENGINE_ROADMAP_MAP.md) and [DW System Integration Map](docs/DW_SYSTEM_INTEGRATION_MAP.md). Their implementation status is tracked separately from Phase 1 acceptance.
 
 See [Phone-First Architecture](docs/PHONE_FIRST_ARCHITECTURE.md), [Python-to-Kotlin Module Map](docs/PYTHON_ANDROID_MODULE_MAP.md), and [Engine-Aligned Roadmap Map](docs/DW_ENGINE_ROADMAP_MAP.md). The Android tree already contains Kotlin Core source; source presence is not proof of complete runtime composition, local inference, or Vivo Y16 acceptance. Phase 0 is owner-accepted COMPLETE (19/19 manual checks, 2026-12-30). Phase 1 implementation is merged but manual acceptance remains pending. Phase 2 implementation is merged (PR #277); formal phase acceptance remains separate. PR #309 is also merged and adds the mechanical-engineering and historical-market-analysis capabilities. Phase 10 remains a separate optional bridge workstream.
 
