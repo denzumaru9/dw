@@ -531,7 +531,7 @@ class ConversationEngine:
         )
 
         request_understanding_instruction = (
-            "PEMAHAMAMAN PERMINTAAN: gunakan profil intent, entitas, rujukan, dan batasan sebagai petunjuk untuk memahami permintaan terbaru. "
+            "PEMAHAMAN PERMINTAAN: gunakan profil intent, entitas, rujukan, dan batasan sebagai petunjuk untuk memahami permintaan terbaru. "
             "Rujukan seperti ini/itu/sebelumnya harus diselesaikan dari riwayat yang benar-benar tersedia. Jika profil menandai ambiguitas, jangan mengarang maksud; minta klarifikasi singkat bila jawaban akan bergantung pada tafsir tersebut. "
             "Profil ini bukan izin menjalankan alat atau mengubah repository; seluruh capability tetap tunduk pada pemeriksaan policy Brain. "
             if request_understanding_context else ""
