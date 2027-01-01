@@ -147,12 +147,14 @@ Untuk setiap run, catat:
 
 ## 8. Keputusan akhir
 
-Sub-roadmap 1 hanya dinyatakan **layak uji acceptance Owner** setelah:
+Sub-roadmap 1 dinyatakan **layak uji acceptance Owner** ketika:
 
 - PR implementasi dan integrasi yang relevan sudah merged.
 - Full regression, Engine Validation, Terminal Safe Acceptance, Native Engineering Validation, dan diagnostik Phase 1 pada exact commit lulus.
-- 1.A, 1.B, dan 1.D memenuhi regression serta skenario integrasi di atas.
-- 1.C menggunakan dataset relevansi representatif yang disetujui Owner dan resource evidence pada runtime target.
-- Tidak ada blocker terbuka pada isolasi, provenance, fallback, atau kebijakan otorisasi.
+- Regression 1.A, 1.B, dan 1.D lulus; skenario integrasi manual tersedia pada bagian sebelumnya.
+- Harness 1.C dapat menerima dan memvalidasi corpus Owner, menghitung fingerprint dataset, serta menguji isolasi session/installation, provenance, deduplication, konflik, dan fallback.
+- Tidak ada blocker terbuka pada kebijakan otorisasi atau integritas data.
+
+**Yang tetap harus dibuktikan selama acceptance Owner:** dataset relevansi representatif yang disetujui Owner dan pengukuran cold-load, steady-state latency, p95, CPU, serta peak RSS pada runtime target. Sampai bukti tersebut tersedia dan memenuhi ambang yang disepakati, 1.C tetap acceptance-pending dan Sub-roadmap 1 tidak boleh ditandai accepted.
 
 Status formal penerimaan tetap milik Owner. Tidak ada perubahan `accepted_phases` atau `active_phase` yang dilakukan oleh runbook ini.
