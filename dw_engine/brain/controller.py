@@ -476,6 +476,12 @@ class UnifiedBrain:
         })
 
         lowered = message.casefold()
+        self_model_requested = bool(re.search(
+            r"\\b(?:identitas|tujuan|arsitektur|kemampuan|kapabilitas|batasan)\\b.*"
+            r"\\b(?:dw|deterministic worker|kamu|dirimu|sistem ini)\\b"
+            r"|\\b(?:apa itu|jelaskan|deskripsikan)\\s+(?:sistem\\s+)?dw\\b",
+            lowered,
+        ))
         wants_research = bool(re.search(
             r"\b(cari (?:informasi )?(?:di )?(?:internet|web)|riset (?:internet|web)|teliti(?:lah)?|penelitian|research|search the web|browse the web|sumber terbaru)\b",
             lowered,
@@ -597,6 +603,14 @@ class UnifiedBrain:
                 ),
                 "content": "\n".join(tool_context)[:6_000 if wants_research else 1_800],
             })
+        # Never let a small generative model invent DW's identity when the
+        # deterministic self-model route is unavailable or returns malformed data.
+        if self_model_requested and self_model_answer is None:
+            self_model_answer = (
+                "Identitas dan arsitektur DW belum dapat diverifikasi dari kontrak runtime "
+                "pada eksekusi ini. Saya tidak akan menebak atau menyebut DW sebagai Data Warehouse."
+            )
+
         priority = {
             "hasil riset internal DW": 0,
             "hasil alat read-only": 0,
