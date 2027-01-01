@@ -143,13 +143,14 @@ context compaction tidak menghilangkan keputusan/batasan penting; token/context
 budget terukur; tidak terjadi kebocoran antar-owner atau antar-installation.
 
 SUB-PHASE 1.C — HYBRID SEMANTIC MEMORY RETRIEVAL
-Status: IN_PROGRESS — offline lexical/concept expansion and deterministic character n-gram reranking are being integrated. This is a semantic-similarity proxy, not a neural embedding; full embedding-based acceptance remains pending.
+Status: IN_PROGRESS — PR branch adds an opt-in, cache-only FastEmbed multilingual-E5-small neural reranker to the existing Terminal cross-session retrieval path; deterministic fallback remains default. Quality/resource benchmark and operational cache acceptance remain pending.
 Prioritas: mengambil memori yang relevan berdasarkan makna, bukan hanya overlap
 kata.
 Ruang kerja: hybrid lexical + semantic retrieval; metadata/session filters;
 reranking kandidat; deduplication; freshness dan conflict handling; provenance
-yang bisa ditelusuri. Embedding harus dapat dijalankan lokal/offline dan tidak
-boleh menambah layanan berbayar atau fallback tersembunyi.
+yang bisa ditelusuri. Embedding neural memakai FastEmbed/ONNX CPU secara lokal/offline, opsional,
+dan hanya membaca model cache yang disiapkan operator; runtime tidak mengunduh
+model. Tidak boleh menambah layanan berbayar atau fallback tersembunyi.
 Komponen pemilik: `dw_engine/knowledge_retrieval.py`, `dw_engine/terminal_runner.py`,
 `dw_engine/conversation.py`, serta kontrak memory/knowledge yang sudah ada.
 Integrasi: gunakan pemilik Knowledge dan mailbox yang sekarang; retrieval harus
