@@ -19,7 +19,7 @@ class Phase1MemoryAnswerQualityTests(unittest.TestCase):
         rows = [
             {"id": 100, "session_id": "session-alpha", "direction": "owner_to_dw",
              "client_message_id": "owner-100",
-             "text": "Keputusan proyek: Nama proyek adalah Offline Machine. DW menggunakan Cloudflare D1 untuk menyimpan metadata dan riwayat Terminal. Ingat keputusan ini untuk sesi berikutnya."},
+             "text": "DW-MEMORY-TEST-2027\\n\\nKeputusan proyek: Nama proyek adalah Offline Machine.\\nDW menggunakan Cloudflare D1 untuk menyimpan metadata dan riwayat Terminal. Ingat keputusan ini untuk sesi berikutnya."},
             {"id": 101, "session_id": "session-alpha", "direction": "dw_to_owner",
              "client_message_id": "reply:100",
              "text": "Keputusan dicatat: Offline Machine adalah nama proyek; Cloudflare D1 menyimpan metadata dan riwayat Terminal."},
@@ -31,6 +31,7 @@ class Phase1MemoryAnswerQualityTests(unittest.TestCase):
         self.assertIn("Offline Machine", context)
         self.assertIn("Cloudflare D1", context)
         self.assertIn("metadata dan riwayat Terminal", context)
+        self.assertEqual(3, len(context.splitlines()))
 
     def test_cross_session_evidence_is_a_dedicated_prompt_section_not_history_turn(self):
         captured = {}
