@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 import os
+from functools import lru_cache
 from pathlib import Path
 from typing import Iterable
 
@@ -16,7 +17,7 @@ MODEL_NAME = "intfloat/multilingual-e5-small"
 class LocalSemanticEmbedder:
     """FastEmbed-backed multilingual E5 model loaded strictly from local cache."""
 
-    def __init__(self, *, cache_dir: str | Path | None = None, model=None):
+    def __init__(self, *, cache_dir: str | Path | None = None, threads: int | None = None, model=None):
         if model is None:
             from fastembed import TextEmbedding
 
@@ -31,7 +32,7 @@ class LocalSemanticEmbedder:
                 model_name=MODEL_NAME,
                 cache_dir=str(resolved_cache),
                 local_files_only=True,
-                threads=max(1, min(int(os.getenv("DW_SEMANTIC_EMBEDDING_THREADS", "2")), 4)),
+                threads=max(1, min(int(threads if threads is not None else os.getenv("DW_SEMANTIC_EMBEDDING_THREADS", "2")), 4)),
             )
         self._model = model
 
@@ -68,12 +69,27 @@ class LocalSemanticEmbedder:
         return [self._cosine(query_vectors[0], vector) for vector in passage_vectors]
 
 
-def load_local_semantic_embedder() -> LocalSemanticEmbedder | None:
-    """Load only when explicitly enabled and already cached; never download/fallback."""
-    if os.getenv("DW_SEMANTIC_EMBEDDINGS_ENABLED", "").strip().lower() != "true":
-        return None
+
+@lru_cache(maxsize=4)
+def _load_cached_local_semantic_embedder(cache_dir: str, threads: int) -> LocalSemanticEmbedder | None:
+    """Load once per process/configuration so each Terminal turn avoids model startup."""
     try:
-        return LocalSemanticEmbedder()
+        return LocalSemanticEmbedder(cache_dir=cache_dir, threads=threads)
     except Exception:
         # Missing package/cache means the deterministic offline scorer remains active.
         return None
+
+
+def load_local_semantic_embedder() -> LocalSemanticEmbedder | None:
+    """Return a process-cached embedder only when explicitly enabled and already cached."""
+    if os.getenv("DW_SEMANTIC_EMBEDDINGS_ENABLED", "").strip().lower() != "true":
+        return None
+    cache_dir = str(Path(os.getenv(
+        "DW_SEMANTIC_EMBEDDING_CACHE",
+        str(Path.home() / ".cache" / "dw" / "fastembed"),
+    )).expanduser())
+    try:
+        threads = max(1, min(int(os.getenv("DW_SEMANTIC_EMBEDDING_THREADS", "2")), 4))
+    except (TypeError, ValueError):
+        threads = 2
+    return _load_cached_local_semantic_embedder(cache_dir, threads)
