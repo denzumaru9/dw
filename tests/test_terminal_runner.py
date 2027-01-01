@@ -45,6 +45,38 @@ class CrossSessionMemoryRetrievalTests(unittest.TestCase):
         ))
 
 
+    def test_never_pairs_owner_question_with_reply_from_another_session(self):
+        from dw_engine.terminal_runner import _retrieve_cross_session_memory
+
+        rows = [
+            {"id": 10, "session_id": "session-owner", "direction": "owner_to_dw",
+             "client_message_id": "owner-10", "text": "Keputusan arsitektur DW menggunakan Cloudflare D1."},
+            {"id": 11, "session_id": "session-other", "direction": "dw_to_owner",
+             "client_message_id": "reply:10", "text": "Jawaban dari sesi lain yang tidak terkait."},
+        ]
+        result = _retrieve_cross_session_memory(
+            rows, "active-session", "Apa keputusan arsitektur DW?"
+        )
+        self.assertEqual(result["retrieved_count"], 0)
+        self.assertEqual(result["selected_count"], 0)
+        self.assertEqual(result["selected_evidence"], [])
+
+    def test_completed_turn_from_active_session_is_never_cross_session_memory(self):
+        from dw_engine.terminal_runner import _retrieve_cross_session_memory
+
+        rows = [
+            {"id": 10, "session_id": "active-session", "direction": "owner_to_dw",
+             "client_message_id": "owner-10", "text": "Keputusan arsitektur DW menggunakan Cloudflare D1."},
+            {"id": 11, "session_id": "active-session", "direction": "dw_to_owner",
+             "client_message_id": "reply:10", "text": "D1 menyimpan metadata dan riwayat Terminal."},
+        ]
+        result = _retrieve_cross_session_memory(
+            rows, "active-session", "Apa keputusan arsitektur DW?"
+        )
+        self.assertEqual(result["retrieved_count"], 0)
+        self.assertEqual(result["selected_count"], 0)
+        self.assertEqual(result["retrieval_mode"], "none")
+
     def test_finds_paraphrased_memory_by_hybrid_concept_similarity(self):
         from dw_engine.terminal_runner import _cross_session_memory_context
 
