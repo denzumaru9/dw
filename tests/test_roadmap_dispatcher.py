@@ -91,6 +91,14 @@ class RoadmapDispatcherTests(unittest.TestCase):
     def test_reads_dynamic_official_phase_count(self):
         self.assertEqual(5, len(parse_official_phases(sample_roadmap())))
 
+    def test_live_inferway_workflow_fetches_history_for_merged_task_evidence(self):
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/dw-inferway-acceptance.yml").read_text(encoding="utf-8")
+        live_job = workflow.split("  live-inferway:", 1)[1]
+        live_checkout = live_job.split("- uses: actions/setup-python", 1)[0]
+        self.assertIn("fetch-depth: 0", live_checkout)
+        self.assertIn("persist-credentials: false", live_checkout)
+
     def test_accepts_current_schema_v2_execution_and_evidence_files(self):
         execution = state()
         execution["schema"] = 2
