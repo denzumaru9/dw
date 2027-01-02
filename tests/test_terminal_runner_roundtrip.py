@@ -119,7 +119,7 @@ class TerminalRunnerRoundTripTests(unittest.TestCase):
                 self.assertEqual({"limit": 1}, payload)
                 return _Response({"messages": [{"id": 73, "client_message_id": "owner-73", "text": "Pesan pertama."}]})
             if method == "GET" and path == (
-                "/v1/terminal/history?before=9007199254740991&limit=50"
+                "/v1/terminal/history?before=9007199254740991&limit=100"
             ):
                 return _Response({
                     "messages": [],
@@ -170,7 +170,7 @@ class TerminalRunnerRoundTripTests(unittest.TestCase):
         self.assertEqual(
             [
                 ("POST", "/v1/terminal/runner/claim", {"limit": 1}),
-                ("GET", "/v1/terminal/history?before=9007199254740991&limit=50", {}),
+                ("GET", "/v1/terminal/history?before=9007199254740991&limit=100", {}),
                 ("POST", "/v1/terminal/runner/reply", {"message_id": 73, "text": "DW: Pesan diterima dan diproses."}),
             ],
             core_calls,

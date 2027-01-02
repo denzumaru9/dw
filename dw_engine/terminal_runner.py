@@ -506,10 +506,10 @@ def main() -> int:
     for _ in range(10):
         history = _request(
             base, installation, token, "GET",
-            f"/v1/terminal/history?before={before_cursor}&limit=50",
+            f"/v1/terminal/history?before={before_cursor}&limit=100",
         )
         history_messages = history.get("messages", [])
-        if not isinstance(history_messages, list) or len(history_messages) > 50:
+        if not isinstance(history_messages, list) or len(history_messages) > 100:
             raise SystemExit("Invalid conversation history response.")
         if not history_messages:
             next_cursor = history.get("next_cursor")

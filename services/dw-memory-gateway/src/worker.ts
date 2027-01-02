@@ -412,7 +412,7 @@ function route(url: URL, method: string): "installations" | "enroll" | "revoke" 
     const limit = url.searchParams.get("limit") || "";
     const validCursor = /^\d{1,16}$/.test(cursor) && Number.isSafeInteger(Number(cursor))
       && (hasBefore ? Number(cursor) > 0 : Number(cursor) >= 0);
-    if (!validCursor || !/^\d{1,3}$/.test(limit) || Number(limit) < 1 || Number(limit) > 50) {
+    if (!validCursor || !/^\d{1,3}$/.test(limit) || Number(limit) < 1 || Number(limit) > 100) {
       throw new ApiError(400, "invalid_query");
     }
     return "terminal_history";

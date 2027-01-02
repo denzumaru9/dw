@@ -354,19 +354,13 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
             calls.append((method, path, payload))
             if path == "/v1/terminal/runner/claim":
                 return {"messages": [{"id": 1001, "client_message_id": "owner-1001", "text": "hello"}]}
-            if path == "/v1/terminal/history?before=9007199254740991&limit=50":
+            if path == "/v1/terminal/history?before=9007199254740991&limit=100":
                 return {"messages": [
                     {"id": index, "direction": "owner_to_dw",
                      "client_message_id": f"owner-{index}", "text": f"message {index}"}
-                    for index in range(951, 1001)
-                ], "next_cursor": 951}
-            if path == "/v1/terminal/history?before=951&limit=50":
-                return {"messages": [
-                    {"id": index, "direction": "owner_to_dw",
-                     "client_message_id": f"owner-{index}", "text": f"message {index}"}
-                    for index in range(901, 951)
+                    for index in range(901, 1001)
                 ], "next_cursor": 901}
-            if path == "/v1/terminal/history?before=901&limit=50":
+            if path == "/v1/terminal/history?before=901&limit=100":
                 return {"messages": [], "next_cursor": 901}
             if path == "/v1/terminal/runner/reply":
                 return {"message": {"id": 1002}}
@@ -396,9 +390,8 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
         self.assertEqual({"limit": 1}, claim_call[2])
         history_calls = [call for call in calls if call[1].startswith("/v1/terminal/history?")]
         self.assertEqual(
-            ["/v1/terminal/history?before=9007199254740991&limit=50",
-             "/v1/terminal/history?before=951&limit=50",
-             "/v1/terminal/history?before=901&limit=50"],
+            ["/v1/terminal/history?before=9007199254740991&limit=100",
+             "/v1/terminal/history?before=901&limit=100"],
             [call[1] for call in history_calls],
         )
         self.assertEqual(102, mailbox.return_value.send_from_owner.call_count +
@@ -422,7 +415,7 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
                 history_paths.append(path)
                 cursor = int(path.split("before=", 1)[1].split("&", 1)[0])
                 upper = 599 if cursor == 9_007_199_254_740_991 else cursor - 1
-                lower = upper - 49
+                lower = upper - 99
                 return {
                     "messages": [
                         {"id": index, "direction": "owner_to_dw",
@@ -454,7 +447,7 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
                 responder.return_value.handle.return_value = "reply"
                 self.assertEqual(0, terminal_runner.main())
 
-        self.assertEqual(10, len(history_paths))
+        self.assertEqual(5, len(history_paths))
         self.assertEqual(501, mailbox.return_value.send_from_owner.call_count)
         replayed = mailbox.return_value.send_from_owner.call_args_list
         self.assertEqual("owner-100", replayed[0].args[0])
@@ -467,7 +460,7 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
         def fake_request(base, installation, token, method, path, payload=None):
             if path == "/v1/terminal/runner/claim":
                 return {"messages": [{"id": 7, "client_message_id": "owner-7", "text": "hello"}]}
-            if path == "/v1/terminal/history?before=9007199254740991&limit=50":
+            if path == "/v1/terminal/history?before=9007199254740991&limit=100":
                 return {
                     "messages": [{"id": 1, "direction": "owner_to_dw",
                                   "client_message_id": "owner-1", "text": "hello"}],
@@ -555,7 +548,7 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
         def fake_request(base, installation, token, method, path, payload=None):
             if path == "/v1/terminal/runner/claim":
                 return {"messages": [{"id": 7, "client_message_id": "owner-7", "text": "hello"}]}
-            if path == "/v1/terminal/history?before=9007199254740991&limit=50":
+            if path == "/v1/terminal/history?before=9007199254740991&limit=100":
                 return {"messages": [], "next_cursor": 9007199254740991}
             if path == "/v1/terminal/runner/traces":
                 return {"accepted": len((payload or {}).get("events", []))}
@@ -629,9 +622,9 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
                     "id": 55, "client_message_id": current_client_id,
                     "text": "current session B prompt",
                 }]}
-            if path == "/v1/terminal/history?before=9007199254740991&limit=50":
+            if path == "/v1/terminal/history?before=9007199254740991&limit=100":
                 return {"messages": history_rows, "next_cursor": 50}
-            if path == "/v1/terminal/history?before=50&limit=50":
+            if path == "/v1/terminal/history?before=50&limit=100":
                 return {"messages": [], "next_cursor": 50}
             if path == "/v1/terminal/runner/reply":
                 return {"message": {"id": 57}}
