@@ -17,7 +17,7 @@ import sys
 import urllib.error
 import urllib.request
 import zipfile
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 from typing import Any, Callable
 
 API = "https://api.github.com"
@@ -232,8 +232,29 @@ def verify_github_actions_evidence(
         parent.get("sha") for parent in tested_commit.get("parents", [])
         if isinstance(parent, dict)
     }
-    _require({head_sha, base_sha}.issubset(parent_shas),
-             "tested source commit is not the GitHub pull-request test merge of its head and base")
+    _require(head_sha in parent_shas and len(parent_shas) == 2,
+             "tested source commit is not a two-parent GitHub pull-request test merge")
+    merge_base_parents = parent_shas - {head_sha}
+    _require(len(merge_base_parents) == 1,
+             "tested source commit has an ambiguous pull-request base parent")
+    merge_base_sha = next(iter(merge_base_parents))
+    if merge_base_sha != base_sha:
+        # GitHub's PR payload can retain the base SHA from the last PR sync,
+        # while the generated test-merge commit uses a newer base-branch tip.
+        # Accept that newer parent only when GitHub confirms it is an ancestor
+        # of the current target branch; reject unrelated or diverged commits.
+        base_ref = pr.get("base", {}).get("ref", "")
+        _require(isinstance(base_ref, str) and bool(base_ref),
+                 "pull request base branch is invalid")
+        branch_payload = get_json(f"{root}/branches/{quote(base_ref, safe='')}")
+        current_base_sha = branch_payload.get("commit", {}).get("sha", "")
+        _require(isinstance(current_base_sha, str) and SHA.fullmatch(current_base_sha) is not None,
+                 "current pull-request base branch SHA is invalid")
+        comparison = get_json(
+            f"{root}/compare/{merge_base_sha}...{current_base_sha}"
+        )
+        _require(comparison.get("status") in {"ahead", "identical"},
+                 "tested source commit base parent is not an ancestor of the current pull-request base")
     _require(manifest.get("job") == "native-engineering", "manifest job mismatch")
     _require(manifest.get("job_outcome") == "success", "manifest job outcome is not success")
     _require(manifest.get("suite_id") == "dw-native-coding-v1", "unexpected benchmark suite")
