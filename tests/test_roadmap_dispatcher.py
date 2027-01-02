@@ -98,6 +98,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
         live_checkout = live_job.split("- uses: actions/setup-python", 1)[0]
         self.assertIn("fetch-depth: 0", live_checkout)
         self.assertIn("persist-credentials: false", live_checkout)
+        self.assertEqual(1, live_checkout.count("with:"))
 
     def test_accepts_current_schema_v2_execution_and_evidence_files(self):
         execution = state()
