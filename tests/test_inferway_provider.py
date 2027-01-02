@@ -41,6 +41,13 @@ class InferwaySelectionTests(unittest.TestCase):
         self.assertEqual(llm_provider.model_for("inferway", self.env()), "qwen/qwen4-35b-a3b-uncensored")
         self.assertEqual(llm_provider.provider_timeout_seconds("inferway", self.env(DW_INFERWAY_TIMEOUT_SECONDS="999")), 300)
 
+    def test_live_inferway_workflow_requires_manual_dispatch(self):
+        from pathlib import Path
+        workflow = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "dw-inferway-acceptance.yml").read_text(encoding="utf-8")
+        self.assertIn("  push:", workflow)  # Push still runs the cheap unit job.
+        self.assertIn("if: github.event_name == 'workflow_dispatch'", workflow)
+        self.assertNotIn("if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'", workflow)
+
     def test_http_402_is_a_hard_stop_for_paid_requests(self):
         from inferway_provider import _raise_http
         with self.assertRaises(llm_provider.ProviderError) as caught:
