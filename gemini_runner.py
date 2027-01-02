@@ -29,12 +29,24 @@ TASK_CONTEXT_HINTS = {
         "dw_engine/execution.py",
         "dw_engine/quality.py",
     ),
+    # Task 02 uses existing Runtime composition contracts as read-only context.
+    "phase-07-task-02": (
+        "dw_engine/contracts.py",
+        "dw_engine/planning.py",
+        "dw_engine/execution.py",
+        "dw_engine/quality.py",
+    ),
 }
 
 TASK_TARGET_HINTS = {
     # Phase 7 task 01 is an integration-only self-coding acceptance. Keep the
     # generator's immutable pre-generation target set inside its official files.
     "phase-07-task-01": (
+        "dw_engine/runtime.py",
+        "tests/test_runtime_graph_integration.py",
+    ),
+    # Keep Task 02 on Runtime and its real integration test, not controller policy.
+    "phase-07-task-02": (
         "dw_engine/runtime.py",
         "tests/test_runtime_graph_integration.py",
     ),
@@ -49,6 +61,18 @@ TASK_IMPLEMENTATION_GUIDANCE = {
         "Add focused tests to the existing RuntimeGraphIntegrationTests class in tests/test_runtime_graph_integration.py. Preserve the file's current imports, MODULE_CONTENT constant, helper methods, and existing tests; do not replace the file with a fabricated skeleton or add a second test class. Use FilePatch(path=..., expected_sha256=sha256_text(original_text), content=replacement_text) — the constructor fields are path, expected_sha256, and content (not original_content/new_content). Use Task(id=..., title=..., allowed_paths=(...)). Use the existing RuntimeConfig and memory journal APIs shown in the exact source. The test's TemporaryDirectory target MUST be initialized as a Git repository with subprocess.run([\"git\", \"init\", \"-q\"], cwd=root, check=True) before calling Runtime.execute_request, because execute_task_patches rejects non-Git roots. Keep self_modification_authorized false for this isolated temporary repository. Runtime.quality uses run_quality_gate(require_tests_for_source=True); do not weaken this gate. In the temporary fixture create both a source file and a baseline tests/test_module.py file, then provide SHA-256-preconditioned patches for both files so the quality gate sees a paired source-and-test change. Include both exact paths in Task.allowed_paths and expect both in changed_paths/evidence. "
         "Compute evidence before journaling and include the evidence object inside the persisted execution_graph payload, not only in the returned value. Assert that the journal event contains the same evidence fields. "
         "Only implement missing integration behavior; do not rename, duplicate, or replace existing Runtime APIs."
+    ),
+    "phase-07-task-02": (
+        "PHASE 7 TASK 02 — ONE RUNTIME/BRAIN EXECUTION GRAPH. Only edit dw_engine/runtime.py and tests/test_runtime_graph_integration.py. "
+        "Read the complete existing Runtime.execute_request and test_execute_request_composes_execution_quality_and_journal_evidence excerpts. "
+        "The gap is that Brain task_lifecycle/get_task is currently invoked by the integration test after Runtime returns, not inside the Runtime-owned graph and evidence. "
+        "Inside Runtime.execute_request, invoke the existing read-only handler using exactly self.brain.invoke(\"task_lifecycle\", \"get_task\", task_id=task.id) for each planned task after its ledger lifecycle transition. "
+        "Record bounded brain_observations in the same returned and persisted execution_graph, with task_id, handler success, and the observed authoritative TaskLedger status. "
+        "Add evidence counters for total Brain invocations and successful observations; assert each observation matches Runtime.task_ledger.get(task.id) in the existing RuntimeGraphIntegrationTests class. "
+        "Keep Runtime as the only composition root and TaskLedger as the only state owner. Preserve idempotency, error handling, quality gate, checkpoint lifecycle, and all existing evidence fields. "
+        "Do not add UnifiedBrain.execute_request, a facade, a new capability, another ledger, or another graph builder. "
+        "Do not edit dw_engine/brain/controller.py, CapabilityRegistry, OwnerPolicy, auth/authz, domain_knowledge.py, workflows, docs, or any other path. "
+        "Use existing APIs only; never pass context= to Runtime.execute_request. Make a small behavior-changing integration with a real test."
     ),
 }
 
@@ -883,7 +907,7 @@ def main():
     for _, name, full_body in ranked:
         # Phase 7 source anchors are inserted as a dedicated exact bundle below;
         # do not let general context ranking or budget silently omit/truncate them.
-        if task_id == "phase-07-task-01" and name in hinted_targets:
+        if task_id in {"phase-07-task-01", "phase-07-task-02"} and name in hinted_targets:
             continue
         body = full_body
         # Bound CPU inference prefill while preserving task-specific source anchors.
@@ -896,7 +920,7 @@ def main():
             continue
         chunks.append(block)
         size += len(block)
-    if task_id == "phase-07-task-01":
+    if task_id in {"phase-07-task-01", "phase-07-task-02"}:
         exact_targets = []
         exact_size = 0
         for name in hinted_targets:

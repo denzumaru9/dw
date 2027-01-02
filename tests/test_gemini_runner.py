@@ -504,6 +504,37 @@ class ConversationCodingSeparationTests(unittest.TestCase):
                 gemini_runner.task_target_hints("[DW_TASK_ID=phase-07-task-01] implement runtime integration",tracked),
             )
 
+    def test_phase_seven_task_02_targets_runtime_graph_and_read_only_contracts(self):
+        from unittest.mock import patch
+        tracked={
+            "dw_engine/runtime.py",
+            "tests/test_runtime_graph_integration.py",
+            "dw_engine/contracts.py",
+            "dw_engine/planning.py",
+            "dw_engine/execution.py",
+            "dw_engine/quality.py",
+            "dw_engine/brain/controller.py",
+            "dw_engine/domain_knowledge.py",
+        }
+        expected_targets=["dw_engine/runtime.py","tests/test_runtime_graph_integration.py"]
+        expected_context=[
+            "dw_engine/contracts.py","dw_engine/planning.py",
+            "dw_engine/execution.py","dw_engine/quality.py",
+        ]
+        with patch("gemini_runner.allowed",side_effect=lambda name: name in tracked):
+            task="[DW_TASK_ID=phase-07-task-02] [ROADMAP_PHASE=7] integrate Runtime and Brain; do not edit auth/authz"
+            self.assertEqual(expected_targets,gemini_runner.task_target_hints(task,tracked))
+            self.assertEqual(expected_context,gemini_runner.task_context_hints(task,tracked))
+        self.assertFalse(set(expected_targets)&set(expected_context))
+        self.assertEqual(
+            "normal",
+            gemini_runner.classify_execution_risk(
+                task+"\nAssigned bounded work item: one Runtime execution graph with real Brain handler evidence.",
+                expected_targets,
+                self_modification_mode=True,
+            ),
+        )
+
 
 class PhaseSevenSourceExcerptTests(unittest.TestCase):
     def test_phase7_exact_source_excerpt_stays_within_budget_and_keeps_live_runtime_methods(self):
