@@ -57,6 +57,47 @@ class ContextRecoveryTests(unittest.TestCase):
         self.assertTrue(report.safe_to_resume)
         self.assertEqual((), report.mismatches)
 
+    def test_checkpoint_updates_archive_previous_payload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            save_checkpoint(root, sample_checkpoint())
+            target = root / DEFAULT_CHECKPOINT_PATH
+            previous = target.read_bytes()
+            changed = sample_checkpoint()
+            changed["goal"] = "Updated verified goal."
+            save_checkpoint(root, changed)
+            archives = list((target.parent / "archive").glob("checkpoint-*.json"))
+            self.assertEqual(1, len(archives))
+            self.assertEqual(previous, archives[0].read_bytes())
+            self.assertEqual(changed, load_checkpoint(root)["state"])
+
+    def test_existing_checkpoint_directory_must_be_private(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            private_root = root / ".dw"
+            private_root.mkdir(mode=0o755)
+            os.chmod(private_root, 0o755)
+            with self.assertRaisesRegex(CheckpointError, "directories must be private"):
+                save_checkpoint(root, sample_checkpoint())
+
+    def test_recovery_detects_branch_and_worktree_drift(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            checkpoint = sample_checkpoint()
+            checkpoint["git"]["working_tree_clean"] = True
+            save_checkpoint(root, checkpoint)
+            report = recover_checkpoint(
+                root,
+                current_git_commit="a" * 40,
+                current_active_phase=7,
+                current_git_branch="feature/recovery",
+                current_working_tree_clean=False,
+            )
+        self.assertFalse(report.safe_to_resume)
+        self.assertEqual(2, len(report.mismatches))
+        self.assertTrue(any("git.branch" in item for item in report.mismatches))
+        self.assertTrue(any("working_tree_clean" in item for item in report.mismatches))
+
     def test_missing_required_section_is_rejected(self):
         checkpoint = sample_checkpoint()
         del checkpoint["validation"]
