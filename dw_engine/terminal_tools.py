@@ -18,7 +18,7 @@ _GITHUB_INTENT = re.compile(
     r"\b(?:github|repo(?:sitory)?)\b|^/github-(?:repo|file)\b",
     re.IGNORECASE,
 )
-_REPO = re.compile(r"(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100})(?![A-Za-z0-9_.-])")
+_GITHUB_URL_REPO = re.compile(r"(?:https?://)?(?:www\\.)?github\\.com/([A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100})(?=[/?#\\s]|$)", re.IGNORECASE)\n_REPO = re.compile(r"(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100})(?![A-Za-z0-9_.-])")
 
 
 def _search_query(message: str) -> str:
