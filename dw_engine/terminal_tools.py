@@ -51,7 +51,7 @@ def execute_terminal_tool(runtime, message: str, *, message_id: int | None = Non
     text = str(message or "").strip()
     if _GITHUB_INTENT.search(text):
         command = re.match(r"^/github-(repo|file)\s+(\S+)(?:\s+(\S+))?\s*$", text, re.I)
-        match = _REPO.search(text)
+        match = _GITHUB_URL_REPO.search(text) or _REPO.search(text)
         if command:
             mode, repository, path = command.group(1).lower(), command.group(2), command.group(3)
         elif match:
