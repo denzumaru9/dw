@@ -176,7 +176,7 @@ class ContextRecoveryTests(unittest.TestCase):
             patch = FilePatch(
                 path="tests/test_runtime_checkpoint_fixture.py",
                 expected_sha256=NEW_FILE_PRECONDITION,
-                content="VALUE = 1\\n",
+                content="VALUE = 1\n",
             )
             result = runtime.execute_request(
                 "Create a bounded test fixture.",
