@@ -659,3 +659,30 @@ class ConversationControlSignalOrderingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PreviousCompletedTurnPerformanceTests(unittest.TestCase):
+    def test_previous_completed_turn_uses_configured_bounded_history(self):
+        rows = [
+            {"id": 1, "direction": "owner_to_dw", "text": "Pertanyaan awal"},
+            {"id": 2, "direction": "dw_to_owner", "text": "Jawaban awal"},
+            {"id": 3, "direction": "owner_to_dw", "text": "Pertanyaan baru"},
+        ]
+
+        class LatestMailbox(FakeMailbox):
+            def __init__(self, items):
+                super().__init__(items)
+                self.requested_limit = None
+
+            def latest_history(self, *, limit=500):
+                self.requested_limit = limit
+                return self.rows[-limit:]
+
+        mailbox = LatestMailbox(rows)
+        engine = ConversationEngine(config=ConversationConfig(max_history_messages=12))
+        result = engine._previous_completed_turn(
+            mailbox, "Pertanyaan terbaru", limit=engine.config.max_history_messages
+        )
+        self.assertEqual(mailbox.requested_limit, 12)
+        self.assertEqual(result, ("Pertanyaan baru", "Jawaban awal"))
+
