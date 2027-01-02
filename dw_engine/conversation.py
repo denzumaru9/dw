@@ -785,11 +785,13 @@ class ConversationEngine:
         return text, prompt
 
     @staticmethod
-    def _previous_completed_turn(mailbox, current_text: str) -> tuple[str, str] | None:
+    def _previous_completed_turn(
+        mailbox, current_text: str, *, limit: int = 12
+    ) -> tuple[str, str] | None:
         """Find the immediately preceding completed owner/assistant turn."""
         latest = getattr(mailbox, "latest_history", None)
         if callable(latest):
-            rows = latest(limit=500)
+            rows = latest(limit=max(2, limit))
         else:
             rows = []
             cursor = 0
@@ -852,7 +854,9 @@ class ConversationEngine:
                 except Exception:
                     pass
             return memory_answer[: self.config.max_output_chars]
-        previous_turn = self._previous_completed_turn(mailbox, _text)
+        previous_turn = self._previous_completed_turn(
+            mailbox, _text, limit=self.config.max_history_messages
+        )
         try:
             if callable(self._context_observer):
                 try:
