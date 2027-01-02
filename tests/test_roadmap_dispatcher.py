@@ -337,9 +337,9 @@ class RoadmapDispatcherTests(unittest.TestCase):
 
         # The sub-phases are backlog under Phase 1, not new dispatcher phases
         # and must not reopen implementation-complete Phase 1 or move Phase 8.
-        self.assertEqual(7, execution["active_phase"])
+        self.assertEqual(8, execution["active_phase"])
         self.assertEqual(list(range(1, 10)), execution["implementation_queue"])
-        self.assertEqual([1, 2, 3, 4, 5, 6], execution["implementation_completed_phases"])
+        self.assertEqual([1, 2, 3, 4, 5, 6, 7], execution["implementation_completed_phases"])
         self.assertEqual([0], execution["accepted_phases"])
         phase_one_items = parse_phase_work_items(roadmap)[1]
         self.assertTrue(any(item.startswith("acceptance:") for item in phase_one_items))
