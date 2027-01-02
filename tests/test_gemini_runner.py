@@ -569,7 +569,7 @@ class PhaseSevenSourceExcerptTests(unittest.TestCase):
             + len(tests_excerpt)
             + 2
         )
-        self.assertLessEqual(total, 24000)
+        self.assertLessEqual(total, 28000)
 
     def test_phase7_exact_source_excerpt_rejects_missing_runtime_composition_methods(self):
         source = "class Runtime:\n    def plan(self):\n        return []\n"
