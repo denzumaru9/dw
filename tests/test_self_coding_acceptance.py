@@ -99,6 +99,7 @@ class SelfCodingAcceptanceTests(unittest.TestCase):
             evidence_digest_verified=True,
         )
         self.assertFalse(result["passed"])
+        self.assertIn("../secrets.txt", result["unsafe_paths"])
         self.assertNotIn("../secrets.txt", result["source_paths"])
 
 
