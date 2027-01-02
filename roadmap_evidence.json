@@ -1,7 +1,65 @@
 {
   "schema": 2,
   "roadmap_status": "active",
-  "verified_existing_tasks": [],
+  "verified_existing_tasks": [
+    {
+      "task_id": "phase-07-task-01",
+      "pr_number": 364,
+      "merge_commit_sha": "053d2febbffd28f4c3b53518abf40c5c216a8a75",
+      "files": {
+        "dw_engine/context_recovery.py": "bdbad81e0ff94c19df86c2ba9a884b297b8cb59c",
+        "dw_engine/runtime.py": "2eefcd899be450031efff71fbb7ec4abc0f5272e",
+        "dw_engine/workflow.py": "4601f3c015ca2f5b350463a9d6df770afe9d111a",
+        "tests/test_context_recovery.py": "498d6b00aad26bf9b3a8e47fdf404c6cb6c00214",
+        "tests/test_workflow_runtime.py": "8007365871dc231364fe93cb9a26cc59426ed915",
+        "docs/CONTEXT_RECOVERY_PROTOCOL.md": "93be3d770c88519ff5dd8ff49a58a484d1c71aca"
+      },
+      "required_markers": [
+        {
+          "path": "dw_engine/context_recovery.py",
+          "contains": "def save_checkpoint("
+        },
+        {
+          "path": "dw_engine/runtime.py",
+          "contains": "def save_context_checkpoint("
+        },
+        {
+          "path": "dw_engine/workflow.py",
+          "contains": "lifecycle_status=\"task_dispatched\""
+        },
+        {
+          "path": "tests/test_context_recovery.py",
+          "contains": "test_runtime_execute_request_writes_pre_and_post_lifecycle_checkpoints"
+        },
+        {
+          "path": "tests/test_workflow_runtime.py",
+          "contains": "test_lifecycle_connects_dispatch_generate_evidence_and_terminal_state"
+        }
+      ],
+      "validation_runs": [
+        {
+          "run_id": 53237654865,
+          "head_sha": "053d2febbffd28f4c3b53518abf40c5c216a8a75",
+          "conclusion": "success"
+        },
+        {
+          "run_id": 53237654896,
+          "head_sha": "053d2febbffd28f4c3b53518abf40c5c216a8a75",
+          "conclusion": "success"
+        },
+        {
+          "run_id": 53237654867,
+          "head_sha": "053d2febbffd28f4c3b53518abf40c5c216a8a75",
+          "conclusion": "success"
+        },
+        {
+          "run_id": 53237654990,
+          "head_sha": "053d2febbffd28f4c3b53518abf40c5c216a8a75",
+          "conclusion": "success"
+        }
+      ]
+    }
+  ],
   "phase_acceptance": [
     {
       "phase": 0,

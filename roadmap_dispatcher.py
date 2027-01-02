@@ -227,7 +227,7 @@ def verified_existing_task_ids(evidence_registry, repo_root=None):
             rel = PurePosixPath(relative)
             normalized = rel.as_posix()
             if (rel.is_absolute() or ".." in rel.parts
-                    or not normalized.startswith(("src/", "app/", "lib/", "tests/", "docs/", "scripts/"))):
+                    or not normalized.startswith(("src/", "app/", "lib/", "dw_engine/", "tests/", "docs/", "scripts/"))):
                 valid = False
                 break
             target = root / normalized

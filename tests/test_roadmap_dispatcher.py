@@ -29,6 +29,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
         paths = {
             "src/owner-identity-store.py": "class OwnerIdentityStore:\n    async def bootstrap_owner(self): pass\n    async def revoke_session(self): pass\n\n",
             "src/owner-lifecycle-authorizer.py": "class OwnerLifecycleAuthorizer:\n    async def is_project_owner(self): return True\n\n",
+            "dw_engine/context_recovery.py": "def save_checkpoint(): pass\n",
             "tests/test_owner_identity_store.py": "def test_owner_bootstrap_and_revocation_contract():\n    assert True\n\n",
         }
         for relative, content in paths.items():
@@ -40,7 +41,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
         git("init", "-q")
         git("config", "user.email", "dw-test@example.invalid")
         git("config", "user.name", "DW Test")
-        git("add", "src", "tests")
+        git("add", "src", "dw_engine", "tests")
         git("commit", "-m", "test fixture: merged owner identity implementation")
         merge_sha = git("rev-parse", "HEAD")
         blobs = {relative: git("hash-object", "--", relative) for relative in paths}
@@ -54,6 +55,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
                 "required_markers": [
                     {"path": "src/owner-identity-store.py", "contains": "class OwnerIdentityStore"},
                     {"path": "src/owner-lifecycle-authorizer.py", "contains": "class OwnerLifecycleAuthorizer"},
+                    {"path": "dw_engine/context_recovery.py", "contains": "def save_checkpoint"},
                     {"path": "tests/test_owner_identity_store.py", "contains": "test_owner_bootstrap_and_revocation_contract"},
                 ],
                 "validation_runs": [{"run_id": 1, "head_sha": "a" * 40, "conclusion": "success"}],
@@ -162,7 +164,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual([1, 2, 3, 4, 5, 6], execution["implementation_completed_phases"])
         self.assertEqual(list(range(1, 10)), execution["authorized_phases"])
         self.assertEqual([0], execution["accepted_phases"])
-        self.assertEqual([], evidence["verified_existing_tasks"])
+        self.assertEqual(["phase-07-task-01"], [item["task_id"] for item in evidence["verified_existing_tasks"]])
         self.assertEqual(1, len(evidence["phase_acceptance"]))
         self.assertEqual(0, evidence["phase_acceptance"][0]["phase"])
         self.assertEqual("ACCEPTED", evidence["phase_acceptance"][0]["status"])
@@ -171,7 +173,8 @@ class RoadmapDispatcherTests(unittest.TestCase):
         result = select_next_task(roadmap, execution, {"records": []}, evidence, root)
         self.assertEqual("task_assigned", result["status"])
         self.assertEqual(7, result["phase"])
-        self.assertEqual("phase-07-task-01", result["task_id"])
+        self.assertEqual("phase-07-task-02", result["task_id"])
+        self.assertEqual(["phase-07-task-01"], result["verified_existing_task_ids"])
         self.assertEqual([0], execution["accepted_phases"])
 
     def test_phase_file_scope_extracts_only_contract_source_and_test_paths(self):
@@ -209,10 +212,12 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual(7, execution["active_phase"])
         self.assertEqual(list(range(1, 10)), execution["authorized_phases"])
         self.assertEqual([1, 2, 3, 4, 5, 6], execution["implementation_completed_phases"])
-        result = select_next_task(roadmap, execution, {"records": []})
+        evidence = json.loads((root / "roadmap_evidence.json").read_text(encoding="utf-8"))
+        result = select_next_task(roadmap, execution, {"records": []}, evidence, root)
         self.assertEqual("task_assigned", result["status"])
         self.assertEqual(7, result["phase"])
-        self.assertEqual("phase-07-task-01", result["task_id"])
+        self.assertEqual("phase-07-task-02", result["task_id"])
+        self.assertEqual(["phase-07-task-01"], result["verified_existing_task_ids"])
         self.assertEqual([0], execution["accepted_phases"])
 
     def test_does_not_skip_blocker_without_explicit_independence(self):

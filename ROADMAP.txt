@@ -296,7 +296,8 @@ Tes: `tests/test_runtime_graph_integration.py`,
 `tests/test_unified_brain.py`, `tests/test_terminal_runner_roundtrip.py`,
 `tests/test_repository_lifecycle_acceptance.py`.
 Dependensi: Phase 1–6.
-Deliverable: satu execution graph dari request ke response/evidence.
+Deliverable: Durable Context Recovery checkpoint lifecycle integrated with Runtime, TaskLedger, startup dispatch, and task completion/failure evidence.
+Deliverable: Satu execution graph dari request ke response/evidence melalui satu Runtime dan satu Brain.
 Validasi: real handler invocation, state-owner map, integration report,
 failure/restart continuity.
 Acceptance: IN_PROGRESS. Phase 7 adalah Python-only; Android tidak termasuk.
