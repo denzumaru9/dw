@@ -168,12 +168,15 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual("active", execution["roadmap_status"])
         self.assertEqual(2, execution["schema"])
         self.assertEqual("implementation_queue", execution["dispatch_mode"])
-        self.assertEqual(7, execution["active_phase"])
+        self.assertEqual(8, execution["active_phase"])
         self.assertEqual(list(range(1, 10)), execution["implementation_queue"])
-        self.assertEqual([1, 2, 3, 4, 5, 6], execution["implementation_completed_phases"])
+        self.assertEqual([1, 2, 3, 4, 5, 6, 7], execution["implementation_completed_phases"])
         self.assertEqual(list(range(1, 10)), execution["authorized_phases"])
         self.assertEqual([0], execution["accepted_phases"])
-        self.assertEqual(["phase-07-task-01"], [item["task_id"] for item in evidence["verified_existing_tasks"]])
+        self.assertEqual(
+            ["phase-07-task-01", "phase-07-task-02"],
+            [item["task_id"] for item in evidence["verified_existing_tasks"]],
+        )
         self.assertEqual(1, len(evidence["phase_acceptance"]))
         self.assertEqual(0, evidence["phase_acceptance"][0]["phase"])
         self.assertEqual("ACCEPTED", evidence["phase_acceptance"][0]["status"])
@@ -181,9 +184,12 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual("COMPLETE", next(p["status"] for p in execution["phase_status"] if p["phase"] == 0))
         result = select_next_task(roadmap, execution, {"records": []}, evidence, root)
         self.assertEqual("task_assigned", result["status"])
-        self.assertEqual(7, result["phase"])
-        self.assertEqual("phase-07-task-02", result["task_id"])
-        self.assertEqual(["phase-07-task-01"], result["verified_existing_task_ids"])
+        self.assertEqual(8, result["phase"])
+        self.assertEqual("phase-08-task-01", result["task_id"])
+        self.assertEqual(
+            ["phase-07-task-01", "phase-07-task-02"],
+            result["verified_existing_task_ids"],
+        )
         self.assertEqual([0], execution["accepted_phases"])
 
     def test_phase_file_scope_extracts_only_contract_source_and_test_paths(self):
@@ -205,8 +211,8 @@ class RoadmapDispatcherTests(unittest.TestCase):
         result = select_next_task(roadmap, execution, {"records": []}, evidence, root)
         self.assertEqual("task_assigned", result["status"])
         self.assertEqual("code", classify_task_intent(result["task"])["intent"])
-        self.assertIn("dw_engine/runtime.py", result["task"])
-        self.assertIn("tests/test_runtime_graph_integration.py", result["task"])
+        self.assertIn("dw_engine/health.py", result["task"])
+        self.assertIn("tests/test_runtime_health.py", result["task"])
         self.assertIn("Do not edit documentation or runbooks.", result["task"])
         self.assertIn("Use the read-only supporting API context", result["task"])
         self.assertIn("Do not invent module-level APIs or duplicate Runtime methods.", result["task"])
@@ -224,9 +230,12 @@ class RoadmapDispatcherTests(unittest.TestCase):
         evidence = json.loads((root / "roadmap_evidence.json").read_text(encoding="utf-8"))
         result = select_next_task(roadmap, execution, {"records": []}, evidence, root)
         self.assertEqual("task_assigned", result["status"])
-        self.assertEqual(7, result["phase"])
-        self.assertEqual("phase-07-task-02", result["task_id"])
-        self.assertEqual(["phase-07-task-01"], result["verified_existing_task_ids"])
+        self.assertEqual(8, result["phase"])
+        self.assertEqual("phase-08-task-01", result["task_id"])
+        self.assertEqual(
+            ["phase-07-task-01", "phase-07-task-02"],
+            result["verified_existing_task_ids"],
+        )
         self.assertEqual([0], execution["accepted_phases"])
 
     def test_does_not_skip_blocker_without_explicit_independence(self):
