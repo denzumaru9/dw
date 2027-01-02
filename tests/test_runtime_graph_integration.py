@@ -98,17 +98,33 @@ class RuntimeGraphIntegrationTests(unittest.TestCase):
                 result["evidence"],
                 {
                     "total_changed_paths": 2,
+                    "brain_invocations": 1,
+                    "brain_successful_observations": 1,
                     "quality_passed": True,
                     "completed_tasks": 1,
                     "failed_tasks": 0,
                     "deferred_tasks": 0,
                 },
             )
+            self.assertEqual(
+                result["brain_observations"],
+                [{
+                    "task_id": "task-1",
+                    "handler_success": True,
+                    "observed_ledger_status": "completed",
+                    "authoritative_ledger_status": "completed",
+                    "matches_authoritative_ledger": True,
+                }],
+            )
             event = next(
                 item for item in runtime.memory.events(100)
                 if item["kind"] == "execution_graph"
             )
             self.assertEqual(event["payload"]["evidence"], result["evidence"])
+            self.assertEqual(
+                event["payload"]["brain_observations"],
+                result["brain_observations"],
+            )
 
             ledger_record = runtime.task_ledger.get("task-1")
             self.assertEqual(ledger_record["status"], "completed")
@@ -172,11 +188,17 @@ class RuntimeGraphIntegrationTests(unittest.TestCase):
                 result["evidence"],
                 {
                     "total_changed_paths": 0,
+                    "brain_invocations": 1,
+                    "brain_successful_observations": 1,
                     "quality_passed": True,
                     "completed_tasks": 0,
                     "failed_tasks": 0,
                     "deferred_tasks": 0,
                 },
+            )
+            self.assertEqual(
+                result["brain_observations"][0]["observed_ledger_status"],
+                "cancelled",
             )
             self.assertEqual(runtime.task_ledger.get("task-noop")["status"], "cancelled")
 

@@ -589,8 +589,57 @@ class Runtime:
                 "ledger_status": "blocked",
             }
 
+        brain_observations = []
+        for task in ordered:
+            authoritative_record = ledger.get(task.id)
+            authoritative_status = (
+                authoritative_record.get("status")
+                if isinstance(authoritative_record, dict) else None
+            )
+            try:
+                brain_result = self.brain.invoke(
+                    "task_lifecycle", "get_task", task_id=task.id
+                )
+                handler_success = bool(getattr(brain_result, "success", False))
+                output = getattr(brain_result, "output", None)
+                observed_status = (
+                    output.get("status")
+                    if handler_success and isinstance(output, dict) else None
+                )
+            except Exception:
+                handler_success = False
+                observed_status = None
+            matches_authoritative = (
+                handler_success
+                and isinstance(authoritative_status, str)
+                and observed_status == authoritative_status
+            )
+            brain_observations.append({
+                "task_id": task.id,
+                "handler_success": handler_success,
+                "observed_ledger_status": observed_status,
+                "authoritative_ledger_status": authoritative_status,
+                "matches_authoritative_ledger": matches_authoritative,
+            })
+
+        successful_brain_observations = sum(
+            1 for item in brain_observations
+            if item["handler_success"] and item["matches_authoritative_ledger"]
+        )
+        if successful_brain_observations != len(ordered) and failure is None:
+            failed_observation = next(
+                item for item in brain_observations
+                if not (item["handler_success"] and item["matches_authoritative_ledger"])
+            )
+            failure = {
+                "task_id": failed_observation["task_id"],
+                "error_kind": "brain_observation_failed",
+            }
+
         evidence = {
             "total_changed_paths": len(changed_paths),
+            "brain_invocations": len(brain_observations),
+            "brain_successful_observations": successful_brain_observations,
             "quality_passed": quality_passed,
             "completed_tasks": sum(
                 1 for node in execution_nodes
@@ -609,6 +658,7 @@ class Runtime:
             "request": request.strip(),
             "planned_task_ids": [task.id for task in ordered],
             "execution_nodes": execution_nodes,
+            "brain_observations": brain_observations,
             "quality": quality,
             "evidence": evidence,
             "failure": failure,
