@@ -224,9 +224,9 @@ class RoadmapDispatcherTests(unittest.TestCase):
         execution = json.loads((root / "roadmap_execution.json").read_text(encoding="utf-8"))
         self.assertEqual("active", execution["roadmap_status"])
         self.assertEqual("implementation_queue", execution["dispatch_mode"])
-        self.assertEqual(7, execution["active_phase"])
+        self.assertEqual(8, execution["active_phase"])
         self.assertEqual(list(range(1, 10)), execution["authorized_phases"])
-        self.assertEqual([1, 2, 3, 4, 5, 6], execution["implementation_completed_phases"])
+        self.assertEqual([1, 2, 3, 4, 5, 6, 7], execution["implementation_completed_phases"])
         evidence = json.loads((root / "roadmap_evidence.json").read_text(encoding="utf-8"))
         result = select_next_task(roadmap, execution, {"records": []}, evidence, root)
         self.assertEqual("task_assigned", result["status"])
@@ -336,7 +336,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
             self.assertIn(subphase, roadmap)
 
         # The sub-phases are backlog under Phase 1, not new dispatcher phases
-        # and must not reopen implementation-complete Phase 1 or move Phase 7.
+        # and must not reopen implementation-complete Phase 1 or move Phase 8.
         self.assertEqual(7, execution["active_phase"])
         self.assertEqual(list(range(1, 10)), execution["implementation_queue"])
         self.assertEqual([1, 2, 3, 4, 5, 6], execution["implementation_completed_phases"])
