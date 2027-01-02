@@ -529,7 +529,7 @@ class ConversationCodingSeparationTests(unittest.TestCase):
         self.assertEqual(
             "normal",
             gemini_runner.classify_execution_risk(
-                task+"\\nAssigned bounded work item: one Runtime execution graph with real Brain handler evidence.",
+                task+"\nAssigned bounded work item: one Runtime execution graph with real Brain handler evidence.",
                 expected_targets,
                 self_modification_mode=True,
             ),
