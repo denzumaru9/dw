@@ -303,6 +303,8 @@ Deliverable: Satu execution graph dari request ke response/evidence melalui satu
   Implementasi wajib menghubungkan request, invocation handler nyata, response, dan evidence melalui lifecycle yang sama; buktikan dengan tes integrasi pada tests/test_runtime_graph_integration.py atau tests/test_unified_brain.py.
   Bila menambahkan entrypoint UnifiedBrain.execute_request, signature wajib menerima request, tasks, task_patches, serta keyword completed dan self_modification_authorized; delegasikan ke signature Runtime.execute_request yang ada.
   Jangan meneruskan keyword context= karena Runtime.execute_request tidak menerimanya; jangan menggandakan planning, quality gate, TaskLedger, atau ownership execution graph.
+  Integrasi Brain dilakukan dari Runtime melalui existing self.brain.invoke("task_lifecycle", "get_task", task_id=...); hasil observasi ledger harus menjadi bagian execution graph dan evidence.
+  Jangan edit dw_engine/brain/controller.py, CapabilityRegistry, OwnerPolicy, atau jalur auth/authz untuk menyelesaikan deliverable ini; gunakan API read-only yang sudah terdaftar.
 Validasi: real handler invocation, state-owner map, integration report,
 failure/restart continuity.
 Acceptance: IN_PROGRESS. Phase 7 adalah Python-only; Android tidak termasuk.
