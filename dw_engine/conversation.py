@@ -451,7 +451,7 @@ class ConversationEngine:
             # Fetch the first owner turn separately from the newest bounded
             # window. This preserves the original task anchor even after the
             # mailbox grows beyond the latest-history page.
-            rows = latest_history(limit=500)
+            rows = latest_history(limit=self.config.max_history_messages)
             list_history = getattr(mailbox, "list_history", None)
             anchor_row = None
             if callable(list_history):
