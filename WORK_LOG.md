@@ -11,7 +11,7 @@
 - Critical security/authentication/authorization/privilege, cryptography, secrets, CI privilege, deployment, production, and external repository changes still require specific owner approval.
 - Phase 0 is the only accepted phase. All other phases require separate evidence-backed Owner acceptance.
 
-- Current checkpoint (2027-01-02): Phase 7 implementation is complete on PR #374; task 01 is verified by PR #364 and task 02 by PR #374. Formal Phase 7 acceptance remains pending. Phase 8 is next in the implementation queue. Main commit: `2fc37bb5e590a80cdd9af34afe2896eca9520ba4`.
+- Current checkpoint (2027-01-02): Phase 7 implementation is complete on PR #374; task 01 is verified by PR #364 and task 02 by PR #374. Formal Phase 7 acceptance remains pending. Phase 8 is next in the implementation queue. Latest roadmap sync: PR #375. Main commit: `f77e60f8f8a01fef9cd1a1b99984bae766a59589`.
 
 ## Scope and operating rules
 - Target: standalone repository `denzumaru9/dw`; no legacy roadmap or application assumptions are imported.
