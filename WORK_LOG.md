@@ -1,15 +1,17 @@
 # DW Audit & Rebuild Work Log
 
 ## DW ROADMAP EXECUTION CONTEXT
-- Current owner instruction (2026-12-24): synchronize ROADMAP.txt, roadmap_execution.json, dispatcher, and WORK_LOG.md; DW must implement phases 1–9 in order. Do not create another PR for this synchronization.
-- Phase 0 remains IN_PROGRESS, not accepted. Its remaining runtime/request-response evidence is separate; do not redispatch Phase 0 during the implementation queue and do not fabricate acceptance.
+- Historical owner instruction (2026-12-24): synchronize ROADMAP.txt, roadmap_execution.json, dispatcher, and WORK_LOG.md; DW implements phases 1–9 in order. Current checkpoint is recorded below.
+- Phase 0 is COMPLETE and Owner-accepted from the 19/19 manual checklist dated 2026-12-30; do not redispatch it or extend its acceptance scope.
 - Dispatcher mode is implementation_queue for phases 1–9. Merged task IDs are the durable source for skipping completed work. A task merge is not phase acceptance.
 - DW reads this compact section plus the relevant roadmap phase before each task. Historical entries below remain evidence/history and must not override current roadmap or authorization.
-- Phase 7 Android work belongs to DW. Device installation and final device acceptance remain deferred to the final campaign.
+- Android product and native Kotlin runtime are assigned to Phase 13; device installation and final device acceptance remain deferred to that phase.
 - Target local model is below 0.5B: one bounded behavior per task, minimal source context, ideally one implementation file plus one focused test file. If capability is insufficient, report BLOCKED with evidence; never invent a pass.
 - Keep Rp0: no paid inference, paid fallback, or paid infrastructure. Never read or expose secrets.
 - Critical security/authentication/authorization/privilege, cryptography, secrets, CI privilege, deployment, production, and external repository changes still require specific owner approval.
-- Acceptance phases remain empty until their required evidence and dependency gates are met.
+- Phase 0 is the only accepted phase. All other phases require separate evidence-backed Owner acceptance.
+
+- Current checkpoint (2027-01-02): Phase 7 implementation is complete on PR #374; task 01 is verified by PR #364 and task 02 by PR #374. Formal Phase 7 acceptance remains pending. Phase 8 is next in the implementation queue. Main commit: `2fc37bb5e590a80cdd9af34afe2896eca9520ba4`.
 
 ## Scope and operating rules
 - Target: standalone repository `denzumaru9/dw`; no legacy roadmap or application assumptions are imported.
