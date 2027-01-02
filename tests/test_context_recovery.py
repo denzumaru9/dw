@@ -1,5 +1,7 @@
 import json
 import os
+import hashlib
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -12,6 +14,7 @@ from dw_engine.context_recovery import (
     save_checkpoint,
     validate_checkpoint,
 )
+from dw_engine.runtime import Runtime, RuntimeConfig
 
 
 def sample_checkpoint():
@@ -96,6 +99,63 @@ class ContextRecoveryTests(unittest.TestCase):
         self.assertFalse(report.safe_to_resume)
         self.assertEqual(2, len(report.mismatches))
         self.assertTrue(any("git.branch" in item for item in report.mismatches))
+        self.assertTrue(any("working_tree_clean" in item for item in report.mismatches))
+
+    def test_runtime_checkpoint_is_integrated_and_does_not_store_raw_request(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "repo"
+            root.mkdir()
+            (root / "roadmap_execution.json").write_text(
+                json.dumps({"active_phase": 7, "accepted_phases": [0], "roadmap_status": "active"}),
+                encoding="utf-8",
+            )
+            (root / "source.py").write_text("value = 1\n", encoding="utf-8")
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.email", "test@example.invalid"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=root, check=True)
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            subprocess.run(["git", "commit", "-qm", "baseline"], cwd=root, check=True)
+            state_dir = Path(directory) / "state"
+            state_dir.mkdir(mode=0o700)
+            runtime = Runtime(RuntimeConfig(root, state_dir / "memory.sqlite3"))
+            request = "private prompt must never be stored"
+            saved = runtime.save_context_checkpoint(
+                lifecycle_status="task_running",
+                request_sha256=hashlib.sha256(request.encode("utf-8")).hexdigest(),
+                request_chars=len(request),
+                task_id="safe-task",
+            )
+            loaded = load_checkpoint(root)["state"]
+        self.assertEqual(".dw/context/checkpoint.json", saved["path"])
+        self.assertEqual(7, loaded["roadmap"]["active_phase"])
+        self.assertEqual("task_running", loaded["implementation"]["status"])
+        self.assertEqual(hashlib.sha256(request.encode("utf-8")).hexdigest(), loaded["goal"]["request_sha256"])
+        self.assertFalse(loaded["goal"]["raw_request_stored"])
+        self.assertFalse(loaded["permissions"]["checkpoint_is_authorization"])
+        self.assertNotIn(request, json.dumps(loaded))
+
+    def test_runtime_recovery_detects_worktree_drift(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "repo"
+            root.mkdir()
+            (root / "roadmap_execution.json").write_text(
+                json.dumps({"active_phase": 7, "accepted_phases": [0]}), encoding="utf-8"
+            )
+            source = root / "source.py"
+            source.write_text("value = 1\n", encoding="utf-8")
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.email", "test@example.invalid"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=root, check=True)
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            subprocess.run(["git", "commit", "-qm", "baseline"], cwd=root, check=True)
+            state_dir = Path(directory) / "state"
+            state_dir.mkdir(mode=0o700)
+            runtime = Runtime(RuntimeConfig(root, state_dir / "memory.sqlite3"))
+            runtime.save_context_checkpoint(lifecycle_status="before_task")
+            source.write_text("value = 2\n", encoding="utf-8")
+            report = runtime.recover_context_checkpoint()
+        self.assertIsNotNone(report)
+        self.assertFalse(report.safe_to_resume)
         self.assertTrue(any("working_tree_clean" in item for item in report.mismatches))
 
     def test_missing_required_section_is_rejected(self):
