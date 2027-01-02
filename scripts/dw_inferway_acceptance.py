@@ -57,6 +57,7 @@ def export_self_coding_evidence(result=None, error=None):
         payload["diff_bytes"] = len(diff)
     payload["changed_paths"] = sorted(set(changed))
     persisted_evidence_payloads = []
+    digest_verified_evidence_payloads = []
     if isinstance(result, dict):
         generated = result.get("generated") or {}
         expected = generated.get("diff_sha256")
@@ -70,20 +71,25 @@ def export_self_coding_evidence(result=None, error=None):
                     destination = artifact_dir / source.name
                     shutil.copyfile(source, destination)
                     payload["persisted_evidence"].append(destination.name)
+                    evidence_payload = None
                     try:
                         evidence_payload = json.loads(destination.read_text(encoding="utf-8"))
                         if isinstance(evidence_payload, dict):
                             persisted_evidence_payloads.append(evidence_payload)
+                        else:
+                            evidence_payload = None
                     except (OSError, ValueError):
                         pass
                     if evidence_ref and evidence_ref.startswith("sha256:"):
                         actual = "sha256:" + hashlib.sha256(destination.read_bytes()).hexdigest()
                         if actual == evidence_ref:
                             payload["evidence_digest_verified"] = True
+                            if isinstance(evidence_payload, dict):
+                                digest_verified_evidence_payloads.append(evidence_payload)
     acceptance = evaluate_self_coding_acceptance(
         result=result if isinstance(result, dict) else None,
         changed_paths=payload["changed_paths"],
-        persisted_evidence=persisted_evidence_payloads,
+        persisted_evidence=digest_verified_evidence_payloads,
         evidence_digest_verified=payload.get("evidence_digest_verified") is True,
     )
     payload.update(acceptance)
