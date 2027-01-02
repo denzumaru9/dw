@@ -165,6 +165,15 @@ class ContextRecoveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "repo"
             (root / "tests").mkdir(parents=True)
+            (root / "roadmap_execution.json").write_text(
+                json.dumps({"active_phase": 7, "accepted_phases": [0]}), encoding="utf-8"
+            )
+            (root / "tests" / "baseline.py").write_text("BASELINE = True\\n", encoding="utf-8")
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.email", "test@example.invalid"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=root, check=True)
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            subprocess.run(["git", "commit", "-qm", "baseline"], cwd=root, check=True)
             state_dir = Path(directory) / "state"
             state_dir.mkdir(mode=0o700)
             runtime = Runtime(RuntimeConfig(root, state_dir / "memory.sqlite3"))
