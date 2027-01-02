@@ -168,7 +168,7 @@ class ContextRecoveryTests(unittest.TestCase):
             (root / "roadmap_execution.json").write_text(
                 json.dumps({"active_phase": 7, "accepted_phases": [0]}), encoding="utf-8"
             )
-            (root / "tests" / "baseline.py").write_text("BASELINE = True\\n", encoding="utf-8")
+            (root / "tests" / "baseline.py").write_text("BASELINE = True\n", encoding="utf-8")
             subprocess.run(["git", "init", "-q"], cwd=root, check=True)
             subprocess.run(["git", "config", "user.email", "test@example.invalid"], cwd=root, check=True)
             subprocess.run(["git", "config", "user.name", "Test"], cwd=root, check=True)
