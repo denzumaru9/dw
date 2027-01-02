@@ -46,7 +46,7 @@ COMPONENTS = (
     ComponentSpec("execution_and_toolchains", "execution", ("dw_engine/execution.py", "dw_engine/worker.py", "dw_engine/runner.py", "dw_engine/toolchains.py", "dw_engine/paths.py", "dw_engine/patches.py", "dw_engine/safe_bootstrap.py"), "explicit_authorization", None, "Confined patch execution and isolated external worktrees."),
     ComponentSpec("validation_and_assurance", "assurance", ("dw_engine/validation.py", "dw_engine/quality.py", "dw_engine/review.py", "dw_engine/review_chunks.py", "dw_engine/language_validation.py", "independent_reviewer.py"), "runtime", "quality_assurance", "Validation, quality and review coverage."),
     ComponentSpec("memory_and_knowledge", "continuity", ("dw_engine/memory.py", "dw_engine/knowledge.py", "dw_engine/knowledge_crypto.py", "dw_engine/knowledge_key.py", "dw_engine/knowledge_backup.py", "dw_engine/task_ledger.py", "dw_engine/memory_outbox.py", "dw_engine/memory_sync.py", "dw_engine/memory_sync_client.py", "dw_engine/memory_sync_contracts.py", "dw_engine/memory_merge.py", "dw_engine/workflow_memory.py", "dw_engine/verified_learning_sync.py", "engineering_memory.py"), "runtime_and_explicit_sync", "engineering_memory", "Journal, ledger, knowledge storage and opt-in sync."),
-    ComponentSpec("recovery_and_evolution", "continuity", ("dw_engine/recovery.py", "recovery_agent.py", "dw_engine/autonomy.py", "dw_engine/evolution.py"), "runtime", "recovery_policy", "Bounded recovery and evidence-gated evolution."),
+    ComponentSpec("recovery_and_evolution", "continuity", ("dw_engine/recovery.py", "dw_engine/context_recovery.py", "recovery_agent.py", "dw_engine/autonomy.py", "dw_engine/evolution.py"), "runtime", "recovery_policy", "Bounded recovery, durable context checkpoints, and evidence-gated evolution."),
     ComponentSpec("github_coordination", "integration", ("dw_engine/github.py", "dw_engine/github_cli.py", "dw_engine/github_memory.py", "dw_engine/github_public.py"), "explicit_github_action", "github_coordination", "PR planning and GitHub adapter."),
     ComponentSpec("terminal_and_android", "transport", ("dw_engine/terminal.py", "dw_engine/terminal_runner.py", "dw_engine/terminal_coding.py", "dw_engine/terminal_tools.py", "android/app/src/main/AndroidManifest.xml", "android/app/src/main/java/id/dw/terminal/MainActivity.kt", "android/app/src/main/java/id/dw/terminal/TerminalApi.kt", "android/app/src/main/java/id/dw/terminal/TerminalOutbox.kt"), "device_or_manual_workflow", None, "Authenticated mailbox and Android client."),
     ComponentSpec("hosted_memory_services", "infrastructure", ("services/dw-memory-gateway/src/worker.ts", "services/dw-memory-gateway/src/auth.ts", "services/dw-memory-service/dw_memory_service/app.py", "services/dw-memory-service/dw_memory_service/integrity.py"), "external_service", None, "Hosted gateway and memory service."),
@@ -74,6 +74,7 @@ STATE_OWNER_MAP = {
     "conversation_generation": "dw_engine/conversation.py",
     "terminal_mailbox_history": "dw_engine/terminal.py",
     "recovery_policy": "dw_engine/recovery.py",
+    "context_recovery_checkpoint": "dw_engine/context_recovery.py",
     "runtime_composition": "dw_engine/runtime.py",
 }
 
