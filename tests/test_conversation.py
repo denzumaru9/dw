@@ -468,7 +468,7 @@ class ConversationHistoryPaginationTests(unittest.TestCase):
         self.assertEqual(history[0]["content"], "message-1")
         self.assertEqual(history[-1]["content"], "message-250")
 
-    def test_history_uses_newest_500_messages_after_long_conversation(self):
+    def test_history_uses_configured_window_after_long_conversation(self):
         rows = [
             {"id": index, "direction": "owner_to_dw" if index == 1 else "dw_to_owner",
              "text": f"message-{index}", "status": "delivered"}
