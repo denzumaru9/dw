@@ -18,7 +18,8 @@ _GITHUB_INTENT = re.compile(
     r"\b(?:github|repo(?:sitory)?)\b|^/github-(?:repo|file)\b",
     re.IGNORECASE,
 )
-_GITHUB_URL_REPO = re.compile(r"(?:https?://)?(?:www\\.)?github\\.com/([A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100})(?=[/?#\\s]|$)", re.IGNORECASE)\n_REPO = re.compile(r"(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100})(?![A-Za-z0-9_.-])")
+_GITHUB_URL_REPO = re.compile(r"(?:https?://)?(?:www\.)?github\.com/([A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100})(?=[/?#\s]|$)", re.IGNORECASE)
+_REPO = re.compile(r"(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100})(?![A-Za-z0-9_.-])
 
 
 def _search_query(message: str) -> str:
@@ -56,6 +57,8 @@ def execute_terminal_tool(runtime, message: str, *, message_id: int | None = Non
             mode, repository, path = command.group(1).lower(), command.group(2), command.group(3)
         elif match:
             repository = match.group(1)
+            if repository.lower().endswith(".git"):
+                repository = repository[:-4]
             path_match = re.search(r"\b(?:file|berkas)\s+([A-Za-z0-9_./-]{1,240})", text, re.I)
             path = path_match.group(1) if path_match else None
             mode = "file" if path else "repo"
