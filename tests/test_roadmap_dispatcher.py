@@ -303,6 +303,10 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertIn("tidak memiliki method get_knowledge", execution_graph_item)
         self.assertIn("handler nyata", execution_graph_item)
         self.assertIn("tests/test_runtime_graph_integration.py", execution_graph_item)
+        self.assertIn("request, tasks, task_patches", execution_graph_item)
+        self.assertIn("Runtime.execute_request", execution_graph_item)
+        self.assertIn("context=", execution_graph_item)
+        self.assertIn("TaskLedger", execution_graph_item)
 
     def test_phase_one_cognitive_subphases_do_not_change_official_phase_dispatch(self):
         root = Path(__file__).resolve().parents[1]
