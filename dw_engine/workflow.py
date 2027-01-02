@@ -413,9 +413,24 @@ def run_lifecycle(root:Path,memory_path:Path|None=None,*,github_output:str="")->
     if not isinstance(task_id,str) or not task_text.strip():
         raise RuntimeError("Dispatch returned a task without a task ID and payload.")
     runtime=_runtime(root,memory_path)
+    request_digest=hashlib.sha256(task_text.encode("utf-8")).hexdigest()
+    runtime.save_context_checkpoint(
+        lifecycle_status="task_dispatched",
+        request_sha256=request_digest,
+        request_chars=len(task_text),
+        task_id=task_id,
+        validation={"status":"pending"},
+    )
     ledger=runtime.task_ledger
     existing=ledger.get(task_id)
     if existing and existing["status"] in {"running","completed","blocked","needs_input","failed","cancelled"}:
+        runtime.save_context_checkpoint(
+            lifecycle_status="duplicate_task_not_replayed",
+            request_sha256=request_digest,
+            request_chars=len(task_text),
+            task_id=task_id,
+            validation={"status":"not_run"},
+        )
         return {"status":existing["status"],"task_id":task_id,"ledger":existing,"duplicate":True}
     risk="normal"
     assigned_prefixes=("assigned work item:","assigned bounded work item:")
@@ -431,6 +446,13 @@ def run_lifecycle(root:Path,memory_path:Path|None=None,*,github_output:str="")->
         runtime.memory.append("task_lifecycle_terminal",{"task_id":task_id,"status":started["status"],"stage":"authorization"})
         return {"status":started["status"],"task_id":task_id,"ledger":started}
     try:
+        runtime.save_context_checkpoint(
+            lifecycle_status="task_running",
+            request_sha256=request_digest,
+            request_chars=len(task_text),
+            task_id=task_id,
+            validation={"status":"pending"},
+        )
         generated=generate(root,memory_path,task=task_text,run_id=task_id)
         changed=generated.get("changed_paths")
         digest=generated.get("diff_sha256")
@@ -470,8 +492,23 @@ def run_lifecycle(root:Path,memory_path:Path|None=None,*,github_output:str="")->
             runtime.memory.append("task_lifecycle_terminal",{"task_id":task_id,"status":completed["status"],"evidence_ref":ref})
         except Exception as journal_error:
             journal_warning=type(journal_error).__name__
+        checkpoint_warning=None
+        try:
+            runtime.save_context_checkpoint(
+                lifecycle_status="task_completed",
+                request_sha256=request_digest,
+                request_chars=len(task_text),
+                task_id=task_id,
+                validation={
+                    "status":"passed","passed":True,"quality_passed":True,
+                    "evidence_ref":ref,"changed_paths":changed,
+                },
+            )
+        except Exception as checkpoint_error:
+            checkpoint_warning=type(checkpoint_error).__name__
         result={"status":completed["status"],"task_id":task_id,"evidence_ref":ref,"ledger":completed,"generated":generated}
         if journal_warning: result["journal_warning"]=journal_warning
+        if checkpoint_warning: result["checkpoint_warning"]=checkpoint_warning
         return result
     except Exception as exc:
         failure_kind = "runtime_exception" if isinstance(exc, RuntimeError) else type(exc).__name__.lower()[:64] or "execution_failed"
@@ -492,6 +529,20 @@ def run_lifecycle(root:Path,memory_path:Path|None=None,*,github_output:str="")->
             })
         except Exception:
             pass
+        checkpoint_warning=None
+        try:
+            runtime.save_context_checkpoint(
+                lifecycle_status="task_failed",
+                request_sha256=request_digest,
+                request_chars=len(task_text),
+                task_id=task_id,
+                validation={
+                    "status":"failed","passed":False,"failure_kind":failure_kind,
+                    "evidence_ref":failure_ref,
+                },
+            )
+        except Exception as checkpoint_error:
+            checkpoint_warning=type(checkpoint_error).__name__
         from .terminal import notify_owner
         owner_report=(f"DW task {failed['status'].upper()}: task_id={task_id}; "
                       f"phase={dispatched.get('phase')}; cause={failure_kind}; detail={error_message}; "
@@ -504,6 +555,7 @@ def run_lifecycle(root:Path,memory_path:Path|None=None,*,github_output:str="")->
                 "error_message":error_message,"ledger":failed}
         if failure_ref: result["failure_evidence_ref"]=failure_ref
         if evidence_error: result["failure_evidence_error"]=evidence_error
+        if checkpoint_warning: result["checkpoint_warning"]=checkpoint_warning
         return result
 
 

@@ -126,6 +126,10 @@ class WorkflowRuntimeTests(unittest.TestCase):
             events=EngineeringMemory(memory).events(10)
             self.assertTrue(any(event["kind"]=="workflow_task_dispatch" for event in events))
             self.assertTrue(any(event["kind"]=="dw_development_milestone" for event in events))
+            from dw_engine.context_recovery import load_checkpoint
+            checkpoint=load_checkpoint(root)["state"]
+            self.assertEqual("startup_reconciled",checkpoint["implementation"]["status"])
+            self.assertTrue(any("No previous context checkpoint" in item for item in checkpoint["unknowns"]))
 
     def test_dispatch_holds_when_a_task_lease_is_already_running(self):
         from dw_engine.runtime import Runtime,RuntimeConfig
@@ -162,6 +166,11 @@ class WorkflowRuntimeTests(unittest.TestCase):
             from dw_engine.runtime import Runtime,RuntimeConfig
             ledger=Runtime(RuntimeConfig(root,memory)).task_ledger
             self.assertEqual("completed",ledger.get("phase-02-task-01")["status"])
+            from dw_engine.context_recovery import load_checkpoint
+            checkpoint=load_checkpoint(root)["state"]
+            self.assertEqual("task_completed",checkpoint["implementation"]["status"])
+            self.assertEqual("passed",checkpoint["validation"]["status"])
+            self.assertFalse(checkpoint["goal"]["raw_request_stored"])
 
     def test_lifecycle_does_not_repeat_completed_task(self):
         from unittest.mock import patch
@@ -196,6 +205,10 @@ class WorkflowRuntimeTests(unittest.TestCase):
             self.assertEqual("failed",result["status"])
             self.assertEqual("failed",result["ledger"]["status"])
             self.assertIsNone(result["ledger"]["evidence_ref"])
+            from dw_engine.context_recovery import load_checkpoint
+            checkpoint=load_checkpoint(root)["state"]
+            self.assertEqual("task_failed",checkpoint["implementation"]["status"])
+            self.assertEqual("failed",checkpoint["validation"]["status"])
 
     def test_lifecycle_rejects_incomplete_review_evidence(self):
         from unittest.mock import patch
