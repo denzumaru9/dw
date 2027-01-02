@@ -29,16 +29,10 @@ def _github_json(endpoint: str, *, stage: str) -> dict:
         # GitHub uses 404 for both missing and inaccessible resources. Keep the
         # endpoint stage and GitHub's short public error message for diagnosis.
         detail = ""
-        try:
-            body = exc.read(4096).decode("utf-8", errors="replace")
-            payload = json.loads(body)
-            message = payload.get("message") if isinstance(payload, dict) else None
-            if isinstance(message, str):
-                safe_message = re.sub(r"[\\r\\n\\t]+", " ", message).strip()[:180]
-                if safe_message:
-                    detail = " (" + safe_message + ")"
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-            pass
+        message = exc.reason if isinstance(exc.reason, str) else ""
+        safe_message = re.sub(r"[\\r\\n\\t]+", " ", message).strip()[:180]
+        if safe_message:
+            detail = " (" + safe_message + ")"
         raise RuntimeError(
             f"GitHub {stage} mengembalikan HTTP {exc.code}{detail}."
         ) from None
