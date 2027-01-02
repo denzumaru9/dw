@@ -1,6 +1,6 @@
 # Context Recovery Protocol
 
-**Status:** Proposed documentation and implementation backlog  
+**Status:** Runtime checkpoint integration implemented; full operational acceptance remains pending  
 **Scope:** DW engineering sessions, autonomous runs, and interrupted work recovery  
 **Normative rule:** A recovery decision must be based on current repository evidence, not conversational recollection alone.
 
@@ -189,16 +189,15 @@ CRP is a continuity mechanism, not an authorization mechanism.
 
 This document defines the protocol. It does not claim that an automated checkpoint writer or recovery engine already exists.
 
-Implementation should be incremental:
+Implementation status:
 
-1. **Documentation baseline:** Adopt this protocol and agree on checkpoint fields and location.
-2. **Manual checkpoint workflow:** Create and update a human-readable active checkpoint with evidence links.
-3. **Schema and validation:** Add a machine-readable schema and tests for required fields, timestamps, references, and secret-pattern rejection.
-4. **Repository integration:** Add a checkpoint command or module that reads repository/roadmap/CI evidence and drafts a checkpoint without inventing missing values.
-5. **Recovery integration:** Invoke recovery before dispatching or resuming long-running autonomous tasks.
-6. **Acceptance:** Test clean resume, stale checkpoint, missing checkpoint, conflicting decisions, changed HEAD, failed CI, and secret-redaction cases.
+1. **Documentation baseline:** Complete. This protocol is linked from the repository README.
+2. **Machine-readable schema and validation:** Complete. The versioned checkpoint API validates required sections, rejects credential-like keys and unsafe paths, enforces private checkpoint directories/files, and preserves previous checkpoint bytes in a private archive.
+3. **Repository integration:** Implemented. Runtime snapshots are built from freshly observed Git state, roadmap execution metadata, and task-ledger status. Raw task/request text and credentials are not copied into checkpoints.
+4. **Recovery integration:** Implemented in the Runtime startup recovery path and the bounded Runtime/roadmap task lifecycles. Recovery compares commit, branch, working-tree cleanliness, and active roadmap phase. Stale running tasks remain failed/blocked and are never automatically replayed.
+5. **Operational acceptance:** Pending. The exact merged commit must pass full regression, lifecycle integration tests, and acceptance for clean resume, stale checkpoint, missing checkpoint, changed HEAD/branch/worktree, interrupted task handling, and secret exclusion. Conflict resolution against newer owner decisions remains a separately tracked acceptance case.
 
-Each stage must be integrated with existing DW contracts and tested before being marked complete. Do not change roadmap execution or acceptance metadata merely to add this module.
+The implementation uses the existing Runtime, TaskLedger, roadmap dispatcher, and checkpoint store; it does not introduce a second task or memory owner. It does not change roadmap execution or acceptance metadata, grant permissions, or authorize automatic task replay.
 
 ## 9. Acceptance criteria
 
