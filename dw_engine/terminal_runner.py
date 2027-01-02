@@ -539,7 +539,7 @@ def main() -> int:
         history_pages.append(history_messages)
         history_count += len(history_messages)
         before_cursor = next_cursor
-        if len(history_messages) < 50 or history_count >= 500:
+        if len(history_messages) < 100 or history_count >= 500:
             break
     # Pages arrive newest-first; restore chronological order before building
     # isolated context mailboxes. Bridge conversations are scoped by their UUID;
@@ -586,7 +586,9 @@ def main() -> int:
             mailbox_scope = session_id if session_id else (conversation_id if conversation_id else "local")
             mailbox_name = "dw-terminal-mailbox-" + mailbox_scope + ".sqlite3"
             scoped_mailbox = TerminalMailbox(temp / mailbox_name)
+            memory_started = time.monotonic()
             memory_retrieval = _retrieve_cross_session_memory(history_rows, session_id, message)
+            _log_timing("cross_session_memory_retrieval", memory_started)
             cross_session_memory = memory_retrieval["context"]
             _trace(
                 "memory_retrieved", message_id=message_id, run_id=run_id,
@@ -601,11 +603,13 @@ def main() -> int:
                 status="selected" if memory_retrieval["selected_count"] else "none",
                 processed_count=memory_retrieval["selected_count"],
             )
+            context_started = time.monotonic()
             for prior in scoped_rows:
                 if prior["direction"] == "owner_to_dw":
                     scoped_mailbox.send_from_owner(prior["client_message_id"], prior["text"])
                 else:
                     scoped_mailbox.send_from_dw(prior["client_message_id"], prior["text"])
+            _log_timing("conversation_context_rehydrate", context_started)
             context_mailboxes[scope_key] = scoped_mailbox
             inference_activity = {"message_id": message_id, "started": False}
             context_inference_activity[scope_key] = inference_activity
