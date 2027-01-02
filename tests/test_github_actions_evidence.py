@@ -65,7 +65,7 @@ def make_fixture(*, owner_opt_in=False):
     pr = {
         "number": PR, "state": "open", "merge_commit_sha": "b" * 40,
         "head": {"sha": HEAD, "repo": {"full_name": REPO}},
-        "base": {"sha": "b" * 40},
+        "base": {"sha": "b" * 40, "ref": "main"},
     }
     jobs = {"jobs": [{
         "id": 456, "run_id": RUN_ID, "name": "native-engineering",
