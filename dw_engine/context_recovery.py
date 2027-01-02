@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -109,6 +110,8 @@ def _target_path(workspace_root: Path, relative_path: str, *, create_parent: boo
             current.mkdir(mode=0o700)
         if not current.is_dir():
             raise CheckpointError("Checkpoint parent path is not a directory.")
+        if current.stat().st_mode & 0o077:
+            raise CheckpointError("Checkpoint directories must be private (0700 or stricter).")
 
     target = current / relative.parts[-1]
     if target.is_symlink():
@@ -131,7 +134,26 @@ def save_checkpoint(
         "updated_at": datetime.now(timezone.utc).isoformat(),
         "state": normalized,
     }
-    target = _target_path(Path(workspace_root), relative_path, create_parent=True)
+    root = Path(workspace_root)
+    target = _target_path(root, relative_path, create_parent=True)
+    if target.exists():
+        previous = target.read_bytes()
+        digest = hashlib.sha256(previous).hexdigest()[:20]
+        archive_relative = (PurePosixPath(relative_path).parent / "archive" / f"checkpoint-{digest}.json").as_posix()
+        archive_target = _target_path(root, archive_relative, create_parent=True)
+        if archive_target.exists():
+            if archive_target.read_bytes() != previous:
+                raise CheckpointError("Checkpoint archive digest collision.")
+        else:
+            archive_fd = os.open(
+                archive_target,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
+                0o600,
+            )
+            with os.fdopen(archive_fd, "wb") as archive_stream:
+                archive_stream.write(previous)
+                archive_stream.flush()
+                os.fsync(archive_stream.fileno())
     encoded = (json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
     fd, temporary_name = tempfile.mkstemp(prefix=".checkpoint-", suffix=".tmp", dir=target.parent)
     temporary = Path(temporary_name)
@@ -183,17 +205,27 @@ def recover_checkpoint(
     *,
     current_git_commit: str | None,
     current_active_phase: int | None,
+    current_git_branch: str | None = None,
+    current_working_tree_clean: bool | None = None,
     relative_path: str = DEFAULT_CHECKPOINT_PATH,
 ) -> RecoveryReport:
     """Compare saved state to observed live state; never silently resume on drift."""
     payload = load_checkpoint(workspace_root, relative_path=relative_path)
     state = payload["state"]
     mismatches: list[str] = []
-    saved_commit = state.get("git", {}).get("commit") if isinstance(state.get("git"), dict) else None
-    saved_phase = state.get("roadmap", {}).get("active_phase") if isinstance(state.get("roadmap"), dict) else None
+    saved_git = state.get("git", {}) if isinstance(state.get("git"), dict) else {}
+    saved_roadmap = state.get("roadmap", {}) if isinstance(state.get("roadmap"), dict) else {}
+    saved_commit = saved_git.get("commit")
+    saved_branch = saved_git.get("branch")
+    saved_clean = saved_git.get("working_tree_clean")
+    saved_phase = saved_roadmap.get("active_phase")
 
     if saved_commit and current_git_commit and saved_commit != current_git_commit:
         mismatches.append("git.commit differs from the current repository commit.")
+    if saved_branch and current_git_branch and saved_branch != current_git_branch:
+        mismatches.append("git.branch differs from the current repository branch.")
+    if isinstance(saved_clean, bool) and isinstance(current_working_tree_clean, bool) and saved_clean != current_working_tree_clean:
+        mismatches.append("git.working_tree_clean differs from the current repository state.")
     if saved_phase is not None and current_active_phase is not None and saved_phase != current_active_phase:
         mismatches.append("roadmap.active_phase differs from the current roadmap state.")
     return RecoveryReport(checkpoint=state, mismatches=tuple(mismatches))
