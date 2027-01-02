@@ -468,7 +468,7 @@ class ConversationHistoryPaginationTests(unittest.TestCase):
         self.assertEqual(history[0]["content"], "message-1")
         self.assertEqual(history[-1]["content"], "message-250")
 
-    def test_history_uses_newest_500_messages_after_long_conversation(self):
+    def test_history_uses_configured_window_after_long_conversation(self):
         rows = [
             {"id": index, "direction": "owner_to_dw" if index == 1 else "dw_to_owner",
              "text": f"message-{index}", "status": "delivered"}
@@ -489,7 +489,7 @@ class ConversationHistoryPaginationTests(unittest.TestCase):
 
         history = engine._history(mailbox, "current message")
 
-        self.assertEqual(mailbox.requested_limit, 500)
+        self.assertEqual(mailbox.requested_limit, 12)
         self.assertEqual(len(history), 12)
         self.assertEqual(history[0]["content"], "message-1")
         self.assertEqual(history[-1]["content"], "message-700")
@@ -659,3 +659,30 @@ class ConversationControlSignalOrderingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PreviousCompletedTurnPerformanceTests(unittest.TestCase):
+    def test_previous_completed_turn_uses_configured_bounded_history(self):
+        rows = [
+            {"id": 1, "direction": "owner_to_dw", "text": "Pertanyaan awal"},
+            {"id": 2, "direction": "dw_to_owner", "text": "Jawaban awal"},
+            {"id": 3, "direction": "owner_to_dw", "text": "Pertanyaan baru"},
+        ]
+
+        class LatestMailbox(FakeMailbox):
+            def __init__(self, items):
+                super().__init__(items)
+                self.requested_limit = None
+
+            def latest_history(self, *, limit=500):
+                self.requested_limit = limit
+                return self.rows[-limit:]
+
+        mailbox = LatestMailbox(rows)
+        engine = ConversationEngine(config=ConversationConfig(max_history_messages=12))
+        result = engine._previous_completed_turn(
+            mailbox, "Pertanyaan terbaru", limit=engine.config.max_history_messages
+        )
+        self.assertEqual(mailbox.requested_limit, 12)
+        self.assertEqual(result, ("Pertanyaan awal", "Jawaban awal"))
+
