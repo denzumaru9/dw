@@ -498,7 +498,7 @@ describe("D1 memory Worker route boundary", () => {
 
   it("rejects history pages larger than the supported gateway limit", async () => {
     const response = await handleMemoryRequest(
-      new Request("https://dw.example/v1/terminal/history?after=0&limit=100"),
+      new Request("https://dw.example/v1/terminal/history?after=0&limit=101"),
       env,
     );
     expect(response.status).toBe(400);
@@ -510,7 +510,7 @@ describe("D1 memory Worker route boundary", () => {
       RATE_LIMITER: { limit: async () => ({ success: true }) },
     } as unknown as Env;
     const validBefore = await handleMemoryRequest(
-      new Request("https://dw.example/v1/terminal/history?before=9007199254740991&limit=50"),
+      new Request("https://dw.example/v1/terminal/history?before=9007199254740991&limit=100"),
       authenticatedBoundaryEnv,
     );
     expect(validBefore.status).toBe(401);
@@ -751,7 +751,7 @@ describe("Gateway request and capacity bounds", () => {
     expect(await oversized.json()).toEqual({ error: "query_too_large" });
 
     const excessivePage = await handleMemoryRequest(
-      new Request("https://dw.example/v1/terminal/history?after=0&limit=51"),
+      new Request("https://dw.example/v1/terminal/history?after=0&limit=101"),
       env,
     );
     expect(excessivePage.status).toBe(400);
