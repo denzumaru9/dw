@@ -301,6 +301,8 @@ Deliverable: Satu execution graph dari request ke response/evidence melalui satu
   Gunakan hanya API dan handler yang benar-benar ada pada Runtime serta UnifiedBrain; jangan membuat helper graph terpisah yang tidak dipanggil oleh lifecycle.
   Jangan edit dw_engine/domain_knowledge.py: file tersebut adalah referensi statis read-only, bukan class DomainKnowledge dan tidak memiliki method get_knowledge.
   Implementasi wajib menghubungkan request, invocation handler nyata, response, dan evidence melalui lifecycle yang sama; buktikan dengan tes integrasi pada tests/test_runtime_graph_integration.py atau tests/test_unified_brain.py.
+  Bila menambahkan entrypoint UnifiedBrain.execute_request, signature wajib menerima request, tasks, task_patches, serta keyword completed dan self_modification_authorized; delegasikan ke signature Runtime.execute_request yang ada.
+  Jangan meneruskan keyword context= karena Runtime.execute_request tidak menerimanya; jangan menggandakan planning, quality gate, TaskLedger, atau ownership execution graph.
 Validasi: real handler invocation, state-owner map, integration report,
 failure/restart continuity.
 Acceptance: IN_PROGRESS. Phase 7 adalah Python-only; Android tidak termasuk.
