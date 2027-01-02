@@ -35,8 +35,13 @@ def evaluate_self_coding_acceptance(
     evidence_digest_verified: bool,
 ) -> dict[str, Any]:
     """Require integrated DW source + Phase 7 integration-test evidence."""
+    raw_changed_paths = list(changed_paths)
+    unsafe_paths = sorted({
+        str(item) for item in raw_changed_paths
+        if _safe_relative_path(item) is None
+    })
     paths = sorted({
-        safe for item in changed_paths
+        safe for item in raw_changed_paths
         if (safe := _safe_relative_path(item)) is not None
     })
     source_paths = [path for path in paths if path.startswith("dw_engine/")]
@@ -56,6 +61,10 @@ def evaluate_self_coding_acceptance(
             safe for raw in raw_paths
             if (safe := _safe_relative_path(raw)) is not None
         }
+        unsafe_paths.extend(sorted({
+            str(raw) for raw in raw_paths
+            if _safe_relative_path(raw) is None
+        }))
         assurance_paths.update(verified_paths)
         if verified_paths:
             validation_evidence_verified = True
@@ -71,11 +80,13 @@ def evaluate_self_coding_acceptance(
         and integration_test_evidence_verified
         and validation_evidence_verified
         and evidence_digest_verified is True
+        and not unsafe_paths
     )
     return {
         "source_paths": source_paths,
         "integration_test_paths": test_paths,
         "assurance_paths": sorted(assurance_paths),
+        "unsafe_paths": sorted(set(unsafe_paths)),
         "source_evidence_verified": source_evidence_verified,
         "integration_test_evidence_verified": integration_test_evidence_verified,
         "validation_evidence_verified": validation_evidence_verified,
