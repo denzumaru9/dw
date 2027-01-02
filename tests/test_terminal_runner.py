@@ -402,6 +402,55 @@ class TerminalRunnerDiagnosticTests(unittest.TestCase):
         reply = next(call for call in calls if call[1] == "/v1/terminal/runner/reply")
         self.assertEqual({"message_id": 1001, "text": "hello back"}, reply[2])
 
+    def test_runner_stops_after_partial_100_row_history_page(self):
+        from tempfile import TemporaryDirectory
+        from dw_engine import terminal_runner
+
+        history_paths = []
+
+        def fake_request(base, installation, token, method, path, payload=None):
+            if path == "/v1/terminal/runner/claim":
+                return {"messages": [{"id": 76, "client_message_id": "owner-76", "text": "current"}]}
+            if path.startswith("/v1/terminal/history?before="):
+                history_paths.append(path)
+                return {
+                    "messages": [
+                        {"id": index, "direction": "owner_to_dw",
+                         "client_message_id": f"owner-{index}", "text": f"message {index}"}
+                        for index in range(1, 76)
+                    ],
+                    "next_cursor": 1,
+                }
+            if path == "/v1/terminal/runner/reply":
+                return {"message": {"id": 77}}
+            if path == "/v1/terminal/runner/traces":
+                return {"accepted": len((payload or {}).get("events", []))}
+            self.fail(f"Unexpected gateway path: {path}")
+
+        with TemporaryDirectory() as temp:
+            environment = {
+                "DW_TERMINAL_GATEWAY_URL": "https://dw.example",
+                "DW_TERMINAL_INSTALLATION_ID": "dw-owner",
+                "DW_TERMINAL_INSTALLATION_TOKEN": "t" * 48,
+                "RUNNER_TEMP": temp,
+            }
+            with (
+                patch.dict("os.environ", environment),
+                patch("dw_engine.terminal_runner._request", side_effect=fake_request),
+                patch("dw_engine.terminal_runner.Runtime"),
+                patch("dw_engine.terminal_runner.TerminalMailbox"),
+                patch("dw_engine.terminal_runner.TerminalResponder") as responder,
+            ):
+                responder.return_value.handle.return_value = "reply"
+                self.assertEqual(0, terminal_runner.main())
+
+        self.assertEqual(1, len(history_paths))
+        self.assertEqual(
+            "/v1/terminal/history?before=9007199254740991&limit=100",
+            history_paths[0],
+        )
+
+
     def test_runner_caps_reverse_rehydration_at_newest_500_rows(self):
         from tempfile import TemporaryDirectory
         from dw_engine import terminal_runner
