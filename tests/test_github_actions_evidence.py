@@ -87,6 +87,11 @@ def make_fixture(*, owner_opt_in=False):
         f"https://api.github.com/repos/{REPO}/commits/{MERGE}": {
             "sha": MERGE, "parents": [{"sha": HEAD}, {"sha": "b" * 40}],
         },
+        f"https://api.github.com/repos/{REPO}/branches/main": {
+            "commit": {"sha": "b" * 40},
+        },
+        f"https://api.github.com/repos/{REPO}/compare/b...b": {"status": "identical"},
+        f"https://api.github.com/repos/{REPO}/compare/f...b": {"status": "diverged"},
         f"https://api.github.com/repos/{REPO}/actions/runs/{RUN_ID}/jobs": jobs,
         f"https://api.github.com/repos/{REPO}/actions/runs/{RUN_ID}/artifacts": artifacts,
     }
@@ -211,10 +216,18 @@ class GitHubActionsEvidenceTests(unittest.TestCase):
         payloads[f"https://api.github.com/repos/{REPO}/commits/{MERGE}"]["parents"] = [
             {"sha": HEAD}, {"sha": "f" * 40}
         ]
-        with self.assertRaisesRegex(EvidenceVerificationError, "not the GitHub pull-request test merge"):
+        with self.assertRaisesRegex(EvidenceVerificationError, "not an ancestor of the current pull-request base"):
             verify_github_actions_evidence(
                 REPO, RUN_ID, PR, get_json=get_json, get_bytes=get_bytes
             )
+
+    def test_accepts_test_merge_when_pr_base_metadata_is_stale_but_parent_is_current_ancestor(self):
+        get_json, get_bytes, payloads, _ = make_fixture()
+        payloads[f"https://api.github.com/repos/{REPO}/pulls/{PR}"]["base"]["sha"] = "a" * 40
+        result = verify_github_actions_evidence(
+            REPO, RUN_ID, PR, get_json=get_json, get_bytes=get_bytes
+        )
+        self.assertEqual(result["pull_request_test_merge_sha"], MERGE)
 
     def test_rejects_workflow_sha_that_differs_from_tested_source_sha(self):
         get_json, get_bytes, _, archive = make_fixture()
