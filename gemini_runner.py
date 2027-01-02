@@ -938,8 +938,8 @@ def main():
             except ValueError as exc:
                 stop(str(exc))
             block = "\n--- EXACT CURRENT TASK SOURCE EXCERPT: " + name + " ---\n" + source + "\n"
-            if exact_size + len(block) > 24000:
-                stop("Phase 7 exact source excerpts exceed their bounded 24,000-character budget.")
+            if exact_size + len(block) > 28000:
+                stop("Phase 7 exact source excerpts exceed their bounded 28,000-character budget.")
             exact_targets.append(block)
             exact_size += len(block)
         if len(exact_targets) != len(hinted_targets):
