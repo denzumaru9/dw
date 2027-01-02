@@ -308,7 +308,8 @@ Assigned bounded work item: integrate the existing read-only Brain task-lifecycl
   Jangan edit dw_engine/brain/controller.py, CapabilityRegistry, OwnerPolicy, atau jalur auth/authz untuk menyelesaikan deliverable ini; gunakan API read-only yang sudah terdaftar.
 Validasi: real handler invocation, state-owner map, integration report,
 failure/restart continuity.
-Implementation evidence: task 01 verified by PR #364; task 02 integrated by PR #374 and recorded in roadmap_evidence.json.\nAcceptance: PENDING OWNER ACCEPTANCE. Phase 7 adalah Python-only; Android tidak termasuk.
+Implementation evidence: task 01 verified by PR #364; task 02 integrated by PR #374 and recorded in roadmap_evidence.json.
+Acceptance: PENDING OWNER ACCEPTANCE. Phase 7 adalah Python-only; Android tidak termasuk.
 Terminal free text tetap pada rute percakapan; hanya perintah /code eksplisit
 dengan daftar path file yang disebutkan Owner dapat masuk ke jalur coding.
 Runner menjalankan proposal melalui Unified Brain, OwnerPolicy, Runtime.execute_request,
