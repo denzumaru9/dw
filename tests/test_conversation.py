@@ -489,7 +489,7 @@ class ConversationHistoryPaginationTests(unittest.TestCase):
 
         history = engine._history(mailbox, "current message")
 
-        self.assertEqual(mailbox.requested_limit, 500)
+        self.assertEqual(mailbox.requested_limit, 12)
         self.assertEqual(len(history), 12)
         self.assertEqual(history[0]["content"], "message-1")
         self.assertEqual(history[-1]["content"], "message-700")
