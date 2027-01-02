@@ -307,6 +307,10 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertIn("Runtime.execute_request", execution_graph_item)
         self.assertIn("context=", execution_graph_item)
         self.assertIn("TaskLedger", execution_graph_item)
+        self.assertIn('self.brain.invoke("task_lifecycle", "get_task"', execution_graph_item)
+        self.assertIn("execution graph dan evidence", execution_graph_item)
+        self.assertIn("Jangan edit dw_engine/brain/controller.py", execution_graph_item)
+        self.assertIn("auth/authz", execution_graph_item)
 
     def test_phase_one_cognitive_subphases_do_not_change_official_phase_dispatch(self):
         root = Path(__file__).resolve().parents[1]
