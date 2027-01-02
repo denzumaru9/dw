@@ -83,6 +83,60 @@
           "conclusion": "success"
         }
       ]
+    },
+    {
+      "task_id": "phase-07-task-02",
+      "pr_number": 374,
+      "merge_commit_sha": "2fc37bb5e590a80cdd9af34afe2896eca9520ba4",
+      "files": {
+        "dw_engine/runtime.py": "7280a3beb7acda4d609ccef40e5a957fa62d1c52",
+        "tests/test_runtime_graph_integration.py": "2c6c89796b2ff690f307db0f26db8a44e72d7f80"
+      },
+      "required_markers": [
+        {
+          "path": "dw_engine/runtime.py",
+          "contains": "self.brain.invoke("
+        },
+        {
+          "path": "dw_engine/runtime.py",
+          "contains": "brain_successful_observations"
+        },
+        {
+          "path": "tests/test_runtime_graph_integration.py",
+          "contains": "result[\"brain_observations\"]"
+        },
+        {
+          "path": "tests/test_runtime_graph_integration.py",
+          "contains": "test_execute_request_composes_execution_quality_and_journal_evidence"
+        }
+      ],
+      "validation_runs": [
+        {
+          "run_id": 53280500165,
+          "head_sha": "5fc2e513a0eb70f707907a4e109c86f3dd9fd9e8",
+          "conclusion": "success"
+        },
+        {
+          "run_id": 53280500123,
+          "head_sha": "5fc2e513a0eb70f707907a4e109c86f3dd9fd9e8",
+          "conclusion": "success"
+        },
+        {
+          "run_id": 53280500318,
+          "head_sha": "5fc2e513a0eb70f707907a4e109c86f3dd9fd9e8",
+          "conclusion": "success"
+        },
+        {
+          "run_id": 53280500220,
+          "head_sha": "5fc2e513a0eb70f707907a4e109c86f3dd9fd9e8",
+          "conclusion": "success"
+        },
+        {
+          "run_id": 53280500160,
+          "head_sha": "5fc2e513a0eb70f707907a4e109c86f3dd9fd9e8",
+          "conclusion": "success"
+        }
+      ]
     }
   ],
   "phase_acceptance": [
