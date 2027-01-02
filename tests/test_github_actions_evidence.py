@@ -90,8 +90,8 @@ def make_fixture(*, owner_opt_in=False):
         f"https://api.github.com/repos/{REPO}/branches/main": {
             "commit": {"sha": "b" * 40},
         },
-        f"https://api.github.com/repos/{REPO}/compare/b...b": {"status": "identical"},
-        f"https://api.github.com/repos/{REPO}/compare/f...b": {"status": "diverged"},
+        f"https://api.github.com/repos/{REPO}/compare/{'b' * 40}...{'b' * 40}": {"status": "identical"},
+        f"https://api.github.com/repos/{REPO}/compare/{'f' * 40}...{'b' * 40}": {"status": "diverged"},
         f"https://api.github.com/repos/{REPO}/actions/runs/{RUN_ID}/jobs": jobs,
         f"https://api.github.com/repos/{REPO}/actions/runs/{RUN_ID}/artifacts": artifacts,
     }
