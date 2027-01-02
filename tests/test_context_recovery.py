@@ -158,6 +158,39 @@ class ContextRecoveryTests(unittest.TestCase):
         self.assertFalse(report.safe_to_resume)
         self.assertTrue(any("working_tree_clean" in item for item in report.mismatches))
 
+    def test_runtime_execute_request_writes_pre_and_post_lifecycle_checkpoints(self):
+        from dw_engine.contracts import Task
+        from dw_engine.patches import FilePatch, NEW_FILE_PRECONDITION
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "repo"
+            (root / "tests").mkdir(parents=True)
+            state_dir = Path(directory) / "state"
+            state_dir.mkdir(mode=0o700)
+            runtime = Runtime(RuntimeConfig(root, state_dir / "memory.sqlite3"))
+            task = Task(
+                id="checkpoint-task",
+                title="Add checkpoint integration test fixture",
+                allowed_paths=("tests/test_runtime_checkpoint_fixture.py",),
+            )
+            patch = FilePatch(
+                path="tests/test_runtime_checkpoint_fixture.py",
+                expected_sha256=NEW_FILE_PRECONDITION,
+                content="VALUE = 1\\n",
+            )
+            result = runtime.execute_request(
+                "Create a bounded test fixture.",
+                [task],
+                {task.id: [patch]},
+            )
+            checkpoint = load_checkpoint(root)["state"]
+            ledger_record = runtime.task_ledger.get(task.id)
+        self.assertTrue(result["quality"]["passed"])
+        self.assertEqual("completed", ledger_record["status"])
+        self.assertEqual("request_completed", checkpoint["implementation"]["status"])
+        self.assertEqual("passed", checkpoint["validation"]["status"])
+        self.assertFalse(checkpoint["goal"]["raw_request_stored"])
+
     def test_missing_required_section_is_rejected(self):
         checkpoint = sample_checkpoint()
         del checkpoint["validation"]
