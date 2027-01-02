@@ -23,6 +23,7 @@ class SystemIntegrationTests(unittest.TestCase):
         self.assertIn("dw_engine/terminal_tools.py", component_by_name["terminal_and_android"].modules)
         self.assertIn("dw_engine/response_quality.py", component_by_name["conversation_sessions"].modules)
         self.assertIn("dw_engine/context_recovery.py", component_by_name["recovery_and_evolution"].modules)
+        self.assertIn("dw_engine/self_coding_acceptance.py", component_by_name["validation_and_assurance"].modules)
 
     def test_complete_fixture_reports_brain_bindings_and_gated_lanes(self):
         with tempfile.TemporaryDirectory() as d:

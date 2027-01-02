@@ -44,7 +44,7 @@ COMPONENTS = (
     ComponentSpec("knowledge_retrieval", "continuity", ("dw_engine/knowledge_retrieval.py", "dw_engine/semantic_embeddings.py", "dw_engine/domain_knowledge.py", "dw_engine/knowledge_paths.py"), "runtime", "knowledge_retrieval", "Curated technical and owner-approved local knowledge retrieval with optional cache-only neural reranking."),
     ComponentSpec("request_understanding", "planning", ("dw_engine/intent.py", "dw_engine/clarification.py", "dw_engine/clarification_cli.py"), "runtime", "request_understanding", "Intent classification and structured clarification contracts."),
     ComponentSpec("execution_and_toolchains", "execution", ("dw_engine/execution.py", "dw_engine/worker.py", "dw_engine/runner.py", "dw_engine/toolchains.py", "dw_engine/paths.py", "dw_engine/patches.py", "dw_engine/safe_bootstrap.py"), "explicit_authorization", None, "Confined patch execution and isolated external worktrees."),
-    ComponentSpec("validation_and_assurance", "assurance", ("dw_engine/validation.py", "dw_engine/quality.py", "dw_engine/review.py", "dw_engine/review_chunks.py", "dw_engine/language_validation.py", "independent_reviewer.py"), "runtime", "quality_assurance", "Validation, quality and review coverage."),
+    ComponentSpec("validation_and_assurance", "assurance", ("dw_engine/validation.py", "dw_engine/quality.py", "dw_engine/review.py", "dw_engine/review_chunks.py", "dw_engine/language_validation.py", "dw_engine/self_coding_acceptance.py", "independent_reviewer.py"), "runtime", "quality_assurance", "Validation, quality and review coverage."),
     ComponentSpec("memory_and_knowledge", "continuity", ("dw_engine/memory.py", "dw_engine/knowledge.py", "dw_engine/knowledge_crypto.py", "dw_engine/knowledge_key.py", "dw_engine/knowledge_backup.py", "dw_engine/task_ledger.py", "dw_engine/memory_outbox.py", "dw_engine/memory_sync.py", "dw_engine/memory_sync_client.py", "dw_engine/memory_sync_contracts.py", "dw_engine/memory_merge.py", "dw_engine/workflow_memory.py", "dw_engine/verified_learning_sync.py", "engineering_memory.py"), "runtime_and_explicit_sync", "engineering_memory", "Journal, ledger, knowledge storage and opt-in sync."),
     ComponentSpec("recovery_and_evolution", "continuity", ("dw_engine/recovery.py", "dw_engine/context_recovery.py", "recovery_agent.py", "dw_engine/autonomy.py", "dw_engine/evolution.py"), "runtime", "recovery_policy", "Bounded recovery, durable context checkpoints, and evidence-gated evolution."),
     ComponentSpec("github_coordination", "integration", ("dw_engine/github.py", "dw_engine/github_cli.py", "dw_engine/github_memory.py", "dw_engine/github_public.py"), "explicit_github_action", "github_coordination", "PR planning and GitHub adapter."),
@@ -75,6 +75,7 @@ STATE_OWNER_MAP = {
     "terminal_mailbox_history": "dw_engine/terminal.py",
     "recovery_policy": "dw_engine/recovery.py",
     "context_recovery_checkpoint": "dw_engine/context_recovery.py",
+    "self_coding_acceptance": "dw_engine/self_coding_acceptance.py",
     "runtime_composition": "dw_engine/runtime.py",
 }
 
