@@ -352,12 +352,13 @@ class WorkflowRuntimeTests(unittest.TestCase):
             state=Path(d)/"state";state.mkdir(mode=0o700)
             memory=state/"memory.sqlite"
             task_text="\n".join([
-                "[DW_TASK_ID=phase-07-task-01] [ROADMAP_PHASE=7]",
+                "[DW_TASK_ID=phase-07-task-02] [ROADMAP_PHASE=7]",
                 "DW implementation queue phase 7 — Python engine integration.",
-                "Assigned bounded work item: add safe runtime integration evidence.",
+                "Assigned bounded work item: integrate the existing read-only Brain task-lifecycle handler into Runtime execution and persist bounded handler observations in the existing execution graph evidence.",
+                "Do not edit dw_engine/brain/controller.py, CapabilityRegistry, OwnerPolicy, or auth/authz; these are explicit exclusions, not implementation targets.",
                 "Critical security/auth/privilege/secrets/crypto/CI privilege/production changes remain blocked without specific approval.",
             ])
-            dispatched={"status":"task_assigned","phase":7,"task_id":"phase-07-task-01","task":task_text}
+            dispatched={"status":"task_assigned","phase":7,"task_id":"phase-07-task-02","task":task_text}
             generated={
                 "status":"generated","changed_paths":["dw_engine/integration.py"],
                 "diff_sha256":"a"*64,"reviewed_paths":["dw_engine/integration.py"],
