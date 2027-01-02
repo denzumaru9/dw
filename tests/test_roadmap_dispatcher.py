@@ -41,7 +41,7 @@ class RoadmapDispatcherTests(unittest.TestCase):
         git("init", "-q")
         git("config", "user.email", "dw-test@example.invalid")
         git("config", "user.name", "DW Test")
-        git("add", "src", "tests")
+        git("add", "src", "dw_engine", "tests")
         git("commit", "-m", "test fixture: merged owner identity implementation")
         merge_sha = git("rev-parse", "HEAD")
         blobs = {relative: git("hash-object", "--", relative) for relative in paths}
