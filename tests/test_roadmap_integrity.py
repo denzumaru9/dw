@@ -13,8 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 def _fixture():
     statuses = {
         0: "COMPLETE",
-        **{phase: "IMPLEMENTATION_COMPLETE_ACCEPTANCE_PENDING" for phase in range(1, 7)},
-        **{phase: "IN_PROGRESS" for phase in range(7, 10)},
+        **{phase: "IMPLEMENTATION_COMPLETE_ACCEPTANCE_PENDING" for phase in range(1, 8)},
+        **{phase: "IN_PROGRESS" for phase in range(8, 10)},
     }
     roadmap = "\n".join(
         f"FASE {phase} — Phase {phase}\n----------------\nStatus: {status}\n"
@@ -23,11 +23,11 @@ def _fixture():
     execution = {
         "schema": 2,
         "roadmap_status": "active",
-        "active_phase": 7,
+        "active_phase": 8,
         "accepted_phases": [0],
         "authorized_phases": list(range(1, 10)),
         "implementation_queue": list(range(1, 10)),
-        "implementation_completed_phases": list(range(1, 7)),
+        "implementation_completed_phases": list(range(1, 8)),
         "phase_status": [
             {"phase": phase, "status": status}
             for phase, status in statuses.items()
@@ -53,7 +53,7 @@ class RoadmapIntegrityTests(unittest.TestCase):
         report = validate_roadmap_files(ROOT)
         self.assertTrue(report["ok"], "\n".join(report["issues"]))
         self.assertEqual([0], report["accepted_phases"])
-        self.assertEqual(7, report["active_phase"])
+        self.assertEqual(8, report["active_phase"])
 
     def test_roadmap_and_execution_status_mismatch_is_detected(self):
         roadmap, execution, evidence = _fixture()
@@ -82,7 +82,7 @@ class RoadmapIntegrityTests(unittest.TestCase):
 
     def test_active_phase_must_be_authorized(self):
         roadmap, execution, evidence = _fixture()
-        execution["authorized_phases"] = [1, 2, 3, 4, 5, 6, 8, 9]
+        execution["authorized_phases"] = [1, 2, 3, 4, 5, 6, 7, 9]
         report = audit_roadmap_integrity(roadmap, execution, evidence)
         self.assertFalse(report["ok"])
         self.assertTrue(any("active_phase must be Owner-authorized" in issue for issue in report["issues"]))
