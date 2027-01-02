@@ -288,6 +288,22 @@ class RoadmapDispatcherTests(unittest.TestCase):
         self.assertEqual(list(range(14)), sorted(work_items))
         self.assertTrue(all(work_items[number] for number in range(14)))
 
+    def test_phase_seven_execution_graph_task_uses_existing_runtime_brain_and_integration_tests(self):
+        root = Path(__file__).resolve().parents[1]
+        roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
+        phase_seven_items = parse_phase_work_items(roadmap)[7]
+        execution_graph_item = next(
+            item for item in phase_seven_items
+            if item.startswith("deliverable:") and "execution graph" in item.lower()
+        )
+        self.assertIn("Runtime", execution_graph_item)
+        self.assertIn("UnifiedBrain", execution_graph_item)
+        self.assertIn("helper graph terpisah", execution_graph_item)
+        self.assertIn("dw_engine/domain_knowledge.py", execution_graph_item)
+        self.assertIn("tidak memiliki method get_knowledge", execution_graph_item)
+        self.assertIn("handler nyata", execution_graph_item)
+        self.assertIn("tests/test_runtime_graph_integration.py", execution_graph_item)
+
     def test_phase_one_cognitive_subphases_do_not_change_official_phase_dispatch(self):
         root = Path(__file__).resolve().parents[1]
         roadmap = (root / "ROADMAP.txt").read_text(encoding="utf-8")
