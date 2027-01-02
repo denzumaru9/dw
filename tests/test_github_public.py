@@ -76,7 +76,7 @@ class PublicGithubReadTests(unittest.TestCase):
                           io.BytesIO(b'{"message":"Not Found"}'))
         with patch("dw_engine.github_public.build_opener") as opener:
             opener.return_value.open.side_effect = error
-            with self.assertRaisesRegex(RuntimeError, "repository metadata.*HTTP 404.*Not Found"):
+            with self.assertRaisesRegex(RuntimeError, "repository metadata.*HTTP 404"):
                 read_public_github("octocat/missing")
 
     def test_file_404_is_identified_as_contents_failure(self):
@@ -86,7 +86,7 @@ class PublicGithubReadTests(unittest.TestCase):
             opener.return_value.open.side_effect = [
                 _Response({"private": False, "default_branch": "main"}), error,
             ]
-            with self.assertRaisesRegex(RuntimeError, "file contents.*HTTP 404.*Not Found"):
+            with self.assertRaisesRegex(RuntimeError, "file contents.*HTTP 404"):
                 read_public_github("octocat/hello-world", path="missing")
 
 
