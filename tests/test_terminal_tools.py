@@ -66,6 +66,24 @@ class TerminalToolRoutingTests(unittest.TestCase):
         self.assertEqual("octocat/hello-world", calls[0][2]["repository"])
         self.assertEqual("README.md", calls[0][2]["path"])
 
+    def test_github_url_is_parsed_as_owner_repo_not_github_com_owner(self):
+        calls = []
+        def invoke(capability, operation, **kwargs):
+            calls.append((capability, operation, kwargs))
+            return SimpleNamespace(success=True, output={
+                "kind": "repository", "full_name": "denzumaru9/dw",
+                "default_branch": "main", "description": "DW",
+                "url": "https://github.com/denzumaru9/dw",
+            }, reason="ok")
+        runtime = SimpleNamespace(brain=SimpleNamespace(invoke=invoke))
+        with patch("dw_engine.networking.record_tool_execution_trace", return_value={"accepted": 1}):
+            answer = execute_terminal_tool(
+                runtime, "Baca repository publik https://github.com/denzumaru9/dw"
+            )
+        self.assertIn("denzumaru9/dw", answer)
+        self.assertEqual("read_public_repository", calls[0][1])
+        self.assertEqual("denzumaru9/dw", calls[0][2]["repository"])
+
     def test_terminal_responder_executes_websearch_before_conversation_inference(self):
         from pathlib import Path
         import tempfile
