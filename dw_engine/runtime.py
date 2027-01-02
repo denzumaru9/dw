@@ -357,6 +357,14 @@ class Runtime:
             if any(not isinstance(patch, FilePatch) for patch in patches):
                 raise ValueError("Every patch entry must be a FilePatch.")
 
+        request_digest = hashlib.sha256(request.strip().encode("utf-8")).hexdigest()
+        self.save_context_checkpoint(
+            lifecycle_status="request_dispatched",
+            request_sha256=request_digest,
+            request_chars=len(request.strip()),
+            task_id=tasks[0].id if tasks else None,
+            validation={"status": "pending"},
+        )
         ordered = self.plan(tasks, completed)
         ledger = self.task_ledger
         execution_nodes = []
@@ -606,6 +614,26 @@ class Runtime:
             "failure": failure,
         }
         self.memory.append("execution_graph", execution_graph)
+        try:
+            self.save_context_checkpoint(
+                lifecycle_status="request_completed" if failure is None and quality_passed else "request_blocked",
+                request_sha256=request_digest,
+                request_chars=len(request.strip()),
+                task_id=tasks[0].id if tasks else None,
+                validation={
+                    "status": "passed" if failure is None and quality_passed else "failed",
+                    "passed": quality_passed,
+                    "quality_passed": quality_passed,
+                    "changed_paths": changed_paths,
+                    "failure_kind": failure.get("error_kind") if isinstance(failure, dict) else None,
+                },
+            )
+        except Exception as checkpoint_error:
+            execution_graph["checkpoint_error"] = type(checkpoint_error).__name__
+            self.memory.append("context_checkpoint_write_failed", {
+                "lifecycle_status": execution_graph.get("failure") and "request_blocked" or "request_completed",
+                "error_kind": type(checkpoint_error).__name__,
+            })
         return execution_graph
 
     def migrate_memory(self,legacy_path:Path):
