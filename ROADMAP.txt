@@ -298,6 +298,7 @@ Tes: `tests/test_runtime_graph_integration.py`,
 Dependensi: Phase 1–6.
 Deliverable: Durable Context Recovery checkpoint lifecycle integrated with Runtime, TaskLedger, startup dispatch, and task completion/failure evidence.
 Deliverable: Satu execution graph dari request ke response/evidence melalui satu Runtime dan satu Brain.
+Assigned bounded work item: integrate the existing read-only Brain task-lifecycle handler into Runtime execution and persist bounded handler observations in the existing execution graph evidence.
   Gunakan hanya API dan handler yang benar-benar ada pada Runtime serta UnifiedBrain; jangan membuat helper graph terpisah yang tidak dipanggil oleh lifecycle.
   Jangan edit dw_engine/domain_knowledge.py: file tersebut adalah referensi statis read-only, bukan class DomainKnowledge dan tidak memiliki method get_knowledge.
   Implementasi wajib menghubungkan request, invocation handler nyata, response, dan evidence melalui lifecycle yang sama; buktikan dengan tes integrasi pada tests/test_runtime_graph_integration.py atau tests/test_unified_brain.py.

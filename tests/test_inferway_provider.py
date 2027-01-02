@@ -41,6 +41,41 @@ class InferwaySelectionTests(unittest.TestCase):
         self.assertEqual(llm_provider.model_for("inferway", self.env()), "qwen/qwen4-35b-a3b-uncensored")
         self.assertEqual(llm_provider.provider_timeout_seconds("inferway", self.env(DW_INFERWAY_TIMEOUT_SECONDS="999")), 300)
 
+    def test_live_inferway_workflow_requires_manual_dispatch(self):
+        from pathlib import Path
+        workflow = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "dw-inferway-acceptance.yml").read_text(encoding="utf-8")
+        self.assertIn("  push:", workflow)  # Push still runs the cheap unit job.
+        self.assertIn("if: github.event_name == 'workflow_dispatch'", workflow)
+        self.assertNotIn("if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'", workflow)
+
+    def test_phase7_task02_risk_uses_assigned_scope_not_guardrail_exclusions(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from dw_engine.workflow import run_lifecycle
+        with TemporaryDirectory() as d:
+            root = Path(d) / "repo"
+            root.mkdir()
+            state = Path(d) / "state"
+            state.mkdir(mode=0o700)
+            task = "\n".join([
+                "[DW_TASK_ID=phase-07-task-02] [ROADMAP_PHASE=7]",
+                "Assigned bounded work item: integrate the existing read-only Brain task-lifecycle handler into Runtime execution and persist bounded handler observations in the existing execution graph evidence.",
+                "Do not edit dw_engine/brain/controller.py, CapabilityRegistry, OwnerPolicy, or auth/authz; these are explicit exclusions, not implementation targets.",
+                "Critical security/auth/privilege/secrets/crypto/CI privilege/production changes remain blocked without specific approval.",
+            ])
+            dispatched = {"status":"task_assigned","phase":7,"task_id":"phase-07-task-02","task":task}
+            generated = {
+                "status":"generated","changed_paths":["dw_engine/runtime.py"],
+                "diff_sha256":"a"*64,"reviewed_paths":["dw_engine/runtime.py"],
+                "validation":{"passed":True},"quality":{"passed":True},
+            }
+            with patch("dw_engine.workflow.dispatch",return_value=dispatched):
+                with patch("dw_engine.workflow.generate",return_value=generated) as generator:
+                    result = run_lifecycle(root,state/"memory.sqlite")
+            self.assertEqual("completed",result["status"])
+            generator.assert_called_once()
+
     def test_http_402_is_a_hard_stop_for_paid_requests(self):
         from inferway_provider import _raise_http
         with self.assertRaises(llm_provider.ProviderError) as caught:
