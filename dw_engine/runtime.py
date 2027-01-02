@@ -1,6 +1,7 @@
 """Composition root for DW's deterministic subsystems."""
 from dataclasses import dataclass
 import os
+import subprocess
 from pathlib import Path
 from .autonomy import GateEvidence,next_state
 from .contracts import Task
@@ -611,15 +612,200 @@ class Runtime:
         result=migrate_legacy_json(self.memory,legacy_path)
         self.memory.append("memory_migration_result",result)
         return result
+    def _context_live_repository_state(self):
+        """Read only the Git and roadmap facts needed to reconcile a checkpoint."""
+        import json
+
+        root = self.config.repository.resolve(strict=True)
+
+        def git_value(*arguments):
+            try:
+                result = subprocess.run(
+                    ["git", *arguments], cwd=root, capture_output=True,
+                    text=True, check=False, timeout=5,
+                )
+            except (OSError, subprocess.SubprocessError):
+                return None
+            return result.stdout.strip() if result.returncode == 0 else None
+
+        branch = git_value("branch", "--show-current") or None
+        commit = git_value("rev-parse", "HEAD")
+        status = git_value("status", "--porcelain", "--untracked-files=all")
+        clean = (not status) if status is not None else None
+        roadmap = {}
+        roadmap_path = root / "roadmap_execution.json"
+        if roadmap_path.is_file() and not roadmap_path.is_symlink():
+            try:
+                candidate = json.loads(roadmap_path.read_text(encoding="utf-8"))
+                if isinstance(candidate, dict):
+                    roadmap = candidate
+            except (OSError, ValueError):
+                roadmap = {}
+        active_phase = roadmap.get("active_phase")
+        if isinstance(active_phase, bool) or not isinstance(active_phase, int):
+            active_phase = None
+        accepted = roadmap.get("accepted_phases", [])
+        accepted = sorted({
+            item for item in accepted
+            if isinstance(item, int) and not isinstance(item, bool) and item >= 0
+        }) if isinstance(accepted, list) else []
+        return {
+            "branch": branch,
+            "commit": commit,
+            "working_tree_clean": clean,
+            "active_phase": active_phase,
+            "accepted_phases": accepted,
+            "roadmap_status": roadmap.get("roadmap_status") if isinstance(roadmap.get("roadmap_status"), str) else None,
+        }
+
+    def recover_context_checkpoint(self):
+        """Compare the durable checkpoint with freshly observed Git and roadmap state."""
+        from .context_recovery import recover_checkpoint
+
+        live = self._context_live_repository_state()
+        try:
+            return recover_checkpoint(
+                self.config.repository,
+                current_git_commit=live["commit"],
+                current_active_phase=live["active_phase"],
+                current_git_branch=live["branch"],
+                current_working_tree_clean=live["working_tree_clean"],
+            )
+        except FileNotFoundError:
+            return None
+
+    def save_context_checkpoint(
+        self,
+        *,
+        lifecycle_status: str,
+        request_sha256: str | None = None,
+        request_chars: int | None = None,
+        task_id: str | None = None,
+        validation: dict | None = None,
+        unknowns=(),
+    ):
+        """Persist an evidence-bounded checkpoint without storing raw prompts or credentials."""
+        import re
+        from .context_recovery import save_checkpoint
+
+        root = self.config.repository.resolve(strict=True)
+        live = self._context_live_repository_state()
+        records = self.task_ledger.list(limit=500)
+        task_summaries = [
+            {"task_id": item["task_id"], "status": item["status"]}
+            for item in records
+        ]
+        next_tasks = [
+            item for item in task_summaries
+            if item["status"] in {"queued", "failed", "blocked", "needs_input", "running"}
+        ][:100]
+        validation_summary = {"status": "not_run"}
+        if isinstance(validation, dict):
+            for key in ("status", "passed", "quality_passed", "evidence_ref", "failure_kind"):
+                value = validation.get(key)
+                if isinstance(value, (str, bool)) and (not isinstance(value, str) or len(value) <= 300):
+                    validation_summary[key] = value
+            changed_paths = validation.get("changed_paths")
+            if isinstance(changed_paths, list):
+                validation_summary["changed_paths"] = [
+                    item for item in changed_paths[:100]
+                    if isinstance(item, str) and len(item) <= 300 and not item.startswith("/")
+                    and ".." not in Path(item).parts
+                ]
+        if request_sha256 is not None and not re.fullmatch(r"[0-9a-f]{64}", request_sha256):
+            raise ValueError("request_sha256 must be a lowercase SHA-256 digest.")
+        if request_chars is not None and (
+            isinstance(request_chars, bool) or not isinstance(request_chars, int)
+            or not 0 <= request_chars <= 4000
+        ):
+            raise ValueError("request_chars must be between 0 and 4000.")
+        missing = []
+        if live["commit"] is None:
+            missing.append("Git HEAD could not be verified.")
+        if live["active_phase"] is None:
+            missing.append("Active roadmap phase could not be verified.")
+        if live["working_tree_clean"] is None:
+            missing.append("Git working-tree state could not be verified.")
+        if not (root / "roadmap_execution.json").is_file():
+            missing.append("roadmap_execution.json is unavailable.")
+        missing.extend(str(item)[:300] for item in list(unknowns)[:30] if isinstance(item, str))
+        state = {
+            "project": {
+                "name": root.name,
+                "repository_type": "dw" if root.name == "dw" else "local_repository",
+            },
+            "goal": {
+                "request_sha256": request_sha256,
+                "request_chars": request_chars,
+                "raw_request_stored": False,
+            },
+            "roadmap": {
+                "active_phase": live["active_phase"],
+                "accepted_phases": live["accepted_phases"],
+                "status": live["roadmap_status"],
+                "source": "roadmap_execution.json",
+            },
+            "implementation": {
+                "status": str(lifecycle_status)[:80],
+                "task_id": task_id if isinstance(task_id, str) else None,
+                "tasks": task_summaries,
+            },
+            "integration": {
+                "checkpoint_writer": "Runtime",
+                "recovery_api": "dw_engine.context_recovery",
+                "runtime_lifecycle_hook": True,
+            },
+            "git": {
+                "branch": live["branch"],
+                "commit": live["commit"],
+                "working_tree_clean": live["working_tree_clean"],
+            },
+            "validation": validation_summary,
+            "decisions": [],
+            "permissions": {
+                "authority": "Existing UnifiedBrain AuthorityPolicy and runtime execution guards.",
+                "checkpoint_is_authorization": False,
+            },
+            "next_tasks": next_tasks,
+            "unknowns": list(dict.fromkeys(missing)),
+        }
+        saved = save_checkpoint(root, state)
+        return {
+            "path": ".dw/context/checkpoint.json",
+            "schema_version": saved["schema_version"],
+            "lifecycle_status": str(lifecycle_status)[:80],
+            "commit": live["commit"],
+            "active_phase": live["active_phase"],
+            "archived_previous": (root / ".dw" / "context" / "archive").is_dir(),
+        }
+
     def recover_interrupted_tasks(self, *, stale_after_seconds:int=900):
-        """Reconcile abandoned running leases at startup without auto-replaying work."""
-        recovered=self.task_ledger.recover_stale_running(stale_after_seconds=stale_after_seconds)
+        """Reconcile checkpoint drift and stale leases; never auto-replay interrupted tasks."""
+        checkpoint = self.recover_context_checkpoint()
+        mismatches = list(checkpoint.mismatches) if checkpoint is not None else []
+        if checkpoint is None:
+            unknowns = ["No previous context checkpoint existed; startup state is reconstructed from live repository and ledger."]
+        else:
+            unknowns = []
+        if mismatches:
+            self.memory.append("context_recovery_drift_detected", {
+                "mismatches": mismatches,
+                "safe_to_resume": False,
+                "action": "reconcile_from_live_repository_and_task_ledger",
+            })
+            unknowns.append("Previous checkpoint drift was detected and reconciled from live repository state.")
+        recovered = self.task_ledger.recover_stale_running(stale_after_seconds=stale_after_seconds)
         if recovered:
-            self.memory.append("interrupted_tasks_recovered",{
+            self.memory.append("interrupted_tasks_recovered", {
                 "count":len(recovered),
                 "task_ids":[item["task_id"] for item in recovered[:100]],
                 "statuses":[item["status"] for item in recovered[:100]],
             })
+        self.save_context_checkpoint(
+            lifecycle_status="startup_reconciled",
+            validation={"status": "not_run"},
+            unknowns=unknowns,
+        )
         return recovered
     def recover(self,*,failure_kind:str,attempts:int,risk:str,validation_failed:bool=False):
         decision=classify_recovery(failure_kind=failure_kind,attempts=attempts,risk=risk,validation_failed=validation_failed)
