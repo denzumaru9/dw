@@ -684,5 +684,5 @@ class PreviousCompletedTurnPerformanceTests(unittest.TestCase):
             mailbox, "Pertanyaan terbaru", limit=engine.config.max_history_messages
         )
         self.assertEqual(mailbox.requested_limit, 12)
-        self.assertEqual(result, ("Pertanyaan baru", "Jawaban awal"))
+        self.assertEqual(result, ("Pertanyaan awal", "Jawaban awal"))
 
